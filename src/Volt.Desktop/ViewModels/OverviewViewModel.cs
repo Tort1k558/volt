@@ -67,6 +67,54 @@ public sealed class OverviewViewModel : PageViewModel
         RestartElevatedCommand = new RelayCommand(RestartElevated, () => !Services.Elevated);
     }
 
+    public sealed record AttentionItem(string Symbol, string Text, PageViewModel Target, RelayCommand Open);
+
+    public ObservableCollection<AttentionItem> Attention { get; } = [];
+    public bool HasAttention => Attention.Count > 0;
+
+    /// <summary>
+    /// Background check a few seconds after start: health check problems, blue screens of the last 30 days and disk
+    /// warnings. Only items that need attention are shown; everything is explained on the linked page.
+    /// </summary>
+    public async Task CheckAttentionAsync()
+    {
+        try
+        {
+            var snapshot = Services.Snapshot();
+            var (items, crashes) = await Task.Run(() =>
+            {
+                List<Volt.Windows.Inventory.DriverEntry>? drivers = null;
+                try { drivers = Volt.Windows.Inventory.DriverInventory.Read(); } catch (Exception) { }
+                var health = Volt.Windows.Inventory.HealthCheck.Run(snapshot, drivers);
+                int recent = 0;
+                try { recent = Volt.Windows.Crashes.CrashAnalyzer.Read(30).Count; } catch (Exception) { }
+                return (health, recent);
+            });
+            Attention.Clear();
+            RelayCommand Go(PageViewModel page) => new(() => Main.Navigate(page));
+            foreach (var i in items.Where(i => i.Level is Volt.Windows.Inventory.HealthLevel.Warning or Volt.Windows.Inventory.HealthLevel.Problem))
+            {
+                var row = new HealthRow(i);
+                PageViewModel target = i.Key switch
+                {
+                    "disk.lowSpace" => Main.Cleaner,
+                    "devices.problems" => Main.Drivers,
+                    "disk.warning" or "disk.unhealthy" => Main.Disks,
+                    "ram.slow" or "ram.single" or "ram.sameChannel" or "pagefile.off" => Main.Health,
+                    "power.saver" => Main.Optimization,
+                    _ => Main.Health,
+                };
+                Attention.Add(new AttentionItem(row.Symbol, row.Title, target, Go(target)));
+            }
+            if (crashes > 0) Attention.Add(new AttentionItem("⛔", Loc.F("overview.attention.crashes", crashes), Main.Crashes, Go(Main.Crashes)));
+            Raise(nameof(HasAttention));
+        }
+        catch (Exception)
+        {
+            // The overview must never fail because of a background check.
+        }
+    }
+
     public ObservableCollection<OverviewCard> Cards { get; } = [];
     public ObservableCollection<SourceLine> Sources { get; } = [];
     public RelayCommand RestartElevatedCommand { get; }
@@ -98,6 +146,7 @@ public sealed class OverviewViewModel : PageViewModel
 
     public void OnSensorsReady()
     {
+        _ = Task.Delay(4000).ContinueWith(_ => Ui(() => _ = CheckAttentionAsync()));
         BuildCards();
         BuildSources();
         Raise(nameof(Ready));

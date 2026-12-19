@@ -961,5 +961,7 @@
   "report.pc.building": "Building the PC report…",
   "report.voltChanges": "Changes made through Volt",
   "report.noChanges": "No system settings were changed through Volt.",
-  "report.eventsCount": "{0} event(s)"
+  "report.eventsCount": "{0} event(s)",
+  "overview.attention.title": "Needs attention",
+  "overview.attention.crashes": "Blue screens in the last 30 days: {0}"
 }
