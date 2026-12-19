@@ -32,7 +32,7 @@ public static class FrameStats
 
     /// <summary>Percentiles used for the frame-time distribution chart (denser near the slow tail).</summary>
     public static readonly double[] CurvePercentiles =
-        [.. Enumerable.Range(0, 90).Select(i => (double)i), .. Enumerable.Range(0, 90).Select(i => 90 + i * 0.1), 99.1, 99.3, 99.5, 99.7, 99.9];
+        [.. Enumerable.Range(0, 90).Select(i => (double)i), .. Enumerable.Range(0, 100).Select(i => Math.Round(90 + i * 0.1, 1))];
 
     /// <summary>Frame time at each of <see cref="CurvePercentiles"/>; empty when there are no frames.</summary>
     public static double[] PercentileCurve(IReadOnlyList<double> frameTimesMs)
