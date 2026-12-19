@@ -11,5 +11,6 @@
     <ProjectReference Include="..\..\src\Volt.Core\Volt.Core.csproj" />
     <ProjectReference Include="..\..\src\Volt.Windows\Volt.Windows.csproj" />
     <ProjectReference Include="..\..\src\Volt.Bench\Volt.Bench.csproj" />
+    <ProjectReference Include="..\..\src\Volt.Gpu\Volt.Gpu.csproj" />
   </ItemGroup>
 </Project>

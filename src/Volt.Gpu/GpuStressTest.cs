@@ -1,0 +1,227 @@
+using System.Diagnostics;
+using Vortice.Direct3D11;
+
+namespace Volt.Gpu;
+
+public sealed class GpuStressOptions
+{
+    public bool Compute { get; init; } = true;
+    public bool Vram { get; init; } = true;
+    /// <summary>Share of currently free video memory to test, 0.1..0.9.</summary>
+    public double VramShare { get; init; } = 0.7;
+    public TimeSpan Duration { get; init; } = TimeSpan.FromMinutes(10);
+    public double TemperatureLimit { get; init; } = 90;
+    public bool StopOnError { get; init; } = true;
+}
+
+public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost }
+
+public sealed class GpuStressStatus
+{
+    public TimeSpan Elapsed { get; init; }
+    public long ComputePasses { get; init; }
+    public long ComputeErrors { get; init; }
+    public long VramPasses { get; init; }
+    public long VramErrors { get; init; }
+    public long VramBytes { get; init; }
+    public double? Temperature { get; init; }
+    public bool Running { get; init; }
+    public GpuStressStop StopReason { get; init; }
+    public string? Detail { get; init; }
+}
+
+/// <summary>
+/// GPU stability test. Compute: the same FMA workload runs every pass and its output is compared bit for bit with
+/// the first pass — a correctly working GPU is deterministic, so any difference is a computation error.
+/// Video memory: large blocks are filled with an index-derived pattern and verified on the GPU.
+/// </summary>
+public sealed class GpuStressTest : IDisposable
+{
+    private const uint ComputeGroups = 4096, Iterations = 4096;
+    private const long VramBlock = 256L << 20;
+
+    private readonly GpuAdapterInfo _adapter;
+    private readonly GpuStressOptions _options;
+    private readonly Func<double?> _temperature;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly Stopwatch _clock = new();
+    private Thread? _thread;
+    private long _computePasses, _computeErrors, _vramPasses, _vramErrors, _vramBytes;
+    private volatile GpuStressStop _stop;
+    private string? _detail;
+    private double? _lastTemperature;
+
+    public GpuStressTest(GpuAdapterInfo adapter, GpuStressOptions options, Func<double?>? temperature = null)
+    {
+        _adapter = adapter;
+        _options = options;
+        _temperature = temperature ?? (() => null);
+    }
+
+    public event Action<GpuStressStop>? Stopped;
+    public bool IsRunning => _clock.IsRunning;
+
+    public void Start()
+    {
+        _clock.Start();
+        _thread = new Thread(Run) { IsBackground = true, Name = "Volt.GpuStress" };
+        _thread.Start();
+    }
+
+    public void Stop() => Finish(GpuStressStop.User);
+
+    private void Finish(GpuStressStop reason, string? detail = null)
+    {
+        if (_stop != GpuStressStop.None) return;
+        _detail = detail;
+        _stop = reason;
+        _cts.Cancel();
+    }
+
+    private void Run()
+    {
+        try
+        {
+            using var gpu = GpuDevice.Create(_adapter);
+            var ctx = gpu.Context;
+            using var cb = gpu.Constants(new FmaParams { Iter = Iterations, Seed = 0.25f });
+            using var reference = gpu.StructuredBuffer(ComputeGroups * Shaders.Group * 4L, 4);
+            using var current = gpu.StructuredBuffer(ComputeGroups * Shaders.Group * 4L, 4);
+            using var errors = gpu.StructuredBuffer(16, 4);
+            using var refUav = gpu.Uav(reference);
+            using var curUav = gpu.Uav(current);
+            using var errUav = gpu.Uav(errors);
+
+            var blocks = new List<(ID3D11Buffer Buffer, ID3D11UnorderedAccessView View)>();
+            if (_options.Vram)
+            {
+                long target = (long)(gpu.AvailableVideoMemory() * Math.Clamp(_options.VramShare, 0.1, 0.9));
+                try
+                {
+                    for (long allocated = 0; allocated + VramBlock <= target; allocated += VramBlock)
+                    {
+                        var b = gpu.StructuredBuffer(VramBlock, 4);
+                        blocks.Add((b, gpu.Uav(b)));
+                    }
+                }
+                catch (Exception)
+                {
+                    // Out of video memory: test what was allocated.
+                }
+                _vramBytes = blocks.Count * VramBlock;
+            }
+
+            if (_options.Compute)
+            {
+                RunFma(gpu, cb, refUav);
+                gpu.WaitIdle();
+            }
+
+            uint pass = 0;
+            var lastCheck = Stopwatch.StartNew();
+            while (!_cts.IsCancellationRequested)
+            {
+                if (_options.Compute)
+                {
+                    for (int r = 0; r < 4 && !_cts.IsCancellationRequested; r++)
+                    {
+                        RunFma(gpu, cb, curUav);
+                        ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, 0, 0, 0));
+                        ctx.CSSetShader(gpu.Shader("compare", Shaders.Compare));
+                        ctx.CSSetUnorderedAccessView(0, refUav, 0);
+                        ctx.CSSetUnorderedAccessView(1, curUav, 0);
+                        ctx.CSSetUnorderedAccessView(2, errUav, 0);
+                        ctx.Dispatch(ComputeGroups, 1, 1);
+                        uint bad = gpu.Read(errors, 1)[0];
+                        Interlocked.Increment(ref _computePasses);
+                        if (bad > 0)
+                        {
+                            Interlocked.Add(ref _computeErrors, bad);
+                            if (_options.StopOnError) Finish(GpuStressStop.Error, $"compute: {bad} wrong results in pass {_computePasses}");
+                        }
+                    }
+                }
+
+                if (blocks.Count > 0 && !_cts.IsCancellationRequested)
+                {
+                    pass++;
+                    foreach (var (buffer, view) in blocks)
+                    {
+                        if (_cts.IsCancellationRequested) break;
+                        uint seed = pass * 2654435761u;
+                        uint elements = (uint)(VramBlock / 4);
+                        using var pcb = gpu.Constants(new PatternParams { Seed = seed, Offset = 0 });
+                        ctx.CSSetConstantBuffer(0, pcb);
+                        ctx.CSSetShader(gpu.Shader("fill", Shaders.Fill));
+                        ctx.CSSetUnorderedAccessView(0, view, 0);
+                        ctx.Dispatch(elements / Shaders.Group, 1, 1);
+                        ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, -1, 0, 0));
+                        ctx.CSSetShader(gpu.Shader("verify", Shaders.Verify));
+                        ctx.CSSetUnorderedAccessView(0, view, 0);
+                        ctx.CSSetUnorderedAccessView(1, errUav, 0);
+                        ctx.Dispatch(elements / Shaders.Group, 1, 1);
+                        var err = gpu.Read(errors, 2);
+                        if (err[0] > 0)
+                        {
+                            Interlocked.Add(ref _vramErrors, err[0]);
+                            if (_options.StopOnError) Finish(GpuStressStop.Error, $"video memory: {err[0]} wrong words, first at offset {err[1] * 4L:N0} of a 256 MB block");
+                        }
+                    }
+                    Interlocked.Increment(ref _vramPasses);
+                }
+
+                if (lastCheck.ElapsedMilliseconds >= 500)
+                {
+                    lastCheck.Restart();
+                    if (_clock.Elapsed >= _options.Duration) Finish(GpuStressStop.TimeLimit);
+                    double? t = null;
+                    try { t = _temperature(); } catch (Exception) { }
+                    _lastTemperature = t;
+                    if (t >= _options.TemperatureLimit) Finish(GpuStressStop.Temperature);
+                }
+            }
+
+            foreach (var (b, v) in blocks) { v.Dispose(); b.Dispose(); }
+        }
+        catch (Exception ex)
+        {
+            Finish(GpuStressStop.DeviceLost, ex.Message);
+        }
+        finally
+        {
+            _clock.Stop();
+            if (_stop == GpuStressStop.None) _stop = GpuStressStop.User;
+            Stopped?.Invoke(_stop);
+        }
+    }
+
+    private static void RunFma(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target)
+    {
+        var ctx = gpu.Context;
+        ctx.CSSetShader(gpu.Shader("fma", Shaders.Fma));
+        ctx.CSSetConstantBuffer(0, cb);
+        ctx.CSSetUnorderedAccessView(0, target, 0);
+        ctx.Dispatch(ComputeGroups, 1, 1);
+    }
+
+    public GpuStressStatus Status() => new()
+    {
+        Elapsed = _clock.Elapsed,
+        ComputePasses = Interlocked.Read(ref _computePasses),
+        ComputeErrors = Interlocked.Read(ref _computeErrors),
+        VramPasses = Interlocked.Read(ref _vramPasses),
+        VramErrors = Interlocked.Read(ref _vramErrors),
+        VramBytes = _vramBytes,
+        Temperature = _lastTemperature,
+        Running = _clock.IsRunning,
+        StopReason = _stop,
+        Detail = _detail,
+    };
+
+    public void Dispose()
+    {
+        Finish(GpuStressStop.User);
+        _thread?.Join(TimeSpan.FromSeconds(15));
+        _cts.Dispose();
+    }
+}

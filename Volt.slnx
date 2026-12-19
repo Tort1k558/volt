@@ -3,6 +3,7 @@
     <Project Path="src/Volt.Bench/Volt.Bench.csproj" />
     <Project Path="src/Volt.Core/Volt.Core.csproj" />
     <Project Path="src/Volt.Desktop/Volt.Desktop.csproj" />
+    <Project Path="src/Volt.Gpu/Volt.Gpu.csproj" />
     <Project Path="src/Volt.Storage/Volt.Storage.csproj" />
     <Project Path="src/Volt.Windows/Volt.Windows.csproj" />
   </Folder>

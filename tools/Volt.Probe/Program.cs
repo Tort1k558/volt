@@ -17,6 +17,8 @@ using Volt.Windows.Sources;
 
 if (args.Length > 0 && args[0] == "bench") return Cli.Bench(args.Skip(1).ToArray());
 if (args.Length > 0 && args[0] == "stress") return Cli.Stress(args.Skip(1).ToArray());
+if (args.Length > 0 && args[0] == "latency") return Cli.Latency();
+if (args.Length > 0 && args[0] == "gpustress") return Cli.GpuStress(args.Skip(1).ToArray());
 
 int seconds = args.Length > 0 && int.TryParse(args[0], out int s) ? Math.Clamp(s, 3, 600) : 10;
 string? output = args.Length > 1 ? args[1] : null;

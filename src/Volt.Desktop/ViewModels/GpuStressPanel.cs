@@ -1,0 +1,154 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using System.Windows;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Desktop.Infrastructure;
+using Volt.Gpu;
+using Volt.Storage;
+
+namespace Volt.Desktop.ViewModels;
+
+/// <summary>GPU compute and video memory stability test, shown as the second tab of the Stability page.</summary>
+public sealed class GpuStressPanel : ObservableObject
+{
+    public const string RunKind = "gpustress";
+    private readonly StressViewModel _owner;
+    private GpuStressTest? _test;
+    private GpuAdapterInfo? _adapter;
+    private bool _compute = true, _vram = true, _stopOnError = true;
+    private double _vramShare = 70, _temperatureLimit = 90;
+    private int _durationIndex = 1;
+    private string _state = "", _elapsed = "", _computeText = "", _vramText = "", _errors = "", _temperature = "";
+    private DateTime _startedUtc;
+
+    public GpuStressPanel(StressViewModel owner)
+    {
+        _owner = owner;
+        StartCommand = new RelayCommand(Start, () => _test is null && Adapter is not null && (Compute || Vram));
+        StopCommand = new RelayCommand(() => _test?.Stop(), () => _test is not null);
+        _ = LoadAdaptersAsync();
+    }
+
+    public RelayCommand StartCommand { get; }
+    public RelayCommand StopCommand { get; }
+    public ObservableCollection<GpuAdapterInfo> Adapters { get; } = [];
+    public GpuAdapterInfo? Adapter { get => _adapter; set => Set(ref _adapter, value); }
+    public bool Compute { get => _compute; set => Set(ref _compute, value); }
+    public bool Vram { get => _vram; set => Set(ref _vram, value); }
+    public bool StopOnError { get => _stopOnError; set => Set(ref _stopOnError, value); }
+    public double VramShare { get => _vramShare; set { if (Set(ref _vramShare, value)) Raise(nameof(VramShareText)); } }
+    public string VramShareText => Loc.F("gpustress.vramShare", VramShare.ToString("0"));
+    public double TemperatureLimit { get => _temperatureLimit; set { if (Set(ref _temperatureLimit, value)) Raise(nameof(TemperatureLimitText)); } }
+    public string TemperatureLimitText => $"{TemperatureLimit:0} °C";
+    public int DurationIndex { get => _durationIndex; set => Set(ref _durationIndex, value); }
+    private TimeSpan Duration => DurationIndex switch { 0 => TimeSpan.FromMinutes(5), 2 => TimeSpan.FromMinutes(30), 3 => TimeSpan.FromHours(1), 4 => TimeSpan.FromHours(3), _ => TimeSpan.FromMinutes(15) };
+
+    public bool Running => _test is not null;
+    public bool NotRunning => _test is null;
+    public string State { get => _state; private set => Set(ref _state, value); }
+    public string Elapsed { get => _elapsed; private set => Set(ref _elapsed, value); }
+    public string ComputeText { get => _computeText; private set => Set(ref _computeText, value); }
+    public string VramText { get => _vramText; private set => Set(ref _vramText, value); }
+    public string Errors { get => _errors; private set => Set(ref _errors, value); }
+    public string Temperature { get => _temperature; private set => Set(ref _temperature, value); }
+
+    private async Task LoadAdaptersAsync()
+    {
+        try
+        {
+            var list = await Task.Run(GpuDevice.Enumerate);
+            Adapters.Clear();
+            foreach (var a in list) Adapters.Add(a);
+            Adapter = Adapters.FirstOrDefault();
+            State = Adapter is null ? Loc.T("gpustress.noGpu") : Loc.T("stress.idle");
+        }
+        catch (Exception ex)
+        {
+            State = Loc.F("gpustress.noGpuError", ex.Message);
+        }
+    }
+
+    /// <summary>GPU temperature of the device with this name (hot spot preferred), if a sensor delivers it.</summary>
+    private double? GpuTemperature()
+    {
+        var hub = _owner.Services.Hub;
+        var live = hub.Live.Snapshot();
+        string? deviceKey = hub.Devices.FirstOrDefault(d => d.Kind == DeviceKind.Gpu && Adapter is not null && d.Name == Adapter.Name)?.Key
+                            ?? hub.Devices.FirstOrDefault(d => d.Kind == DeviceKind.Gpu)?.Key;
+        double? best = null;
+        for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
+        {
+            var m = hub.Metrics[i];
+            if (m.DeviceKey != deviceKey || m.Role is not (MetricRole.GpuHotspot or MetricRole.GpuTemperature) || live[i].Status != SampleStatus.Ok) continue;
+            best = Math.Max(best ?? double.MinValue, live[i].Value);
+        }
+        return best;
+    }
+
+    private void Start()
+    {
+        if (Adapter is null) return;
+        if (MessageBox.Show(Loc.T("gpustress.confirm"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        _test = new GpuStressTest(Adapter, new GpuStressOptions
+        {
+            Compute = Compute, Vram = Vram, VramShare = VramShare / 100, Duration = Duration,
+            TemperatureLimit = TemperatureLimit, StopOnError = StopOnError,
+        }, GpuTemperature);
+        _test.Stopped += reason => Application.Current?.Dispatcher.BeginInvoke(() => OnStopped(reason));
+        _startedUtc = DateTime.UtcNow;
+        _test.Start();
+        State = Loc.T("stress.running");
+        RaiseRunning();
+    }
+
+    private void OnStopped(GpuStressStop reason)
+    {
+        if (_test is null) return;
+        var s = _test.Status();
+        Update(s);
+        long errors = s.ComputeErrors + s.VramErrors;
+        State = Loc.T("gpustress.stop." + reason) + " " + (errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", errors))
+                + (s.Detail is { Length: > 0 } d && reason != GpuStressStop.TimeLimit ? $" ({d})" : "");
+        try
+        {
+            string summary = $"{Adapter?.Name}: " + Loc.F("stress.summary", ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds), errors, Loc.T("gpustress.stop." + reason));
+            _owner.Services.Database.SaveRun(RunKind, _startedUtc, summary, JsonSerializer.Serialize(new
+            {
+                format = "volt-gpustress", schema = 1, adapter = Adapter?.Name, startedUtc = _startedUtc, durationSeconds = s.Elapsed.TotalSeconds,
+                stopReason = reason.ToString(), s.ComputePasses, s.ComputeErrors, s.VramPasses, s.VramErrors, s.VramBytes, detail = s.Detail,
+            }));
+            _owner.ReloadHistory();
+        }
+        catch (Exception) { /* history is optional */ }
+        _test.Dispose();
+        _test = null;
+        RaiseRunning();
+    }
+
+    private void RaiseRunning()
+    {
+        Raise(nameof(Running));
+        Raise(nameof(NotRunning));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
+
+    public void Tick()
+    {
+        if (_test is not null) Update(_test.Status());
+    }
+
+    private void Update(GpuStressStatus s)
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        Elapsed = $"{ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds)} / {ValueFormatter.Duration((long)Duration.TotalMilliseconds)}";
+        ComputeText = Compute ? Loc.F("gpustress.computeWork", s.ComputePasses.ToString("N0", culture)) : "—";
+        VramText = Vram ? Loc.F("gpustress.vramWork", ValueFormatter.Bytes(s.VramBytes, culture), s.VramPasses.ToString("N0", culture)) : "—";
+        long errors = s.ComputeErrors + s.VramErrors;
+        Errors = errors == 0 ? "✓ 0" : $"⚠ {errors} ({Loc.F("gpustress.errorsSplit", s.ComputeErrors, s.VramErrors)})";
+        Temperature = s.Temperature is { } t ? $"{t:0.0} °C" : Loc.T("status.NotSupported");
+    }
+
+    public void Shutdown() => _test?.Dispose();
+    public void RefreshTexts() { Raise(nameof(VramShareText)); if (_test is null && Adapter is not null) State = Loc.T("stress.idle"); }
+}

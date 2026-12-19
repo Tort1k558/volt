@@ -27,6 +27,7 @@ public sealed class SystemViewModel : PageViewModel
     private bool _loading;
     private bool _loaded;
     private string _updated = "";
+    private int _selectedIndex;
 
     public SystemViewModel(MainViewModel main) : base(main)
     {
@@ -40,6 +41,7 @@ public sealed class SystemViewModel : PageViewModel
     public RelayCommand CopyCommand { get; }
     public RelayCommand SaveCommand { get; }
     public bool Loading { get => _loading; private set => Set(ref _loading, value); }
+    public int SelectedIndex { get => _selectedIndex; set => Set(ref _selectedIndex, value); }
     public string Updated { get => _updated; private set => Set(ref _updated, value); }
 
     public override void OnShown()
@@ -60,8 +62,10 @@ public sealed class SystemViewModel : PageViewModel
         try
         {
             var sections = await Task.Run(Build);
+            int keep = SelectedIndex;
             Sections.Clear();
             foreach (var s in sections.Where(s => s.Rows.Count > 0)) Sections.Add(s);
+            SelectedIndex = Math.Clamp(keep, 0, Math.Max(0, Sections.Count - 1));
             _loaded = true;
             Updated = Loc.F("system.updated", DateTime.Now.ToString("T", Loc.Instance.Localizer.Culture));
         }

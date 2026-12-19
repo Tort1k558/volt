@@ -4,7 +4,7 @@ using Volt.Core.Model;
 
 namespace Volt.Bench;
 
-public enum BenchCategory { Cpu = 0, Memory = 1, Cache = 2, Disk = 3 }
+public enum BenchCategory { Cpu = 0, Memory = 1, Cache = 2, Disk = 3, CpuExtended = 4, Gpu = 5 }
 
 /// <summary>
 /// Cache sizes in bytes, per instance: L1/L2 of one core, L3 of one slice shared by a group of cores.
@@ -76,6 +76,8 @@ public sealed class BenchScores
     public double? Memory { get; set; }
     public double? Cache { get; set; }
     public double? Disk { get; set; }
+    public double? CpuExtended { get; set; }
+    public double? Gpu { get; set; }
 }
 
 public sealed class BenchReport
@@ -116,6 +118,15 @@ public static class BenchRunner
             tests.Add(new CpuFloatTest(multi: false));
             tests.Add(new CpuFloatTest(multi: true));
             tests.Add(new CpuSimdTest());
+        }
+        if (set.Contains(BenchCategory.CpuExtended))
+        {
+            tests.Add(new CompressionTest(decompress: false));
+            tests.Add(new CompressionTest(decompress: true));
+            tests.Add(new AesTest());
+            tests.Add(new Sha256Test());
+            tests.Add(new SortTest());
+            tests.Add(new RayTraceTest());
         }
         if (set.Contains(BenchCategory.Memory))
         {
@@ -298,6 +309,17 @@ public static class BenchScore
         ["disk.4k.read"] = 35,
         ["disk.4k.read.t8"] = 250,
         ["disk.4k.write"] = 60,
+        // Extended CPU and GPU tests (added in 0.2; the GPU reference is an AMD Radeon RX 6700 XT, PCIe 3.0 x16).
+        ["cpux.zip.mt"] = 264,
+        ["cpux.unzip.mt"] = 9450,
+        ["cpux.aes.mt"] = 22.1,
+        ["cpux.sha256.mt"] = 19.2,
+        ["cpux.sort.1t"] = 15.4,
+        ["cpux.raytrace.mt"] = 71,
+        ["gpu.fp32"] = 9140,
+        ["gpu.vram.bw"] = 305,
+        ["gpu.upload"] = 13.8,
+        ["gpu.download"] = 13.0,
     };
     public static BenchScores Compute(IReadOnlyList<BenchResult> results)
     {
@@ -322,6 +344,8 @@ public static class BenchScore
             Memory = Category(BenchCategory.Memory),
             Cache = Category(BenchCategory.Cache),
             Disk = Category(BenchCategory.Disk),
+            CpuExtended = Category(BenchCategory.CpuExtended),
+            Gpu = Category(BenchCategory.Gpu),
         };
         // The overall score leaves the disk out: it depends on which drive the user picked.
         scores.Overall = Category(BenchCategory.Cpu, BenchCategory.Memory, BenchCategory.Cache);
@@ -331,6 +355,8 @@ public static class BenchScore
     public static BenchCategory CategoryOf(string id) => id.Split('.')[0] switch
     {
         "cpu" => BenchCategory.Cpu,
+        "cpux" => BenchCategory.CpuExtended,
+        "gpu" => BenchCategory.Gpu,
         "mem" => BenchCategory.Memory,
         "cache" => BenchCategory.Cache,
         _ => BenchCategory.Disk,

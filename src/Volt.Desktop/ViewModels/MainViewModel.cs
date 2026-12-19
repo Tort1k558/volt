@@ -36,13 +36,15 @@ public abstract class PageViewModel : ObservableObject
     }
 }
 
-public sealed class NavItem(string key, string glyph, PageViewModel page) : ObservableObject
+public sealed class NavItem(string group, string key, string glyph, PageViewModel page) : ObservableObject
 {
+    public string Group { get; } = group;
     public string Key { get; } = key;
     public string Glyph { get; } = glyph;
     public PageViewModel Page { get; } = page;
     public string Title => Loc.T(Key);
-    public void Refresh() => Raise(nameof(Title));
+    public string GroupTitle => Loc.T(Group);
+    public void Refresh() { Raise(nameof(Title)); Raise(nameof(GroupTitle)); }
 }
 
 public sealed class MainViewModel : ObservableObject
@@ -66,20 +68,25 @@ public sealed class MainViewModel : ObservableObject
         Compare = new CompareViewModel(this);
         Benchmark = new BenchmarkViewModel(this);
         Stress = new StressViewModel(this);
+        Latency = new LatencyViewModel(this);
         Settings = new SettingsViewModel(this);
 
+        const string monitor = "nav.group.monitor", tests = "nav.group.tests", system = "nav.group.system", app = "nav.group.app";
         NavItems =
         [
-            new NavItem("nav.overview", "\uE80F", Overview),
-            new NavItem("nav.system", "\uE7F8", SystemPage),
-            new NavItem("nav.drivers", "\uE964", Drivers),
-            new NavItem("nav.sensors", "\uE9D9", Sensors),
-            new NavItem("nav.sessions", "\uE81C", Sessions),
-            new NavItem("nav.compare", "\uE8F1", Compare),
-            new NavItem("nav.benchmark", "\uEC4A", Benchmark),
-            new NavItem("nav.stress", "\uE945", Stress),
-            new NavItem("nav.settings", "\uE713", Settings),
+            new NavItem(monitor, "nav.overview", "\uE80F", Overview),
+            new NavItem(monitor, "nav.sensors", "\uE9D9", Sensors),
+            new NavItem(monitor, "nav.sessions", "\uE81C", Sessions),
+            new NavItem(monitor, "nav.compare", "\uE8F1", Compare),
+            new NavItem(tests, "nav.benchmark", "\uEC4A", Benchmark),
+            new NavItem(tests, "nav.latency", "\uE916", Latency),
+            new NavItem(tests, "nav.stress", "\uE945", Stress),
+            new NavItem(system, "nav.system", "\uE7F8", SystemPage),
+            new NavItem(system, "nav.drivers", "\uE964", Drivers),
+            new NavItem(app, "nav.settings", "\uE713", Settings),
         ];
+        NavView = System.Windows.Data.CollectionViewSource.GetDefaultView(NavItems);
+        NavView.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(NavItem.GroupTitle)));
         _selected = NavItems[0];
         Sessions.Initialize();
 
@@ -91,6 +98,7 @@ public sealed class MainViewModel : ObservableObject
         Loc.Instance.LanguageChanged += () =>
         {
             foreach (var item in NavItems) { item.Refresh(); item.Page.OnLanguageChanged(); }
+            NavView.Refresh();
             RaiseAll();
         };
 
@@ -108,8 +116,10 @@ public sealed class MainViewModel : ObservableObject
     public CompareViewModel Compare { get; }
     public BenchmarkViewModel Benchmark { get; }
     public StressViewModel Stress { get; }
+    public LatencyViewModel Latency { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
+    public System.ComponentModel.ICollectionView NavView { get; }
 
     public RelayCommand ToggleRecordingCommand { get; }
     public RelayCommand AddMarkerCommand { get; }
@@ -318,6 +328,7 @@ public sealed class MainViewModel : ObservableObject
     {
         _timer.Stop();
         Stress.Shutdown();
+        Latency.Shutdown();
         Benchmark.Shutdown();
     }
 }

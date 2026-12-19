@@ -28,11 +28,14 @@ public sealed class StressViewModel : PageViewModel
     {
         StartCommand = new RelayCommand(Start, () => _test is null && (Cpu || Memory) && Main.SensorsReady);
         StopCommand = new RelayCommand(() => _test?.Stop(), () => _test is not null);
+        Gpu = new GpuStressPanel(this);
         LoadHistory();
     }
 
     public RelayCommand StartCommand { get; }
     public RelayCommand StopCommand { get; }
+    public GpuStressPanel Gpu { get; }
+    public void ReloadHistory() => LoadHistory();
     public ObservableCollection<string> ErrorLines { get; } = [];
     public ObservableCollection<VoltDatabase.TestRun> History { get; } = [];
 
@@ -140,6 +143,7 @@ public sealed class StressViewModel : PageViewModel
     public override void OnTick()
     {
         if (_test is not null) Update(_test.Status());
+        Gpu.Tick();
         if (!Main.SensorsReady) return;
         var hub = Services.Hub;
         long now = hub.Live.LastOffsetMs;
@@ -179,18 +183,24 @@ public sealed class StressViewModel : PageViewModel
     private void LoadHistory()
     {
         History.Clear();
-        try { foreach (var run in Services.Database.ListRuns(RunKind)) History.Add(run); }
+        try
+        {
+            foreach (var run in Services.Database.ListRuns(RunKind).Concat(Services.Database.ListRuns(GpuStressPanel.RunKind)).OrderByDescending(r => r.StartedUtc))
+                History.Add(run);
+        }
         catch (Exception) { }
     }
 
     public override void OnLanguageChanged()
     {
         Raise(nameof(Durations));
+        Gpu.RefreshTexts();
         base.OnLanguageChanged();
     }
 
     public void Shutdown()
     {
+        Gpu.Shutdown();
         _test?.Stop();
         _test?.Dispose();
     }

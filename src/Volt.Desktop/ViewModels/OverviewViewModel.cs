@@ -58,7 +58,8 @@ public sealed class SourceLine(string text, bool limited)
 
 public sealed class OverviewViewModel : PageViewModel
 {
-    private ChartSeries? _cpuChart, _gpuChart;
+    private ChartSeries? _cpuChart, _gpuChart, _thirdChart;
+    private int _cardColumns = 4, _chartColumns = 3;
     private double _chartFrom, _chartTo = 1, _cursor = double.NaN;
 
     public OverviewViewModel(MainViewModel main) : base(main)
@@ -79,6 +80,18 @@ public sealed class OverviewViewModel : PageViewModel
 
     public ChartSeries? CpuChart { get => _cpuChart; set => Set(ref _cpuChart, value); }
     public ChartSeries? GpuChart { get => _gpuChart; set => Set(ref _gpuChart, value); }
+    public ChartSeries? ThirdChart { get => _thirdChart; set => Set(ref _thirdChart, value); }
+    public int CardColumns { get => _cardColumns; private set => Set(ref _cardColumns, value); }
+    public int ChartColumns { get => _chartColumns; private set => Set(ref _chartColumns, value); }
+    public string SourcesHeader => Loc.F("overview.sourcesCount", Sources.Count, Sources.Count(s => s.Limited));
+
+    /// <summary>Picks the number of card and chart columns for the available width.</summary>
+    public void UpdateLayout(double width)
+    {
+        if (width <= 0) return;
+        CardColumns = Math.Clamp((int)(width / 250), 1, 4);
+        ChartColumns = Math.Clamp((int)(width / 380), 1, 3);
+    }
     public double ChartFrom { get => _chartFrom; set => Set(ref _chartFrom, value); }
     public double ChartTo { get => _chartTo; set => Set(ref _chartTo, value); }
     public double Cursor { get => _cursor; set => Set(ref _cursor, value); }
@@ -155,6 +168,7 @@ public sealed class OverviewViewModel : PageViewModel
             string detail = s.DetailKey is null ? "" : Loc.Instance.Localizer.Format(s.DetailKey, s.Detail);
             Sources.Add(new SourceLine($"{s.Name}: {detail}", s.Health != SourceHealth.Ok));
         }
+        Raise(nameof(SourcesHeader));
     }
 
     public override void OnTick()
@@ -217,6 +231,10 @@ public sealed class OverviewViewModel : PageViewModel
         ChartTo = Math.Max(ChartFrom + 1000, now);
         CpuChart = Live(Find(MetricRole.CpuLoadTotal, null), Loc.T("overview.chart.cpu"));
         GpuChart = Live(Find(MetricRole.GpuLoad, null), Loc.T("overview.chart.gpu"));
+        int temp = Find(MetricRole.CpuTemperature, null);
+        ThirdChart = temp >= 0 && live[temp].OkCount > 0
+            ? Live(temp, Loc.T("overview.chart.cputemp"))
+            : Live(Find(MetricRole.CommitPercent, null), Loc.T("overview.chart.commit"));
         Raise(nameof(CollectionState));
     }
 

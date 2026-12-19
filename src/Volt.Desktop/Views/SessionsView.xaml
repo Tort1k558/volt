@@ -3,25 +3,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <Grid Margin="24,20,8,8">
+    <Grid Margin="24,16,12,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="280" MinWidth="180"/>
+            <ColumnDefinition Width="260" MinWidth="180"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*" MinWidth="240"/>
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
-            <TextBlock Text="{i:T nav.sessions}" Style="{StaticResource PageTitle}"/>
-            <WrapPanel>
-                <Button Content="{i:T sessions.import}" Command="{Binding ImportCommand}" Margin="0,0,8,4"/>
-                <Button Content="{i:T sessions.compare}" Command="{Binding CompareCommand}" Margin="0,0,12,4"/>
-                <TextBlock Text="{Binding CompareHint}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+        <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                <TextBlock Text="{Binding CompareHint}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button Content="{i:T sessions.compare}" Command="{Binding CompareCommand}" Margin="0,0,8,0"/>
+                <Button Content="{i:T sessions.import}" Command="{Binding ImportCommand}"/>
             </WrapPanel>
-        </StackPanel>
+            <TextBlock Text="{i:T nav.sessions}" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
+        </DockPanel>
 
         <!-- Empty state -->
         <Border Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="640"
@@ -53,7 +53,7 @@
                         <CheckBox DockPanel.Dock="Left" IsChecked="{Binding SelectedForCompare}" VerticalAlignment="Center" MinWidth="0" Margin="0,0,8,0"
                                   ToolTip="{i:T sessions.selectForCompare}" AutomationProperties.Name="{i:T sessions.selectForCompare}"/>
                         <StackPanel>
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
                             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="12"/>
                             <TextBlock Text="{Binding EventsText}" FontSize="12" Foreground="{DynamicResource WarningBrush}"
                                        Visibility="{Binding EventsText, Converter={StaticResource Visible}}"/>
@@ -66,107 +66,112 @@
         <GridSplitter Grid.Row="1" Grid.Column="1" Width="8" HorizontalAlignment="Center" Background="Transparent"
                       Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
 
-        <!-- Detail -->
-        <ScrollViewer Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
-                      Visibility="{Binding HasSelection, Converter={StaticResource Visible}}" Padding="4,0,8,0">
-            <StackPanel>
-                <Grid Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="{i:T sessions.name}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                    <TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,2" AutomationProperties.Name="{i:T sessions.name}"/>
-                    <TextBlock Grid.Row="1" Text="{i:T sessions.note}" Style="{StaticResource KeyText}" VerticalAlignment="Top" Margin="0,8,16,0"/>
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Margin="0,2" AcceptsReturn="True"
-                             TextWrapping="Wrap" MinHeight="56" AutomationProperties.Name="{i:T sessions.note}" ToolTip="{i:T sessions.noteHint}"/>
-                </Grid>
-                <WrapPanel Margin="0,0,0,8">
-                    <Button Content="{i:T common.save}" Command="{Binding SaveMetaCommand}" Margin="0,0,8,4"/>
-                    <Button Content="{i:T sessions.exportHtml}" Command="{Binding ExportHtmlCommand}" Margin="0,0,8,4"/>
-                    <Button Content="{i:T sessions.exportJson}" Command="{Binding ExportJsonCommand}" Margin="0,0,8,4"/>
-                    <Button Content="{i:T common.delete}" Command="{Binding DeleteCommand}" Margin="0,0,8,4"/>
-                </WrapPanel>
-                <TextBlock Text="{Binding InfoLine}" Style="{StaticResource Muted}"/>
-                <TextBlock Text="{Binding CoverageLine}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
-
-                <TextBlock Text="{i:T report.checks}" Style="{StaticResource SectionTitle}"/>
-                <ItemsControl ItemsSource="{Binding Checks}" Focusable="False" Margin="0,0,0,12">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel Margin="0,1">
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding Symbol}" Width="20" Foreground="{DynamicResource MutedTextBrush}"/>
-                                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}">
-                                    <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text="  "/><Run Text="{Binding State, Mode=OneWay}"/>
-                                </TextBlock>
-                            </DockPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <TextBlock Text="{i:T report.events}" Style="{StaticResource SectionTitle}"/>
-                <TextBlock Text="{Binding NoEventsText}" Style="{StaticResource Body}" Foreground="{DynamicResource OkBrush}" Margin="0,0,0,8"
-                           Visibility="{Binding NoEventsText, Converter={StaticResource Visible}}"/>
-                <TextBlock Text="{i:T sessions.eventHint}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
-                <ItemsControl ItemsSource="{Binding Events}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Button Command="{Binding DataContext.ShowEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8" Margin="0,0,0,6"
-                                    AutomationProperties.Name="{Binding Title}">
-                                <StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Symbol}" Margin="0,0,6,0"/>
-                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding Time}" Margin="10,0,0,0" Opacity="0.8"/>
-                                        <TextBlock Text="{Binding Severity}" Margin="10,0,0,0" Opacity="0.8"/>
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                    <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasNext, Converter={StaticResource Visible}}">
-                                        <Run Text="{i:T report.event.next}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding Next, Mode=OneWay}"/>
-                                    </TextBlock>
-                                    <TextBlock TextWrapping="Wrap" Margin="0,2,0,0" Opacity="0.75" Visibility="{Binding HasLimits, Converter={StaticResource Visible}}">
-                                        <Run Text="{i:T report.event.limits}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding Limits, Mode=OneWay}"/>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <DockPanel Margin="0,16,0,8">
-                    <Button DockPanel.Dock="Right" Content="{i:T sessions.resetZoom}" Command="{Binding ResetZoomCommand}" Margin="0"/>
-                    <StackPanel>
-                        <TextBlock Text="{i:T report.charts}" Style="{StaticResource SectionTitle}" Margin="0"/>
-                        <TextBlock Text="{Binding ZoomText}" Style="{StaticResource Muted}"/>
-                        <TextBlock Text="{i:T sessions.chartHint}" Style="{StaticResource Muted}"/>
-                    </StackPanel>
+        <!-- Detail: compact header, then tabs -->
+        <DockPanel Grid.Row="1" Grid.Column="2" Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Right" Margin="8,0,0,0">
+                        <Button Content="{i:T common.save}" Command="{Binding SaveMetaCommand}" Margin="0,0,6,4"/>
+                        <Button Content="HTML…" ToolTip="{i:T sessions.exportHtml}" Command="{Binding ExportHtmlCommand}" Margin="0,0,6,4"/>
+                        <Button Content="JSON…" ToolTip="{i:T sessions.exportJson}" Command="{Binding ExportJsonCommand}" Margin="0,0,6,4"/>
+                        <Button Content="CSV…" ToolTip="{i:T sessions.exportCsv}" Command="{Binding ExportCsvCommand}" Margin="0,0,6,4"/>
+                        <Button Content="{i:T common.delete}" Command="{Binding DeleteCommand}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Top"
+                             AutomationProperties.Name="{i:T sessions.name}" ToolTip="{i:T sessions.name}"/>
                 </DockPanel>
-                <ItemsControl ItemsSource="{Binding Charts}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Style="{StaticResource Card}" Padding="6" Margin="0,0,0,8">
-                                <StackPanel>
-                                    <ComboBox ItemsSource="{Binding DataContext.MetricChoices, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                              SelectedItem="{Binding Choice}" DisplayMemberPath="Title" Margin="0,0,0,4" HorizontalAlignment="Stretch"
-                                              AutomationProperties.Name="{i:T sessions.metric}"/>
-                                    <c:ChartView Series="{Binding Series}" LineIndex="{Binding Line}" Height="190"
-                                                 From="{Binding DataContext.From, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 To="{Binding DataContext.To, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 CursorX="{Binding DataContext.Cursor, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 Bands="{Binding DataContext.Bands, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 SelectionCommand="{Binding DataContext.ZoomCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 ResetCommand="{Binding DataContext.ResetZoomCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <TextBlock Text="{Binding InfoLine}" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
+                <TextBlock Text="{Binding CoverageLine}" Style="{StaticResource Muted}"/>
             </StackPanel>
-        </ScrollViewer>
+
+            <TabControl SelectedIndex="{Binding DetailTab}" Background="Transparent" BorderThickness="0">
+                <TabItem Header="{Binding EventsTabHeader}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,8,8,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding NoEventsText}" Style="{StaticResource Body}" Foreground="{DynamicResource OkBrush}" Margin="0,0,0,8"
+                                       Visibility="{Binding NoEventsText, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{i:T sessions.eventHint}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
+                            <ItemsControl ItemsSource="{Binding Events}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding DataContext.ShowEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8" Margin="0,0,0,6"
+                                                AutomationProperties.Name="{Binding Title}">
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Symbol}" Margin="0,0,6,0"/>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Time}" Margin="10,0,0,0" Opacity="0.8"/>
+                                                    <TextBlock Text="{Binding Severity}" Margin="10,0,0,0" Opacity="0.8"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasNext, Converter={StaticResource Visible}}">
+                                                    <Run Text="{i:T report.event.next}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding Next, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBlock TextWrapping="Wrap" Margin="0,2,0,0" Opacity="0.75" Visibility="{Binding HasLimits, Converter={StaticResource Visible}}">
+                                                    <Run Text="{i:T report.event.limits}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding Limits, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{i:T report.checks}" Style="{StaticResource SectionTitle}" Margin="0,12,0,6"/>
+                            <ItemsControl ItemsSource="{Binding Checks}" Focusable="False" Margin="0,0,0,12">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,1">
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Symbol}" Width="20" Foreground="{DynamicResource MutedTextBrush}"/>
+                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}">
+                                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text="  "/><Run Text="{Binding State, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Expander Header="{i:T sessions.note}" IsExpanded="{Binding HasNote, Mode=OneTime}" Foreground="{DynamicResource TextBrush}">
+                                <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" AcceptsReturn="True"
+                                         TextWrapping="Wrap" MinHeight="64" AutomationProperties.Name="{i:T sessions.note}" ToolTip="{i:T sessions.noteHint}"/>
+                            </Expander>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="{i:T report.charts}">
+                    <DockPanel Margin="0,8,0,0">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,8,6">
+                            <Button DockPanel.Dock="Right" Content="{i:T sessions.resetZoom}" Command="{Binding ResetZoomCommand}" Margin="0"/>
+                            <TextBlock VerticalAlignment="Center" Style="{StaticResource Muted}">
+                                <Run Text="{Binding ZoomText, Mode=OneWay}"/><Run Text=" · "/><Run Text="{i:T sessions.chartHint}"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding Charts}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Columns="{Binding DataContext.ChartColumns, RelativeSource={RelativeSource AncestorType=UserControl}}"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource Card}" Padding="6" Margin="0,0,8,8">
+                                            <DockPanel>
+                                                <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding DataContext.MetricChoices, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                          SelectedItem="{Binding Choice}" DisplayMemberPath="Title" Margin="0,0,0,4" HorizontalAlignment="Stretch"
+                                                          AutomationProperties.Name="{i:T sessions.metric}"/>
+                                                <c:ChartView Series="{Binding Series}" LineIndex="{Binding Line}" Height="200"
+                                                             From="{Binding DataContext.From, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                             To="{Binding DataContext.To, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                             CursorX="{Binding DataContext.Cursor, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                             Bands="{Binding DataContext.Bands, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                             SelectionCommand="{Binding DataContext.ZoomCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                             ResetCommand="{Binding DataContext.ResetZoomCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </TabItem>
+            </TabControl>
+        </DockPanel>
     </Grid>
 </UserControl>

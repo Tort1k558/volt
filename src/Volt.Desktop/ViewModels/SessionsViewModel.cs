@@ -114,6 +114,8 @@ public sealed class SessionsViewModel : PageViewModel
     private IReadOnlyList<ChartBand> _bands = [];
     private long? _pendingSelect;
     private bool _loading;
+    private int _detailTab;
+    private int _chartColumns = 2;
 
     public SessionsViewModel(MainViewModel main) : base(main)
     {
@@ -121,6 +123,7 @@ public sealed class SessionsViewModel : PageViewModel
         DeleteCommand = new RelayCommand(Delete, () => _selected is not null && !IsCurrentRecording(_selected.Id));
         ExportHtmlCommand = new RelayCommand(() => Export(html: true), () => _data is not null);
         ExportJsonCommand = new RelayCommand(() => Export(html: false), () => _data is not null);
+        ExportCsvCommand = new RelayCommand(ExportCsv, () => _data is not null);
         ImportCommand = new RelayCommand(Import);
         CompareCommand = new RelayCommand(CompareSelected, () => Sessions.Count(s => s.SelectedForCompare) == 2);
         ResetZoomCommand = new RelayCommand(ResetZoom, () => _data is not null);
@@ -144,6 +147,14 @@ public sealed class SessionsViewModel : PageViewModel
     public RelayCommand DeleteCommand { get; }
     public RelayCommand ExportHtmlCommand { get; }
     public RelayCommand ExportJsonCommand { get; }
+    public RelayCommand ExportCsvCommand { get; }
+    public int DetailTab { get => _detailTab; set => Set(ref _detailTab, value); }
+    public int ChartColumns { get => _chartColumns; private set => Set(ref _chartColumns, value); }
+    public bool HasNote => _data is not null && _data.Info.Note.Length > 0;
+    public string EventsTabHeader => _data is null ? Loc.T("report.events")
+        : Loc.F("sessions.eventsTab", _data.Events.Count(e => e.Kind != EventKind.Marker), _data.Checks.Count(c => c.State == CheckState.NotChecked));
+
+    public void UpdateLayout(double width) => ChartColumns = width > 1100 ? 2 : 1;
     public RelayCommand ImportCommand { get; }
     public RelayCommand CompareCommand { get; }
     public RelayCommand ResetZoomCommand { get; }
@@ -315,6 +326,8 @@ public sealed class SessionsViewModel : PageViewModel
         Raise(nameof(CoverageLine));
         Raise(nameof(NoEventsText));
         Raise(nameof(ZoomText));
+        Raise(nameof(HasNote));
+        Raise(nameof(EventsTabHeader));
     }
 
     internal void RenderChart(SessionChart chart)
@@ -351,6 +364,7 @@ public sealed class SessionsViewModel : PageViewModel
         long length = Math.Max(ev.EndMs - ev.StartMs, 10_000);
         SetRange(ev.StartMs - length, ev.EndMs + length);
         Cursor = ev.StartMs;
+        DetailTab = 1;
     }
 
     private void SaveMeta()
@@ -407,6 +421,24 @@ public sealed class SessionsViewModel : PageViewModel
     }
 
     private static string Services_AppVersion => Volt.Desktop.Services.AppServices.AppVersion;
+
+    private void ExportCsv()
+    {
+        if (_data is null) return;
+        string safeName = string.Concat(_data.Info.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        var dialog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = $"volt-{(safeName.Length > 0 ? safeName : "session")}.csv" };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
+            CsvExporter.Export(_data, writer);
+            Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Main.ShowBanner(Loc.F("common.saveFailed", ex.Message), error: true);
+        }
+    }
 
     private void Import()
     {

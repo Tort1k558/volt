@@ -19,6 +19,7 @@
         <DataTemplate DataType="{x:Type vm:CompareViewModel}"><v:CompareView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:BenchmarkViewModel}"><v:BenchmarkView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:StressViewModel}"><v:StressView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:LatencyViewModel}"><v:LatencyView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
@@ -59,13 +60,28 @@
                     </StackPanel>
                 </Border>
 
-                <ListBox x:Name="Nav" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}"
+                <ListBox x:Name="Nav" ItemsSource="{Binding NavView}" SelectedItem="{Binding SelectedNav}"
                          Background="Transparent" BorderThickness="0" Margin="6,0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          AutomationProperties.Name="{i:T nav.label}">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="10,12,6,4">
+                                        <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"
+                                                   Visibility="{Binding DataContext.CompactNav, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Hidden}}"/>
+                                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0"
+                                                Visibility="{Binding DataContext.CompactNav, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                            <Setter Property="Padding" Value="10,8"/>
+                            <Setter Property="Padding" Value="10,6"/>
+                            <Setter Property="MinHeight" Value="34"/>
                             <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
                             <Setter Property="ToolTip" Value="{Binding Title}"/>
                         </Style>

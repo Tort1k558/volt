@@ -3,116 +3,169 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <ScrollViewer Style="{StaticResource PageScroll}">
-        <StackPanel MaxWidth="1200" HorizontalAlignment="Left">
+    <DockPanel Margin="24,16,16,12">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <TextBlock Text="{i:T nav.stress}" Style="{StaticResource PageTitle}"/>
-            <TextBlock Text="{i:T stress.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+            <TextBlock Text="{i:T stress.warning}" Style="{StaticResource Muted}"/>
+        </StackPanel>
 
-            <Border Style="{StaticResource Banner}" Margin="0,0,12,12">
-                <TextBlock Text="{i:T stress.warning}" Style="{StaticResource Body}"/>
+        <!-- Live charts and history stay visible on the right for both tests -->
+        <DockPanel DockPanel.Dock="Right" Width="360" Margin="12,0,0,0">
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="4" Margin="0,0,0,8">
+                <c:ChartView Series="{Binding LoadChart}" From="{Binding From}" To="{Binding To}" CursorX="{Binding Cursor}" Labels="Relative" Height="150" LineIndex="0"/>
             </Border>
-
-            <Border Style="{StaticResource Card}">
-                <StackPanel IsEnabled="{Binding NotRunning}">
-                    <WrapPanel>
-                        <CheckBox Content="{i:T stress.cpu}" IsChecked="{Binding Cpu}" Margin="0,0,16,6"/>
-                        <CheckBox Content="{i:T stress.memory}" IsChecked="{Binding Memory}" Margin="0,0,16,6"/>
-                        <CheckBox Content="{i:T stress.stopOnError}" IsChecked="{Binding StopOnError}" Margin="0,0,16,6"/>
-                    </WrapPanel>
-                    <Grid Margin="0,8,0,0" HorizontalAlignment="Left">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="260"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition/>
-                            <RowDefinition/>
-                            <RowDefinition/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="{i:T stress.memoryLabel}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <Slider Grid.Column="1" Minimum="10" Maximum="90" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding MemoryShare}"
-                                IsEnabled="{Binding Memory}" VerticalAlignment="Center" AutomationProperties.Name="{i:T stress.memoryLabel}"/>
-                        <TextBlock Grid.Column="2" Text="{Binding MemoryShareText}" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-
-                        <TextBlock Grid.Row="1" Text="{i:T stress.duration}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Durations}" SelectedIndex="{Binding DurationIndex}" Margin="0,6" AutomationProperties.Name="{i:T stress.duration}"/>
-
-                        <TextBlock Grid.Row="2" Text="{i:T stress.tempLimit}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <Slider Grid.Row="2" Grid.Column="1" Minimum="70" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding TemperatureLimit}"
-                                VerticalAlignment="Center" AutomationProperties.Name="{i:T stress.tempLimit}"/>
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding TemperatureLimitText}" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                    </Grid>
-                    <TextBlock Text="{Binding TemperatureNote}" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
-                </StackPanel>
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="4" Margin="0,0,0,8">
+                <c:ChartView Series="{Binding TempChart}" From="{Binding From}" To="{Binding To}" CursorX="{Binding Cursor}" Labels="Relative" Height="150" LineIndex="1"/>
             </Border>
-
-            <WrapPanel Margin="0,0,0,12">
-                <Button Content="{i:T stress.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="160" Margin="0,0,8,4"/>
-                <Button Content="{i:T stress.stop}" Command="{Binding StopCommand}" MinWidth="120" Margin="0,0,8,4"/>
-            </WrapPanel>
-
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="{Binding State}" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="{i:T stress.elapsed}" Style="{StaticResource KeyText}"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Elapsed}" Style="{StaticResource Body}"/>
-                        <TextBlock Grid.Row="1" Text="{i:T stress.cpuLabel}" Style="{StaticResource KeyText}"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CpuWork}" Style="{StaticResource Body}"/>
-                        <TextBlock Grid.Row="2" Text="{i:T stress.memoryWorkLabel}" Style="{StaticResource KeyText}"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding MemoryWork}" Style="{StaticResource Body}"/>
-                        <TextBlock Grid.Row="3" Text="{i:T stress.errors}" Style="{StaticResource KeyText}"/>
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Errors}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Grid.Row="4" Text="{i:T stress.temperature}" Style="{StaticResource KeyText}"/>
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Temperature}" Style="{StaticResource Body}"/>
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding ErrorLines}" Focusable="False" Margin="0,8,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" FontFamily="Consolas" Foreground="{DynamicResource CriticalBrush}" TextWrapping="Wrap"/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <Grid Margin="0,0,12,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="12"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Border Style="{StaticResource Card}" Margin="0" Padding="4">
-                    <c:ChartView Series="{Binding LoadChart}" From="{Binding From}" To="{Binding To}" CursorX="{Binding Cursor}" Labels="Relative" Height="170" LineIndex="0"/>
-                </Border>
-                <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" Padding="4">
-                    <c:ChartView Series="{Binding TempChart}" From="{Binding From}" To="{Binding To}" CursorX="{Binding Cursor}" Labels="Relative" Height="170" LineIndex="1"/>
-                </Border>
-            </Grid>
-
-            <TextBlock Text="{i:T stress.method.title}" Style="{StaticResource SectionTitle}"/>
-            <TextBlock Text="{i:T stress.method.text}" Style="{StaticResource Body}" Margin="0,0,12,16" MaxWidth="900" HorizontalAlignment="Left"/>
-
-            <TextBlock Text="{i:T bench.history}" Style="{StaticResource SectionTitle}"/>
-            <TextBlock Text="{i:T bench.historyEmpty}" Style="{StaticResource Muted}" Visibility="{Binding History.Count, Converter={StaticResource Hidden}}"/>
-            <ItemsControl ItemsSource="{Binding History}" Focusable="False">
-                <ItemsControl.ItemTemplate>
+            <TextBlock DockPanel.Dock="Top" Text="{i:T bench.history}" Style="{StaticResource SectionTitle}" Margin="0,4,0,4"/>
+            <TextBlock DockPanel.Dock="Top" Text="{i:T bench.historyEmpty}" Style="{StaticResource Muted}" Visibility="{Binding History.Count, Converter={StaticResource Hidden}}"/>
+            <ListBox ItemsSource="{Binding History}" BorderThickness="0" Background="Transparent" AutomationProperties.Name="{i:T bench.history}">
+                <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal" Margin="0,2">
-                            <TextBlock Text="{Binding StartedUtc, StringFormat=\{0:yyyy-MM-dd HH:mm\} UTC}" Width="150" Foreground="{DynamicResource MutedTextBrush}"/>
-                            <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextBrush}"/>
+                        <StackPanel>
+                            <TextBlock Text="{Binding StartedUtc, StringFormat=\{0:yyyy-MM-dd HH:mm\} UTC}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/>
+                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                         </StackPanel>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
-    </ScrollViewer>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+
+        <TabControl Background="Transparent" BorderThickness="0">
+            <TabItem Header="{i:T stress.tab.cpu}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,8,4,0">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel IsEnabled="{Binding NotRunning}">
+                                <WrapPanel>
+                                    <CheckBox Content="{i:T stress.cpu}" IsChecked="{Binding Cpu}" Margin="0,0,16,6"/>
+                                    <CheckBox Content="{i:T stress.memory}" IsChecked="{Binding Memory}" Margin="0,0,16,6"/>
+                                    <CheckBox Content="{i:T stress.stopOnError}" IsChecked="{Binding StopOnError}" Margin="0,0,16,6"/>
+                                </WrapPanel>
+                                <Grid Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Text="{i:T stress.memoryLabel}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                                    <Slider Grid.Column="1" Minimum="10" Maximum="90" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding MemoryShare}"
+                                            IsEnabled="{Binding Memory}" VerticalAlignment="Center" AutomationProperties.Name="{i:T stress.memoryLabel}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding MemoryShareText}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock Grid.Row="1" Text="{i:T stress.duration}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Durations}" SelectedIndex="{Binding DurationIndex}" Margin="0,6" AutomationProperties.Name="{i:T stress.duration}"/>
+                                    <TextBlock Grid.Row="2" Text="{i:T stress.tempLimit}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                                    <Slider Grid.Row="2" Grid.Column="1" Minimum="70" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding TemperatureLimit}"
+                                            VerticalAlignment="Center" AutomationProperties.Name="{i:T stress.tempLimit}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding TemperatureLimitText}" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding TemperatureNote}" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="{i:T stress.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="150" Margin="0,0,8,4"/>
+                            <Button Content="{i:T stress.stop}" Command="{Binding StopCommand}" MinWidth="110" Margin="0,0,8,4"/>
+                        </WrapPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding State}" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Text="{i:T stress.elapsed}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Elapsed}" Style="{StaticResource Body}"/>
+                                    <TextBlock Grid.Row="1" Text="{i:T stress.cpuLabel}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CpuWork}" Style="{StaticResource Body}"/>
+                                    <TextBlock Grid.Row="2" Text="{i:T stress.memoryWorkLabel}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding MemoryWork}" Style="{StaticResource Body}"/>
+                                    <TextBlock Grid.Row="3" Text="{i:T stress.errors}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Errors}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock Grid.Row="4" Text="{i:T stress.temperature}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Temperature}" Style="{StaticResource Body}"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding ErrorLines}" Focusable="False" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontFamily="Consolas" Foreground="{DynamicResource CriticalBrush}" TextWrapping="Wrap"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                        <Expander Header="{i:T stress.method.title}" Foreground="{DynamicResource TextBrush}" Margin="0,0,12,8">
+                            <TextBlock Text="{i:T stress.method.text}" Style="{StaticResource Body}" Margin="0,6,0,0"/>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="{i:T stress.tab.gpu}" DataContext="{Binding Gpu}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,8,4,0">
+                    <StackPanel>
+                        <TextBlock Text="{i:T gpustress.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel IsEnabled="{Binding NotRunning}">
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{i:T gpustress.adapter}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                                    <ComboBox ItemsSource="{Binding Adapters}" SelectedItem="{Binding Adapter}" DisplayMemberPath="Name" MinWidth="260" HorizontalAlignment="Left"
+                                              AutomationProperties.Name="{i:T gpustress.adapter}"/>
+                                </DockPanel>
+                                <WrapPanel>
+                                    <CheckBox Content="{i:T gpustress.compute}" IsChecked="{Binding Compute}" Margin="0,0,16,6"/>
+                                    <CheckBox Content="{i:T gpustress.vram}" IsChecked="{Binding Vram}" Margin="0,0,16,6"/>
+                                    <CheckBox Content="{i:T stress.stopOnError}" IsChecked="{Binding StopOnError}" Margin="0,0,16,6"/>
+                                </WrapPanel>
+                                <Grid Margin="0,4,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Text="{i:T gpustress.vramLabel}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                                    <Slider Grid.Column="1" Minimum="10" Maximum="90" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding VramShare}"
+                                            IsEnabled="{Binding Vram}" VerticalAlignment="Center" AutomationProperties.Name="{i:T gpustress.vramLabel}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding VramShareText}" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock Grid.Row="1" Text="{i:T stress.duration}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding DataContext.Durations, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              SelectedIndex="{Binding DurationIndex}" Margin="0,6" AutomationProperties.Name="{i:T stress.duration}"/>
+                                    <TextBlock Grid.Row="2" Text="{i:T gpustress.tempLimit}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                                    <Slider Grid.Row="2" Grid.Column="1" Minimum="70" Maximum="105" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding TemperatureLimit}"
+                                            VerticalAlignment="Center" AutomationProperties.Name="{i:T gpustress.tempLimit}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding TemperatureLimitText}" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="{i:T stress.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="150" Margin="0,0,8,4"/>
+                            <Button Content="{i:T stress.stop}" Command="{Binding StopCommand}" MinWidth="110" Margin="0,0,8,4"/>
+                        </WrapPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding State}" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock Text="{i:T stress.elapsed}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Elapsed}" Style="{StaticResource Body}"/>
+                                    <TextBlock Grid.Row="1" Text="{i:T gpustress.computeLabel}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ComputeText}" Style="{StaticResource Body}"/>
+                                    <TextBlock Grid.Row="2" Text="{i:T gpustress.vram}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding VramText}" Style="{StaticResource Body}"/>
+                                    <TextBlock Grid.Row="3" Text="{i:T stress.errors}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Errors}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock Grid.Row="4" Text="{i:T gpustress.temperature}" Style="{StaticResource KeyText}"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Temperature}" Style="{StaticResource Body}"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Expander Header="{i:T stress.method.title}" Foreground="{DynamicResource TextBrush}" Margin="0,0,12,8">
+                            <TextBlock Text="{i:T gpustress.method}" Style="{StaticResource Body}" Margin="0,6,0,0"/>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
 </UserControl>

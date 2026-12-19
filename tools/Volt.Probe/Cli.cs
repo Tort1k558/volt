@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using Volt.Bench;
 using Volt.Windows.Inventory;
@@ -10,7 +10,7 @@ internal static class Cli
         var categories = args.Length > 0
             ? args[0].Split(',').Select(c => c.Trim().ToLowerInvariant() switch
             {
-                "cpu" => BenchCategory.Cpu, "mem" or "memory" => BenchCategory.Memory, "cache" => BenchCategory.Cache, "disk" => BenchCategory.Disk,
+                "cpu" => BenchCategory.Cpu, "cpux" or "ext" => BenchCategory.CpuExtended, "gpu" => BenchCategory.Gpu, "mem" or "memory" => BenchCategory.Memory, "cache" => BenchCategory.Cache, "disk" => BenchCategory.Disk,
                 _ => throw new ArgumentException($"Unknown category '{c}'."),
             }).ToArray()
             : [BenchCategory.Cpu, BenchCategory.Memory, BenchCategory.Cache];
@@ -24,6 +24,12 @@ internal static class Cli
 
         var context = new BenchContext { Caches = caches, DiskDirectory = args.Length > 1 ? args[1] : Path.GetTempPath() };
         var tests = BenchRunner.CreateSuite(categories);
+        if (categories.Contains(BenchCategory.Gpu))
+        {
+            var adapter = Volt.Gpu.GpuDevice.Enumerate().FirstOrDefault();
+            Console.WriteLine(adapter is null ? "GPU: none" : $"GPU: {adapter.Name}, {adapter.DedicatedBytes >> 20} MB");
+            if (adapter is not null) tests.AddRange(Volt.Gpu.GpuBench.CreateSuite(adapter));
+        }
         var report = BenchRunner.Run(tests, context, new Progress<BenchProgress>(p =>
         {
             if (p.Run == 0) Console.Error.WriteLine($"[{p.Index + 1}/{p.Count}] {p.TestId}");
@@ -38,6 +44,46 @@ internal static class Cli
         Console.WriteLine($"Scores (formula v{report.Scores.FormulaVersion}): overall {report.Scores.Overall}, CPU {report.Scores.Cpu}, memory {report.Scores.Memory}, cache {report.Scores.Cache}, disk {report.Scores.Disk}");
         Console.WriteLine($"Duration {report.DurationSeconds:0} s");
         File.WriteAllText("bench-result.json", JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        return 0;
+    }
+
+    public static int Latency()
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var p in LatencyProbe.MeasureCurve(LatencyProbe.CurveSizes()))
+            Console.WriteLine($"{(p.Bytes >= 1 << 20 ? $"{p.Bytes >> 20} MB" : $"{p.Bytes >> 10} KB"),10} {p.Nanoseconds,8:0.00} ns");
+        Console.WriteLine($"curve {sw.Elapsed.TotalSeconds:0} s");
+        sw.Restart();
+        int n = Environment.ProcessorCount;
+        var m = LatencyProbe.MeasureCoreToCore(n);
+        Console.Write("     ");
+        for (int j = 0; j < n; j++) Console.Write($"{j,5}");
+        Console.WriteLine();
+        for (int i = 0; i < n; i++)
+        {
+            Console.Write($"{i,5}");
+            for (int j = 0; j < n; j++) Console.Write(double.IsNaN(m[i, j]) ? "    -" : $"{m[i, j],5:0}");
+            Console.WriteLine();
+        }
+        Console.WriteLine($"core-to-core {sw.Elapsed.TotalSeconds:0} s");
+        return 0;
+    }
+
+    public static int GpuStress(string[] args)
+    {
+        int seconds = args.Length > 0 && int.TryParse(args[0], out int s) ? s : 20;
+        var adapter = Volt.Gpu.GpuDevice.Enumerate().First();
+        using var test = new Volt.Gpu.GpuStressTest(adapter, new Volt.Gpu.GpuStressOptions { Duration = TimeSpan.FromSeconds(seconds), VramShare = 0.5 });
+        using var done = new ManualResetEventSlim();
+        test.Stopped += _ => done.Set();
+        test.Start();
+        while (!done.Wait(2000))
+        {
+            var st = test.Status();
+            Console.WriteLine($"{st.Elapsed:mm\\:ss} compute passes {st.ComputePasses} err {st.ComputeErrors}; vram {st.VramBytes >> 20} MB passes {st.VramPasses} err {st.VramErrors}");
+        }
+        var f = test.Status();
+        Console.WriteLine($"Stopped: {f.StopReason} {f.Detail}; compute {f.ComputePasses}/{f.ComputeErrors}; vram {f.VramPasses}/{f.VramErrors}");
         return 0;
     }
 

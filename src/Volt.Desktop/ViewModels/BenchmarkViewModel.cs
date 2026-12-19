@@ -51,13 +51,13 @@ public sealed class BenchmarkViewModel : PageViewModel
     private double _progressValue;
     private BenchReport? _report;
     private VoltDatabase.TestRun? _selectedHistory;
-    private bool _cpu = true, _memory = true, _cache = true, _disk;
+    private bool _cpu = true, _memory = true, _cache = true, _disk, _cpuExtended = true, _gpu = true;
     private DriveChoice? _drive;
     private int _diskSizeIndex = 1;
 
     public BenchmarkViewModel(MainViewModel main) : base(main)
     {
-        RunCommand = new RelayCommand(() => _ = RunAsync(), () => !Running && (Cpu || Memory || Cache || (Disk && Drive is not null)));
+        RunCommand = new RelayCommand(() => _ = RunAsync(), () => !Running && (Cpu || CpuExtended || Gpu || Memory || Cache || (Disk && Drive is not null)));
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => Running);
         ExportCommand = new RelayCommand(Export, () => _report is not null);
         DeleteHistoryCommand = new RelayCommand(DeleteHistory, () => _selectedHistory is not null && !Running);
@@ -77,6 +77,10 @@ public sealed class BenchmarkViewModel : PageViewModel
     public bool Memory { get => _memory; set => Set(ref _memory, value); }
     public bool Cache { get => _cache; set => Set(ref _cache, value); }
     public bool Disk { get => _disk; set => Set(ref _disk, value); }
+    public bool CpuExtended { get => _cpuExtended; set => Set(ref _cpuExtended, value); }
+    public bool Gpu { get => _gpu; set => Set(ref _gpu, value); }
+    public string ScoreGpu => Score(_report?.Scores.Gpu);
+    public string ScoreCpuExtended => Score(_report?.Scores.CpuExtended);
     public DriveChoice? Drive { get => _drive; set => Set(ref _drive, value); }
     public string[] DiskSizes { get; } = ["256 MB", "1 GB", "4 GB"];
     public int DiskSizeIndex { get => _diskSizeIndex; set => Set(ref _diskSizeIndex, value); }
@@ -142,6 +146,7 @@ public sealed class BenchmarkViewModel : PageViewModel
         }
         var categories = new List<BenchCategory>();
         if (Cpu) categories.Add(BenchCategory.Cpu);
+        if (CpuExtended) categories.Add(BenchCategory.CpuExtended);
         if (Memory) categories.Add(BenchCategory.Memory);
         if (Cache) categories.Add(BenchCategory.Cache);
         if (Disk && Drive is not null) categories.Add(BenchCategory.Disk);
@@ -161,6 +166,11 @@ public sealed class BenchmarkViewModel : PageViewModel
             var caches = await Task.Run(() => Services.CacheSizes());
             var context = new BenchContext { Caches = caches, DiskDirectory = dir, DiskFileBytes = diskBytes, Cancellation = _cts.Token };
             var tests = BenchRunner.CreateSuite(categories);
+            if (Gpu)
+            {
+                var adapter = await Task.Run(() => Volt.Gpu.GpuDevice.Enumerate().FirstOrDefault());
+                if (adapter is not null) tests.AddRange(Volt.Gpu.GpuBench.CreateSuite(adapter));
+            }
             var progress = new Progress<BenchProgress>(p =>
             {
                 string name = Loc.Instance.Localizer.Has("bench.test." + p.TestId) ? Loc.T("bench.test." + p.TestId) : p.TestId;
@@ -205,7 +215,7 @@ public sealed class BenchmarkViewModel : PageViewModel
 
     private void RaiseReport()
     {
-        foreach (string p in new[] { nameof(HasReport), nameof(ScoreOverall), nameof(ScoreCpu), nameof(ScoreMemory), nameof(ScoreCache), nameof(ScoreDisk), nameof(ReportInfo) })
+        foreach (string p in new[] { nameof(HasReport), nameof(ScoreOverall), nameof(ScoreCpu), nameof(ScoreMemory), nameof(ScoreCache), nameof(ScoreDisk), nameof(ScoreGpu), nameof(ScoreCpuExtended), nameof(ReportInfo) })
             Raise(p);
     }
 
