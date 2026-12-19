@@ -25,6 +25,19 @@ if (args.Length > 0 && args[0] == "crash")
     foreach (var c in Volt.Windows.Crashes.CrashAnalyzer.Read()) Console.WriteLine($"log {c.TimeUtc:u} {c.Code} {c.Source} {c.ProbableDriver}");
     return 0;
 }
+if (args.Length > 0 && args[0] == "disks")
+{
+    var lines = new List<string>();
+    foreach (var d in Volt.Windows.Inventory.DiskDetails.Read())
+    {
+        lines.Add($"{d.Model} {d.Interface} {d.MediaType} {d.Health} fw={d.Firmware} t={d.Temperature} wear={d.WearPercent} poh={d.PowerOnHours} rel={d.ReliabilityAvailable} predict={d.PredictFailure} vols={string.Join(",", d.Volumes)} smart={d.Smart.Count}");
+        if (d.Nvme is { } n) lines.Add($"   NVMe: {n}");
+        foreach (var a in d.Smart.Take(40)) lines.Add($"   {a.Id,3} {a.Name,-32} {a.Value,3} {a.Worst,3} {a.Threshold,3} raw={a.Raw} {(a.Failing ? "FAIL" : "")}{(a.Concerning ? "!" : "")}");
+    }
+    foreach (var l in lines) Console.WriteLine(l);
+    if (args.Length > 1) File.WriteAllLines(args[1], lines);
+    return 0;
+}
 if (args.Length > 0 && args[0] == "bench") return Cli.Bench(args.Skip(1).ToArray());
 if (args.Length > 0 && args[0] == "stress") return Cli.Stress(args.Skip(1).ToArray());
 if (args.Length > 0 && args[0] == "latency") return Cli.Latency();

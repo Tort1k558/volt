@@ -1,0 +1,246 @@
+using System.Globalization;
+using System.Management;
+
+namespace Volt.Windows.Inventory;
+
+public sealed record SmartAttribute(int Id, string Name, int Value, int Worst, int Threshold, long Raw)
+{
+    /// <summary>Normalised value at or below the vendor threshold means the drive itself considers the attribute failed.</summary>
+    public bool Failing => Threshold > 0 && Value > 0 && Value <= Threshold;
+    /// <summary>Raw counters that should stay zero on a healthy drive.</summary>
+    public bool Concerning => Raw > 0 && Id is 5 or 196 or 197 or 198 or 187 or 188;
+}
+
+public sealed class DiskDetail
+{
+    public string Model { get; set; } = "";
+    public string Interface { get; set; } = "";
+    public string MediaType { get; set; } = "";
+    public long SizeBytes { get; set; }
+    public string Health { get; set; } = "";
+    public string Firmware { get; set; } = "";
+    public int? Temperature { get; set; }
+    public int? TemperatureMax { get; set; }
+    public int? WearPercent { get; set; }
+    public long? PowerOnHours { get; set; }
+    public long? StartStopCycles { get; set; }
+    public long? ReadErrorsUncorrected { get; set; }
+    public long? WriteErrorsUncorrected { get; set; }
+    public long? ReadErrorsTotal { get; set; }
+    public long? ReadLatencyMaxMs { get; set; }
+    public long? WriteLatencyMaxMs { get; set; }
+    public bool? PredictFailure { get; set; }
+    public List<SmartAttribute> Smart { get; set; } = [];
+    public List<string> Volumes { get; set; } = [];
+    public bool ReliabilityAvailable { get; set; }
+    public NvmeHealthLog? Nvme { get; set; }
+    public int DiskNumber { get; set; } = -1;
+}
+
+/// <summary>
+/// Disk details from Windows Storage (health, reliability counters) and, for SATA drives, the raw SMART table.
+/// Reliability counters and SMART need administrator rights; without them only the basic data is filled.
+/// Serial numbers are not read.
+/// </summary>
+public static class DiskDetails
+{
+    private const string Storage = @"\\.\root\Microsoft\Windows\Storage";
+
+    public static List<DiskDetail> Read()
+    {
+        var list = new List<DiskDetail>();
+        var smartByModel = ReadSmart();
+        using var searcher = new ManagementObjectSearcher(Storage, "SELECT * FROM MSFT_PhysicalDisk");
+        using var disks = searcher.Get();
+        foreach (ManagementObject disk in disks)
+        {
+            using (disk)
+            {
+                var d = new DiskDetail
+                {
+                    Model = (disk["FriendlyName"]?.ToString() ?? "").Trim(),
+                    SizeBytes = Convert.ToInt64(disk["Size"] ?? 0L, CultureInfo.InvariantCulture),
+                    Interface = Convert.ToInt32(disk["BusType"] ?? 0, CultureInfo.InvariantCulture) switch { 7 => "USB", 8 => "RAID", 11 => "SATA", 17 => "NVMe", 10 => "SAS", 3 => "ATA", _ => "" },
+                    MediaType = Convert.ToInt32(disk["MediaType"] ?? 0, CultureInfo.InvariantCulture) switch { 3 => "HDD", 4 => "SSD", 5 => "SCM", _ => "" },
+                    Health = Convert.ToInt32(disk["HealthStatus"] ?? 5, CultureInfo.InvariantCulture) switch { 0 => "healthy", 1 => "warning", 2 => "critical", _ => "unknown" },
+                    Firmware = (disk["FirmwareVersion"]?.ToString() ?? "").Trim(),
+                    DiskNumber = int.TryParse(disk["DeviceId"]?.ToString(), out int number) ? number : -1,
+                };
+                if (d.Interface == "NVMe" && d.DiskNumber >= 0)
+                {
+                    try
+                    {
+                        d.Nvme = NvmeHealth.Read(d.DiskNumber);
+
+                    }
+                    catch (Exception) { /* needs administrator rights */ }
+                }
+                try
+                {
+                    foreach (ManagementObject r in disk.GetRelated("MSFT_StorageReliabilityCounter"))
+                    {
+                        using (r)
+                        {
+                            d.ReliabilityAvailable = true;
+                            d.Temperature = Int(r["Temperature"]);
+                            d.TemperatureMax = Int(r["TemperatureMax"]) is > 0 and var tm ? tm : null;
+                            d.WearPercent = Int(r["Wear"]);
+                            d.PowerOnHours = Long(r["PowerOnHours"]);
+                            d.StartStopCycles = Long(r["StartStopCycleCount"]);
+                            d.ReadErrorsUncorrected = Long(r["ReadErrorsUncorrected"]);
+                            d.WriteErrorsUncorrected = Long(r["WriteErrorsUncorrected"]);
+                            d.ReadErrorsTotal = Long(r["ReadErrorsTotal"]);
+                            d.ReadLatencyMaxMs = Long(r["ReadLatencyMax"]);
+                            d.WriteLatencyMaxMs = Long(r["WriteLatencyMax"]);
+                        }
+                    }
+                }
+                catch (ManagementException) { /* needs administrator rights */ }
+                catch (UnauthorizedAccessException) { }
+
+                if (d.Nvme is { } n)
+                {
+                    d.PowerOnHours = n.PowerOnHours;
+                    d.WearPercent = n.PercentageUsed;
+                    d.Temperature ??= n.TemperatureC;
+                }
+
+                // SMART instance names contain the model, e.g. "SCSI\Disk&Ven_WDC&Prod_WDS240G2G0A-00JH\...".
+                var smart = smartByModel.FirstOrDefault(s => Matches(s.Key, d.Model));
+                if (smart.Value is not null)
+                {
+                    d.Smart = smart.Value.Attributes;
+                    d.PredictFailure = smart.Value.Predict;
+                    var poh = d.Smart.FirstOrDefault(a => a.Id == 9);
+                    if (d.PowerOnHours is null && poh is not null) d.PowerOnHours = poh.Raw & 0xFFFFFFFF;
+                }
+                list.Add(d);
+            }
+        }
+        AttachVolumes(list);
+        return list;
+    }
+
+    /// <summary>
+    /// SMART instance names look like "SCSI\Disk&amp;Ven_WDC&amp;Prod_WDS240G2G0A-00JH\5&amp;..."; the product id is truncated
+    /// to 16 characters, so the model must contain it.
+    /// </summary>
+    internal static bool Matches(string instance, string model)
+    {
+        static string Compact(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        int p = instance.IndexOf("Prod_", StringComparison.OrdinalIgnoreCase);
+        if (p < 0) return false;
+        string product = instance[(p + 5)..];
+        int end = product.IndexOfAny(['\\', '&']);
+        if (end >= 0) product = product[..end];
+        string key = Compact(product);
+        return key.Length >= 4 && Compact(model).Contains(key, StringComparison.Ordinal);
+    }
+
+    private static int? Int(object? o) => o is null ? null : Convert.ToInt32(o, CultureInfo.InvariantCulture);
+    private static long? Long(object? o) => o is null ? null : Convert.ToInt64(o, CultureInfo.InvariantCulture);
+
+    private sealed record SmartTable(List<SmartAttribute> Attributes, bool? Predict);
+
+    private static Dictionary<string, SmartTable> ReadSmart()
+    {
+        var result = new Dictionary<string, SmartTable>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var thresholds = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            using (var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT InstanceName, VendorSpecific FROM MSStorageDriver_FailurePredictThresholds"))
+            using (var c = s.Get())
+                foreach (ManagementObject o in c) using (o) thresholds[o["InstanceName"]?.ToString() ?? ""] = (byte[])o["VendorSpecific"];
+            var predict = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            using (var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT InstanceName, PredictFailure FROM MSStorageDriver_FailurePredictStatus"))
+            using (var c = s.Get())
+                foreach (ManagementObject o in c) using (o) predict[o["InstanceName"]?.ToString() ?? ""] = o["PredictFailure"] is true;
+            using (var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT InstanceName, VendorSpecific FROM MSStorageDriver_FailurePredictData"))
+            using (var c = s.Get())
+            {
+                foreach (ManagementObject o in c)
+                {
+                    using (o)
+                    {
+                        string name = o["InstanceName"]?.ToString() ?? "";
+                        var data = (byte[])o["VendorSpecific"];
+                        thresholds.TryGetValue(name, out var t);
+                        result[name] = new SmartTable(ParseSmart(data, t), predict.TryGetValue(name, out bool p) ? p : null);
+                    }
+                }
+            }
+        }
+        catch (ManagementException) { /* not elevated, or no SATA drives */ }
+        catch (UnauthorizedAccessException) { }
+        return result;
+    }
+
+    /// <summary>Parses the 512-byte ATA SMART data block: 30 entries of 12 bytes starting at offset 2.</summary>
+    internal static List<SmartAttribute> ParseSmart(byte[] data, byte[]? thresholds)
+    {
+        var list = new List<SmartAttribute>();
+        for (int i = 0; i < 30; i++)
+        {
+            int o = 2 + i * 12;
+            if (o + 12 > data.Length) break;
+            int id = data[o];
+            if (id == 0) continue;
+            long raw = 0;
+            for (int k = 5; k >= 0; k--) raw = (raw << 8) | data[o + 5 + k];
+            int threshold = 0;
+            if (thresholds is not null)
+                for (int j = 0; j < 30; j++)
+                {
+                    int to = 2 + j * 12;
+                    if (to + 2 <= thresholds.Length && thresholds[to] == id) { threshold = thresholds[to + 1]; break; }
+                }
+            list.Add(new SmartAttribute(id, AttributeName(id), data[o + 3], data[o + 4], threshold, raw));
+        }
+        return list;
+    }
+
+    public static string AttributeName(int id) => id switch
+    {
+        1 => "Raw Read Error Rate", 2 => "Throughput Performance", 3 => "Spin-Up Time", 4 => "Start/Stop Count",
+        5 => "Reallocated Sectors Count", 7 => "Seek Error Rate", 8 => "Seek Time Performance", 9 => "Power-On Hours",
+        10 => "Spin Retry Count", 12 => "Power Cycle Count", 160 => "Uncorrectable Sector Count", 161 => "Valid Spare Blocks",
+        163 => "Initial Bad Blocks", 164 => "Total Erase Count", 165 => "Max Erase Count", 166 => "Min Erase Count",
+        167 => "Average Erase Count", 168 => "Max NAND Erase Count", 169 => "Remaining Life", 170 => "Available Reserved Space",
+        171 => "Program Fail Count", 172 => "Erase Fail Count", 173 => "Wear Leveling Count", 174 => "Unexpected Power Loss",
+        175 => "Power Loss Protection Failure", 177 => "Wear Range Delta", 180 => "Unused Reserved Blocks", 181 => "Program Fail Count",
+        182 => "Erase Fail Count", 183 => "Runtime Bad Blocks", 184 => "End-to-End Error", 187 => "Reported Uncorrectable Errors",
+        188 => "Command Timeout", 189 => "High Fly Writes", 190 => "Airflow Temperature", 191 => "G-Sense Error Rate",
+        192 => "Power-off Retract Count", 193 => "Load/Unload Cycle Count", 194 => "Temperature", 195 => "Hardware ECC Recovered",
+        196 => "Reallocation Event Count", 197 => "Current Pending Sectors", 198 => "Offline Uncorrectable", 199 => "UDMA CRC Error Count",
+        200 => "Write Error Rate", 202 => "Percent Lifetime Remaining", 206 => "Flying Height", 220 => "Disk Shift",
+        222 => "Loaded Hours", 223 => "Load Retry Count", 224 => "Load Friction", 226 => "Load-in Time", 230 => "Drive Life Protection",
+        231 => "SSD Life Left", 232 => "Endurance Remaining", 233 => "Media Wearout Indicator", 234 => "Average Erase Count",
+        235 => "Good Block Count", 240 => "Head Flying Hours", 241 => "Total LBAs Written", 242 => "Total LBAs Read",
+        244 => "Average Erase Count", 245 => "Max Erase Count", 246 => "Total Erase Count", 248 => "Remaining Life",
+        _ => "Vendor specific",
+    };
+
+    private static void AttachVolumes(List<DiskDetail> disks)
+    {
+        try
+        {
+            using var s = new ManagementObjectSearcher(Storage, "SELECT DriveLetter, DiskNumber FROM MSFT_Partition WHERE DriveLetter <> 0");
+            using var parts = s.Get();
+            using var pd = new ManagementObjectSearcher(Storage, "SELECT DeviceId, FriendlyName FROM MSFT_PhysicalDisk");
+            var byNumber = new Dictionary<int, string>();
+            using (var pdc = pd.Get())
+                foreach (ManagementObject o in pdc) using (o) if (int.TryParse(o["DeviceId"]?.ToString(), out int n)) byNumber[n] = (o["FriendlyName"]?.ToString() ?? "").Trim();
+            foreach (ManagementObject p in parts)
+            {
+                using (p)
+                {
+                    char letter = Convert.ToChar(p["DriveLetter"], CultureInfo.InvariantCulture);
+                    int number = Convert.ToInt32(p["DiskNumber"], CultureInfo.InvariantCulture);
+                    if (letter == '\0' || !byNumber.TryGetValue(number, out string? model)) continue;
+                    disks.FirstOrDefault(d => d.Model == model)?.Volumes.Add($"{letter}:");
+                }
+            }
+        }
+        catch (ManagementException) { }
+    }
+}
