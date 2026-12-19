@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Volt.Core.Model;
 
 namespace Volt.Core.Diagnostics;
@@ -21,13 +21,16 @@ public static class RuleIds
     public const string DiskHealth = "disk-health";
     public const string DataGap = "data-gap";
     public const string Marker = "marker";
+    public const string PerfLimit = "cpu-perf-limit";
+    public const string HighTemperature = "temp-high";
+    public const string NetworkLoss = "network-loss";
 }
 
 /// <summary>Deterministic rules only: the same recording always yields the same events.</summary>
 public static class RuleEngine
 {
     public static IReadOnlyList<IRule> DefaultRules { get; } =
-        [new ThermalThrottleRule(), new CommitHighRule(), new DiskHealthRule(), new DataGapRule()];
+        [new ThermalThrottleRule(), new PerfLimitRule(), new HighTemperatureRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
 
     public static (List<SessionEvent> Events, List<RuleCheck> Checks) Run(SessionData data, IEnumerable<IRule>? rules = null)
     {
@@ -326,5 +329,139 @@ public sealed class DataGapRule : IRule
             ev.Facts["missingSeconds"] = RuleMath.Num((span.End - span.Start) / 1000.0, "0");
             return ev;
         }
+    }
+}
+
+/// <summary>Shared helper: a run of samples of one series where a predicate holds for at least a minimum time.</summary>
+internal static class SeriesRuns
+{
+    public static List<Hit> Find(SessionData data, Series series, Func<double, bool> condition, long minDurationMs)
+    {
+        long maxGap = series.MaxGapMs(data.Info.PeriodMs);
+        var runs = RuleMath.Runs(series.T, i => series.S[i] == SampleStatus.Ok ? condition(series.V[i]) : null, maxGap)
+            .Where(r => r.End - r.Start >= minDurationMs).ToList();
+        return RuleMath.Merge(runs, maxGap);
+    }
+
+    /// <summary>Value of another series at the same poll, or NaN.</summary>
+    public static double At(Series? series, long t)
+    {
+        if (series is null) return double.NaN;
+        int i = Array.BinarySearch(series.T, t);
+        return i >= 0 && series.S[i] == SampleStatus.Ok ? series.V[i] : double.NaN;
+    }
+}
+
+/// <summary>
+/// Windows reported that the processor was held below its maximum performance ("% Performance Limit" below 90 %)
+/// for at least 10 s while total CPU load was at least 50 %. The counter is filled by Windows from the firmware's
+/// performance limit reasons (power, thermal, platform); the rule reports the limit, not its cause.
+/// </summary>
+public sealed class PerfLimitRule : IRule
+{
+    public const double LimitBelow = 90, MinLoad = 50;
+    public const long MinDuration = 10_000;
+
+    public RuleDefinition Definition { get; } =
+        new(RuleIds.PerfLimit, 1, Severity.Warning, [MetricRole.CpuPerformanceLimit, MetricRole.CpuLoadTotal], MinDuration);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        var limit = data.FindByRole(MetricRole.CpuPerformanceLimit);
+        var load = data.FindByRole(MetricRole.CpuLoadTotal);
+        if (limit is null || load is null || !limit.S.Any(s => s == SampleStatus.Ok)) return false;
+        long maxGap = limit.MaxGapMs(data.Info.PeriodMs);
+        var runs = RuleMath.Runs(limit.T, i =>
+        {
+            if (limit.S[i] != SampleStatus.Ok) return null;
+            double l = SeriesRuns.At(load, limit.T[i]);
+            if (double.IsNaN(l)) return null;
+            return limit.V[i] < LimitBelow && l >= MinLoad;
+        }, maxGap).Where(r => r.End - r.Start >= MinDuration).ToList();
+        foreach (var run in RuleMath.Merge(runs, maxGap))
+        {
+            double min = double.NaN;
+            for (int i = 0; i < limit.Count; i++)
+                if (limit.T[i] >= run.Start && limit.T[i] <= run.End && limit.S[i] == SampleStatus.Ok && (double.IsNaN(min) || limit.V[i] < min)) min = limit.V[i];
+            var ev = new SessionEvent
+            {
+                Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                DeviceKey = limit.Metric.DeviceKey, MetricKey = limit.Metric.Key, StartMs = run.Start, EndMs = run.End,
+            };
+            ev.Facts["minLimit"] = RuleMath.Num(min, "0");
+            ev.Facts["seconds"] = RuleMath.Num((run.End - run.Start) / 1000.0, "0");
+            events.Add(ev);
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// A temperature stayed at or above a high level for at least 10 s: CPU 95 °C, GPU hot spot 105 °C, GPU edge 90 °C,
+/// drive 70 °C. These are project thresholds near typical vendor limits. The rule states the temperature only and
+/// never claims that throttling happened.
+/// </summary>
+public sealed class HighTemperatureRule : IRule
+{
+    public const long MinDuration = 10_000;
+
+    public static double ThresholdFor(MetricRole role) => role switch
+    {
+        MetricRole.CpuTemperature => 95, MetricRole.GpuHotspot => 105, MetricRole.GpuTemperature => 90, MetricRole.DiskTemperature => 70, _ => double.NaN,
+    };
+
+    public RuleDefinition Definition { get; } = new(RuleIds.HighTemperature, 1, Severity.Warning, [MetricRole.CpuTemperature], MinDuration);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        var temps = data.Series.Where(s => !double.IsNaN(ThresholdFor(s.Metric.Role)) && s.S.Any(x => x == SampleStatus.Ok)).ToList();
+        if (temps.Count == 0) return false;
+        foreach (var s in temps)
+        {
+            double threshold = ThresholdFor(s.Metric.Role);
+            foreach (var run in SeriesRuns.Find(data, s, v => v >= threshold, MinDuration))
+            {
+                var ev = new SessionEvent
+                {
+                    Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                    DeviceKey = s.Metric.DeviceKey, MetricKey = s.Metric.Key, StartMs = run.Start, EndMs = run.End,
+                };
+                ev.Facts["sensor"] = s.Metric.Name;
+                ev.Facts["max"] = RuleMath.Num(RuleMath.MaxIn(s, run.Start, run.End), "0");
+                ev.Facts["threshold"] = RuleMath.Num(threshold, "0");
+                ev.Facts["seconds"] = RuleMath.Num((run.End - run.Start) / 1000.0, "0");
+                events.Add(ev);
+            }
+        }
+        return true;
+    }
+}
+
+/// <summary>Packet loss to the ping host (last 30 probes) stayed at or above 5 % for at least 10 s.</summary>
+public sealed class NetworkLossRule : IRule
+{
+    public const double Threshold = 5;
+    public const long MinDuration = 10_000;
+
+    public RuleDefinition Definition { get; } = new(RuleIds.NetworkLoss, 1, Severity.Warning, [MetricRole.PacketLoss], MinDuration);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        var loss = data.FindByRole(MetricRole.PacketLoss);
+        if (loss is null || !loss.S.Any(s => s == SampleStatus.Ok)) return false;
+        var ping = data.FindByRole(MetricRole.PingMs);
+        foreach (var run in SeriesRuns.Find(data, loss, v => v >= Threshold, MinDuration))
+        {
+            var ev = new SessionEvent
+            {
+                Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                DeviceKey = loss.Metric.DeviceKey, MetricKey = loss.Metric.Key, StartMs = run.Start, EndMs = run.End,
+            };
+            ev.Facts["maxLoss"] = RuleMath.Num(RuleMath.MaxIn(loss, run.Start, run.End), "0");
+            double maxPing = RuleMath.MaxIn(ping, run.Start, run.End);
+            ev.Facts["maxPing"] = double.IsNaN(maxPing) ? "?" : RuleMath.Num(maxPing, "0");
+            events.Add(ev);
+        }
+        return true;
     }
 }

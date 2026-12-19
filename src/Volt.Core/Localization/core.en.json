@@ -171,5 +171,20 @@
   "source.network": "Ping to the host set in Settings (off when empty)",
   "compare.warn.driverChanged": "Driver changed — {0} → {1}",
   "compare.warn.driverAdded": "Driver added — {0} {1}",
-  "compare.warn.driverRemoved": "Driver removed — {0} {1}"
+  "compare.warn.driverRemoved": "Driver removed — {0} {1}",
+  "rule.cpu-perf-limit.name": "Processor performance limit",
+  "rule.cpu-perf-limit.title": "CPU held below maximum",
+  "rule.cpu-perf-limit.message": "{0}: Windows reported the processor limited to {1} % of its maximum performance for {2} s while it was busy.",
+  "rule.cpu-perf-limit.next": "Compare with CPU temperature and power at this moment. High temperature points to cooling; a flat power value points to a power limit set in BIOS or by the laptop; check the power plan too.",
+  "rule.cpu-perf-limit.limits": "Windows reports that a limit was active, not which one. Reasons are thermal, power (PL1/PPT), current or platform limits.",
+  "rule.temp-high.name": "High temperature",
+  "rule.temp-high.title": "High temperature",
+  "rule.temp-high.message": "{0} — {1}: up to {2} °C (threshold {3} °C) for {4} s.",
+  "rule.temp-high.next": "Check fans, dust and airflow; for a CPU, the cooler mounting and thermal paste. Compare with a recording after the fix.",
+  "rule.temp-high.limits": "A high temperature alone does not prove throttling or damage; the safe limit differs between models. The thresholds are project values close to typical vendor limits.",
+  "rule.network-loss.name": "Packet loss",
+  "rule.network-loss.title": "Packet loss",
+  "rule.network-loss.message": "Up to {0} % of pings to the chosen host were lost (ping up to {1} ms).",
+  "rule.network-loss.next": "Try a wired connection, another host, or check whether downloads run at the same time.",
+  "rule.network-loss.limits": "Losses to one host can be caused anywhere on the route, including the host itself limiting ICMP."
 }

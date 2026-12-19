@@ -255,7 +255,7 @@ public class RecorderTests
         Assert.Contains(analyzed.Events, e => e.Kind == EventKind.Marker);
         Assert.Contains(analyzed.Events, e => e.Kind == EventKind.System);
         Assert.Contains(analyzed.Events, e => e.RuleId == "thermal-throttle");
-        Assert.Equal(4, analyzed.Checks.Count);
+        Assert.Equal(Volt.Core.Diagnostics.RuleEngine.DefaultRules.Count, analyzed.Checks.Count);
 
         // Running it again must not duplicate anything.
         var again = SessionAnalyzer.Analyze(db, id)!;
