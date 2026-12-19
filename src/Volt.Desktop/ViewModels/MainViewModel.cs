@@ -79,6 +79,7 @@ public sealed class MainViewModel : ObservableObject
         Crashes = new CrashesViewModel(this);
         Disks = new DisksViewModel(this);
         Optimization = new OptimizationViewModel(this);
+        Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
         const string monitor = "nav.group.monitor", tests = "nav.group.tests", system = "nav.group.system", app = "nav.group.app";
@@ -146,6 +147,7 @@ public sealed class MainViewModel : ObservableObject
     public CrashesViewModel Crashes { get; }
     public DisksViewModel Disks { get; }
     public OptimizationViewModel Optimization { get; }
+    public SearchViewModel Search { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }

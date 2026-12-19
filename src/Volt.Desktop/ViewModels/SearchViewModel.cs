@@ -1,0 +1,127 @@
+using System.Collections.ObjectModel;
+using Volt.Desktop.Infrastructure;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class SearchItem(string title, string subtitle, string glyph, string kind, Action run)
+{
+    public string Title { get; } = title;
+    public string Subtitle { get; } = subtitle;
+    public string Glyph { get; } = glyph;
+    public string Kind { get; } = kind;
+    public Action Run { get; } = run;
+}
+
+/// <summary>Ctrl+K: one box to jump to any page, sensor, optimisation setting or action.</summary>
+public sealed class SearchViewModel : ObservableObject
+{
+    private readonly MainViewModel _main;
+    private List<SearchItem> _all = [];
+    private string _query = "";
+    private bool _open;
+    private SearchItem? _selected;
+
+    public SearchViewModel(MainViewModel main)
+    {
+        _main = main;
+        OpenCommand = new RelayCommand(Open);
+        CloseCommand = new RelayCommand(() => IsOpen = false);
+        RunCommand = new RelayCommand(p => Execute(p as SearchItem ?? Selected));
+    }
+
+    public RelayCommand OpenCommand { get; }
+    public RelayCommand CloseCommand { get; }
+    public RelayCommand RunCommand { get; }
+    public ObservableCollection<SearchItem> Results { get; } = [];
+    public bool IsOpen { get => _open; set => Set(ref _open, value); }
+    public SearchItem? Selected { get => _selected; set => Set(ref _selected, value); }
+    public string Query { get => _query; set { if (Set(ref _query, value ?? "")) Filter(); } }
+
+    public void Open()
+    {
+        _all = Build();
+        _query = "";
+        Raise(nameof(Query));
+        Filter();
+        IsOpen = true;
+    }
+
+    public void Move(int delta)
+    {
+        if (Results.Count == 0) return;
+        int i = Selected is null ? -1 : Results.IndexOf(Selected);
+        Selected = Results[Math.Clamp(i + delta, 0, Results.Count - 1)];
+    }
+
+    private void Execute(SearchItem? item)
+    {
+        if (item is null) return;
+        IsOpen = false;
+        try { item.Run(); } catch (Exception ex) { _main.ShowBanner(ex.Message, error: true); }
+    }
+
+    /// <summary>Every word of the query must appear in the title, subtitle or kind (case-insensitive); title matches rank first.</summary>
+    public static IEnumerable<SearchItem> Match(IEnumerable<SearchItem> items, string query)
+    {
+        var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (words.Length == 0) return items.Where(i => i.Kind == Loc.T("search.kind.page") || i.Kind == Loc.T("search.kind.action"));
+        return items
+            .Where(i => words.All(w => i.Title.Contains(w, StringComparison.CurrentCultureIgnoreCase) || i.Subtitle.Contains(w, StringComparison.CurrentCultureIgnoreCase)
+                                       || i.Kind.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+            .OrderBy(i => i.Title.StartsWith(words[0], StringComparison.CurrentCultureIgnoreCase) ? 0 : i.Title.Contains(words[0], StringComparison.CurrentCultureIgnoreCase) ? 1 : 2)
+            .ThenBy(i => i.Title.Length);
+    }
+
+    private void Filter()
+    {
+        Results.Clear();
+        foreach (var item in Match(_all, _query).Take(40)) Results.Add(item);
+        Selected = Results.FirstOrDefault();
+    }
+
+    private List<SearchItem> Build()
+    {
+        var list = new List<SearchItem>();
+        string page = Loc.T("search.kind.page"), action = Loc.T("search.kind.action"), sensor = Loc.T("search.kind.sensor"), setting = Loc.T("search.kind.setting");
+        foreach (var n in _main.NavItems)
+            list.Add(new SearchItem(n.Title, n.GroupTitle, n.Glyph, page, () => _main.SelectedNav = n));
+
+        void Act(string key, string glyph, Action run) => list.Add(new SearchItem(Loc.T(key), "", glyph, action, run));
+        Act(_main.IsRecording ? "record.stop" : "record.start", "\uE7C8", _main.ToggleRecording);
+        if (_main.IsRecording) Act("record.marker", "\uE7C1", () => _main.AddMarker());
+        Act("overlay.toggle", "\uE7F4", _main.ToggleOverlay);
+        Act("panel.open", "\uE7F4", () => _main.OpenPanelCommand.Execute(null));
+        if (_main.Background.Running)
+        {
+            list.Add(new SearchItem(Loc.T("background.save5"), "", "\uE74E", action, () => _ = _main.SaveLastAsync(5)));
+            list.Add(new SearchItem(Loc.T("background.save30"), "", "\uE74E", action, () => _ = _main.SaveLastAsync(30)));
+        }
+        Act("bench.run", "\uEC4A", () => { _main.Navigate(_main.Benchmark); _main.Benchmark.RunCommand.Execute(null); });
+        Act("latency.runAll", "\uE916", () => { _main.Navigate(_main.Latency); _main.Latency.RunAllCommand.Execute(null); });
+        Act("health.recheck", "\uE9F5", () => { _main.Navigate(_main.Health); _main.Health.RefreshCommand.Execute(null); });
+        Act("clean.analyze", "\uE74D", () => { _main.Navigate(_main.Cleaner); _main.Cleaner.AnalyzeCommand.Execute(null); });
+        Act("update.check", "\uE895", () => { _main.Navigate(_main.Settings); _main.Settings.CheckUpdateCommand.Execute(null); });
+        Act("settings.demo", "\uE8F1", () => _ = _main.Settings.LoadDemoAsync());
+        if (!_main.Services.Elevated) Act("overview.restartAdmin", "\uE7EF", () => _main.Overview.RestartElevatedCommand.Execute(null));
+
+        foreach (var row in _main.Optimization.Rows.Concat(_main.Optimization.ServiceRows))
+            list.Add(new SearchItem(row.Title, Loc.T("nav.optimization") + " · " + row.CategoryTitle, "\uE9E9", setting, () => _main.Navigate(_main.Optimization)));
+
+        var hub = _main.Services.Hub;
+        if (hub.IsOpen)
+        {
+            foreach (var m in hub.Metrics)
+            {
+                string device = hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey;
+                string name = m.Name;
+                string kind = Loc.T("metric.kind." + m.Kind);
+                list.Add(new SearchItem($"{name}{(m.Unit.Length > 0 ? $", {m.Unit}" : "")}", kind.Length > 0 ? $"{device} · {kind}" : device, "\uE9D9", sensor, () =>
+                {
+                    _main.Navigate(_main.Sensors);
+                    _main.Sensors.Search = name;
+                }));
+            }
+        }
+        return list;
+    }
+}

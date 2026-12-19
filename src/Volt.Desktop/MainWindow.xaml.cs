@@ -19,6 +19,15 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => UpdateLayoutMode();
         SourceInitialized += OnSourceInitialized;
         Closed += (_, _) => UnregisterHotkey();
+        DataContextChanged += (_, _) =>
+        {
+            if (Vm is not { } vm) return;
+            vm.Search.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ViewModels.SearchViewModel.IsOpen) && vm.Search.IsOpen)
+                    Dispatcher.BeginInvoke(() => { SearchBox.Focus(); SearchBox.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
+            };
+        };
         Closing += (_, e) =>
         {
             // "Close to tray": the window hides and recording/background capture continue until Exit is chosen.
@@ -30,6 +39,22 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    private void OnSearchKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        switch (e.Key)
+        {
+            case System.Windows.Input.Key.Down: vm.Search.Move(1); SearchResults.ScrollIntoView(vm.Search.Selected); e.Handled = true; break;
+            case System.Windows.Input.Key.Up: vm.Search.Move(-1); SearchResults.ScrollIntoView(vm.Search.Selected); e.Handled = true; break;
+            case System.Windows.Input.Key.Enter: vm.Search.RunCommand.Execute(null); e.Handled = true; break;
+            case System.Windows.Input.Key.Escape: vm.Search.IsOpen = false; e.Handled = true; break;
+        }
+    }
+
+    private void OnSearchDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => Vm?.Search.RunCommand.Execute(null);
+    private void OnSearchBackdrop(object sender, System.Windows.Input.MouseButtonEventArgs e) { if (Vm is { } vm) vm.Search.IsOpen = false; }
+    private void OnSearchPanelClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => e.Handled = true;
 
     /// <summary>Set by the tray menu so that closing really exits.</summary>
     public bool ExitRequested { get; set; }
