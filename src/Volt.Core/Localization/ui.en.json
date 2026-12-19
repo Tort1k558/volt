@@ -605,5 +605,8 @@
   "frames.max": "Worst frame",
   "frames.stutters": "Stutters",
   "frames.count": "{0} frames over {1}",
-  "frames.formula": "Average FPS = 1000 / mean frame time. 1 % low = 1000 / 99th percentile of frame time, 0.1 % low = 1000 / 99.9th percentile (nearest rank). A stutter is a frame of at least 2.5 × the median and at least 40 ms. Frame times come from PresentMon (time between presents of the application)."
+  "frames.formula": "Average FPS = 1000 / mean frame time. 1 % low = 1000 / 99th percentile of frame time, 0.1 % low = 1000 / 99.9th percentile (nearest rank). A stutter is a frame of at least 2.5 × the median and at least 40 ms. Frame times come from PresentMon (time between presents of the application).",
+  "overlay.toggle": "Overlay",
+  "overlay.noFrames": "FPS: start a game (needs PresentMon rights)",
+  "overlay.noPresentMon": "Frame rate is not available: PresentMon could not start. Run Volt as administrator or add your account to \"Performance Log Users\"."
 }

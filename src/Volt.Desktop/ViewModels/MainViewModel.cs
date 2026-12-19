@@ -59,6 +59,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _busyRecording;
     private bool _autoRecording;
     private bool _recordingCapture;
+    private Views.OverlayWindow? _overlay;
     private GameWatcher? _games;
 
     public MainViewModel(AppServices services)
@@ -100,6 +101,7 @@ public sealed class MainViewModel : ObservableObject
 
         Background = new BackgroundRecording(services);
         ToggleRecordingCommand = new RelayCommand(ToggleRecording, () => SensorsReady && !_busyRecording);
+        ToggleOverlayCommand = new RelayCommand(ToggleOverlay);
         SaveLastCommand = new RelayCommand(p => _ = SaveLastAsync(p is int m ? m : int.TryParse(p as string, out int n) ? n : 5), _ => Background.Running);
         AddMarkerCommand = new RelayCommand(() => AddMarker(), () => IsRecording);
         DismissBannerCommand = new RelayCommand(() => Banner = "");
@@ -137,6 +139,25 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand AddMarkerCommand { get; }
     public RelayCommand DismissBannerCommand { get; }
     public RelayCommand SaveLastCommand { get; }
+    public RelayCommand ToggleOverlayCommand { get; }
+    public bool OverlayVisible => _overlay is not null;
+
+    public void ToggleOverlay()
+    {
+        if (_overlay is null)
+        {
+            _overlay = new Views.OverlayWindow(Services);
+            _overlay.Show();
+            if (!Services.AcquireCapture() && Services.Settings.CaptureFrames) ShowBanner(Loc.T("overlay.noPresentMon"));
+        }
+        else
+        {
+            _overlay.Close();
+            _overlay = null;
+            Services.ReleaseCapture();
+        }
+        Raise(nameof(OverlayVisible));
+    }
     public BackgroundRecording Background { get; }
     public TrayService? Tray { get; set; }
     public bool BackgroundRunning => Background.Running;
@@ -424,6 +445,7 @@ public sealed class MainViewModel : ObservableObject
     {
         _timer.Stop();
         _games?.Dispose();
+        _overlay?.Close();
         Background.Stop();
         Stress.Shutdown();
         Latency.Shutdown();
