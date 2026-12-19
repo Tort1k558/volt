@@ -233,9 +233,33 @@ public sealed class PowerPlanTweak : Tweak
 
     public static (string Guid, string Name) Active()
     {
-        string output = Shell.Run("powercfg.exe", "/getactivescheme");
-        return Parse(output).FirstOrDefault();
+        // The power API gives the exact name (powercfg output loses characters such as ™ in the console code page).
+        try
+        {
+            if (PowerGetActiveScheme(IntPtr.Zero, out IntPtr ptr) == 0)
+            {
+                var guid = Marshal.PtrToStructure<Guid>(ptr);
+                LocalFree(ptr);
+                uint size = 0;
+                PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, null, ref size);
+                var buffer = new byte[size];
+                if (size > 0 && PowerReadFriendlyName(IntPtr.Zero, ref guid, IntPtr.Zero, IntPtr.Zero, buffer, ref size) == 0)
+                    return (guid.ToString(), System.Text.Encoding.Unicode.GetString(buffer).TrimEnd('\0'));
+                return (guid.ToString(), "");
+            }
+        }
+        catch (Exception) { /* fall back to powercfg */ }
+        return Parse(Shell.Run("powercfg.exe", "/getactivescheme")).FirstOrDefault();
     }
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr scheme);
+
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadFriendlyName(IntPtr root, ref Guid scheme, IntPtr subgroup, IntPtr setting, byte[]? buffer, ref uint size);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
 
     internal static List<(string Guid, string Name)> Parse(string output)
     {

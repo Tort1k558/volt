@@ -80,9 +80,9 @@ Russian and English, light and dark theme, grouped navigation, keyboard friendly
 |---|---|
 | ![Latency](docs/screenshots/latency-en.png) | ![Crashes](docs/screenshots/crashes-en.png) |
 
-| Benchmark | Stability |
+| Benchmark | Optimization |
 |---|---|
-| ![Benchmark](docs/screenshots/benchmark-en.png) | ![Stability](docs/screenshots/stress-en.png) |
+| ![Benchmark](docs/screenshots/benchmark-en.png) | ![Optimization](docs/screenshots/optimization-en.png) |
 
 ## Get started
 

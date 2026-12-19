@@ -34,6 +34,22 @@ if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
         """);
     return 0;
 }
+if (args.Length > 1 && args[0] == "opt-selftest-admin")
+{
+    var lines = new List<string>();
+    foreach (string id in new[] { "svc.retaildemo", "telemetry" })
+    {
+        var t = Volt.Windows.Optimization.TweakCatalog.Create().First(x => x.Id == id);
+        lines.Add($"{id} before: {t.Read()} {t.CurrentText()}");
+        string backup = t.Capture();
+        t.Apply();
+        lines.Add($"{id} applied: {t.Read()} {t.CurrentText()}");
+        t.Restore(backup);
+        lines.Add($"{id} restored: {t.Read()} {t.CurrentText()}");
+    }
+    File.WriteAllLines(args[1], lines);
+    return 0;
+}
 if (args.Length > 0 && args[0] == "opt-selftest")
 {
     // Applies and immediately undoes one harmless per-user setting, then reads everything else.

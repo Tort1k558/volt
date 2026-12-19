@@ -73,6 +73,10 @@
 |---|---|
 | ![Латентность](docs/screenshots/latency-en.png) | ![Синие экраны](docs/screenshots/crashes-ru.png) |
 
+| Оптимизация | Накопители |
+|---|---|
+| ![Оптимизация](docs/screenshots/optimization-ru.png) | ![Накопители](docs/screenshots/disks-ru.png) |
+
 ## Как начать
 
 1. Скачайте `Volt-<версия>-win-x64.zip` со страницы [Releases](../../releases/latest) и сверьте SHA-256 с файлом `.sha256`.

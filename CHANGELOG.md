@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0-alpha.1] — 2026-12-20
 
 ### Added
 - **Optimization page**: reversible Windows settings (games, power, interface, privacy) with recommended defaults,
