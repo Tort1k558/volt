@@ -11,7 +11,8 @@
     <ApplicationIcon>Assets\volt.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Fluent theme (Application.ThemeMode) is still marked experimental. -->
-    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- WFO0003: the DPI mode is set in app.manifest on purpose; this is a WPF app that only uses the WinForms tray icon. -->
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <InvariantGlobalization>false</InvariantGlobalization>
