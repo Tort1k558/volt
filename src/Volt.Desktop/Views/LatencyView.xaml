@@ -7,7 +7,7 @@
         <StackPanel DockPanel.Dock="Top">
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Button Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0"/>
+                    <Button AutomationProperties.AutomationId="RunLatency" Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0"/>
                     <Button Content="{i:T latency.runCurve}" Command="{Binding RunCurveCommand}" Margin="0,0,8,0"/>
                     <Button Content="{i:T latency.runMatrix}" Command="{Binding RunMatrixCommand}" Margin="0,0,8,0"/>
                     <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0"/>

@@ -3,6 +3,43 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0-alpha.1] — 2026-12-20
+
+Large feature release: Volt now covers frame times, latency, GPU, crashes, disks, configuration checks and cleanup.
+
+### Added
+- **Redesign**: grouped navigation (Monitoring / Tests / System), tabs instead of long pages (System sections,
+  session Events/Charts/Frames, Benchmark Results/History/Community/Method, Stability CPU/GPU), denser Overview dashboard.
+- **Frame times** through Intel PresentMon while recording: FPS / frame time / GPU busy / display latency as sensors,
+  every frame stored, average FPS, 1 % and 0.1 % low, stutter events (`frame-stutter` v1), Frames tab.
+- **In-game overlay** (Ctrl+Alt+O) and **second-screen panel** with large tiles.
+- **Latency page**: memory/cache latency curve with L1/L2/L3 marks, core-to-core latency matrix,
+  **DPC/ISR latency per driver** through the kernel ETW provider (administrator).
+- **GPU**: Direct3D 11 compute benchmarks (FP32, VRAM bandwidth, PCIe upload/download) and a **GPU compute + VRAM
+  stability test** that compares every pass bit for bit.
+- **Applications benchmark**: zlib compression/decompression, AES-256-GCM, SHA-256, sorting, ray tracing.
+- **Health check**: memory below rated speed (XMP/EXPO), single channel / same channel, mixed kits, GPU PCIe link,
+  HAGS, Game Mode, power plan, free space, page file, device problems, unsigned drivers, GPU driver age, temperatures.
+- **Disks page**: NVMe health log, SATA SMART table with thresholds, Windows reliability counters, problem summary.
+- **Blue screens page**: stop codes from the Windows log and minidumps with the probable driver and hints.
+- **Cleanup** with analysis and preview before anything is deleted (temp files, error reports, thumbnail, browser and
+  shader caches, old update downloads, Recycle Bin). Never the registry, Prefetch, cookies, passwords or history.
+- **Rolling background recording** (10–120 min) that becomes a "Before the crash" session after an unexpected exit;
+  *Save last 5/30 min* buttons.
+- **Automatic game recording** for games from Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net, Riot or a custom list.
+- **Tray icon** with CPU temperature, alerts for high temperatures, WHEA errors, driver resets and disk warnings;
+  optional close to tray.
+- Rules `cpu-perf-limit` v1, `temp-high` v1, `network-loss` v1; optional ping/jitter/loss sensor.
+- Driver differences (changed, added, removed) between compared sessions; battery wear in System.
+- CSV export of sessions; **volt-cli** with `record`, `serve` (Prometheus on 127.0.0.1), `bench`, `latency`,
+  `stress`, `gpustress`, `dpc`, `disks`, `crash`.
+- *Check for updates* and *Community* benchmark comparison — online only on a button press; sharing opens a
+  pre-filled GitHub issue that the user submits.
+
+### Changed
+- Volt Score references extended with the new CPU and GPU tests (reference PC unchanged).
+- The test project targets `net10.0-windows`.
+
 ## [0.1.0-alpha.1] — 2026-12-20
 
 First public alpha.

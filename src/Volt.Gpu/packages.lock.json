@@ -62,12 +62,13 @@
       "volt.bench": {
         "type": "Project",
         "dependencies": {
-          "Volt.Core": "[0.1.0, )"
+          "Volt.Core": "[0.2.0, )"
         }
       },
       "volt.core": {
         "type": "Project"
       }
-    }
+    },
+    "net10.0-windows7.0/win-x64": {}
   }
 }

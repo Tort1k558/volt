@@ -15,7 +15,11 @@ following third-party components. Versions are pinned in `Directory.Packages.pro
 | SQLite | bundled by SQLitePCLRaw | Public domain | https://sqlite.org/copyright.html |
 | System.Management, System.Diagnostics.EventLog, System.IO.Ports, System.IO.FileSystem.AccessControl | 10.0.x / 5.0.0 | MIT | https://github.com/dotnet/runtime |
 | Mono.Posix.NETStandard | 1.0.0 | MIT | https://github.com/mono/mono |
-| .NET runtime and WPF (self-contained release) | 10.0 | MIT | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf |
+| Vortice.Direct3D11, Vortice.DXGI, Vortice.D3DCompiler, Vortice.DirectX, Vortice.Mathematics | 3.9.0 | MIT | https://github.com/amerkoleci/Vortice.Windows |
+| SharpGen.Runtime (+ COM) | 2.4.2-beta | MIT | https://github.com/SharpGenTools/SharpGenTools |
+| Microsoft.Diagnostics.Tracing.TraceEvent | 4.0.2 | MIT | https://github.com/microsoft/perfview |
+| Intel PresentMon (console, `presentmon\PresentMon.exe`, run as a separate process) | 2.6.1 | MIT (`presentmon\LICENSE.txt`) | https://github.com/GameTechDev/PresentMon |
+| .NET runtime, WPF and Windows Forms (self-contained release) | 10.0 | MIT | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf, https://github.com/dotnet/winforms |
 
 Development-only dependencies (not shipped): xunit (Apache-2.0), xunit.runner.visualstudio (Apache-2.0),
 Microsoft.NET.Test.Sdk (MIT).

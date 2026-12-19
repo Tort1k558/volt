@@ -36,26 +36,52 @@ Every finding says what was observed, what to try next, and **what it does not p
 
 ## Features
 
+**Monitoring**
+
 | | |
 |---|---|
-| **Overview** | Live CPU, GPU, memory and disk state; one button to record; 5-minute load charts. |
-| **System** | Detailed inventory: CPU caches (L1/L2/L3) and instruction sets, board/BIOS, RAM modules (MT/s), GPUs and VRAM, disks and volumes, Windows, Secure Boot/VBS/HVCI, peripherals, hardware events from the Windows log. Copy as text or save as HTML. |
-| **Drivers** | All installed drivers with provider, version, date and signature; devices that Windows reports as not working, with the reason. |
-| **Sensors** | Every metric with current/min/avg/max, unit, source, state and time of the last value; search, favourites, up to four synchronised charts with a shared cursor. |
-| **Sessions** | Recordings with events, checks, notes and zoomable charts; click an event to jump to it; Ctrl+Alt+M marks a moment even in a full-screen game. Export a self-contained HTML report or versioned JSON. |
-| **Compare** | Same metrics of the same devices over two independently chosen intervals; differences in the metric's own unit; warnings about non-comparable runs. |
-| **Benchmark** | CPU integer/floating-point (1 thread and all threads), SIMD FMA, memory read/write/copy/latency, L1/L2/L3 bandwidth and latency, disk sequential and 4K random (unbuffered). Median of five runs with spread, history, and the Volt Score. |
-| **Stability** | CPU and RAM stress test that **verifies every result** against a reference, with time limit, temperature limit and stop on first error. |
+| **Overview** | Dashboard of CPU, GPU, memory and disks; one button to record; live charts; *Save last 5/30 min* from the rolling background recording. |
+| **Sensors** | Every metric with current/min/avg/max, unit, source, state; search, favourites, synchronised charts. |
+| **Sessions** | Recordings with events, checks and zoomable charts in tabs; **Frames** tab with average FPS, 1 % / 0.1 % low, frame-time chart and stutters; export HTML / JSON / CSV. |
+| **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
+| **Overlay** | Ctrl+Alt+O: click-through FPS / frame time / temperatures over borderless and windowed games. |
+| **Panel** | Large tiles for a second monitor or a screen in the case; double-click for full screen. |
+| **Tray** | CPU temperature in the notification area, alerts for high temperatures, WHEA errors, driver resets and disk warnings. |
 
-Russian and English, light and dark theme, keyboard navigation, works at 100–200 % scaling.
+**Tests**
 
-| Sessions and events | Compare |
+| | |
 |---|---|
-| ![Sessions](docs/screenshots/sessions-en.png) | ![Compare](docs/screenshots/compare-en.png) |
+| **Benchmark** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute), disks. Median of five runs, history, Volt Score, **community comparison**. |
+| **Latency** | Memory/cache latency curve from 4 KB to 512 MB with L1/L2/L3 marks; **core-to-core latency matrix**; **DPC/ISR latency per driver** (kernel ETW, as LatencyMon). |
+| **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit. Time and temperature limits, stop on first error. |
 
-| Benchmark | Sensors |
+**System**
+
+| | |
 |---|---|
-| ![Benchmark](docs/screenshots/benchmark-en.png) | ![Sensors](docs/screenshots/sensors-en.png) |
+| **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits, GPU PCIe link width, HAGS, Game Mode, power plan, free space, page file, device problems, old GPU driver, temperatures. |
+| **System** | Inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
+| **Disks** | NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
+| **Drivers** | All drivers with provider, version, date and signature; devices with problem codes. |
+| **Blue screens** | Stop codes from the Windows log and minidumps, with the **probable driver** (faulting address / crashing stack) and an honest hint. |
+| **Cleanup** | Temporary files, error reports, thumbnail, browser and shader caches, old update downloads, Recycle Bin — **analysed and shown before deletion**; never the registry, Prefetch, cookies, passwords or history. |
+
+**Automation**: rolling background recording that survives crashes as a "Before the crash" session, automatic recording when a game from Steam/Epic/GOG/Xbox/EA/Ubisoft/Battle.net/Riot starts, and `volt-cli` (record to CSV/JSON, Prometheus exporter, benchmarks, stress, latency, DPC, SMART, minidumps).
+
+Russian and English, light and dark theme, grouped navigation, keyboard friendly, 100–200 % scaling.
+
+| Sessions and events | Health check |
+|---|---|
+| ![Sessions](docs/screenshots/sessions-en.png) | ![Health](docs/screenshots/health-en.png) |
+
+| Latency | Blue screens |
+|---|---|
+| ![Latency](docs/screenshots/latency-en.png) | ![Crashes](docs/screenshots/crashes-en.png) |
+
+| Benchmark | Stability |
+|---|---|
+| ![Benchmark](docs/screenshots/benchmark-en.png) | ![Stability](docs/screenshots/stress-en.png) |
 
 ## Get started
 
@@ -81,15 +107,19 @@ Volt **never installs drivers** and never changes clocks, voltages, fan curves o
 | Rule | Fires when | What it does **not** claim |
 |---|---|---|
 | `thermal-throttle` v1 | The device itself reports thermal limiting in two consecutive polls | High temperature alone is not throttling |
-| `commit-high` v1 | Commit charge ≥ 90 % of the commit limit continuously for ≥ 30 s (project heuristic) | Not advice to buy RAM, not an explanation of a freeze |
+| `cpu-perf-limit` v1 | Windows reports the CPU held below 90 % of its maximum performance for ≥ 10 s while load ≥ 50 % | Which limit (thermal, power, current) is not known |
+| `temp-high` v1 | CPU ≥ 95 °C, GPU hot spot ≥ 105 °C, GPU ≥ 90 °C or drive ≥ 70 °C for ≥ 10 s | Not proof of throttling or damage |
+| `commit-high` v1 | Commit charge ≥ 90 % of the commit limit for ≥ 30 s (project heuristic) | Not advice to buy RAM |
+| `frame-stutter` v1 | A frame takes ≥ 2.5 × the median frame time and ≥ 40 ms | Says when, not why |
 | `disk-health` v1 | Windows Storage reports *Warning* or *Unhealthy* | No failure date is predicted |
+| `network-loss` v1 | ≥ 5 % of pings lost for ≥ 10 s (only if a ping host is set) | The loss can be anywhere on the route |
 | `data-gap` v1 | No fresh data for more than three polling periods | A gap is not a broken device |
 
-Missing samples break continuous conditions and are never replaced with zero or the previous value; chart lines break at gaps. Windows events (WHEA hardware errors, firmware CPU speed limit — Kernel-Processor-Power 37, display driver reset, disk errors, low virtual memory, sleep/resume) are placed on the same timeline. Coinciding in time is never presented as proof of cause.
+Missing samples break continuous conditions and are never replaced with zero; chart lines break at gaps. Windows events (WHEA hardware errors, firmware CPU speed limit, display driver reset, disk errors, low virtual memory, sleep/resume) are placed on the same timeline. Coinciding in time is never presented as proof of cause. FPS formulas: average = 1000 / mean frame time, 1 % low = 1000 / 99th percentile, 0.1 % low = 1000 / 99.9th percentile (nearest rank).
 
 ## Privacy
 
-Volt does not use the network. It never reads serial numbers, MAC or IP addresses, computer or user names, Windows keys, process command lines or paths. Exports show a preview first; your notes and marker labels are excluded unless you include them. HTML reports contain no scripts and no external resources.
+Volt does not use the network on its own. Three features go online **only when you ask**: *Check for updates* (reads the GitHub release list), *Load community results* (downloads a public JSON file) and the optional ping host. Sharing a benchmark result opens a pre-filled GitHub issue in your browser that you review and submit yourself. Volt never reads serial numbers, MAC or IP addresses, computer or user names, Windows keys, process command lines or paths; game detection keeps only the executable name. HTML reports contain no scripts and no external resources.
 
 ## Building from source
 
@@ -106,28 +136,29 @@ dotnet run --project src/Volt.Desktop -c Release
 powershell -ExecutionPolicy Bypass -File build/publish.ps1 -Version 0.1.0-alpha.1
 ```
 
-`tools/Volt.Probe` is a console tool: `Volt.Probe.exe 15 report.md` writes a sensor coverage report, `Volt.Probe.exe bench cpu,mem,cache` runs the benchmark, `Volt.Probe.exe stress 60` runs a short stability test.
+`volt-cli.exe` ships next to `Volt.exe` (source in `tools/Volt.Probe`): `volt-cli help` lists the commands — sensor coverage report, `record --seconds 60 --out run.csv`, `serve --port 9183` (Prometheus at `http://127.0.0.1:9183/metrics`), `bench cpu,cpux,mem,cache,gpu`, `latency`, `stress`, `gpustress`, `dpc`, `disks`, `crash <folder>`.
+
+Frame capture uses [Intel PresentMon](https://github.com/GameTechDev/PresentMon) (MIT), downloaded by `build/fetch-presentmon.ps1` with a pinned SHA-256. It needs administrator rights or membership in *Performance Log Users*.
 
 ### Architecture
 
 | Project | Responsibility |
 |---|---|
 | `Volt.Core` | Data model, sampler, live buffer, diagnostic rules, aggregation, comparison, localisation, trace replay. No WPF or hardware dependencies. |
-| `Volt.Windows` | Windows API / PDH, LibreHardwareMonitor and Windows Storage adapters; CIM/SMBIOS inventory, drivers, event log. |
+| `Volt.Windows` | Windows API / PDH, LibreHardwareMonitor, Windows Storage, PresentMon and ping sources; inventory, drivers, event log, SMART/NVMe, PCIe link, health check, minidump analysis, DPC/ISR (ETW), cleanup. |
 | `Volt.Storage` | SQLite with versioned migrations, batched recorder, crash recovery, HTML/JSON export and import. |
-| `Volt.Bench` | Benchmark kernels and runner, Volt Score, stability test. |
+| `Volt.Bench` | CPU/memory/cache/disk/application benchmarks, latency probes, Volt Score, stability test. |
+| `Volt.Gpu` | Direct3D 11 compute: GPU benchmarks and GPU/VRAM stability test (Vortice, MIT). |
 | `Volt.Desktop` | WPF + MVVM UI, themes, charts, recording life cycle. |
 | `tests/Volt.Tests` | Rules on positive/negative/boundary/incomplete data, storage, crash and full-disk handling, export safety, localisation parity, benchmark and stress logic. |
 
 ## Roadmap
 
-- **0.2** — frame-time recording through PresentMon (average FPS, 1 % low with a published formula) synchronised with sensors; DPC/ISR latency by driver.
-- **0.3** — more benchmarks (compression, AES, ray tracing), community result repository on GitHub (JSON, no server).
-- **0.4** — GPU/VRAM stress test with error checking; SMART attribute details and self-test.
-- **0.5** — battery wear report for laptops, extended storage reports.
-- **1.0** — second-screen sensor panel, profiles, documented compatibility matrix.
+- **0.3** — Vulkan/D3D12 GPU tests, frame-time comparison between sessions, overlay positions and themes, per-game profiles.
+- **0.4** — NVMe/SATA self-test start, extended battery report, more PCIe/USB topology.
+- **1.0** — signed releases, documented compatibility matrix from community reports.
 
-See [docs/SPEC.md](docs/SPEC.md) for the full specification and what is intentionally out of scope (overclocking, "PC cleaning", driver installation, PSU verdicts from software sensors, cloud).
+See [docs/SPEC.md](docs/SPEC.md) for the full specification and what is intentionally out of scope (overclocking, registry "cleaning", driver installation, PSU verdicts from software sensors, cloud).
 
 ## Contributing
 

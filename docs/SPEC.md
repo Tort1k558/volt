@@ -158,3 +158,20 @@ Volt не устанавливает и не загружает драйверы
 
 Вне проекта: разгон, «очистка» Windows, установка драйверов, выводы о неисправности БП по программным датчикам,
 облачная база результатов, автоматические рекомендации покупок.
+
+
+## Status of version 0.2 (2026-12-20)
+
+Implemented beyond 0.1: PresentMon frame capture with average / 1 % / 0.1 % low and `frame-stutter` v1; overlay;
+second-screen panel; tray with alerts; rolling background recording with crash recovery; automatic game recording;
+DPC/ISR per driver (ETW); memory/cache latency curve and core-to-core matrix; GPU benchmark and GPU/VRAM stability test
+(Direct3D 11); application benchmarks; health check (XMP/EXPO, channels, PCIe, HAGS, Game Mode, power plan, space,
+page file, devices); NVMe health log and SATA SMART; minidump analysis; cleanup with preview; rules `cpu-perf-limit`,
+`temp-high`, `network-loss`; optional ping; battery wear; driver diff in comparisons; CSV export; volt-cli with a
+Prometheus exporter; update check and community comparison on demand.
+
+Changed scope decisions: a **safe cleanup with preview** is now included (temporary files and caches only; the registry,
+Prefetch and browser data stay out of scope). Network access remains opt-in per action.
+
+Not done yet: code signing (needs a certificate; releases carry SHA-256), drive self-test start, vendor-specific
+throttle reason bits beyond what Windows reports, exclusive-fullscreen overlay.
