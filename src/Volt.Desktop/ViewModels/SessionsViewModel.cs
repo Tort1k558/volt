@@ -116,6 +116,10 @@ public sealed class SessionsViewModel : PageViewModel
     private bool _loading;
     private int _detailTab;
     private int _chartColumns = 2;
+    private List<VoltDatabase.PresentRow> _presents = [];
+    private FrameStatistics _frameStats;
+    private ChartSeries? _frameChart;
+    private string _framesApp = "";
 
     public SessionsViewModel(MainViewModel main) : base(main)
     {
@@ -155,6 +159,35 @@ public sealed class SessionsViewModel : PageViewModel
         : Loc.F("sessions.eventsTab", _data.Events.Count(e => e.Kind != EventKind.Marker), _data.Checks.Count(c => c.State == CheckState.NotChecked));
 
     public void UpdateLayout(double width) => ChartColumns = width > 1100 ? 2 : 1;
+
+    public bool HasFrames => _frameStats.HasData;
+    public ChartSeries? FrameChart { get => _frameChart; private set => Set(ref _frameChart, value); }
+    public string FramesApp => _framesApp.Length > 0 ? _framesApp : "—";
+    public string FpsAverage => Num(_frameStats.AverageFps, "0");
+    public string FpsLow1 => Num(_frameStats.Low1Fps, "0");
+    public string FpsLow01 => Num(_frameStats.Low01Fps, "0");
+    public string FrameMedian => Num(_frameStats.MedianMs, "0.0") + " ms";
+    public string FrameP99 => Num(_frameStats.P99Ms, "0.0") + " ms";
+    public string FrameMax => Num(_frameStats.MaxMs, "0") + " ms";
+    public string Stutters => _frameStats.HasData ? _frameStats.Stutters.ToString(Loc.Instance.Localizer.Culture) : "—";
+    public string FramesCount => _frameStats.HasData ? Loc.F("frames.count", _frameStats.Frames.ToString("N0", Loc.Instance.Localizer.Culture), ValueFormatter.Duration((long)(_frameStats.DurationSeconds * 1000))) : "";
+    private string Num(double v, string format) => _frameStats.HasData && double.IsFinite(v) ? v.ToString(format, Loc.Instance.Localizer.Culture) : "—";
+
+    private void BuildFrames()
+    {
+        _frameStats = FrameStats.Compute(_presents.Select(p => p.FrameMs).ToList());
+        RenderFrameChart();
+        foreach (string p in new[] { nameof(HasFrames), nameof(FramesApp), nameof(FpsAverage), nameof(FpsLow1), nameof(FpsLow01), nameof(FrameMedian), nameof(FrameP99), nameof(FrameMax), nameof(Stutters), nameof(FramesCount) })
+            Raise(p);
+    }
+
+    private void RenderFrameChart()
+    {
+        if (_presents.Count == 0) { FrameChart = null; return; }
+        var t = _presents.Select(p => (long)p.OffsetMs).ToArray();
+        var v = _presents.Select(p => p.FrameMs).ToArray();
+        FrameChart = ChartSeries.FromRaw(Loc.T("frames.chart"), Units.Milliseconds, MetricKind.Other, t, v, (long)From, (long)To, 1500, 1200);
+    }
     public RelayCommand ImportCommand { get; }
     public RelayCommand CompareCommand { get; }
     public RelayCommand ResetZoomCommand { get; }
@@ -255,9 +288,11 @@ public sealed class SessionsViewModel : PageViewModel
         Loading = true;
         try
         {
-            var data = await Task.Run(() => Services.Database.LoadSession(item.Id));
+            var (data, presents, app) = await Task.Run(() => (Services.Database.LoadSession(item.Id), Services.Database.LoadPresentFrames(item.Id), Services.Database.FramesApp(item.Id)));
             if (_selected != item) return;
             _data = data;
+            _presents = presents;
+            _framesApp = app;
             if (data is null) { Clear(); return; }
             Name = data.Info.Name;
             Note = data.Info.Note;
@@ -316,6 +351,7 @@ public sealed class SessionsViewModel : PageViewModel
 
         Bands = data.Events.Select(e => new ChartBand(e.StartMs, e.EndMs, EventText.Title(e, loc), e.EndMs <= e.StartMs, e.Severity == Severity.Critical)).ToList();
         ResetZoom();
+        BuildFrames();
         RaiseDetail();
     }
 
@@ -347,6 +383,7 @@ public sealed class SessionsViewModel : PageViewModel
         From = from;
         To = to;
         foreach (var c in Charts) RenderChart(c);
+        RenderFrameChart();
         Raise(nameof(ZoomText));
     }
 
@@ -364,7 +401,7 @@ public sealed class SessionsViewModel : PageViewModel
         long length = Math.Max(ev.EndMs - ev.StartMs, 10_000);
         SetRange(ev.StartMs - length, ev.EndMs + length);
         Cursor = ev.StartMs;
-        DetailTab = 1;
+        DetailTab = ev.RuleId == "frame-stutter" && HasFrames ? 2 : 1;
     }
 
     private void SaveMeta()

@@ -1,0 +1,166 @@
+using System.Diagnostics;
+using System.Globalization;
+
+namespace Volt.Windows.Frames;
+
+/// <summary>One presented frame. Times are milliseconds; <see cref="QpcMs"/> is the QueryPerformanceCounter time in ms.</summary>
+public readonly record struct PresentFrame(int ProcessId, double QpcMs, double FrameTimeMs, double GpuBusyMs, double DisplayLatencyMs, bool Displayed);
+
+/// <summary>
+/// Runs Intel PresentMon (MIT licence, shipped next to Volt.exe) as a child process and parses its CSV stream.
+/// PresentMon reads the Windows ETW events of Direct3D/Vulkan/OpenGL presentation; it needs administrator rights or
+/// membership in the "Performance Log Users" group.
+/// </summary>
+public sealed class PresentMonCapture : IDisposable
+{
+    public const string ExecutableName = "PresentMon.exe";
+    private Process? _process;
+    private Thread? _reader;
+    private volatile bool _stopping;
+    private readonly object _lock = new();
+    private readonly Queue<(long Seq, PresentFrame Frame)> _recent = new();
+    private long _seq;
+
+    public static string? Locate()
+    {
+        foreach (string dir in new[] { Path.Combine(AppContext.BaseDirectory, "presentmon"), AppContext.BaseDirectory })
+        {
+            string path = Path.Combine(dir, ExecutableName);
+            if (File.Exists(path)) return path;
+        }
+        return null;
+    }
+
+    public bool Running => _process is { HasExited: false };
+    public string? LastError { get; private set; }
+
+    /// <summary>Raised on the reader thread for every parsed frame.</summary>
+    public event Action<PresentFrame>? FrameReceived;
+
+    public bool Start(int? processId = null)
+    {
+        if (Running) return true;
+        string? exe = Locate();
+        if (exe is null) { LastError = "missing"; return false; }
+        var args = new List<string>
+        {
+            "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name", $"Volt_{Environment.ProcessId}",
+            "--v2_metrics", "--qpc_time_ms", "--no_track_input",
+        };
+        if (processId is { } pid) { args.Add("--process_id"); args.Add(pid.ToString(CultureInfo.InvariantCulture)); }
+        var info = new ProcessStartInfo(exe)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        foreach (string a in args) info.ArgumentList.Add(a);
+        try
+        {
+            _process = Process.Start(info);
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+        if (_process is null) return false;
+        _stopping = false;
+        _process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && e.Data.Contains("error", StringComparison.OrdinalIgnoreCase)) LastError = e.Data.Trim(); };
+        _process.BeginErrorReadLine();
+        _reader = new Thread(ReadLoop) { IsBackground = true, Name = "Volt.PresentMon" };
+        _reader.Start();
+        return true;
+    }
+
+    private void ReadLoop()
+    {
+        var process = _process!;
+        try
+        {
+            string? header = process.StandardOutput.ReadLine();
+            if (header is null) return;
+            var columns = header.Split(',');
+            int Col(params string[] names) => Array.FindIndex(columns, c => names.Any(n => c.Equals(n, StringComparison.OrdinalIgnoreCase)));
+            int pidCol = Col("ProcessID"), timeCol = Array.FindIndex(columns, c => c.StartsWith("CPUStart", StringComparison.OrdinalIgnoreCase));
+            int frameCol = Col("FrameTime", "MsBetweenPresents"), gpuCol = Col("GPUBusy", "MsGPUActive");
+            int latencyCol = Col("DisplayLatency", "MsUntilDisplayed"), displayedCol = Col("DisplayedTime", "MsBetweenDisplayChange");
+            if (pidCol < 0 || timeCol < 0 || frameCol < 0) { LastError = "unexpected PresentMon output"; return; }
+            string? line;
+            while (!_stopping && (line = process.StandardOutput.ReadLine()) is not null)
+            {
+                var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol);
+                if (f is null) continue;
+                lock (_lock)
+                {
+                    _recent.Enqueue((++_seq, f.Value));
+                    while (_recent.Count > 20_000) _recent.Dequeue();
+                }
+                FrameReceived?.Invoke(f.Value);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException)
+        {
+            // The process ended or was stopped.
+        }
+    }
+
+    internal static PresentFrame? Parse(string line, int pidCol, int timeCol, int frameCol, int gpuCol, int latencyCol, int displayedCol)
+    {
+        var parts = line.Split(',');
+        if (parts.Length <= Math.Max(pidCol, Math.Max(timeCol, frameCol))) return null;
+        var inv = CultureInfo.InvariantCulture;
+        if (!int.TryParse(parts[pidCol], NumberStyles.Integer, inv, out int pid)) return null;
+        if (!double.TryParse(parts[timeCol], NumberStyles.Float, inv, out double time)) return null;
+        if (!double.TryParse(parts[frameCol], NumberStyles.Float, inv, out double frame) || frame <= 0 || frame > 60_000) return null;
+        double Opt(int col) => col >= 0 && col < parts.Length && double.TryParse(parts[col], NumberStyles.Float, inv, out double v) ? v : double.NaN;
+        double displayed = Opt(displayedCol);
+        return new PresentFrame(pid, time, frame, Opt(gpuCol), Opt(latencyCol), !double.IsNaN(displayed));
+    }
+
+    /// <summary>
+    /// Frames that arrived since the caller's previous call. PresentMon reports frames with a delay of a second or
+    /// more, so frames are taken by arrival, not by their own time stamp.
+    /// </summary>
+    public List<PresentFrame> Drain(ref long cursor)
+    {
+        lock (_lock)
+        {
+            long from = cursor;
+            var list = _recent.Where(x => x.Seq > from).Select(x => x.Frame).ToList();
+            cursor = _seq;
+            return list;
+        }
+    }
+
+    /// <summary>Frames with a time stamp after <paramref name="sinceQpcMs"/> that have already arrived.</summary>
+    public List<PresentFrame> Since(double sinceQpcMs)
+    {
+        lock (_lock) return _recent.Where(x => x.Frame.QpcMs > sinceQpcMs).Select(x => x.Frame).ToList();
+    }
+
+    public void Stop()
+    {
+        _stopping = true;
+        var p = _process;
+        _process = null;
+        if (p is null) return;
+        try { if (!p.HasExited) p.Kill(entireProcessTree: true); } catch (Exception) { /* already gone */ }
+        _reader?.Join(TimeSpan.FromSeconds(3));
+        p.Dispose();
+        lock (_lock) _recent.Clear();
+        // Killing PresentMon leaves its real-time ETW session running; ask a second instance to close it.
+        try
+        {
+            string? exe = Locate();
+            if (exe is null) return;
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string a in new[] { "--terminate_existing_session", "--session_name", $"Volt_{Environment.ProcessId}" }) info.ArgumentList.Add(a);
+            using var cleanup = Process.Start(info);
+            cleanup?.WaitForExit(3000);
+        }
+        catch (Exception) { /* best effort */ }
+    }
+
+    public static double NowQpcMs() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
+
+    public void Dispose() => Stop();
+}

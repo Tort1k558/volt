@@ -29,6 +29,9 @@ public sealed class AppSettings
     public double AlertCpuTemperature { get; set; } = 95;
     public double AlertGpuTemperature { get; set; } = 100;
     public bool AlertHardwareErrors { get; set; } = true;
+    /// <summary>Capture frame times with PresentMon while recording.</summary>
+    public bool CaptureFrames { get; set; } = true;
+    public bool OverlayEnabled { get; set; } = true;
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

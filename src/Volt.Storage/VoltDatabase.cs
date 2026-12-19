@@ -89,6 +89,16 @@ public sealed class VoltDatabase : IDisposable
         (3, """
             ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'manual';
             """),
+        (4, """
+            CREATE TABLE present_frames(
+                session_id INTEGER NOT NULL,
+                offset_us INTEGER NOT NULL,
+                frame_us INTEGER NOT NULL,
+                gpu_us INTEGER,
+                latency_us INTEGER);
+            CREATE INDEX ix_present_frames ON present_frames(session_id, offset_us);
+            ALTER TABLE sessions ADD COLUMN frames_app TEXT NOT NULL DEFAULT '';
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -270,6 +280,70 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>One presented frame of a recording; times in milliseconds, offset relative to the session start.</summary>
+    public readonly record struct PresentRow(double OffsetMs, double FrameMs, double GpuMs, double LatencyMs);
+
+    public void AppendPresentFrames(long sessionId, IReadOnlyList<PresentRow> rows)
+    {
+        if (rows.Count == 0) return;
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            using var cmd = Command("INSERT INTO present_frames(session_id, offset_us, frame_us, gpu_us, latency_us) VALUES($s, $o, $f, $g, $l);", tx);
+            var s = cmd.Parameters.Add("$s", SqliteType.Integer);
+            var o = cmd.Parameters.Add("$o", SqliteType.Integer);
+            var fr = cmd.Parameters.Add("$f", SqliteType.Integer);
+            var g = cmd.Parameters.Add("$g", SqliteType.Integer);
+            var l = cmd.Parameters.Add("$l", SqliteType.Integer);
+            foreach (var r in rows)
+            {
+                s.Value = sessionId;
+                o.Value = (long)(r.OffsetMs * 1000);
+                fr.Value = (long)(r.FrameMs * 1000);
+                g.Value = double.IsFinite(r.GpuMs) ? (long)(r.GpuMs * 1000) : DBNull.Value;
+                l.Value = double.IsFinite(r.LatencyMs) ? (long)(r.LatencyMs * 1000) : DBNull.Value;
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    public List<PresentRow> LoadPresentFrames(long sessionId)
+    {
+        lock (_lock)
+        {
+            var list = new List<PresentRow>();
+            using var cmd = Command("SELECT offset_us, frame_us, gpu_us, latency_us FROM present_frames WHERE session_id=$s ORDER BY offset_us;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                list.Add(new PresentRow(reader.GetInt64(0) / 1000.0, reader.GetInt64(1) / 1000.0,
+                    reader.IsDBNull(2) ? double.NaN : reader.GetInt64(2) / 1000.0, reader.IsDBNull(3) ? double.NaN : reader.GetInt64(3) / 1000.0));
+            return list;
+        }
+    }
+
+    public void SetFramesApp(long sessionId, string app)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("UPDATE sessions SET frames_app=$a WHERE id=$id;");
+            cmd.Parameters.AddWithValue("$a", app);
+            cmd.Parameters.AddWithValue("$id", sessionId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public string FramesApp(long sessionId)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("SELECT frames_app FROM sessions WHERE id=$id;");
+            cmd.Parameters.AddWithValue("$id", sessionId);
+            return cmd.ExecuteScalar() as string ?? "";
+        }
+    }
+
     public void FinishSession(long sessionId, SessionStatus status, long durationMs)
     {
         lock (_lock)
@@ -434,7 +508,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);

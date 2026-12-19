@@ -132,9 +132,13 @@ public sealed class SensorHub : IDisposable
         _cts = null;
     }
 
+    /// <summary>QueryPerformanceCounter time, in ms, at which the hub's monotonic offset was zero.</summary>
+    public double ClockOriginQpcMs { get; private set; }
+
     private void Run(CancellationToken token)
     {
         var clock = Stopwatch.StartNew();
+        ClockOriginQpcMs = Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
         long scheduled = 0;
         while (!token.IsCancellationRequested)
         {

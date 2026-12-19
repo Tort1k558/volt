@@ -11,6 +11,8 @@ $zip = Join-Path $root "$Output/Volt-$Version-win-x64.zip"
 
 $numeric = $Version -replace '-.*$', ''
 
+& (Join-Path $PSScriptRoot "fetch-presentmon.ps1")
+
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 if (Test-Path $zip) { Remove-Item $zip -Force }
 

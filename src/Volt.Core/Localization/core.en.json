@@ -6,22 +6,18 @@
   "status.Stale": "Stale",
   "status.Missing": "No data",
   "status.Waiting": "Waiting",
-
   "severity.info": "Info",
   "severity.warning": "Warning",
   "severity.critical": "Critical",
-
   "check.Passed": "Checked, nothing found",
   "check.Triggered": "Checked, events found",
   "check.NotChecked": "Not checked",
   "check.missing": "Required data is missing: {0}",
-
   "session.status.Recording": "Recording",
   "session.status.Completed": "Completed",
   "session.status.Interrupted": "Interrupted",
   "session.status.StoppedLowDisk": "Stopped: disk is full",
   "session.status.StoppedError": "Stopped: write error",
-
   "device.kind.Cpu": "Processor",
   "device.kind.Gpu": "Graphics",
   "device.kind.Memory": "Memory",
@@ -30,46 +26,38 @@
   "device.kind.Battery": "Battery",
   "device.kind.Thermal": "Thermal zone",
   "device.kind.Other": "Other",
-
   "role.ThermalThrottleFlag": "thermal limiting flag reported by hardware",
   "role.CommitUsed": "commit charge",
   "role.CommitLimit": "commit limit",
   "role.DiskHealth": "disk health status",
-
   "rule.thermal-throttle.name": "Thermal limiting",
   "rule.thermal-throttle.title": "Thermal limiting reported",
   "rule.thermal-throttle.message": "{0} reported thermal limiting in {1} consecutive polls. Source: {2}.",
   "rule.thermal-throttle.message.temp": "{0} reported thermal limiting in {1} consecutive polls; highest temperature in this interval was {2} °C. Source: {3}.",
   "rule.thermal-throttle.next": "Check cooling (airflow, dust, fan curve, thermal paste) and record the same load again.",
   "rule.thermal-throttle.limits": "Only the reported flag counts. A high temperature alone does not prove throttling, and this event does not say what causes the heat.",
-
   "rule.commit-high.name": "Commit limit headroom",
   "rule.commit-high.title": "Little headroom before the commit limit",
   "rule.commit-high.message": "Commit charge stayed at or above {4} % of the system limit; peak {0} % ({1} of {2} {3}).",
   "rule.commit-high.next": "Check which processes hold memory and how the page file is configured.",
   "rule.commit-high.limits": "The {0} % threshold is a project heuristic. This is not advice to buy RAM and does not by itself explain a freeze or a crash.",
-
   "rule.disk-health.name": "Disk health",
   "rule.disk-health.title": "Disk health warning",
   "rule.disk-health.message": "{0}: health status is \"{1}\". Source: {2}.",
   "rule.disk-health.next": "Make sure you have a current backup of this disk, then check it with the manufacturer's tool.",
   "rule.disk-health.limits": "The status is shown exactly as the source reports it. Volt does not predict when or whether the disk will fail.",
-
   "rule.data-gap.name": "Measurement gaps",
   "rule.data-gap.title": "Gap in measurements",
   "rule.data-gap.message.all": "No data from any source for {0} s.",
   "rule.data-gap.message.device": "{0}: no valid data for {1} s from {2} metric(s), for example {3}. Last state: {4}.",
   "rule.data-gap.next": "Check that the source is available: sleep, a busy system or another monitoring tool can interrupt polling.",
   "rule.data-gap.limits": "A gap means Volt has no data for this time. It is not evidence that the device is broken.",
-
   "diskhealth.healthy": "Healthy",
   "diskhealth.warning": "Warning",
   "diskhealth.critical": "Unhealthy",
-
   "event.marker": "Marker",
   "event.marker.named": "Marker: {0}",
   "event.marker.message": "Placed by the user during recording.",
-
   "winlog.generic.title": "Windows event: {0} {1}",
   "winlog.generic.message": "Windows recorded this event in the System log during the session.",
   "winlog.generic.limits": "An event that coincides in time is not proof of cause.",
@@ -96,7 +84,6 @@
   "winlog.sleep.message": "Windows reported that the system is going to sleep.",
   "winlog.resume.title": "System resumed from sleep",
   "winlog.resume.message": "Windows reported that the system resumed from sleep.",
-
   "compare.warn.duration": "Intervals differ in length: A is {0} s, B is {1} s. Averages and maxima over different durations are not directly comparable.",
   "compare.warn.period": "Polling period differs: A {0} s, B {1} s.",
   "compare.warn.gaps": "There are gaps in the data: coverage A {0} %, B {1} %.",
@@ -110,7 +97,6 @@
   "compare.warn.acpower": "Power source differs: A {0}, B {1}.",
   "compare.warn.access": "Sensor access level differs (kernel driver: A {0}, B {1}); some metrics exist in only one session.",
   "compare.warn.display": "Display mode differs: A {0}, B {1}.",
-
   "source.failed": "Failed to start ({0})",
   "source.duplicate": "Rejected: it repeats metrics of another source",
   "source.trace": "Replaying a recorded trace, not real hardware",
@@ -119,7 +105,6 @@
   "source.lhm.nodriver": "PawnIO driver is not installed: CPU temperature, power, voltages and motherboard fans are unavailable",
   "source.lhm.notelevated": "Not running as administrator: CPU temperature, power, voltages and motherboard fans are unavailable",
   "source.storage.ok": "Disk health status through Windows Storage, once a minute",
-
   "report.title": "Volt session report",
   "report.generated": "Generated by Volt {0}",
   "report.session": "Session",
@@ -173,5 +158,14 @@
   "report.col.source": "Source",
   "report.unavailable": "Metrics without any valid data",
   "report.seconds": "{0} s",
-  "report.privacy": "This report contains no serial numbers, MAC or IP addresses, computer or user names."
+  "report.privacy": "This report contains no serial numbers, MAC or IP addresses, computer or user names.",
+  "device.kind.Frames": "Frames",
+  "device.kind.Network": "Network",
+  "source.frames.ok": "Frame rate through PresentMon while recording or with the overlay",
+  "source.frames.missing": "PresentMon.exe is not next to Volt.exe: frame rate is unavailable",
+  "rule.frame-stutter.name": "Frame time spikes",
+  "rule.frame-stutter.title": "Stutter",
+  "rule.frame-stutter.message": "{0} frame(s) took at least 2.5 times the typical frame time; worst {1} ms (median {2} ms).",
+  "rule.frame-stutter.next": "Look at the other charts at this moment: CPU load, frequency, memory, disk or a Windows event at the same time often point to the cause.",
+  "rule.frame-stutter.limits": "A spike says when the game was late, not why. Values that change at the same moment are a lead, not proof."
 }

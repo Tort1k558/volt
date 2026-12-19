@@ -47,6 +47,26 @@ internal static class Cli
         return 0;
     }
 
+    public static int Frames()
+    {
+        using var capture = new Volt.Windows.Frames.PresentMonCapture();
+        Console.WriteLine($"PresentMon: {Volt.Windows.Frames.PresentMonCapture.Locate() ?? "not found"}");
+        int count = 0;
+        capture.FrameReceived += _ => Interlocked.Increment(ref count);
+        Console.WriteLine($"start: {capture.Start()} {capture.LastError}");
+        var source = new Volt.Windows.Frames.FrameSource(capture);
+        using var hub = new Volt.Core.Sampling.SensorHub([source]);
+        hub.Open();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 6; i++)
+        {
+            Thread.Sleep(1000);
+            var frame = hub.PollOnce(sw.ElapsedMilliseconds, DateTime.UtcNow);
+            Console.WriteLine($"running {capture.Running} frames {count} target {source.CurrentTargetName} readings {string.Join(" ", frame.Readings.Select(r => $"{r.MetricIndex}={r.Value:0.0}/{r.Status}"))} statuses {string.Join(",", hub.SourceStatuses.Select(s => s.Health))}");
+        }
+        return 0;
+    }
+
     public static int Latency()
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

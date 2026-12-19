@@ -593,5 +593,17 @@
   "settings.alerts": "Alerts",
   "settings.alertCpu": "CPU temperature at or above",
   "settings.alertGpu": "GPU temperature at or above",
-  "settings.alertErrors": "Hardware errors, display driver resets and disk errors from the Windows log"
+  "settings.alertErrors": "Hardware errors, display driver resets and disk errors from the Windows log",
+  "frames.tab": "Frames",
+  "frames.chart": "Frame time",
+  "frames.app": "Application",
+  "frames.avg": "Average FPS",
+  "frames.low1": "1 % low",
+  "frames.low01": "0.1 % low",
+  "frames.median": "Median frame time",
+  "frames.p99": "99th percentile",
+  "frames.max": "Worst frame",
+  "frames.stutters": "Stutters",
+  "frames.count": "{0} frames over {1}",
+  "frames.formula": "Average FPS = 1000 / mean frame time. 1 % low = 1000 / 99th percentile of frame time, 0.1 % low = 1000 / 99.9th percentile (nearest rank). A stutter is a frame of at least 2.5 × the median and at least 40 ms. Frame times come from PresentMon (time between presents of the application)."
 }

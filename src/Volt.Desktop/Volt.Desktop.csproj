@@ -29,6 +29,11 @@
   <ItemGroup>
     <Resource Include="Assets\volt.ico" />
   </ItemGroup>
+  <!-- PresentMon (MIT) is fetched by build/fetch-presentmon.ps1 and shipped in a subfolder; Volt runs it only while capturing frames. -->
+  <ItemGroup Condition="Exists('..\..\third_party\presentmon\PresentMon.exe')">
+    <None Include="..\..\third_party\presentmon\PresentMon.exe" Link="presentmon\PresentMon.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\third_party\presentmon\LICENSE.txt" Link="presentmon\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

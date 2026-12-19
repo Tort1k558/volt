@@ -34,7 +34,8 @@ public sealed class GameWatcher : IDisposable
     }
 
     /// <summary>Raised on a timer thread with the game's executable name.</summary>
-    public event Action<string>? GameStarted;
+    /// <summary>Executable name and process id of the game.</summary>
+    public event Action<string, int>? GameStarted;
     public event Action<string>? GameStopped;
 
     public string? CurrentGame { get; private set; }
@@ -78,7 +79,7 @@ public sealed class GameWatcher : IDisposable
                     if (!isGame) continue;
                     _currentPid = p.Id;
                     CurrentGame = Path.GetFileNameWithoutExtension(p.ProcessName);
-                    GameStarted?.Invoke(CurrentGame);
+                    GameStarted?.Invoke(CurrentGame, p.Id);
                     return;
                 }
             }

@@ -16,8 +16,10 @@ public sealed class AppServices : IDisposable
     private ConfigSnapshot? _snapshot;
     private CpuDetails? _cpu;
 
-    public AppServices(AppSettings settings, VoltDatabase database, SensorHub hub, LhmSource lhm)
+    public AppServices(AppSettings settings, VoltDatabase database, SensorHub hub, LhmSource lhm, Volt.Windows.Frames.PresentMonCapture capture, Volt.Windows.Frames.FrameSource frames)
     {
+        Capture = capture;
+        Frames = frames;
         Settings = settings;
         Database = database;
         Hub = hub;
@@ -31,6 +33,23 @@ public sealed class AppServices : IDisposable
     public SensorHub Hub { get; }
     public LhmSource Lhm { get; }
     public SessionRecorder Recorder { get; }
+    public Volt.Windows.Frames.PresentMonCapture Capture { get; }
+    public Volt.Windows.Frames.FrameSource Frames { get; }
+    private int _captureUsers;
+
+    /// <summary>Starts PresentMon for a user (recording or overlay); it stops when the last user releases it.</summary>
+    public bool AcquireCapture()
+    {
+        if (!Settings.CaptureFrames) return false;
+        _captureUsers++;
+        return Capture.Running || Capture.Start();
+    }
+
+    public void ReleaseCapture()
+    {
+        if (_captureUsers > 0) _captureUsers--;
+        if (_captureUsers == 0) Capture.Stop();
+    }
 
     public static string AppVersion { get; } =
         typeof(AppServices).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.1.0";
@@ -62,8 +81,17 @@ public sealed class AppServices : IDisposable
         }
 
         var lhm = new LhmSource();
-        var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource()], settings.PeriodMs);
-        return new AppServices(settings, db, hub, lhm);
+        var capture = new Volt.Windows.Frames.PresentMonCapture();
+        var frames = new Volt.Windows.Frames.FrameSource(capture);
+        var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource(), frames], settings.PeriodMs);
+        var services = new AppServices(settings, db, hub, lhm, capture, frames);
+        // Frames of the reported application go into the current recording with their exact times.
+        capture.FrameReceived += f =>
+        {
+            if (!services.Recorder.IsRecording || f.ProcessId != frames.CurrentTarget) return;
+            services.Recorder.OnPresentFrame(f.QpcMs - hub.ClockOriginQpcMs, f.FrameTimeMs, f.GpuBusyMs, f.DisplayLatencyMs);
+        };
+        return services;
     }
 
     public ConfigSnapshot Snapshot(bool refresh = false)
@@ -118,6 +146,7 @@ public sealed class AppServices : IDisposable
     {
         try { if (Recorder.IsRecording) Recorder.Stop(); } catch (Exception) { /* closing */ }
         Recorder.Dispose();
+        Capture.Dispose();
         Hub.Dispose();
         Database.Dispose();
     }

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using Volt.Core.Analysis;
 using Volt.Core.Localization;
 using Volt.Core.Model;
 using Volt.Desktop.Infrastructure;
@@ -57,6 +58,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _sensorsReady;
     private bool _busyRecording;
     private bool _autoRecording;
+    private bool _recordingCapture;
     private GameWatcher? _games;
 
     public MainViewModel(AppServices services)
@@ -276,7 +278,7 @@ public sealed class MainViewModel : ObservableObject
         if (Services.Settings.AutoRecordGames && _games is null)
         {
             _games = new GameWatcher(() => Services.Settings.ExtraGames);
-            _games.GameStarted += game => Ui(() => OnGameStarted(game));
+            _games.GameStarted += (game, pid) => Ui(() => OnGameStarted(game, pid));
             _games.GameStopped += game => Ui(() => OnGameStopped(game));
         }
         else if (!Services.Settings.AutoRecordGames && _games is not null)
@@ -286,9 +288,10 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private async void OnGameStarted(string game)
+    private async void OnGameStarted(string game, int pid)
     {
         if (IsRecording || _busyRecording) return;
+        Services.Frames.FixedTarget = pid;
         await StartRecordingAsync(Loc.F("session.gameName", game, DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)));
         _autoRecording = IsRecording;
         if (_autoRecording) Tray?.Notify(Loc.F("game.started", game));
@@ -337,6 +340,7 @@ public sealed class MainViewModel : ObservableObject
                 };
                 Services.Recorder.Start(info, hub.Devices, hub.Metrics);
                 hub.RefreshSlowSources();
+                _recordingCapture = Services.AcquireCapture();
             });
             Banner = "";
         }
@@ -363,7 +367,11 @@ public sealed class MainViewModel : ObservableObject
         long id = Services.Recorder.SessionId;
         try
         {
+            string? app = Services.Frames.CurrentTargetName;
             await Task.Run(() => Services.Recorder.Stop());
+            if (_recordingCapture) { Services.ReleaseCapture(); _recordingCapture = false; }
+            Services.Frames.FixedTarget = null;
+            if (app is not null) Services.Database.SetFramesApp(id, app);
             OnRecordingStateChanged();
             await AnalyzeAndOpenAsync(id);
         }
@@ -376,8 +384,13 @@ public sealed class MainViewModel : ObservableObject
 
     private async Task AnalyzeAndOpenAsync(long id)
     {
-        await Task.Run(() => SessionAnalyzer.Analyze(Services.Database, id,
-            data => SystemEventCollector.Collect(data.FrameUtcMs, data.FrameOffsetsMs)));
+        await Task.Run(() => SessionAnalyzer.Analyze(Services.Database, id, data =>
+        {
+            var events = SystemEventCollector.Collect(data.FrameUtcMs, data.FrameOffsetsMs);
+            var frames = Services.Database.LoadPresentFrames(id);
+            events.AddRange(FrameStats.StutterEvents(frames.Select(f => f.OffsetMs).ToList(), frames.Select(f => f.FrameMs).ToList()));
+            return events;
+        }));
         Services.NotifySessionsChanged();
         Sessions.SelectSession(id);
         Navigate(Sessions);

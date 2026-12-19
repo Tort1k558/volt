@@ -1,6 +1,7 @@
 bin/
 obj/
 artifacts/
+third_party/
 TestResults/
 *.user
 *.suo

@@ -19,6 +19,7 @@ public sealed class SessionRecorder : IDisposable
     private readonly VoltDatabase _db;
     private readonly Func<long> _freeBytes;
     private readonly ConcurrentQueue<Frame> _queue = new();
+    private readonly ConcurrentQueue<VoltDatabase.PresentRow> _presents = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _stateLock = new();
     private Thread? _writer;
@@ -102,6 +103,15 @@ public sealed class SessionRecorder : IDisposable
         catch (SqliteException) { /* retried on the next call */ }
     }
 
+    /// <summary>Queues a presented frame; <paramref name="offsetMs"/> is on the sampler's monotonic axis.</summary>
+    public void OnPresentFrame(double offsetMs, double frameMs, double gpuMs, double latencyMs)
+    {
+        if (!_recording || _offsetBase < 0) return;
+        double relative = offsetMs - _offsetBase;
+        if (relative < 0) return;
+        _presents.Enqueue(new VoltDatabase.PresentRow(relative, frameMs, gpuMs, latencyMs));
+    }
+
     public void AddMarker(string label = "")
     {
         if (!_recording) return;
@@ -128,6 +138,13 @@ public sealed class SessionRecorder : IDisposable
         if (!_recording && _queue.IsEmpty) return false;
         var batch = new List<Frame>();
         while (_queue.TryDequeue(out var frame)) batch.Add(frame);
+        var presents = new List<VoltDatabase.PresentRow>();
+        while (_presents.TryDequeue(out var p)) presents.Add(p);
+        if (presents.Count > 0)
+        {
+            try { _db.AppendPresentFrames(_sessionId, presents); }
+            catch (SqliteException) { /* frame times are an addition; sensor data has priority */ }
+        }
         if (batch.Count == 0) return true;
 
         try

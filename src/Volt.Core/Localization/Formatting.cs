@@ -102,6 +102,7 @@ public static class EventText
                 ? loc.Format("rule.thermal-throttle.message.temp", deviceName, Fact(ev, "samples"), Fact(ev, "maxTemperature"), Fact(ev, "source"))
                 : loc.Format("rule.thermal-throttle.message", deviceName, Fact(ev, "samples"), Fact(ev, "source")),
             "commit-high" => loc.Format("rule.commit-high.message", Fact(ev, "maxPercent"), Fact(ev, "maxCommit"), Fact(ev, "limit"), Fact(ev, "unit"), Fact(ev, "thresholdPercent")),
+            "frame-stutter" => loc.Format("rule.frame-stutter.message", Fact(ev, "frames"), Fact(ev, "worstMs"), Fact(ev, "medianMs")),
             "disk-health" => loc.Format("rule.disk-health.message", deviceName, loc["diskhealth." + Fact(ev, "status")], Fact(ev, "source")),
             "data-gap" => Fact(ev, "scope") == "all"
                 ? loc.Format("rule.data-gap.message.all", Fact(ev, "missingSeconds"))

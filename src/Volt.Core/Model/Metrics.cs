@@ -1,6 +1,6 @@
 namespace Volt.Core.Model;
 
-public enum DeviceKind { Cpu = 0, Gpu = 1, Memory = 2, Storage = 3, Motherboard = 4, Battery = 5, Thermal = 6, Other = 7 }
+public enum DeviceKind { Cpu = 0, Gpu = 1, Memory = 2, Storage = 3, Motherboard = 4, Battery = 5, Thermal = 6, Other = 7, Frames = 8, Network = 9 }
 
 public enum MetricKind
 {
@@ -33,6 +33,10 @@ public enum MetricRole
     /// <summary>A flag reported by hardware or firmware itself: 1 = thermal limiting is active.</summary>
     ThermalThrottleFlag = 40,
     FanSpeed = 50,
+    Fps = 60, FrameTime = 61, FrameTimeMax = 62,
+    PingMs = 70, PacketLoss = 71,
+    BatteryCharge = 80, BatteryRate = 81,
+    DpcLatency = 90,
 }
 
 public static class Units
@@ -47,6 +51,9 @@ public static class Units
     public const string Megabyte = "MB";
     public const string Gigabyte = "GB";
     public const string None = "";
+    public const string Fps = "FPS";
+    public const string Milliseconds = "ms";
+    public const string Microseconds = "µs";
 }
 
 /// <summary>Values of a <see cref="MetricRole.DiskHealth"/> metric.</summary>
