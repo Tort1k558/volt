@@ -15,6 +15,15 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Elevated helper mode: change autostart and exit without showing anything.
+        if (e.Args.FirstOrDefault(a => a.StartsWith(Services.Autostart.HelperArgument, StringComparison.Ordinal)) is { } helper)
+        {
+            int code = 0;
+            try { Services.Autostart.Set(Enum.Parse<Services.AutostartMode>(helper[Services.Autostart.HelperArgument.Length..], ignoreCase: true), elevated: true); }
+            catch (Exception) { code = 1; }
+            Shutdown(code);
+            return;
+        }
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
 
@@ -38,7 +47,9 @@ public partial class App : Application
         _main = new MainViewModel(_services);
         var window = new MainWindow { DataContext = _main };
         MainWindow = window;
-        window.Show();
+        // "--minimized" (autostart): keep the window hidden; the tray icon opens it.
+        bool minimized = e.Args.Contains(Services.Autostart.MinimizedArgument) && _services.Settings.TrayIcon;
+        if (!minimized) window.Show();
         _main.Tray = new TrayService(_services,
             open: () => { window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); },
             toggleRecording: _main.ToggleRecording,

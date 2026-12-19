@@ -46,6 +46,11 @@
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="{i:T settings.trayAlerts}" Style="{StaticResource SectionTitle}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <TextBlock Text="{i:T autostart.label}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding AutostartChoices}" SelectedItem="{Binding Autostart}" MinWidth="320" AutomationProperties.Name="{i:T autostart.label}"/>
+                    </StackPanel>
+                    <TextBlock Text="{i:T autostart.hint}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
                     <CheckBox Content="{i:T settings.tray}" IsChecked="{Binding TrayIcon}" Margin="0,0,0,4"/>
                     <CheckBox Content="{i:T settings.closeToTray}" IsChecked="{Binding CloseToTray}" IsEnabled="{Binding TrayIcon}" Margin="28,0,0,8"/>
                     <CheckBox Content="{i:T settings.alerts}" IsChecked="{Binding Alerts}" Margin="0,0,0,4"/>

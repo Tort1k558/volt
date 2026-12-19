@@ -172,6 +172,44 @@ public sealed class SettingsViewModel : PageViewModel
         set { Services.Settings.PingHost = (value ?? "").Trim(); Save(); }
     }
 
+    private AutostartMode? _autostart;
+    public List<Choice<AutostartMode>> AutostartChoices =>
+        [new(AutostartMode.Off, Loc.T("autostart.off")), new(AutostartMode.User, Loc.T("autostart.user")), new(AutostartMode.Elevated, Loc.T("autostart.elevated"))];
+    public Choice<AutostartMode> Autostart
+    {
+        get
+        {
+            _autostart ??= Volt.Desktop.Services.Autostart.Current();
+            return AutostartChoices.First(c => c.Value == _autostart);
+        }
+        set
+        {
+            if (value is null || value.Value == _autostart) return;
+            try
+            {
+                bool needsHelper = !Services.Elevated && (value.Value == AutostartMode.Elevated || _autostart == AutostartMode.Elevated);
+                if (needsHelper)
+                {
+                    if (!Volt.Desktop.Services.Autostart.SetViaElevatedHelper(value.Value)) throw new UnauthorizedAccessException();
+                    // The helper may also have written the per-user key under this account; make the result consistent.
+                    if (value.Value != AutostartMode.Elevated) Volt.Desktop.Services.Autostart.Set(value.Value, elevated: false);
+                }
+                else Volt.Desktop.Services.Autostart.Set(value.Value, Services.Elevated);
+                _autostart = Volt.Desktop.Services.Autostart.Current();
+                if (value.Value != AutostartMode.Off && !Services.Settings.TrayIcon) TrayIcon = true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Main.ShowBanner(Loc.T("autostart.needsAdmin"), error: true);
+            }
+            catch (Exception ex)
+            {
+                Main.ShowBanner(Loc.F("autostart.failed", ex.Message), error: true);
+            }
+            Raise();
+        }
+    }
+
     public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Save(); } }
     public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
     public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }
