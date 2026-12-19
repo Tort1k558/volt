@@ -356,7 +356,7 @@ public sealed class MainViewModel : ObservableObject
             var hub = Services.Hub;
             await Task.Run(() =>
             {
-                var snapshot = Services.Snapshot(refresh: true);
+                var snapshot = Services.Snapshot(refresh: true, includeDrivers: true);
                 var info = new SessionInfo
                 {
                     Name = name ?? Loc.F("session.defaultName", DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)),

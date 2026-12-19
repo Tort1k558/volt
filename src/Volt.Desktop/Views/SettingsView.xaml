@@ -74,6 +74,11 @@
                         <Button Content="{i:T settings.resetFolder}" Command="{Binding ResetFolderCommand}" Margin="0,0,8,4"/>
                     </WrapPanel>
                     <TextBlock Text="{i:T settings.privacy}" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock Text="{i:T settings.ping}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
+                        <TextBox Text="{Binding PingHost, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{i:T settings.ping}" ToolTip="1.1.1.1"/>
+                    </DockPanel>
+                    <TextBlock Text="{i:T settings.pingHint}" Style="{StaticResource Muted}" FontSize="12"/>
                 </StackPanel>
             </Border>
 

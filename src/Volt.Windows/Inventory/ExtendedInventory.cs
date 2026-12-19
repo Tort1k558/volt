@@ -251,6 +251,40 @@ public static class ExtendedInventory
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFirmwareType(out int firmwareType);
 
+    // ---- battery ----
+
+    public sealed record BatteryInfo(string Name, long DesignedMWh, long FullChargeMWh, int? Cycles, int? ChargePercent)
+    {
+        /// <summary>Lost capacity compared with the design capacity, 0..100.</summary>
+        public double WearPercent => DesignedMWh > 0 && FullChargeMWh > 0 ? Math.Max(0, 100.0 * (1 - (double)FullChargeMWh / DesignedMWh)) : double.NaN;
+    }
+
+    public static List<BatteryInfo> ReadBatteries()
+    {
+        var list = new List<BatteryInfo>();
+        Try(() =>
+        {
+            var designed = new List<long>(); var full = new List<long>(); var cycles = new List<int?>();
+            using (var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT DesignedCapacity FROM BatteryStaticData"))
+            using (var c = s.Get()) foreach (ManagementBaseObject o in c) using (o) designed.Add(Convert.ToInt64(o["DesignedCapacity"] ?? 0L, CultureInfo.InvariantCulture));
+            using (var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity"))
+            using (var c = s.Get()) foreach (ManagementBaseObject o in c) using (o) full.Add(Convert.ToInt64(o["FullChargedCapacity"] ?? 0L, CultureInfo.InvariantCulture));
+            try
+            {
+                using var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT CycleCount FROM BatteryCycleCount");
+                using var c = s.Get();
+                foreach (ManagementBaseObject o in c) using (o) cycles.Add(Convert.ToInt32(o["CycleCount"] ?? 0, CultureInfo.InvariantCulture));
+            }
+            catch (ManagementException) { }
+            var names = new List<(string, int?)>();
+            using (var s = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name, EstimatedChargeRemaining FROM Win32_Battery"))
+            using (var c = s.Get()) foreach (ManagementBaseObject o in c) using (o) names.Add(((o["Name"]?.ToString() ?? "Battery").Trim(), o["EstimatedChargeRemaining"] is null ? null : Convert.ToInt32(o["EstimatedChargeRemaining"], CultureInfo.InvariantCulture)));
+            for (int i = 0; i < names.Count; i++)
+                list.Add(new BatteryInfo(names[i].Item1, designed.ElementAtOrDefault(i), full.ElementAtOrDefault(i), cycles.ElementAtOrDefault(i) is > 0 and var cc ? cc : null, names[i].Item2));
+        });
+        return list;
+    }
+
     // ---- devices ------------------------------------------------------------------------------------------------
 
     /// <summary>Peripheral devices by category, names only.</summary>

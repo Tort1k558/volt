@@ -129,6 +129,12 @@ public sealed class SettingsViewModel : PageViewModel
         set { Services.Settings.TrayIcon = value; Save(); if (Main.Tray is { } t) t.Visible = value; }
     }
 
+    public string PingHost
+    {
+        get => Services.Settings.PingHost;
+        set { Services.Settings.PingHost = (value ?? "").Trim(); Save(); }
+    }
+
     public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Save(); } }
     public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
     public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }

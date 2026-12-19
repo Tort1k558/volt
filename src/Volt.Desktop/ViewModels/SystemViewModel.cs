@@ -159,6 +159,20 @@ public sealed class SystemViewModel : PageViewModel
         system.Add(".NET", os.DotNet);
         list.Add(system);
 
+        var batteries = ExtendedInventory.ReadBatteries();
+        if (batteries.Count > 0)
+        {
+            var bat = new InfoSection(T("system.battery"), "\uE83F");
+            foreach (var b in batteries)
+            {
+                bat.Add(T("system.model"), b.Name);
+                if (b.DesignedMWh > 0) bat.Add(T("system.battery.capacity"), Loc.F("system.battery.capacityValue", b.FullChargeMWh.ToString("N0", culture), b.DesignedMWh.ToString("N0", culture), b.WearPercent.ToString("0", culture)));
+                if (b.Cycles is { } c) bat.Add(T("system.battery.cycles"), c.ToString(culture));
+                if (b.ChargePercent is { } p) bat.Add(T("system.battery.charge"), $"{p} %");
+            }
+            list.Add(bat);
+        }
+
         var sec = new InfoSection(T("system.security"), "\uE72E");
         sec.Add(T("system.firmware"), security.FirmwareType);
         sec.Add("Secure Boot", Yes(security.SecureBoot));

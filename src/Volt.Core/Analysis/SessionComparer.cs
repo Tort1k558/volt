@@ -81,6 +81,27 @@ public static class SessionComparer
                 warnings.Add(new CompareWarning("compare.warn.driver", $"{ga.Name}: {ga.DriverVersion}", gb.DriverVersion));
         }
 
+        if (sa.Drivers.Count > 0 && sb.Drivers.Count > 0)
+        {
+            var before = sa.Drivers.Select(Split).GroupBy(d => d.Device).ToDictionary(g => g.Key, g => g.First().Version);
+            var after = sb.Drivers.Select(Split).GroupBy(d => d.Device).ToDictionary(g => g.Key, g => g.First().Version);
+            foreach (var (device, version) in after)
+            {
+                if (before.TryGetValue(device, out string? old) && old != version)
+                    warnings.Add(new CompareWarning("compare.warn.driverChanged", $"{device}: {old}", version));
+                else if (!before.ContainsKey(device))
+                    warnings.Add(new CompareWarning("compare.warn.driverAdded", device, version));
+            }
+            foreach (var device in before.Keys.Where(k => !after.ContainsKey(k)))
+                warnings.Add(new CompareWarning("compare.warn.driverRemoved", device, before[device]));
+        }
+
+        static (string Device, string Version) Split(string entry)
+        {
+            var parts = entry.Split('|');
+            return (parts[0], parts.Length > 2 ? parts[2] : "");
+        }
+
         string HardwareLine(ConfigSnapshot s) => string.Join(" / ", new[] { s.Cpu.Name }.Concat(s.Gpus.Select(g => g.Name)));
         if (HardwareLine(sa) != HardwareLine(sb))
             warnings.Add(new CompareWarning("compare.warn.hardware", HardwareLine(sa), HardwareLine(sb)));

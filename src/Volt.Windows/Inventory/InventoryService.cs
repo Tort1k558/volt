@@ -14,7 +14,7 @@ namespace Volt.Windows.Inventory;
 /// </summary>
 public static class InventoryService
 {
-    public static ConfigSnapshot Capture(bool kernelDriverAvailable)
+    public static ConfigSnapshot Capture(bool kernelDriverAvailable, bool includeDrivers = false)
     {
         var snapshot = new ConfigSnapshot { TakenUtc = DateTime.UtcNow };
         Try(() => snapshot.Os = ReadOs());
@@ -26,6 +26,9 @@ public static class InventoryService
         snapshot.RamTotalBytes = snapshot.RamModules.Sum(m => m.CapacityBytes);
         if (snapshot.RamTotalBytes == 0) Try(() => snapshot.RamTotalBytes = ReadPhysicalMemory());
         Try(() => snapshot.Conditions = ReadConditions(kernelDriverAvailable));
+        if (includeDrivers)
+            Try(() => snapshot.Drivers = DriverInventory.Read().Where(d => d.Version.Length > 0)
+                .Select(d => $"{d.Device}|{d.Provider}|{d.Version}").Distinct().Order(StringComparer.Ordinal).ToList());
         return snapshot;
     }
 

@@ -15,6 +15,8 @@ public sealed class ConfigSnapshot
     public List<GpuInfo> Gpus { get; set; } = [];
     public List<DiskInfo> Disks { get; set; } = [];
     public RunConditions Conditions { get; set; } = new();
+    /// <summary>Device drivers at the time of the snapshot ("device|provider|version"), for comparing two runs.</summary>
+    public List<string> Drivers { get; set; } = [];
 }
 
 public sealed class OsInfo

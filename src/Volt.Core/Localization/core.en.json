@@ -167,5 +167,9 @@
   "rule.frame-stutter.title": "Stutter",
   "rule.frame-stutter.message": "{0} frame(s) took at least 2.5 times the typical frame time; worst {1} ms (median {2} ms).",
   "rule.frame-stutter.next": "Look at the other charts at this moment: CPU load, frequency, memory, disk or a Windows event at the same time often point to the cause.",
-  "rule.frame-stutter.limits": "A spike says when the game was late, not why. Values that change at the same moment are a lead, not proof."
+  "rule.frame-stutter.limits": "A spike says when the game was late, not why. Values that change at the same moment are a lead, not proof.",
+  "source.network": "Ping to the host set in Settings (off when empty)",
+  "compare.warn.driverChanged": "Driver changed — {0} → {1}",
+  "compare.warn.driverAdded": "Driver added — {0} {1}",
+  "compare.warn.driverRemoved": "Driver removed — {0} {1}"
 }

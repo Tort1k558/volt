@@ -687,5 +687,12 @@
   "disk.smart.worst": "Worst",
   "disk.smart.threshold": "Threshold",
   "disk.smart.raw": "Raw",
-  "disk.note": "Values are shown as the drive reports them; manufacturers interpret raw values differently. Volt does not predict when a drive will fail. A self-test can be started with the manufacturer's tool."
+  "disk.note": "Values are shown as the drive reports them; manufacturers interpret raw values differently. Volt does not predict when a drive will fail. A self-test can be started with the manufacturer's tool.",
+  "settings.ping": "Measure ping to (host or IP)",
+  "settings.pingHint": "Optional: ping, jitter and packet loss appear as sensors and in recordings, next to frame times. This is the only feature that sends packets over the network; leave empty to keep it off.",
+  "system.battery": "Battery",
+  "system.battery.capacity": "Capacity",
+  "system.battery.capacityValue": "{0} of {1} mWh design ({2} % wear)",
+  "system.battery.cycles": "Charge cycles",
+  "system.battery.charge": "Charge"
 }

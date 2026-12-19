@@ -83,7 +83,8 @@ public sealed class AppServices : IDisposable
         var lhm = new LhmSource();
         var capture = new Volt.Windows.Frames.PresentMonCapture();
         var frames = new Volt.Windows.Frames.FrameSource(capture);
-        var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource(), frames], settings.PeriodMs);
+        var network = new NetworkSource(() => settings.PingHost);
+        var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource(), frames, network], settings.PeriodMs);
         var services = new AppServices(settings, db, hub, lhm, capture, frames);
         // Frames of the reported application go into the current recording with their exact times.
         capture.FrameReceived += f =>
@@ -94,9 +95,10 @@ public sealed class AppServices : IDisposable
         return services;
     }
 
-    public ConfigSnapshot Snapshot(bool refresh = false)
+    public ConfigSnapshot Snapshot(bool refresh = false, bool includeDrivers = false)
     {
-        if (_snapshot is null || refresh) _snapshot = InventoryService.Capture(KernelDriverAvailable);
+        if (_snapshot is null || refresh || (includeDrivers && _snapshot.Drivers.Count == 0))
+            _snapshot = InventoryService.Capture(KernelDriverAvailable, includeDrivers);
         return _snapshot;
     }
 

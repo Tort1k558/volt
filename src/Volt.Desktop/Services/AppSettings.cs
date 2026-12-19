@@ -32,6 +32,8 @@ public sealed class AppSettings
     /// <summary>Capture frame times with PresentMon while recording.</summary>
     public bool CaptureFrames { get; set; } = true;
     public bool OverlayEnabled { get; set; } = true;
+    /// <summary>Host for the optional ping measurement; empty = off (Volt then sends nothing over the network).</summary>
+    public string PingHost { get; set; } = "";
 
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
