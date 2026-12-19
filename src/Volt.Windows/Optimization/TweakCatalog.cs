@@ -1,0 +1,178 @@
+using System.Management;
+using Microsoft.Win32;
+using static Microsoft.Win32.RegistryHive;
+
+namespace Volt.Windows.Optimization;
+
+/// <summary>
+/// The list of settings Volt offers. Selection rules: documented Windows settings only, every change reversible,
+/// nothing that weakens security (Defender, UAC, updates, firewall, VBS) and no "tweaks" without a measurable effect
+/// (network throttling index, priority separation, Nagle, "RAM cleaners").
+/// </summary>
+public static class TweakCatalog
+{
+    private const string Cu = @"Software\Microsoft\Windows\CurrentVersion";
+
+    public static List<Tweak> Create() =>
+    [
+        // ---- gaming ----
+        new RegistryTweak
+        {
+            Id = "gamedvr", Category = "gaming", Recommended = true, Effect = TweakEffect.Immediate,
+            Values = [new(CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 0), new(CurrentUser, $@"{Cu}\GameDVR", "AppCaptureEnabled", 0)],
+        },
+        new RegistryTweak
+        {
+            Id = "gamemode", Category = "gaming", Recommended = true, Effect = TweakEffect.Immediate,
+            Values = [new(CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1)],
+        },
+        new DirectXSettingTweak { Id = "windowedopt", Category = "gaming", Recommended = true, Effect = TweakEffect.Immediate, Setting = "SwapEffectUpgradeEnable", Desired = "1" },
+        new RegistryTweak
+        {
+            Id = "hags", Category = "gaming", Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Restart, Risk = TweakRisk.Moderate,
+            Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2)],
+            Applicable = () =>
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers");
+                return key?.GetValue("HwSchMode") is not null;
+            },
+        },
+        new RegistryTweak
+        {
+            Id = "mouseaccel", Category = "gaming", Recommended = false, Effect = TweakEffect.Immediate,
+            Values =
+            [
+                new(CurrentUser, @"Control Panel\Mouse", "MouseSpeed", "0", RegistryValueKind.String),
+                new(CurrentUser, @"Control Panel\Mouse", "MouseThreshold1", "0", RegistryValueKind.String),
+                new(CurrentUser, @"Control Panel\Mouse", "MouseThreshold2", "0", RegistryValueKind.String),
+            ],
+            AfterChange = NativeSettings.ReloadMouse,
+        },
+
+        // ---- power ----
+        new PowerPlanTweak { Id = "powerplan", Category = "power", Recommended = !HasBattery(), Effect = TweakEffect.Immediate },
+        new HibernationTweak { Id = "hibernate", Category = "power", Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Moderate },
+        new RegistryTweak
+        {
+            Id = "faststartup", Category = "power", Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Restart, Risk = TweakRisk.Moderate,
+            Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0)],
+            Applicable = HibernationTweak.Enabled,
+        },
+
+        // ---- interface ----
+        new RegistryTweak
+        {
+            Id = "startupdelay", Category = "interface", Recommended = true, Effect = TweakEffect.Restart,
+            Values = [new(CurrentUser, $@"{Cu}\Explorer\Serialize", "StartupDelayInMSec", 0)],
+        },
+        new RegistryTweak
+        {
+            Id = "menudelay", Category = "interface", Recommended = true, Effect = TweakEffect.Immediate,
+            Values = [new(CurrentUser, @"Control Panel\Desktop", "MenuShowDelay", "100", RegistryValueKind.String)],
+            AfterChange = NativeSettings.ReloadMenuDelay,
+        },
+        new RegistryTweak
+        {
+            Id = "animations", Category = "interface", Recommended = false, Effect = TweakEffect.Immediate,
+            Values =
+            [
+                new(CurrentUser, @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "0", RegistryValueKind.String),
+                new(CurrentUser, $@"{Cu}\Explorer\Advanced", "TaskbarAnimations", 0),
+            ],
+            AfterChange = () => { NativeSettings.ReloadAnimation(); NativeSettings.Broadcast(); },
+        },
+        new RegistryTweak
+        {
+            Id = "transparency", Category = "interface", Recommended = false, Effect = TweakEffect.Immediate,
+            Values = [new(CurrentUser, $@"{Cu}\Themes\Personalize", "EnableTransparency", 0)],
+            AfterChange = NativeSettings.Broadcast,
+        },
+        new RegistryTweak
+        {
+            Id = "websearch", Category = "interface", Recommended = true, Effect = TweakEffect.SignOut,
+            Values = [new(CurrentUser, @"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1)],
+        },
+
+        // ---- privacy and background ----
+        new RegistryTweak
+        {
+            Id = "adid", Category = "privacy", Recommended = true, Effect = TweakEffect.Immediate,
+            Values = [new(CurrentUser, $@"{Cu}\AdvertisingInfo", "Enabled", 0)],
+        },
+        new RegistryTweak
+        {
+            Id = "suggestions", Category = "privacy", Recommended = true, Effect = TweakEffect.Immediate,
+            Values =
+            [
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SubscribedContent-338389Enabled", 0),
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SubscribedContent-310093Enabled", 0),
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SubscribedContent-338388Enabled", 0),
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 0),
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SoftLandingEnabled", 0),
+                new(CurrentUser, $@"{Cu}\Explorer\Advanced", "Start_IrisRecommendations", 0),
+            ],
+        },
+        new RegistryTweak
+        {
+            Id = "telemetry", Category = "privacy", Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart,
+            Values = [new(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1)],
+        },
+        new RegistryTweak
+        {
+            Id = "backgroundapps", Category = "privacy", Recommended = false, Effect = TweakEffect.Immediate, Risk = TweakRisk.Moderate,
+            Values = [new(CurrentUser, $@"{Cu}\BackgroundAccessApplications", "GlobalUserDisabled", 1)],
+        },
+
+        // ---- services ----
+        new ServiceTweak { Id = "svc.diagtrack", Category = "services", Service = "DiagTrack", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.dmwappush", Category = "services", Service = "dmwappushservice", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.mapsbroker", Category = "services", Service = "MapsBroker", DesiredStart = 3, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart },
+        new ServiceTweak { Id = "svc.trkwks", Category = "services", Service = "TrkWks", DesiredStart = 3, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart },
+        new ServiceTweak { Id = "svc.remoteregistry", Category = "services", Service = "RemoteRegistry", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.retaildemo", Category = "services", Service = "RetailDemo", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.wmpnetwork", Category = "services", Service = "WMPNetworkSvc", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.fax", Category = "services", Service = "Fax", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak
+        {
+            Id = "svc.spooler", Category = "services", Service = "Spooler", DesiredStart = 3, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Restart,
+            Risk = TweakRisk.Moderate, Applicable = () => !HasRealPrinter(),
+        },
+        new ServiceTweak { Id = "svc.wsearch", Category = "services", Service = "WSearch", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
+        new ServiceTweak { Id = "svc.xbox", Category = "services", Service = "XblGameSave", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
+    ];
+
+    public static bool HasBattery()
+    {
+        try
+        {
+            using var s = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name FROM Win32_Battery");
+            using var c = s.Get();
+            return c.Count > 0;
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>A printer that is not one of the virtual ones Windows installs (PDF, XPS, OneNote, Fax).</summary>
+    public static bool HasRealPrinter()
+    {
+        try
+        {
+            using var s = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name, PortName FROM Win32_Printer");
+            using var c = s.Get();
+            foreach (ManagementBaseObject p in c)
+            {
+                using (p)
+                {
+                    string port = p["PortName"]?.ToString() ?? "";
+                    string name = p["Name"]?.ToString() ?? "";
+                    bool isVirtual = port is "PORTPROMPT:" or "nul:" or "SHRFAX:" || port.StartsWith("Microsoft.Office.OneNote", StringComparison.OrdinalIgnoreCase)
+                        || name.Contains("PDF", StringComparison.OrdinalIgnoreCase) || name.Contains("XPS", StringComparison.OrdinalIgnoreCase)
+                        || name.Contains("OneNote", StringComparison.OrdinalIgnoreCase) || name.Contains("Fax", StringComparison.OrdinalIgnoreCase);
+                    if (!isVirtual) return true;
+                }
+            }
+            return false;
+        }
+        catch (Exception) { return true; }
+    }
+}

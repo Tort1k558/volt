@@ -21,8 +21,7 @@ foreach ($page in $Pages) {
     $p = Start-Process "$app\Volt.exe" -ArgumentList "--lang=$Lang --page=$page" -PassThru
     Start-Sleep -Seconds 9
     & powershell -ExecutionPolicy Bypass -File (Join-Path $root 'tools\shot.ps1') -Out (Join-Path $out "$page.png") -ProcessId $p.Id -Width $Width -Height $Height | Out-Null
-    Stop-Process -Id $p.Id -Force
-    Start-Sleep -Milliseconds 500
+    $p.CloseMainWindow() | Out-Null; if (-not $p.WaitForExit(15000)) { Stop-Process -Id $p.Id -Force }
     Join-Path $out "$page.png"
 }
 if (Test-Path "$app\data\error.log") { Get-Content "$app\data\error.log" -Tail 15 }

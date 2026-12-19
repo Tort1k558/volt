@@ -162,8 +162,12 @@ public static class HealthCheck
         using var files = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name FROM Win32_PageFileUsage");
         using var fileResults = files.Get();
         int count = fileResults.Count;
+        // InitialSize = MaximumSize = 0 means "system managed size" on that drive.
+        using var settings = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT InitialSize, MaximumSize FROM Win32_PageFileSetting");
+        using var settingResults = settings.Get();
+        bool systemSized = settingResults.Cast<ManagementBaseObject>().All(o => Convert.ToUInt32(o["InitialSize"] ?? 0u) == 0 && Convert.ToUInt32(o["MaximumSize"] ?? 0u) == 0);
         if (count == 0 && !automatic) items.Add(new("memory", "pagefile.off", HealthLevel.Warning));
-        else items.Add(new("memory", automatic ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok));
+        else items.Add(new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok));
     }
 
     private static void Devices(List<HealthItem> items, IReadOnlyList<DriverEntry>? drivers)

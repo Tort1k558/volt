@@ -34,6 +34,22 @@ if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
         """);
     return 0;
 }
+if (args.Length > 0 && args[0] == "opt-selftest")
+{
+    // Applies and immediately undoes one harmless per-user setting, then reads everything else.
+    var tweak = Volt.Windows.Optimization.TweakCatalog.Create().First(t => t.Id == "windowedopt");
+    Console.WriteLine($"before: {tweak.Read()}");
+    string backup = tweak.Capture();
+    tweak.Apply();
+    Console.WriteLine($"applied: {tweak.Read()}");
+    tweak.Restore(backup);
+    Console.WriteLine($"restored: {tweak.Read()}");
+    foreach (var t in Volt.Windows.Optimization.TweakCatalog.Create()) Console.WriteLine($"  {t.Id,-22} {t.Read(),-14} {t.CurrentText()}");
+    var pf = Volt.Windows.Optimization.PageFile.Read();
+    Console.WriteLine($"pagefile auto={pf.AutomaticAllDrives} settings={string.Join(",", pf.Settings)} ram={pf.RamMB} rec={Volt.Windows.Optimization.PageFile.Recommend(pf.RamMB, double.NaN)}");
+    foreach (var item in Volt.Windows.Optimization.StartupManager.Read()) Console.WriteLine($"  startup {item.Enabled,-5} {item.Name} [{item.Location}] {item.Publisher}");
+    return 0;
+}
 if (args.Length > 0 && args[0] == "record") return Serve.Record(args);
 if (args.Length > 0 && args[0] == "serve") return Serve.Prometheus(args);
 if (args.Length > 0 && args[0] == "crash")

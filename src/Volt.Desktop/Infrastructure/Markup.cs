@@ -40,6 +40,15 @@ public sealed class BoolToVisibility : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>int ↔ bool for radio buttons: true when the value equals the parameter.</summary>
+public sealed class EqualsParam : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value?.ToString() == parameter?.ToString();
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true && int.TryParse(parameter?.ToString(), out int v) ? v : Binding.DoNothing;
+}
+
 public sealed class InvertBool : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not true;

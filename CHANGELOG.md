@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Optimization page**: reversible Windows settings (games, power, interface, privacy) with recommended defaults,
+  risk labels and "after restart" marks; safe services list (start type change, journaled); startup programs switched
+  like Task Manager; page file configuration with a size recommendation from the recorded peak commit charge;
+  maintenance (restore point, SSD TRIM, component cleanup, DNS flush, Explorer restart); undo per setting and
+  *Undo all*; a restore point is created before applying when possible.
+
+### Fixed
+- The health check reported a per-drive "system managed" page file as manually sized.
+
 ## [0.2.0-alpha.1] — 2026-12-20
 
 Large feature release: Volt now covers frame times, latency, GPU, crashes, disks, configuration checks and cleanup.

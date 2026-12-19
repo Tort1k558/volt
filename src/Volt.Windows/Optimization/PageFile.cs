@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.Management;
+using System.Text.Json;
+
+namespace Volt.Windows.Optimization;
+
+public sealed record PageFileEntry(string Path, int InitialMB, int MaximumMB)
+{
+    /// <summary>0/0 in Win32_PageFileSetting means "system managed size" for this drive.</summary>
+    public bool SystemManaged => InitialMB == 0 && MaximumMB == 0;
+}
+
+public sealed record PageFileUsage(string Path, int AllocatedMB, int CurrentMB, int PeakMB);
+
+public sealed class PageFileState
+{
+    public bool AutomaticAllDrives { get; set; }
+    public List<PageFileEntry> Settings { get; set; } = [];
+    public List<PageFileUsage> Usage { get; set; } = [];
+    public long RamMB { get; set; }
+    public bool Disabled => !AutomaticAllDrives && Settings.Count == 0;
+}
+
+/// <summary>Reads and changes the page file configuration through WMI (administrator, takes effect after a restart).</summary>
+public static class PageFile
+{
+    private static ManagementScope Scope()
+    {
+        var scope = new ManagementScope(@"\\.\root\cimv2", new ConnectionOptions { EnablePrivileges = true, Impersonation = ImpersonationLevel.Impersonate });
+        scope.Connect();
+        return scope;
+    }
+
+    public static PageFileState Read()
+    {
+        var state = new PageFileState();
+        var scope = Scope();
+        using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT AutomaticManagedPagefile, TotalPhysicalMemory FROM Win32_ComputerSystem")))
+        using (var c = s.Get())
+            foreach (ManagementObject o in c) using (o)
+            {
+                state.AutomaticAllDrives = o["AutomaticManagedPagefile"] is true;
+                state.RamMB = (long)(Convert.ToUInt64(o["TotalPhysicalMemory"], CultureInfo.InvariantCulture) >> 20);
+            }
+        using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT Name, InitialSize, MaximumSize FROM Win32_PageFileSetting")))
+        using (var c = s.Get())
+            foreach (ManagementObject o in c) using (o)
+                state.Settings.Add(new PageFileEntry(o["Name"]?.ToString() ?? "", Convert.ToInt32(o["InitialSize"] ?? 0, CultureInfo.InvariantCulture), Convert.ToInt32(o["MaximumSize"] ?? 0, CultureInfo.InvariantCulture)));
+        using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT Name, AllocatedBaseSize, CurrentUsage, PeakUsage FROM Win32_PageFileUsage")))
+        using (var c = s.Get())
+            foreach (ManagementObject o in c) using (o)
+                state.Usage.Add(new PageFileUsage(o["Name"]?.ToString() ?? "", Convert.ToInt32(o["AllocatedBaseSize"] ?? 0, CultureInfo.InvariantCulture),
+                    Convert.ToInt32(o["CurrentUsage"] ?? 0, CultureInfo.InvariantCulture), Convert.ToInt32(o["PeakUsage"] ?? 0, CultureInfo.InvariantCulture)));
+        return state;
+    }
+
+    /// <summary>
+    /// Recommended fixed size in MB. Rule (documented in the UI): enough to cover the highest commit charge Volt has seen
+    /// with a 25 % margin, but never less than half of RAM (room for an automatic memory dump after a crash)
+    /// and between 4 and 32 GB. The maximum is twice the initial size, up to 64 GB.
+    /// </summary>
+    public static (int InitialMB, int MaximumMB) Recommend(long ramMB, double peakCommitMB)
+    {
+        double need = double.IsFinite(peakCommitMB) && peakCommitMB > 0 ? peakCommitMB * 1.25 - ramMB : 0;
+        double initial = Math.Max(need, ramMB / 2.0);
+        int initialMB = (int)Math.Clamp(Math.Ceiling(initial / 1024) * 1024, 4096, 32768);
+        int maximumMB = Math.Min(initialMB * 2, 65536);
+        return (initialMB, maximumMB);
+    }
+
+    public static string Capture() => JsonSerializer.Serialize(Read());
+
+    /// <summary>"System managed by Windows" — Microsoft's default and recommendation.</summary>
+    public static void SetAutomatic() => SetAutomaticFlag(true);
+
+    /// <summary>One page file on <paramref name="drive"/> ("C:"); 0/0 = system managed size on that drive. Other page files are removed.</summary>
+    public static void SetSingle(string drive, int initialMB, int maximumMB)
+    {
+        if (initialMB < 0 || maximumMB < initialMB) throw new ArgumentException("Invalid page file size.");
+        SetAutomaticFlag(false);
+        var scope = Scope();
+        string target = $"{drive.TrimEnd('\\').ToUpperInvariant()}\\pagefile.sys";
+        bool found = false;
+        using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM Win32_PageFileSetting")))
+        using (var c = s.Get())
+        {
+            foreach (ManagementObject o in c)
+            {
+                using (o)
+                {
+                    if (string.Equals(o["Name"]?.ToString(), target, StringComparison.OrdinalIgnoreCase))
+                    {
+                        o["InitialSize"] = (uint)initialMB;
+                        o["MaximumSize"] = (uint)maximumMB;
+                        o.Put();
+                        found = true;
+                    }
+                    else
+                    {
+                        o.Delete();
+                    }
+                }
+            }
+        }
+        if (!found)
+        {
+            using var cls = new ManagementClass(scope, new ManagementPath("Win32_PageFileSetting"), null);
+            using var instance = cls.CreateInstance();
+            instance["Name"] = target;
+            instance["InitialSize"] = (uint)initialMB;
+            instance["MaximumSize"] = (uint)maximumMB;
+            instance.Put(new PutOptions { Type = PutType.CreateOnly });
+        }
+    }
+
+    public static void Restore(string backup)
+    {
+        var state = JsonSerializer.Deserialize<PageFileState>(backup)!;
+        if (state.AutomaticAllDrives) { SetAutomatic(); return; }
+        if (state.Settings.Count == 0) return; // was disabled: Volt never disables the page file, leave the user's choice
+        var first = state.Settings[0];
+        SetSingle(first.Path[..2], first.InitialMB, first.MaximumMB);
+    }
+
+    private static void SetAutomaticFlag(bool value)
+    {
+        var scope = Scope();
+        using var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM Win32_ComputerSystem"));
+        using var c = s.Get();
+        foreach (ManagementObject o in c)
+        {
+            using (o)
+            {
+                if (o["AutomaticManagedPagefile"] is bool b && b == value) continue;
+                o["AutomaticManagedPagefile"] = value;
+                o.Put();
+            }
+        }
+    }
+}

@@ -280,6 +280,20 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>Highest valid value of a metric over all recordings (for example the peak commit charge), or NaN.</summary>
+    public double MaxValue(string metricKey)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("""
+                SELECT MAX(r.value) FROM readings r JOIN metrics m ON m.session_id=r.session_id AND m.ordinal=r.ordinal
+                WHERE m.metric_key=$k AND r.status=0;
+                """);
+            cmd.Parameters.AddWithValue("$k", metricKey);
+            return cmd.ExecuteScalar() is double v ? v : double.NaN;
+        }
+    }
+
     /// <summary>One presented frame of a recording; times in milliseconds, offset relative to the session start.</summary>
     public readonly record struct PresentRow(double OffsetMs, double FrameMs, double GpuMs, double LatencyMs);
 

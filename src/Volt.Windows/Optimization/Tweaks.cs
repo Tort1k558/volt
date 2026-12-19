@@ -1,0 +1,382 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace Volt.Windows.Optimization;
+
+public enum TweakRisk { Safe = 0, Moderate = 1, Advanced = 2 }
+public enum TweakState { NotApplied = 0, Applied = 1, NotApplicable = 2, Unknown = 3 }
+public enum TweakEffect { Immediate = 0, SignOut = 1, Restart = 2 }
+
+/// <summary>
+/// One reversible system setting. Before applying, <see cref="Capture"/> records the current state; <see cref="Restore"/>
+/// puts exactly that state back. Texts come from localisation keys "opt.&lt;id&gt;.title/.desc/.note".
+/// </summary>
+public abstract class Tweak
+{
+    public required string Id { get; init; }
+    /// <summary>gaming, interface, privacy, power, system, services.</summary>
+    public required string Category { get; init; }
+    public TweakRisk Risk { get; init; }
+    /// <summary>Selected by default as a recommendation.</summary>
+    public bool Recommended { get; init; }
+    public bool NeedsAdmin { get; init; }
+    public TweakEffect Effect { get; init; }
+
+    public abstract TweakState Read();
+    public abstract string Capture();
+    public abstract void Apply();
+    public abstract void Restore(string backup);
+    /// <summary>Optional short description of the current value for the UI, e.g. "Automatic (delayed)".</summary>
+    public virtual string? CurrentText() => null;
+}
+
+/// <summary>Sets registry values; the backup stores each previous value or its absence.</summary>
+public sealed class RegistryTweak : Tweak
+{
+    public sealed record Value(RegistryHive Hive, string Path, string Name, object Data, RegistryValueKind Kind = RegistryValueKind.DWord);
+
+    private sealed record Saved(RegistryHive Hive, string Path, string Name, bool Existed, RegistryValueKind Kind, string? Data);
+
+    public required IReadOnlyList<Value> Values { get; init; }
+    /// <summary>Applied after writing (for example SystemParametersInfo or a settings broadcast).</summary>
+    public Action? AfterChange { get; init; }
+    /// <summary>When set, the tweak is shown only if this returns true.</summary>
+    public Func<bool>? Applicable { get; init; }
+
+    internal static RegistryKey Root(RegistryHive hive) => RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+
+    public override TweakState Read()
+    {
+        if (Applicable is not null && !Applicable()) return TweakState.NotApplicable;
+        foreach (var v in Values)
+        {
+            using var key = Root(v.Hive).OpenSubKey(v.Path);
+            var current = key?.GetValue(v.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            if (!Same(current, v.Data)) return TweakState.NotApplied;
+        }
+        return TweakState.Applied;
+    }
+
+    internal static bool Same(object? current, object desired) => current switch
+    {
+        null => false,
+        int i when desired is int d => i == d,
+        int i when desired is uint u => unchecked((uint)i) == u,
+        string s => string.Equals(s, Convert.ToString(desired, CultureInfo.InvariantCulture), StringComparison.Ordinal),
+        _ => Equals(current, desired),
+    };
+
+    public override string Capture()
+    {
+        var saved = new List<Saved>();
+        foreach (var v in Values)
+        {
+            using var key = Root(v.Hive).OpenSubKey(v.Path);
+            object? current = key?.GetValue(v.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            var kind = current is null ? v.Kind : key!.GetValueKind(v.Name);
+            string? data = current switch
+            {
+                null => null,
+                byte[] b => Convert.ToBase64String(b),
+                string[] a => string.Join("\0", a),
+                _ => Convert.ToString(current, CultureInfo.InvariantCulture),
+            };
+            saved.Add(new Saved(v.Hive, v.Path, v.Name, current is not null, kind, data));
+        }
+        return JsonSerializer.Serialize(saved);
+    }
+
+    public override void Apply()
+    {
+        foreach (var v in Values)
+        {
+            using var key = Root(v.Hive).CreateSubKey(v.Path, writable: true);
+            key.SetValue(v.Name, v.Kind == RegistryValueKind.DWord && v.Data is uint u ? unchecked((int)u) : v.Data, v.Kind);
+        }
+        AfterChange?.Invoke();
+    }
+
+    public override void Restore(string backup)
+    {
+        foreach (var s in JsonSerializer.Deserialize<List<Saved>>(backup) ?? [])
+        {
+            using var key = Root(s.Hive).CreateSubKey(s.Path, writable: true);
+            if (!s.Existed) { key.DeleteValue(s.Name, throwOnMissingValue: false); continue; }
+            object data = s.Kind switch
+            {
+                RegistryValueKind.DWord => unchecked((int)long.Parse(s.Data!, CultureInfo.InvariantCulture)),
+                RegistryValueKind.QWord => long.Parse(s.Data!, CultureInfo.InvariantCulture),
+                RegistryValueKind.Binary => Convert.FromBase64String(s.Data!),
+                RegistryValueKind.MultiString => s.Data!.Split('\0'),
+                _ => s.Data!,
+            };
+            key.SetValue(s.Name, data, s.Kind);
+        }
+        AfterChange?.Invoke();
+    }
+}
+
+/// <summary>
+/// Sets one "key=value;" pair inside HKCU\Software\Microsoft\DirectX\UserGpuPreferences\DirectXUserGlobalSettings,
+/// keeping the other pairs that Windows Settings stores there.
+/// </summary>
+public sealed class DirectXSettingTweak : Tweak
+{
+    public const string KeyPath = @"Software\Microsoft\DirectX\UserGpuPreferences";
+    public const string ValueName = "DirectXUserGlobalSettings";
+    public required string Setting { get; init; }
+    public required string Desired { get; init; }
+    public string RootPath { get; init; } = KeyPath;
+
+    private string Current()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RootPath);
+        return key?.GetValue(ValueName) as string ?? "";
+    }
+
+    public static Dictionary<string, string> ParsePairs(string text) =>
+        text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Split('=', 2)).Where(p => p.Length == 2)
+            .GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
+
+    public static string WithPair(string text, string name, string value)
+    {
+        var pairs = ParsePairs(text);
+        pairs[name] = value;
+        return string.Concat(pairs.Select(p => $"{p.Key}={p.Value};"));
+    }
+
+    public override TweakState Read() => ParsePairs(Current()).TryGetValue(Setting, out var v) && v == Desired ? TweakState.Applied : TweakState.NotApplied;
+    public override string Capture() => JsonSerializer.Serialize(new[] { Current() });
+
+    public override void Apply()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RootPath, writable: true);
+        key.SetValue(ValueName, WithPair(Current(), Setting, Desired), RegistryValueKind.String);
+    }
+
+    public override void Restore(string backup)
+    {
+        string old = JsonSerializer.Deserialize<string[]>(backup)?.FirstOrDefault() ?? "";
+        using var key = Registry.CurrentUser.CreateSubKey(RootPath, writable: true);
+        if (old.Length == 0) key.DeleteValue(ValueName, throwOnMissingValue: false);
+        else key.SetValue(ValueName, old, RegistryValueKind.String);
+    }
+}
+
+/// <summary>Changes the start type of a Windows service (the change takes effect at the next start; a disabled service is also stopped).</summary>
+public sealed class ServiceTweak : Tweak
+{
+    /// <summary>2 = automatic, 3 = manual, 4 = disabled (registry "Start" values).</summary>
+    public required string Service { get; init; }
+    public required int DesiredStart { get; init; }
+    public Func<bool>? Applicable { get; init; }
+
+    private sealed record Saved(int Start, int Delayed);
+
+    private (int Start, int Delayed)? ReadStart()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{Service}");
+        if (key?.GetValue("Start") is not int start) return null;
+        return (start, key.GetValue("DelayedAutostart") is int d ? d : 0);
+    }
+
+    public override TweakState Read()
+    {
+        if (Applicable is not null && !Applicable()) return TweakState.NotApplicable;
+        var s = ReadStart();
+        if (s is null) return TweakState.NotApplicable;
+        // A service that is already "more off" than requested counts as applied.
+        return s.Value.Start >= DesiredStart ? TweakState.Applied : TweakState.NotApplied;
+    }
+
+    public override string? CurrentText() => ReadStart() is { } s ? StartName(s.Start, s.Delayed) : null;
+
+    public static string StartName(int start, int delayed) => start switch
+    {
+        0 => "boot", 1 => "system", 2 => delayed == 1 ? "auto-delayed" : "auto", 3 => "manual", 4 => "disabled", _ => "?",
+    };
+
+    public override string Capture()
+    {
+        var s = ReadStart() ?? throw new InvalidOperationException($"Service {Service} not found");
+        return JsonSerializer.Serialize(new Saved(s.Start, s.Delayed));
+    }
+
+    public override void Apply()
+    {
+        Sc($"config \"{Service}\" start= {ScStart(DesiredStart, 0)}");
+        if (DesiredStart == 4) Shell.Run("sc.exe", $"stop \"{Service}\"", throwOnError: false);
+    }
+
+    public override void Restore(string backup)
+    {
+        var s = JsonSerializer.Deserialize<Saved>(backup)!;
+        Sc($"config \"{Service}\" start= {ScStart(s.Start, s.Delayed)}");
+    }
+
+    private static string ScStart(int start, int delayed) => start switch
+    {
+        2 => delayed == 1 ? "delayed-auto" : "auto", 3 => "demand", 4 => "disabled", 1 => "system", 0 => "boot", _ => "demand",
+    };
+
+    private static void Sc(string args) => Shell.Run("sc.exe", args);
+}
+
+/// <summary>Activates the High performance plan (creating it from the built-in template if hidden).</summary>
+public sealed class PowerPlanTweak : Tweak
+{
+    public const string HighPerformance = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+
+    public static (string Guid, string Name) Active()
+    {
+        string output = Shell.Run("powercfg.exe", "/getactivescheme");
+        return Parse(output).FirstOrDefault();
+    }
+
+    internal static List<(string Guid, string Name)> Parse(string output)
+    {
+        var list = new List<(string, string)>();
+        foreach (var line in output.Split('\n'))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line, @"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\((.+?)\)");
+            if (m.Success) list.Add((m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value.Trim()));
+        }
+        return list;
+    }
+
+    public override TweakState Read()
+    {
+        var (guid, name) = Active();
+        if (guid.Length == 0) return TweakState.Unknown;
+        bool high = guid == HighPerformance || guid == "e9a42b02-d5df-448d-aa00-03f14749eb61"
+                    || name.Contains("High Performance", StringComparison.OrdinalIgnoreCase) || name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("Высокая производительность", StringComparison.OrdinalIgnoreCase) || name.Contains("Максимальная производительность", StringComparison.OrdinalIgnoreCase);
+        return high ? TweakState.Applied : TweakState.NotApplied;
+    }
+
+    public override string? CurrentText() => Active().Name;
+    public override string Capture() => JsonSerializer.Serialize(new[] { Active().Guid });
+
+    public override void Apply()
+    {
+        var plans = Parse(Shell.Run("powercfg.exe", "/list"));
+        string target = HighPerformance;
+        if (!plans.Any(p => p.Guid == HighPerformance))
+        {
+            var created = Parse(Shell.Run("powercfg.exe", $"-duplicatescheme {HighPerformance}"));
+            if (created.Count > 0) target = created[0].Guid;
+        }
+        Shell.Run("powercfg.exe", $"/setactive {target}");
+    }
+
+    public override void Restore(string backup)
+    {
+        string guid = JsonSerializer.Deserialize<string[]>(backup)?.FirstOrDefault() ?? "";
+        if (guid.Length > 0) Shell.Run("powercfg.exe", $"/setactive {guid}");
+    }
+}
+
+/// <summary>Turns hibernation off, which deletes hiberfil.sys (often 40 % of RAM on the system drive) and disables Fast Startup.</summary>
+public sealed class HibernationTweak : Tweak
+{
+    public static bool Enabled()
+    {
+        // HibernateEnabled is written only after powercfg /hibernate; until then HibernateEnabledDefault applies.
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Power");
+        object? value = key?.GetValue("HibernateEnabled") ?? key?.GetValue("HibernateEnabledDefault");
+        return value is int v ? v != 0 : HiberfilBytes() > 0;
+    }
+
+    public static long HiberfilBytes()
+    {
+        try
+        {
+            string root = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+            var file = new DirectoryInfo(root).EnumerateFiles("hiberfil.sys", new EnumerationOptions { AttributesToSkip = 0 }).FirstOrDefault();
+            return file?.Length ?? 0;
+        }
+        catch (Exception) { return 0; }
+    }
+
+    public override TweakState Read() => Enabled() ? TweakState.NotApplied : TweakState.Applied;
+    public override string? CurrentText() => Enabled() ? $"hiberfil.sys {HiberfilBytes() / (1024.0 * 1024 * 1024):0.0} GB" : null;
+    public override string Capture() => JsonSerializer.Serialize(new[] { Enabled() });
+    public override void Apply() => Shell.Run("powercfg.exe", "/hibernate off");
+
+    public override void Restore(string backup)
+    {
+        if (JsonSerializer.Deserialize<bool[]>(backup)?.FirstOrDefault() == true) Shell.Run("powercfg.exe", "/hibernate on");
+    }
+}
+
+public static class Shell
+{
+    /// <summary>Runs a system tool without a window and returns its output; throws on a non-zero exit code.</summary>
+    public static string Run(string exe, string args, bool throwOnError = true, int timeoutMs = 60_000)
+    {
+        var info = new ProcessStartInfo(exe, args)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = System.Text.Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
+        };
+        using var p = Process.Start(info)!;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch (Exception) { } throw new TimeoutException($"{exe} {args}"); }
+        string output = stdout.Result + stderr.Result;
+        if (throwOnError && p.ExitCode != 0) throw new InvalidOperationException($"{exe} {args}: exit {p.ExitCode}. {output.Trim()}");
+        return output;
+    }
+
+    static Shell() => System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+}
+
+internal static class NativeSettings
+{
+    private const uint SPI_SETMOUSE = 0x0004, SPI_SETANIMATION = 0x0049, SPI_SETMENUSHOWDELAY = 0x006B;
+    private const uint SPIF_UPDATEINIFILE = 1, SPIF_SENDCHANGE = 2;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, int[] vparam, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, IntPtr vparam, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ANIMATIONINFO { public uint cbSize; public int iMinAnimate; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint param, ref ANIMATIONINFO info, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
+
+    /// <summary>Applies the mouse values from the registry immediately (threshold1, threshold2, speed).</summary>
+    public static void ReloadMouse()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Mouse");
+        int P(string n) => int.TryParse(key?.GetValue(n) as string, out int v) ? v : 0;
+        SystemParametersInfo(SPI_SETMOUSE, 0, [P("MouseThreshold1"), P("MouseThreshold2"), P("MouseSpeed")], SPIF_SENDCHANGE);
+    }
+
+    public static void ReloadAnimation()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop\WindowMetrics");
+        var info = new ANIMATIONINFO { cbSize = (uint)Marshal.SizeOf<ANIMATIONINFO>(), iMinAnimate = key?.GetValue("MinAnimate") as string == "0" ? 0 : 1 };
+        SystemParametersInfo(SPI_SETANIMATION, info.cbSize, ref info, SPIF_SENDCHANGE);
+    }
+
+    public static void ReloadMenuDelay()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
+        uint delay = uint.TryParse(key?.GetValue("MenuShowDelay") as string, out uint v) ? v : 400;
+        SystemParametersInfo(SPI_SETMENUSHOWDELAY, delay, IntPtr.Zero, SPIF_SENDCHANGE);
+    }
+
+    /// <summary>Tells running programs (Explorer, Settings) that settings changed.</summary>
+    public static void Broadcast() => SendMessageTimeout((IntPtr)0xFFFF, 0x001A, IntPtr.Zero, "ImmersiveColorSet", 2, 1000, out _);
+}

@@ -78,6 +78,7 @@ public sealed class MainViewModel : ObservableObject
         Health = new HealthViewModel(this);
         Crashes = new CrashesViewModel(this);
         Disks = new DisksViewModel(this);
+        Optimization = new OptimizationViewModel(this);
         Settings = new SettingsViewModel(this);
 
         const string monitor = "nav.group.monitor", tests = "nav.group.tests", system = "nav.group.system", app = "nav.group.app";
@@ -91,6 +92,7 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(tests, "nav.latency", "\uE916", Latency),
             new NavItem(tests, "nav.stress", "\uE945", Stress),
             new NavItem(system, "nav.health", "\uE9F5", Health),
+            new NavItem(system, "nav.optimization", "\uE9E9", Optimization),
             new NavItem(system, "nav.system", "\uE7F8", SystemPage),
             new NavItem(system, "nav.disks", "\uEDA2", Disks),
             new NavItem(system, "nav.drivers", "\uE964", Drivers),
@@ -143,6 +145,7 @@ public sealed class MainViewModel : ObservableObject
     public HealthViewModel Health { get; }
     public CrashesViewModel Crashes { get; }
     public DisksViewModel Disks { get; }
+    public OptimizationViewModel Optimization { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }

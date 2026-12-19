@@ -1,0 +1,435 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Data;
+using Volt.Core.Localization;
+using Volt.Desktop.Infrastructure;
+using Volt.Windows.Optimization;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class TweakRow : ObservableObject
+{
+    private readonly OptimizationViewModel _owner;
+    private bool _selected;
+    private TweakState _state = TweakState.Unknown;
+    private string? _current;
+
+    public TweakRow(Tweak tweak, OptimizationViewModel owner)
+    {
+        Tweak = tweak;
+        _owner = owner;
+    }
+
+    public Tweak Tweak { get; }
+    public string Title => Loc.T($"opt.{Tweak.Id}.title");
+    public string Description => Loc.T($"opt.{Tweak.Id}.desc");
+    public string Note => Loc.Instance.Localizer.Has($"opt.{Tweak.Id}.note") ? Loc.T($"opt.{Tweak.Id}.note") : "";
+    public bool HasNote => Note.Length > 0;
+    public string CategoryTitle => Loc.T("opt.cat." + Tweak.Category);
+    public string RiskText => Loc.T("opt.risk." + Tweak.Risk);
+    public bool IsRisky => Tweak.Risk != TweakRisk.Safe;
+    public string Badges => string.Join(" · ", new[]
+    {
+        Tweak.Recommended ? Loc.T("opt.badge.recommended") : null,
+        Tweak.NeedsAdmin ? Loc.T("opt.badge.admin") : null,
+        Tweak.Effect == TweakEffect.Restart ? Loc.T("opt.badge.restart") : Tweak.Effect == TweakEffect.SignOut ? Loc.T("opt.badge.signout") : null,
+    }.Where(s => s is not null));
+
+    public TweakState State { get => _state; private set { if (Set(ref _state, value)) RaiseState(); } }
+    public string StateText => State switch
+    {
+        TweakState.Applied => "✓ " + Loc.T("opt.state.applied"),
+        TweakState.NotApplied => "○ " + Loc.T("opt.state.notApplied"),
+        TweakState.NotApplicable => "— " + Loc.T("opt.state.notApplicable"),
+        _ => "? " + Loc.T("opt.state.unknown"),
+    };
+    public string Current => _current is { Length: > 0 } c ? Loc.F("opt.current", Localize(c)) : "";
+    public bool HasCurrent => Current.Length > 0;
+    public bool Blocked => Tweak.NeedsAdmin && !_owner.Elevated;
+    public bool CanSelect => State == TweakState.NotApplied && !Blocked;
+    public bool Selected { get => _selected && CanSelect; set { if (Set(ref _selected, value)) _owner.OnSelectionChanged(); } }
+    /// <summary>Volt changed this setting before and remembers the previous state.</summary>
+    public bool CanUndo => _owner.Journal.Find(Tweak.Id) is not null && (!Tweak.NeedsAdmin || _owner.Elevated);
+    public RelayCommand UndoCommand => new(() => _owner.Undo(this));
+
+    private static string Localize(string current) => current switch
+    {
+        "auto" or "auto-delayed" or "manual" or "disabled" or "boot" or "system" => Loc.T("opt.start." + current),
+        _ => current,
+    };
+
+    /// <summary>Reads the state on a worker thread, then publishes it.</summary>
+    public (TweakState, string?) ReadNow()
+    {
+        try { return (Tweak.Read(), Tweak.CurrentText()); }
+        catch (Exception) { return (TweakState.Unknown, null); }
+    }
+
+    public void Publish((TweakState State, string? Current) value, bool keepSelection)
+    {
+        _current = value.Current;
+        State = value.State;
+        if (!keepSelection) _selected = Tweak.Recommended && value.State == TweakState.NotApplied;
+        RaiseState();
+    }
+
+    public void RaiseState()
+    {
+        foreach (string p in new[] { nameof(StateText), nameof(Current), nameof(HasCurrent), nameof(CanSelect), nameof(Selected), nameof(CanUndo), nameof(Blocked) }) Raise(p);
+    }
+
+    public void RefreshTexts()
+    {
+        foreach (string p in new[] { nameof(Title), nameof(Description), nameof(Note), nameof(HasNote), nameof(CategoryTitle), nameof(RiskText), nameof(Badges) }) Raise(p);
+        RaiseState();
+    }
+}
+
+public sealed class StartupRow : ObservableObject
+{
+    private readonly OptimizationViewModel _owner;
+
+    public StartupRow(StartupItem item, OptimizationViewModel owner)
+    {
+        Item = item;
+        _owner = owner;
+    }
+
+    public StartupItem Item { get; }
+    public string Name => Item.Name;
+    public string Publisher => Item.Publisher.Length > 0 ? Item.Publisher : "—";
+    public string Location => Item.Location;
+    public string Command => Item.Command;
+    public bool CanChange => !Item.MachineWide || _owner.Elevated;
+    public bool Enabled
+    {
+        get => Item.Enabled;
+        set
+        {
+            if (value == Item.Enabled || !CanChange) return;
+            try
+            {
+                StartupManager.SetEnabled(Item, value);
+                _owner.StartupChanged();
+            }
+            catch (Exception ex)
+            {
+                _owner.Main.ShowBanner(Loc.F("opt.failed", ex.Message), error: true);
+            }
+            Raise();
+        }
+    }
+}
+
+/// <summary>
+/// System optimisation: reversible settings, services, startup programs, page file and maintenance. Nothing is
+/// changed without the user selecting it and confirming; every change is journaled with the previous state.
+/// </summary>
+public sealed class OptimizationViewModel : PageViewModel
+{
+    private bool _busy, _loaded, _createRestorePoint = true;
+    private string _status = "", _pageFileText = "", _pageFileRecommendation = "", _maintenanceStatus = "", _startupSummary = "";
+    private PageFileState? _pageFile;
+    private int _pageFileMode;
+    private string _pageFileDrive = "C:";
+    private int _customInitial = 4096, _customMaximum = 8192;
+    private (int Initial, int Maximum) _recommended;
+
+    public OptimizationViewModel(MainViewModel main) : base(main)
+    {
+        Journal = new OptimizationJournal(Path.Combine(Services.DataDirectory, "optimization-journal.json"));
+        foreach (var t in TweakCatalog.Create()) (t.Category == "services" ? ServiceRows : Rows).Add(new TweakRow(t, this));
+        RowsView = CollectionViewSource.GetDefaultView(Rows);
+        RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(TweakRow.CategoryTitle)));
+        ApplyCommand = new RelayCommand(() => _ = ApplyAsync(Rows), () => !Busy && Rows.Any(r => r.Selected));
+        ApplyServicesCommand = new RelayCommand(() => _ = ApplyAsync(ServiceRows), () => !Busy && ServiceRows.Any(r => r.Selected));
+        UndoAllCommand = new RelayCommand(() => _ = UndoAllAsync(), () => !Busy && Journal.Entries.Count > 0);
+        RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Busy);
+        RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Elevated);
+        ApplyPageFileCommand = new RelayCommand(() => _ = ApplyPageFileAsync(), () => !Busy && Elevated && _pageFile is not null);
+        UndoPageFileCommand = new RelayCommand(() => _ = UndoPageFileAsync(), () => !Busy && Elevated && Journal.Find("pagefile") is not null);
+        RestorePointCommand = new RelayCommand(() => _ = RunMaintenance(() => Maintenance.CreateRestorePoint(Loc.T("opt.restorePointName"), out string m) ? Loc.T("opt.restorePoint.ok") : Loc.F("opt.restorePoint.failed", m)), () => !Busy && Elevated);
+        TrimCommand = new RelayCommand(() => _ = RunMaintenance(() => Loc.F("opt.trim.done", Maintenance.TrimSsds())), () => !Busy && Elevated);
+        ComponentCleanupCommand = new RelayCommand(() => _ = RunMaintenance(() => Loc.F("opt.dism.done", Maintenance.ComponentCleanup())), () => !Busy && Elevated);
+        FlushDnsCommand = new RelayCommand(() => _ = RunMaintenance(() => Maintenance.FlushDns()), () => !Busy);
+        RestartExplorerCommand = new RelayCommand(() => _ = RunMaintenance(() => { Maintenance.RestartExplorer(); return Loc.T("opt.explorer.done"); }), () => !Busy);
+        OpenCleanupCommand = new RelayCommand(() => Main.Navigate(Main.Cleaner));
+    }
+
+    public OptimizationJournal Journal { get; }
+    public bool Elevated => Services.Elevated;
+    public bool NotElevated => !Elevated;
+    public ObservableCollection<TweakRow> Rows { get; } = [];
+    public ICollectionView RowsView { get; }
+    public ObservableCollection<TweakRow> ServiceRows { get; } = [];
+    public ObservableCollection<StartupRow> StartupRows { get; } = [];
+    public RelayCommand ApplyCommand { get; }
+    public RelayCommand ApplyServicesCommand { get; }
+    public RelayCommand UndoAllCommand { get; }
+    public RelayCommand RefreshCommand { get; }
+    public RelayCommand RestartAdminCommand { get; }
+    public RelayCommand ApplyPageFileCommand { get; }
+    public RelayCommand UndoPageFileCommand { get; }
+    public RelayCommand RestorePointCommand { get; }
+    public RelayCommand TrimCommand { get; }
+    public RelayCommand ComponentCleanupCommand { get; }
+    public RelayCommand FlushDnsCommand { get; }
+    public RelayCommand RestartExplorerCommand { get; }
+    public RelayCommand OpenCleanupCommand { get; }
+
+    public bool Busy { get => _busy; private set => Set(ref _busy, value); }
+    public string Status { get => _status; private set => Set(ref _status, value); }
+    public bool CreateRestorePoint { get => _createRestorePoint && Elevated; set => Set(ref _createRestorePoint, value); }
+    public string SelectionSummary => Loc.F("opt.selected", Rows.Count(r => r.Selected), Rows.Count(r => r.State == TweakState.Applied), Rows.Count(r => r.State != TweakState.NotApplicable));
+    public string ServiceSummary => Loc.F("opt.selected", ServiceRows.Count(r => r.Selected), ServiceRows.Count(r => r.State == TweakState.Applied), ServiceRows.Count(r => r.State != TweakState.NotApplicable));
+    public string StartupSummary { get => _startupSummary; private set => Set(ref _startupSummary, value); }
+
+    public string PageFileText { get => _pageFileText; private set => Set(ref _pageFileText, value); }
+    public string PageFileRecommendation { get => _pageFileRecommendation; private set => Set(ref _pageFileRecommendation, value); }
+    /// <summary>0 = system managed (all drives), 1 = recommended fixed size, 2 = custom size.</summary>
+    public int PageFileMode { get => _pageFileMode; set { if (Set(ref _pageFileMode, value)) Raise(nameof(IsCustom)); } }
+    public bool IsCustom => PageFileMode == 2;
+    public List<string> Drives { get; } = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name.TrimEnd('\\')).ToList();
+    public string PageFileDrive { get => _pageFileDrive; set => Set(ref _pageFileDrive, value); }
+    public int CustomInitial { get => _customInitial; set => Set(ref _customInitial, Math.Max(0, value)); }
+    public int CustomMaximum { get => _customMaximum; set => Set(ref _customMaximum, Math.Max(0, value)); }
+    public string MaintenanceStatus { get => _maintenanceStatus; private set => Set(ref _maintenanceStatus, value); }
+
+    public void OnSelectionChanged()
+    {
+        Raise(nameof(SelectionSummary));
+        Raise(nameof(ServiceSummary));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
+
+    public override void OnShown()
+    {
+        if (!_loaded && !Busy) _ = LoadAsync();
+    }
+
+    private async Task LoadAsync(bool keepSelection = false)
+    {
+        Busy = true;
+        Status = Loc.T("opt.reading");
+        try
+        {
+            var all = Rows.Concat(ServiceRows).ToList();
+            var states = await Task.Run(() => all.Select(r => r.ReadNow()).ToList());
+            for (int i = 0; i < all.Count; i++) all[i].Publish(states[i], keepSelection);
+            await LoadStartupAsync();
+            await LoadPageFileAsync();
+            _loaded = true;
+            Status = "";
+        }
+        catch (Exception ex)
+        {
+            Status = Loc.F("opt.failed", ex.Message);
+        }
+        finally
+        {
+            Busy = false;
+            OnSelectionChanged();
+        }
+    }
+
+    private async Task LoadStartupAsync()
+    {
+        var items = await Task.Run(StartupManager.Read);
+        StartupRows.Clear();
+        foreach (var i in items) StartupRows.Add(new StartupRow(i, this));
+        StartupChanged();
+    }
+
+    public void StartupChanged() => StartupSummary = Loc.F("opt.startup.summary", StartupRows.Count(r => r.Enabled), StartupRows.Count);
+
+    private async Task LoadPageFileAsync()
+    {
+        try
+        {
+            _pageFile = await Task.Run(PageFile.Read);
+            double peak = Services.Database.MaxValue("memory/commit/used");
+            _recommended = PageFile.Recommend(_pageFile.RamMB, peak);
+            var c = Loc.Instance.Localizer.Culture;
+            string Gb(double mb) => (mb / 1024).ToString("0.#", c) + " GB";
+            string settings = _pageFile.AutomaticAllDrives ? Loc.T("opt.pf.auto")
+                : _pageFile.Settings.Count == 0 ? Loc.T("opt.pf.none")
+                : string.Join("; ", _pageFile.Settings.Select(s => s.SystemManaged ? Loc.F("opt.pf.systemSize", s.Path) : Loc.F("opt.pf.fixed", s.Path, Gb(s.InitialMB), Gb(s.MaximumMB))));
+            string usage = string.Join("; ", _pageFile.Usage.Select(u => Loc.F("opt.pf.usage", u.Path, Gb(u.AllocatedMB), Gb(u.CurrentMB), Gb(u.PeakMB))));
+            PageFileText = Loc.F("opt.pf.current", settings, Gb(_pageFile.RamMB)) + (usage.Length > 0 ? "\n" + usage : "");
+            PageFileRecommendation = Loc.F("opt.pf.recommend", Gb(_recommended.Initial), Gb(_recommended.Maximum),
+                double.IsNaN(peak) ? Loc.T("opt.pf.noPeak") : Loc.F("opt.pf.peak", Gb(peak)));
+            if (_pageFile.Settings.FirstOrDefault() is { } first && first.Path.Length >= 2) PageFileDrive = first.Path[..2].ToUpperInvariant();
+            CustomInitial = _recommended.Initial;
+            CustomMaximum = _recommended.Maximum;
+        }
+        catch (Exception ex)
+        {
+            PageFileText = Loc.F("opt.failed", ex.Message);
+        }
+    }
+
+    private async Task ApplyAsync(IEnumerable<TweakRow> source)
+    {
+        var chosen = source.Where(r => r.Selected).ToList();
+        if (chosen.Count == 0) return;
+        string list = string.Join("\n", chosen.Select(r => "• " + r.Title + (r.IsRisky ? $" ({r.RiskText})" : "")));
+        bool restart = chosen.Any(r => r.Tweak.Effect == TweakEffect.Restart);
+        if (MessageBox.Show(Loc.F("opt.confirm", list) + (restart ? "\n\n" + Loc.T("opt.confirmRestart") : ""), "Volt",
+                MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        Busy = true;
+        try
+        {
+            if (CreateRestorePoint)
+            {
+                Status = Loc.T("opt.restorePoint.creating");
+                string name = Loc.T("opt.restorePointName");
+                bool ok = await Task.Run(() => Maintenance.CreateRestorePoint(name, out _));
+                if (!ok && MessageBox.Show(Loc.T("opt.restorePoint.continue"), "Volt", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            }
+            int done = 0;
+            var errors = new List<string>();
+            foreach (var row in chosen)
+            {
+                Status = Loc.F("opt.applying", row.Title);
+                try
+                {
+                    await Task.Run(() =>
+                    {
+                        string backup = row.Tweak.Capture();
+                        Journal.Record(row.Tweak.Id, backup);
+                        row.Tweak.Apply();
+                    });
+                    done++;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{row.Title}: {ex.Message}");
+                }
+            }
+            Status = Loc.F("opt.applied", done) + (errors.Count > 0 ? " " + Loc.F("opt.errors", string.Join("; ", errors)) : "")
+                     + (restart && done > 0 ? " " + Loc.T("opt.needRestart") : "");
+        }
+        finally
+        {
+            Busy = false;
+        }
+        string status = Status;
+        await LoadAsync(keepSelection: true);
+        Status = status;
+    }
+
+    public void Undo(TweakRow row) => _ = UndoAsync([row]);
+
+    private async Task UndoAllAsync()
+    {
+        if (MessageBox.Show(Loc.F("opt.undoAllConfirm", Journal.Entries.Count), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        var rows = Rows.Concat(ServiceRows).Where(r => Journal.Find(r.Tweak.Id) is not null).ToList();
+        await UndoAsync(rows);
+        if (Journal.Find("pagefile") is not null) await UndoPageFileAsync();
+    }
+
+    private async Task UndoAsync(List<TweakRow> rows)
+    {
+        Busy = true;
+        int done = 0;
+        var errors = new List<string>();
+        try
+        {
+            foreach (var row in rows)
+            {
+                var entry = Journal.Find(row.Tweak.Id);
+                if (entry is null) continue;
+                try
+                {
+                    await Task.Run(() => row.Tweak.Restore(entry.Backup));
+                    Journal.Remove(row.Tweak.Id);
+                    done++;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{row.Title}: {ex.Message}");
+                }
+            }
+            Status = Loc.F("opt.undone", done) + (errors.Count > 0 ? " " + Loc.F("opt.errors", string.Join("; ", errors)) : "");
+        }
+        finally
+        {
+            Busy = false;
+        }
+        string status = Status;
+        await LoadAsync(keepSelection: true);
+        Status = status;
+    }
+
+    private async Task ApplyPageFileAsync()
+    {
+        string drive = PageFileDrive;
+        var (initial, maximum) = PageFileMode switch { 1 => _recommended, 2 => (CustomInitial, CustomMaximum), _ => (0, 0) };
+        if (PageFileMode == 2 && (maximum < initial || initial < 0)) { Status = Loc.T("opt.pf.invalid"); return; }
+        string what = PageFileMode == 0 ? Loc.T("opt.pf.auto") : Loc.F("opt.pf.fixed", drive, $"{initial} MB", $"{maximum} MB");
+        if (MessageBox.Show(Loc.F("opt.pf.confirm", what), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        Busy = true;
+        try
+        {
+            await Task.Run(() =>
+            {
+                Journal.Record("pagefile", PageFile.Capture());
+                if (PageFileMode == 0) PageFile.SetAutomatic();
+                else PageFile.SetSingle(drive, initial, maximum);
+            });
+            Status = Loc.T("opt.pf.done");
+        }
+        catch (Exception ex)
+        {
+            Status = Loc.F("opt.failed", ex.Message);
+        }
+        finally
+        {
+            Busy = false;
+        }
+        await LoadPageFileAsync();
+    }
+
+    private async Task UndoPageFileAsync()
+    {
+        var entry = Journal.Find("pagefile");
+        if (entry is null) return;
+        Busy = true;
+        try
+        {
+            await Task.Run(() => PageFile.Restore(entry.Backup));
+            Journal.Remove("pagefile");
+            Status = Loc.T("opt.pf.undone");
+        }
+        catch (Exception ex)
+        {
+            Status = Loc.F("opt.failed", ex.Message);
+        }
+        finally
+        {
+            Busy = false;
+        }
+        await LoadPageFileAsync();
+    }
+
+    private async Task RunMaintenance(Func<string> action)
+    {
+        Busy = true;
+        MaintenanceStatus = Loc.T("opt.working");
+        try { MaintenanceStatus = await Task.Run(action); }
+        catch (Exception ex) { MaintenanceStatus = Loc.F("opt.failed", ex.Message); }
+        finally { Busy = false; }
+    }
+
+    public override void OnLanguageChanged()
+    {
+        foreach (var r in Rows.Concat(ServiceRows)) r.RefreshTexts();
+        RowsView.Refresh();
+        if (_loaded) { _ = LoadPageFileAsync(); StartupChanged(); }
+        OnSelectionChanged();
+        base.OnLanguageChanged();
+    }
+}
