@@ -48,6 +48,22 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Text="{Binding NoDetails}" Style="{StaticResource Muted}" Visibility="{Binding NoDetails, Converter={StaticResource Visible}}"/>
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12,8">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <WrapPanel DockPanel.Dock="Right">
+                                            <Button Content="{i:T selftest.short}" Command="{Binding ShortTestCommand}" Margin="8,0,0,0" ToolTip="{i:T selftest.shortHint}"/>
+                                            <Button Content="{i:T selftest.extended}" Command="{Binding ExtendedTestCommand}" Margin="8,0,0,0" ToolTip="{i:T selftest.extendedHint}"/>
+                                        </WrapPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="{i:T selftest.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Text="{Binding SelfTestText}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ProgressBar Value="{Binding SelfTestProgress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,6,0,0"
+                                                 Visibility="{Binding TestRunning, Converter={StaticResource Visible}}"/>
+                                </StackPanel>
+                            </Border>
                             <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Grid.IsSharedSizeScope="True" Margin="0,0,0,12">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

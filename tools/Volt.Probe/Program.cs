@@ -50,6 +50,29 @@ if (args.Length > 1 && args[0] == "opt-selftest-admin")
     File.WriteAllLines(args[1], lines);
     return 0;
 }
+if (args.Length > 1 && args[0] == "selftest")
+{
+    var lines = new List<string>();
+    void Log(string s) { lines.Add($"{DateTime.Now:HH:mm:ss} {s}"); File.WriteAllLines(args[1], lines); }
+    var disks = Volt.Windows.Inventory.DiskDetails.Read();
+    bool start = args.Length > 2 && args[2] == "start";
+    foreach (var d in disks)
+    {
+        try { Log($"{d.DiskNumber} {d.Model} {d.Interface}: {Volt.Windows.Inventory.DriveSelfTest.Read(d)}"); }
+        catch (Exception ex) { Log($"{d.DiskNumber} {d.Model}: read error {ex.Message}"); }
+        if (!start) continue;
+        try { Volt.Windows.Inventory.DriveSelfTest.Start(d, Volt.Windows.Inventory.SelfTestKind.Short); Log($"  started short test"); }
+        catch (Exception ex) { Log($"  start error {ex.Message}"); }
+    }
+    if (start)
+        for (int i = 0; i < 18; i++)
+        {
+            Thread.Sleep(10_000);
+            foreach (var d in disks)
+                try { Log($"{d.DiskNumber} {d.Interface}: {Volt.Windows.Inventory.DriveSelfTest.Read(d)}"); } catch (Exception ex) { Log($"{d.DiskNumber}: {ex.Message}"); }
+        }
+    return 0;
+}
 if (args.Length > 0 && args[0] == "opt-selftest")
 {
     // Applies and immediately undoes one harmless per-user setting, then reads everything else.

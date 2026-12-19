@@ -6,8 +6,73 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class DiskCard(DiskDetail d)
+public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
 {
+    private string _selfTest = "";
+    private double _selfTestProgress = double.NaN;
+    private bool _testRunning;
+    private System.Windows.Threading.DispatcherTimer? _poll;
+
+    public bool CanSelfTest => elevated && d.DiskNumber >= 0 && d.Interface is "SATA" or "NVMe" or "ATA";
+    public string SelfTestText { get => _selfTest; private set => Set(ref _selfTest, value); }
+    public double SelfTestProgress { get => _selfTestProgress; private set => Set(ref _selfTestProgress, value); }
+    public bool TestRunning { get => _testRunning; private set { if (Set(ref _testRunning, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } }
+    public RelayCommand ShortTestCommand => _short ??= new RelayCommand(() => _ = StartAsync(SelfTestKind.Short), () => CanSelfTest && !TestRunning);
+    public RelayCommand ExtendedTestCommand => _extended ??= new RelayCommand(() => _ = StartAsync(SelfTestKind.Extended), () => CanSelfTest && !TestRunning);
+    private RelayCommand? _short, _extended;
+
+    public async Task RefreshSelfTestAsync()
+    {
+        if (!CanSelfTest) { SelfTestText = elevated ? Loc.T("selftest.unsupported") : Loc.T("selftest.needsAdmin"); return; }
+        try
+        {
+            var s = await Task.Run(() => DriveSelfTest.Read(d));
+            TestRunning = s.Running;
+            SelfTestProgress = s.Running ? s.ProgressPercent : double.NaN;
+            SelfTestText = s.Running
+                ? Loc.F("selftest.running", s.ProgressPercent)
+                : s.LastResultCode is null ? Loc.T("selftest.never")
+                : Loc.F("selftest.last", Loc.T("selftest.result." + s.LastResult),
+                    s.LastKind is { } k ? Loc.T("selftest.kind." + k) : "—",
+                    s.LastPowerOnHours?.ToString("N0", C) ?? "—");
+            if (s.Running && _poll is null)
+            {
+                _poll = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                _poll.Tick += async (_, _) => await RefreshSelfTestAsync();
+                _poll.Start();
+            }
+            else if (!s.Running && _poll is not null)
+            {
+                _poll.Stop();
+                _poll = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            SelfTestText = Loc.F("selftest.failed", ex.Message);
+        }
+    }
+
+    private async Task StartAsync(SelfTestKind kind)
+    {
+        if (kind == SelfTestKind.Extended && System.Windows.MessageBox.Show(Loc.T("selftest.extendedConfirm"), "Volt",
+                System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Information) != System.Windows.MessageBoxResult.OK) return;
+        try
+        {
+            await Task.Run(() => DriveSelfTest.Start(d, kind));
+            TestRunning = true;
+            SelfTestText = Loc.F("selftest.running", 0);
+            await Task.Delay(1500);
+            await RefreshSelfTestAsync();
+        }
+        catch (Exception ex)
+        {
+            SelfTestText = Loc.F("selftest.failed", ex.Message);
+        }
+    }
+
+    public void StopPolling() { _poll?.Stop(); _poll = null; }
+
     private static CultureInfo C => Loc.Instance.Localizer.Culture;
     public DiskDetail Detail => d;
     public string Title => d.Model;
@@ -105,8 +170,10 @@ public sealed class DisksViewModel : PageViewModel
 
     private void Fill()
     {
+        foreach (var c in Disks) c.StopPolling();
         Disks.Clear();
-        foreach (var d in _disks) Disks.Add(new DiskCard(d));
+        foreach (var d in _disks) Disks.Add(new DiskCard(d, Services.Elevated));
+        foreach (var c in Disks) _ = c.RefreshSelfTestAsync();
     }
 
     public override void OnLanguageChanged()
