@@ -23,6 +23,12 @@ dotnet publish (Join-Path $root "src/Volt.Desktop/Volt.Desktop.csproj") `
     -o $publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
+# Command-line companion: volt-cli.exe next to Volt.exe (framework-dependent on the bundled runtime is not possible,
+# so it is published self-contained into the same folder and shares the runtime files).
+dotnet publish (Join-Path $root "tools/Volt.Probe/Volt.Probe.csproj") -c Release -r win-x64 --self-contained true `
+    "-p:Version=$numeric" "-p:InformationalVersion=$Version" -p:DebugType=none -o $publish
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish (cli) failed" }
+
 foreach ($file in "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.ru.md", "CHANGELOG.md") {
     $source = Join-Path $root $file
     if (Test-Path $source) { Copy-Item $source $publish }

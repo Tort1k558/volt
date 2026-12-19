@@ -12,9 +12,30 @@ using Volt.Windows.Sources;
 //
 //   Volt.Probe.exe [seconds] [output.md]
 
+//   volt-cli record --seconds 60 --out run.csv|run.json      — record without the UI
+//   volt-cli serve --port 9183                                — Prometheus exporter on 127.0.0.1
 //   Volt.Probe.exe bench [cpu,mem,cache,disk] [disk-directory]   — runs the benchmark suite from the console
 //   Volt.Probe.exe stress [seconds]                               — short CPU + RAM stability run
 
+if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
+{
+    Console.WriteLine("""
+        volt-cli — Volt from the command line
+          volt-cli [seconds] [report.md]          sensor coverage report (default 10 s, Markdown to stdout)
+          volt-cli record --seconds 60 --out f    record sensors to CSV or JSON (with diagnostics)
+          volt-cli serve [--port 9183]            Prometheus metrics at http://127.0.0.1:9183/metrics
+          volt-cli bench [cpu,cpux,mem,cache,gpu,disk] [disk-dir]
+          volt-cli latency                        memory/cache latency curve and core-to-core matrix
+          volt-cli stress [seconds]               CPU + RAM stability with result verification
+          volt-cli gpustress [seconds]            GPU compute + VRAM stability
+          volt-cli dpc [out.txt]                  DPC/ISR latency per driver (administrator)
+          volt-cli disks [out.txt]                SMART / NVMe health (administrator for details)
+          volt-cli crash <folder>                 analyse minidumps in a folder
+        """);
+    return 0;
+}
+if (args.Length > 0 && args[0] == "record") return Serve.Record(args);
+if (args.Length > 0 && args[0] == "serve") return Serve.Prometheus(args);
 if (args.Length > 0 && args[0] == "crash")
 {
     foreach (string f in Directory.GetFiles(args[1], "*.dmp"))
