@@ -231,9 +231,21 @@ public sealed class SettingsViewModel : PageViewModel
             before.Info.Name = Loc.T("demo.before");
             after.Info.Name = Loc.T("demo.after");
             before.Events.Add(new SessionEvent { Kind = EventKind.Marker, RuleId = RuleIds.Marker, StartMs = 300_000, EndMs = 300_000 });
-            Services.Database.ImportSession(after);
+            var framesBefore = DemoFrames.Create(hot: true);
+            var framesAfter = DemoFrames.Create(hot: false);
+            before.Events.AddRange(Volt.Core.Analysis.FrameStats.StutterEvents(framesBefore.OffsetsMs, framesBefore.FrameMs));
+            after.Events.AddRange(Volt.Core.Analysis.FrameStats.StutterEvents(framesAfter.OffsetsMs, framesAfter.FrameMs));
+            long ImportWithFrames(SessionData data, (List<double> OffsetsMs, List<double> FrameMs) frames)
+            {
+                long id = Services.Database.ImportSession(data);
+                Services.Database.AppendPresentFrames(id, frames.OffsetsMs.Select((o, i) =>
+                    new Volt.Storage.VoltDatabase.PresentRow(o, frames.FrameMs[i], frames.FrameMs[i] * 0.8, frames.FrameMs[i] + 6)).ToList());
+                Services.Database.SetFramesApp(id, "demo-game");
+                return id;
+            }
+            ImportWithFrames(after, framesAfter);
             // The "before" session has events, so it is the one opened first.
-            lastId = Services.Database.ImportSession(before);
+            lastId = ImportWithFrames(before, framesBefore);
         });
         Services.NotifySessionsChanged();
         Main.Sessions.SelectSession(lastId);

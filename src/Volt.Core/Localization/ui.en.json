@@ -888,5 +888,10 @@
   "opt.svc.wsearch.note": "Search in Start, Explorer and Outlook becomes much slower and less complete.",
   "opt.svc.xbox.title": "Xbox Live Game Save",
   "opt.svc.xbox.desc": "Cloud saves of Xbox / Game Pass games.",
-  "opt.svc.xbox.note": "Game Pass games lose cloud saves; keep it if you play them."
+  "opt.svc.xbox.note": "Game Pass games lose cloud saves; keep it if you play them.",
+  "compare.frames.title": "Frames: A vs B",
+  "compare.frames.curve": "Frame-time distribution (blue A, orange B; lower is smoother; the right half is the slowest 10 % of frames)",
+  "compare.frames.stuttersPerMin": "Stutters per minute",
+  "compare.better": "B better",
+  "compare.worse": "B worse"
 }

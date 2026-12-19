@@ -140,3 +140,27 @@ public static class DemoData
         Conditions = new RunConditions { PowerPlan = "Balanced", OnAcPower = true, DisplayWidth = 2560, DisplayHeight = 1440, DisplayRefreshHz = 144, Elevated = false, KernelDriverAvailable = true },
     };
 }
+
+/// <summary>Synthetic frame times for the demo sessions: the "hot" run is slower and stutters while it throttles.</summary>
+public static class DemoFrames
+{
+    public static (List<double> OffsetsMs, List<double> FrameMs) Create(bool hot, int durationSeconds = 600, int seed = 7)
+    {
+        var rnd = new Random(seed + (hot ? 100 : 0));
+        var offsets = new List<double>();
+        var frames = new List<double>();
+        double t = 1000;
+        while (t < durationSeconds * 1000.0)
+        {
+            double baseMs = hot ? 9.2 : 7.1;
+            // The hot run slows down in the second half (thermal limiting in the demo sensors).
+            if (hot && t > durationSeconds * 500.0) baseMs *= 1.18;
+            double ms = baseMs * (1 + (rnd.NextDouble() - 0.5) * 0.12);
+            if (rnd.NextDouble() < (hot ? 0.0015 : 0.0003)) ms = 40 + rnd.NextDouble() * (hot ? 60 : 20);
+            offsets.Add(t);
+            frames.Add(ms);
+            t += ms;
+        }
+        return (offsets, frames);
+    }
+}

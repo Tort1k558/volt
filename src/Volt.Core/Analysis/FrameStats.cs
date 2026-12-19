@@ -30,6 +30,17 @@ public static class FrameStats
         return new FrameStatistics(sorted.Length, sum / 1000, 1000 * sorted.Length / sum, 1000 / p99, 1000 / p999, median, p99, sorted[^1], stutters);
     }
 
+    /// <summary>Percentiles used for the frame-time distribution chart (denser near the slow tail).</summary>
+    public static readonly double[] CurvePercentiles =
+        [.. Enumerable.Range(0, 90).Select(i => (double)i), .. Enumerable.Range(0, 90).Select(i => 90 + i * 0.1), 99.1, 99.3, 99.5, 99.7, 99.9];
+
+    /// <summary>Frame time at each of <see cref="CurvePercentiles"/>; empty when there are no frames.</summary>
+    public static double[] PercentileCurve(IReadOnlyList<double> frameTimesMs)
+    {
+        var sorted = frameTimesMs.Where(t => t > 0 && double.IsFinite(t)).Order().ToArray();
+        return sorted.Length == 0 ? [] : CurvePercentiles.Select(p => Percentile(sorted, Math.Max(p, 0.0001))).ToArray();
+    }
+
     /// <summary>Nearest-rank percentile of an ascending array.</summary>
     public static double Percentile(double[] sorted, double percent)
     {

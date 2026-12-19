@@ -21,10 +21,22 @@ public sealed class CompareRowItem(CompareRow row, System.Globalization.CultureI
     public bool IsKey => row.Metric.Role != MetricRole.None;
 }
 
+public sealed class FrameCompareRow(string name, string a, string b, string delta, bool? better)
+{
+    public string Name { get; } = name;
+    public string A { get; } = a;
+    public string B { get; } = b;
+    public string Delta { get; } = delta;
+    /// <summary>true = B is better, false = worse, null = no meaningful change.</summary>
+    public string Verdict { get; } = better switch { true => "✓ " + Loc.T("compare.better"), false => "✗ " + Loc.T("compare.worse"), _ => "" };
+}
+
 public sealed class CompareViewModel : PageViewModel
 {
     private SessionInfo? _a, _b;
     private SessionData? _dataA, _dataB;
+    private List<Volt.Storage.VoltDatabase.PresentRow> _framesA = [], _framesB = [];
+    private double[]? _curveA, _curveB;
     private string _fromA = "", _toA = "", _fromB = "", _toB = "";
     private bool _onlyKey = true;
     private string _error = "";
@@ -39,6 +51,10 @@ public sealed class CompareViewModel : PageViewModel
     public ObservableCollection<SessionInfo> SessionList { get; } = [];
     public ObservableCollection<CompareRowItem> Rows { get; } = [];
     public ObservableCollection<string> Warnings { get; } = [];
+    public ObservableCollection<FrameCompareRow> FrameRows { get; } = [];
+    public bool HasFrames => FrameRows.Count > 0;
+    public double[]? CurveA { get => _curveA; private set => Set(ref _curveA, value); }
+    public double[]? CurveB { get => _curveB; private set => Set(ref _curveB, value); }
     public RelayCommand CompareCommand { get; }
     public RelayCommand SwapCommand { get; }
 
@@ -103,8 +119,11 @@ public sealed class CompareViewModel : PageViewModel
         Raise(nameof(HasResult));
         if (_a is null || _b is null) return;
         long ia = _a.Id, ib = _b.Id;
-        var (da, db) = await Task.Run(() => (Services.Database.LoadSession(ia), Services.Database.LoadSession(ib)));
+        var (da, db, fa0, fb0) = await Task.Run(() => (Services.Database.LoadSession(ia), Services.Database.LoadSession(ib),
+            Services.Database.LoadPresentFrames(ia), Services.Database.LoadPresentFrames(ib)));
         if (_a?.Id != ia || _b?.Id != ib) return;
+        _framesA = fa0;
+        _framesB = fb0;
         _dataA = da;
         _dataB = db;
         if (da is null || db is null) return;
@@ -128,7 +147,39 @@ public sealed class CompareViewModel : PageViewModel
         var da = _dataA;
         var db = _dataB;
         _result = await Task.Run(() => SessionComparer.Compare(da, new TimeRange(fa, ta), db, new TimeRange(fb, tb)));
+        FillFrames(fa, ta, fb, tb);
         Fill();
+    }
+
+    private void FillFrames(long fromA, long toA, long fromB, long toB)
+    {
+        FrameRows.Clear();
+        var timesA = _framesA.Where(p => p.OffsetMs >= fromA && p.OffsetMs <= toA).Select(p => p.FrameMs).ToList();
+        var timesB = _framesB.Where(p => p.OffsetMs >= fromB && p.OffsetMs <= toB).Select(p => p.FrameMs).ToList();
+        var sa = FrameStats.Compute(timesA);
+        var sb = FrameStats.Compute(timesB);
+        CurveA = sa.HasData ? FrameStats.PercentileCurve(timesA) : null;
+        CurveB = sb.HasData ? FrameStats.PercentileCurve(timesB) : null;
+        if (sa.HasData && sb.HasData)
+        {
+            var c = Loc.Instance.Localizer.Culture;
+            void Row(string key, double a, double b, string format, bool higherIsBetter)
+            {
+                double change = a != 0 ? (b - a) / Math.Abs(a) * 100 : double.NaN;
+                // Changes under 3 % are within run-to-run noise of frame times and are not marked.
+                bool? better = double.IsFinite(change) && Math.Abs(change) >= 3 ? (change > 0) == higherIsBetter : null;
+                string delta = (b - a).ToString("+" + format + ";−" + format + ";0", c) + (double.IsFinite(change) ? $" ({change.ToString("+0;−0;0", c)} %)" : "");
+                FrameRows.Add(new FrameCompareRow(Loc.T(key), a.ToString(format, c), b.ToString(format, c), delta, better));
+            }
+            Row("frames.avg", sa.AverageFps, sb.AverageFps, "0.0", true);
+            Row("frames.low1", sa.Low1Fps, sb.Low1Fps, "0.0", true);
+            Row("frames.low01", sa.Low01Fps, sb.Low01Fps, "0.0", true);
+            Row("frames.median", sa.MedianMs, sb.MedianMs, "0.00", false);
+            Row("frames.p99", sa.P99Ms, sb.P99Ms, "0.00", false);
+            Row("frames.max", sa.MaxMs, sb.MaxMs, "0.0", false);
+            Row("compare.frames.stuttersPerMin", sa.Stutters / Math.Max(1e-9, sa.DurationSeconds / 60), sb.Stutters / Math.Max(1e-9, sb.DurationSeconds / 60), "0.0", false);
+        }
+        Raise(nameof(HasFrames));
     }
 
     private void Fill()

@@ -888,5 +888,10 @@
   "opt.svc.wsearch.note": "Поиск в «Пуске», Проводнике и Outlook станет заметно медленнее и неполным.",
   "opt.svc.xbox.title": "Сохранения игр Xbox Live",
   "opt.svc.xbox.desc": "Облачные сохранения игр Xbox / Game Pass.",
-  "opt.svc.xbox.note": "Игры Game Pass лишатся облачных сохранений; оставьте, если играете в них."
+  "opt.svc.xbox.note": "Игры Game Pass лишатся облачных сохранений; оставьте, если играете в них.",
+  "compare.frames.title": "Кадры: A и B",
+  "compare.frames.curve": "Распределение времени кадра (синий A, оранжевый B; ниже — плавнее; правая половина — самые медленные 10 % кадров)",
+  "compare.frames.stuttersPerMin": "Подтормаживаний в минуту",
+  "compare.better": "B лучше",
+  "compare.worse": "B хуже"
 }
