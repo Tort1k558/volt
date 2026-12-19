@@ -1,0 +1,213 @@
+using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
+using System.Text;
+
+namespace Volt.Windows.Crashes;
+
+public sealed class CrashInfo
+{
+    public DateTime TimeUtc { get; set; }
+    public uint BugCheck { get; set; }
+    public ulong[] Parameters { get; set; } = [];
+    public string? DumpFile { get; set; }
+    /// <summary>Driver that contains the faulting address or appears first on the crashing thread's stack, if any.</summary>
+    public string? ProbableDriver { get; set; }
+    /// <summary>Other non-Microsoft-core drivers seen on the stack, most relevant first.</summary>
+    public List<string> StackDrivers { get; set; } = [];
+    /// <summary>"dump" when the minidump was analysed, "event" when only the Windows log was available.</summary>
+    public string Source { get; set; } = "event";
+    public string Code => $"0x{BugCheck:X8}";
+}
+
+/// <summary>
+/// Blue screen history from the Windows log (no rights needed) and, as administrator, from minidumps: bug check code,
+/// parameters and the driver most likely involved (the module containing the faulting address or the first
+/// third-party module on the crashing thread's stack — the same heuristic BlueScreenView uses).
+/// </summary>
+public static class CrashAnalyzer
+{
+    public static string MinidumpFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Minidump");
+
+    /// <summary>Kernel components that appear on almost every stack and therefore say little about the cause.</summary>
+    private static readonly HashSet<string> CoreModules = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ntoskrnl.exe", "hal.dll", "ntkrnlmp.exe", "ntkrnlpa.exe", "ntkrpamp.exe", "Wdf01000.sys", "fltmgr.sys", "ksecdd.sys", "cng.sys",
+        "clipsp.sys", "ci.dll", "msrpc.sys", "Ntfs.sys", "werkernel.sys", "tm.sys", "CLFS.SYS", "PSHED.dll", "BOOTVID.dll", "kdcom.dll",
+    };
+
+    public static List<CrashInfo> Read(int days = 365)
+    {
+        var crashes = FromEventLog(days);
+        foreach (var dump in Dumps())
+        {
+            var info = ParseDump(dump);
+            if (info is null) continue;
+            // Match the event that the same crash wrote (same code, within 10 minutes), otherwise add the dump alone.
+            var match = crashes.FirstOrDefault(c => c.BugCheck == info.BugCheck && Math.Abs((c.TimeUtc - info.TimeUtc).TotalMinutes) < 10 && c.DumpFile is null);
+            if (match is null) crashes.Add(info);
+            else { match.DumpFile = info.DumpFile; match.ProbableDriver = info.ProbableDriver; match.StackDrivers = info.StackDrivers; match.Source = "dump"; match.Parameters = info.Parameters; }
+        }
+        return crashes.OrderByDescending(c => c.TimeUtc).ToList();
+    }
+
+    private static IEnumerable<string> Dumps()
+    {
+        try { return Directory.Exists(MinidumpFolder) ? Directory.GetFiles(MinidumpFolder, "*.dmp") : []; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return []; }
+    }
+
+    /// <summary>True when minidumps exist but cannot be read (they are readable for administrators only).</summary>
+    public static bool DumpsNeedAdmin()
+    {
+        try { foreach (string f in Dumps()) { using var s = File.OpenRead(f); } return false; }
+        catch (UnauthorizedAccessException) { return true; }
+        catch (IOException) { return false; }
+    }
+
+    private static List<CrashInfo> FromEventLog(int days)
+    {
+        var list = new List<CrashInfo>();
+        string query = $"*[System[Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting'] and (EventID=1001) and TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]]]";
+        try
+        {
+            using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName, query));
+            while (reader.ReadEvent() is { } record)
+            {
+                using (record)
+                {
+                    string text = record.Properties.Count > 0 ? record.Properties[0].Value?.ToString() ?? "" : "";
+                    var info = ParseBugcheckText(text);
+                    if (info is null || record.TimeCreated is null) continue;
+                    info.TimeUtc = record.TimeCreated.Value.ToUniversalTime();
+                    list.Add(info);
+                }
+            }
+        }
+        catch (Exception) { /* the log may be unreadable under some policies */ }
+        return list;
+    }
+
+    /// <summary>Parses "0x0000003b (0x00000000c0000005, 0xfffff80a10372773, 0xffff980bba516ae0, 0x0000000000000000)".</summary>
+    internal static CrashInfo? ParseBugcheckText(string text)
+    {
+        var parts = text.Replace("(", " ").Replace(")", " ").Replace(",", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || !TryHex(parts[0], out ulong code)) return null;
+        var parameters = parts.Skip(1).Take(4).Select(p => TryHex(p, out ulong v) ? v : 0).ToArray();
+        return new CrashInfo { BugCheck = (uint)code, Parameters = parameters };
+    }
+
+    private static bool TryHex(string s, out ulong value) =>
+        ulong.TryParse(s.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? s[2..] : s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+
+    private sealed record Module(ulong Base, ulong End, string Name);
+
+    /// <summary>Reads a 64-bit kernel minidump (PAGEDU64, triage dump). Returns null if the format is not recognised.</summary>
+    public static CrashInfo? ParseDump(string path)
+    {
+        byte[] b;
+        try { b = File.ReadAllBytes(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        return ParseDump(b, path, File.GetLastWriteTimeUtc(path));
+    }
+
+    internal static CrashInfo? ParseDump(byte[] b, string name, DateTime timeUtc)
+    {
+        if (b.Length < 0x2100 || Encoding.ASCII.GetString(b, 0, 8) != "PAGEDU64") return null;
+        var info = new CrashInfo
+        {
+            BugCheck = BitConverter.ToUInt32(b, 0x38),
+            Parameters = [BitConverter.ToUInt64(b, 0x40), BitConverter.ToUInt64(b, 0x48), BitConverter.ToUInt64(b, 0x50), BitConverter.ToUInt64(b, 0x58)],
+            DumpFile = Path.GetFileName(name),
+            TimeUtc = timeUtc,
+            Source = "dump",
+        };
+        const int triage = 0x2000;
+        uint U(int offset) => offset + 4 <= b.Length ? BitConverter.ToUInt32(b, offset) : 0;
+        uint callStackOffset = U(triage + 40), callStackSize = U(triage + 44), driverListOffset = U(triage + 48), driverCount = U(triage + 52);
+        uint stringPool = U(triage + 56);
+        if (driverCount == 0 || driverCount > 4096 || driverListOffset == 0 || stringPool <= driverListOffset) return info;
+        int entrySize = (int)((stringPool - driverListOffset) / driverCount);
+        if (entrySize < 80 || entrySize > 512) return info;
+
+        var modules = new List<Module>();
+        for (int i = 0; i < driverCount; i++)
+        {
+            int e = (int)driverListOffset + i * entrySize;
+            if (e + 80 > b.Length) break;
+            uint nameOffset = U(e);
+            ulong dllBase = BitConverter.ToUInt64(b, e + 8 + 6 * 8);
+            uint size = U(e + 8 + 8 * 8);
+            if (nameOffset + 4 > b.Length) continue;
+            int chars = (int)U((int)nameOffset);
+            if (chars <= 0 || chars > 260 || nameOffset + 4 + chars * 2 > b.Length) continue;
+            string moduleName = Encoding.Unicode.GetString(b, (int)nameOffset + 4, chars * 2);
+            if (dllBase != 0 && size != 0) modules.Add(new Module(dllBase, dllBase + size, moduleName));
+        }
+        string? Find(ulong address) => modules.FirstOrDefault(m => address >= m.Base && address < m.End)?.Name;
+
+        // 1. A parameter that is a code address inside a module (for most bug checks the faulting instruction).
+        foreach (ulong p in info.Parameters)
+        {
+            if (p < 0xFFFF800000000000) continue;
+            string? m = Find(p);
+            if (m is not null && !CoreModules.Contains(m)) { info.ProbableDriver = m; break; }
+        }
+        // 2. Return addresses on the crashing thread's stack.
+        if (callStackOffset > 0 && callStackSize > 0 && callStackOffset + callStackSize <= b.Length)
+        {
+            for (uint o = callStackOffset; o + 8 <= callStackOffset + callStackSize; o += 8)
+            {
+                ulong v = BitConverter.ToUInt64(b, (int)o);
+                if (v < 0xFFFF800000000000) continue;
+                string? m = Find(v);
+                if (m is null || CoreModules.Contains(m) || info.StackDrivers.Contains(m, StringComparer.OrdinalIgnoreCase)) continue;
+                info.StackDrivers.Add(m);
+                if (info.StackDrivers.Count >= 5) break;
+            }
+        }
+        info.ProbableDriver ??= info.StackDrivers.FirstOrDefault();
+        return info;
+    }
+
+    /// <summary>Common bug check names; the code itself is always shown too.</summary>
+    public static string Name(uint code) => code switch
+    {
+        0x0A => "IRQL_NOT_LESS_OR_EQUAL",
+        0x1A => "MEMORY_MANAGEMENT",
+        0x1E => "KMODE_EXCEPTION_NOT_HANDLED",
+        0x3B => "SYSTEM_SERVICE_EXCEPTION",
+        0x4E => "PFN_LIST_CORRUPT",
+        0x50 => "PAGE_FAULT_IN_NONPAGED_AREA",
+        0x7E => "SYSTEM_THREAD_EXCEPTION_NOT_HANDLED",
+        0x7F => "UNEXPECTED_KERNEL_MODE_TRAP",
+        0x9F => "DRIVER_POWER_STATE_FAILURE",
+        0xC2 => "BAD_POOL_CALLER",
+        0xC5 => "DRIVER_CORRUPTED_EXPOOL",
+        0xD1 => "DRIVER_IRQL_NOT_LESS_OR_EQUAL",
+        0xEF => "CRITICAL_PROCESS_DIED",
+        0x101 => "CLOCK_WATCHDOG_TIMEOUT",
+        0x116 => "VIDEO_TDR_FAILURE",
+        0x117 => "VIDEO_TDR_TIMEOUT_DETECTED",
+        0x119 => "VIDEO_SCHEDULER_INTERNAL_ERROR",
+        0x124 => "WHEA_UNCORRECTABLE_ERROR",
+        0x133 => "DPC_WATCHDOG_VIOLATION",
+        0x139 => "KERNEL_SECURITY_CHECK_FAILURE",
+        0x154 => "UNEXPECTED_STORE_EXCEPTION",
+        0x18B => "SECURE_KERNEL_ERROR",
+        0x1E0 or 0x1E1 => "ILLEGAL_IOMMU_PAGE_FAULT",
+        _ => "",
+    };
+
+    /// <summary>Localisation key with a short, honest hint for a bug check, or null.</summary>
+    public static string? HintKey(uint code) => code switch
+    {
+        0x1A or 0x4E or 0x50 or 0xC5 or 0x139 => "crash.hint.memory",
+        0x124 => "crash.hint.whea",
+        0x116 or 0x117 or 0x119 => "crash.hint.gpu",
+        0x9F => "crash.hint.power",
+        0x133 or 0x101 => "crash.hint.dpc",
+        0x0A or 0xD1 or 0x3B or 0x7E or 0x1E => "crash.hint.driver",
+        0xEF or 0x154 => "crash.hint.storage",
+        _ => null,
+    };
+}

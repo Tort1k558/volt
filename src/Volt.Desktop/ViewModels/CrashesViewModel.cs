@@ -1,0 +1,83 @@
+using System.Collections.ObjectModel;
+using Volt.Desktop.Infrastructure;
+using Volt.Windows.Crashes;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class CrashRow(CrashInfo c)
+{
+    public CrashInfo Info => c;
+    public string Time => c.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture);
+    public string Code => c.Code;
+    public string Name => CrashAnalyzer.Name(c.BugCheck);
+    public string Driver => c.ProbableDriver ?? (c.Source == "dump" ? Loc.T("crash.noDriver") : Loc.T("crash.noDump"));
+    public string Stack => c.StackDrivers.Count > 1 ? Loc.F("crash.stack", string.Join(", ", c.StackDrivers)) : "";
+    public string Parameters => string.Join("  ", c.Parameters.Select(p => $"0x{p:X}"));
+    public string Hint => CrashAnalyzer.HintKey(c.BugCheck) is { } key ? Loc.T(key) : "";
+    public bool HasHint => Hint.Length > 0;
+    public bool HasStack => Stack.Length > 0;
+}
+
+public sealed class DriverCount(string driver, int count)
+{
+    public string Driver { get; } = driver;
+    public int Count { get; } = count;
+}
+
+/// <summary>Blue screens: when, which stop code, which driver is most likely involved.</summary>
+public sealed class CrashesViewModel : PageViewModel
+{
+    private bool _busy, _loaded, _needsAdmin;
+    private string _summary = "";
+
+    public CrashesViewModel(MainViewModel main) : base(main)
+    {
+        RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Busy);
+        RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Services.Elevated);
+        OpenFolderCommand = new RelayCommand(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", CrashAnalyzer.MinidumpFolder) { UseShellExecute = true }));
+    }
+
+    public ObservableCollection<CrashRow> Rows { get; } = [];
+    public ObservableCollection<DriverCount> TopDrivers { get; } = [];
+    public RelayCommand RefreshCommand { get; }
+    public RelayCommand RestartAdminCommand { get; }
+    public RelayCommand OpenFolderCommand { get; }
+    public bool Busy { get => _busy; private set => Set(ref _busy, value); }
+    public bool NeedsAdmin { get => _needsAdmin; private set => Set(ref _needsAdmin, value); }
+    public string Summary { get => _summary; private set => Set(ref _summary, value); }
+    public bool HasTopDrivers => TopDrivers.Count > 0;
+
+    public override void OnShown()
+    {
+        if (!_loaded && !Busy) _ = LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Busy = true;
+        try
+        {
+            var (crashes, needsAdmin) = await Task.Run(() => (CrashAnalyzer.Read(), CrashAnalyzer.DumpsNeedAdmin()));
+            NeedsAdmin = needsAdmin;
+            Rows.Clear();
+            foreach (var c in crashes) Rows.Add(new CrashRow(c));
+            TopDrivers.Clear();
+            foreach (var g in crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()))
+                TopDrivers.Add(new DriverCount(g.Key, g.Count()));
+            Raise(nameof(HasTopDrivers));
+            var recent = crashes.Count(c => c.TimeUtc > DateTime.UtcNow.AddDays(-30));
+            Summary = crashes.Count == 0 ? Loc.T("crash.none") : Loc.F("crash.summary", crashes.Count, recent);
+            _loaded = true;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    public override void OnLanguageChanged()
+    {
+        if (_loaded) _ = LoadAsync();
+        base.OnLanguageChanged();
+    }
+}

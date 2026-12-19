@@ -22,6 +22,7 @@
         <DataTemplate DataType="{x:Type vm:LatencyViewModel}"><v:LatencyView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:CleanerViewModel}"><v:CleanerView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:HealthViewModel}"><v:HealthView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CrashesViewModel}"><v:CrashesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
     </Window.Resources>
     <Window.InputBindings>

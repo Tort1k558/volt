@@ -15,6 +15,16 @@ using Volt.Windows.Sources;
 //   Volt.Probe.exe bench [cpu,mem,cache,disk] [disk-directory]   — runs the benchmark suite from the console
 //   Volt.Probe.exe stress [seconds]                               — short CPU + RAM stability run
 
+if (args.Length > 0 && args[0] == "crash")
+{
+    foreach (string f in Directory.GetFiles(args[1], "*.dmp"))
+    {
+        var c = Volt.Windows.Crashes.CrashAnalyzer.ParseDump(f);
+        Console.WriteLine($"{Path.GetFileName(f)}: {c?.Code} {Volt.Windows.Crashes.CrashAnalyzer.Name(c?.BugCheck ?? 0)} driver={c?.ProbableDriver} stack=[{string.Join(", ", c?.StackDrivers ?? [])}]");
+    }
+    foreach (var c in Volt.Windows.Crashes.CrashAnalyzer.Read()) Console.WriteLine($"log {c.TimeUtc:u} {c.Code} {c.Source} {c.ProbableDriver}");
+    return 0;
+}
 if (args.Length > 0 && args[0] == "bench") return Cli.Bench(args.Skip(1).ToArray());
 if (args.Length > 0 && args[0] == "stress") return Cli.Stress(args.Skip(1).ToArray());
 if (args.Length > 0 && args[0] == "latency") return Cli.Latency();
