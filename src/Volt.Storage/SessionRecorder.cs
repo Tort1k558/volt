@@ -59,7 +59,7 @@ public sealed class SessionRecorder : IDisposable
         }
     }
 
-    public long Start(SessionInfo info, IReadOnlyList<DeviceInfo> devices, IReadOnlyList<MetricInfo> metrics)
+    public long Start(SessionInfo info, IReadOnlyList<DeviceInfo> devices, IReadOnlyList<MetricInfo> metrics, string kind = VoltDatabase.KindManual)
     {
         lock (_stateLock)
         {
@@ -69,7 +69,7 @@ public sealed class SessionRecorder : IDisposable
             info.Status = SessionStatus.Recording;
             info.DurationMs = 0;
             StartedUtc = info.StartedUtc;
-            _sessionId = _db.CreateSession(info, devices, metrics);
+            _sessionId = _db.CreateSession(info, devices, metrics, kind);
             _offsetBase = -1;
             _lastOffset = 0;
             _nextSeq = 0;
@@ -90,6 +90,16 @@ public sealed class SessionRecorder : IDisposable
         if (_offsetBase < 0) _offsetBase = frame.OffsetMs;
         Interlocked.Exchange(ref _lastOffset, frame.OffsetMs);
         _queue.Enqueue(frame);
+    }
+
+    /// <summary>Keeps only the last <paramref name="windowMs"/> of a rolling recording.</summary>
+    public void TrimTo(long windowMs)
+    {
+        if (!_recording) return;
+        long keepFrom = ElapsedMs - windowMs;
+        if (keepFrom <= 0) return;
+        try { _db.TrimBefore(_sessionId, keepFrom); }
+        catch (SqliteException) { /* retried on the next call */ }
     }
 
     public void AddMarker(string label = "")

@@ -27,6 +27,44 @@
 
             <Border Style="{StaticResource Card}">
                 <StackPanel>
+                    <TextBlock Text="{i:T settings.recording}" Style="{StaticResource SectionTitle}"/>
+                    <CheckBox Content="{i:T settings.background}" IsChecked="{Binding BackgroundRecording}" Margin="0,0,0,4"/>
+                    <StackPanel Orientation="Horizontal" Margin="28,0,0,4" IsEnabled="{Binding BackgroundRecording}">
+                        <TextBlock Text="{i:T settings.backgroundKeep}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding BackgroundChoices}" SelectedItem="{Binding BackgroundMinutes}" MinWidth="110" AutomationProperties.Name="{i:T settings.backgroundKeep}"/>
+                    </StackPanel>
+                    <TextBlock Text="{i:T settings.backgroundHint}" Style="{StaticResource Muted}" Margin="28,0,0,10"/>
+                    <CheckBox Content="{i:T settings.autoGames}" IsChecked="{Binding AutoRecordGames}" Margin="0,0,0,4"/>
+                    <TextBlock Text="{i:T settings.autoGamesHint}" Style="{StaticResource Muted}" Margin="28,0,0,4"/>
+                    <DockPanel Margin="28,0,0,0" IsEnabled="{Binding AutoRecordGames}">
+                        <TextBlock Text="{i:T settings.extraGames}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
+                        <TextBox Text="{Binding ExtraGames, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{i:T settings.extraGames}"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="{i:T settings.trayAlerts}" Style="{StaticResource SectionTitle}"/>
+                    <CheckBox Content="{i:T settings.tray}" IsChecked="{Binding TrayIcon}" Margin="0,0,0,4"/>
+                    <CheckBox Content="{i:T settings.closeToTray}" IsChecked="{Binding CloseToTray}" IsEnabled="{Binding TrayIcon}" Margin="28,0,0,8"/>
+                    <CheckBox Content="{i:T settings.alerts}" IsChecked="{Binding Alerts}" Margin="0,0,0,4"/>
+                    <Grid Margin="28,0,0,0" IsEnabled="{Binding Alerts}" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="200"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                        <TextBlock Text="{i:T settings.alertCpu}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                        <Slider Grid.Column="1" Minimum="70" Maximum="105" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertCpuTemperature}" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertCpu}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding AlertCpuTemperature, StringFormat=\{0:0\} °C}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Grid.Row="1" Text="{i:T settings.alertGpu}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                        <Slider Grid.Row="1" Grid.Column="1" Minimum="70" Maximum="110" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertGpuTemperature}" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertGpu}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding AlertGpuTemperature, StringFormat=\{0:0\} °C}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
+                        <CheckBox Grid.Row="2" Grid.ColumnSpan="3" Content="{i:T settings.alertErrors}" IsChecked="{Binding AlertHardwareErrors}" Margin="0,6,0,0"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
                     <TextBlock Text="{i:T settings.data}" Style="{StaticResource SectionTitle}"/>
                     <TextBox Text="{Binding DataDirectory, Mode=OneWay}" Style="{StaticResource ValueText}"/>
                     <TextBlock Text="{Binding Usage}" Style="{StaticResource Muted}" Margin="0,4,0,8"/>

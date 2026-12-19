@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Volt.Core.Model;
@@ -86,7 +86,13 @@ public sealed class VoltDatabase : IDisposable
                 json TEXT NOT NULL);
             CREATE INDEX ix_test_runs_kind ON test_runs(kind, started_utc);
             """),
+        (3, """
+            ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'manual';
+            """),
     ];
+
+    /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
+    public const string KindManual = "manual", KindBackground = "background";
 
     private readonly SqliteConnection _connection;
     private readonly object _lock = new();
@@ -153,7 +159,7 @@ public sealed class VoltDatabase : IDisposable
 
     // ---- writing ------------------------------------------------------------------------------------------------
 
-    public long CreateSession(SessionInfo info, IReadOnlyList<DeviceInfo> devices, IReadOnlyList<MetricInfo> metrics)
+    public long CreateSession(SessionInfo info, IReadOnlyList<DeviceInfo> devices, IReadOnlyList<MetricInfo> metrics, string kind = KindManual)
     {
         lock (_lock)
         {
@@ -168,8 +174,8 @@ public sealed class VoltDatabase : IDisposable
             }
 
             using (var cmd = Command("""
-                INSERT INTO sessions(name, started_utc, duration_ms, period_ms, note, status, app_version, snapshot_id)
-                VALUES($n, $s, $d, $p, $note, $st, $v, $snap); SELECT last_insert_rowid();
+                INSERT INTO sessions(name, started_utc, duration_ms, period_ms, note, status, app_version, snapshot_id, kind)
+                VALUES($n, $s, $d, $p, $note, $st, $v, $snap, $kind); SELECT last_insert_rowid();
                 """, tx))
             {
                 cmd.Parameters.AddWithValue("$n", info.Name);
@@ -180,6 +186,7 @@ public sealed class VoltDatabase : IDisposable
                 cmd.Parameters.AddWithValue("$st", (int)info.Status);
                 cmd.Parameters.AddWithValue("$v", info.AppVersion);
                 cmd.Parameters.AddWithValue("$snap", (object?)snapshotId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$kind", kind);
                 info.Id = (long)cmd.ExecuteScalar()!;
             }
 
@@ -187,11 +194,11 @@ public sealed class VoltDatabase : IDisposable
             {
                 var s = cmd.Parameters.Add("$s", SqliteType.Integer);
                 var k = cmd.Parameters.Add("$k", SqliteType.Text);
-                var kind = cmd.Parameters.Add("$kind", SqliteType.Integer);
+                var deviceKind = cmd.Parameters.Add("$kind", SqliteType.Integer);
                 var n = cmd.Parameters.Add("$n", SqliteType.Text);
                 foreach (var d in devices)
                 {
-                    s.Value = info.Id; k.Value = d.Key; kind.Value = (int)d.Kind; n.Value = d.Name;
+                    s.Value = info.Id; k.Value = d.Key; deviceKind.Value = (int)d.Kind; n.Value = d.Name;
                     cmd.ExecuteNonQuery();
                 }
             }
@@ -291,6 +298,69 @@ public sealed class VoltDatabase : IDisposable
             cmd.Parameters.AddWithValue("$interrupted", (int)SessionStatus.Interrupted);
             cmd.Parameters.AddWithValue("$recording", (int)SessionStatus.Recording);
             return cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Ids of background sessions and their status (for recovery after a crash).</summary>
+    public List<(long Id, SessionStatus Status)> BackgroundSessions()
+    {
+        lock (_lock)
+        {
+            var list = new List<(long, SessionStatus)>();
+            using var cmd = Command("SELECT id, status FROM sessions WHERE kind='background';");
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) list.Add((reader.GetInt64(0), (SessionStatus)reader.GetInt32(1)));
+            return list;
+        }
+    }
+
+    /// <summary>Turns a background session into a normal one, e.g. the minutes before a crash.</summary>
+    public void PromoteToManual(long sessionId, string name)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("UPDATE sessions SET kind='manual', name=$n WHERE id=$id;");
+            cmd.Parameters.AddWithValue("$n", name);
+            cmd.Parameters.AddWithValue("$id", sessionId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Deletes frames and readings older than <paramref name="keepFromOffsetMs"/>; used by the rolling recording.</summary>
+    public int TrimBefore(long sessionId, long keepFromOffsetMs)
+    {
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            int maxSeq;
+            using (var q = Command("SELECT COALESCE(MAX(seq), -1) FROM frames WHERE session_id=$s AND offset_ms < $o;", tx))
+            {
+                q.Parameters.AddWithValue("$s", sessionId);
+                q.Parameters.AddWithValue("$o", keepFromOffsetMs);
+                maxSeq = Convert.ToInt32(q.ExecuteScalar(), CultureInfo.InvariantCulture);
+            }
+            if (maxSeq < 0) { tx.Commit(); return 0; }
+            int removed;
+            using (var cmd = Command("DELETE FROM readings WHERE session_id=$s AND seq <= $q;", tx))
+            {
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.Parameters.AddWithValue("$q", maxSeq);
+                cmd.ExecuteNonQuery();
+            }
+            using (var cmd = Command("DELETE FROM frames WHERE session_id=$s AND seq <= $q;", tx))
+            {
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.Parameters.AddWithValue("$q", maxSeq);
+                removed = cmd.ExecuteNonQuery();
+            }
+            using (var cmd = Command("DELETE FROM events WHERE session_id=$s AND end_ms < $o;", tx))
+            {
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.Parameters.AddWithValue("$o", keepFromOffsetMs);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+            return removed;
         }
     }
 
@@ -446,6 +516,7 @@ public sealed class VoltDatabase : IDisposable
                 SELECT s.id, s.name, s.started_utc, s.duration_ms, s.period_ms, s.note, s.status, s.app_version, c.json,
                        (SELECT COUNT(*) FROM events e WHERE e.session_id=s.id AND e.kind<>1)
                 FROM sessions s LEFT JOIN config_snapshots c ON c.id=s.snapshot_id
+                WHERE s.kind<>'background'
                 ORDER BY s.started_utc DESC, s.id DESC;
                 """);
             using var reader = cmd.ExecuteReader();
@@ -509,14 +580,16 @@ public sealed class VoltDatabase : IDisposable
 
             var offsets = new List<long>();
             var utc = new List<long>();
-            using (var cmd = Command("SELECT utc_ms, offset_ms FROM frames WHERE session_id=$id ORDER BY seq;"))
+            var seqIndex = new Dictionary<int, int>();
+            using (var cmd = Command("SELECT seq, utc_ms, offset_ms FROM frames WHERE session_id=$id ORDER BY seq;"))
             {
                 cmd.Parameters.AddWithValue("$id", sessionId);
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
-                    utc.Add(reader.GetInt64(0));
-                    offsets.Add(reader.GetInt64(1));
+                    seqIndex[reader.GetInt32(0)] = offsets.Count;
+                    utc.Add(reader.GetInt64(1));
+                    offsets.Add(reader.GetInt64(2));
                 }
             }
 
@@ -530,8 +603,7 @@ public sealed class VoltDatabase : IDisposable
                 while (reader.Read())
                 {
                     int ordinal = reader.GetInt32(0);
-                    int seq = reader.GetInt32(1);
-                    if ((uint)ordinal >= (uint)metrics.Count || (uint)seq >= (uint)offsets.Count) continue;
+                    if ((uint)ordinal >= (uint)metrics.Count || !seqIndex.TryGetValue(reader.GetInt32(1), out int seq)) continue;
                     var status = (SampleStatus)reader.GetInt32(3);
                     bool hasValue = !reader.IsDBNull(2) && status == SampleStatus.Ok;
                     t[ordinal].Add(offsets[seq]);

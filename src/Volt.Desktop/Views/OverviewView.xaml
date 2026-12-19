@@ -22,6 +22,13 @@
                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="{i:T nav.overview}" Style="{StaticResource PageTitle}"/>
                     <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="{Binding Main.BackgroundText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <Button Content="{i:T background.save5}" Command="{Binding Main.SaveLastCommand}" CommandParameter="5" Margin="10,0,6,0" Padding="8,2" MinHeight="0"
+                                Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
+                        <Button Content="{i:T background.save30}" Command="{Binding Main.SaveLastCommand}" CommandParameter="30" Padding="8,2" MinHeight="0"
+                                Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
+                    </StackPanel>
                 </StackPanel>
             </DockPanel>
 

@@ -56,6 +56,8 @@ public sealed class MainViewModel : ObservableObject
     private bool _compactNav;
     private bool _sensorsReady;
     private bool _busyRecording;
+    private bool _autoRecording;
+    private GameWatcher? _games;
 
     public MainViewModel(AppServices services)
     {
@@ -94,7 +96,9 @@ public sealed class MainViewModel : ObservableObject
         _selected = NavItems[0];
         Sessions.Initialize();
 
+        Background = new BackgroundRecording(services);
         ToggleRecordingCommand = new RelayCommand(ToggleRecording, () => SensorsReady && !_busyRecording);
+        SaveLastCommand = new RelayCommand(p => _ = SaveLastAsync(p is int m ? m : int.TryParse(p as string, out int n) ? n : 5), _ => Background.Running);
         AddMarkerCommand = new RelayCommand(() => AddMarker(), () => IsRecording);
         DismissBannerCommand = new RelayCommand(() => Banner = "");
 
@@ -130,6 +134,13 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ToggleRecordingCommand { get; }
     public RelayCommand AddMarkerCommand { get; }
     public RelayCommand DismissBannerCommand { get; }
+    public RelayCommand SaveLastCommand { get; }
+    public BackgroundRecording Background { get; }
+    public TrayService? Tray { get; set; }
+    public bool BackgroundRunning => Background.Running;
+    public string BackgroundText => Background.Running
+        ? Loc.F("background.on", Math.Min(Services.Settings.BackgroundMinutes, (int)(Background.ElapsedMs / 60_000)), Services.Settings.BackgroundMinutes)
+        : Loc.T("background.off");
 
     public NavItem? SelectedNav
     {
@@ -189,6 +200,13 @@ public sealed class MainViewModel : ObservableObject
             SensorsReady = true;
             Overview.OnSensorsReady();
             Sensors.OnSensorsReady();
+            // The rolling recording of the previous run survived only if the app or Windows stopped unexpectedly.
+            var kept = await Task.Run(() => BackgroundRecording.RecoverAfterCrash(Services, Loc.T("background.crashName")));
+            if (kept.Count > 0)
+            {
+                Services.NotifySessionsChanged();
+                ShowBanner(Loc.T("background.recovered"));
+            }
         }
         catch (Exception ex)
         {
@@ -215,11 +233,25 @@ public sealed class MainViewModel : ObservableObject
         {
             // Recovery is best effort; the sessions stay listed either way.
         }
+
+        // Only now, after recovery, start the rolling recording and the game watcher.
+        try
+        {
+            if (SensorsReady) await Task.Run(Background.Start);
+            ApplyGameWatcher();
+        }
+        catch (Exception)
+        {
+            // Recovery is best effort; the sessions stay listed either way.
+        }
     }
 
     private void Tick()
     {
         if (IsRecording) Raise(nameof(RecordingTime));
+        Raise(nameof(BackgroundText));
+        Raise(nameof(BackgroundRunning));
+        Tray?.Tick();
         CurrentPage.OnTick();
     }
 
@@ -239,7 +271,52 @@ public sealed class MainViewModel : ObservableObject
         else _ = StartRecordingAsync();
     }
 
-    public async Task StartRecordingAsync()
+    public void ApplyGameWatcher()
+    {
+        if (Services.Settings.AutoRecordGames && _games is null)
+        {
+            _games = new GameWatcher(() => Services.Settings.ExtraGames);
+            _games.GameStarted += game => Ui(() => OnGameStarted(game));
+            _games.GameStopped += game => Ui(() => OnGameStopped(game));
+        }
+        else if (!Services.Settings.AutoRecordGames && _games is not null)
+        {
+            _games.Dispose();
+            _games = null;
+        }
+    }
+
+    private async void OnGameStarted(string game)
+    {
+        if (IsRecording || _busyRecording) return;
+        await StartRecordingAsync(Loc.F("session.gameName", game, DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)));
+        _autoRecording = IsRecording;
+        if (_autoRecording) Tray?.Notify(Loc.F("game.started", game));
+    }
+
+    private void OnGameStopped(string game)
+    {
+        if (!_autoRecording || !IsRecording) return;
+        _autoRecording = false;
+        _ = StopRecordingAsync();
+        Tray?.Notify(Loc.F("game.stopped", game));
+    }
+
+    public async Task SaveLastAsync(int minutes)
+    {
+        if (!Background.Running) return;
+        ShowBanner(Loc.T("background.saving"));
+        long? id = await Task.Run(() => Background.SaveLast(minutes, Loc.F("background.savedName", minutes, DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture))));
+        if (id is null) { ShowBanner(Loc.T("background.nothing")); return; }
+        Services.NotifySessionsChanged();
+        Sessions.SelectSession(id.Value);
+        Navigate(Sessions);
+        ShowBanner(Loc.F("background.saved", minutes));
+    }
+
+    public async Task StartRecordingAsync() => await StartRecordingAsync(null);
+
+    public async Task StartRecordingAsync(string? name)
     {
         if (IsRecording || _busyRecording) return;
         _busyRecording = true;
@@ -252,7 +329,7 @@ public sealed class MainViewModel : ObservableObject
                 var snapshot = Services.Snapshot(refresh: true);
                 var info = new SessionInfo
                 {
-                    Name = Loc.F("session.defaultName", DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)),
+                    Name = name ?? Loc.F("session.defaultName", DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)),
                     StartedUtc = DateTime.UtcNow,
                     PeriodMs = hub.PeriodMs,
                     AppVersion = AppServices.AppVersion,
@@ -333,6 +410,8 @@ public sealed class MainViewModel : ObservableObject
     public void Shutdown()
     {
         _timer.Stop();
+        _games?.Dispose();
+        Background.Stop();
         Stress.Shutdown();
         Latency.Shutdown();
         Benchmark.Shutdown();

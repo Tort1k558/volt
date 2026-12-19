@@ -39,6 +39,12 @@ public partial class App : Application
         var window = new MainWindow { DataContext = _main };
         MainWindow = window;
         window.Show();
+        _main.Tray = new TrayService(_services,
+            open: () => { window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); },
+            toggleRecording: _main.ToggleRecording,
+            addMarker: () => _main.AddMarker(),
+            saveLast: () => _ = _main.SaveLastAsync(5),
+            exit: () => { window.ExitRequested = true; window.Close(); });
         _ = _main.StartSensorsAsync();
 
         // "--demo" loads the demo sessions on start (used for screenshots and first-time exploration).
@@ -65,6 +71,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _main?.Tray?.Dispose();
         _main?.Shutdown();
         _services?.Dispose();
         base.OnExit(e);

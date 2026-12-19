@@ -19,7 +19,20 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => UpdateLayoutMode();
         SourceInitialized += OnSourceInitialized;
         Closed += (_, _) => UnregisterHotkey();
+        Closing += (_, e) =>
+        {
+            // "Close to tray": the window hides and recording/background capture continue until Exit is chosen.
+            if (!ExitRequested && Vm is { } vm && vm.Services.Settings.CloseToTray && vm.Services.Settings.TrayIcon)
+            {
+                e.Cancel = true;
+                Hide();
+                vm.Tray?.Notify(Infrastructure.Loc.T("tray.hidden"));
+            }
+        };
     }
+
+    /// <summary>Set by the tray menu so that closing really exits.</summary>
+    public bool ExitRequested { get; set; }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
 

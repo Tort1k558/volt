@@ -86,6 +86,55 @@ public sealed class SettingsViewModel : PageViewModel
     }
     public event Action<bool>? HotkeyChanged;
 
+    private void Save([System.Runtime.CompilerServices.CallerMemberName] string? name = null) { Services.Settings.Save(); Raise(name); }
+
+    public bool BackgroundRecording
+    {
+        get => Services.Settings.BackgroundRecording;
+        set
+        {
+            Services.Settings.BackgroundRecording = value;
+            Save();
+            if (value) _ = Task.Run(Main.Background.Start); else Main.Background.Stop();
+        }
+    }
+
+    public List<Choice<int>> BackgroundChoices => [new(10, Loc.F("stress.minutes", 10)), new(30, Loc.F("stress.minutes", 30)), new(60, Loc.F("stress.hours", 1)), new(120, Loc.F("stress.hours", 2))];
+    public Choice<int> BackgroundMinutes
+    {
+        get => BackgroundChoices.FirstOrDefault(c => c.Value == Services.Settings.BackgroundMinutes) ?? BackgroundChoices[1];
+        set { if (value is null) return; Services.Settings.BackgroundMinutes = value.Value; Save(); }
+    }
+
+    public bool AutoRecordGames
+    {
+        get => Services.Settings.AutoRecordGames;
+        set { Services.Settings.AutoRecordGames = value; Save(); Main.ApplyGameWatcher(); }
+    }
+
+    public string ExtraGames
+    {
+        get => string.Join(", ", Services.Settings.ExtraGames);
+        set
+        {
+            Services.Settings.ExtraGames = (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n).Distinct().ToList();
+            Save();
+        }
+    }
+
+    public bool TrayIcon
+    {
+        get => Services.Settings.TrayIcon;
+        set { Services.Settings.TrayIcon = value; Save(); if (Main.Tray is { } t) t.Visible = value; }
+    }
+
+    public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Save(); } }
+    public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
+    public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }
+    public double AlertCpuTemperature { get => Services.Settings.AlertCpuTemperature; set { Services.Settings.AlertCpuTemperature = Math.Round(value); Save(); } }
+    public double AlertGpuTemperature { get => Services.Settings.AlertGpuTemperature; set { Services.Settings.AlertGpuTemperature = Math.Round(value); Save(); } }
+
     public string DataDirectory => Services.DataDirectory;
     public string Usage { get => _usage; private set => Set(ref _usage, value); }
     public string Version => Loc.F("settings.version", AppServices.AppVersion, Environment.Version);

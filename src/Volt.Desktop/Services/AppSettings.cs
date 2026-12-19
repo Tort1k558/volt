@@ -17,6 +17,19 @@ public sealed class AppSettings
     public bool MarkerHotkey { get; set; } = true;
     public string BenchDiskDirectory { get; set; } = "";
 
+    /// <summary>Keep the last minutes in a rolling recording, so the time before a crash or a stutter is never lost.</summary>
+    public bool BackgroundRecording { get; set; } = true;
+    public int BackgroundMinutes { get; set; } = 30;
+    /// <summary>Start a recording automatically when a game from a game library folder starts.</summary>
+    public bool AutoRecordGames { get; set; }
+    public List<string> ExtraGames { get; set; } = [];
+    public bool TrayIcon { get; set; } = true;
+    public bool CloseToTray { get; set; }
+    public bool Alerts { get; set; } = true;
+    public double AlertCpuTemperature { get; set; } = 95;
+    public double AlertGpuTemperature { get; set; } = 100;
+    public bool AlertHardwareErrors { get; set; } = true;
+
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public static string DefaultDirectory

@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- Only for the notification area icon; Windows Forms namespaces are not imported globally. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Volt.Desktop</RootNamespace>
     <AssemblyName>Volt</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -26,5 +28,9 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\volt.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 </Project>
