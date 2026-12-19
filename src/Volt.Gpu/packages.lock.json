@@ -62,7 +62,7 @@
       "volt.bench": {
         "type": "Project",
         "dependencies": {
-          "Volt.Core": "[0.2.0, )"
+          "Volt.Core": "[0.1.0, )"
         }
       },
       "volt.core": {
