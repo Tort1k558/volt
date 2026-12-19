@@ -939,5 +939,19 @@
   "metric.kind.Level": "level",
   "metric.kind.Flag": "flag",
   "metric.kind.State": "state",
-  "metric.kind.Other": "other"
+  "metric.kind.Other": "other",
+  "nav.games": "Games",
+  "games.subtitle": "Every recording with frame times, grouped by game: is it running better or worse than before?",
+  "games.empty.title": "No game recordings yet",
+  "games.empty.text": "Turn on \"Record games automatically\" in Settings or start a recording while a game runs. Frame times need administrator rights or the \"Performance Log Users\" group. Demo sessions (Settings) also contain frames.",
+  "games.summary": "{0} recording(s), last {1}",
+  "games.unknownApp": "Unknown application",
+  "games.trendLegend": "Blue — average FPS, orange — 1 % low, oldest on the left.",
+  "games.trend": "Last vs previous: average {0}, 1 % low {1}.",
+  "games.trendSingle": "One recording so far — record again after a change to see the trend.",
+  "games.open": "Open recording",
+  "games.compare": "Compare with the previous one",
+  "games.runs": "Recordings of this game",
+  "games.col.date": "Date",
+  "games.col.duration": "Duration"
 }

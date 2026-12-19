@@ -337,6 +337,27 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    public sealed record FrameSession(long Id, string Name, DateTime StartedUtc, long DurationMs, string App);
+
+    /// <summary>Normal sessions that contain recorded frames, newest first.</summary>
+    public List<FrameSession> ListFrameSessions()
+    {
+        lock (_lock)
+        {
+            var list = new List<FrameSession>();
+            using var cmd = Command("""
+                SELECT s.id, s.name, s.started_utc, s.duration_ms, s.frames_app FROM sessions s
+                WHERE s.kind<>'background' AND EXISTS (SELECT 1 FROM present_frames p WHERE p.session_id=s.id)
+                ORDER BY s.started_utc DESC;
+                """);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                list.Add(new FrameSession(r.GetInt64(0), r.GetString(1), DateTime.Parse(r.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    r.GetInt64(3), r.GetString(4)));
+            return list;
+        }
+    }
+
     public void SetFramesApp(long sessionId, string app)
     {
         lock (_lock)

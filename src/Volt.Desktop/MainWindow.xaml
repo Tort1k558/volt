@@ -1,4 +1,4 @@
-﻿<Window x:Class="Volt.Desktop.MainWindow"
+<Window x:Class="Volt.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
@@ -25,6 +25,7 @@
         <DataTemplate DataType="{x:Type vm:CrashesViewModel}"><v:CrashesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:DisksViewModel}"><v:DisksView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:OptimizationViewModel}"><v:OptimizationView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GamesViewModel}"><v:GamesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
     </Window.Resources>
     <Window.InputBindings>

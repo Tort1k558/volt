@@ -79,6 +79,7 @@ public sealed class MainViewModel : ObservableObject
         Crashes = new CrashesViewModel(this);
         Disks = new DisksViewModel(this);
         Optimization = new OptimizationViewModel(this);
+        Games = new GamesViewModel(this);
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
@@ -89,6 +90,7 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(monitor, "nav.sensors", "\uE9D9", Sensors),
             new NavItem(monitor, "nav.sessions", "\uE81C", Sessions),
             new NavItem(monitor, "nav.compare", "\uE8F1", Compare),
+            new NavItem(monitor, "nav.games", "\uE7FC", Games),
             new NavItem(tests, "nav.benchmark", "\uEC4A", Benchmark),
             new NavItem(tests, "nav.latency", "\uE916", Latency),
             new NavItem(tests, "nav.stress", "\uE945", Stress),
@@ -148,6 +150,7 @@ public sealed class MainViewModel : ObservableObject
     public DisksViewModel Disks { get; }
     public OptimizationViewModel Optimization { get; }
     public SearchViewModel Search { get; }
+    public GamesViewModel Games { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }
