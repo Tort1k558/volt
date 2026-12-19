@@ -18,6 +18,7 @@
                         <Button Content="{i:T record.marker}" Command="{Binding Main.AddMarkerCommand}" Margin="8,0,0,0" ToolTip="Ctrl+M / Ctrl+Alt+M"
                                 Visibility="{Binding Main.IsRecording, Converter={StaticResource Visible}}"/>
                         <Button Content="{i:T overlay.toggle}" Command="{Binding Main.ToggleOverlayCommand}" Margin="8,0,0,0" ToolTip="Ctrl+Alt+O"/>
+                        <Button Content="{i:T panel.open}" Command="{Binding Main.OpenPanelCommand}" Margin="8,0,0,0" ToolTip="{i:T panel.hint}"/>
                     </StackPanel>
                 </Border>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">

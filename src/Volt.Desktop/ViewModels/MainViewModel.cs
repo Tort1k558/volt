@@ -106,6 +106,12 @@ public sealed class MainViewModel : ObservableObject
         Background = new BackgroundRecording(services);
         ToggleRecordingCommand = new RelayCommand(ToggleRecording, () => SensorsReady && !_busyRecording);
         ToggleOverlayCommand = new RelayCommand(ToggleOverlay);
+        OpenPanelCommand = new RelayCommand(() =>
+        {
+            var existing = Application.Current.Windows.OfType<Views.PanelWindow>().FirstOrDefault();
+            if (existing is not null) { existing.Activate(); return; }
+            new Views.PanelWindow(Services).Show();
+        });
         SaveLastCommand = new RelayCommand(p => _ = SaveLastAsync(p is int m ? m : int.TryParse(p as string, out int n) ? n : 5), _ => Background.Running);
         AddMarkerCommand = new RelayCommand(() => AddMarker(), () => IsRecording);
         DismissBannerCommand = new RelayCommand(() => Banner = "");
@@ -146,6 +152,7 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand DismissBannerCommand { get; }
     public RelayCommand SaveLastCommand { get; }
     public RelayCommand ToggleOverlayCommand { get; }
+    public RelayCommand OpenPanelCommand { get; }
     public bool OverlayVisible => _overlay is not null;
 
     public void ToggleOverlay()

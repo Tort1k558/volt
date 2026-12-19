@@ -713,5 +713,12 @@
   "community.failed": "Could not load: {0}",
   "community.you": "you",
   "community.shareConfirm": "This is exactly what will be shared (no serial numbers, user or computer names):\n\n{0}\n\nVolt copies it to the clipboard and opens a pre-filled GitHub issue in your browser. You review and submit it yourself.",
-  "community.shared": "The issue page is open in your browser; the result is also in the clipboard."
+  "community.shared": "The issue page is open in your browser; the result is also in the clipboard.",
+  "panel.title": "Panel",
+  "panel.open": "Panel",
+  "panel.hint": "Large tiles for a second monitor. Double-click: full screen; Esc: exit full screen.",
+  "panel.cpuTemp": "CPU temperature",
+  "panel.cpuClock": "CPU clock",
+  "panel.gpuTemp": "GPU temperature",
+  "panel.gpuPower": "GPU power"
 }
