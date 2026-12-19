@@ -47,6 +47,17 @@ internal static class Cli
         return 0;
     }
 
+    public static int Dpc(string[] args)
+    {
+        var r = Volt.Windows.Latency.DpcMonitor.Measure(TimeSpan.FromSeconds(10));
+        var lines = new List<string> { $"error={r.Error} seconds={r.Seconds:0.0} dpc={r.TotalDpc} isr={r.TotalIsr} maxDpc={r.MaxDpcUs:0} maxIsr={r.MaxIsrUs:0}" };
+        foreach (var d in r.Drivers.Take(15))
+            lines.Add($"{d.Driver,-24} dpc {d.DpcCount,7} max {d.DpcMaxUs,7:0.0} us  isr {d.IsrCount,7} max {d.IsrMaxUs,7:0.0} us  cpu {d.CpuShare(r.Seconds) * 100:0.000}%");
+        foreach (var l in lines) Console.WriteLine(l);
+        if (args.Length > 0) File.WriteAllLines(args[0], lines);
+        return 0;
+    }
+
     public static int Frames()
     {
         using var capture = new Volt.Windows.Frames.PresentMonCapture();

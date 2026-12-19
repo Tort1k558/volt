@@ -51,6 +51,38 @@
                     </DockPanel>
                 </Border>
             </TabItem>
+            <TabItem Header="{i:T latency.tab.dpc}">
+                <DockPanel Margin="0,8,0,0">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="{i:T dpc.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
+                        <Border Style="{StaticResource Banner}" Visibility="{Binding Elevated, Converter={StaticResource Hidden}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Margin="12,0,0,0"/>
+                                <TextBlock Text="{i:T dpc.needsAdmin}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                            </DockPanel>
+                        </Border>
+                        <WrapPanel Margin="0,0,0,8">
+                            <ComboBox ItemsSource="{Binding DpcDurations}" SelectedIndex="{Binding DpcSecondsIndex}" MinWidth="110" Margin="0,0,8,0" AutomationProperties.Name="{i:T stress.duration}"/>
+                            <Button Content="{i:T dpc.run}" Command="{Binding RunDpcCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0"/>
+                            <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding DpcStatus}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding DpcRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
+                              AutomationProperties.Name="{i:T latency.tab.dpc}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{i:T dpc.col.driver}" Binding="{Binding Driver}" Width="200"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.dpcMax}" Binding="{Binding DpcMax}" Width="110"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.dpcAvg}" Binding="{Binding DpcAvg}" Width="110"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.dpcCount}" Binding="{Binding DpcCount}" Width="90"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.isrMax}" Binding="{Binding IsrMax}" Width="110"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.isrCount}" Binding="{Binding IsrCount}" Width="90"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.cpu}" Binding="{Binding Cpu}" Width="90"/>
+                            <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
             <TabItem Header="{i:T latency.tab.matrix}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,8,0,0">
                     <StackPanel>

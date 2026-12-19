@@ -10,6 +10,20 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
+public sealed class DpcRow(Volt.Windows.Latency.DriverLatency d, double seconds)
+{
+    private static string Us(double v) => v <= 0 ? "—" : v.ToString(v >= 100 ? "0" : "0.0", Loc.Instance.Localizer.Culture);
+    public string Driver => d.Driver;
+    public string DpcCount => d.DpcCount.ToString("N0", Loc.Instance.Localizer.Culture);
+    public string DpcMax => Us(d.DpcMaxUs);
+    public string DpcAvg => d.DpcCount == 0 ? "—" : Us(d.DpcTotalUs / d.DpcCount);
+    public string IsrCount => d.IsrCount.ToString("N0", Loc.Instance.Localizer.Culture);
+    public string IsrMax => Us(d.IsrMaxUs);
+    public string Cpu => (d.CpuShare(seconds) * 100).ToString("0.000", Loc.Instance.Localizer.Culture) + " %";
+    public double Max => d.MaxUs;
+    public string Verdict => d.MaxUs >= 1000 ? "⛔ " + Loc.T("dpc.verdict.bad") : d.MaxUs >= 500 ? "⚠ " + Loc.T("dpc.verdict.warn") : "✓";
+}
+
 public sealed class LatencySummaryRow(string name, string value, string note)
 {
     public string Name { get; } = name;
@@ -28,6 +42,8 @@ public sealed class LatencyViewModel : PageViewModel
     private double[,]? _matrix;
     private IReadOnlyList<(long Bytes, string Label)>? _markers;
     private DateTime _measuredUtc;
+    private string _dpcStatus = "";
+    private int _dpcSecondsIndex = 1;
 
     public LatencyViewModel(MainViewModel main) : base(main)
     {
@@ -36,6 +52,8 @@ public sealed class LatencyViewModel : PageViewModel
         RunAllCommand = new RelayCommand(() => _ = RunAsync(curve: true, matrix: true), () => !Running);
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => Running);
         ExportCommand = new RelayCommand(Export, () => _curve is not null || _matrix is not null);
+        RunDpcCommand = new RelayCommand(() => _ = RunDpcAsync(), () => !Running && Services.Elevated);
+        RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Services.Elevated);
         LoadLast();
     }
 
@@ -44,6 +62,45 @@ public sealed class LatencyViewModel : PageViewModel
     public RelayCommand RunAllCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand ExportCommand { get; }
+    public RelayCommand RunDpcCommand { get; }
+    public RelayCommand RestartAdminCommand { get; }
+    public ObservableCollection<DpcRow> DpcRows { get; } = [];
+    public bool Elevated => Services.Elevated;
+    public string DpcStatus { get => _dpcStatus; private set => Set(ref _dpcStatus, value); }
+    public string[] DpcDurations => [Loc.F("dpc.seconds", 10), Loc.F("dpc.seconds", 30), Loc.F("stress.minutes", 2), Loc.F("stress.minutes", 5)];
+    public int DpcSecondsIndex { get => _dpcSecondsIndex; set => Set(ref _dpcSecondsIndex, value); }
+
+    private async Task RunDpcAsync()
+    {
+        Running = true;
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+        var duration = TimeSpan.FromSeconds(DpcSecondsIndex switch { 0 => 10, 2 => 120, 3 => 300, _ => 30 });
+        try
+        {
+            DpcStatus = Loc.T("dpc.running");
+            var progress = new Progress<double>(p => DpcStatus = Loc.F("dpc.progress", (p * 100).ToString("0")));
+            var report = await Task.Run(() => Volt.Windows.Latency.DpcMonitor.Measure(duration, token, progress));
+            DpcRows.Clear();
+            if (report.Error is not null) { DpcStatus = Loc.F("dpc.failed", report.Error); return; }
+            foreach (var d in report.Drivers) DpcRows.Add(new DpcRow(d, report.Seconds));
+            var culture = Loc.Instance.Localizer.Culture;
+            var worst = report.Drivers.FirstOrDefault();
+            DpcStatus = Loc.F("dpc.done", report.Seconds.ToString("0", culture), report.MaxDpcUs.ToString("0", culture), report.MaxIsrUs.ToString("0", culture), worst?.Driver ?? "—")
+                        + " " + (Math.Max(report.MaxDpcUs, report.MaxIsrUs) >= 500 ? Loc.T("dpc.summary.bad") : Loc.T("dpc.summary.ok"));
+        }
+        catch (Exception ex)
+        {
+            DpcStatus = Loc.F("dpc.failed", ex.Message);
+        }
+        finally
+        {
+            Running = false;
+            _cts?.Dispose();
+            _cts = null;
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
     public ObservableCollection<LatencySummaryRow> Summary { get; } = [];
 
     public bool Running { get => _running; private set { if (Set(ref _running, value)) Raise(nameof(NotRunning)); } }
