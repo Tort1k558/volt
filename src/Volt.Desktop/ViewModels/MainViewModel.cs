@@ -111,6 +111,7 @@ public sealed class MainViewModel : ObservableObject
         Background = new BackgroundRecording(services);
         ToggleRecordingCommand = new RelayCommand(ToggleRecording, () => SensorsReady && !_busyRecording);
         ToggleOverlayCommand = new RelayCommand(ToggleOverlay);
+        PcReportCommand = new RelayCommand(() => _ = SavePcReportAsync(), () => !_reportBusy);
         OpenPanelCommand = new RelayCommand(() =>
         {
             var existing = Application.Current.Windows.OfType<Views.PanelWindow>().FirstOrDefault();
@@ -160,6 +161,31 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand DismissBannerCommand { get; }
     public RelayCommand SaveLastCommand { get; }
     public RelayCommand ToggleOverlayCommand { get; }
+    public RelayCommand PcReportCommand { get; }
+    private bool _reportBusy;
+
+    public async Task SavePcReportAsync()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "HTML|*.html", FileName = $"volt-pc-report-{DateTime.Now:yyyy-MM-dd}.html" };
+        if (dialog.ShowDialog() != true) return;
+        _reportBusy = true;
+        ShowBanner(Loc.T("report.pc.building"));
+        try
+        {
+            string html = await PcReport.BuildAsync(this);
+            await System.IO.File.WriteAllTextAsync(dialog.FileName, html, new System.Text.UTF8Encoding(false));
+            ShowBanner(Loc.F("common.saved", dialog.FileName));
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(Loc.F("common.saveFailed", ex.Message), error: true);
+        }
+        finally
+        {
+            _reportBusy = false;
+        }
+    }
     public RelayCommand OpenPanelCommand { get; }
     public bool OverlayVisible => _overlay is not null;
 

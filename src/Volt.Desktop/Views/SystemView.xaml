@@ -8,7 +8,8 @@
                 <TextBlock Text="{Binding Updated}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}" Margin="0,0,8,0"/>
                 <Button Content="{i:T system.copy}" Command="{Binding CopyCommand}" Margin="0,0,8,0"/>
-                <Button Content="{i:T system.save}" Command="{Binding SaveCommand}"/>
+                <Button Content="{i:T system.save}" Command="{Binding SaveCommand}" Margin="0,0,8,0"/>
+                <Button Content="{i:T report.pc.button}" Command="{Binding Main.PcReportCommand}" Style="{DynamicResource AccentButtonStyle}" ToolTip="{i:T report.pc.hint}"/>
             </WrapPanel>
             <StackPanel>
                 <TextBlock Text="{i:T nav.system}" Style="{StaticResource PageTitle}"/>

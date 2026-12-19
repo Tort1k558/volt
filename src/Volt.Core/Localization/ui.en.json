@@ -953,5 +953,13 @@
   "games.compare": "Compare with the previous one",
   "games.runs": "Recordings of this game",
   "games.col.date": "Date",
-  "games.col.duration": "Duration"
+  "games.col.duration": "Duration",
+  "report.pc.button": "PC report…",
+  "report.pc.hint": "One HTML file with configuration, health check, disks, blue screens, the latest benchmark and recordings — for forums and support. No serial numbers, user or computer names.",
+  "report.pc.title": "PC report",
+  "report.pc.created": "Created {0} with Volt {1}.",
+  "report.pc.building": "Building the PC report…",
+  "report.voltChanges": "Changes made through Volt",
+  "report.noChanges": "No system settings were changed through Volt.",
+  "report.eventsCount": "{0} event(s)"
 }

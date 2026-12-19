@@ -75,6 +75,8 @@ public sealed class SystemViewModel : PageViewModel
         }
     }
 
+    public List<InfoSection> BuildSections() => Build();
+
     private List<InfoSection> Build()
     {
         var culture = Loc.Instance.Localizer.Culture;

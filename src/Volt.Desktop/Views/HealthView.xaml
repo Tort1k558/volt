@@ -4,6 +4,7 @@
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure">
     <DockPanel Margin="24,16,16,12">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right" Content="{i:T report.pc.button}" Command="{Binding Main.PcReportCommand}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{i:T report.pc.hint}"/>
             <Button DockPanel.Dock="Right" Content="{i:T health.recheck}" Command="{Binding RefreshCommand}" VerticalAlignment="Center"/>
             <StackPanel>
                 <TextBlock Text="{i:T nav.health}" Style="{StaticResource PageTitle}"/>

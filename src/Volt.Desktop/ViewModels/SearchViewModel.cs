@@ -101,6 +101,7 @@ public sealed class SearchViewModel : ObservableObject
         Act("health.recheck", "\uE9F5", () => { _main.Navigate(_main.Health); _main.Health.RefreshCommand.Execute(null); });
         Act("clean.analyze", "\uE74D", () => { _main.Navigate(_main.Cleaner); _main.Cleaner.AnalyzeCommand.Execute(null); });
         Act("update.check", "\uE895", () => { _main.Navigate(_main.Settings); _main.Settings.CheckUpdateCommand.Execute(null); });
+        Act("report.pc.button", "\uE9F9", () => _ = _main.SavePcReportAsync());
         Act("settings.demo", "\uE8F1", () => _ = _main.Settings.LoadDemoAsync());
         if (!_main.Services.Elevated) Act("overview.restartAdmin", "\uE7EF", () => _main.Overview.RestartElevatedCommand.Execute(null));
 

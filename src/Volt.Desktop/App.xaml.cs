@@ -45,7 +45,19 @@ public partial class App : Application
             addMarker: () => _main.AddMarker(),
             saveLast: () => _ = _main.SaveLastAsync(5),
             exit: () => { window.ExitRequested = true; window.Close(); });
-        _ = _main.StartSensorsAsync();
+        var sensors = _main.StartSensorsAsync();
+        // "--report=<file>" writes the PC report after sensors start and exits (for scripts and support).
+        if (e.Args.FirstOrDefault(a => a.StartsWith("--report=", StringComparison.Ordinal)) is { } reportArg)
+        {
+            string path = System.IO.Path.GetFullPath(reportArg["--report=".Length..].Trim('"'));
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                await sensors;
+                await Task.Delay(2000);
+                try { await System.IO.File.WriteAllTextAsync(path, await Services.PcReport.BuildAsync(_main), new System.Text.UTF8Encoding(false)); }
+                finally { window.ExitRequested = true; window.Close(); }
+            });
+        }
 
         // "--demo" loads the demo sessions on start (used for screenshots and first-time exploration).
         if (e.Args.Contains("--demo")) _ = _main.Settings.LoadDemoAsync();
