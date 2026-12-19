@@ -1,0 +1,22 @@
+<Window x:Class="Volt.Desktop.Views.ExportPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
+        Title="{i:T export.title}" Width="640" Height="560" MinWidth="420" MinHeight="320"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}">
+    <DockPanel Margin="20">
+        <TextBlock DockPanel.Dock="Top" Text="{i:T export.title}" Style="{StaticResource SectionTitle}"/>
+        <TextBlock DockPanel.Dock="Top" Text="{i:T export.intro}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <CheckBox x:Name="IncludeNoteBox" Content="{i:T export.includeNote}" Margin="0,0,0,4" Checked="OnOptionChanged" Unchecked="OnOptionChanged"/>
+            <CheckBox x:Name="OpenAfterBox" Content="{i:T export.openAfter}" IsChecked="True" Margin="0,0,0,12"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="{i:T export.save}" IsDefault="True" Click="OnSave" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" MinWidth="120"/>
+                <Button Content="{i:T common.cancel}" IsCancel="True" MinWidth="100"/>
+            </StackPanel>
+        </StackPanel>
+        <TextBox x:Name="PreviewText" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                 AutomationProperties.Name="{i:T export.title}"/>
+    </DockPanel>
+</Window>

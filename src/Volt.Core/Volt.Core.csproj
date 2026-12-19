@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Volt.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- core.en.json -> Volt.Strings.core.en.json; every *.<lang>.json file is merged at load time. -->
+    <EmbeddedResource Include="Localization\*.json">
+      <LogicalName>Volt.Strings.%(Filename)%(Extension)</LogicalName>
+      <!-- "core.en.json" must stay in the main assembly, not become a satellite resource for culture "en". -->
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Volt.Tests" />
+  </ItemGroup>
+</Project>

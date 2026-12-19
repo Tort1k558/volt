@@ -1,0 +1,227 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Windows;
+using Microsoft.Win32;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Desktop.Infrastructure;
+using Volt.Windows.Inventory;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed record InfoRow(string Name, string Value);
+
+public sealed class InfoSection(string title, string glyph)
+{
+    public string Title { get; } = title;
+    public string Glyph { get; } = glyph;
+    public List<InfoRow> Rows { get; } = [];
+    public void Add(string name, string? value) { if (!string.IsNullOrWhiteSpace(value)) Rows.Add(new InfoRow(name, value.Trim())); }
+}
+
+public sealed class SystemViewModel : PageViewModel
+{
+    private bool _loading;
+    private bool _loaded;
+    private string _updated = "";
+
+    public SystemViewModel(MainViewModel main) : base(main)
+    {
+        RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Loading);
+        CopyCommand = new RelayCommand(Copy, () => Sections.Count > 0);
+        SaveCommand = new RelayCommand(Save, () => Sections.Count > 0);
+    }
+
+    public ObservableCollection<InfoSection> Sections { get; } = [];
+    public RelayCommand RefreshCommand { get; }
+    public RelayCommand CopyCommand { get; }
+    public RelayCommand SaveCommand { get; }
+    public bool Loading { get => _loading; private set => Set(ref _loading, value); }
+    public string Updated { get => _updated; private set => Set(ref _updated, value); }
+
+    public override void OnShown()
+    {
+        if (!_loaded) _ = LoadAsync();
+    }
+
+    public override void OnLanguageChanged()
+    {
+        if (_loaded) _ = LoadAsync();
+        base.OnLanguageChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Loading) return;
+        Loading = true;
+        try
+        {
+            var sections = await Task.Run(Build);
+            Sections.Clear();
+            foreach (var s in sections.Where(s => s.Rows.Count > 0)) Sections.Add(s);
+            _loaded = true;
+            Updated = Loc.F("system.updated", DateTime.Now.ToString("T", Loc.Instance.Localizer.Culture));
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private List<InfoSection> Build()
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        var snap = Services.Snapshot(refresh: true);
+        var cpu = Services.Cpu(refresh: true);
+        var os = ExtendedInventory.ReadOs();
+        var security = ExtendedInventory.ReadSecurity();
+        var devices = ExtendedInventory.ReadDevices();
+        var events = ExtendedInventory.RecentHardwareEvents();
+        string T(string key) => Loc.T(key);
+        string B(long bytes) => ValueFormatter.Bytes(bytes, culture);
+        string Yes(bool? v) => v switch { true => T("common.yes"), false => T("common.no"), null => T("common.unknown") };
+
+        var list = new List<InfoSection>();
+
+        var summary = new InfoSection(T("system.summary"), "\uE7F8");
+        summary.Add(T("system.os"), $"{os.Name} {os.DisplayVersion} ({T("system.build")} {os.Build})");
+        summary.Add(T("system.cpu"), $"{cpu.Name} — {cpu.Cores} {T("system.cores")}, {cpu.Threads} {T("system.threads")}");
+        summary.Add(T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}");
+        summary.Add(T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({snap.RamModules.Count} × {string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}, {snap.RamModules.Max(m => m.ConfiguredSpeed)} MT/s)" : ""));
+        foreach (var g in snap.Gpus) summary.Add(T("system.gpu"), $"{g.Name}, {B(g.DedicatedMemoryBytes)}");
+        foreach (var d in snap.Disks) summary.Add(T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}");
+        list.Add(summary);
+
+        var proc = new InfoSection(T("system.cpu"), "\uE950");
+        proc.Add(T("system.model"), cpu.Name);
+        proc.Add(T("system.vendor"), cpu.Vendor);
+        proc.Add(T("system.identifier"), cpu.Identifier);
+        proc.Add(T("system.socket"), cpu.Socket);
+        proc.Add(T("system.coresThreads"), $"{cpu.Cores} / {cpu.Threads}" + (cpu.Sockets > 1 ? $" ({cpu.Sockets} {T("system.sockets")})" : ""));
+        if (cpu.BaseMhz > 0) proc.Add(T("system.baseClock"), $"{cpu.BaseMhz} MHz");
+        foreach (var c in cpu.Caches)
+        {
+            string type = c.Type switch { "Data" => T("system.cache.data"), "Instruction" => T("system.cache.instruction"), "Unified" => T("system.cache.unified"), _ => c.Type };
+            proc.Add($"L{c.Level} {type}", $"{c.Count} × {B(c.SizeBytes)}, {(c.Associativity == 255 ? T("system.cache.full") : $"{c.Associativity}-way")}, {T("system.cache.line")} {c.LineSize} B");
+        }
+        proc.Add(T("system.features"), string.Join("  ", cpu.Features));
+        list.Add(proc);
+
+        var board = new InfoSection(T("system.boardBios"), "\uE9F9");
+        board.Add(T("system.manufacturer"), snap.Board.Manufacturer);
+        board.Add(T("system.model"), snap.Board.Product);
+        board.Add(T("system.biosVersion"), snap.Board.BiosVersion);
+        board.Add(T("system.biosDate"), snap.Board.BiosDate);
+        board.Add(T("system.firmware"), security.FirmwareType);
+        list.Add(board);
+
+        var ram = new InfoSection(T("system.ram"), "\uE964");
+        ram.Add(T("system.total"), B(snap.RamTotalBytes));
+        foreach (var m in snap.RamModules)
+            ram.Add(m.Slot, $"{B(m.CapacityBytes)}, {(m.ConfiguredSpeed > 0 ? $"{m.ConfiguredSpeed} MT/s" : T("common.unknown"))} — {m.Manufacturer} {m.PartNumber}".Trim());
+        ram.Add(T("system.pagefile"), os.PageFileBytes > 0 ? B(os.PageFileBytes) : T("system.pagefile.auto"));
+        list.Add(ram);
+
+        var gpu = new InfoSection(T("system.gpu"), "\uE7F4");
+        foreach (var g in snap.Gpus)
+        {
+            gpu.Add(g.Name, $"{T("system.vram")}: {B(g.DedicatedMemoryBytes)}");
+            gpu.Add("   " + T("system.driver"), $"{g.DriverVersion} ({g.DriverDate})");
+        }
+        foreach (var d in devices.Where(d => d.Category == "Display" && d.Detail.Length > 0)) gpu.Add("   " + T("system.mode"), d.Detail);
+        list.Add(gpu);
+
+        var storage = new InfoSection(T("system.storage"), "\uEDA2");
+        foreach (var d in snap.Disks) storage.Add(d.Model, $"{B(d.SizeBytes)}, {d.Interface} {d.MediaType}".Trim().TrimEnd(','));
+        foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
+            storage.Add($"{T("system.volume")} {drive.Name.TrimEnd('\\')}", $"{drive.DriveFormat}, {B(drive.AvailableFreeSpace)} {T("system.free")} / {B(drive.TotalSize)}");
+        list.Add(storage);
+
+        var system = new InfoSection(T("system.os"), "\uE770");
+        system.Add(T("system.edition"), $"{os.Name} ({os.Edition})");
+        system.Add(T("system.version"), os.DisplayVersion);
+        system.Add(T("system.build"), os.Build);
+        system.Add(T("system.arch"), snap.Os.Architecture);
+        system.Add(T("system.installed"), os.InstallDate);
+        system.Add(T("system.lastBoot"), os.LastBoot);
+        system.Add(T("system.uptime"), $"{(int)os.Uptime.TotalDays} {T("system.days")} {os.Uptime:hh\\:mm}");
+        system.Add(T("system.locale"), os.Locale);
+        system.Add(T("system.powerplan"), snap.Conditions.PowerPlan);
+        system.Add(T("system.power"), snap.Conditions.OnAcPower switch { true => T("report.acpower.ac"), false => T("report.acpower.battery"), null => T("report.acpower.unknown") });
+        system.Add(T("system.display"), snap.Conditions.DisplayWidth > 0 ? $"{snap.Conditions.DisplayWidth}×{snap.Conditions.DisplayHeight}, {snap.Conditions.DisplayRefreshHz} Hz" : "");
+        system.Add(".NET", os.DotNet);
+        list.Add(system);
+
+        var sec = new InfoSection(T("system.security"), "\uE72E");
+        sec.Add(T("system.firmware"), security.FirmwareType);
+        sec.Add("Secure Boot", Yes(security.SecureBoot));
+        sec.Add(T("system.vbs"), Yes(security.Vbs));
+        sec.Add(T("system.hvci"), Yes(security.Hvci));
+        sec.Add(T("system.hypervisor"), Yes(security.HypervisorPresent));
+        sec.Add(T("system.virtualization"), Yes(cpu.Virtualization || cpu.Features.Contains("VT-x/AMD-V enabled")));
+        sec.Add(T("system.elevated"), Yes(security.Elevated));
+        sec.Add(T("system.kernelDriver"), Services.KernelDriverAvailable ? T("report.access.full") : T("report.access.limited"));
+        list.Add(sec);
+
+        var dev = new InfoSection(T("system.devices"), "\uE772");
+        foreach (var d in devices.Where(d => d.Category != "Display"))
+            dev.Add(Loc.Instance.Localizer.Has("device.cat." + d.Category) ? T("device.cat." + d.Category) : d.Category, d.Detail.Length > 0 ? $"{d.Name} — {d.Detail}" : d.Name);
+        list.Add(dev);
+
+        var ev = new InfoSection(T("system.events"), "\uE7BA");
+        if (events.Count == 0) ev.Add(T("system.events.none"), T("system.events.noneDetail"));
+        foreach (var (rule, count, last) in events)
+            ev.Add(Loc.Instance.Localizer.Has(rule + ".title") ? T(rule + ".title") : rule, Loc.F("system.events.count", count, last.ToLocalTime().ToString("g", culture)));
+        list.Add(ev);
+        return list;
+    }
+
+    private string AsText()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Volt {Services_AppVersion()} — {Loc.T("nav.system")}");
+        foreach (var s in Sections)
+        {
+            sb.AppendLine().AppendLine("== " + s.Title + " ==");
+            foreach (var r in s.Rows) sb.AppendLine($"{r.Name}: {r.Value}");
+        }
+        return sb.ToString();
+    }
+
+    private static string Services_AppVersion() => Volt.Desktop.Services.AppServices.AppVersion;
+
+    private void Copy()
+    {
+        try { Clipboard.SetText(AsText()); Main.ShowBanner(Loc.T("system.copied")); }
+        catch (Exception) { /* clipboard busy */ }
+    }
+
+    private void Save()
+    {
+        var dialog = new SaveFileDialog { Filter = "HTML|*.html|Text|*.txt", FileName = "volt-system.html" };
+        if (dialog.ShowDialog() != true) return;
+        string content = dialog.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? AsText() : AsHtml();
+        File.WriteAllText(dialog.FileName, content, new UTF8Encoding(false));
+        Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+    }
+
+    private string AsHtml()
+    {
+        static string E(string s) => WebUtility.HtmlEncode(s);
+        var sb = new StringBuilder();
+        sb.Append("<!DOCTYPE html><html lang=\"").Append(E(Loc.Instance.Language)).Append("\"><head><meta charset=\"utf-8\"><title>Volt — ").Append(E(Loc.T("nav.system"))).Append("</title><style>")
+          .Append(":root{color-scheme:light dark}body{font:14px/1.5 \"Segoe UI\",system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px}h2{border-bottom:1px solid #8888;padding-bottom:4px;margin-top:28px}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:3px 8px;border-bottom:1px solid #8884}th{width:32%;font-weight:600;opacity:.8}")
+          .Append("</style></head><body><h1>Volt — ").Append(E(Loc.T("nav.system"))).Append("</h1><p>").Append(E(Updated)).Append("</p>");
+        foreach (var s in Sections)
+        {
+            sb.Append("<h2>").Append(E(s.Title)).Append("</h2><table>");
+            foreach (var r in s.Rows) sb.Append("<tr><th>").Append(E(r.Name)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
+            sb.Append("</table>");
+        }
+        sb.Append("<p>").Append(E(Loc.T("report.privacy"))).Append("</p></body></html>");
+        return sb.ToString();
+    }
+}

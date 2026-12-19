@@ -1,0 +1,124 @@
+using System.IO;
+using System.Reflection;
+using Volt.Bench;
+using Volt.Core.Model;
+using Volt.Core.Sampling;
+using Volt.Storage;
+using Volt.Windows.Inventory;
+using Volt.Windows.Interop;
+using Volt.Windows.Sources;
+
+namespace Volt.Desktop.Services;
+
+/// <summary>Long-lived services shared by all screens. Created once at start-up.</summary>
+public sealed class AppServices : IDisposable
+{
+    private ConfigSnapshot? _snapshot;
+    private CpuDetails? _cpu;
+
+    public AppServices(AppSettings settings, VoltDatabase database, SensorHub hub, LhmSource lhm)
+    {
+        Settings = settings;
+        Database = database;
+        Hub = hub;
+        Lhm = lhm;
+        Recorder = new SessionRecorder(database);
+        hub.FrameReady += Recorder.OnFrame;
+    }
+
+    public AppSettings Settings { get; }
+    public VoltDatabase Database { get; }
+    public SensorHub Hub { get; }
+    public LhmSource Lhm { get; }
+    public SessionRecorder Recorder { get; }
+
+    public static string AppVersion { get; } =
+        typeof(AppServices).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.1.0";
+
+    public bool KernelDriverAvailable => Lhm.DriverAvailable;
+    public bool Elevated { get; } = ProcessInfo.IsElevated();
+
+    /// <summary>Raised on any thread when a session is created, finished, edited or deleted.</summary>
+    public event Action? SessionsChanged;
+    public void NotifySessionsChanged() => SessionsChanged?.Invoke();
+
+    /// <summary>Raised when recording starts or stops, on any thread.</summary>
+    public event Action? RecordingChanged;
+    public void NotifyRecordingChanged() => RecordingChanged?.Invoke();
+
+    public static AppServices Create(AppSettings settings)
+    {
+        string dir = settings.EffectiveDataDirectory;
+        VoltDatabase db;
+        try
+        {
+            db = VoltDatabase.Open(dir);
+        }
+        catch (Exception) when (dir != AppSettings.DefaultDirectory)
+        {
+            // A custom directory that is no longer available: fall back to the default one instead of failing.
+            settings.DataDirectory = "";
+            db = VoltDatabase.Open(AppSettings.DefaultDirectory);
+        }
+
+        var lhm = new LhmSource();
+        var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource()], settings.PeriodMs);
+        return new AppServices(settings, db, hub, lhm);
+    }
+
+    public ConfigSnapshot Snapshot(bool refresh = false)
+    {
+        if (_snapshot is null || refresh) _snapshot = InventoryService.Capture(KernelDriverAvailable);
+        return _snapshot;
+    }
+
+    public CpuDetails Cpu(bool refresh = false)
+    {
+        if (_cpu is null || refresh) _cpu = ExtendedInventory.ReadCpu();
+        return _cpu;
+    }
+
+    public CacheSizes CacheSizes()
+    {
+        var cpu = Cpu();
+        long l1 = cpu.CacheInstance(1), l2 = cpu.CacheInstance(2), l3 = cpu.CacheInstance(3);
+        int l3Count = cpu.Caches.Where(c => c.Level == 3).Sum(c => c.Count);
+        return new CacheSizes(
+            l1 > 0 ? l1 : Volt.Bench.CacheSizes.Fallback.L1Data,
+            l2 > 0 ? l2 : Volt.Bench.CacheSizes.Fallback.L2,
+            l3 > 0 ? l3 : Volt.Bench.CacheSizes.Fallback.L3,
+            Math.Max(1, l3Count));
+    }
+
+    /// <summary>Current CPU temperature from the live buffer, or null when no sensor delivers it.</summary>
+    public double? CpuTemperature()
+    {
+        var metrics = Hub.Metrics;
+        var live = Hub.Live.Snapshot();
+        for (int i = 0; i < metrics.Count && i < live.Length; i++)
+            if (metrics[i].Role == MetricRole.CpuTemperature && live[i].Status == SampleStatus.Ok)
+                return live[i].Value;
+        return null;
+    }
+
+    public long AvailableMemoryBytes()
+    {
+        var metrics = Hub.Metrics;
+        var live = Hub.Live.Snapshot();
+        for (int i = 0; i < metrics.Count && i < live.Length; i++)
+            if (metrics[i].Role == MetricRole.RamAvailable && live[i].Status == SampleStatus.Ok)
+                return (long)(live[i].Value * 1024 * 1024);
+        var info = GC.GetGCMemoryInfo();
+        return Math.Max(0, info.TotalAvailableMemoryBytes - info.MemoryLoadBytes);
+    }
+
+    public string DataDirectory => Path.GetDirectoryName(Database.FilePath)!;
+
+    public void Dispose()
+    {
+        try { if (Recorder.IsRecording) Recorder.Stop(); } catch (Exception) { /* closing */ }
+        Recorder.Dispose();
+        Hub.Dispose();
+        Database.Dispose();
+    }
+}

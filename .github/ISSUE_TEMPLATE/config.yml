@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security issue / Уязвимость
+    url: https://github.com/Tort1k558/volt/security/advisories/new
+    about: Please report vulnerabilities privately. / Сообщайте об уязвимостях приватно.

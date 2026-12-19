@@ -1,0 +1,208 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
+namespace Volt.Bench;
+
+/// <summary>
+/// Deterministic compute kernels. Each returns a checksum that depends on every step, so the JIT cannot
+/// drop the work and the stress test can compare it with a known-good value.
+/// </summary>
+public static class Kernels
+{
+    /// <summary>Iterations of one integer chunk: four independent xorshift/multiply chains.</summary>
+    public const int IntChunk = 1 << 20;
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static ulong Integer(ulong seed, int iterations)
+    {
+        ulong a = seed | 1, b = seed * 0x9E3779B97F4A7C15UL | 1, c = ~seed | 1, d = seed ^ 0xD1B54A32D192ED03UL | 1;
+        ulong acc = 0;
+        for (int i = 0; i < iterations; i++)
+        {
+            a ^= a << 13; a ^= a >> 7; a ^= a << 17;
+            b ^= b << 13; b ^= b >> 7; b ^= b << 17;
+            c = c * 0xD6E8FEB86659FD93UL + 0x9E3779B97F4A7C15UL;
+            d = BitOperations.RotateLeft(d ^ (d >> 31), 27) * 0x94D049BB133111EBUL;
+            acc += (a ^ b) + BitOperations.RotateLeft(c ^ d, 19) + (uint)i;
+        }
+        return acc ^ a ^ b ^ c ^ d;
+    }
+
+    /// <summary>Pixels of one Mandelbrot chunk (64×64 pixels, up to 256 iterations each).</summary>
+    public const int FloatSide = 64;
+    public const int FloatMaxIter = 256;
+
+    /// <summary>Renders a 64×64 Mandelbrot tile in double precision. Returns (checksum, iterations performed).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static (ulong Checksum, long Iterations) Mandelbrot(int tile)
+    {
+        // Tiles walk along the border of the set where the work per pixel varies the most.
+        double cx0 = -0.75 + 0.002 * (tile % 97), cy0 = 0.10 + 0.0015 * (tile % 89);
+        const double step = 0.0009;
+        ulong checksum = 1469598103934665603UL;
+        long total = 0;
+        for (int py = 0; py < FloatSide; py++)
+        {
+            double cy = cy0 + py * step;
+            for (int px = 0; px < FloatSide; px++)
+            {
+                double cx = cx0 + px * step;
+                double x = 0, y = 0, x2 = 0, y2 = 0;
+                int n = 0;
+                while (n < FloatMaxIter && x2 + y2 <= 4.0)
+                {
+                    y = 2 * x * y + cy;
+                    x = x2 - y2 + cx;
+                    x2 = x * x;
+                    y2 = y * y;
+                    n++;
+                }
+                total += n;
+                checksum = (checksum ^ (ulong)BitConverter.DoubleToInt64Bits(x2 + y2) ^ (uint)n) * 1099511628211UL;
+            }
+        }
+        return (checksum, total);
+    }
+
+    /// <summary>Floats in the SIMD working set: 16 KB, stays in L1 data cache.</summary>
+    public const int SimdLength = 4096;
+
+    /// <summary>
+    /// Fused multiply-add over an L1-resident array with eight independent accumulators.
+    /// Returns the sum; every element contributes 2 floating-point operations per pass.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static float Simd(float[] data, int passes)
+    {
+        int width = Vector<float>.Count;
+        var a0 = Vector<float>.Zero; var a1 = a0; var a2 = a0; var a3 = a0; var a4 = a0; var a5 = a0; var a6 = a0; var a7 = a0;
+        var mul = new Vector<float>(0.999f);
+        var span = MemoryMarshal.Cast<float, Vector<float>>(data.AsSpan());
+        for (int p = 0; p < passes; p++)
+        {
+            for (int i = 0; i + 7 < span.Length; i += 8)
+            {
+                a0 = Vector.FusedMultiplyAdd(span[i], mul, a0);
+                a1 = Vector.FusedMultiplyAdd(span[i + 1], mul, a1);
+                a2 = Vector.FusedMultiplyAdd(span[i + 2], mul, a2);
+                a3 = Vector.FusedMultiplyAdd(span[i + 3], mul, a3);
+                a4 = Vector.FusedMultiplyAdd(span[i + 4], mul, a4);
+                a5 = Vector.FusedMultiplyAdd(span[i + 5], mul, a5);
+                a6 = Vector.FusedMultiplyAdd(span[i + 6], mul, a6);
+                a7 = Vector.FusedMultiplyAdd(span[i + 7], mul, a7);
+            }
+        }
+        _ = width;
+        return Vector.Sum(a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7);
+    }
+
+    /// <summary>Sums 64-bit words with 256-bit loads and four accumulators. Returns the sum.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static unsafe long ReadSum(byte* start, long bytes)
+    {
+        var p = (Vector256<long>*)start;
+        long count = bytes / 32;
+        Vector256<long> s0 = default, s1 = default, s2 = default, s3 = default;
+        long i = 0;
+        for (; i + 3 < count; i += 4)
+        {
+            s0 += p[i];
+            s1 += p[i + 1];
+            s2 += p[i + 2];
+            s3 += p[i + 3];
+        }
+        for (; i < count; i++) s0 += p[i];
+        return Vector256.Sum(s0 + s1 + s2 + s3);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static unsafe void Write(byte* start, long bytes, long value)
+    {
+        var p = (Vector256<long>*)start;
+        var v = Vector256.Create(value);
+        long count = bytes / 32;
+        long i = 0;
+        for (; i + 3 < count; i += 4)
+        {
+            p[i] = v;
+            p[i + 1] = v;
+            p[i + 2] = v;
+            p[i + 3] = v;
+        }
+        for (; i < count; i++) p[i] = v;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static unsafe void Copy(byte* source, byte* destination, long bytes) =>
+        Buffer.MemoryCopy(source, destination, bytes, bytes);
+
+    /// <summary>
+    /// Builds a random cyclic chain over cache lines in the block: the 8-byte word at the start of every
+    /// 64-byte line holds the address of the next line. Random order defeats hardware prefetchers.
+    /// </summary>
+    public static unsafe void BuildChain(byte* start, long bytes, int seed)
+    {
+        long lines = bytes / 64;
+        var order = new long[lines];
+        for (long i = 0; i < lines; i++) order[i] = i;
+        var rnd = new Random(seed);
+        for (long i = lines - 1; i > 0; i--)
+        {
+            long j = rnd.NextInt64(i + 1);
+            (order[i], order[j]) = (order[j], order[i]);
+        }
+        for (long i = 0; i < lines; i++)
+        {
+            long from = order[i], to = order[(i + 1) % lines];
+            *(byte**)(start + from * 64) = start + to * 64;
+        }
+    }
+
+    /// <summary>Follows the chain for the given number of steps. Each load depends on the previous one.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static unsafe byte* Chase(byte* start, long steps)
+    {
+        byte* p = start;
+        long i = 0;
+        for (; i + 7 < steps; i += 8)
+        {
+            p = *(byte**)p; p = *(byte**)p; p = *(byte**)p; p = *(byte**)p;
+            p = *(byte**)p; p = *(byte**)p; p = *(byte**)p; p = *(byte**)p;
+        }
+        for (; i < steps; i++) p = *(byte**)p;
+        return p;
+    }
+}
+
+/// <summary>Page-aligned native memory that is freed deterministically.</summary>
+public sealed unsafe class NativeBuffer : IDisposable
+{
+    public NativeBuffer(long bytes, int alignment = 4096)
+    {
+        Length = bytes;
+        Pointer = (byte*)NativeMemory.AlignedAlloc((nuint)bytes, (nuint)alignment);
+        if (Pointer == null) throw new OutOfMemoryException();
+        GC.AddMemoryPressure(bytes);
+    }
+
+    public byte* Pointer { get; private set; }
+    public long Length { get; }
+
+    /// <summary>Touches every page so that page faults are not measured as memory speed.</summary>
+    public void Commit(byte value = 1)
+    {
+        for (long i = 0; i < Length; i += 4096) Pointer[i] = value;
+    }
+
+    public Span<byte> AsSpan(long offset, int length) => new(Pointer + offset, length);
+
+    public void Dispose()
+    {
+        if (Pointer == null) return;
+        NativeMemory.AlignedFree(Pointer);
+        Pointer = null;
+        GC.RemoveMemoryPressure(Length);
+    }
+}

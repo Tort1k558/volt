@@ -1,0 +1,243 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using Microsoft.Win32;
+using Volt.Bench;
+using Volt.Core.Localization;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Services;
+using Volt.Storage;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class BenchRow(BenchResult r, System.Globalization.CultureInfo culture)
+{
+    public BenchResult Result => r;
+    public string Name => Loc.Instance.Localizer.Has("bench.test." + r.Id) ? Loc.T("bench.test." + r.Id) : r.Id;
+    public string Id => r.Id;
+    public string Value => r.Ok ? Fmt(r.Median) : "—";
+    public string Unit => r.Unit;
+    public string Range => r.Ok ? $"{Fmt(r.Min)} – {Fmt(r.Max)}" : "";
+    public string Spread => r.Ok ? $"±{(r.Spread * 50).ToString("0.0", culture)} %" : "";
+    public string Threads => r.Threads.ToString(culture);
+    public string Error => r.Error ?? "";
+    public bool Failed => !r.Ok;
+    public double Reference => BenchScore.Reference.TryGetValue(r.Id, out double v) ? v : double.NaN;
+    public string ReferenceText => double.IsNaN(Reference) ? "" : Fmt(Reference);
+    /// <summary>Result relative to the reference machine; above 100 % is faster, also for latency.</summary>
+    public double Relative => !r.Ok || double.IsNaN(Reference) ? 0 : r.HigherIsBetter ? r.Median / Reference * 100 : Reference / r.Median * 100;
+    public string RelativeText => Relative > 0 ? $"{Relative.ToString("0", culture)} %" : "";
+    public double BarWidth => Math.Min(200, Relative);
+    public string Direction => r.HigherIsBetter ? "↑" : "↓";
+
+    private string Fmt(double v) => v.ToString(v >= 100 ? "0" : v >= 10 ? "0.0" : "0.00", culture);
+}
+
+public sealed class DriveChoice(DriveInfo drive, string label)
+{
+    public DriveInfo Drive { get; } = drive;
+    public string Label { get; } = label;
+    public override string ToString() => Label;
+}
+
+public sealed class BenchmarkViewModel : PageViewModel
+{
+    public const string RunKind = "benchmark";
+    private CancellationTokenSource? _cts;
+    private bool _running;
+    private string _progress = "";
+    private double _progressValue;
+    private BenchReport? _report;
+    private VoltDatabase.TestRun? _selectedHistory;
+    private bool _cpu = true, _memory = true, _cache = true, _disk;
+    private DriveChoice? _drive;
+    private int _diskSizeIndex = 1;
+
+    public BenchmarkViewModel(MainViewModel main) : base(main)
+    {
+        RunCommand = new RelayCommand(() => _ = RunAsync(), () => !Running && (Cpu || Memory || Cache || (Disk && Drive is not null)));
+        CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => Running);
+        ExportCommand = new RelayCommand(Export, () => _report is not null);
+        DeleteHistoryCommand = new RelayCommand(DeleteHistory, () => _selectedHistory is not null && !Running);
+        LoadDrives();
+        LoadHistory();
+    }
+
+    public RelayCommand RunCommand { get; }
+    public RelayCommand CancelCommand { get; }
+    public RelayCommand ExportCommand { get; }
+    public RelayCommand DeleteHistoryCommand { get; }
+    public ObservableCollection<BenchRow> Rows { get; } = [];
+    public ObservableCollection<DriveChoice> Drives { get; } = [];
+    public ObservableCollection<VoltDatabase.TestRun> History { get; } = [];
+
+    public bool Cpu { get => _cpu; set => Set(ref _cpu, value); }
+    public bool Memory { get => _memory; set => Set(ref _memory, value); }
+    public bool Cache { get => _cache; set => Set(ref _cache, value); }
+    public bool Disk { get => _disk; set => Set(ref _disk, value); }
+    public DriveChoice? Drive { get => _drive; set => Set(ref _drive, value); }
+    public string[] DiskSizes { get; } = ["256 MB", "1 GB", "4 GB"];
+    public int DiskSizeIndex { get => _diskSizeIndex; set => Set(ref _diskSizeIndex, value); }
+
+    public bool Running
+    {
+        get => _running;
+        private set { if (Set(ref _running, value)) Raise(nameof(NotRunning)); }
+    }
+    public bool NotRunning => !Running;
+    public string Progress { get => _progress; private set => Set(ref _progress, value); }
+    public double ProgressValue { get => _progressValue; private set => Set(ref _progressValue, value); }
+
+    public bool HasReport => _report is not null;
+    public string ScoreOverall => Score(_report?.Scores.Overall);
+    public string ScoreCpu => Score(_report?.Scores.Cpu);
+    public string ScoreMemory => Score(_report?.Scores.Memory);
+    public string ScoreCache => Score(_report?.Scores.Cache);
+    public string ScoreDisk => Score(_report?.Scores.Disk);
+    public string ReportInfo => _report is null ? "" : Loc.F("bench.reportInfo",
+        _report.StartedUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), _report.DurationSeconds.ToString("0", Loc.Instance.Localizer.Culture),
+        _report.Runtime, _report.LogicalProcessors, _report.VectorBits, _report.MethodVersion) + (_report.Cancelled ? " · " + Loc.T("bench.cancelled") : "");
+
+    public VoltDatabase.TestRun? SelectedHistory
+    {
+        get => _selectedHistory;
+        set
+        {
+            if (!Set(ref _selectedHistory, value) || value is null || Running) return;
+            try { Show(JsonSerializer.Deserialize<BenchReport>(value.Json)); }
+            catch (JsonException) { /* unreadable old record */ }
+        }
+    }
+
+    private static string Score(double? value) => value is { } v ? v.ToString("0", Loc.Instance.Localizer.Culture) : "—";
+
+    private void LoadDrives()
+    {
+        Drives.Clear();
+        var culture = Loc.Instance.Localizer.Culture;
+        foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
+        {
+            string label = $"{d.Name.TrimEnd('\\')} {(string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + " ")}— {ValueFormatter.Bytes(d.AvailableFreeSpace, culture)} {Loc.T("system.free")}";
+            Drives.Add(new DriveChoice(d, label));
+        }
+        string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+        Drive = Drives.FirstOrDefault(d => d.Drive.Name.Equals(system, StringComparison.OrdinalIgnoreCase)) ?? Drives.FirstOrDefault();
+    }
+
+    private void LoadHistory()
+    {
+        History.Clear();
+        try { foreach (var run in Services.Database.ListRuns(RunKind)) History.Add(run); }
+        catch (Exception) { /* history is optional */ }
+    }
+
+    private async Task RunAsync()
+    {
+        if (Main.IsRecording)
+        {
+            var answer = MessageBox.Show(Loc.T("bench.recordingWarning"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Information);
+            if (answer != MessageBoxResult.OK) return;
+        }
+        var categories = new List<BenchCategory>();
+        if (Cpu) categories.Add(BenchCategory.Cpu);
+        if (Memory) categories.Add(BenchCategory.Memory);
+        if (Cache) categories.Add(BenchCategory.Cache);
+        if (Disk && Drive is not null) categories.Add(BenchCategory.Disk);
+
+        _cts = new CancellationTokenSource();
+        Running = true;
+        Rows.Clear();
+        _report = null;
+        RaiseReport();
+        string dir = Path.Combine(Drive?.Drive.RootDirectory.FullName ?? Path.GetTempPath(), "VoltBench");
+        if (Drive is not null && Drive.Drive.RootDirectory.FullName.Equals(Path.GetPathRoot(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
+            dir = Path.Combine(Path.GetTempPath(), "VoltBench");
+        long diskBytes = DiskSizeIndex switch { 0 => 256L << 20, 2 => 4L << 30, _ => 1L << 30 };
+
+        try
+        {
+            var caches = await Task.Run(() => Services.CacheSizes());
+            var context = new BenchContext { Caches = caches, DiskDirectory = dir, DiskFileBytes = diskBytes, Cancellation = _cts.Token };
+            var tests = BenchRunner.CreateSuite(categories);
+            var progress = new Progress<BenchProgress>(p =>
+            {
+                string name = Loc.Instance.Localizer.Has("bench.test." + p.TestId) ? Loc.T("bench.test." + p.TestId) : p.TestId;
+                Progress = p.Run == 0 ? Loc.F("bench.preparing", p.Index + 1, p.Count, name) : Loc.F("bench.running", p.Index + 1, p.Count, name, p.Run, p.Runs);
+                ProgressValue = (p.Index + (double)p.Run / (p.Runs + 1)) / p.Count * 100;
+            });
+            var report = await Task.Run(() => BenchRunner.Run(tests, context, progress));
+            report.AppVersion = AppServices.AppVersion;
+            report.Snapshot = Services.Snapshot();
+            Show(report);
+            if (report.Results.Count > 0)
+            {
+                string summary = Loc.F("bench.summary", ScoreOverall, report.Results.Count);
+                Services.Database.SaveRun(RunKind, report.StartedUtc, summary, JsonSerializer.Serialize(report));
+                LoadHistory();
+            }
+            Progress = report.Cancelled ? Loc.T("bench.cancelled") : Loc.T("bench.done");
+            ProgressValue = 100;
+        }
+        catch (Exception ex)
+        {
+            Progress = Loc.F("bench.failed", ex.Message);
+        }
+        finally
+        {
+            Running = false;
+            _cts.Dispose();
+            _cts = null;
+            try { if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch (IOException) { }
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private void Show(BenchReport? report)
+    {
+        _report = report;
+        Rows.Clear();
+        if (report is not null)
+            foreach (var r in report.Results) Rows.Add(new BenchRow(r, Loc.Instance.Localizer.Culture));
+        RaiseReport();
+    }
+
+    private void RaiseReport()
+    {
+        foreach (string p in new[] { nameof(HasReport), nameof(ScoreOverall), nameof(ScoreCpu), nameof(ScoreMemory), nameof(ScoreCache), nameof(ScoreDisk), nameof(ReportInfo) })
+            Raise(p);
+    }
+
+    private void Export()
+    {
+        if (_report is null) return;
+        var dialog = new SaveFileDialog { Filter = "JSON|*.json", FileName = $"volt-benchmark-{_report.StartedUtc.ToLocalTime():yyyyMMdd-HHmm}.json" };
+        if (dialog.ShowDialog() != true) return;
+        File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(_report, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+        Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+    }
+
+    private void DeleteHistory()
+    {
+        if (_selectedHistory is null) return;
+        if (MessageBox.Show(Loc.T("bench.deleteConfirm"), "Volt", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        Services.Database.DeleteRun(_selectedHistory.Id);
+        LoadHistory();
+        Show(null);
+    }
+
+    public override void OnShown()
+    {
+        if (!Running) LoadDrives();
+    }
+
+    public override void OnLanguageChanged()
+    {
+        Show(_report);
+        if (!Running) LoadDrives();
+        base.OnLanguageChanged();
+    }
+
+    public void Shutdown() => _cts?.Cancel();
+}

@@ -1,0 +1,72 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+using Volt.Core.Localization;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Services;
+using Volt.Desktop.ViewModels;
+
+namespace Volt.Desktop;
+
+public partial class App : Application
+{
+    private AppServices? _services;
+    private MainViewModel? _main;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        DispatcherUnhandledException += OnUnhandled;
+
+        var settings = AppSettings.Load();
+        // "--lang=en" overrides the language for this run only (used for screenshots).
+        string? langArg = e.Args.FirstOrDefault(a => a.StartsWith("--lang=", StringComparison.Ordinal))?[7..];
+        Loc.Instance.SetLanguage(langArg ?? (string.IsNullOrEmpty(settings.Language) ? Localizer.DetectLanguage() : settings.Language));
+        ThemeService.Apply(settings.Theme);
+
+        try
+        {
+            _services = AppServices.Create(settings);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(Loc.F("app.startFailed", ex.Message), "Volt", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
+
+        _main = new MainViewModel(_services);
+        var window = new MainWindow { DataContext = _main };
+        MainWindow = window;
+        window.Show();
+        _ = _main.StartSensorsAsync();
+
+        // "--demo" loads the demo sessions on start (used for screenshots and first-time exploration).
+        if (e.Args.Contains("--demo")) _ = _main.Settings.LoadDemoAsync();
+        if (e.Args.FirstOrDefault(a => a.StartsWith("--page=", StringComparison.Ordinal)) is { } page)
+        {
+            var item = _main.NavItems.FirstOrDefault(n => n.Key == "nav." + page[7..]);
+            if (item is not null) _main.SelectedNav = item;
+        }
+    }
+
+    private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        try
+        {
+            string log = Path.Combine(AppSettings.DefaultDirectory, "error.log");
+            Directory.CreateDirectory(AppSettings.DefaultDirectory);
+            File.AppendAllText(log, $"{DateTime.UtcNow:O} {e.Exception}\n\n");
+        }
+        catch (Exception) { /* nothing else to do */ }
+        _main?.ShowBanner(Loc.F("app.error", e.Exception.Message), error: true);
+        e.Handled = true;
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _main?.Shutdown();
+        _services?.Dispose();
+        base.OnExit(e);
+    }
+}

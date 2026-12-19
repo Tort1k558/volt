@@ -1,0 +1,466 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
+using Microsoft.Win32;
+using Volt.Core.Analysis;
+using Volt.Core.Diagnostics;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Core.Testing;
+using Volt.Desktop.Controls;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Views;
+using Volt.Storage;
+using Volt.Storage.Export;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class SessionItem : ObservableObject
+{
+    private readonly SessionsViewModel _owner;
+    private bool _selectedForCompare;
+
+    public SessionItem(SessionsViewModel owner, SessionInfo info)
+    {
+        _owner = owner;
+        Info = info;
+    }
+
+    public SessionInfo Info { get; }
+    public long Id => Info.Id;
+    public string Name => Info.Name;
+    public string Subtitle
+    {
+        get
+        {
+            var culture = Loc.Instance.Localizer.Culture;
+            string text = $"{Info.StartedUtc.ToLocalTime().ToString("g", culture)} · {ValueFormatter.Duration(Info.DurationMs)}";
+            if (Info.Status != SessionStatus.Completed) text += " · " + Loc.T("session.status." + Info.Status);
+            return text;
+        }
+    }
+    public string EventsText => Info.EventCount == 0 ? "" : Loc.F("sessions.eventsShort", Info.EventCount);
+
+    public bool SelectedForCompare
+    {
+        get => _selectedForCompare;
+        set
+        {
+            if (value && !_owner.CanSelectMoreForCompare) { Raise(); return; }
+            if (Set(ref _selectedForCompare, value)) _owner.OnCompareSelectionChanged();
+        }
+    }
+}
+
+public sealed class EventItem(SessionEvent ev, string title, string time, string severity, string message, string next, string limits)
+{
+    public SessionEvent Event { get; } = ev;
+    public string Title { get; } = title;
+    public string Time { get; } = time;
+    public string Severity { get; } = severity;
+    public string Message { get; } = message;
+    public string Next { get; } = next;
+    public string Limits { get; } = limits;
+    public bool HasNext => Next.Length > 0;
+    public bool HasLimits => Limits.Length > 0;
+    public string Symbol => Event.Kind == EventKind.Marker ? "▼" : Event.Severity switch { Core.Model.Severity.Critical => "⛔", Core.Model.Severity.Warning => "⚠", _ => "ℹ" };
+    public bool IsCritical => Event.Severity == Core.Model.Severity.Critical;
+}
+
+public sealed class CheckItem(string name, string state, string symbol)
+{
+    public string Name { get; } = name;
+    public string State { get; } = state;
+    public string Symbol { get; } = symbol;
+}
+
+public sealed class MetricChoice(int index, string title)
+{
+    public int Index { get; } = index;
+    public string Title { get; } = title;
+    public override string ToString() => Title;
+}
+
+public sealed class SessionChart : ObservableObject
+{
+    private readonly SessionsViewModel _owner;
+    private MetricChoice? _choice;
+    private ChartSeries? _series;
+
+    public SessionChart(SessionsViewModel owner, int line, MetricChoice? choice)
+    {
+        _owner = owner;
+        Line = line;
+        _choice = choice;
+    }
+
+    public int Line { get; }
+    public MetricChoice? Choice
+    {
+        get => _choice;
+        set { if (Set(ref _choice, value)) _owner.RenderChart(this); }
+    }
+    public ChartSeries? Series { get => _series; set => Set(ref _series, value); }
+}
+
+public sealed class SessionsViewModel : PageViewModel
+{
+    private SessionItem? _selected;
+    private SessionData? _data;
+    private string _name = "", _note = "";
+    private double _from, _to = 1, _cursor = double.NaN;
+    private IReadOnlyList<ChartBand> _bands = [];
+    private long? _pendingSelect;
+    private bool _loading;
+
+    public SessionsViewModel(MainViewModel main) : base(main)
+    {
+        SaveMetaCommand = new RelayCommand(SaveMeta, () => _data is not null && (Name != _data.Info.Name || Note != _data.Info.Note));
+        DeleteCommand = new RelayCommand(Delete, () => _selected is not null && !IsCurrentRecording(_selected.Id));
+        ExportHtmlCommand = new RelayCommand(() => Export(html: true), () => _data is not null);
+        ExportJsonCommand = new RelayCommand(() => Export(html: false), () => _data is not null);
+        ImportCommand = new RelayCommand(Import);
+        CompareCommand = new RelayCommand(CompareSelected, () => Sessions.Count(s => s.SelectedForCompare) == 2);
+        ResetZoomCommand = new RelayCommand(ResetZoom, () => _data is not null);
+        ZoomCommand = new RelayCommand(p => { if (p is ValueTuple<double, double> r) SetRange(r.Item1, r.Item2); });
+        ShowEventCommand = new RelayCommand(p => { if (p is EventItem e) ShowEvent(e.Event); });
+        LoadDemoCommand = new RelayCommand(() => _ = Main.Settings.LoadDemoAsync());
+        StartRecordingCommand = new RelayCommand(() => { Main.Navigate(Main.Overview); _ = Main.StartRecordingAsync(); }, () => Main.SensorsReady && !Main.IsRecording);
+        Services.SessionsChanged += () => Ui(Reload);
+    }
+
+    /// <summary>Loads the list once every page exists (the compare page listens to it).</summary>
+    public void Initialize() => Reload();
+
+    public ObservableCollection<SessionItem> Sessions { get; } = [];
+    public ObservableCollection<EventItem> Events { get; } = [];
+    public ObservableCollection<CheckItem> Checks { get; } = [];
+    public ObservableCollection<SessionChart> Charts { get; } = [];
+    public List<MetricChoice> MetricChoices { get; private set; } = [];
+
+    public RelayCommand SaveMetaCommand { get; }
+    public RelayCommand DeleteCommand { get; }
+    public RelayCommand ExportHtmlCommand { get; }
+    public RelayCommand ExportJsonCommand { get; }
+    public RelayCommand ImportCommand { get; }
+    public RelayCommand CompareCommand { get; }
+    public RelayCommand ResetZoomCommand { get; }
+    public RelayCommand ZoomCommand { get; }
+    public RelayCommand ShowEventCommand { get; }
+    public RelayCommand LoadDemoCommand { get; }
+    public RelayCommand StartRecordingCommand { get; }
+
+    public bool IsEmpty => Sessions.Count == 0;
+    public bool HasSelection => _data is not null;
+    public bool Loading { get => _loading; private set => Set(ref _loading, value); }
+    public bool CanSelectMoreForCompare => Sessions.Count(s => s.SelectedForCompare) < 2;
+    public string CompareHint => Loc.F("sessions.compareHint", Sessions.Count(s => s.SelectedForCompare));
+
+    public SessionItem? Selected
+    {
+        get => _selected;
+        set { if (Set(ref _selected, value)) _ = LoadSelectedAsync(); }
+    }
+
+    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Note { get => _note; set => Set(ref _note, value); }
+    public double From { get => _from; set => Set(ref _from, value); }
+    public double To { get => _to; set => Set(ref _to, value); }
+    public double Cursor { get => _cursor; set => Set(ref _cursor, value); }
+    public IReadOnlyList<ChartBand> Bands { get => _bands; private set => Set(ref _bands, value); }
+
+    public string InfoLine
+    {
+        get
+        {
+            if (_data is null) return "";
+            var i = _data.Info;
+            var culture = Loc.Instance.Localizer.Culture;
+            return Loc.F("sessions.info", i.StartedUtc.ToLocalTime().ToString("F", culture), ValueFormatter.Duration(i.DurationMs),
+                i.PeriodMs / 1000.0, Loc.T("session.status." + i.Status), _data.FrameOffsetsMs.Length);
+        }
+    }
+
+    public string CoverageLine
+    {
+        get
+        {
+            if (_data is null) return "";
+            double share = Aggregator.FrameCoverage(_data.FrameOffsetsMs, TimeRange.Whole(_data), _data.Info.PeriodMs);
+            return Loc.F("sessions.coverage", (share * 100).ToString("0.0", Loc.Instance.Localizer.Culture));
+        }
+    }
+
+    public string NoEventsText => _data is not null && !_data.Events.Any(e => e.Kind != EventKind.Marker) ? Loc.T("report.noevents") : "";
+    public string ZoomText => _data is null ? "" : Loc.F("sessions.range", ValueFormatter.Duration((long)From), ValueFormatter.Duration((long)To));
+
+    private bool IsCurrentRecording(long id) => Services.Recorder.IsRecording && Services.Recorder.SessionId == id;
+
+    public void SelectSession(long id)
+    {
+        _pendingSelect = id;
+        Reload();
+    }
+
+    private void Reload()
+    {
+        long? keep = _pendingSelect ?? _selected?.Id;
+        var compare = Sessions.Where(s => s.SelectedForCompare).Select(s => s.Id).ToHashSet();
+        _pendingSelect = null;
+        List<SessionInfo> list;
+        try { list = Services.Database.ListSessions(); }
+        catch (Exception) { return; }
+
+        Sessions.Clear();
+        foreach (var info in list)
+        {
+            var item = new SessionItem(this, info);
+            Sessions.Add(item);
+            if (compare.Contains(info.Id)) item.SelectedForCompare = true;
+        }
+        Raise(nameof(IsEmpty));
+        var target = Sessions.FirstOrDefault(s => s.Id == keep) ?? (keep is null ? Sessions.FirstOrDefault(s => !IsCurrentRecording(s.Id)) : null);
+        _selected = null;
+        Selected = target;
+        if (target is null) Clear();
+        Main.Compare.OnSessionsChanged();
+    }
+
+    private void Clear()
+    {
+        _data = null;
+        Events.Clear();
+        Checks.Clear();
+        Charts.Clear();
+        RaiseDetail();
+    }
+
+    private async Task LoadSelectedAsync()
+    {
+        var item = _selected;
+        if (item is null) { Clear(); return; }
+        Loading = true;
+        try
+        {
+            var data = await Task.Run(() => Services.Database.LoadSession(item.Id));
+            if (_selected != item) return;
+            _data = data;
+            if (data is null) { Clear(); return; }
+            Name = data.Info.Name;
+            Note = data.Info.Note;
+            BuildDetail();
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private void BuildDetail()
+    {
+        var data = _data!;
+        var loc = Loc.Instance.Localizer;
+        Events.Clear();
+        foreach (var ev in data.Events)
+        {
+            string time = ev.EndMs > ev.StartMs ? $"{ValueFormatter.Duration(ev.StartMs)} – {ValueFormatter.Duration(ev.EndMs)}" : ValueFormatter.Duration(ev.StartMs);
+            Events.Add(new EventItem(ev, EventText.Title(ev, loc), time, EventText.SeverityName(ev.Severity, loc),
+                EventText.Message(ev, loc, data.DeviceName(ev.DeviceKey)), EventText.NextStep(ev, loc), EventText.Limits(ev, loc)));
+        }
+
+        Checks.Clear();
+        foreach (var c in data.Checks)
+        {
+            string state = loc["check." + c.State];
+            if (c.State == CheckState.NotChecked && c.Missing.Count > 0)
+                state += " — " + loc.Format("check.missing", string.Join(", ", c.Missing.Select(m => loc.Has("role." + m) ? loc["role." + m] : m)));
+            Checks.Add(new CheckItem(loc[$"rule.{c.RuleId}.name"], state, c.State switch { CheckState.Passed => "✓", CheckState.Triggered => "⚠", _ => "?" }));
+        }
+
+        MetricChoices = data.Series.Select((s, i) => (s, i)).Where(x => x.s.S.Any(st => st == SampleStatus.Ok))
+            .Select(x => new MetricChoice(x.i, $"{data.DeviceName(x.s.Metric.DeviceKey)} — {x.s.Metric.Name}{(x.s.Metric.Unit.Length > 0 ? ", " + x.s.Metric.Unit : "")}"))
+            .ToList();
+        Raise(nameof(MetricChoices));
+
+        Charts.Clear();
+        var defaults = new[] { MetricRole.CpuLoadTotal, MetricRole.CpuTemperature, MetricRole.GpuLoad, MetricRole.GpuTemperature, MetricRole.CommitPercent, MetricRole.CpuFrequency }
+            .Select(role => data.Series.FindIndex(s => s.Metric.Role == role && s.S.Any(x => x == SampleStatus.Ok)))
+            .Where(i => i >= 0).Distinct().ToList();
+        // Charts show what the events are about first.
+        foreach (var ev in data.Events.Where(e => e.MetricKey is not null))
+        {
+            int i = data.Series.FindIndex(s => s.Metric.Key == ev.MetricKey);
+            var related = ev.RuleId == RuleIds.ThermalThrottle
+                ? data.Series.FindIndex(s => s.Metric.DeviceKey == ev.DeviceKey && s.Metric.Role is MetricRole.CpuTemperature or MetricRole.GpuTemperature)
+                : ev.RuleId == RuleIds.CommitHigh ? data.Series.FindIndex(s => s.Metric.Role == MetricRole.CommitPercent) : i;
+            if (related >= 0 && !defaults.Contains(related)) defaults.Insert(0, related);
+        }
+        for (int n = 0; n < 4; n++)
+        {
+            var choice = n < defaults.Count ? MetricChoices.FirstOrDefault(c => c.Index == defaults[n]) : null;
+            Charts.Add(new SessionChart(this, n, choice ?? MetricChoices.ElementAtOrDefault(n)));
+        }
+
+        Bands = data.Events.Select(e => new ChartBand(e.StartMs, e.EndMs, EventText.Title(e, loc), e.EndMs <= e.StartMs, e.Severity == Severity.Critical)).ToList();
+        ResetZoom();
+        RaiseDetail();
+    }
+
+    private void RaiseDetail()
+    {
+        Raise(nameof(HasSelection));
+        Raise(nameof(InfoLine));
+        Raise(nameof(CoverageLine));
+        Raise(nameof(NoEventsText));
+        Raise(nameof(ZoomText));
+    }
+
+    internal void RenderChart(SessionChart chart)
+    {
+        if (_data is null || chart.Choice is null) { chart.Series = null; return; }
+        var s = _data.Series[chart.Choice.Index];
+        chart.Series = ChartSeries.FromRaw($"{_data.DeviceName(s.Metric.DeviceKey)} — {s.Metric.Name}", s.Metric.Unit, s.Metric.Kind, s.T, s.V, (long)From, (long)To, s.MaxGapMs(_data.Info.PeriodMs), 800);
+    }
+
+    private void SetRange(double from, double to)
+    {
+        if (_data is null) return;
+        var whole = TimeRange.Whole(_data);
+        from = Math.Max(whole.FromMs, from);
+        to = Math.Min(whole.ToMs, to);
+        if (to - from < 2 * _data.Info.PeriodMs) { double mid = (from + to) / 2; from = mid - _data.Info.PeriodMs * 5; to = mid + _data.Info.PeriodMs * 5; }
+        From = from;
+        To = to;
+        foreach (var c in Charts) RenderChart(c);
+        Raise(nameof(ZoomText));
+    }
+
+    private void ResetZoom()
+    {
+        if (_data is null) return;
+        var whole = TimeRange.Whole(_data);
+        SetRange(whole.FromMs, Math.Max(whole.FromMs + 1000, whole.ToMs));
+    }
+
+    /// <summary>Zooms every chart to the event with some context on both sides.</summary>
+    public void ShowEvent(SessionEvent ev)
+    {
+        if (_data is null) return;
+        long length = Math.Max(ev.EndMs - ev.StartMs, 10_000);
+        SetRange(ev.StartMs - length, ev.EndMs + length);
+        Cursor = ev.StartMs;
+    }
+
+    private void SaveMeta()
+    {
+        if (_data is null || _selected is null) return;
+        string name = string.IsNullOrWhiteSpace(Name) ? _data.Info.Name : Name.Trim();
+        Services.Database.UpdateMeta(_data.Info.Id, name, Note ?? "");
+        _data.Info.Name = name;
+        _data.Info.Note = Note ?? "";
+        _pendingSelect = _data.Info.Id;
+        Services.NotifySessionsChanged();
+    }
+
+    private void Delete()
+    {
+        if (_selected is null) return;
+        var answer = MessageBox.Show(Loc.F("sessions.deleteConfirm", _selected.Name), "Volt", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+        long id = _selected.Id;
+        int index = Sessions.IndexOf(_selected);
+        Services.Database.DeleteSession(id);
+        _pendingSelect = Sessions.ElementAtOrDefault(index + 1)?.Id ?? Sessions.ElementAtOrDefault(index - 1)?.Id;
+        Services.NotifySessionsChanged();
+    }
+
+    private void Export(bool html)
+    {
+        if (_data is null) return;
+        var preview = new ExportPreviewWindow(_data, html) { Owner = Application.Current.MainWindow };
+        if (preview.ShowDialog() != true) return;
+        var options = new ExportOptions { IncludeNote = preview.IncludeNote, AppVersion = Services_AppVersion };
+        string safeName = string.Concat(_data.Info.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+        var dialog = new SaveFileDialog
+        {
+            Filter = html ? "HTML|*.html" : "JSON|*.json",
+            FileName = $"volt-{(safeName.Length > 0 ? safeName : "session")}{(html ? ".html" : ".json")}",
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            if (html) File.WriteAllText(dialog.FileName, HtmlReport.Build(_data, Loc.Instance.Localizer, options), new UTF8Encoding(false));
+            else
+            {
+                using var stream = File.Create(dialog.FileName);
+                JsonExporter.Export(_data, options, stream);
+            }
+            Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+            if (html && preview.OpenAfterSave) Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Main.ShowBanner(Loc.F("common.saveFailed", ex.Message), error: true);
+        }
+    }
+
+    private static string Services_AppVersion => Volt.Desktop.Services.AppServices.AppVersion;
+
+    private void Import()
+    {
+        var dialog = new OpenFileDialog { Filter = "Volt JSON|*.json" };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var data = JsonExporter.Import(File.ReadAllText(dialog.FileName));
+            // Imported traces are analysed again with the current rules.
+            var (events, checks) = RuleEngine.Run(data);
+            data.Events.RemoveAll(e => e.Kind == EventKind.Rule);
+            data.Events.AddRange(events);
+            data.Checks.Clear();
+            data.Checks.AddRange(checks);
+            long id = Services.Database.ImportSession(data);
+            _pendingSelect = id;
+            Services.NotifySessionsChanged();
+            Main.ShowBanner(Loc.F("sessions.imported", data.Info.Name));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or IOException)
+        {
+            Main.ShowBanner(Loc.F("sessions.importFailed", ex.Message), error: true);
+        }
+    }
+
+    internal void OnCompareSelectionChanged()
+    {
+        Raise(nameof(CanSelectMoreForCompare));
+        Raise(nameof(CompareHint));
+    }
+
+    private void CompareSelected()
+    {
+        var two = Sessions.Where(s => s.SelectedForCompare).Select(s => s.Id).ToList();
+        if (two.Count != 2) return;
+        // Older session is A, newer is B: "before" and "after".
+        var ordered = Sessions.Where(s => two.Contains(s.Id)).OrderBy(s => s.Info.StartedUtc).ToList();
+        Main.Compare.Select(ordered[0].Id, ordered[1].Id);
+        Main.Navigate(Main.Compare);
+    }
+
+    public override void OnLanguageChanged()
+    {
+        Reload();
+        base.OnLanguageChanged();
+    }
+
+    public override void OnTick()
+    {
+        // While recording, the list shows the growing session without reloading its data.
+        if (Services.Recorder.IsRecording)
+        {
+            var current = Sessions.FirstOrDefault(s => s.Id == Services.Recorder.SessionId);
+            if (current is null) Reload();
+        }
+    }
+}

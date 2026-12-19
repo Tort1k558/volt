@@ -1,0 +1,330 @@
+﻿using System.Globalization;
+using Volt.Core.Model;
+
+namespace Volt.Core.Diagnostics;
+
+/// <summary>Static description of a rule. Changing behaviour requires bumping <see cref="Version"/>.</summary>
+public sealed record RuleDefinition(string Id, int Version, Severity Severity, MetricRole[] Required, long MinDurationMs);
+
+public interface IRule
+{
+    RuleDefinition Definition { get; }
+
+    /// <summary>Returns false when a required metric is missing, so the rule could not be checked.</summary>
+    bool Evaluate(SessionData data, List<SessionEvent> events);
+}
+
+public static class RuleIds
+{
+    public const string ThermalThrottle = "thermal-throttle";
+    public const string CommitHigh = "commit-high";
+    public const string DiskHealth = "disk-health";
+    public const string DataGap = "data-gap";
+    public const string Marker = "marker";
+}
+
+/// <summary>Deterministic rules only: the same recording always yields the same events.</summary>
+public static class RuleEngine
+{
+    public static IReadOnlyList<IRule> DefaultRules { get; } =
+        [new ThermalThrottleRule(), new CommitHighRule(), new DiskHealthRule(), new DataGapRule()];
+
+    public static (List<SessionEvent> Events, List<RuleCheck> Checks) Run(SessionData data, IEnumerable<IRule>? rules = null)
+    {
+        var all = new List<SessionEvent>();
+        var checks = new List<RuleCheck>();
+        foreach (var rule in rules ?? DefaultRules)
+        {
+            var found = new List<SessionEvent>();
+            bool checkedOk = rule.Evaluate(data, found);
+            var def = rule.Definition;
+            checks.Add(new RuleCheck
+            {
+                RuleId = def.Id,
+                RuleVersion = def.Version,
+                State = !checkedOk ? CheckState.NotChecked : found.Count > 0 ? CheckState.Triggered : CheckState.Passed,
+                Missing = checkedOk ? [] : def.Required.Select(r => r.ToString()).ToList(),
+            });
+            if (checkedOk) all.AddRange(found);
+        }
+        all.Sort((x, y) => x.StartMs != y.StartMs ? x.StartMs.CompareTo(y.StartMs) : string.CompareOrdinal(x.RuleId, y.RuleId));
+        return (all, checks);
+    }
+}
+
+internal readonly record struct Hit(long Start, long End, int Samples);
+
+internal static class RuleMath
+{
+    public static string Num(double value, string format = "0.#") => value.ToString(format, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Finds runs of consecutive samples that satisfy the predicate. A non-valid sample or a hole longer than
+    /// <paramref name="maxGapMs"/> ends the run: a continuous condition never survives missing data.
+    /// </summary>
+    public static List<Hit> Runs(long[] t, Func<int, bool?> active, long maxGapMs)
+    {
+        var runs = new List<Hit>();
+        int count = 0;
+        long start = 0, last = 0;
+        for (int i = 0; i < t.Length; i++)
+        {
+            bool? state = active(i);
+            bool broken = count > 0 && t[i] - last > maxGapMs;
+            if (state != true || broken)
+            {
+                if (count > 0) runs.Add(new Hit(start, last, count));
+                count = 0;
+                if (state != true) continue;
+            }
+            if (count == 0) start = t[i];
+            last = t[i];
+            count++;
+        }
+        if (count > 0) runs.Add(new Hit(start, last, count));
+        return runs;
+    }
+
+    /// <summary>Joins neighbouring spans into one event when they are no further apart than <paramref name="joinMs"/>.</summary>
+    public static List<Hit> Merge(List<Hit> spans, long joinMs)
+    {
+        var merged = new List<Hit>();
+        foreach (var s in spans.OrderBy(s => s.Start))
+        {
+            if (merged.Count > 0 && s.Start - merged[^1].End <= joinMs)
+                merged[^1] = new Hit(merged[^1].Start, Math.Max(merged[^1].End, s.End), merged[^1].Samples + s.Samples);
+            else
+                merged.Add(s);
+        }
+        return merged;
+    }
+
+    public static double MaxIn(Series? series, long from, long to)
+    {
+        if (series is null) return double.NaN;
+        double max = double.NaN;
+        for (int i = 0; i < series.Count; i++)
+        {
+            if (series.T[i] < from || series.T[i] > to || double.IsNaN(series.V[i])) continue;
+            if (double.IsNaN(max) || series.V[i] > max) max = series.V[i];
+        }
+        return max;
+    }
+}
+
+/// <summary>
+/// The device itself reported thermal limiting in two consecutive polls.
+/// Temperature alone is never treated as proof of throttling.
+/// </summary>
+public sealed class ThermalThrottleRule : IRule
+{
+    public RuleDefinition Definition { get; } =
+        new(RuleIds.ThermalThrottle, 1, Severity.Warning, [MetricRole.ThermalThrottleFlag], 0);
+
+    public const int MinConsecutiveSamples = 2;
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        bool anyData = false;
+        foreach (var flag in data.Series.Where(s => s.Metric.Role == MetricRole.ThermalThrottleFlag))
+        {
+            if (!flag.S.Any(s => s == SampleStatus.Ok)) continue;
+            anyData = true;
+            long maxGap = flag.MaxGapMs(data.Info.PeriodMs);
+            var runs = RuleMath.Runs(flag.T, i => flag.S[i] == SampleStatus.Ok ? flag.V[i] >= 0.5 : null, maxGap)
+                .Where(r => r.Samples >= MinConsecutiveSamples).ToList();
+            foreach (var run in RuleMath.Merge(runs, maxGap))
+            {
+                var ev = new SessionEvent
+                {
+                    Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                    DeviceKey = flag.Metric.DeviceKey, MetricKey = flag.Metric.Key, StartMs = run.Start, EndMs = run.End,
+                };
+                ev.Facts["samples"] = run.Samples.ToString(CultureInfo.InvariantCulture);
+                ev.Facts["source"] = flag.Metric.Source;
+                var temp = data.Series.FirstOrDefault(s => s.Metric.DeviceKey == flag.Metric.DeviceKey &&
+                    s.Metric.Role is MetricRole.CpuTemperature or MetricRole.GpuTemperature);
+                double maxTemp = RuleMath.MaxIn(temp, run.Start, run.End);
+                if (!double.IsNaN(maxTemp)) ev.Facts["maxTemperature"] = RuleMath.Num(maxTemp);
+                events.Add(ev);
+            }
+        }
+        return anyData;
+    }
+}
+
+/// <summary>Commit charge stayed at or above 90 % of the commit limit for at least 30 s without interruption.</summary>
+public sealed class CommitHighRule : IRule
+{
+    /// <summary>A project heuristic, not a Windows constant.</summary>
+    public const double Threshold = 0.90;
+    public const long MinDuration = 30_000;
+
+    public RuleDefinition Definition { get; } =
+        new(RuleIds.CommitHigh, 1, Severity.Warning, [MetricRole.CommitUsed, MetricRole.CommitLimit], MinDuration);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        var used = data.FindByRole(MetricRole.CommitUsed);
+        var limit = data.FindByRole(MetricRole.CommitLimit);
+        if (used is null || limit is null) return false;
+
+        var limitAt = new Dictionary<long, double>(limit.Count);
+        for (int i = 0; i < limit.Count; i++)
+            if (limit.S[i] == SampleStatus.Ok && limit.V[i] > 0) limitAt[limit.T[i]] = limit.V[i];
+
+        var ratio = new double[used.Count];
+        bool any = false;
+        for (int i = 0; i < used.Count; i++)
+        {
+            ratio[i] = used.S[i] == SampleStatus.Ok && limitAt.TryGetValue(used.T[i], out double l) ? used.V[i] / l : double.NaN;
+            any |= !double.IsNaN(ratio[i]);
+        }
+        if (!any) return false;
+
+        long maxGap = used.MaxGapMs(data.Info.PeriodMs);
+        // Rounding guard: 0.9 computed from megabytes must not miss the threshold by one ulp.
+        var runs = RuleMath.Runs(used.T, i => double.IsNaN(ratio[i]) ? null : ratio[i] >= Threshold - 1e-12, maxGap)
+            .Where(r => r.End - r.Start >= MinDuration).ToList();
+        foreach (var run in RuleMath.Merge(runs, maxGap))
+        {
+            double maxRatio = 0, maxUsed = 0, limitValue = 0;
+            for (int i = 0; i < used.Count; i++)
+            {
+                if (used.T[i] < run.Start || used.T[i] > run.End || double.IsNaN(ratio[i])) continue;
+                if (ratio[i] > maxRatio) { maxRatio = ratio[i]; maxUsed = used.V[i]; limitValue = limitAt[used.T[i]]; }
+            }
+            var ev = new SessionEvent
+            {
+                Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                DeviceKey = used.Metric.DeviceKey, MetricKey = used.Metric.Key, StartMs = run.Start, EndMs = run.End,
+            };
+            ev.Facts["maxPercent"] = RuleMath.Num(maxRatio * 100);
+            ev.Facts["maxCommit"] = RuleMath.Num(maxUsed, "0");
+            ev.Facts["limit"] = RuleMath.Num(limitValue, "0");
+            ev.Facts["unit"] = used.Metric.Unit;
+            ev.Facts["thresholdPercent"] = RuleMath.Num(Threshold * 100);
+            events.Add(ev);
+        }
+        return true;
+    }
+}
+
+/// <summary>The storage health source reported a warning or a critical state. No failure date is ever predicted.</summary>
+public sealed class DiskHealthRule : IRule
+{
+    public RuleDefinition Definition { get; } =
+        new(RuleIds.DiskHealth, 1, Severity.Critical, [MetricRole.DiskHealth], 0);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        bool anyData = false;
+        foreach (var health in data.Series.Where(s => s.Metric.Role == MetricRole.DiskHealth))
+        {
+            if (!health.S.Any(s => s == SampleStatus.Ok)) continue;
+            anyData = true;
+            long maxGap = health.MaxGapMs(data.Info.PeriodMs);
+            Add(health, DiskHealthValue.Critical, Severity.Critical, "critical");
+            Add(health, DiskHealthValue.Warning, Severity.Warning, "warning");
+
+            void Add(Series s, double level, Severity severity, string status)
+            {
+                var runs = RuleMath.Runs(s.T, i => s.S[i] == SampleStatus.Ok ? Math.Abs(s.V[i] - level) < 0.5 : null, maxGap);
+                foreach (var run in RuleMath.Merge(runs, maxGap))
+                {
+                    var ev = new SessionEvent
+                    {
+                        Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = severity,
+                        DeviceKey = s.Metric.DeviceKey, MetricKey = s.Metric.Key, StartMs = run.Start, EndMs = run.End,
+                    };
+                    ev.Facts["status"] = status;
+                    ev.Facts["source"] = s.Metric.Source;
+                    events.Add(ev);
+                }
+            }
+        }
+        return anyData;
+    }
+}
+
+/// <summary>No fresh data for more than three polling periods. This says nothing about the device being broken.</summary>
+public sealed class DataGapRule : IRule
+{
+    public const int Periods = 3;
+
+    public RuleDefinition Definition { get; } = new(RuleIds.DataGap, 1, Severity.Warning, [], 0);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        var frames = data.FrameOffsetsMs;
+        if (frames.Length == 0) return false;
+        long period = data.Info.PeriodMs;
+        long limit = Periods * period;
+
+        // 1. Whole frames are missing: sleep, a hang of the collector, a stalled disk.
+        var frameGaps = new List<Hit>();
+        for (int i = 1; i < frames.Length; i++)
+            if (frames[i] - frames[i - 1] > limit) frameGaps.Add(new Hit(frames[i - 1], frames[i], 0));
+        foreach (var gap in frameGaps)
+        {
+            var ev = NewEvent(null, gap);
+            ev.Facts["scope"] = "all";
+            events.Add(ev);
+        }
+
+        // 2. A metric that worked during the session stopped delivering valid values.
+        long end = frames[^1];
+        foreach (var group in data.Series.GroupBy(s => s.Metric.DeviceKey))
+        {
+            var spans = new List<(Hit Hit, string Metric, SampleStatus Status)>();
+            foreach (var s in group)
+            {
+                long maxGap = s.MaxGapMs((int)period);
+                long lastOk = long.MinValue;
+                var worst = SampleStatus.Ok;
+                bool everOk = false;
+                for (int i = 0; i < s.Count; i++)
+                {
+                    if (s.S[i] != SampleStatus.Ok || double.IsNaN(s.V[i]))
+                    {
+                        if (worst == SampleStatus.Ok) worst = s.S[i] == SampleStatus.Ok ? SampleStatus.ReadError : s.S[i];
+                        continue;
+                    }
+                    if (everOk && s.T[i] - lastOk > maxGap) spans.Add((new Hit(lastOk, s.T[i], 0), s.Metric.Name, worst));
+                    everOk = true;
+                    lastOk = s.T[i];
+                    worst = SampleStatus.Ok;
+                }
+                if (everOk && end - lastOk > maxGap) spans.Add((new Hit(lastOk, end, 0), s.Metric.Name, worst));
+            }
+
+            // Holes already explained by missing frames are not reported a second time.
+            spans.RemoveAll(x => frameGaps.Any(g => x.Hit.Start >= g.Start && x.Hit.End <= g.End));
+            if (spans.Count == 0) continue;
+
+            foreach (var merged in RuleMath.Merge(spans.Select(x => x.Hit).ToList(), 0))
+            {
+                var inside = spans.Where(x => x.Hit.Start >= merged.Start && x.Hit.End <= merged.End).ToList();
+                var ev = NewEvent(group.Key, merged);
+                ev.Facts["scope"] = "device";
+                ev.Facts["metrics"] = inside.Select(x => x.Metric).Distinct().Count().ToString(CultureInfo.InvariantCulture);
+                ev.Facts["example"] = string.Join(", ", inside.Select(x => x.Metric).Distinct().Take(3));
+                var status = inside.Select(x => x.Status).FirstOrDefault(s => s != SampleStatus.Ok);
+                ev.Facts["status"] = status == SampleStatus.Ok ? "Missing" : status.ToString();
+                events.Add(ev);
+            }
+        }
+        return true;
+
+        SessionEvent NewEvent(string? deviceKey, Hit span)
+        {
+            var ev = new SessionEvent
+            {
+                Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                DeviceKey = deviceKey, StartMs = span.Start, EndMs = span.End,
+            };
+            ev.Facts["missingSeconds"] = RuleMath.Num((span.End - span.Start) / 1000.0, "0");
+            return ev;
+        }
+    }
+}

@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore (locked)
+        run: dotnet restore Volt.slnx --locked-mode
+
+      - name: Test
+        run: dotnet test tests/Volt.Tests -c Release
+
+      - name: Publish portable ZIP
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          ./build/publish.ps1 -Version $version
+
+      - name: Extract changelog section
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $text = Get-Content CHANGELOG.md -Raw
+          $pattern = "(?s)## \[$([regex]::Escape($version))\].*?(?=\r?\n## \[|\r?\n\[|$)"
+          $section = [regex]::Match($text, $pattern).Value
+          if (-not $section) { $section = "See CHANGELOG.md" }
+          Set-Content release-notes.md $section
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $prerelease = if ($version -match '-') { '--prerelease' } else { '' }
+          gh release create "${{ github.ref_name }}" `
+            "artifacts/Volt-$version-win-x64.zip" `
+            "artifacts/Volt-$version-win-x64.zip.sha256" `
+            --title "Volt $version" --notes-file release-notes.md $prerelease

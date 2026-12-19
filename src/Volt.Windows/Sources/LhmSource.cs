@@ -1,0 +1,263 @@
+using LibreHardwareMonitor.Hardware;
+using Volt.Core.Model;
+using Volt.Core.Sampling;
+using Volt.Windows.Interop;
+
+namespace Volt.Windows.Sources;
+
+/// <summary>
+/// Adapter over LibreHardwareMonitorLib. It never loads or installs a driver on its own: if the PawnIO driver
+/// is not already installed, or the process is not elevated, driver-backed sensors are reported as
+/// "no access" instead of the zeros the library returns in that case.
+/// </summary>
+public sealed class LhmSource : ISensorSource
+{
+    public const string SourceName = "LibreHardwareMonitor";
+
+    private sealed record Entry(ISensor Sensor, bool DriverBound, MetricKind Kind)
+    {
+        public bool EverValid { get; set; }
+    }
+
+    private readonly List<DeviceInfo> _devices = [];
+    private readonly List<MetricInfo> _metrics = [];
+    private readonly List<Entry> _entries = [];
+    private readonly List<IHardware> _hardware = [];
+    private Computer? _computer;
+
+    public string Name => SourceName;
+    public SourceStatus Status { get; private set; } = new(SourceName, SourceHealth.Ok);
+    public IReadOnlyList<DeviceInfo> Devices => _devices;
+    public IReadOnlyList<MetricInfo> Metrics => _metrics;
+
+    /// <summary>True when the kernel driver is installed and this process may use it.</summary>
+    public bool DriverAvailable { get; private set; }
+
+    public static bool IsDriverInstalled()
+    {
+        try { return LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled; }
+        catch (Exception) { return false; }
+    }
+
+    public void Open()
+    {
+        bool installed = IsDriverInstalled();
+        bool elevated = ProcessInfo.IsElevated();
+        DriverAvailable = installed && elevated;
+        Status = DriverAvailable
+            ? new SourceStatus(SourceName, SourceHealth.Ok, "source.lhm.full")
+            : new SourceStatus(SourceName, SourceHealth.Limited, installed ? "source.lhm.notelevated" : "source.lhm.nodriver");
+
+        _computer = new Computer
+        {
+            IsCpuEnabled = true,
+            IsGpuEnabled = true,
+            IsMotherboardEnabled = true,
+            IsStorageEnabled = true,
+            IsBatteryEnabled = true,
+            // Memory duplicates Windows API metrics; network and USB controllers are out of scope.
+            IsMemoryEnabled = false,
+            IsNetworkEnabled = false,
+            IsControllerEnabled = false,
+            IsPsuEnabled = false,
+        };
+        _computer.Open();
+
+        int cpuCount = _computer.Hardware.Count(h => h.HardwareType == HardwareType.Cpu);
+        var diskSeen = new Dictionary<string, int>();
+        foreach (var hardware in _computer.Hardware)
+            AddHardware(hardware, null, cpuCount, diskSeen);
+    }
+
+    private void AddHardware(IHardware hardware, DeviceInfo? parent, int cpuCount, Dictionary<string, int> diskSeen)
+    {
+        _hardware.Add(hardware);
+        try { hardware.Update(); } catch (Exception) { /* sensors of this device stay without values */ }
+
+        DeviceInfo device;
+        if (parent is not null && hardware.HardwareType is HardwareType.SuperIO or HardwareType.EmbeddedController)
+        {
+            // Fan and temperature chips are shown as part of the motherboard.
+            device = parent;
+        }
+        else
+        {
+            var kind = MapDevice(hardware.HardwareType);
+            string key = kind switch
+            {
+                DeviceKind.Cpu when cpuCount == 1 => DeviceKeys.Cpu,
+                DeviceKind.Storage => DeviceKeys.Disk(hardware.Name, diskSeen),
+                _ => hardware.Identifier.ToString().TrimStart('/'),
+            };
+            device = new DeviceInfo(key, kind, hardware.Name);
+        }
+
+        var sensors = hardware.Sensors.OrderBy(s => s.SensorType).ThenBy(s => s.Index).ToList();
+        bool vendorGpuMemory = sensors.Any(s => s.SensorType == SensorType.SmallData && s.Name.StartsWith("GPU Memory", StringComparison.Ordinal));
+        bool vendorGpuLoad = sensors.Any(s => s.SensorType == SensorType.Load && s.Name == "GPU Core");
+        var roles = new HashSet<MetricRole>();
+        bool any = false;
+        foreach (var sensor in sensors)
+        {
+            if (!Accept(hardware, sensor, vendorGpuMemory)) continue;
+            var (kind, unit) = MapSensor(sensor.SensorType);
+            var role = RoleOf(device.Kind, sensor, vendorGpuLoad, vendorGpuMemory);
+            if (role != MetricRole.None && role != MetricRole.FanSpeed && !roles.Add(role)) role = MetricRole.None;
+            bool driverBound = IsDriverBound(hardware.HardwareType, sensor.SensorType);
+            string key = "lhm" + sensor.Identifier;
+            _metrics.Add(new MetricInfo(key, device.Key, sensor.Name, kind, unit, SourceName, role));
+            _entries.Add(new Entry(sensor, driverBound, kind));
+            any = true;
+        }
+
+        if (any && _devices.All(d => d.Key != device.Key)) _devices.Add(device);
+        foreach (var sub in hardware.SubHardware)
+            AddHardware(sub, device, cpuCount, diskSeen);
+    }
+
+    private static bool Accept(IHardware hardware, ISensor sensor, bool vendorGpuMemory)
+    {
+        switch (sensor.SensorType)
+        {
+            case SensorType.Control or SensorType.Factor or SensorType.Throughput or SensorType.TimeSpan or SensorType.Data:
+                return false;
+            // Processor load comes from Windows API; taking it here too would duplicate the same quantity.
+            case SensorType.Load when hardware.HardwareType == HardwareType.Cpu:
+                return false;
+            case SensorType.Load when hardware.HardwareType == HardwareType.Storage:
+                return false;
+        }
+
+        if (sensor.Name.StartsWith("D3D ", StringComparison.Ordinal))
+        {
+            // Direct3D engine counters: keep only the 3D engine, and memory only when the vendor API gives none.
+            if (sensor.Name == "D3D 3D") return true;
+            return !vendorGpuMemory && sensor.Name is "D3D Dedicated Memory Used" or "D3D Dedicated Memory Total";
+        }
+        return true;
+    }
+
+    private static bool IsDriverBound(HardwareType hardware, SensorType sensor) => hardware switch
+    {
+        HardwareType.Cpu => sensor != SensorType.Load,
+        HardwareType.Motherboard or HardwareType.SuperIO or HardwareType.EmbeddedController or HardwareType.Memory => true,
+        _ => false,
+    };
+
+    private static DeviceKind MapDevice(HardwareType type) => type switch
+    {
+        HardwareType.Cpu => DeviceKind.Cpu,
+        HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel => DeviceKind.Gpu,
+        HardwareType.Storage => DeviceKind.Storage,
+        HardwareType.Motherboard or HardwareType.SuperIO or HardwareType.EmbeddedController => DeviceKind.Motherboard,
+        HardwareType.Battery => DeviceKind.Battery,
+        _ => DeviceKind.Other,
+    };
+
+    private static (MetricKind Kind, string Unit) MapSensor(SensorType type) => type switch
+    {
+        SensorType.Voltage => (MetricKind.Voltage, Units.Volt),
+        SensorType.Power => (MetricKind.Power, Units.Watt),
+        SensorType.Clock => (MetricKind.Frequency, Units.Megahertz),
+        SensorType.Temperature => (MetricKind.Temperature, Units.Celsius),
+        SensorType.Load => (MetricKind.Load, Units.Percent),
+        SensorType.Level or SensorType.Humidity => (MetricKind.Level, Units.Percent),
+        SensorType.Fan => (MetricKind.FanSpeed, Units.Rpm),
+        SensorType.SmallData => (MetricKind.Data, Units.Megabyte),
+        SensorType.Current => (MetricKind.Other, "A"),
+        SensorType.Frequency => (MetricKind.Other, "Hz"),
+        SensorType.Flow => (MetricKind.Other, "L/h"),
+        SensorType.Energy => (MetricKind.Other, "mWh"),
+        SensorType.Noise => (MetricKind.Other, "dBA"),
+        _ => (MetricKind.Other, Units.None),
+    };
+
+    private static MetricRole RoleOf(DeviceKind device, ISensor sensor, bool vendorGpuLoad, bool vendorGpuMemory)
+    {
+        string name = sensor.Name;
+        switch (device, sensor.SensorType)
+        {
+            case (DeviceKind.Cpu, SensorType.Temperature):
+                return name is "CPU Package" or "Core (Tctl/Tdie)" or "Core (Tctl)" or "Core (Tdie)" or "CPU Cores" ? MetricRole.CpuTemperature : MetricRole.None;
+            case (DeviceKind.Cpu, SensorType.Power):
+                return name is "Package" or "CPU Package" ? MetricRole.CpuPower : MetricRole.None;
+            case (DeviceKind.Gpu, SensorType.Temperature):
+                return name == "GPU Core" ? MetricRole.GpuTemperature : name == "GPU Hot Spot" ? MetricRole.GpuHotspot : MetricRole.None;
+            case (DeviceKind.Gpu, SensorType.Load):
+                return name == "GPU Core" || (!vendorGpuLoad && name == "D3D 3D") ? MetricRole.GpuLoad : MetricRole.None;
+            case (DeviceKind.Gpu, SensorType.Power):
+                return name is "GPU Package" or "GPU Power" ? MetricRole.GpuPower : MetricRole.None;
+            case (DeviceKind.Gpu, SensorType.Clock):
+                return name == "GPU Core" ? MetricRole.GpuFrequency : MetricRole.None;
+            case (DeviceKind.Gpu, SensorType.SmallData):
+                if (name == (vendorGpuMemory ? "GPU Memory Used" : "D3D Dedicated Memory Used")) return MetricRole.GpuMemoryUsed;
+                if (name == (vendorGpuMemory ? "GPU Memory Total" : "D3D Dedicated Memory Total")) return MetricRole.GpuMemoryTotal;
+                return MetricRole.None;
+            case (DeviceKind.Storage, SensorType.Temperature):
+                return MetricRole.DiskTemperature;
+            case (_, SensorType.Fan):
+                return MetricRole.FanSpeed;
+            default:
+                return MetricRole.None;
+        }
+    }
+
+    public void Poll(long tick, ReadingSink sink)
+    {
+        foreach (var hardware in _hardware)
+        {
+            try { hardware.Update(); }
+            catch (Exception) { /* its sensors keep old values and are caught by plausibility checks below */ }
+        }
+
+        for (int i = 0; i < _entries.Count; i++)
+        {
+            var entry = _entries[i];
+            if (entry.DriverBound && !DriverAvailable)
+            {
+                sink.Add(i, SampleStatus.AccessDenied);
+                continue;
+            }
+
+            float? raw;
+            try { raw = entry.Sensor.Value; }
+            catch (Exception) { raw = null; }
+
+            if (raw is null || !float.IsFinite(raw.Value))
+            {
+                sink.Add(i, entry.EverValid ? SampleStatus.ReadError : SampleStatus.NotSupported);
+                continue;
+            }
+
+            double value = raw.Value;
+            if (!IsPlausible(entry.Kind, value, entry.DriverBound))
+            {
+                sink.Add(i, SampleStatus.ReadError);
+                continue;
+            }
+            entry.EverValid = true;
+            sink.Add(i, value);
+        }
+    }
+
+    /// <summary>
+    /// Rejects values a working sensor cannot produce. A failed read shows up in the library as exactly zero,
+    /// and a zero temperature must not be stored as a measurement. For sensors read through the kernel driver
+    /// the same holds for frequency and voltage; a GPU vendor API, however, legitimately reports 0 MHz when idle.
+    /// </summary>
+    internal static bool IsPlausible(MetricKind kind, double value, bool driverBound) => kind switch
+    {
+        MetricKind.Temperature => value is > 0 and < 150,
+        MetricKind.Frequency or MetricKind.Voltage => driverBound ? value > 0 : value >= 0,
+        MetricKind.Load or MetricKind.Level => value is >= 0 and <= 100.5,
+        MetricKind.Power or MetricKind.FanSpeed or MetricKind.Data => value >= 0,
+        _ => true,
+    };
+
+    public void Dispose()
+    {
+        try { _computer?.Close(); }
+        catch (Exception) { /* shutting down */ }
+        _computer = null;
+    }
+}

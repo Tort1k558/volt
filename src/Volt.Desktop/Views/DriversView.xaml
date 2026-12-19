@@ -1,0 +1,35 @@
+<UserControl x:Class="Volt.Desktop.Views.DriversView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure">
+    <DockPanel Margin="24,20,16,16">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="{i:T nav.drivers}" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{i:T drivers.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+            <WrapPanel Margin="0,0,0,8">
+                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,12,4"
+                         AutomationProperties.Name="{i:T common.search}" ToolTip="{i:T common.search}"/>
+                <CheckBox Content="{i:T drivers.onlyAttention}" IsChecked="{Binding OnlyAttention}" VerticalAlignment="Center" Margin="0,0,12,4"/>
+                <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}" Margin="0,0,12,4"/>
+                <ProgressBar IsIndeterminate="True" Width="120" Height="4" VerticalAlignment="Center" Visibility="{Binding Loading, Converter={StaticResource Visible}}"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Body}" Margin="0,0,0,4"/>
+            <TextBlock Text="{i:T drivers.allGood}" Style="{StaticResource Body}" Foreground="{DynamicResource OkBrush}" Margin="0,0,0,8"
+                       Visibility="{Binding AllGood, Converter={StaticResource Visible}}"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{i:T drivers.note}" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
+        <DataGrid ItemsSource="{Binding View}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                  GridLinesVisibility="Horizontal" SelectionMode="Single" CanUserAddRows="False"
+                  AutomationProperties.Name="{i:T nav.drivers}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="{i:T drivers.col.state}" Binding="{Binding State}" Width="Auto"/>
+                <DataGridTextColumn Header="{i:T drivers.col.device}" Binding="{Binding Device}" Width="2*"/>
+                <DataGridTextColumn Header="{i:T drivers.col.class}" Binding="{Binding Class}" Width="*"/>
+                <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="*"/>
+                <DataGridTextColumn Header="{i:T drivers.col.version}" Binding="{Binding Version}" Width="Auto"/>
+                <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" Width="Auto"/>
+                <DataGridTextColumn Header="{i:T drivers.col.signed}" Binding="{Binding Signed}" Width="Auto"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

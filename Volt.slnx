@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Volt.Bench/Volt.Bench.csproj" />
+    <Project Path="src/Volt.Core/Volt.Core.csproj" />
+    <Project Path="src/Volt.Desktop/Volt.Desktop.csproj" />
+    <Project Path="src/Volt.Storage/Volt.Storage.csproj" />
+    <Project Path="src/Volt.Windows/Volt.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Volt.Tests/Volt.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Volt.Probe/Volt.Probe.csproj" />
+  </Folder>
+</Solution>

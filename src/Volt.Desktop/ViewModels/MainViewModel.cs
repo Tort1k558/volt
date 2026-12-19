@@ -1,0 +1,323 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Services;
+using Volt.Storage;
+using Volt.Windows.Inventory;
+
+namespace Volt.Desktop.ViewModels;
+
+public abstract class PageViewModel : ObservableObject
+{
+    protected PageViewModel(MainViewModel main) => Main = main;
+
+    public MainViewModel Main { get; }
+    public AppServices Services => Main.Services;
+
+    /// <summary>Called every time the page becomes visible.</summary>
+    public virtual void OnShown() { }
+
+    /// <summary>Called about once a second while the page is visible.</summary>
+    public virtual void OnTick() { }
+
+    /// <summary>Called after the language changed, to rebuild texts produced in code.</summary>
+    public virtual void OnLanguageChanged() => RaiseAll();
+
+    protected static void Ui(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+        if (dispatcher.CheckAccess()) action();
+        else dispatcher.BeginInvoke(action);
+    }
+}
+
+public sealed class NavItem(string key, string glyph, PageViewModel page) : ObservableObject
+{
+    public string Key { get; } = key;
+    public string Glyph { get; } = glyph;
+    public PageViewModel Page { get; } = page;
+    public string Title => Loc.T(Key);
+    public void Refresh() => Raise(nameof(Title));
+}
+
+public sealed class MainViewModel : ObservableObject
+{
+    private readonly DispatcherTimer _timer;
+    private NavItem? _selected;
+    private string _banner = "";
+    private bool _bannerIsError;
+    private bool _compactNav;
+    private bool _sensorsReady;
+    private bool _busyRecording;
+
+    public MainViewModel(AppServices services)
+    {
+        Services = services;
+        Overview = new OverviewViewModel(this);
+        SystemPage = new SystemViewModel(this);
+        Drivers = new DriversViewModel(this);
+        Sensors = new SensorsViewModel(this);
+        Sessions = new SessionsViewModel(this);
+        Compare = new CompareViewModel(this);
+        Benchmark = new BenchmarkViewModel(this);
+        Stress = new StressViewModel(this);
+        Settings = new SettingsViewModel(this);
+
+        NavItems =
+        [
+            new NavItem("nav.overview", "\uE80F", Overview),
+            new NavItem("nav.system", "\uE7F8", SystemPage),
+            new NavItem("nav.drivers", "\uE964", Drivers),
+            new NavItem("nav.sensors", "\uE9D9", Sensors),
+            new NavItem("nav.sessions", "\uE81C", Sessions),
+            new NavItem("nav.compare", "\uE8F1", Compare),
+            new NavItem("nav.benchmark", "\uEC4A", Benchmark),
+            new NavItem("nav.stress", "\uE945", Stress),
+            new NavItem("nav.settings", "\uE713", Settings),
+        ];
+        _selected = NavItems[0];
+        Sessions.Initialize();
+
+        ToggleRecordingCommand = new RelayCommand(ToggleRecording, () => SensorsReady && !_busyRecording);
+        AddMarkerCommand = new RelayCommand(() => AddMarker(), () => IsRecording);
+        DismissBannerCommand = new RelayCommand(() => Banner = "");
+
+        services.Recorder.AutoStopped += status => Ui(() => OnAutoStopped(status));
+        Loc.Instance.LanguageChanged += () =>
+        {
+            foreach (var item in NavItems) { item.Refresh(); item.Page.OnLanguageChanged(); }
+            RaiseAll();
+        };
+
+        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        _timer.Tick += (_, _) => Tick();
+        _timer.Start();
+    }
+
+    public AppServices Services { get; }
+    public OverviewViewModel Overview { get; }
+    public SystemViewModel SystemPage { get; }
+    public DriversViewModel Drivers { get; }
+    public SensorsViewModel Sensors { get; }
+    public SessionsViewModel Sessions { get; }
+    public CompareViewModel Compare { get; }
+    public BenchmarkViewModel Benchmark { get; }
+    public StressViewModel Stress { get; }
+    public SettingsViewModel Settings { get; }
+    public ObservableCollection<NavItem> NavItems { get; }
+
+    public RelayCommand ToggleRecordingCommand { get; }
+    public RelayCommand AddMarkerCommand { get; }
+    public RelayCommand DismissBannerCommand { get; }
+
+    public NavItem? SelectedNav
+    {
+        get => _selected;
+        set
+        {
+            if (value is null || !Set(ref _selected, value)) return;
+            Raise(nameof(CurrentPage));
+            value.Page.OnShown();
+        }
+    }
+
+    public PageViewModel CurrentPage => _selected?.Page ?? Overview;
+
+    public bool CompactNav { get => _compactNav; set => Set(ref _compactNav, value); }
+
+    public bool SensorsReady
+    {
+        get => _sensorsReady;
+        private set { if (Set(ref _sensorsReady, value)) CommandRefresh(); }
+    }
+
+    public string Banner
+    {
+        get => _banner;
+        set { if (Set(ref _banner, value)) Raise(nameof(HasBanner)); }
+    }
+
+    public bool BannerIsError { get => _bannerIsError; set => Set(ref _bannerIsError, value); }
+    public bool HasBanner => _banner.Length > 0;
+
+    public bool IsRecording => Services.Recorder.IsRecording;
+    public string RecordingTime => ValueFormatter.Duration(Services.Recorder.ElapsedMs);
+    public string RecordButtonText => IsRecording ? Loc.T("record.stop") : Loc.T("record.start");
+
+    public void ShowBanner(string text, bool error = false)
+    {
+        BannerIsError = error;
+        Banner = text;
+    }
+
+    public void Navigate(PageViewModel page)
+    {
+        SelectedNav = NavItems.First(n => n.Page == page);
+    }
+
+    /// <summary>Opens sensors in the background; the window is usable immediately.</summary>
+    public async Task StartSensorsAsync()
+    {
+        try
+        {
+            await Task.Run(() =>
+            {
+                Services.Hub.Open();
+                Services.Hub.Start();
+            });
+            SensorsReady = true;
+            Overview.OnSensorsReady();
+            Sensors.OnSensorsReady();
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(Loc.F("banner.sensorsFailed", ex.Message), error: true);
+        }
+
+        // Sessions that were left "recording" by a crash are closed and analysed.
+        try
+        {
+            int recovered = await Task.Run(() =>
+            {
+                var stale = Services.Database.ListSessions().Where(s => s.Status == SessionStatus.Recording).Select(s => s.Id).ToList();
+                int n = Services.Database.RecoverInterrupted();
+                foreach (long id in stale) SessionAnalyzer.Analyze(Services.Database, id);
+                return n;
+            });
+            if (recovered > 0)
+            {
+                ShowBanner(Loc.F("banner.recovered", recovered));
+                Services.NotifySessionsChanged();
+            }
+        }
+        catch (Exception)
+        {
+            // Recovery is best effort; the sessions stay listed either way.
+        }
+    }
+
+    private void Tick()
+    {
+        if (IsRecording) Raise(nameof(RecordingTime));
+        CurrentPage.OnTick();
+    }
+
+    private static void Ui(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+        if (dispatcher.CheckAccess()) action();
+        else dispatcher.BeginInvoke(action);
+    }
+
+    private static void CommandRefresh() => System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+
+    public void ToggleRecording()
+    {
+        if (IsRecording) _ = StopRecordingAsync();
+        else _ = StartRecordingAsync();
+    }
+
+    public async Task StartRecordingAsync()
+    {
+        if (IsRecording || _busyRecording) return;
+        _busyRecording = true;
+        CommandRefresh();
+        try
+        {
+            var hub = Services.Hub;
+            await Task.Run(() =>
+            {
+                var snapshot = Services.Snapshot(refresh: true);
+                var info = new SessionInfo
+                {
+                    Name = Loc.F("session.defaultName", DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)),
+                    StartedUtc = DateTime.UtcNow,
+                    PeriodMs = hub.PeriodMs,
+                    AppVersion = AppServices.AppVersion,
+                    Snapshot = snapshot,
+                };
+                Services.Recorder.Start(info, hub.Devices, hub.Metrics);
+                hub.RefreshSlowSources();
+            });
+            Banner = "";
+        }
+        catch (IOException)
+        {
+            ShowBanner(Loc.T("banner.noSpace"), error: true);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(Loc.F("banner.recordFailed", ex.Message), error: true);
+        }
+        finally
+        {
+            _busyRecording = false;
+            OnRecordingStateChanged();
+        }
+    }
+
+    public async Task StopRecordingAsync()
+    {
+        if (!IsRecording || _busyRecording) return;
+        _busyRecording = true;
+        CommandRefresh();
+        long id = Services.Recorder.SessionId;
+        try
+        {
+            await Task.Run(() => Services.Recorder.Stop());
+            OnRecordingStateChanged();
+            await AnalyzeAndOpenAsync(id);
+        }
+        finally
+        {
+            _busyRecording = false;
+            OnRecordingStateChanged();
+        }
+    }
+
+    private async Task AnalyzeAndOpenAsync(long id)
+    {
+        await Task.Run(() => SessionAnalyzer.Analyze(Services.Database, id,
+            data => SystemEventCollector.Collect(data.FrameUtcMs, data.FrameOffsetsMs)));
+        Services.NotifySessionsChanged();
+        Sessions.SelectSession(id);
+        Navigate(Sessions);
+    }
+
+    private void OnAutoStopped(SessionStatus status)
+    {
+        OnRecordingStateChanged();
+        ShowBanner(status == SessionStatus.StoppedLowDisk ? Loc.T("banner.stoppedLowDisk") : Loc.T("banner.stoppedError"), error: true);
+        _ = AnalyzeAndOpenAsync(Services.Recorder.SessionId);
+    }
+
+    private void OnRecordingStateChanged()
+    {
+        Raise(nameof(IsRecording));
+        Raise(nameof(RecordingTime));
+        Raise(nameof(RecordButtonText));
+        Services.NotifyRecordingChanged();
+        Settings.OnRecordingChanged();
+        CommandRefresh();
+    }
+
+    public void AddMarker(string label = "")
+    {
+        if (!IsRecording) return;
+        Services.Recorder.AddMarker(label);
+        ShowBanner(Loc.F("banner.marker", RecordingTime));
+    }
+
+    public void Shutdown()
+    {
+        _timer.Stop();
+        Stress.Shutdown();
+        Benchmark.Shutdown();
+    }
+}

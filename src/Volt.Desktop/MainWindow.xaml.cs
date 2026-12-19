@@ -1,0 +1,79 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using Volt.Desktop.ViewModels;
+
+namespace Volt.Desktop;
+
+public partial class MainWindow : Window
+{
+    private const int HotkeyId = 0x5600;
+    private const int WM_HOTKEY = 0x0312;
+    private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    private HwndSource? _source;
+    private bool _hotkeyRegistered;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        SizeChanged += (_, _) => UpdateLayoutMode();
+        SourceInitialized += OnSourceInitialized;
+        Closed += (_, _) => UnregisterHotkey();
+    }
+
+    private MainViewModel? Vm => DataContext as MainViewModel;
+
+    /// <summary>On a narrow window (e.g. 1280×720 at 200 %) the sidebar shrinks to icons.</summary>
+    private void UpdateLayoutMode()
+    {
+        if (Vm is null) return;
+        bool compact = ActualWidth < 900;
+        Vm.CompactNav = compact;
+        Sidebar.Width = compact ? 64 : 216;
+        AppName.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        // In compact mode recording is controlled from the overview page and with Ctrl+R / Ctrl+M.
+        RecordPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        _source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+        _source?.AddHook(WndProc);
+        if (Vm is { } vm)
+        {
+            if (vm.Services.Settings.MarkerHotkey) RegisterHotkey();
+            vm.Settings.HotkeyChanged += on => { if (on) RegisterHotkey(); else UnregisterHotkey(); };
+        }
+        UpdateLayoutMode();
+    }
+
+    /// <summary>Ctrl+Alt+M places a marker while recording, even when a game has focus.</summary>
+    private void RegisterHotkey()
+    {
+        if (_hotkeyRegistered || _source is null) return;
+        _hotkeyRegistered = RegisterHotKey(_source.Handle, HotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4D);
+    }
+
+    private void UnregisterHotkey()
+    {
+        if (!_hotkeyRegistered || _source is null) return;
+        UnregisterHotKey(_source.Handle, HotkeyId);
+        _hotkeyRegistered = false;
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
+        {
+            Vm?.AddMarker();
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+}

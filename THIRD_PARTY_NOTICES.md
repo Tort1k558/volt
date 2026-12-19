@@ -1,0 +1,35 @@
+# Third-party notices
+
+Volt is licensed under the Mozilla Public License 2.0 (see `LICENSE`). The release package includes the
+following third-party components. Versions are pinned in `Directory.Packages.props` and `packages.lock.json`.
+
+| Component | Version | Licence | Source |
+|---|---|---|---|
+| LibreHardwareMonitorLib | 0.9.6 | MPL-2.0 | https://github.com/LibreHardwareMonitor/LibreHardwareMonitor |
+| DiskInfoToolkit | 1.1.2 | MPL-2.0 | https://github.com/Blacktempel/DiskInfoToolkit |
+| RAMSPDToolkit-NDD | 1.4.2 | MPL-2.0 | https://github.com/Blacktempel/RAMSPDToolkit |
+| BlackSharp.Core | 1.0.7 | MPL-2.0 | https://github.com/Blacktempel/BlackSharp |
+| HidSharp | 2.6.4 | Apache-2.0 | https://software.seekye.com/hidsharp |
+| Microsoft.Data.Sqlite (+ .Core) | 10.0.16 | MIT | https://github.com/dotnet/efcore |
+| SQLitePCLRaw (bundle_e_sqlite3, core, provider, lib) | 2.1.14 | Apache-2.0 | https://github.com/ericsink/SQLitePCL.raw |
+| SQLite | bundled by SQLitePCLRaw | Public domain | https://sqlite.org/copyright.html |
+| System.Management, System.Diagnostics.EventLog, System.IO.Ports, System.IO.FileSystem.AccessControl | 10.0.x / 5.0.0 | MIT | https://github.com/dotnet/runtime |
+| Mono.Posix.NETStandard | 1.0.0 | MIT | https://github.com/mono/mono |
+| .NET runtime and WPF (self-contained release) | 10.0 | MIT | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf |
+
+Development-only dependencies (not shipped): xunit (Apache-2.0), xunit.runner.visualstudio (Apache-2.0),
+Microsoft.NET.Test.Sdk (MIT).
+
+## Kernel driver
+
+Volt does **not** include, install or load a kernel driver of its own. LibreHardwareMonitorLib can use the
+PawnIO driver (https://pawnio.eu, © namazso) when the user has installed it separately and Volt runs as
+administrator. PawnIO modules embedded in LibreHardwareMonitorLib are distributed under that library's licence.
+Redistribution of the PawnIO driver itself is not part of Volt.
+
+## MPL-2.0 source availability
+
+The source code of the MPL-2.0 components is available at the links above. Volt does not modify them.
+
+The full texts of the MIT and Apache-2.0 licences are available at https://opensource.org/license/mit and
+https://www.apache.org/licenses/LICENSE-2.0.

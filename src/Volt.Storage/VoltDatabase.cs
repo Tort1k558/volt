@@ -1,0 +1,654 @@
+﻿using System.Globalization;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Volt.Core.Model;
+
+namespace Volt.Storage;
+
+/// <summary>
+/// SQLite store in the user's local profile. One connection, serialised by a lock: the recorder thread writes
+/// batches, the UI thread reads sessions.
+/// </summary>
+public sealed class VoltDatabase : IDisposable
+{
+    public const string FileName = "volt.db";
+
+    /// <summary>Ordered, append-only list. A released migration is never edited; new changes get a new number.</summary>
+    private static readonly (int Version, string Sql)[] Migrations =
+    [
+        (1, """
+            CREATE TABLE config_snapshots(
+                id INTEGER PRIMARY KEY,
+                taken_utc TEXT NOT NULL,
+                json TEXT NOT NULL);
+            CREATE TABLE sessions(
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                started_utc TEXT NOT NULL,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                period_ms INTEGER NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                status INTEGER NOT NULL,
+                app_version TEXT NOT NULL DEFAULT '',
+                snapshot_id INTEGER REFERENCES config_snapshots(id),
+                checks_json TEXT NOT NULL DEFAULT '[]');
+            CREATE TABLE devices(
+                session_id INTEGER NOT NULL,
+                device_key TEXT NOT NULL,
+                kind INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                PRIMARY KEY(session_id, device_key)) WITHOUT ROWID;
+            CREATE TABLE metrics(
+                session_id INTEGER NOT NULL,
+                ordinal INTEGER NOT NULL,
+                metric_key TEXT NOT NULL,
+                device_key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                kind INTEGER NOT NULL,
+                unit TEXT NOT NULL,
+                source TEXT NOT NULL,
+                role INTEGER NOT NULL,
+                interval_s INTEGER NOT NULL,
+                PRIMARY KEY(session_id, ordinal)) WITHOUT ROWID;
+            CREATE TABLE frames(
+                session_id INTEGER NOT NULL,
+                seq INTEGER NOT NULL,
+                utc_ms INTEGER NOT NULL,
+                offset_ms INTEGER NOT NULL,
+                PRIMARY KEY(session_id, seq)) WITHOUT ROWID;
+            CREATE TABLE readings(
+                session_id INTEGER NOT NULL,
+                ordinal INTEGER NOT NULL,
+                seq INTEGER NOT NULL,
+                value REAL,
+                status INTEGER NOT NULL,
+                PRIMARY KEY(session_id, ordinal, seq)) WITHOUT ROWID;
+            CREATE TABLE events(
+                id INTEGER PRIMARY KEY,
+                session_id INTEGER NOT NULL,
+                kind INTEGER NOT NULL,
+                rule_id TEXT NOT NULL,
+                rule_version INTEGER NOT NULL,
+                severity INTEGER NOT NULL,
+                device_key TEXT,
+                metric_key TEXT,
+                start_ms INTEGER NOT NULL,
+                end_ms INTEGER NOT NULL,
+                facts_json TEXT NOT NULL DEFAULT '{}');
+            CREATE INDEX ix_events_session ON events(session_id, start_ms);
+            """),
+        (2, """
+            CREATE TABLE test_runs(
+                id INTEGER PRIMARY KEY,
+                kind TEXT NOT NULL,
+                started_utc TEXT NOT NULL,
+                summary TEXT NOT NULL DEFAULT '',
+                json TEXT NOT NULL);
+            CREATE INDEX ix_test_runs_kind ON test_runs(kind, started_utc);
+            """),
+    ];
+
+    private readonly SqliteConnection _connection;
+    private readonly object _lock = new();
+
+    private VoltDatabase(SqliteConnection connection, string path)
+    {
+        _connection = connection;
+        FilePath = path;
+    }
+
+    public string FilePath { get; }
+    public static int LatestSchemaVersion => Migrations[^1].Version;
+
+    public static VoltDatabase Open(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, FileName);
+        bool isNew = !File.Exists(path);
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        connection.Open();
+        var db = new VoltDatabase(connection, path);
+        try
+        {
+            // auto_vacuum only takes effect before the first table is created.
+            if (isNew) db.Execute("PRAGMA auto_vacuum=INCREMENTAL;");
+            db.Execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;");
+            db.Migrate();
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+        return db;
+    }
+
+    private void Migrate()
+    {
+        Execute("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_utc TEXT NOT NULL);");
+        int current = SchemaVersion();
+        if (current > LatestSchemaVersion)
+            throw new InvalidOperationException($"The database has schema {current}; this build understands up to {LatestSchemaVersion}.");
+        foreach (var (version, sql) in Migrations)
+        {
+            if (version <= current) continue;
+            using var tx = _connection.BeginTransaction();
+            Execute(sql, tx);
+            using var cmd = Command("INSERT INTO schema_migrations(version, applied_utc) VALUES($v, $t);", tx);
+            cmd.Parameters.AddWithValue("$v", version);
+            cmd.Parameters.AddWithValue("$t", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
+    }
+
+    public int SchemaVersion()
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("SELECT COALESCE(MAX(version), 0) FROM schema_migrations;");
+            return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+    }
+
+    // ---- writing ------------------------------------------------------------------------------------------------
+
+    public long CreateSession(SessionInfo info, IReadOnlyList<DeviceInfo> devices, IReadOnlyList<MetricInfo> metrics)
+    {
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            long? snapshotId = null;
+            if (info.Snapshot is not null)
+            {
+                using var snap = Command("INSERT INTO config_snapshots(taken_utc, json) VALUES($t, $j); SELECT last_insert_rowid();", tx);
+                snap.Parameters.AddWithValue("$t", info.Snapshot.TakenUtc.ToString("O", CultureInfo.InvariantCulture));
+                snap.Parameters.AddWithValue("$j", JsonSerializer.Serialize(info.Snapshot));
+                snapshotId = (long)snap.ExecuteScalar()!;
+            }
+
+            using (var cmd = Command("""
+                INSERT INTO sessions(name, started_utc, duration_ms, period_ms, note, status, app_version, snapshot_id)
+                VALUES($n, $s, $d, $p, $note, $st, $v, $snap); SELECT last_insert_rowid();
+                """, tx))
+            {
+                cmd.Parameters.AddWithValue("$n", info.Name);
+                cmd.Parameters.AddWithValue("$s", info.StartedUtc.ToString("O", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("$d", info.DurationMs);
+                cmd.Parameters.AddWithValue("$p", info.PeriodMs);
+                cmd.Parameters.AddWithValue("$note", info.Note);
+                cmd.Parameters.AddWithValue("$st", (int)info.Status);
+                cmd.Parameters.AddWithValue("$v", info.AppVersion);
+                cmd.Parameters.AddWithValue("$snap", (object?)snapshotId ?? DBNull.Value);
+                info.Id = (long)cmd.ExecuteScalar()!;
+            }
+
+            using (var cmd = Command("INSERT INTO devices(session_id, device_key, kind, name) VALUES($s, $k, $kind, $n);", tx))
+            {
+                var s = cmd.Parameters.Add("$s", SqliteType.Integer);
+                var k = cmd.Parameters.Add("$k", SqliteType.Text);
+                var kind = cmd.Parameters.Add("$kind", SqliteType.Integer);
+                var n = cmd.Parameters.Add("$n", SqliteType.Text);
+                foreach (var d in devices)
+                {
+                    s.Value = info.Id; k.Value = d.Key; kind.Value = (int)d.Kind; n.Value = d.Name;
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            using (var cmd = Command("""
+                INSERT INTO metrics(session_id, ordinal, metric_key, device_key, name, kind, unit, source, role, interval_s)
+                VALUES($s, $o, $k, $d, $n, $kind, $u, $src, $r, $i);
+                """, tx))
+            {
+                // No declared type: each value is bound by its own CLR type.
+                var p = new[] { "$s", "$o", "$k", "$d", "$n", "$kind", "$u", "$src", "$r", "$i" }.Select(name =>
+                {
+                    var parameter = cmd.CreateParameter();
+                    parameter.ParameterName = name;
+                    cmd.Parameters.Add(parameter);
+                    return parameter;
+                }).ToArray();
+                for (int i = 0; i < metrics.Count; i++)
+                {
+                    var m = metrics[i];
+                    p[0].Value = info.Id; p[1].Value = i; p[2].Value = m.Key; p[3].Value = m.DeviceKey; p[4].Value = m.Name;
+                    p[5].Value = (int)m.Kind; p[6].Value = m.Unit; p[7].Value = m.Source; p[8].Value = (int)m.Role; p[9].Value = m.IntervalSeconds;
+                    cmd.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+            return info.Id;
+        }
+    }
+
+    /// <summary>Writes a batch of frames in one transaction: either the whole batch is stored or none of it.</summary>
+    /// <param name="offsetBaseMs">Subtracted from frame offsets so that the session starts at zero.</param>
+    public void AppendFrames(long sessionId, int firstSeq, IReadOnlyList<Frame> frames, long offsetBaseMs = 0)
+    {
+        if (frames.Count == 0) return;
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            using var frameCmd = Command("INSERT INTO frames(session_id, seq, utc_ms, offset_ms) VALUES($s, $q, $u, $o);", tx);
+            var fs = frameCmd.Parameters.Add("$s", SqliteType.Integer);
+            var fq = frameCmd.Parameters.Add("$q", SqliteType.Integer);
+            var fu = frameCmd.Parameters.Add("$u", SqliteType.Integer);
+            var fo = frameCmd.Parameters.Add("$o", SqliteType.Integer);
+            using var readCmd = Command("INSERT OR REPLACE INTO readings(session_id, ordinal, seq, value, status) VALUES($s, $o, $q, $v, $st);", tx);
+            var rs = readCmd.Parameters.Add("$s", SqliteType.Integer);
+            var ro = readCmd.Parameters.Add("$o", SqliteType.Integer);
+            var rq = readCmd.Parameters.Add("$q", SqliteType.Integer);
+            var rv = readCmd.Parameters.Add("$v", SqliteType.Real);
+            var rst = readCmd.Parameters.Add("$st", SqliteType.Integer);
+
+            for (int i = 0; i < frames.Count; i++)
+            {
+                var frame = frames[i];
+                int seq = firstSeq + i;
+                fs.Value = sessionId; fq.Value = seq;
+                fu.Value = new DateTimeOffset(DateTime.SpecifyKind(frame.Utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+                fo.Value = frame.OffsetMs - offsetBaseMs;
+                frameCmd.ExecuteNonQuery();
+                foreach (var r in frame.Readings)
+                {
+                    rs.Value = sessionId; ro.Value = r.MetricIndex; rq.Value = seq;
+                    // A reading without a value is stored as NULL with its status, never as zero.
+                    rv.Value = r.IsOk ? r.Value : DBNull.Value;
+                    rst.Value = (int)(r.IsOk ? SampleStatus.Ok : r.Status == SampleStatus.Ok ? SampleStatus.ReadError : r.Status);
+                    readCmd.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+        }
+    }
+
+    public void FinishSession(long sessionId, SessionStatus status, long durationMs)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("UPDATE sessions SET status=$st, duration_ms=$d WHERE id=$id;");
+            cmd.Parameters.AddWithValue("$st", (int)status);
+            cmd.Parameters.AddWithValue("$d", durationMs);
+            cmd.Parameters.AddWithValue("$id", sessionId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Sessions still marked as recording belong to a run that never finished. Their stored batches are kept
+    /// and the session is marked interrupted.
+    /// </summary>
+    public int RecoverInterrupted()
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("""
+                UPDATE sessions SET status=$interrupted,
+                    duration_ms=COALESCE((SELECT MAX(offset_ms) FROM frames WHERE frames.session_id=sessions.id), 0)
+                WHERE status=$recording;
+                """);
+            cmd.Parameters.AddWithValue("$interrupted", (int)SessionStatus.Interrupted);
+            cmd.Parameters.AddWithValue("$recording", (int)SessionStatus.Recording);
+            return cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void AddEvent(long sessionId, SessionEvent ev)
+    {
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            InsertEvent(sessionId, ev, tx);
+            tx.Commit();
+        }
+    }
+
+    /// <summary>Replaces rule and system events of a session; user markers are kept.</summary>
+    public void SaveAnalysis(long sessionId, IEnumerable<SessionEvent> events, IEnumerable<RuleCheck> checks)
+    {
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            using (var del = Command("DELETE FROM events WHERE session_id=$s AND kind<>$marker;", tx))
+            {
+                del.Parameters.AddWithValue("$s", sessionId);
+                del.Parameters.AddWithValue("$marker", (int)EventKind.Marker);
+                del.ExecuteNonQuery();
+            }
+            foreach (var ev in events.Where(e => e.Kind != EventKind.Marker)) InsertEvent(sessionId, ev, tx);
+            using (var cmd = Command("UPDATE sessions SET checks_json=$c WHERE id=$s;", tx))
+            {
+                cmd.Parameters.AddWithValue("$c", JsonSerializer.Serialize(checks.ToList()));
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    private void InsertEvent(long sessionId, SessionEvent ev, SqliteTransaction tx)
+    {
+        using var cmd = Command("""
+            INSERT INTO events(session_id, kind, rule_id, rule_version, severity, device_key, metric_key, start_ms, end_ms, facts_json)
+            VALUES($s, $k, $r, $rv, $sev, $d, $m, $a, $b, $f);
+            """, tx);
+        cmd.Parameters.AddWithValue("$s", sessionId);
+        cmd.Parameters.AddWithValue("$k", (int)ev.Kind);
+        cmd.Parameters.AddWithValue("$r", ev.RuleId);
+        cmd.Parameters.AddWithValue("$rv", ev.RuleVersion);
+        cmd.Parameters.AddWithValue("$sev", (int)ev.Severity);
+        cmd.Parameters.AddWithValue("$d", (object?)ev.DeviceKey ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$m", (object?)ev.MetricKey ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$a", ev.StartMs);
+        cmd.Parameters.AddWithValue("$b", ev.EndMs);
+        cmd.Parameters.AddWithValue("$f", JsonSerializer.Serialize(ev.Facts));
+        cmd.ExecuteNonQuery();
+    }
+
+    public void UpdateMeta(long sessionId, string name, string note)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("UPDATE sessions SET name=$n, note=$note WHERE id=$id;");
+            cmd.Parameters.AddWithValue("$n", name);
+            cmd.Parameters.AddWithValue("$note", note);
+            cmd.Parameters.AddWithValue("$id", sessionId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void DeleteSession(long sessionId)
+    {
+        lock (_lock)
+        {
+            using (var tx = _connection.BeginTransaction())
+            {
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices" })
+                {
+                    using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
+                    cmd.Parameters.AddWithValue("$s", sessionId);
+                    cmd.ExecuteNonQuery();
+                }
+                object? snapshotId;
+                using (var cmd = Command("SELECT snapshot_id FROM sessions WHERE id=$s;", tx))
+                {
+                    cmd.Parameters.AddWithValue("$s", sessionId);
+                    snapshotId = cmd.ExecuteScalar();
+                }
+                // The snapshot row is referenced by the session, so the session goes first.
+                using (var cmd = Command("DELETE FROM sessions WHERE id=$s;", tx))
+                {
+                    cmd.Parameters.AddWithValue("$s", sessionId);
+                    cmd.ExecuteNonQuery();
+                }
+                if (snapshotId is long snapshot)
+                {
+                    using var cmd = Command("DELETE FROM config_snapshots WHERE id=$id;", tx);
+                    cmd.Parameters.AddWithValue("$id", snapshot);
+                    cmd.ExecuteNonQuery();
+                }
+                tx.Commit();
+            }
+            Execute("PRAGMA incremental_vacuum;");
+        }
+    }
+
+    /// <summary>Stores a complete session, for example an imported trace. Returns the new id.</summary>
+    public long ImportSession(SessionData data)
+    {
+        var info = data.Info;
+        long id = CreateSession(info, data.Devices, data.Series.Select(s => s.Metric).ToList());
+
+        var cursor = new int[data.Series.Count];
+        var batch = new List<Frame>(512);
+        int firstSeq = 0;
+        var readings = new List<Reading>();
+        for (int f = 0; f < data.FrameOffsetsMs.Length; f++)
+        {
+            long t = data.FrameOffsetsMs[f];
+            readings.Clear();
+            for (int s = 0; s < data.Series.Count; s++)
+            {
+                var series = data.Series[s];
+                while (cursor[s] < series.Count && series.T[cursor[s]] < t) cursor[s]++;
+                if (cursor[s] < series.Count && series.T[cursor[s]] == t)
+                    readings.Add(new Reading(s, series.V[cursor[s]], series.S[cursor[s]]));
+            }
+            batch.Add(new Frame
+            {
+                Utc = DateTimeOffset.FromUnixTimeMilliseconds(data.FrameUtcMs[f]).UtcDateTime,
+                OffsetMs = t,
+                Readings = readings.ToArray(),
+            });
+            if (batch.Count == 512)
+            {
+                AppendFrames(id, firstSeq, batch);
+                firstSeq += batch.Count;
+                batch.Clear();
+            }
+        }
+        AppendFrames(id, firstSeq, batch);
+        FinishSession(id, info.Status == SessionStatus.Recording ? SessionStatus.Completed : info.Status, info.DurationMs);
+        foreach (var marker in data.Events.Where(e => e.Kind == EventKind.Marker)) AddEvent(id, marker);
+        SaveAnalysis(id, data.Events, data.Checks);
+        return id;
+    }
+
+    // ---- reading ------------------------------------------------------------------------------------------------
+
+    public List<SessionInfo> ListSessions()
+    {
+        lock (_lock)
+        {
+            var list = new List<SessionInfo>();
+            using var cmd = Command("""
+                SELECT s.id, s.name, s.started_utc, s.duration_ms, s.period_ms, s.note, s.status, s.app_version, c.json,
+                       (SELECT COUNT(*) FROM events e WHERE e.session_id=s.id AND e.kind<>1)
+                FROM sessions s LEFT JOIN config_snapshots c ON c.id=s.snapshot_id
+                ORDER BY s.started_utc DESC, s.id DESC;
+                """);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) list.Add(ReadInfo(reader));
+            return list;
+        }
+    }
+
+    private static SessionInfo ReadInfo(SqliteDataReader reader) => new()
+    {
+        Id = reader.GetInt64(0),
+        Name = reader.GetString(1),
+        StartedUtc = DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+        DurationMs = reader.GetInt64(3),
+        PeriodMs = reader.GetInt32(4),
+        Note = reader.GetString(5),
+        Status = (SessionStatus)reader.GetInt32(6),
+        AppVersion = reader.GetString(7),
+        Snapshot = reader.IsDBNull(8) ? null : JsonSerializer.Deserialize<ConfigSnapshot>(reader.GetString(8)),
+        EventCount = reader.GetInt32(9),
+    };
+
+    public SessionData? LoadSession(long sessionId)
+    {
+        lock (_lock)
+        {
+            SessionInfo info;
+            string checksJson;
+            using (var cmd = Command("""
+                SELECT s.id, s.name, s.started_utc, s.duration_ms, s.period_ms, s.note, s.status, s.app_version, c.json,
+                       (SELECT COUNT(*) FROM events e WHERE e.session_id=s.id AND e.kind<>1), s.checks_json
+                FROM sessions s LEFT JOIN config_snapshots c ON c.id=s.snapshot_id WHERE s.id=$id;
+                """))
+            {
+                cmd.Parameters.AddWithValue("$id", sessionId);
+                using var reader = cmd.ExecuteReader();
+                if (!reader.Read()) return null;
+                info = ReadInfo(reader);
+                checksJson = reader.GetString(10);
+            }
+
+            var devices = new List<DeviceInfo>();
+            using (var cmd = Command("SELECT device_key, kind, name FROM devices WHERE session_id=$id;"))
+            {
+                cmd.Parameters.AddWithValue("$id", sessionId);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read()) devices.Add(new DeviceInfo(reader.GetString(0), (DeviceKind)reader.GetInt32(1), reader.GetString(2)));
+            }
+
+            var metrics = new List<MetricInfo>();
+            using (var cmd = Command("SELECT metric_key, device_key, name, kind, unit, source, role, interval_s FROM metrics WHERE session_id=$id ORDER BY ordinal;"))
+            {
+                cmd.Parameters.AddWithValue("$id", sessionId);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                    metrics.Add(new MetricInfo(reader.GetString(0), reader.GetString(1), reader.GetString(2), (MetricKind)reader.GetInt32(3),
+                        reader.GetString(4), reader.GetString(5), (MetricRole)reader.GetInt32(6), reader.GetInt32(7)));
+            }
+            // Devices are stored without order; show them in the order their metrics were registered.
+            devices = devices.OrderBy(d => { int i = metrics.FindIndex(m => m.DeviceKey == d.Key); return i < 0 ? int.MaxValue : i; }).ToList();
+
+            var offsets = new List<long>();
+            var utc = new List<long>();
+            using (var cmd = Command("SELECT utc_ms, offset_ms FROM frames WHERE session_id=$id ORDER BY seq;"))
+            {
+                cmd.Parameters.AddWithValue("$id", sessionId);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    utc.Add(reader.GetInt64(0));
+                    offsets.Add(reader.GetInt64(1));
+                }
+            }
+
+            var t = metrics.Select(_ => new List<long>()).ToArray();
+            var v = metrics.Select(_ => new List<double>()).ToArray();
+            var st = metrics.Select(_ => new List<SampleStatus>()).ToArray();
+            using (var cmd = Command("SELECT ordinal, seq, value, status FROM readings WHERE session_id=$id ORDER BY ordinal, seq;"))
+            {
+                cmd.Parameters.AddWithValue("$id", sessionId);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    int ordinal = reader.GetInt32(0);
+                    int seq = reader.GetInt32(1);
+                    if ((uint)ordinal >= (uint)metrics.Count || (uint)seq >= (uint)offsets.Count) continue;
+                    var status = (SampleStatus)reader.GetInt32(3);
+                    bool hasValue = !reader.IsDBNull(2) && status == SampleStatus.Ok;
+                    t[ordinal].Add(offsets[seq]);
+                    v[ordinal].Add(hasValue ? reader.GetDouble(2) : double.NaN);
+                    st[ordinal].Add(hasValue ? SampleStatus.Ok : status == SampleStatus.Ok ? SampleStatus.ReadError : status);
+                }
+            }
+
+            var events = new List<SessionEvent>();
+            using (var cmd = Command("SELECT kind, rule_id, rule_version, severity, device_key, metric_key, start_ms, end_ms, facts_json FROM events WHERE session_id=$id ORDER BY start_ms, id;"))
+            {
+                cmd.Parameters.AddWithValue("$id", sessionId);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    events.Add(new SessionEvent
+                    {
+                        Kind = (EventKind)reader.GetInt32(0), RuleId = reader.GetString(1), RuleVersion = reader.GetInt32(2),
+                        Severity = (Severity)reader.GetInt32(3),
+                        DeviceKey = reader.IsDBNull(4) ? null : reader.GetString(4),
+                        MetricKey = reader.IsDBNull(5) ? null : reader.GetString(5),
+                        StartMs = reader.GetInt64(6), EndMs = reader.GetInt64(7),
+                        Facts = JsonSerializer.Deserialize<Dictionary<string, string>>(reader.GetString(8)) ?? [],
+                    });
+                }
+            }
+
+            return new SessionData
+            {
+                Info = info,
+                Devices = devices,
+                Series = metrics.Select((m, i) => new Series { Metric = m, T = t[i].ToArray(), V = v[i].ToArray(), S = st[i].ToArray() }).ToList(),
+                FrameOffsetsMs = offsets.ToArray(),
+                FrameUtcMs = utc.ToArray(),
+                Events = events,
+                Checks = JsonSerializer.Deserialize<List<RuleCheck>>(checksJson) ?? [],
+            };
+        }
+    }
+
+    // ---- benchmark and stress results ---------------------------------------------------------------------------
+
+    public sealed record TestRun(long Id, string Kind, DateTime StartedUtc, string Summary, string Json);
+
+    public long SaveRun(string kind, DateTime startedUtc, string summary, string json)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("INSERT INTO test_runs(kind, started_utc, summary, json) VALUES($k, $s, $sum, $j); SELECT last_insert_rowid();");
+            cmd.Parameters.AddWithValue("$k", kind);
+            cmd.Parameters.AddWithValue("$s", startedUtc.ToString("O", CultureInfo.InvariantCulture));
+            cmd.Parameters.AddWithValue("$sum", summary);
+            cmd.Parameters.AddWithValue("$j", json);
+            return (long)cmd.ExecuteScalar()!;
+        }
+    }
+
+    public List<TestRun> ListRuns(string kind)
+    {
+        lock (_lock)
+        {
+            var list = new List<TestRun>();
+            using var cmd = Command("SELECT id, kind, started_utc, summary, json FROM test_runs WHERE kind=$k ORDER BY started_utc DESC, id DESC;");
+            cmd.Parameters.AddWithValue("$k", kind);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                list.Add(new TestRun(reader.GetInt64(0), reader.GetString(1),
+                    DateTime.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), reader.GetString(3), reader.GetString(4)));
+            return list;
+        }
+    }
+
+    public void DeleteRun(long id)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("DELETE FROM test_runs WHERE id=$id;");
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Size of the database with its write-ahead log, in bytes.</summary>
+    public long SizeBytes()
+    {
+        long total = 0;
+        foreach (string path in new[] { FilePath, FilePath + "-wal", FilePath + "-shm" })
+        {
+            try { if (File.Exists(path)) total += new FileInfo(path).Length; }
+            catch (IOException) { /* being rotated */ }
+        }
+        return total;
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------------
+
+    private SqliteCommand Command(string sql, SqliteTransaction? tx = null)
+    {
+        var cmd = _connection.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Transaction = tx;
+        return cmd;
+    }
+
+    private void Execute(string sql, SqliteTransaction? tx = null)
+    {
+        using var cmd = Command(sql, tx);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            try { Execute("PRAGMA wal_checkpoint(TRUNCATE);"); }
+            catch (SqliteException) { /* closing anyway */ }
+            _connection.Dispose();
+        }
+    }
+}

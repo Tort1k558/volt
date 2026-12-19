@@ -1,0 +1,35 @@
+name: Hardware report / Отчёт о железе
+description: Tell us which sensors work on your PC / Какие датчики работают на вашем ПК
+labels: [hardware-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `Volt.Probe.exe 15 report.md` and attach the file. If you can, run it once more as administrator with PawnIO installed.
+        The report contains model names, driver versions and sensor values only. Please check it before posting.
+
+        Запустите `Volt.Probe.exe 15 report.md` и приложите файл. Если можете — ещё раз от имени администратора с установленным PawnIO.
+        В отчёте только модели, версии драйверов и значения датчиков. Пожалуйста, проверьте его перед отправкой.
+  - type: input
+    id: summary
+    attributes:
+      label: CPU / GPU / board / Процессор / видеокарта / плата
+      placeholder: Intel Core i5-12400F / NVIDIA RTX 3060 / MSI B660
+    validations:
+      required: true
+  - type: textarea
+    id: report-user
+    attributes:
+      label: Report as normal user / Отчёт обычного пользователя
+      description: Attach or paste report.md / Приложите или вставьте report.md
+    validations:
+      required: true
+  - type: textarea
+    id: report-admin
+    attributes:
+      label: Report as administrator (optional) / Отчёт администратора (необязательно)
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything wrong or missing? / Что неверно или чего не хватает?
+      description: For example a temperature that is clearly wrong, or a sensor HWiNFO shows but Volt does not.

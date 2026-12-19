@@ -1,0 +1,256 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Windows;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Core.Sampling;
+using Volt.Desktop.Controls;
+using Volt.Desktop.Infrastructure;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class OverviewRow : ObservableObject
+{
+    private string _value = ValueFormatter.Missing;
+    public OverviewRow(string labelKey, MetricRole role, string? deviceKey = null, string? labelText = null)
+    {
+        LabelKey = labelKey;
+        Role = role;
+        DeviceKey = deviceKey;
+        LabelText = labelText;
+    }
+
+    public string LabelKey { get; }
+    public string? LabelText { get; }
+    public MetricRole Role { get; }
+    public string? DeviceKey { get; }
+    public string Label => LabelText ?? Loc.T(LabelKey);
+    public string Value { get => _value; set => Set(ref _value, value); }
+    public void Refresh() => Raise(nameof(Label));
+}
+
+public sealed class OverviewCard : ObservableObject
+{
+    private double _bar = double.NaN;
+    private string _headline = ValueFormatter.Missing;
+
+    public string TitleKey { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string Glyph { get; init; } = "";
+    public string? DeviceKey { get; init; }
+    public MetricRole HeadlineRole { get; init; }
+    public ObservableCollection<OverviewRow> Rows { get; } = [];
+
+    public string Title => Loc.T(TitleKey);
+    public string Headline { get => _headline; set => Set(ref _headline, value); }
+    /// <summary>0..100 for the load bar; NaN hides it.</summary>
+    public double Bar { get => _bar; set { if (Set(ref _bar, value)) Raise(nameof(HasBar)); } }
+    public bool HasBar => !double.IsNaN(_bar);
+    public void Refresh() { Raise(nameof(Title)); foreach (var r in Rows) r.Refresh(); }
+}
+
+public sealed class SourceLine(string text, bool limited)
+{
+    public string Text { get; } = text;
+    public bool Limited { get; } = limited;
+    public string Symbol => Limited ? "⚠" : "✓";
+}
+
+public sealed class OverviewViewModel : PageViewModel
+{
+    private ChartSeries? _cpuChart, _gpuChart;
+    private double _chartFrom, _chartTo = 1, _cursor = double.NaN;
+
+    public OverviewViewModel(MainViewModel main) : base(main)
+    {
+        RestartElevatedCommand = new RelayCommand(RestartElevated, () => !Services.Elevated);
+    }
+
+    public ObservableCollection<OverviewCard> Cards { get; } = [];
+    public ObservableCollection<SourceLine> Sources { get; } = [];
+    public RelayCommand RestartElevatedCommand { get; }
+
+    public bool Ready => Main.SensorsReady;
+    public string CollectionState => !Main.SensorsReady
+        ? Loc.T("overview.starting")
+        : Loc.F("overview.collecting", Services.Hub.PeriodMs / 1000, Services.Hub.Metrics.Count);
+    public bool AccessLimited => Main.SensorsReady && !Services.KernelDriverAvailable;
+    public string AccessHint => Services.Elevated ? Loc.T("overview.access.nodriver") : Loc.T("overview.access.notelevated");
+
+    public ChartSeries? CpuChart { get => _cpuChart; set => Set(ref _cpuChart, value); }
+    public ChartSeries? GpuChart { get => _gpuChart; set => Set(ref _gpuChart, value); }
+    public double ChartFrom { get => _chartFrom; set => Set(ref _chartFrom, value); }
+    public double ChartTo { get => _chartTo; set => Set(ref _chartTo, value); }
+    public double Cursor { get => _cursor; set => Set(ref _cursor, value); }
+
+    public void OnSensorsReady()
+    {
+        BuildCards();
+        BuildSources();
+        Raise(nameof(Ready));
+        Raise(nameof(CollectionState));
+        Raise(nameof(AccessLimited));
+        OnTick();
+    }
+
+    private void BuildCards()
+    {
+        Cards.Clear();
+        var hub = Services.Hub;
+        var snapshot = Services.Snapshot();
+
+        var cpu = hub.Devices.FirstOrDefault(d => d.Kind == DeviceKind.Cpu);
+        if (cpu is not null)
+        {
+            var card = new OverviewCard { TitleKey = "overview.cpu", Name = cpu.Name, Glyph = "\uE950", DeviceKey = cpu.Key, HeadlineRole = MetricRole.CpuLoadTotal };
+            card.Rows.Add(new OverviewRow("overview.frequency", MetricRole.CpuFrequency, cpu.Key));
+            card.Rows.Add(new OverviewRow("overview.temperature", MetricRole.CpuTemperature, cpu.Key));
+            card.Rows.Add(new OverviewRow("overview.power", MetricRole.CpuPower, cpu.Key));
+            card.Rows.Add(new OverviewRow("overview.limit", MetricRole.CpuPerformanceLimit, cpu.Key));
+            Cards.Add(card);
+        }
+
+        foreach (var gpu in hub.Devices.Where(d => d.Kind == DeviceKind.Gpu))
+        {
+            var card = new OverviewCard { TitleKey = "overview.gpu", Name = gpu.Name, Glyph = "\uE7F4", DeviceKey = gpu.Key, HeadlineRole = MetricRole.GpuLoad };
+            card.Rows.Add(new OverviewRow("overview.temperature", MetricRole.GpuTemperature, gpu.Key));
+            card.Rows.Add(new OverviewRow("overview.hotspot", MetricRole.GpuHotspot, gpu.Key));
+            card.Rows.Add(new OverviewRow("overview.power", MetricRole.GpuPower, gpu.Key));
+            card.Rows.Add(new OverviewRow("overview.vram", MetricRole.GpuMemoryUsed, gpu.Key));
+            card.Rows.Add(new OverviewRow("overview.frequency", MetricRole.GpuFrequency, gpu.Key));
+            Cards.Add(card);
+        }
+        // Adapters without sensors (for example an integrated GPU) still appear, from the inventory.
+        foreach (var g in snapshot.Gpus.Where(g => !hub.Devices.Any(d => d.Kind == DeviceKind.Gpu && d.Name == g.Name)))
+            Cards.Add(new OverviewCard { TitleKey = "overview.gpu", Name = g.Name, Glyph = "\uE7F4", Headline = Loc.T("overview.nosensors") });
+
+        var ram = new OverviewCard
+        {
+            TitleKey = "overview.ram",
+            Name = ValueFormatter.Bytes(snapshot.RamTotalBytes, Loc.Instance.Localizer.Culture) +
+                   (snapshot.RamModules.FirstOrDefault()?.ConfiguredSpeed is > 0 and var speed ? $", {speed} MT/s" : ""),
+            Glyph = "\uE964", DeviceKey = "memory", HeadlineRole = MetricRole.RamUsed,
+        };
+        ram.Rows.Add(new OverviewRow("overview.ram.available", MetricRole.RamAvailable, "memory"));
+        ram.Rows.Add(new OverviewRow("overview.commit", MetricRole.CommitUsed, "memory"));
+        ram.Rows.Add(new OverviewRow("overview.commitlimit", MetricRole.CommitLimit, "memory"));
+        ram.Rows.Add(new OverviewRow("overview.commitpercent", MetricRole.CommitPercent, "memory"));
+        Cards.Add(ram);
+
+        var disks = new OverviewCard { TitleKey = "overview.storage", Name = Loc.F("overview.disks", snapshot.Disks.Count), Glyph = "\uEDA2", Headline = "" };
+        foreach (var disk in hub.Devices.Where(d => d.Kind == DeviceKind.Storage).GroupBy(d => d.Name).Select(g => g.First()))
+        {
+            disks.Rows.Add(new OverviewRow("", MetricRole.DiskHealth, disk.Key, disk.Name));
+            if (hub.Metrics.Any(m => m.DeviceKey == disk.Key && m.Role == MetricRole.DiskTemperature))
+                disks.Rows.Add(new OverviewRow("", MetricRole.DiskTemperature, disk.Key, "   " + Loc.T("overview.temperature")));
+        }
+        Cards.Add(disks);
+    }
+
+    private void BuildSources()
+    {
+        Sources.Clear();
+        foreach (var s in Services.Hub.SourceStatuses)
+        {
+            string detail = s.DetailKey is null ? "" : Loc.Instance.Localizer.Format(s.DetailKey, s.Detail);
+            Sources.Add(new SourceLine($"{s.Name}: {detail}", s.Health != SourceHealth.Ok));
+        }
+    }
+
+    public override void OnTick()
+    {
+        if (!Main.SensorsReady) return;
+        var hub = Services.Hub;
+        var metrics = hub.Metrics;
+        var live = hub.Live.Snapshot();
+        var culture = Loc.Instance.Localizer.Culture;
+
+        int Find(MetricRole role, string? device) =>
+            Enumerable.Range(0, metrics.Count).FirstOrDefault(i => metrics[i].Role == role && (device is null || metrics[i].DeviceKey == device), -1);
+
+        string Format(int i)
+        {
+            if (i < 0 || i >= live.Length) return Loc.T("status.NotSupported");
+            var v = live[i];
+            if (!v.HasEverReported) return Loc.T("status.Waiting");
+            if (v.Status != SampleStatus.Ok) return EventText.StatusName(v.Status, Loc.Instance.Localizer);
+            var m = metrics[i];
+            if (m.Role == MetricRole.DiskHealth) return Loc.T(v.Value switch { 0 => "diskhealth.healthy", 1 => "diskhealth.warning", _ => "diskhealth.critical" });
+            return m.Unit == Units.Megabyte ? ValueFormatter.Megabytes(v.Value, culture) : ValueFormatter.WithUnit(v.Value, m, culture);
+        }
+
+        foreach (var card in Cards)
+        {
+            if (card.HeadlineRole != MetricRole.None)
+            {
+                int h = Find(card.HeadlineRole, card.DeviceKey);
+                if (card.HeadlineRole == MetricRole.RamUsed)
+                {
+                    int total = Find(MetricRole.RamTotal, "memory");
+                    bool ok = h >= 0 && total >= 0 && live[h].Status == SampleStatus.Ok && live[total].Status == SampleStatus.Ok;
+                    card.Headline = ok ? $"{ValueFormatter.Megabytes(live[h].Value, culture)} / {ValueFormatter.Megabytes(live[total].Value, culture)}" : Format(h);
+                    card.Bar = ok ? live[h].Value / live[total].Value * 100 : double.NaN;
+                }
+                else
+                {
+                    card.Headline = Format(h);
+                    card.Bar = h >= 0 && live[h].Status == SampleStatus.Ok ? live[h].Value : double.NaN;
+                }
+            }
+            foreach (var row in card.Rows)
+            {
+                int i = Find(row.Role, row.DeviceKey);
+                if (row.Role == MetricRole.GpuMemoryUsed && i >= 0)
+                {
+                    int total = Find(MetricRole.GpuMemoryTotal, row.DeviceKey);
+                    row.Value = total >= 0 && live[i].Status == SampleStatus.Ok && live[total].Status == SampleStatus.Ok
+                        ? $"{ValueFormatter.Megabytes(live[i].Value, culture)} / {ValueFormatter.Megabytes(live[total].Value, culture)}"
+                        : Format(i);
+                }
+                else row.Value = Format(i);
+            }
+        }
+
+        // Five-minute live charts of total CPU and first GPU load.
+        long now = hub.Live.LastOffsetMs;
+        ChartFrom = Math.Max(0, now - Volt.Core.Sampling.LiveStore.WindowMs);
+        ChartTo = Math.Max(ChartFrom + 1000, now);
+        CpuChart = Live(Find(MetricRole.CpuLoadTotal, null), Loc.T("overview.chart.cpu"));
+        GpuChart = Live(Find(MetricRole.GpuLoad, null), Loc.T("overview.chart.gpu"));
+        Raise(nameof(CollectionState));
+    }
+
+    private ChartSeries? Live(int index, string title)
+    {
+        if (index < 0) return null;
+        var (t, v) = Services.Hub.Live.GetWindow(index);
+        var m = Services.Hub.Metrics[index];
+        return ChartSeries.FromRaw(title, m.Unit, m.Kind, t, v, (long)ChartFrom, (long)ChartTo, 3L * Services.Hub.PeriodMs, 300);
+    }
+
+    public override void OnLanguageChanged()
+    {
+        foreach (var c in Cards) c.Refresh();
+        if (Main.SensorsReady) BuildSources();
+        base.OnLanguageChanged();
+    }
+
+    private void RestartElevated()
+    {
+        if (Main.IsRecording)
+        {
+            MessageBox.Show(Loc.T("overview.restart.recording"), "Volt", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            string exe = Environment.ProcessPath ?? throw new InvalidOperationException();
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas" });
+            Application.Current.Shutdown();
+        }
+        catch (Exception)
+        {
+            // The user declined the UAC prompt: keep running without elevation.
+        }
+    }
+}

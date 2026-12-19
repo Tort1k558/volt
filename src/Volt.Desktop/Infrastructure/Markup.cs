@@ -1,0 +1,53 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Data;
+using System.Windows.Markup;
+
+namespace Volt.Desktop.Infrastructure;
+
+/// <summary>Localised text in XAML: <c>Text="{i:T nav.overview}"</c>. Updates when the language changes.</summary>
+[MarkupExtensionReturnType(typeof(object))]
+public sealed class TExtension : MarkupExtension
+{
+    public TExtension() { }
+    public TExtension(string key) => Key = key;
+
+    [ConstructorArgument("key")]
+    public string Key { get; set; } = "";
+
+    public override object ProvideValue(IServiceProvider serviceProvider) =>
+        new Binding($"[{Key}]") { Source = Loc.Instance, Mode = BindingMode.OneWay }.ProvideValue(serviceProvider);
+}
+
+public sealed class BoolToVisibility : IValueConverter
+{
+    public bool Invert { get; set; }
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        bool flag = value switch
+        {
+            bool b => b,
+            string s => s.Length > 0,
+            int i => i > 0,
+            null => false,
+            _ => true,
+        };
+        if (Invert) flag = !flag;
+        return flag ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>0..100 → width in pixels of a bar whose full width is given as the parameter.</summary>
+public sealed class PercentToWidth : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        double full = parameter is string s && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double p) ? p : 100;
+        return value is double d && !double.IsNaN(d) ? Math.Clamp(d, 0, 100) / 100 * full : 0.0;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

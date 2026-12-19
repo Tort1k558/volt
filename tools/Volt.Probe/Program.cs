@@ -1,0 +1,118 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Volt.Core.Model;
+using Volt.Core.Sampling;
+using Volt.Windows.Interop;
+using Volt.Windows.Inventory;
+using Volt.Windows.Sources;
+
+// Sensor coverage probe: prints which metrics this machine really delivers, as a Markdown report.
+// The report contains model names and driver versions only: no serial numbers, addresses or account names.
+//
+//   Volt.Probe.exe [seconds] [output.md]
+
+//   Volt.Probe.exe bench [cpu,mem,cache,disk] [disk-directory]   — runs the benchmark suite from the console
+//   Volt.Probe.exe stress [seconds]                               — short CPU + RAM stability run
+
+if (args.Length > 0 && args[0] == "bench") return Cli.Bench(args.Skip(1).ToArray());
+if (args.Length > 0 && args[0] == "stress") return Cli.Stress(args.Skip(1).ToArray());
+
+int seconds = args.Length > 0 && int.TryParse(args[0], out int s) ? Math.Clamp(s, 3, 600) : 10;
+string? output = args.Length > 1 ? args[1] : null;
+Console.OutputEncoding = Encoding.UTF8;
+
+var lhm = new LhmSource();
+using var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource()]);
+var openTimer = Stopwatch.StartNew();
+hub.Open();
+openTimer.Stop();
+
+int count = hub.Metrics.Count;
+var ok = new int[count];
+var seen = new int[count];
+var min = Enumerable.Repeat(double.NaN, count).ToArray();
+var max = Enumerable.Repeat(double.NaN, count).ToArray();
+var last = new SampleStatus[count];
+var reported = new bool[count];
+var pollMs = new List<double>();
+
+var clock = Stopwatch.StartNew();
+for (int tick = 0; tick <= seconds; tick++)
+{
+    var before = clock.Elapsed;
+    var frame = hub.PollOnce(clock.ElapsedMilliseconds, DateTime.UtcNow);
+    if (tick > 0) pollMs.Add((clock.Elapsed - before).TotalMilliseconds);
+    foreach (var r in frame.Readings)
+    {
+        reported[r.MetricIndex] = true;
+        last[r.MetricIndex] = r.Status;
+        // The first poll only primes rate counters; rarely refreshed metrics are counted from the start.
+        if (tick == 0 && hub.Metrics[r.MetricIndex].IntervalSeconds == 0) continue;
+        seen[r.MetricIndex]++;
+        if (!r.IsOk) continue;
+        ok[r.MetricIndex]++;
+        min[r.MetricIndex] = double.IsNaN(min[r.MetricIndex]) ? r.Value : Math.Min(min[r.MetricIndex], r.Value);
+        max[r.MetricIndex] = double.IsNaN(max[r.MetricIndex]) ? r.Value : Math.Max(max[r.MetricIndex], r.Value);
+    }
+    long wait = (tick + 1) * 1000L - clock.ElapsedMilliseconds;
+    if (tick < seconds && wait > 0) Thread.Sleep((int)wait);
+}
+
+var snapshot = InventoryService.Capture(lhm.DriverAvailable);
+var inv = CultureInfo.InvariantCulture;
+var md = new StringBuilder();
+md.AppendLine("# Volt sensor coverage report");
+md.AppendLine();
+md.AppendLine($"- Windows: {snapshot.Os.Name} {snapshot.Os.DisplayVersion}, build {snapshot.Os.Build}");
+md.AppendLine($"- CPU: {snapshot.Cpu.Name} ({snapshot.Cpu.Cores} cores / {snapshot.Cpu.Threads} threads)");
+md.AppendLine($"- Board: {snapshot.Board.Manufacturer} {snapshot.Board.Product}, BIOS {snapshot.Board.BiosVersion} ({snapshot.Board.BiosDate})");
+foreach (var gpu in snapshot.Gpus) md.AppendLine($"- GPU: {gpu.Name}, driver {gpu.DriverVersion} ({gpu.DriverDate})");
+foreach (var disk in snapshot.Disks) md.AppendLine($"- Disk: {disk.Model} ({disk.Interface} {disk.MediaType})");
+md.AppendLine($"- Elevated: {(ProcessInfo.IsElevated() ? "yes" : "no")}; PawnIO driver installed: {(LhmSource.IsDriverInstalled() ? "yes" : "no")}");
+md.AppendLine($"- Sources opened in {openTimer.ElapsedMilliseconds} ms; poll time avg {pollMs.DefaultIfEmpty(0).Average().ToString("0.0", inv)} ms, max {pollMs.DefaultIfEmpty(0).Max().ToString("0.0", inv)} ms over {pollMs.Count} polls");
+md.AppendLine();
+md.AppendLine("## Sources");
+md.AppendLine();
+foreach (var status in hub.SourceStatuses) md.AppendLine($"- {status.Name}: {status.Health}{(status.DetailKey is null ? "" : $" ({status.DetailKey})")}");
+md.AppendLine();
+md.AppendLine("## Metrics");
+
+foreach (var device in hub.Devices)
+{
+    md.AppendLine();
+    md.AppendLine($"### {device.Name} ({device.Kind}, `{device.Key}`)");
+    md.AppendLine();
+    md.AppendLine("| Metric | Unit | Source | State | Valid polls | Min | Max |");
+    md.AppendLine("|---|---|---|---|---|---|---|");
+    for (int i = 0; i < count; i++)
+    {
+        var m = hub.Metrics[i];
+        if (m.DeviceKey != device.Key) continue;
+        string state = !reported[i] ? "not reported" : ok[i] > 0 ? "OK" : last[i].ToString();
+        string range(double v) => double.IsNaN(v) ? "" : v.ToString(m.Kind == MetricKind.Voltage ? "0.000" : "0.#", inv);
+        md.AppendLine($"| {m.Name} | {m.Unit} | {m.Source} | {state} | {ok[i]}/{(m.IntervalSeconds > 0 ? Math.Max(seen[i], ok[i]) : seconds)} | {range(min[i])} | {range(max[i])} |");
+    }
+}
+
+md.AppendLine();
+md.AppendLine("## Checks that cannot run on this machine");
+md.AppendLine();
+void Requires(string rule, params MetricRole[] roles)
+{
+    var missing = roles.Where(role => !Enumerable.Range(0, count).Any(i => hub.Metrics[i].Role == role && ok[i] > 0)).ToList();
+    md.AppendLine(missing.Count == 0 ? $"- `{rule}`: can run" : $"- `{rule}`: NOT CHECKED, no valid data for {string.Join(", ", missing)}");
+}
+Requires("thermal-throttle", MetricRole.ThermalThrottleFlag);
+Requires("commit-high", MetricRole.CommitUsed, MetricRole.CommitLimit);
+Requires("disk-health", MetricRole.DiskHealth);
+md.AppendLine("- `data-gap`: can run");
+
+string text = md.ToString();
+if (output is null) Console.Write(text);
+else
+{
+    File.WriteAllText(output, text, new UTF8Encoding(false));
+    Console.WriteLine($"Saved to {Path.GetFullPath(output)}");
+}
+return 0;

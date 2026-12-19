@@ -1,0 +1,66 @@
+using System.IO;
+using System.Text.Json;
+
+namespace Volt.Desktop.Services;
+
+public enum ThemeChoice { System = 0, Light = 1, Dark = 2 }
+
+public sealed class AppSettings
+{
+    public string Language { get; set; } = "";
+    public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+    public int PeriodMs { get; set; } = 1000;
+    /// <summary>Empty = default location (%LOCALAPPDATA%\Volt, or .\data in portable mode).</summary>
+    public string DataDirectory { get; set; } = "";
+    public List<string> Favorites { get; set; } = [];
+    public List<string> ChartedMetrics { get; set; } = [];
+    public bool MarkerHotkey { get; set; } = true;
+    public string BenchDiskDirectory { get; set; } = "";
+
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public static string DefaultDirectory
+    {
+        get
+        {
+            // Portable mode: a file named "portable" next to Volt.exe keeps all data beside the program.
+            string exeDir = AppContext.BaseDirectory;
+            if (File.Exists(Path.Combine(exeDir, "portable")) || File.Exists(Path.Combine(exeDir, "portable.txt")))
+                return Path.Combine(exeDir, "data");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Volt");
+        }
+    }
+
+    public static string SettingsPath => Path.Combine(DefaultDirectory, "settings.json");
+
+    public string EffectiveDataDirectory => string.IsNullOrWhiteSpace(DataDirectory) ? DefaultDirectory : DataDirectory;
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Options) ?? new AppSettings();
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // A damaged settings file falls back to defaults instead of blocking the start.
+        }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(DefaultDirectory);
+            string temp = SettingsPath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
+            File.Move(temp, SettingsPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Settings are a convenience; failing to save them must not break the app.
+        }
+    }
+}

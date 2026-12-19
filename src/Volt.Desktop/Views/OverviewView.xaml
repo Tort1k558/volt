@@ -1,0 +1,110 @@
+<UserControl x:Class="Volt.Desktop.Views.OverviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
+             xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <ScrollViewer Style="{StaticResource PageScroll}">
+        <StackPanel MaxWidth="1400" HorizontalAlignment="Left">
+            <TextBlock Text="{i:T nav.overview}" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{i:T overview.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,16"/>
+
+            <!-- Primary action -->
+            <Border Style="{StaticResource Card}" Margin="0,0,12,16">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Margin="0,0,24,0" VerticalAlignment="Center">
+                        <Button AutomationProperties.AutomationId="RecordButton" Content="{Binding Main.RecordButtonText}" Command="{Binding Main.ToggleRecordingCommand}"
+                                Style="{DynamicResource AccentButtonStyle}" FontSize="15" Padding="22,10" MinWidth="200"
+                                AutomationProperties.Name="{Binding Main.RecordButtonText}" ToolTip="Ctrl+R"/>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding Main.IsRecording, Converter={StaticResource Visible}}">
+                            <TextBlock Text="● " Foreground="{DynamicResource RecordBrush}" FontSize="16"/>
+                            <TextBlock Text="{i:T record.active}" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock Text="{Binding Main.RecordingTime}" FontSize="16" Margin="10,0,16,0" Foreground="{DynamicResource TextBrush}"/>
+                            <Button Content="{i:T record.marker}" Command="{Binding Main.AddMarkerCommand}" ToolTip="Ctrl+M / Ctrl+Alt+M"/>
+                        </StackPanel>
+                        <TextBlock Text="{i:T overview.recordHint}" Style="{StaticResource Muted}" Visibility="{Binding Main.IsRecording, Converter={StaticResource Hidden}}"/>
+                        <TextBlock Text="{i:T overview.markerHint}" Style="{StaticResource Muted}" Visibility="{Binding Main.IsRecording, Converter={StaticResource Visible}}" Margin="0,6,0,0"/>
+                        <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Limited access explanation -->
+            <Border Style="{StaticResource Banner}" Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" Margin="0,0,12,16">
+                <StackPanel>
+                    <TextBlock Text="{i:T overview.access.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock Text="{Binding AccessHint}" Style="{StaticResource Body}" Margin="0,4,0,8"/>
+                    <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartElevatedCommand}" HorizontalAlignment="Left"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="{i:T overview.starting}" Style="{StaticResource Muted}" FontSize="14" Visibility="{Binding Ready, Converter={StaticResource Hidden}}"/>
+
+            <ItemsControl ItemsSource="{Binding Cards}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Card}" Width="320" MinHeight="200">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="8,0,0,0" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{Binding Headline}" Style="{StaticResource BigValue}" Margin="0,6,0,4"/>
+                                <Grid Height="6" Margin="0,0,0,8" Visibility="{Binding HasBar, Converter={StaticResource Visible}}" HorizontalAlignment="Left" Width="288">
+                                    <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="3"/>
+                                    <Border Background="{DynamicResource BarBrush}" CornerRadius="3" HorizontalAlignment="Left"
+                                            Width="{Binding Bar, Converter={StaticResource PercentToWidth}, ConverterParameter=288}"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Value}" Foreground="{DynamicResource TextBrush}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Grid Margin="0,4,12,0" Visibility="{Binding Ready, Converter={StaticResource Visible}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}" Margin="0" Padding="4">
+                    <c:ChartView Series="{Binding CpuChart}" From="{Binding ChartFrom}" To="{Binding ChartTo}" CursorX="{Binding Cursor}" Labels="Relative" LineIndex="0" Height="180"/>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}" Margin="0" Padding="4">
+                    <c:ChartView Series="{Binding GpuChart}" From="{Binding ChartFrom}" To="{Binding ChartTo}" CursorX="{Binding Cursor}" Labels="Relative" LineIndex="1" Height="180"/>
+                </Border>
+            </Grid>
+
+            <TextBlock Text="{i:T overview.sources}" Style="{StaticResource SectionTitle}" Margin="0,20,0,6"/>
+            <ItemsControl ItemsSource="{Binding Sources}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <TextBlock Text="{Binding Symbol}" Width="20" Foreground="{DynamicResource MutedTextBrush}"/>
+                            <TextBlock Text="{Binding Text}" Style="{StaticResource Body}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

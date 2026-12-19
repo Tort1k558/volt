@@ -1,0 +1,197 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using System.Windows;
+using Volt.Bench;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Core.Sampling;
+using Volt.Desktop.Controls;
+using Volt.Desktop.Infrastructure;
+using Volt.Storage;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class StressViewModel : PageViewModel
+{
+    public const string RunKind = "stress";
+    private StressTest? _test;
+    private DateTime _startedUtc;
+    private bool _cpu = true, _memory = true, _stopOnError = true;
+    private double _memoryShare = 60, _temperatureLimit = 95;
+    private int _durationIndex = 1;
+    private string _state = "", _elapsed = "", _cpuWork = "", _memoryWork = "", _errors = "", _temperature = "";
+    private bool _hasErrors;
+    private ChartSeries? _loadChart, _tempChart;
+    private double _from, _to = 1, _cursor = double.NaN;
+
+    public StressViewModel(MainViewModel main) : base(main)
+    {
+        StartCommand = new RelayCommand(Start, () => _test is null && (Cpu || Memory) && Main.SensorsReady);
+        StopCommand = new RelayCommand(() => _test?.Stop(), () => _test is not null);
+        LoadHistory();
+    }
+
+    public RelayCommand StartCommand { get; }
+    public RelayCommand StopCommand { get; }
+    public ObservableCollection<string> ErrorLines { get; } = [];
+    public ObservableCollection<VoltDatabase.TestRun> History { get; } = [];
+
+    public bool Cpu { get => _cpu; set => Set(ref _cpu, value); }
+    public bool Memory { get => _memory; set => Set(ref _memory, value); }
+    public bool StopOnError { get => _stopOnError; set => Set(ref _stopOnError, value); }
+    public double MemoryShare { get => _memoryShare; set { if (Set(ref _memoryShare, value)) Raise(nameof(MemoryShareText)); } }
+    public string MemoryShareText => Loc.F("stress.memoryShare", MemoryShare.ToString("0"), ValueFormatter.Bytes((long)(Services.AvailableMemoryBytes() * MemoryShare / 100), Loc.Instance.Localizer.Culture));
+    public double TemperatureLimit { get => _temperatureLimit; set { if (Set(ref _temperatureLimit, value)) Raise(nameof(TemperatureLimitText)); } }
+    public string TemperatureLimitText => $"{TemperatureLimit:0} °C";
+    public string[] Durations => [Loc.F("stress.minutes", 5), Loc.F("stress.minutes", 15), Loc.F("stress.minutes", 30), Loc.F("stress.hours", 1), Loc.F("stress.hours", 3)];
+    public int DurationIndex { get => _durationIndex; set => Set(ref _durationIndex, value); }
+    private TimeSpan Duration => DurationIndex switch { 0 => TimeSpan.FromMinutes(5), 2 => TimeSpan.FromMinutes(30), 3 => TimeSpan.FromHours(1), 4 => TimeSpan.FromHours(3), _ => TimeSpan.FromMinutes(15) };
+
+    public bool Running => _test is not null;
+    public bool NotRunning => _test is null;
+    public bool TemperatureAvailable => Services.CpuTemperature() is not null;
+    public string TemperatureNote => TemperatureAvailable ? Loc.T("stress.tempActive") : Loc.T("stress.tempMissing");
+
+    public string State { get => _state; private set => Set(ref _state, value); }
+    public string Elapsed { get => _elapsed; private set => Set(ref _elapsed, value); }
+    public string CpuWork { get => _cpuWork; private set => Set(ref _cpuWork, value); }
+    public string MemoryWork { get => _memoryWork; private set => Set(ref _memoryWork, value); }
+    public string Errors { get => _errors; private set => Set(ref _errors, value); }
+    public bool HasErrors { get => _hasErrors; private set => Set(ref _hasErrors, value); }
+    public string Temperature { get => _temperature; private set => Set(ref _temperature, value); }
+
+    public ChartSeries? LoadChart { get => _loadChart; set => Set(ref _loadChart, value); }
+    public ChartSeries? TempChart { get => _tempChart; set => Set(ref _tempChart, value); }
+    public double From { get => _from; set => Set(ref _from, value); }
+    public double To { get => _to; set => Set(ref _to, value); }
+    public double Cursor { get => _cursor; set => Set(ref _cursor, value); }
+
+    private void Start()
+    {
+        var answer = MessageBox.Show(Loc.T("stress.confirm"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        if (answer != MessageBoxResult.OK) return;
+
+        var options = new StressOptions
+        {
+            Cpu = Cpu, Memory = Memory, MemoryShare = MemoryShare / 100, Duration = Duration,
+            StopOnError = StopOnError, TemperatureLimit = TemperatureLimit,
+        };
+        _test = new StressTest(options, () => Services.CpuTemperature());
+        _test.Stopped += reason => Ui(() => OnStopped(reason));
+        ErrorLines.Clear();
+        _startedUtc = DateTime.UtcNow;
+        try
+        {
+            _test.Start(Services.AvailableMemoryBytes());
+        }
+        catch (Exception ex)
+        {
+            _test.Dispose();
+            _test = null;
+            State = Loc.F("stress.failed", ex.Message);
+            return;
+        }
+        State = Loc.T("stress.running");
+        RaiseRunning();
+        OnTick();
+    }
+
+    private void OnStopped(StressStopReason reason)
+    {
+        if (_test is null) return;
+        var status = _test.Status();
+        Update(status);
+        State = Loc.T("stress.stop." + reason) + " " + (status.Errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", status.Errors));
+        var record = new
+        {
+            format = "volt-stress", schema = 1, startedUtc = _startedUtc, durationSeconds = status.Elapsed.TotalSeconds,
+            stopReason = reason.ToString(), errors = status.Errors, cpuChunks = status.CpuChunks, memoryPasses = status.MemoryPasses,
+            memoryBytesTested = status.MemoryBytesTested, cpu = Cpu, memory = Memory, memoryShare = MemoryShare,
+            temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, appVersion = Volt.Desktop.Services.AppServices.AppVersion,
+        };
+        try
+        {
+            string summary = Loc.F("stress.summary", ValueFormatter.Duration((long)status.Elapsed.TotalMilliseconds), status.Errors, Loc.T("stress.stop." + reason));
+            Services.Database.SaveRun(RunKind, _startedUtc, summary, JsonSerializer.Serialize(record));
+            LoadHistory();
+        }
+        catch (Exception) { /* history is optional */ }
+        _test.Dispose();
+        _test = null;
+        RaiseRunning();
+    }
+
+    private void RaiseRunning()
+    {
+        Raise(nameof(Running));
+        Raise(nameof(NotRunning));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
+
+    public override void OnShown()
+    {
+        if (_test is null && State.Length == 0) State = Loc.T("stress.idle");
+        Raise(nameof(TemperatureAvailable));
+        Raise(nameof(TemperatureNote));
+        Raise(nameof(MemoryShareText));
+        OnTick();
+    }
+
+    public override void OnTick()
+    {
+        if (_test is not null) Update(_test.Status());
+        if (!Main.SensorsReady) return;
+        var hub = Services.Hub;
+        long now = hub.Live.LastOffsetMs;
+        From = Math.Max(0, now - LiveStore.WindowMs);
+        To = Math.Max(From + 1000, now);
+        LoadChart = Chart(MetricRole.CpuLoadTotal, Loc.T("stress.chart.load"));
+        TempChart = Chart(MetricRole.CpuTemperature, Loc.T("stress.chart.temp")) ?? Chart(MetricRole.CpuFrequency, Loc.T("stress.chart.freq"));
+    }
+
+    private ChartSeries? Chart(MetricRole role, string title)
+    {
+        var hub = Services.Hub;
+        int index = Enumerable.Range(0, hub.Metrics.Count).FirstOrDefault(i => hub.Metrics[i].Role == role, -1);
+        if (index < 0) return null;
+        var (t, v) = hub.Live.GetWindow(index);
+        if (!v.Any(x => !double.IsNaN(x))) return null;
+        var m = hub.Metrics[index];
+        return ChartSeries.FromRaw(title, m.Unit, m.Kind, t, v, (long)From, (long)To, 3L * hub.PeriodMs, 300);
+    }
+
+    private void Update(StressStatus s)
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        Elapsed = $"{ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds)} / {ValueFormatter.Duration((long)Duration.TotalMilliseconds)}";
+        CpuWork = Cpu ? Loc.F("stress.cpuWork", s.CpuChunks.ToString("N0", culture)) : "—";
+        MemoryWork = Memory ? Loc.F("stress.memoryWork", ValueFormatter.Bytes(s.MemoryBytesAllocated, culture), ValueFormatter.Bytes(s.MemoryBytesTested, culture), s.MemoryPasses) : "—";
+        Errors = s.Errors == 0 ? "✓ 0" : $"⚠ {s.Errors}";
+        HasErrors = s.Errors > 0;
+        Temperature = s.Temperature is { } t ? $"{t:0.0} °C" : Loc.T("status.NotSupported");
+        if (s.RecentErrors.Count != ErrorLines.Count)
+        {
+            ErrorLines.Clear();
+            foreach (var e in s.RecentErrors) ErrorLines.Add($"{e.Utc.ToLocalTime():T} {e.Worker} [{e.Kind}] {e.Detail}");
+        }
+    }
+
+    private void LoadHistory()
+    {
+        History.Clear();
+        try { foreach (var run in Services.Database.ListRuns(RunKind)) History.Add(run); }
+        catch (Exception) { }
+    }
+
+    public override void OnLanguageChanged()
+    {
+        Raise(nameof(Durations));
+        base.OnLanguageChanged();
+    }
+
+    public void Shutdown()
+    {
+        _test?.Stop();
+        _test?.Dispose();
+    }
+}

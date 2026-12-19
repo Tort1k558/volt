@@ -1,0 +1,126 @@
+<UserControl x:Class="Volt.Desktop.Views.BenchmarkView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure">
+    <ScrollViewer Style="{StaticResource PageScroll}">
+        <StackPanel MaxWidth="1200" HorizontalAlignment="Left">
+            <TextBlock Text="{i:T nav.benchmark}" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{i:T bench.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <WrapPanel IsEnabled="{Binding NotRunning}">
+                        <CheckBox Content="{i:T bench.cat.cpu}" IsChecked="{Binding Cpu}" Margin="0,0,16,6"/>
+                        <CheckBox Content="{i:T bench.cat.memory}" IsChecked="{Binding Memory}" Margin="0,0,16,6"/>
+                        <CheckBox Content="{i:T bench.cat.cache}" IsChecked="{Binding Cache}" Margin="0,0,16,6"/>
+                        <CheckBox Content="{i:T bench.cat.disk}" IsChecked="{Binding Disk}" Margin="0,0,16,6"/>
+                    </WrapPanel>
+                    <WrapPanel IsEnabled="{Binding NotRunning}" Visibility="{Binding Disk, Converter={StaticResource Visible}}" Margin="0,4,0,0">
+                        <TextBlock Text="{i:T bench.drive}" VerticalAlignment="Center" Margin="0,0,8,6" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <ComboBox ItemsSource="{Binding Drives}" SelectedItem="{Binding Drive}" MinWidth="260" Margin="0,0,16,6" AutomationProperties.Name="{i:T bench.drive}"/>
+                        <TextBlock Text="{i:T bench.fileSize}" VerticalAlignment="Center" Margin="0,0,8,6" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <ComboBox ItemsSource="{Binding DiskSizes}" SelectedIndex="{Binding DiskSizeIndex}" MinWidth="100" Margin="0,0,0,6" AutomationProperties.Name="{i:T bench.fileSize}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{i:T bench.diskNote}" Style="{StaticResource Muted}" Visibility="{Binding Disk, Converter={StaticResource Visible}}" Margin="0,0,0,6"/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button AutomationProperties.AutomationId="RunBenchmark" Content="{i:T bench.run}" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4" MinWidth="160"/>
+                        <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,4"/>
+                        <Button Content="{i:T bench.export}" Command="{Binding ExportCommand}" Margin="0,0,8,4"/>
+                    </WrapPanel>
+                    <ProgressBar Value="{Binding ProgressValue, Mode=OneWay}" Maximum="100" Height="6" Margin="0,10,0,4" Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
+                    <TextBlock Text="{Binding Progress}" Style="{StaticResource Body}"/>
+                    <TextBlock Text="{i:T bench.hint}" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Scores -->
+            <WrapPanel Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
+                <Border Style="{StaticResource Card}" MinWidth="170">
+                    <StackPanel>
+                        <TextBlock Text="{i:T bench.score.overall}" Style="{StaticResource Muted}"/>
+                        <TextBlock Text="{Binding ScoreOverall}" FontSize="34" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" MinWidth="130">
+                    <StackPanel>
+                        <TextBlock Text="{i:T bench.cat.cpu}" Style="{StaticResource Muted}"/>
+                        <TextBlock Text="{Binding ScoreCpu}" Style="{StaticResource BigValue}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" MinWidth="130">
+                    <StackPanel>
+                        <TextBlock Text="{i:T bench.cat.memory}" Style="{StaticResource Muted}"/>
+                        <TextBlock Text="{Binding ScoreMemory}" Style="{StaticResource BigValue}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" MinWidth="130">
+                    <StackPanel>
+                        <TextBlock Text="{i:T bench.cat.cache}" Style="{StaticResource Muted}"/>
+                        <TextBlock Text="{Binding ScoreCache}" Style="{StaticResource BigValue}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" MinWidth="130">
+                    <StackPanel>
+                        <TextBlock Text="{i:T bench.cat.disk}" Style="{StaticResource Muted}"/>
+                        <TextBlock Text="{Binding ScoreDisk}" Style="{StaticResource BigValue}"/>
+                    </StackPanel>
+                </Border>
+            </WrapPanel>
+            <TextBlock Text="{Binding ReportInfo}" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
+            <TextBlock Text="{i:T bench.scoreNote}" Style="{StaticResource Muted}" Margin="0,0,0,12" Visibility="{Binding HasReport, Converter={StaticResource Visible}}"/>
+
+            <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                      CanUserAddRows="False" Visibility="{Binding HasReport, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T nav.benchmark}"
+                      Margin="0,0,12,16">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="{i:T bench.col.test}" Binding="{Binding Name}" Width="*" MinWidth="200"/>
+                    <DataGridTextColumn Header="{i:T bench.col.result}" Binding="{Binding Value}" Width="Auto">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="{i:T report.col.unit}" Binding="{Binding Unit}" Width="Auto"/>
+                    <DataGridTextColumn Header="" Binding="{Binding Direction}" Width="Auto"/>
+                    <DataGridTextColumn Header="{i:T bench.col.range}" Binding="{Binding Range}" Width="Auto"/>
+                    <DataGridTextColumn Header="{i:T bench.col.spread}" Binding="{Binding Spread}" Width="Auto"/>
+                    <DataGridTextColumn Header="{i:T bench.col.threads}" Binding="{Binding Threads}" Width="Auto"/>
+                    <DataGridTextColumn Header="{i:T bench.col.reference}" Binding="{Binding ReferenceText}" Width="Auto"/>
+                    <DataGridTemplateColumn Header="{i:T bench.col.relative}" Width="260">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Grid Width="200" Height="8" VerticalAlignment="Center">
+                                        <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="4"/>
+                                        <Border Background="{DynamicResource BarBrush}" CornerRadius="4" HorizontalAlignment="Left" Width="{Binding BarWidth}"/>
+                                        <Border Width="1" Background="{DynamicResource TextBrush}" HorizontalAlignment="Left" Margin="100,0,0,0"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding RelativeText}" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="{i:T bench.col.error}" Binding="{Binding Error}" Width="Auto"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="{i:T bench.method.title}" Style="{StaticResource SectionTitle}"/>
+            <TextBlock Text="{i:T bench.method.text}" Style="{StaticResource Body}" Margin="0,0,12,16" MaxWidth="900" HorizontalAlignment="Left"/>
+
+            <TextBlock Text="{i:T bench.history}" Style="{StaticResource SectionTitle}"/>
+            <TextBlock Text="{i:T bench.historyEmpty}" Style="{StaticResource Muted}" Visibility="{Binding History.Count, Converter={StaticResource Hidden}}"/>
+            <DockPanel Visibility="{Binding History.Count, Converter={StaticResource Visible}}" MaxWidth="720" HorizontalAlignment="Left">
+                <Button DockPanel.Dock="Right" Content="{i:T common.delete}" Command="{Binding DeleteHistoryCommand}" VerticalAlignment="Top" Margin="8,0,0,0"/>
+                <ListBox ItemsSource="{Binding History}" SelectedItem="{Binding SelectedHistory}" MaxHeight="220" AutomationProperties.Name="{i:T bench.history}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding StartedUtc, StringFormat=\{0:yyyy-MM-dd HH:mm\} UTC}" Width="150"/>
+                                <TextBlock Text="{Binding Summary}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

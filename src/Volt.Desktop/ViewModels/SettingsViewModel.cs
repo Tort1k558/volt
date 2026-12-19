@@ -1,0 +1,158 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using Microsoft.Win32;
+using Volt.Core.Diagnostics;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Core.Testing;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Services;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed record Choice<T>(T Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public sealed class SettingsViewModel : PageViewModel
+{
+    private string _usage = "";
+
+    public SettingsViewModel(MainViewModel main) : base(main)
+    {
+        OpenFolderCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(Services.DataDirectory) { UseShellExecute = true }));
+        ChangeFolderCommand = new RelayCommand(ChangeFolder, () => !Main.IsRecording);
+        ResetFolderCommand = new RelayCommand(() => { Services.Settings.DataDirectory = ""; Services.Settings.Save(); Main.ShowBanner(Loc.T("settings.restartNeeded")); },
+            () => Services.Settings.DataDirectory.Length > 0);
+        LoadDemoCommand = new RelayCommand(() => _ = LoadDemoAsync());
+        OpenLicensesCommand = new RelayCommand(OpenLicenses);
+    }
+
+    public RelayCommand OpenFolderCommand { get; }
+    public RelayCommand ChangeFolderCommand { get; }
+    public RelayCommand ResetFolderCommand { get; }
+    public RelayCommand LoadDemoCommand { get; }
+    public RelayCommand OpenLicensesCommand { get; }
+
+    public List<Choice<string>> Languages { get; } = [new("ru", "Русский"), new("en", "English")];
+    public List<Choice<ThemeChoice>> Themes => [new(ThemeChoice.System, Loc.T("settings.theme.system")), new(ThemeChoice.Light, Loc.T("settings.theme.light")), new(ThemeChoice.Dark, Loc.T("settings.theme.dark"))];
+    public List<Choice<int>> Periods => [new(1000, Loc.F("settings.period.s", 1)), new(2000, Loc.F("settings.period.s", 2)), new(5000, Loc.F("settings.period.s", 5))];
+
+    public Choice<string> Language
+    {
+        get => Languages.FirstOrDefault(l => l.Value == Loc.Instance.Language) ?? Languages[1];
+        set
+        {
+            if (value is null || value.Value == Loc.Instance.Language) return;
+            Services.Settings.Language = value.Value;
+            Services.Settings.Save();
+            Loc.Instance.SetLanguage(value.Value);
+        }
+    }
+
+    public Choice<ThemeChoice> Theme
+    {
+        get => Themes.First(t => t.Value == Services.Settings.Theme);
+        set
+        {
+            if (value is null || value.Value == Services.Settings.Theme) return;
+            Services.Settings.Theme = value.Value;
+            Services.Settings.Save();
+            ThemeService.Apply(value.Value);
+            Raise();
+        }
+    }
+
+    public Choice<int> Period
+    {
+        get => Periods.FirstOrDefault(p => p.Value == Services.Hub.PeriodMs) ?? Periods[0];
+        set
+        {
+            if (value is null || Main.IsRecording) return;
+            Services.Hub.PeriodMs = value.Value;
+            Services.Settings.PeriodMs = value.Value;
+            Services.Settings.Save();
+            Raise();
+        }
+    }
+
+    public bool CanChangePeriod => !Main.IsRecording;
+    public bool MarkerHotkey
+    {
+        get => Services.Settings.MarkerHotkey;
+        set { Services.Settings.MarkerHotkey = value; Services.Settings.Save(); Raise(); HotkeyChanged?.Invoke(value); }
+    }
+    public event Action<bool>? HotkeyChanged;
+
+    public string DataDirectory => Services.DataDirectory;
+    public string Usage { get => _usage; private set => Set(ref _usage, value); }
+    public string Version => Loc.F("settings.version", AppServices.AppVersion, Environment.Version);
+    public string AccessText => Services.KernelDriverAvailable ? Loc.T("report.access.full") : Services.Elevated ? Loc.T("overview.access.nodriver") : Loc.T("overview.access.notelevated");
+
+    public override void OnShown()
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        int sessions = 0;
+        try { sessions = Services.Database.ListSessions().Count; } catch (Exception) { }
+        Usage = Loc.F("settings.usage", ValueFormatter.Bytes(Services.Database.SizeBytes(), culture), sessions);
+    }
+
+    public void OnRecordingChanged() => Raise(nameof(CanChangePeriod));
+
+    public override void OnLanguageChanged()
+    {
+        base.OnLanguageChanged();
+        OnShown();
+    }
+
+    private void ChangeFolder()
+    {
+        var dialog = new OpenFolderDialog { Title = Loc.T("settings.folder.pick") };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            string probe = Path.Combine(dialog.FolderName, ".volt-write-test");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Main.ShowBanner(Loc.F("settings.folder.notWritable", ex.Message), error: true);
+            return;
+        }
+        Services.Settings.DataDirectory = dialog.FolderName;
+        Services.Settings.Save();
+        Main.ShowBanner(Loc.T("settings.restartNeeded"));
+    }
+
+    /// <summary>Adds two synthetic, anonymous sessions ("before" and "after") so every screen can be tried at once.</summary>
+    public async Task LoadDemoAsync()
+    {
+        long lastId = 0;
+        await Task.Run(() =>
+        {
+            var start = DateTime.UtcNow.AddHours(-2);
+            var before = DemoData.Create(hot: true, startUtc: start);
+            var after = DemoData.Create(hot: false, startUtc: start.AddHours(1), seed: 11);
+            before.Info.Name = Loc.T("demo.before");
+            after.Info.Name = Loc.T("demo.after");
+            before.Events.Add(new SessionEvent { Kind = EventKind.Marker, RuleId = RuleIds.Marker, StartMs = 300_000, EndMs = 300_000 });
+            Services.Database.ImportSession(after);
+            // The "before" session has events, so it is the one opened first.
+            lastId = Services.Database.ImportSession(before);
+        });
+        Services.NotifySessionsChanged();
+        Main.Sessions.SelectSession(lastId);
+        Main.ShowBanner(Loc.T("demo.loaded"));
+        OnShown();
+    }
+
+    private void OpenLicenses()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "THIRD_PARTY_NOTICES.md");
+        if (File.Exists(path)) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        else Main.ShowBanner(Loc.T("settings.noLicenses"));
+    }
+}
