@@ -43,6 +43,7 @@ Every finding says what was observed, what to try next, and **what it does not p
 | **Overview** | Dashboard of CPU, GPU, memory and disks; one button to record; live charts; *Save last 5/30 min* from the rolling background recording. |
 | **Sensors** | Every metric with current/min/avg/max, unit, source, state; search, favourites, synchronised charts. |
 | **Sessions** | Recordings with events, checks and zoomable charts in tabs; **Frames** tab with average FPS, 1 % / 0.1 % low, frame-time chart and stutters; export HTML / JSON / CSV. |
+| **Games** | History per game: average FPS, 1 % / 0.1 % low, stutters, trend, compare with the previous run. |
 | **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
 | **Overlay** | Ctrl+Alt+O: click-through FPS / frame time / temperatures over borderless and windowed games. |
 | **Panel** | Large tiles for a second monitor or a screen in the case; double-click for full screen. |
@@ -62,7 +63,7 @@ Every finding says what was observed, what to try next, and **what it does not p
 |---|---|
 | **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits, GPU PCIe link width, HAGS, Game Mode, power plan, free space, page file, device problems, old GPU driver, temperatures. |
 | **System** | Inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
-| **Disks** | NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
+| **Disks** | Start the drive's own short/extended self-test and read the result; NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
 | **Drivers** | All drivers with provider, version, date and signature; devices with problem codes. |
 | **Blue screens** | Stop codes from the Windows log and minidumps, with the **probable driver** (faulting address / crashing stack) and an honest hint. |
 | **Optimization** | Reversible Windows settings in groups (games: Game Bar recording, Game Mode, windowed-game optimisations, HAGS, mouse acceleration; power plan, hibernation, Fast Startup; interface; privacy), a short list of services that are safe to switch off, startup programs (the same switch as Task Manager), page file with a recommendation from your recorded peak commit, restore point, TRIM, component cleanup. Every change is journaled and can be undone; a *What Volt does not do* tab lists the myths it refuses (registry cleaning, disabling Defender/updates/page file, network "accelerators"). |
@@ -70,11 +71,15 @@ Every finding says what was observed, what to try next, and **what it does not p
 
 **Automation**: rolling background recording that survives crashes as a "Before the crash" session, automatic recording when a game from Steam/Epic/GOG/Xbox/EA/Ubisoft/Battle.net/Riot starts, and `volt-cli` (record to CSV/JSON, Prometheus exporter, benchmarks, stress, latency, DPC, SMART, minidumps).
 
-Russian and English, light and dark theme, grouped navigation, keyboard friendly, 100–200 % scaling.
+Search everything with Ctrl+K, one-click PC report (HTML) for forums and support. Russian and English, light and dark theme, grouped navigation, keyboard friendly, 100–200 % scaling.
 
 | Sessions and events | Health check |
 |---|---|
 | ![Sessions](docs/screenshots/sessions-en.png) | ![Health](docs/screenshots/health-en.png) |
+
+| Games | Compare (frames) |
+|---|---|
+| ![Games](docs/screenshots/games-en.png) | ![Compare](docs/screenshots/compare-en.png) |
 
 | Latency | Blue screens |
 |---|---|

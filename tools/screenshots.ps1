@@ -38,6 +38,7 @@ Capture 'system' "system-$Lang" 12
 Capture 'drivers' "drivers-$Lang" 12
 Capture 'stress' "stress-$Lang"
 Capture 'health' "health-$Lang" 14
+Capture 'games' "games-$Lang" 12
 Capture 'optimization' "optimization-$Lang" 14
 Capture 'cleaner' "cleaner-$Lang" 14
 Capture 'crashes' "crashes-$Lang" 12

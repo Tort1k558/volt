@@ -3,6 +3,25 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0-alpha.1] — 2026-12-20
+
+### Added
+- **Games page**: every recording with frame times grouped by game — average FPS, 1 % / 0.1 % low, stutters per minute,
+  trend over time and *Compare with the previous one*.
+- **Frame comparison** on the Compare page: FPS, lows, percentiles and stutters for A and B with "better/worse"
+  marks (changes under 3 % are treated as noise) and a frame-time distribution chart.
+- **Drive self-test**: start short or extended tests (SATA SMART, NVMe Device Self-test) and read progress and the
+  last result with power-on hours from the drive's own log.
+- **Search palette** (Ctrl+K / Ctrl+F): pages, sensors (with localised kinds), optimisation settings and actions.
+- **PC report**: one HTML file with configuration, health check, disks and self-tests, blue screens, the latest
+  benchmark, recent recordings and changes made through Volt; also `Volt.exe --report=<file>`.
+- **Needs attention** strip on Overview from a background health check, with links to the right page.
+- Demo sessions now include synthetic frame times.
+
+### Fixed
+- Plan names with symbols such as ™ are read through the power API instead of the console output.
+- Names for stop codes 0xA0, 0x13A and others.
+
 ## [0.3.0-alpha.1] — 2026-12-20
 
 ### Added
