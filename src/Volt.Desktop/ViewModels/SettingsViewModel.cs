@@ -129,6 +129,43 @@ public sealed class SettingsViewModel : PageViewModel
         set { Services.Settings.TrayIcon = value; Save(); if (Main.Tray is { } t) t.Visible = value; }
     }
 
+    private string _updateStatus = "";
+    private string? _updateUrl;
+    public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }
+    public bool HasUpdateUrl => _updateUrl is not null;
+    public RelayCommand CheckUpdateCommand => _checkUpdate ??= new RelayCommand(() => _ = CheckUpdateAsync());
+    public RelayCommand OpenUpdateCommand => _openUpdate ??= new RelayCommand(() =>
+    {
+        if (_updateUrl is not null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_updateUrl) { UseShellExecute = true });
+    });
+    private RelayCommand? _checkUpdate, _openUpdate;
+
+    private async Task CheckUpdateAsync()
+    {
+        UpdateStatus = Loc.T("update.checking");
+        try
+        {
+            string current = AppServices.AppVersion;
+            var latest = await OnlineService.LatestReleaseAsync(includePrerelease: current.Contains('-'));
+            if (latest is null) { UpdateStatus = Loc.T("update.none"); return; }
+            if (OnlineService.CompareVersions(latest.Tag, current) > 0)
+            {
+                _updateUrl = latest.Url;
+                UpdateStatus = Loc.F("update.available", latest.Tag.TrimStart('v'), current);
+            }
+            else
+            {
+                _updateUrl = null;
+                UpdateStatus = Loc.F("update.latest", current);
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatus = Loc.F("update.failed", ex.Message);
+        }
+        Raise(nameof(HasUpdateUrl));
+    }
+
     public string PingHost
     {
         get => Services.Settings.PingHost;

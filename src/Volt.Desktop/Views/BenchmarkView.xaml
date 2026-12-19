@@ -122,6 +122,38 @@
                     </ListBox>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="{i:T community.tab}" DataContext="{Binding Community}">
+                <DockPanel Margin="0,8,0,0">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="{i:T community.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="{i:T community.load}" Command="{Binding LoadCommand}" Margin="0,0,8,0"/>
+                            <Button Content="{i:T community.share}" Command="{Binding ShareCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource Body}" Margin="0,0,0,8"/>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
+                              AutomationProperties.Name="{i:T community.tab}">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMine}" Value="True"><Setter Property="FontWeight" Value="Bold"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding Rank}" Width="40"/>
+                            <DataGridTextColumn Header="{i:T bench.score.overall}" Binding="{Binding Overall}" Width="80"/>
+                            <DataGridTextColumn Header="CPU" Binding="{Binding Cpu}" Width="260"/>
+                            <DataGridTextColumn Header="GPU" Binding="{Binding Gpu}" Width="200"/>
+                            <DataGridTextColumn Header="{i:T bench.cat.memory}" Binding="{Binding Memory}" Width="130"/>
+                            <DataGridTextColumn Header="{i:T bench.cat.cpu}" Binding="{Binding CpuScore}" Width="70"/>
+                            <DataGridTextColumn Header="{i:T bench.cat.memory}" Binding="{Binding MemoryScore}" Width="70"/>
+                            <DataGridTextColumn Header="GPU" Binding="{Binding GpuScore}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
             <TabItem Header="{i:T bench.method.title}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,12,0">
                     <StackPanel MaxWidth="900" HorizontalAlignment="Left">

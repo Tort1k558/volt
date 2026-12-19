@@ -338,6 +338,16 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "Volt": {
+        "type": "Project",
+        "dependencies": {
+          "Volt.Bench": "[0.1.0, )",
+          "Volt.Core": "[0.1.0, )",
+          "Volt.Gpu": "[0.1.0, )",
+          "Volt.Storage": "[0.1.0, )",
+          "Volt.Windows": "[0.1.0, )"
+        }
+      },
       "volt.bench": {
         "type": "Project",
         "dependencies": {

@@ -1,0 +1,18 @@
+[
+  {
+    "cpu": "AMD Ryzen 5 3600 6-Core Processor",
+    "gpu": "AMD Radeon RX 6700 XT",
+    "memory": "24 GB, 3200 MT/s",
+    "method": 1,
+    "scores": {
+      "overall": 1000,
+      "cpu": 1000,
+      "cpux": 1000,
+      "memory": 1000,
+      "cache": 1000,
+      "gpu": 1000
+    },
+    "tests": {},
+    "submitted": "2026-12-20"
+  }
+]

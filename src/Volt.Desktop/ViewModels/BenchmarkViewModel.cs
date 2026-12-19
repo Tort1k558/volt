@@ -95,6 +95,9 @@ public sealed class BenchmarkViewModel : PageViewModel
     public double ProgressValue { get => _progressValue; private set => Set(ref _progressValue, value); }
 
     public bool HasReport => _report is not null;
+    public BenchReport? Report => _report;
+    private CommunityPanel? _community;
+    public CommunityPanel Community => _community ??= new CommunityPanel(this);
     public string ScoreOverall => Score(_report?.Scores.Overall);
     public string ScoreCpu => Score(_report?.Scores.Cpu);
     public string ScoreMemory => Score(_report?.Scores.Memory);

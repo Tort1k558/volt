@@ -103,6 +103,12 @@
                     <TextBlock Text="{i:T settings.about}" Style="{StaticResource SectionTitle}"/>
                     <TextBlock Text="{Binding Version}" Style="{StaticResource Body}"/>
                     <TextBlock Text="{i:T settings.aboutText}" Style="{StaticResource Muted}" Margin="0,6,0,8"/>
+                    <WrapPanel Margin="0,0,0,8">
+                        <Button Content="{i:T update.check}" Command="{Binding CheckUpdateCommand}" Margin="0,0,8,0"/>
+                        <Button Content="{i:T update.open}" Command="{Binding OpenUpdateCommand}" Visibility="{Binding HasUpdateUrl, Converter={StaticResource Visible}}" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding UpdateStatus}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                    </WrapPanel>
+                    <TextBlock Text="{i:T update.note}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8"/>
                     <Button Content="{i:T settings.licenses}" Command="{Binding OpenLicensesCommand}" HorizontalAlignment="Left"/>
                 </StackPanel>
             </Border>
