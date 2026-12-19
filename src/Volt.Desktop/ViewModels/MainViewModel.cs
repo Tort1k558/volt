@@ -69,6 +69,8 @@ public sealed class MainViewModel : ObservableObject
         Benchmark = new BenchmarkViewModel(this);
         Stress = new StressViewModel(this);
         Latency = new LatencyViewModel(this);
+        Cleaner = new CleanerViewModel(this);
+        Health = new HealthViewModel(this);
         Settings = new SettingsViewModel(this);
 
         const string monitor = "nav.group.monitor", tests = "nav.group.tests", system = "nav.group.system", app = "nav.group.app";
@@ -81,8 +83,10 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(tests, "nav.benchmark", "\uEC4A", Benchmark),
             new NavItem(tests, "nav.latency", "\uE916", Latency),
             new NavItem(tests, "nav.stress", "\uE945", Stress),
+            new NavItem(system, "nav.health", "\uE9F5", Health),
             new NavItem(system, "nav.system", "\uE7F8", SystemPage),
             new NavItem(system, "nav.drivers", "\uE964", Drivers),
+            new NavItem(system, "nav.cleaner", "\uE74D", Cleaner),
             new NavItem(app, "nav.settings", "\uE713", Settings),
         ];
         NavView = System.Windows.Data.CollectionViewSource.GetDefaultView(NavItems);
@@ -117,6 +121,8 @@ public sealed class MainViewModel : ObservableObject
     public BenchmarkViewModel Benchmark { get; }
     public StressViewModel Stress { get; }
     public LatencyViewModel Latency { get; }
+    public CleanerViewModel Cleaner { get; }
+    public HealthViewModel Health { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }

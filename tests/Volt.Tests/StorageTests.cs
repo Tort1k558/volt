@@ -17,7 +17,7 @@ public sealed class TempDir : IDisposable
     {
         SqliteConnection.ClearAllPools();
         try { Directory.Delete(Path, recursive: true); }
-        catch (IOException) { /* a leftover temp directory is harmless */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a leftover temp directory is harmless */ }
     }
 }
 

@@ -13,6 +13,7 @@
             <i:BoolToVisibility x:Key="Visible"/>
             <i:BoolToVisibility x:Key="Hidden" Invert="True"/>
             <i:PercentToWidth x:Key="PercentToWidth"/>
+            <i:InvertBool x:Key="Not"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

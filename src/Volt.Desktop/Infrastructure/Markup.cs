@@ -40,6 +40,12 @@ public sealed class BoolToVisibility : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+public sealed class InvertBool : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not true;
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not true;
+}
+
 /// <summary>0..100 → width in pixels of a bar whose full width is given as the parameter.</summary>
 public sealed class PercentToWidth : IValueConverter
 {

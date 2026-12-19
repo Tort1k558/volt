@@ -1,0 +1,240 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace Volt.Windows.Cleanup;
+
+/// <summary>A group of files that can be deleted safely, such as temporary files or a cache.</summary>
+/// <param name="Id">Stable id; also the localisation key suffix ("clean.cat.&lt;id&gt;").</param>
+/// <param name="Roots">Folders whose contents are cleaned; the folders themselves are kept.</param>
+/// <param name="Pattern">File name pattern inside the roots.</param>
+/// <param name="MinAgeHours">Only files not modified for at least this long are deleted (0 = any age).</param>
+/// <param name="DefaultOn">Selected by default; categories with side effects (shader caches, dumps) are off.</param>
+/// <param name="BlockingProcesses">Process names that must not be running (a browser holding its cache open).</param>
+public sealed record CleanCategory(
+    string Id,
+    IReadOnlyList<string> Roots,
+    string Pattern = "*",
+    double MinAgeHours = 0,
+    bool DefaultOn = true,
+    bool NeedsAdmin = false,
+    IReadOnlyList<string>? BlockingProcesses = null,
+    bool Recursive = true,
+    bool IsRecycleBin = false);
+
+public sealed class CleanEstimate
+{
+    public required CleanCategory Category { get; init; }
+    public long Bytes { get; set; }
+    public int Files { get; set; }
+    /// <summary>Why the category cannot be cleaned now: "admin", "running:chrome", or null.</summary>
+    public string? Blocked { get; set; }
+}
+
+public sealed class CleanResult
+{
+    public long FreedBytes { get; set; }
+    public int Deleted { get; set; }
+    /// <summary>Files that were in use or protected and were left alone.</summary>
+    public int Skipped { get; set; }
+}
+
+/// <summary>
+/// Deletes only well-known temporary data. It never touches the registry, cookies, passwords, browsing history,
+/// documents or Prefetch, never follows links or junctions out of a category folder, and skips files in use.
+/// </summary>
+public static class SystemCleaner
+{
+    public static IReadOnlyList<CleanCategory> DefaultCategories()
+    {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string[] chromium =
+        [
+            Path.Combine(local, "Google", "Chrome", "User Data"),
+            Path.Combine(local, "Microsoft", "Edge", "User Data"),
+            Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"),
+            Path.Combine(local, "Yandex", "YandexBrowser", "User Data"),
+            Path.Combine(local, "Vivaldi", "User Data"),
+        ];
+        var chromiumCaches = new List<string>();
+        foreach (string root in chromium.Where(Directory.Exists))
+        {
+            foreach (string profile in SafeDirectories(root))
+            {
+                string name = Path.GetFileName(profile);
+                if (name != "Default" && !name.StartsWith("Profile ", StringComparison.Ordinal)) continue;
+                chromiumCaches.Add(Path.Combine(profile, "Cache", "Cache_Data"));
+                chromiumCaches.Add(Path.Combine(profile, "Code Cache"));
+                chromiumCaches.Add(Path.Combine(profile, "GPUCache"));
+            }
+        }
+        string operaRoot = Path.Combine(local, "Opera Software");
+        if (Directory.Exists(operaRoot))
+            foreach (string profile in SafeDirectories(operaRoot)) chromiumCaches.Add(Path.Combine(profile, "Cache", "Cache_Data"));
+        var firefoxCaches = new List<string>();
+        string firefoxProfiles = Path.Combine(local, "Mozilla", "Firefox", "Profiles");
+        if (Directory.Exists(firefoxProfiles))
+            foreach (string profile in SafeDirectories(firefoxProfiles)) firefoxCaches.Add(Path.Combine(profile, "cache2"));
+
+        return
+        [
+            new("usertemp", [Path.GetTempPath()], MinAgeHours: 24),
+            new("wintemp", [Path.Combine(windows, "Temp")], MinAgeHours: 24, NeedsAdmin: true),
+            new("wer", [Path.Combine(local, "Microsoft", "Windows", "WER"), Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"),
+                Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue")]),
+            new("thumbs", [Path.Combine(local, "Microsoft", "Windows", "Explorer")], "thumbcache_*.db", Recursive: false),
+            new("browsers", chromiumCaches, BlockingProcesses: ["chrome", "msedge", "brave", "browser", "vivaldi", "opera"]),
+            new("firefox", firefoxCaches, BlockingProcesses: ["firefox"]),
+            new("crashdumps", [Path.Combine(local, "CrashDumps")], DefaultOn: false),
+            new("shadercache", [Path.Combine(local, "D3DSCache"), Path.Combine(local, "NVIDIA", "DXCache"), Path.Combine(local, "NVIDIA", "GLCache"),
+                Path.Combine(local, "AMD", "DxCache"), Path.Combine(local, "AMD", "DxcCache"), Path.Combine(local, "AMD", "VkCache"),
+                Path.Combine(local, "Intel", "ShaderCache")], DefaultOn: false),
+            new("winupdate", [Path.Combine(windows, "SoftwareDistribution", "Download")], DefaultOn: false, NeedsAdmin: true, MinAgeHours: 72),
+            new("recyclebin", [], DefaultOn: false, IsRecycleBin: true),
+        ];
+    }
+
+    public static List<CleanEstimate> Analyze(IEnumerable<CleanCategory> categories, bool elevated, CancellationToken cancellation = default)
+    {
+        var list = new List<CleanEstimate>();
+        foreach (var c in categories)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var e = new CleanEstimate { Category = c };
+            if (c.IsRecycleBin)
+            {
+                (e.Bytes, e.Files) = RecycleBinSize();
+            }
+            else
+            {
+                foreach (var f in EnumerateTargets(c, cancellation))
+                {
+                    e.Bytes += f.Length;
+                    e.Files++;
+                }
+                if (c.NeedsAdmin && !elevated) e.Blocked = "admin";
+            }
+            string? running = RunningProcess(c.BlockingProcesses);
+            if (running is not null) e.Blocked = "running:" + running;
+            list.Add(e);
+        }
+        return list;
+    }
+
+    public static CleanResult Clean(IEnumerable<CleanCategory> categories, CancellationToken cancellation = default)
+    {
+        var result = new CleanResult();
+        foreach (var c in categories)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (RunningProcess(c.BlockingProcesses) is not null) continue;
+            if (c.IsRecycleBin)
+            {
+                var (bytes, files) = RecycleBinSize();
+                // SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
+                if (SHEmptyRecycleBin(IntPtr.Zero, null, 0x7) == 0) { result.FreedBytes += bytes; result.Deleted += files; }
+                continue;
+            }
+            foreach (var f in EnumerateTargets(c, cancellation).ToList())
+            {
+                try
+                {
+                    long length = f.Length;
+                    if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes &= ~FileAttributes.ReadOnly;
+                    f.Delete();
+                    result.FreedBytes += length;
+                    result.Deleted++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    result.Skipped++;
+                }
+            }
+            foreach (string root in c.Roots) RemoveEmptySubfolders(root);
+        }
+        return result;
+    }
+
+    /// <summary>Files of a category. Links and junctions are never followed, so cleaning cannot escape the root.</summary>
+    internal static IEnumerable<FileInfo> EnumerateTargets(CleanCategory c, CancellationToken cancellation)
+    {
+        var now = DateTime.UtcNow;
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = c.Recursive,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System,
+            ReturnSpecialDirectories = false,
+        };
+        foreach (string root in c.Roots)
+        {
+            if (!Directory.Exists(root)) continue;
+            var rootInfo = new DirectoryInfo(root);
+            if ((rootInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+            IEnumerable<FileInfo> files;
+            try { files = rootInfo.EnumerateFiles(c.Pattern, options); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var f in files)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                if (c.MinAgeHours > 0 && (now - f.LastWriteTimeUtc).TotalHours < c.MinAgeHours) continue;
+                yield return f;
+            }
+        }
+    }
+
+    private static void RemoveEmptySubfolders(string root)
+    {
+        if (!Directory.Exists(root)) return;
+        try
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            foreach (string dir in Directory.EnumerateDirectories(root, "*", options).OrderByDescending(d => d.Length))
+            {
+                try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static IEnumerable<string> SafeDirectories(string root)
+    {
+        try { return Directory.EnumerateDirectories(root).ToList(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static string? RunningProcess(IReadOnlyList<string>? names)
+    {
+        if (names is null) return null;
+        foreach (string name in names)
+        {
+            var found = Process.GetProcessesByName(name);
+            bool running = found.Length > 0;
+            foreach (var p in found) p.Dispose();
+            if (running) return name;
+        }
+        return null;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct SHQUERYRBINFO
+    {
+        public int cbSize;
+        public long i64Size;
+        public long i64NumItems;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHQueryRecycleBin(string? rootPath, ref SHQUERYRBINFO info);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? rootPath, uint flags);
+
+    private static (long Bytes, int Items) RecycleBinSize()
+    {
+        var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+        return SHQueryRecycleBin(null, ref info) == 0 ? (info.i64Size, (int)Math.Min(int.MaxValue, info.i64NumItems)) : (0, 0);
+    }
+}

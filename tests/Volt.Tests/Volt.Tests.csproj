@@ -1,6 +1,6 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <RootNamespace>Volt.Tests</RootNamespace>
@@ -15,6 +15,8 @@
     <ProjectReference Include="..\..\src\Volt.Core\Volt.Core.csproj" />
     <ProjectReference Include="..\..\src\Volt.Storage\Volt.Storage.csproj" />
     <ProjectReference Include="..\..\src\Volt.Bench\Volt.Bench.csproj" />
+    <ProjectReference Include="..\..\src\Volt.Windows\Volt.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Volt.Gpu\Volt.Gpu.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

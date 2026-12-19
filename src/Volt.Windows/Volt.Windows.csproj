@@ -5,6 +5,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Volt.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Volt.Core\Volt.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

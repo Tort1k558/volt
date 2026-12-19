@@ -1,0 +1,105 @@
+using System.Diagnostics;
+using Volt.Windows.Cleanup;
+
+namespace Volt.Tests;
+
+public class CleanerTests
+{
+    private static string Make(string dir, string name, int bytes, DateTime? modified = null)
+    {
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, name);
+        File.WriteAllBytes(path, new byte[bytes]);
+        if (modified is { } m) File.SetLastWriteTimeUtc(path, m);
+        return path;
+    }
+
+    [Fact]
+    public void Cleans_only_old_files_inside_the_root_and_skips_files_in_use()
+    {
+        using var temp = new TempDir();
+        string root = Path.Combine(temp.Path, "cache");
+        var old = DateTime.UtcNow.AddDays(-3);
+        string a = Make(root, "a.tmp", 1000, old);
+        string b = Make(Path.Combine(root, "sub"), "b.tmp", 2000, old);
+        string fresh = Make(root, "fresh.tmp", 500);
+        string locked = Make(root, "locked.tmp", 300, old);
+        string outside = Make(Path.Combine(temp.Path, "keep"), "important.doc", 4000, old);
+
+        var category = new CleanCategory("test", [root], MinAgeHours: 24);
+        var estimate = SystemCleaner.Analyze([category], elevated: false).Single();
+        Assert.Equal(3, estimate.Files);
+        Assert.Equal(3300, estimate.Bytes);
+
+        CleanResult result;
+        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            result = SystemCleaner.Clean([category]);
+
+        Assert.False(File.Exists(a));
+        Assert.False(File.Exists(b));
+        Assert.True(File.Exists(fresh), "files younger than the age limit are kept");
+        Assert.True(File.Exists(locked), "files in use are skipped, not forced");
+        Assert.True(File.Exists(outside));
+        Assert.Equal(2, result.Deleted);
+        Assert.Equal(1, result.Skipped);
+        Assert.Equal(3000, result.FreedBytes);
+        Assert.True(Directory.Exists(root), "the category folder itself is kept");
+        Assert.False(Directory.Exists(Path.Combine(root, "sub")), "emptied subfolders are removed");
+    }
+
+    [Fact]
+    public void Never_follows_a_junction_out_of_the_root()
+    {
+        using var temp = new TempDir();
+        string root = Path.Combine(temp.Path, "cache");
+        string target = Path.Combine(temp.Path, "documents");
+        string precious = Make(target, "precious.txt", 100, DateTime.UtcNow.AddDays(-10));
+        Directory.CreateDirectory(root);
+        string junction = Path.Combine(root, "link");
+        using (var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+            p.WaitForExit();
+        Assert.True(Directory.Exists(junction), "test setup: junction was not created");
+
+        var category = new CleanCategory("test", [root]);
+        Assert.Equal(0, SystemCleaner.Analyze([category], elevated: false).Single().Files);
+        SystemCleaner.Clean([category]);
+        Assert.True(File.Exists(precious));
+    }
+
+    [Fact]
+    public void Pattern_and_missing_roots_are_handled()
+    {
+        using var temp = new TempDir();
+        string root = Path.Combine(temp.Path, "explorer");
+        Make(root, "thumbcache_256.db", 10);
+        Make(root, "iconcache_256.db", 10);
+        var category = new CleanCategory("thumbs", [root, Path.Combine(temp.Path, "missing")], "thumbcache_*.db", Recursive: false);
+        var e = SystemCleaner.Analyze([category], elevated: false).Single();
+        Assert.Equal(1, e.Files);
+    }
+
+    [Fact]
+    public void Admin_only_category_is_reported_as_blocked_without_rights()
+    {
+        var category = new CleanCategory("admin", [Path.GetTempPath()], NeedsAdmin: true, MinAgeHours: 1e6);
+        Assert.Equal("admin", SystemCleaner.Analyze([category], elevated: false).Single().Blocked);
+        Assert.Null(SystemCleaner.Analyze([category], elevated: true).Single().Blocked);
+    }
+
+    [Fact]
+    public void Default_categories_never_include_user_data_or_the_registry()
+    {
+        var all = SystemCleaner.DefaultCategories();
+        foreach (var c in all)
+            foreach (string root in c.Roots)
+            {
+                Assert.DoesNotContain("Cookies", root, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("History", root, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Prefetch", root, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Documents", root, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Login Data", root, StringComparison.OrdinalIgnoreCase);
+            }
+        Assert.Contains(all, c => c.Id == "usertemp" && c.DefaultOn);
+        Assert.Contains(all, c => c.Id == "shadercache" && !c.DefaultOn);
+    }
+}
