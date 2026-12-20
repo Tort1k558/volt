@@ -188,6 +188,7 @@ public sealed class MainViewModel : ObservableObject
     }
     public RelayCommand OpenPanelCommand { get; }
     public bool OverlayVisible => _overlay is not null;
+    public void ApplyOverlaySettings() => _overlay?.ApplySettings();
 
     public void ToggleOverlay()
     {

@@ -37,11 +37,44 @@ public sealed class PresentMonCapture : IDisposable
     /// <summary>Raised on the reader thread for every parsed frame.</summary>
     public event Action<PresentFrame>? FrameReceived;
 
+    /// <summary>
+    /// Stops real-time sessions left by Volt processes that no longer exist (for example after a crash or a forced
+    /// exit). Such sessions keep the presentation providers busy and new captures then receive no frames.
+    /// </summary>
+    public static int StopStaleSessions()
+    {
+        int stopped = 0;
+        try
+        {
+            var info = new ProcessStartInfo("logman.exe", "query -ets") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            using var p = Process.Start(info)!;
+            string output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(10_000);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(output, @"^(Volt_(\d+))\s", System.Text.RegularExpressions.RegexOptions.Multiline))
+            {
+                int pid = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                if (pid == Environment.ProcessId || IsAlive(pid)) continue;
+                using var stop = Process.Start(new ProcessStartInfo("logman.exe", $"stop {m.Groups[1].Value} -ets") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+                stop?.WaitForExit(10_000);
+                stopped++;
+            }
+        }
+        catch (Exception) { /* best effort */ }
+        return stopped;
+    }
+
+    private static bool IsAlive(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return !p.HasExited && p.ProcessName.StartsWith("Volt", StringComparison.OrdinalIgnoreCase) || p.ProcessName.Equals("volt-cli", StringComparison.OrdinalIgnoreCase); }
+        catch (ArgumentException) { return false; }
+    }
+
     public bool Start(int? processId = null)
     {
         if (Running) return true;
         string? exe = Locate();
         if (exe is null) { LastError = "missing"; return false; }
+        StopStaleSessions();
         var args = new List<string>
         {
             "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name", $"Volt_{Environment.ProcessId}",

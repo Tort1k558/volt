@@ -32,6 +32,11 @@ public sealed class AppSettings
     /// <summary>Capture frame times with PresentMon while recording.</summary>
     public bool CaptureFrames { get; set; } = true;
     public bool OverlayEnabled { get; set; } = true;
+    /// <summary>0 = top left, 1 = top right, 2 = bottom left, 3 = bottom right.</summary>
+    public int OverlayCorner { get; set; }
+    public double OverlayScale { get; set; } = 1.0;
+    public double OverlayOpacity { get; set; } = 0.67;
+    public bool OverlayGraph { get; set; } = true;
     /// <summary>Host for the optional ping measurement; empty = off (Volt then sends nothing over the network).</summary>
     public string PingHost { get; set; } = "";
 

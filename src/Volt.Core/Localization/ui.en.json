@@ -970,5 +970,14 @@
   "autostart.elevated": "Yes, minimised, with all sensors (administrator, no UAC prompt)",
   "autostart.hint": "Keeps background recording, automatic game recording and alerts working. The administrator option uses a Task Scheduler logon task for your account only; changing it needs administrator rights once.",
   "autostart.needsAdmin": "Restart Volt as administrator to create or remove the elevated start task.",
-  "autostart.failed": "Could not change autostart: {0}"
+  "autostart.failed": "Could not change autostart: {0}",
+  "overlay.settings": "Overlay (Ctrl+Alt+O)",
+  "overlay.corner": "Position",
+  "overlay.corner.0": "Top left",
+  "overlay.corner.1": "Top right",
+  "overlay.corner.2": "Bottom left",
+  "overlay.corner.3": "Bottom right",
+  "overlay.scale": "Size",
+  "overlay.opacity": "Background",
+  "overlay.graph": "Frame-time graph of the last 4 seconds (red bars are stutters)"
 }

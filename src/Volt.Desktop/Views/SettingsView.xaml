@@ -53,6 +53,20 @@
                     <TextBlock Text="{i:T autostart.hint}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
                     <CheckBox Content="{i:T settings.tray}" IsChecked="{Binding TrayIcon}" Margin="0,0,0,4"/>
                     <CheckBox Content="{i:T settings.closeToTray}" IsChecked="{Binding CloseToTray}" IsEnabled="{Binding TrayIcon}" Margin="28,0,0,8"/>
+                    <TextBlock Text="{i:T overlay.settings}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,4"/>
+                    <Grid Margin="28,0,0,8" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="200"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                        <TextBlock Text="{i:T overlay.corner}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding OverlayCorners}" SelectedItem="{Binding OverlayCorner}" Margin="0,2" AutomationProperties.Name="{i:T overlay.corner}"/>
+                        <TextBlock Grid.Row="1" Text="{i:T overlay.scale}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                        <Slider Grid.Row="1" Grid.Column="1" Minimum="0.8" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding OverlayScale}" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.scale}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding OverlayScale, StringFormat=\{0:0.0\}×}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Grid.Row="2" Text="{i:T overlay.opacity}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
+                        <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding OverlayOpacity}" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.opacity}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding OverlayOpacity, StringFormat=\{0:P0\}}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
+                        <CheckBox Grid.Row="3" Grid.ColumnSpan="3" Content="{i:T overlay.graph}" IsChecked="{Binding OverlayGraph}" Margin="0,4,0,0"/>
+                    </Grid>
                     <CheckBox Content="{i:T settings.alerts}" IsChecked="{Binding Alerts}" Margin="0,0,0,4"/>
                     <Grid Margin="28,0,0,0" IsEnabled="{Binding Alerts}" HorizontalAlignment="Left">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="200"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>

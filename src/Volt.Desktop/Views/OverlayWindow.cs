@@ -19,6 +19,8 @@ public sealed class OverlayWindow : Window
     private readonly AppServices _services;
     private readonly TextBlock _text;
     private readonly DispatcherTimer _timer;
+    private readonly FrameGraph _graph = new() { Width = 220, Height = 44, Margin = new Thickness(8, 0, 8, 6) };
+    private readonly Border _panel;
 
     public OverlayWindow(AppServices services)
     {
@@ -38,11 +40,34 @@ public sealed class OverlayWindow : Window
             FontFamily = new FontFamily("Consolas"), FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
             Margin = new Thickness(8, 4, 8, 4), LineHeight = 18,
         };
-        Content = new Border { Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)), CornerRadius = new CornerRadius(4), Child = _text };
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        var stack = new StackPanel();
+        stack.Children.Add(_text);
+        stack.Children.Add(_graph);
+        _panel = new Border { CornerRadius = new CornerRadius(4), Child = stack };
+        Content = _panel;
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _timer.Tick += (_, _) => Refresh();
-        Loaded += (_, _) => { MakeClickThrough(); _timer.Start(); Refresh(); };
+        Loaded += (_, _) => { MakeClickThrough(); ApplySettings(); _timer.Start(); Refresh(); };
+        SizeChanged += (_, _) => Place();
         Closed += (_, _) => _timer.Stop();
+    }
+
+    /// <summary>Applies corner, size and background opacity from the settings.</summary>
+    public void ApplySettings()
+    {
+        var s = _services.Settings;
+        _panel.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(s.OverlayOpacity * 255, 0, 255), 0, 0, 0));
+        _panel.LayoutTransform = new ScaleTransform(Math.Clamp(s.OverlayScale, 0.6, 2.5), Math.Clamp(s.OverlayScale, 0.6, 2.5));
+        _graph.Visibility = s.OverlayGraph ? Visibility.Visible : Visibility.Collapsed;
+        Place();
+    }
+
+    private void Place()
+    {
+        var area = SystemParameters.WorkArea;
+        int corner = _services.Settings.OverlayCorner;
+        Left = corner is 1 or 3 ? area.Right - ActualWidth - 12 : area.Left + 12;
+        Top = corner is 2 or 3 ? area.Bottom - ActualHeight - 12 : area.Top + 12;
     }
 
     private void MakeClickThrough()
@@ -69,6 +94,11 @@ public sealed class OverlayWindow : Window
             return null;
         }
         var lines = new List<string>();
+        if (_services.Settings.OverlayGraph && _services.Frames.CurrentTarget is { } pid)
+        {
+            double now = Volt.Windows.Frames.PresentMonCapture.NowQpcMs();
+            _graph.Frames = _services.Capture.Since(now - 4000).Where(f => f.ProcessId == pid).Select(f => f.FrameTimeMs).ToArray();
+        }
         if (V(MetricRole.Fps) is { } fps)
         {
             string app = _services.Frames.CurrentTargetName ?? "";
@@ -102,4 +132,33 @@ public sealed class OverlayWindow : Window
 
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+}
+
+/// <summary>Frame times of the last seconds as bars: taller = slower frame; red bars are stutters (≥ 2.5 × median, ≥ 40 ms).</summary>
+public sealed class FrameGraph : FrameworkElement
+{
+    private double[] _frames = [];
+    public double[] Frames { get => _frames; set { _frames = value; InvalidateVisual(); } }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (_frames.Length < 2) return;
+        double w = ActualWidth, h = ActualHeight;
+        var sorted = _frames.Order().ToArray();
+        double median = sorted[sorted.Length / 2];
+        double top = Math.Max(median * 3, 20);
+        double threshold = Math.Max(median * Volt.Core.Analysis.FrameStats.StutterFactor, Volt.Core.Analysis.FrameStats.StutterMinMs);
+        var normal = new Pen(new SolidColorBrush(Color.FromRgb(120, 200, 255)), 1);
+        var bad = new Pen(new SolidColorBrush(Color.FromRgb(255, 90, 80)), 1.5);
+        int n = _frames.Length;
+        for (int i = 0; i < n; i++)
+        {
+            double x = Math.Round(i * w / n) + 0.5;
+            double v = Math.Min(_frames[i], top);
+            dc.DrawLine(_frames[i] >= threshold ? bad : normal, new Point(x, h), new Point(x, h - v / top * h));
+        }
+        var mid = new Pen(new SolidColorBrush(Color.FromArgb(120, 255, 255, 255)), 1) { DashStyle = DashStyles.Dot };
+        double my = h - median / top * h;
+        dc.DrawLine(mid, new Point(0, my), new Point(w, my));
+    }
 }
