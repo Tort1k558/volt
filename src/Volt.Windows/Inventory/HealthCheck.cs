@@ -30,6 +30,7 @@ public static class HealthCheck
         Try(() => PageFile(items));
         Try(() => Devices(items, drivers));
         Try(() => Uptime(items));
+        Try(() => PendingReboot(items, RebootReasons()));
         Try(() => GpuDriverAge(snapshot, items));
         Try(() => DisplayRefresh(Displays.Read(), items));
         return items;
@@ -199,6 +200,25 @@ public static class HealthCheck
             else
                 items.Add(new("graphics", "display.ok", HealthLevel.Ok, d.Name, $"{d.Current.Width}×{d.Current.Height}", current));
         }
+    }
+
+    /// <summary>
+    /// Reliable "restart needed" flags only: Windows Update and component servicing. PendingFileRenameOperations is
+    /// deliberately ignored — many programs leave entries there permanently.
+    /// </summary>
+    public static List<string> RebootReasons()
+    {
+        var reasons = new List<string>();
+        using var hklm = Microsoft.Win32.Registry.LocalMachine;
+        if (hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired") is { } wu) { wu.Dispose(); reasons.Add("update"); }
+        if (hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") is { } cbs) { cbs.Dispose(); reasons.Add("servicing"); }
+        return reasons;
+    }
+
+    internal static void PendingReboot(List<HealthItem> items, List<string> reasons)
+    {
+        if (reasons.Count > 0) items.Add(new("system", "reboot.pending", HealthLevel.Warning, string.Join(", ", reasons)));
+        else items.Add(new("system", "reboot.none", HealthLevel.Ok));
     }
 
     private static void GpuDriverAge(ConfigSnapshot s, List<HealthItem> items)

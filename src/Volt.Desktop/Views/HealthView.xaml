@@ -1,7 +1,8 @@
-<UserControl x:Class="Volt.Desktop.Views.HealthView"
+﻿<UserControl x:Class="Volt.Desktop.Views.HealthView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure">
+             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
+             xmlns:c="clr-namespace:Volt.Desktop.Controls">
     <DockPanel Margin="24,16,16,12">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <Button DockPanel.Dock="Right" Content="{i:T report.pc.button}" Command="{Binding Main.PcReportCommand}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{i:T report.pc.hint}"/>
@@ -18,7 +19,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
                 <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><UniformGrid Columns="2" VerticalAlignment="Top"/></ItemsPanelTemplate>
+                    <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="440" MaxColumns="3"/></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>

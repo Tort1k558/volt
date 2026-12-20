@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Health check: "Windows is waiting for a restart" from the Windows Update and component-servicing flags (PendingFileRenameOperations is ignored as too noisy).
+
+### Changed
+- Health check cards use a masonry layout (up to three columns): short cards no longer take the height of the tallest one, so all 16 checks fit on one screen.
+
 ## [0.12.0-alpha.1] — 2026-12-20
 
 ### Added

@@ -1074,5 +1074,9 @@
   "chart.copyImage": "Copy image",
   "chart.savePng": "Save as PNG…",
   "bench.trendLegend": "Blue — overall score, orange — CPU score, oldest on the left.",
-  "bench.trend": "Last run vs previous: {0}; vs first: {1} ({2} runs)."
+  "bench.trend": "Last run vs previous: {0}; vs first: {1} ({2} runs).",
+  "health.reboot.pending.title": "Windows is waiting for a restart",
+  "health.reboot.pending.detail": "Updates or system components were installed and take effect only after a restart. Until then some drivers and files are in a mixed state.",
+  "health.reboot.pending.advice": "Restart the PC (Start → Power → Update and restart) before testing or troubleshooting.",
+  "health.reboot.none.title": "No restart pending"
 }
