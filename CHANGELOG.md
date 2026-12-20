@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.22.0-alpha.1] — 2026-12-20
+
+### Changed
+- **Navigation: 10 entries instead of 17.** Related pages became tabs of one section: **Recordings** (Sessions · Compare · Games), **Performance** (Benchmark · Latency), **Diagnostics** (Health check · Blue screens), **Hardware** (System · Disks · Drivers), **Maintenance** (Optimization · Cleanup). The side bar no longer scrolls. Search, `--page=`, links between pages and Ctrl+1…9 follow the new structure.
+- **Modern look**: section header with a segmented switch; tabs inside pages with an accent underline (left-side section lists with an accent bar); side bar, lists and tables select with a soft tint of the Windows accent colour and a short accent bar instead of a solid block; larger page titles and rounder cards.
+
 ## [0.21.1-alpha.1] — 2026-12-20
 
 ### Changed

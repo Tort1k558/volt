@@ -1,0 +1,18 @@
+<UserControl x:Class="Volt.Desktop.Views.HubView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel>
+        <!-- Section header: big title and segmented switch between the pages of the section -->
+        <WrapPanel DockPanel.Dock="Top" Margin="24,18,16,0">
+            <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,20,6"/>
+            <ListBox ItemsSource="{Binding Sections}" SelectedItem="{Binding Selected}" Style="{StaticResource Segmented}" VerticalAlignment="Center" Margin="0,0,0,6"
+                     AutomationProperties.Name="{Binding Title}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Title}"/></DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </WrapPanel>
+        <!-- The page itself; its own margins start right below the header -->
+        <ContentControl Content="{Binding CurrentPage}" Focusable="False" Margin="0,-8,0,0"/>
+    </DockPanel>
+</UserControl>

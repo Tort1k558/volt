@@ -28,6 +28,7 @@
         <DataTemplate DataType="{x:Type vm:GamesViewModel}"><v:GamesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:OverclockViewModel}"><v:OverclockView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:HubViewModel}"><v:HubView/></DataTemplate>
     </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Key="R" Modifiers="Control" Command="{Binding ToggleRecordingCommand}"/>
@@ -99,11 +100,39 @@
                         </GroupStyle>
                     </ListBox.GroupStyle>
                     <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                            <Setter Property="Padding" Value="10,6"/>
-                            <Setter Property="MinHeight" Value="34"/>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                            <Setter Property="Cursor" Value="Hand"/>
                             <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
                             <Setter Property="ToolTip" Value="{Binding Title}"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <!-- Windows 11 style: soft fill and a short accent bar on the left of the selected item -->
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Item" Background="Transparent" CornerRadius="6" Margin="0,1" MinHeight="38" BorderThickness="1" BorderBrush="Transparent">
+                                            <Grid>
+                                                <Border x:Name="Bar" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Margin="0,0,0,0" Visibility="Hidden"
+                                                        Background="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}"/>
+                                                <ContentPresenter Margin="12,0,8,0" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Item" Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Item" Property="Background" Value="{DynamicResource SelectedNavBrush}"/>
+                                                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>

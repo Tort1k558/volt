@@ -19,6 +19,9 @@ public abstract class PageViewModel : ObservableObject
     public MainViewModel Main { get; }
     public AppServices Services => Main.Services;
 
+    /// <summary>Shown as a tab of a section: the page's own big title is hidden (the section shows it).</summary>
+    public bool IsHosted { get; set; }
+
     /// <summary>Called every time the page becomes visible.</summary>
     public virtual void OnShown() { }
 
@@ -86,24 +89,26 @@ public sealed class MainViewModel : ObservableObject
         Settings = new SettingsViewModel(this);
 
         const string monitor = "nav.group.monitor", tests = "nav.group.tests", system = "nav.group.system", app = "nav.group.app";
+        // Ten entries instead of seventeen: related pages are tabs of one section.
+        Hubs =
+        [
+            new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare), new("nav.games", Games)),
+            new HubViewModel(this, "nav.performance", new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
+            new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes)),
+            new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.disks", Disks), new("nav.drivers", Drivers)),
+            new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.cleaner", Cleaner)),
+        ];
         NavItems =
         [
             new NavItem(monitor, "nav.overview", "\uE80F", Overview),
             new NavItem(monitor, "nav.sensors", "\uE9D9", Sensors),
-            new NavItem(monitor, "nav.sessions", "\uE81C", Sessions),
-            new NavItem(monitor, "nav.compare", "\uE8F1", Compare),
-            new NavItem(monitor, "nav.games", "\uE7FC", Games),
-            new NavItem(tests, "nav.benchmark", "\uEC4A", Benchmark),
-            new NavItem(tests, "nav.latency", "\uE916", Latency),
+            new NavItem(monitor, "nav.records", "\uE81C", Hubs[0]),
+            new NavItem(tests, "nav.performance", "\uEC4A", Hubs[1]),
             new NavItem(tests, "nav.stress", "\uE945", Stress),
-            new NavItem(tests, "nav.overclock", "\uEC4A", Overclock),
-            new NavItem(system, "nav.health", "\uE9F5", Health),
-            new NavItem(system, "nav.optimization", "\uE9E9", Optimization),
-            new NavItem(system, "nav.system", "\uE7F8", SystemPage),
-            new NavItem(system, "nav.disks", "\uEDA2", Disks),
-            new NavItem(system, "nav.drivers", "\uE964", Drivers),
-            new NavItem(system, "nav.crashes", "\uE7BA", Crashes),
-            new NavItem(system, "nav.cleaner", "\uE74D", Cleaner),
+            new NavItem(tests, "nav.overclock", "\uE9E9", Overclock),
+            new NavItem(system, "nav.diagnostics", "\uE9F5", Hubs[2]),
+            new NavItem(system, "nav.hardware", "\uE7F8", Hubs[3]),
+            new NavItem(system, "nav.maintenance", "\uE90F", Hubs[4]),
             new NavItem(app, "nav.settings", "\uE713", Settings),
         ];
         NavView = System.Windows.Data.CollectionViewSource.GetDefaultView(NavItems);
@@ -291,9 +296,23 @@ public sealed class MainViewModel : ObservableObject
         Banner = text;
     }
 
+    public IReadOnlyList<HubViewModel> Hubs { get; }
+
+    /// <summary>Opens a page: directly from the side bar, or the section that holds it with its tab selected.</summary>
     public void Navigate(PageViewModel page)
     {
-        SelectedNav = NavItems.First(n => n.Page == page);
+        if (NavItems.FirstOrDefault(n => n.Page == page) is { } direct) { SelectedNav = direct; return; }
+        if (Hubs.FirstOrDefault(h => h.Contains(page)) is not { } hub) return;
+        hub.Show(page);
+        SelectedNav = NavItems.First(n => n.Page == hub);
+    }
+
+    /// <summary>"nav.sessions" or "sessions" → the page, whether it is a side-bar entry or a section tab.</summary>
+    public PageViewModel? FindPage(string key)
+    {
+        if (!key.StartsWith("nav.", StringComparison.Ordinal)) key = "nav." + key;
+        return NavItems.FirstOrDefault(n => n.Key == key)?.Page
+            ?? Hubs.SelectMany(h => h.Sections).FirstOrDefault(s => s.Key == key)?.Page;
     }
 
     /// <summary>Opens sensors in the background; the window is usable immediately.</summary>

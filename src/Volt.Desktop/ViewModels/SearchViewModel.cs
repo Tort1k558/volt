@@ -84,7 +84,12 @@ public sealed class SearchViewModel : ObservableObject
         var list = new List<SearchItem>();
         string page = Loc.T("search.kind.page"), action = Loc.T("search.kind.action"), sensor = Loc.T("search.kind.sensor"), setting = Loc.T("search.kind.setting");
         foreach (var n in _main.NavItems)
-            list.Add(new SearchItem(n.Title, n.GroupTitle, n.Glyph, page, () => _main.SelectedNav = n));
+        {
+            if (n.Page is HubViewModel section)
+                foreach (var s in section.Sections)
+                    list.Add(new SearchItem(s.Title, n.Title, n.Glyph, page, () => _main.Navigate(s.Page)));
+            else list.Add(new SearchItem(n.Title, n.GroupTitle, n.Glyph, page, () => _main.SelectedNav = n));
+        }
 
         void Act(string key, string glyph, Action run) => list.Add(new SearchItem(Loc.T(key), "", glyph, action, run));
         Act(_main.IsRecording ? "record.stop" : "record.start", "\uE7C8", _main.ToggleRecording);

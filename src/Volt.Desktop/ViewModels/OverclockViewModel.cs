@@ -34,7 +34,7 @@ public sealed class OverclockViewModel : PageViewModel
         ResetGpuCommand = new RelayCommand(() => _ = ResetGpuAsync(), () => _gpu is not null && !_gpuBusy && Services.Elevated);
         UndervoltPresetCommand = new RelayCommand(() => Preset("undervolt"), () => _gpu is not null);
         PerformancePresetCommand = new RelayCommand(() => Preset("performance"), () => _gpu is not null);
-        StressGpuCommand = new RelayCommand(() => Main.SelectedNav = Main.NavItems.First(n => n.Page == Main.Stress));
+        StressGpuCommand = new RelayCommand(() => Main.Navigate(Main.Stress));
         StartMemCommand = new RelayCommand(StartMemTest, () => _memTest is null);
         StopMemCommand = new RelayCommand(() => _memTest?.Stop(), () => _memTest is not null);
     }

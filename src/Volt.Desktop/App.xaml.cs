@@ -140,8 +140,7 @@ if (!reportOnly)
         if (e.Args.Contains("--demo")) _ = _main.Settings.LoadDemoAsync();
         if (e.Args.FirstOrDefault(a => a.StartsWith("--page=", StringComparison.Ordinal)) is { } page)
         {
-            var item = _main.NavItems.FirstOrDefault(n => n.Key == "nav." + page[7..]);
-            if (item is not null) _main.SelectedNav = item;
+            if (_main.FindPage(page[7..]) is { } target) _main.Navigate(target);
         }
     }
 

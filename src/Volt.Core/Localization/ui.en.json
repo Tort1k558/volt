@@ -1239,5 +1239,10 @@
   "oc.gpu.stress": "GPU stress test",
   "oc.gpu.unavailable": "Graphics card tuning is available for AMD Radeon cards with the Adrenalin driver. For NVIDIA use MSI Afterburner; Intel Arc: Intel Graphics Software.",
   "oc.gpu.needsAdmin": "Changing graphics card settings needs administrator rights.",
-  "oc.gpu.howto": "How to tune step by step: 1) power limit to maximum; 2) lower voltage in 10–25 mV steps until the stress test or a game fails, then go back two steps (cooler and quieter); 3) raise the max clock in 25–50 MHz steps the same way; 4) video memory last, 10–20 MHz at a time — on RDNA2 too high a value lowers FPS without errors, so compare benchmark results. Driver reset or a black screen means: step back."
+  "oc.gpu.howto": "How to tune step by step: 1) power limit to maximum; 2) lower voltage in 10–25 mV steps until the stress test or a game fails, then go back two steps (cooler and quieter); 3) raise the max clock in 25–50 MHz steps the same way; 4) video memory last, 10–20 MHz at a time — on RDNA2 too high a value lowers FPS without errors, so compare benchmark results. Driver reset or a black screen means: step back.",
+  "nav.records": "Recordings",
+  "nav.performance": "Performance",
+  "nav.diagnostics": "Diagnostics",
+  "nav.hardware": "Hardware",
+  "nav.maintenance": "Maintenance"
 }
