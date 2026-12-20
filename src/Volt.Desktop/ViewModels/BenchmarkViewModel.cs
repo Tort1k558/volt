@@ -133,11 +133,40 @@ public sealed class BenchmarkViewModel : PageViewModel
         Drive = Drives.FirstOrDefault(d => d.Drive.Name.Equals(system, StringComparison.OrdinalIgnoreCase)) ?? Drives.FirstOrDefault();
     }
 
+    private double[]? _trendOverall, _trendCpu;
+    private string _trendText = "";
+    public double[]? TrendOverall { get => _trendOverall; private set => Set(ref _trendOverall, value); }
+    public double[]? TrendCpu { get => _trendCpu; private set => Set(ref _trendCpu, value); }
+    public string TrendText { get => _trendText; private set => Set(ref _trendText, value); }
+    public bool HasTrend => (TrendOverall?.Length ?? 0) >= 2;
+
+    /// <summary>Overall and CPU scores of the saved runs with the current score formula, oldest first.</summary>
+    private void BuildTrend()
+    {
+        var points = History.Reverse()
+            .Select(r => { try { return JsonSerializer.Deserialize<BenchReport>(r.Json); } catch (Exception) { return null; } })
+            .Where(r => r?.Scores is { Overall: not null } s && s.FormulaVersion == BenchScore.FormulaVersion)
+            .Select(r => (Overall: r!.Scores.Overall!.Value, Cpu: r.Scores.Cpu ?? double.NaN))
+            .ToList();
+        TrendOverall = points.Count > 0 ? points.Select(p => p.Overall).ToArray() : null;
+        TrendCpu = points.Count > 0 && points.All(p => !double.IsNaN(p.Cpu)) ? points.Select(p => p.Cpu).ToArray() : null;
+        if (points.Count >= 2)
+        {
+            double first = points[0].Overall, last = points[^1].Overall, prev = points[^2].Overall;
+            var c = Loc.Instance.Localizer.Culture;
+            string Pct(double a, double b) => ((b - a) / a * 100).ToString("+0.0;−0.0;0", c) + " %";
+            TrendText = Loc.F("bench.trend", Pct(prev, last), Pct(first, last), points.Count);
+        }
+        else TrendText = "";
+        Raise(nameof(HasTrend));
+    }
+
     private void LoadHistory()
     {
         History.Clear();
         try { foreach (var run in Services.Database.ListRuns(RunKind)) History.Add(run); }
         catch (Exception) { /* history is optional */ }
+        BuildTrend();
     }
 
     private async Task RunAsync()

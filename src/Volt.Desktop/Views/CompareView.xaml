@@ -7,7 +7,7 @@
         <DataTemplate x:Key="SessionTemplate">
             <StackPanel>
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding StartedUtc, StringFormat=\{0:yyyy-MM-dd HH:mm\} UTC}" FontSize="11" Opacity="0.75"/>
+                <TextBlock Text="{Binding StartedUtc, Converter={StaticResource LocalTime}}" FontSize="11" Opacity="0.75"/>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>

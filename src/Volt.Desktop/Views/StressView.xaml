@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Volt.Desktop.Views.StressView"
+<UserControl x:Class="Volt.Desktop.Views.StressView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
@@ -23,7 +23,7 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel>
-                            <TextBlock Text="{Binding StartedUtc, StringFormat=\{0:yyyy-MM-dd HH:mm\} UTC}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/>
+                            <TextBlock Text="{Binding StartedUtc, Converter={StaticResource LocalTime}}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/>
                             <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                         </StackPanel>
                     </DataTemplate>

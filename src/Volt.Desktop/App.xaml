@@ -15,6 +15,7 @@
             <i:PercentToWidth x:Key="PercentToWidth"/>
             <i:InvertBool x:Key="Not"/>
             <i:EqualsParam x:Key="EqualsParam"/>
+            <i:LocalTime x:Key="LocalTime"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

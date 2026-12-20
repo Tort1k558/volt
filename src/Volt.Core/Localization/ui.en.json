@@ -1072,5 +1072,7 @@
   "sessions.filterCount": "{0} of {1}",
   "compare.saveHtml": "Save HTML…",
   "chart.copyImage": "Copy image",
-  "chart.savePng": "Save as PNG…"
+  "chart.savePng": "Save as PNG…",
+  "bench.trendLegend": "Blue — overall score, orange — CPU score, oldest on the left.",
+  "bench.trend": "Last run vs previous: {0}; vs first: {1} ({2} runs)."
 }

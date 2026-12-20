@@ -1072,5 +1072,7 @@
   "sessions.filterCount": "{0} из {1}",
   "compare.saveHtml": "Сохранить HTML…",
   "chart.copyImage": "Копировать изображение",
-  "chart.savePng": "Сохранить как PNG…"
+  "chart.savePng": "Сохранить как PNG…",
+  "bench.trendLegend": "Синий — общий балл, оранжевый — балл CPU, слева самые старые.",
+  "bench.trend": "Последний прогон к предыдущему: {0}; к первому: {1} (прогонов: {2})."
 }

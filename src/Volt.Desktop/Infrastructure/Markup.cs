@@ -49,6 +49,14 @@ public sealed class EqualsParam : IValueConverter
         value is true && int.TryParse(parameter?.ToString(), out int v) ? v : Binding.DoNothing;
 }
 
+/// <summary>UTC DateTime → local short date and time in the interface language.</summary>
+public sealed class LocalTime : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is DateTime d ? DateTime.SpecifyKind(d, d.Kind == DateTimeKind.Unspecified ? DateTimeKind.Utc : d.Kind).ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture) : "";
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
 public sealed class InvertBool : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is not true;
