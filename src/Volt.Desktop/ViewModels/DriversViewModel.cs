@@ -32,10 +32,13 @@ public sealed class DriversViewModel : PageViewModel
     private bool _loading;
     private bool _loaded;
 
+    public DriverUpdatesPanel Updates { get; }
+
     public DriversViewModel(MainViewModel main) : base(main)
     {
         View = CollectionViewSource.GetDefaultView(_rows);
         RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Loading);
+        Updates = new DriverUpdatesPanel(main);
     }
 
     public ICollectionView View { get; private set; }

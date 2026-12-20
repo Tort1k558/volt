@@ -48,7 +48,7 @@ public sealed class DefenderTweak : Tweak
 
     public override TweakState Read() => ServiceInactive() || _policies.Read() == TweakState.Applied ? TweakState.Applied : TweakState.NotApplied;
 
-    public override string? CurrentText() => ServiceInactive() ? "service: off" : TamperProtected() ? "tamper: on" : null;
+    // The state says enough; Tamper Protection is explained when applying.
 
     public override string Capture() => _policies.Capture();
 

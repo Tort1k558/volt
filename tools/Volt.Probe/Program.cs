@@ -73,6 +73,16 @@ if (args.Length > 1 && args[0] == "selftest")
         }
     return 0;
 }
+if (args.Length > 1 && args[0] == "drivers-search")
+{
+    var lines = new List<string> { $"blocked: {Volt.Windows.Drivers.DriverUpdater.BlockedByPolicy()}" };
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    try { foreach (var d in Volt.Windows.Drivers.DriverUpdater.Search(liftBlock: true)) lines.Add($"{d.Title} | {d.Manufacturer} | {d.DriverClass} | {d.Date:yyyy-MM-dd} | {d.SizeBytes >> 20} MB"); }
+    catch (Exception ex) { lines.Add("error " + ex.Message); }
+    lines.Add($"took {sw.Elapsed.TotalSeconds:0} s; blocked after: {Volt.Windows.Drivers.DriverUpdater.BlockedByPolicy()}");
+    File.WriteAllLines(args[1], lines);
+    return 0;
+}
 if (args.Length > 0 && args[0] == "perf-big")
 {
     int perfSeconds = args.Length > 1 ? int.Parse(args[1]) : 4 * 3600;
