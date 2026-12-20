@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.17.0-alpha.1] — 2026-12-20
 
 ### Fixed
 - Latency → Between cores: the explanation was cut off at the right edge; it now wraps and only the matrix scrolls.
