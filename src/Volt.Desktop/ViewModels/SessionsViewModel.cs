@@ -73,7 +73,7 @@ public sealed class EventItem(SessionEvent ev, string title, string time, string
 
 public sealed class CheckItem(string name, string state, string symbol)
 {
-    public string Kind => symbol switch { "✓" => "ok", "⚠" => "warn", _ => "none" };
+    public string Kind => Symbol switch { "✓" => "ok", "⚠" => "warn", _ => "none" };
     public string Name { get; } = name;
     public string State { get; } = state;
     public string Symbol { get; } = symbol;
