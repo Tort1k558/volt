@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Starting Volt a second time opened a second copy writing to the same database. Now the running Volt is brought to the front (also from the tray) and the second start exits. A copy with another data folder (portable) and `--report=` runs are still allowed.
+- The abnormal-end marker stores the owner's process id: only that process removes it, and it counts as a crash only when that process is gone.
+
 ## [0.14.0-alpha.1] — 2026-12-20
 
 ### Fixed

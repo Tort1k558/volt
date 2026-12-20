@@ -139,7 +139,7 @@ public sealed class VoltDatabase : IDisposable
         movedTo = null;
         string marker = Path.Combine(directory, RunningMarker);
         // The marker survives only an abnormal end (crash, power loss): only then the slower page check runs.
-        bool uncleanExit = File.Exists(marker);
+        bool uncleanExit = MarkerIsStale(marker);
         try
         {
             var db = Open(directory);
@@ -164,11 +164,28 @@ public sealed class VoltDatabase : IDisposable
     public const string RunningMarker = "volt.running";
     private string? _marker;
 
+    /// <summary>A marker whose process no longer runs means the last session ended abnormally.</summary>
+    private static bool MarkerIsStale(string marker)
+    {
+        if (!File.Exists(marker)) return false;
+        try
+        {
+            if (!int.TryParse(File.ReadAllText(marker).Trim(), out int pid)) return true;
+            using var p = System.Diagnostics.Process.GetProcessById(pid);
+            return p.HasExited;
+        }
+        catch (ArgumentException) { return true; }       // no such process
+        catch (IOException) { return false; }
+        catch (InvalidOperationException) { return true; }
+    }
+
     private void MarkRunning()
     {
         try
         {
             _marker = Path.Combine(Path.GetDirectoryName(FilePath)!, RunningMarker);
+            // A live owner keeps its marker; this process then neither writes nor removes it.
+            if (File.Exists(_marker) && !MarkerIsStale(_marker)) { _marker = null; return; }
             File.WriteAllText(_marker, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         catch (IOException) { _marker = null; }
@@ -991,7 +1008,13 @@ public sealed class VoltDatabase : IDisposable
 
     public void Dispose()
     {
-        if (_marker is not null) { try { File.Delete(_marker); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        // Only the process that wrote the marker removes it (a report run next to the app must not).
+        if (_marker is not null)
+        {
+            try { if (File.ReadAllText(_marker).Trim() == Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)) File.Delete(_marker); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         lock (_lock)
         {
             try { Execute("PRAGMA wal_checkpoint(TRUNCATE);"); }

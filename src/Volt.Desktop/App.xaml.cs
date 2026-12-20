@@ -25,6 +25,9 @@ public partial class App : Application
         }
     }
 
+    private System.Threading.Mutex? _instance;
+    private System.Threading.EventWaitHandle? _showSignal;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         Volt.Windows.Inventory.HealthCheck.ExtraChecks.Add(ResizableBarCheck);
@@ -41,6 +44,23 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
 
         var settings = AppSettings.Load();
+
+        // One window per data folder: a second start brings the running Volt to the front and exits. A report run
+        // ("--report=") may work next to it. The name includes the data folder, so a portable copy is separate.
+        bool reportOnly = e.Args.Any(a => a.StartsWith("--report=", StringComparison.Ordinal));
+        string instanceId = "Volt-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(settings.EffectiveDataDirectory.ToUpperInvariant())))[..16];
+        if (!reportOnly)
+        {
+            _instance = new System.Threading.Mutex(true, @"Local\" + instanceId, out bool first);
+            _showSignal = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, @"Local\" + instanceId + "-show");
+            if (!first)
+            {
+                _showSignal.Set();
+                Shutdown(0);
+                return;
+            }
+        }
         // "--lang=en" overrides the language for this run only (used for screenshots).
         string? langArg = e.Args.FirstOrDefault(a => a.StartsWith("--lang=", StringComparison.Ordinal))?[7..];
         Loc.Instance.SetLanguage(langArg ?? (string.IsNullOrEmpty(settings.Language) ? Localizer.DetectLanguage() : settings.Language));
@@ -69,6 +89,16 @@ public partial class App : Application
             addMarker: () => _main.AddMarker(),
             saveLast: () => _ = _main.SaveLastAsync(5),
             exit: () => { window.ExitRequested = true; window.Close(); });
+        if (_showSignal is { } signal)
+        {
+            // Wait for "show" requests from later starts on a background thread.
+            var listener = new System.Threading.Thread(() =>
+            {
+                while (signal.WaitOne())
+                    Dispatcher.BeginInvoke(() => { window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); });
+            }) { IsBackground = true, Name = "Volt single instance" };
+            listener.Start();
+        }
         var sensors = _main.StartSensorsAsync();
         // "--report=<file>" writes the PC report after sensors start and exits (for scripts and support).
         if (e.Args.FirstOrDefault(a => a.StartsWith("--report=", StringComparison.Ordinal)) is { } reportArg)
