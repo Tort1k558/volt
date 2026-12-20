@@ -128,7 +128,7 @@ public static class PcReport
         for (int i = 0; i < sections.Count; i++)
         {
             sb.Append("<h2 id=\"s").Append(i).Append("\">").Append(E(sections[i].Title)).Append("</h2><table>");
-            foreach (var r in sections[i].Rows) sb.Append("<tr><th>").Append(E(r.Name)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
+            foreach (var r in sections[i].Rows) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
             sb.Append("</table>");
         }
         sb.Append("<p>").Append(E(Loc.T("report.privacy"))).Append("</p></body></html>");

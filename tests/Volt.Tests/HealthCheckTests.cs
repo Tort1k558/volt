@@ -9,7 +9,7 @@ public class HealthCheckTests
     [InlineData("F4-3600C16-8GVKC", 3600)]
     [InlineData("CMK16GX4M2B3200C16", 3200)]
     [InlineData("AX4U320016G16A-CBK20", 3200)]
-    [InlineData("CT8G4DFRA266.M16FG", null)]
+    [InlineData("CT8G4DFRA266.M16FG", 2666)]
     [InlineData("KF436C17BB/8", 3600)]
     [InlineData("KF560C36-16", 6000)]
     [InlineData("", null)]
@@ -46,15 +46,63 @@ public class HealthCheckTests
     }
 
     [Fact]
-    public void Matching_speed_and_mixed_kits_are_reported_honestly()
+    public void Mixed_kits_above_one_module_rating_are_not_reported_as_stock()
     {
         var items = new List<HealthItem>();
         HealthCheck.Memory(Snapshot(
             new RamModule { Slot = "DIMM_A1", PartNumber = "AX4U320016G16A-CBK20", CapacityBytes = 16L << 30, ConfiguredSpeed = 3200 },
             new RamModule { Slot = "DIMM_B1", PartNumber = "CT8G4DFRA266.M16FG", CapacityBytes = 8L << 30, ConfiguredSpeed = 3200 }), items);
-        Assert.Contains(items, i => i.Key == "ram.speed" && i.Level == HealthLevel.Ok);
+        var above = Assert.Single(items, i => i.Key == "ram.above");
+        Assert.Equal(["DIMM_B1", "3200", "2666"], above.Args);
+        Assert.DoesNotContain(items, i => i.Key == "ram.speed");
         Assert.Contains(items, i => i.Key == "ram.mixed");
         Assert.DoesNotContain(items, i => i.Key == "ram.slow");
+    }
+
+    [Fact]
+    public void Matching_modules_at_stock_speed_are_reported_as_such()
+    {
+        var items = new List<HealthItem>();
+        HealthCheck.Memory(Snapshot(new RamModule { PartNumber = "KF436C17BB/8", ConfiguredSpeed = 3600 }), items);
+        Assert.Contains(items, i => i.Key == "ram.speed" && i.Level == HealthLevel.Ok);
+    }
+
+    [Fact]
+    public void Firmware_accepts_text_and_utf16_but_not_binary_noise()
+    {
+        Assert.Equal("113-X01", HardwareDetails.DecodeFirmware(System.Text.Encoding.Unicode.GetBytes("113-X01\0")));
+        Assert.Equal("ABC", HardwareDetails.DecodeFirmware("ABC"));
+        Assert.Null(HardwareDetails.DecodeFirmware(new byte[] { 1, 3, 5 }));
+    }
+
+    [Fact]
+    public void Audio_format_validates_header_and_uses_valid_bit_depth()
+    {
+        var data = new byte[48];
+        data[0] = 65;
+        data[8] = 254;
+        data[9] = 255;
+        data[10] = 2;
+        BitConverter.GetBytes(48000).CopyTo(data, 12);
+        data[22] = 32;
+        data[26] = 24;
+        Assert.Equal("48000 Hz \u00b7 24 bit \u00b7 2 ch", HardwareDetails.AudioFormat(data));
+        Assert.Null(HardwareDetails.AudioFormat(data[..12]));
+        data[0] = 0;
+        Assert.Null(HardwareDetails.AudioFormat(data));
+    }
+
+    [Fact]
+    public void Usb_descriptor_version_is_not_the_negotiated_speed()
+    {
+        byte[] response = new byte[35];
+        response[4] = 18;
+        response[5] = 1;
+        response[7] = 3;
+        response[23] = 2;
+        Assert.Equal("USB 3.00 \u00b7 High Speed", UsbLink.Describe(response, 0));
+        Assert.Equal("USB 3.00 \u00b7 SuperSpeed+", UsbLink.Describe(response, 5));
+        Assert.Null(UsbLink.Describe(response.AsSpan(0, 20), 0));
     }
 
     [Fact]

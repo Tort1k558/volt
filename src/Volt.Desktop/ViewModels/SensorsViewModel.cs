@@ -128,6 +128,7 @@ public sealed class SensorsViewModel : PageViewModel
     }
     public const int MaxCharts = 4;
     private readonly List<SensorRow> _rows = [];
+    internal IReadOnlyList<SensorRow> AllRows => _rows;
     private string _search = "";
     private bool _onlyFavorites, _showCharts, _showStats;
     public bool ShowCharts

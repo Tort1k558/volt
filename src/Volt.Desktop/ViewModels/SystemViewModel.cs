@@ -12,25 +12,35 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record InfoRow(string Name, string Value);
-
-public sealed class InfoSection(string title, string glyph)
+public sealed record InfoRow(string Name, string Value, string Group = "hw.specs")
 {
-    public string Title { get; } = title;
-    public string Glyph { get; } = glyph;
-    public List<InfoRow> Rows { get; } = [];
-    public void Add(string name, string? value) { if (!string.IsNullOrWhiteSpace(value)) Rows.Add(new InfoRow(name, value.Trim())); }
+    public string ReportLabel => Group == "hw.reference" ? $"{Loc.T(Group)} · {Name}" : Name;
 }
 
-public sealed class SystemViewModel : PageViewModel
+public sealed class InfoSection(string title, string glyph, string key = "")
+{
+    public string Title { get; } = title;
+    public string Key { get; } = key;
+    public List<SlotTile> Slots { get; } = [];
+    public string Glyph { get; } = glyph;
+    public List<InfoRow> Rows { get; } = [];
+    public void Add(string name, string? value, string group = "hw.specs") { if (!string.IsNullOrWhiteSpace(value)) Rows.Add(new InfoRow(name.Trim(), value.Trim(), group)); }
+}
+
+public sealed partial class SystemViewModel : PageViewModel
 {
     private bool _loading;
     private bool _loaded;
     private string _updated = "";
-    private int _selectedIndex;
 
     public SystemViewModel(MainViewModel main) : base(main)
     {
+        CopyValueCommand = new RelayCommand(value =>
+        {
+            if (value is not string text) return;
+            try { Clipboard.SetText(text); }
+            catch (System.Runtime.InteropServices.ExternalException) { Main.ShowBanner(Loc.T("hw.ioError")); }
+        });
         RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Loading);
         CopyCommand = new RelayCommand(Copy, () => Sections.Count > 0);
         SaveCommand = new RelayCommand(Save, () => Sections.Count > 0);
@@ -41,12 +51,12 @@ public sealed class SystemViewModel : PageViewModel
     public RelayCommand CopyCommand { get; }
     public RelayCommand SaveCommand { get; }
     public bool Loading { get => _loading; private set => Set(ref _loading, value); }
-    public int SelectedIndex { get => _selectedIndex; set => Set(ref _selectedIndex, value); }
     public string Updated { get => _updated; private set => Set(ref _updated, value); }
 
     public override void OnShown()
     {
         if (!_loaded) _ = LoadAsync();
+        else if (Expert && _software.Count == 0) _ = LoadSoftwareAsync();
     }
 
     public override void OnLanguageChanged()
@@ -59,19 +69,26 @@ public sealed class SystemViewModel : PageViewModel
     {
         if (Loading) return;
         Loading = true;
+        if (Expert) _ = LoadSoftwareAsync();
         try
         {
             var sections = await Task.Run(Build);
-            int keep = SelectedIndex;
+            string? keep = _loaded ? Selected?.Key : null;
             Sections.Clear();
             foreach (var s in sections.Where(s => s.Rows.Count > 0)) Sections.Add(s);
-            SelectedIndex = Math.Clamp(keep, 0, Math.Max(0, Sections.Count - 1));
+            ApplySearch(keep);
             _loaded = true;
             Updated = Loc.F("system.updated", DateTime.Now.ToString("T", Loc.Instance.Localizer.Culture));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex.GetType().Name);
+            Main.ShowBanner(Loc.T("hw.error"));
         }
         finally
         {
             Loading = false;
+            Raise(nameof(NoMatches));
         }
     }
 
@@ -80,7 +97,7 @@ public sealed class SystemViewModel : PageViewModel
     /// <summary>What changed in the PC over time: differences between stored configurations, newest first, and Windows updates.</summary>
     private InfoSection BuildHistory()
     {
-        var section = new InfoSection(Loc.T("history.title"), "\uE81C");
+        var section = new InfoSection(Loc.T("history.title"), "\uE81C", "history");
         var culture = Loc.Instance.Localizer.Culture;
         var entries = new List<(DateTime When, string Name, string Value)>();
         try
@@ -146,16 +163,16 @@ public sealed class SystemViewModel : PageViewModel
 
         var list = new List<InfoSection>();
 
-        var summary = new InfoSection(T("system.summary"), "\uE7F8");
+        var summary = new InfoSection(T("system.summary"), "\uE7F8", "summary");
         summary.Add(T("system.os"), $"{os.Name} {os.DisplayVersion} ({T("system.build")} {os.Build})");
         summary.Add(T("system.cpu"), $"{cpu.Name} — {cpu.Cores} {T("system.cores")}, {cpu.Threads} {T("system.threads")}");
         summary.Add(T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}");
-        summary.Add(T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({snap.RamModules.Count} × {string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}, {snap.RamModules.Max(m => m.ConfiguredSpeed)} MT/s)" : ""));
+        summary.Add(T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}, {snap.RamModules.Max(m => m.ConfiguredSpeed)} MT/s)" : ""));
         foreach (var g in snap.Gpus) summary.Add(T("system.gpu"), $"{g.Name}, {B(g.DedicatedMemoryBytes)}");
         foreach (var d in snap.Disks) summary.Add(T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}");
         list.Add(summary);
 
-        var proc = new InfoSection(T("system.cpu"), "\uE950");
+        var proc = new InfoSection(T("system.cpu"), "\uE950", "cpu");
         proc.Add(T("system.model"), cpu.Name);
         proc.Add(T("system.vendor"), cpu.Vendor);
         proc.Add(T("system.identifier"), cpu.Identifier);
@@ -170,7 +187,7 @@ public sealed class SystemViewModel : PageViewModel
         proc.Add(T("system.features"), string.Join("  ", cpu.Features));
         list.Add(proc);
 
-        var board = new InfoSection(T("system.boardBios"), "\uE9F9");
+        var board = new InfoSection(T("system.boardBios"), "\uE9F9", "board");
         board.Add(T("system.manufacturer"), snap.Board.Manufacturer);
         board.Add(T("system.model"), snap.Board.Product);
         board.Add(T("system.biosVersion"), snap.Board.BiosVersion);
@@ -178,14 +195,14 @@ public sealed class SystemViewModel : PageViewModel
         board.Add(T("system.firmware"), security.FirmwareType);
         list.Add(board);
 
-        var ram = new InfoSection(T("system.ram"), "\uE964");
+        var ram = new InfoSection(T("system.ram"), "\uE964", "ram");
         ram.Add(T("system.total"), B(snap.RamTotalBytes));
         foreach (var m in snap.RamModules)
             ram.Add(m.Slot, $"{B(m.CapacityBytes)}, {(m.ConfiguredSpeed > 0 ? $"{m.ConfiguredSpeed} MT/s" : T("common.unknown"))} — {m.Manufacturer} {m.PartNumber}".Trim());
         ram.Add(T("system.pagefile"), os.PageFileBytes > 0 ? B(os.PageFileBytes) : T("system.pagefile.auto"));
         list.Add(ram);
 
-        var gpu = new InfoSection(T("system.gpu"), "\uE7F4");
+        var gpu = new InfoSection(T("system.gpu"), "\uE7F4", "gpu");
         foreach (var g in snap.Gpus)
         {
             gpu.Add(g.Name, $"{T("system.vram")}: {B(g.DedicatedMemoryBytes)}");
@@ -194,13 +211,13 @@ public sealed class SystemViewModel : PageViewModel
         foreach (var d in devices.Where(d => d.Category == "Display" && d.Detail.Length > 0)) gpu.Add("   " + T("system.mode"), d.Detail);
         list.Add(gpu);
 
-        var storage = new InfoSection(T("system.storage"), "\uEDA2");
+        var storage = new InfoSection(T("system.storage"), "\uEDA2", "storage");
         foreach (var d in snap.Disks) storage.Add(d.Model, $"{B(d.SizeBytes)}, {d.Interface} {d.MediaType}".Trim().TrimEnd(','));
         foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
             storage.Add($"{T("system.volume")} {drive.Name.TrimEnd('\\')}", $"{drive.DriveFormat}, {B(drive.AvailableFreeSpace)} {T("system.free")} / {B(drive.TotalSize)}");
         list.Add(storage);
 
-        var system = new InfoSection(T("system.os"), "\uE770");
+        var system = new InfoSection(T("system.os"), "\uE770", "os");
         system.Add(T("system.edition"), $"{os.Name} ({os.Edition})");
         system.Add(T("system.version"), os.DisplayVersion);
         system.Add(T("system.build"), os.Build);
@@ -218,7 +235,7 @@ public sealed class SystemViewModel : PageViewModel
         var batteries = ExtendedInventory.ReadBatteries();
         if (batteries.Count > 0)
         {
-            var bat = new InfoSection(T("system.battery"), "\uE83F");
+            var bat = new InfoSection(T("system.battery"), "\uE83F", "battery");
             foreach (var b in batteries)
             {
                 bat.Add(T("system.model"), b.Name);
@@ -229,7 +246,7 @@ public sealed class SystemViewModel : PageViewModel
             list.Add(bat);
         }
 
-        var sec = new InfoSection(T("system.security"), "\uE72E");
+        var sec = new InfoSection(T("system.security"), "\uE72E", "security");
         sec.Add(T("system.firmware"), security.FirmwareType);
         sec.Add("Secure Boot", Yes(security.SecureBoot));
         sec.Add(T("system.vbs"), Yes(security.Vbs));
@@ -240,12 +257,12 @@ public sealed class SystemViewModel : PageViewModel
         sec.Add(T("system.kernelDriver"), Services.KernelDriverAvailable ? T("report.access.full") : T("report.access.limited"));
         list.Add(sec);
 
-        var dev = new InfoSection(T("system.devices"), "\uE772");
-        foreach (var d in devices.Where(d => d.Category != "Display"))
+        var dev = new InfoSection(T("system.devices"), "\uE772", "devices");
+        foreach (var d in devices.Where(d => d.Category is not ("Display" or "Audio" or "Network" or "Storage controller" or "USB controller")))
             dev.Add(Loc.Instance.Localizer.Has("device.cat." + d.Category) ? T("device.cat." + d.Category) : d.Category, d.Detail.Length > 0 ? $"{d.Name} — {d.Detail}" : d.Name);
         list.Add(dev);
 
-        var ev = new InfoSection(T("system.events"), "\uE7BA");
+        var ev = new InfoSection(T("system.events"), "\uE7BA", "events");
         if (events.Count == 0) ev.Add(T("system.events.none"), T("system.events.noneDetail"));
         foreach (var (rule, count, last) in events)
             ev.Add(Loc.Instance.Localizer.Has(rule + ".title") ? T(rule + ".title") : rule, Loc.F("system.events.count", count, last.ToLocalTime().ToString("g", culture)));
@@ -255,7 +272,7 @@ public sealed class SystemViewModel : PageViewModel
             var displays = Volt.Windows.Inventory.Displays.Read();
             if (displays.Count > 0)
             {
-                var mon = new InfoSection(T("system.displays"), "\uE7F4");
+                var mon = new InfoSection(T("system.displays"), "\uE7F4", "display");
                 foreach (var d in displays)
                 {
                     mon.Add(T("system.display.model"), d.Name + (d.Primary ? " · " + T("system.display.primary") : ""));
@@ -268,6 +285,7 @@ public sealed class SystemViewModel : PageViewModel
             }
         }
         catch (Exception) { /* display enumeration is optional */ }
+        AddHardware(list, snap, devices);
         list.Add(BuildHistory());
         return list;
     }
@@ -279,7 +297,7 @@ public sealed class SystemViewModel : PageViewModel
         foreach (var s in Sections)
         {
             sb.AppendLine().AppendLine("== " + s.Title + " ==");
-            foreach (var r in s.Rows) sb.AppendLine($"{r.Name}: {r.Value}");
+            foreach (var r in s.Rows) sb.AppendLine($"{r.ReportLabel}: {r.Value}");
         }
         return sb.ToString();
     }
@@ -297,8 +315,15 @@ public sealed class SystemViewModel : PageViewModel
         var dialog = new SaveFileDialog { Filter = "HTML|*.html|Text|*.txt", FileName = "volt-system.html" };
         if (dialog.ShowDialog() != true) return;
         string content = dialog.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? AsText() : AsHtml();
-        File.WriteAllText(dialog.FileName, content, new UTF8Encoding(false));
-        Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+        try
+        {
+            File.WriteAllText(dialog.FileName, content, new UTF8Encoding(false));
+            Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Main.ShowBanner(Loc.T("hw.ioError"));
+        }
     }
 
     private string AsHtml()
@@ -311,7 +336,7 @@ public sealed class SystemViewModel : PageViewModel
         foreach (var s in Sections)
         {
             sb.Append("<h2>").Append(E(s.Title)).Append("</h2><table>");
-            foreach (var r in s.Rows) sb.Append("<tr><th>").Append(E(r.Name)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
+            foreach (var r in s.Rows) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
             sb.Append("</table>");
         }
         sb.Append("<p>").Append(E(Loc.T("report.privacy"))).Append("</p></body></html>");

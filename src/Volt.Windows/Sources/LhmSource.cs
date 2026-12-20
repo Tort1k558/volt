@@ -55,8 +55,8 @@ public sealed class LhmSource : ISensorSource
             IsMotherboardEnabled = true,
             IsStorageEnabled = true,
             IsBatteryEnabled = true,
-            // Memory duplicates Windows API metrics; network and USB controllers are out of scope.
-            IsMemoryEnabled = false,
+            // LHM uses the installed PawnIO driver for DIMM SPD. Ignore its duplicate OS counters below.
+            IsMemoryEnabled = DriverAvailable,
             IsNetworkEnabled = false,
             IsControllerEnabled = false,
             IsPsuEnabled = false,
@@ -71,6 +71,8 @@ public sealed class LhmSource : ISensorSource
 
     private void AddHardware(IHardware hardware, DeviceInfo? parent, int cpuCount, Dictionary<string, int> diskSeen)
     {
+        if (hardware.HardwareType == HardwareType.Memory &&
+            !hardware.Identifier.ToString().StartsWith("/memory/dimm/", StringComparison.Ordinal)) return;
         _hardware.Add(hardware);
         try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) hardware.Update(); } catch (Exception) { /* sensors of this device stay without values */ }
 
@@ -117,15 +119,18 @@ public sealed class LhmSource : ISensorSource
 
     private static bool Accept(IHardware hardware, ISensor sensor, bool vendorGpuMemory)
     {
+        if (hardware.HardwareType == HardwareType.Memory)
+            return sensor.SensorType == SensorType.Timing || (sensor.SensorType == SensorType.Temperature && sensor.Index == 0);
         switch (sensor.SensorType)
         {
-            case SensorType.Control or SensorType.Factor or SensorType.Throughput or SensorType.TimeSpan or SensorType.Data:
+            case SensorType.Factor or SensorType.TimeSpan or SensorType.Data:
+            case SensorType.Control when hardware.HardwareType is not (HardwareType.GpuAmd or HardwareType.GpuNvidia or HardwareType.SuperIO):
+            case SensorType.Throughput when hardware.HardwareType != HardwareType.Storage:
                 return false;
             // Processor load comes from Windows API; taking it here too would duplicate the same quantity.
             case SensorType.Load when hardware.HardwareType == HardwareType.Cpu:
                 return false;
-            case SensorType.Load when hardware.HardwareType == HardwareType.Storage:
-                return false;
+
         }
 
         if (sensor.Name.StartsWith("D3D ", StringComparison.Ordinal))
@@ -150,6 +155,7 @@ public sealed class LhmSource : ISensorSource
         HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel => DeviceKind.Gpu,
         HardwareType.Storage => DeviceKind.Storage,
         HardwareType.Motherboard or HardwareType.SuperIO or HardwareType.EmbeddedController => DeviceKind.Motherboard,
+        HardwareType.Memory => DeviceKind.Memory,
         HardwareType.Battery => DeviceKind.Battery,
         _ => DeviceKind.Other,
     };
@@ -164,6 +170,9 @@ public sealed class LhmSource : ISensorSource
         SensorType.Level or SensorType.Humidity => (MetricKind.Level, Units.Percent),
         SensorType.Fan => (MetricKind.FanSpeed, Units.Rpm),
         SensorType.SmallData => (MetricKind.Data, Units.Megabyte),
+        SensorType.Timing => (MetricKind.Other, "ns"),
+        SensorType.Throughput => (MetricKind.Other, "B/s"),
+        SensorType.Control => (MetricKind.Level, Units.Percent),
         SensorType.Current => (MetricKind.Other, "A"),
         SensorType.Frequency => (MetricKind.Other, "Hz"),
         SensorType.Flow => (MetricKind.Other, "L/h"),

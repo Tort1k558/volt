@@ -39,29 +39,23 @@ public static class HealthCheck
         return items;
     }
 
-    private static readonly Regex SpeedInPart = new(@"(?<!\d)(2133|2400|2666|2667|2800|2933|3000|3200|3333|3466|3600|3733|3800|4000|4133|4266|4400|4600|4800|5200|5600|6000|6200|6400|6600|6800|7000|7200|7600|8000|8200|8400)", RegexOptions.Compiled);
-
-    /// <summary>Rated speed written in common part numbers (F4-3600C16, CMK16GX4M2B3200C16, AX4U320016G16A, KF436C17...).</summary>
-    public static int? RatedSpeedFromPart(string part)
-    {
-        if (string.IsNullOrWhiteSpace(part)) return null;
-        var m = SpeedInPart.Match(part);
-        if (m.Success) return int.Parse(m.Value, CultureInfo.InvariantCulture);
-        // Kingston FURY style: KF436C17 = DDR4-3600, KF548C38 = DDR5-4800, KF560C36 = DDR5-6000
-        var k = Regex.Match(part, @"^KF(\d)(\d{2})C", RegexOptions.IgnoreCase);
-        if (k.Success) return int.Parse(k.Groups[2].Value, CultureInfo.InvariantCulture) * 100;
-        return null;
-    }
+    public static int? RatedSpeedFromPart(string part) => MemoryModules.RatedSpeed(part).Mts;
 
     internal static void Memory(ConfigSnapshot s, List<HealthItem> items)
     {
         var modules = s.RamModules;
         if (modules.Count == 0) { items.Add(new("memory", "ram.unknown", HealthLevel.NotChecked)); return; }
         int configured = modules.Where(m => m.ConfiguredSpeed > 0).Select(m => m.ConfiguredSpeed).DefaultIfEmpty(0).Min();
-        var rated = modules.Select(m => RatedSpeedFromPart(m.PartNumber)).Where(r => r is not null).Select(r => r!.Value).ToList();
-        if (configured > 0 && rated.Count > 0)
+        var ratings = modules.Select(m => (Module: m, Rated: RatedSpeedFromPart(m.PartNumber))).ToList();
+        var above = ratings.FirstOrDefault(x => x.Rated.HasValue && x.Module.ConfiguredSpeed > x.Rated + 50);
+        if (above.Module != null)
         {
-            int ratedMin = rated.Min();
+            items.Add(new("memory", "ram.above", HealthLevel.Info, above.Module.Slot,
+                above.Module.ConfiguredSpeed.ToString(CultureInfo.InvariantCulture), above.Rated!.Value.ToString(CultureInfo.InvariantCulture)));
+        }
+        else if (configured > 0 && ratings.All(x => x.Rated.HasValue && x.Module.ConfiguredSpeed > 0))
+        {
+            int ratedMin = ratings.Min(x => x.Rated!.Value);
             if (configured < ratedMin * 0.95)
                 items.Add(new("memory", "ram.slow", HealthLevel.Warning, configured.ToString(CultureInfo.InvariantCulture), ratedMin.ToString(CultureInfo.InvariantCulture)));
             else

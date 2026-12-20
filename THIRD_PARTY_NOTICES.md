@@ -37,3 +37,11 @@ The source code of the MPL-2.0 components is available at the links above. Volt 
 
 The full texts of the MIT and Apache-2.0 licences are available at https://opensource.org/license/mit and
 https://www.apache.org/licenses/LICENSE-2.0.
+
+
+## Reference tables (Catalog folder)
+
+- `Catalog/cpu.jsonl` — selected fields from [cpu-spec-dataset](https://github.com/felixsteinke/cpu-spec-dataset) by Felix Steinke and contributors, AGPL-3.0 (`Catalog/felixsteinke-LICENSE.txt`). Separate data file, optional: removing it does not affect live detection.
+- `Catalog/gpu.jsonl` — selected fields from [RightNow GPU Database](https://github.com/RightNow-AI/RightNow-GPU-Database) by RightNow AI and contributors, Apache-2.0 (`Catalog/RightNow-AI-LICENSE.txt`).
+
+See `Catalog/NOTICE.md` for revisions and how to rebuild them with `tools/dev/build_catalog.py`.

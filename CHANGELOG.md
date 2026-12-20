@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.27.0-alpha.1] — 2026-12-20
+
+### Added
+- **Universal hardware reference** (offline, `Catalog` folder next to Volt.exe): 4 046 AMD/Intel processors and 2 824 graphics cards (shader units, TMU/ROP, memory type and bus, clocks, TDP, process, socket, supported memory). Exact normalized model match — suffixes (3600 vs 3600X), mobile and desktop parts are never mixed; for cards named the same with different memory, the memory size reported by the card picks the variant; otherwise nothing is shown rather than a guess. Measured values always win over reference data.
+- **Basic and Expert modes** on Hardware → System. Expert adds processor topology (cores, threads, caches), memory SPD and timings through the PawnIO driver (administrator), monitor capabilities from EDID (VRR range, HDR, colour), network, audio and USB details, and a local software inventory: installed programs, processes, services, scheduled tasks, loaded libraries (shown only on this PC, never in reports).
+- Sensors: per-DIMM SPD timings and temperatures, fan control percentages of graphics cards and Super I/O, storage throughput.
+- Tests for catalog matching on configurations other than the reference PC (Ryzen 7000/5000/3000, mobile Ryzen, Intel 8th–13th gen, RTX 30/40, GTX 16, Radeon RX 6000).
+
+### Fixed
+- Hardware page took ~6 s to open without administrator rights: the TPM query waited 5 s for "access denied". It is skipped without rights (now ~1 s).
+- Expert mode opened on "Programs" instead of the summary when the software list was ready before the hardware.
+
 ## [0.26.0-alpha.1] — 2026-12-20
 
 ### Changed

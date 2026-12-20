@@ -73,6 +73,21 @@ if (args.Length > 1 && args[0] == "selftest")
         }
     return 0;
 }
+if (args.Length > 0 && args[0] == "inv-time")
+{
+    var loc = new Volt.Core.Localization.Localizer("ru");
+    void Time(string name, Action a) { var sw = System.Diagnostics.Stopwatch.StartNew(); try { a(); } catch (Exception ex) { Console.WriteLine($"{name}: error {ex.GetType().Name}"); } Console.WriteLine($"{name,-28} {sw.ElapsedMilliseconds,6} ms"); }
+    Time("InventoryService.Capture", () => Volt.Windows.Inventory.InventoryService.Capture(false));
+    Time("ExtendedInventory.ReadCpu", () => Volt.Windows.Inventory.ExtendedInventory.ReadCpu());
+    Time("ExtendedInventory.ReadOs", () => Volt.Windows.Inventory.ExtendedInventory.ReadOs());
+    Time("ExtendedInventory.ReadSecurity", () => Volt.Windows.Inventory.ExtendedInventory.ReadSecurity());
+    Time("ExtendedInventory.ReadDevices", () => Volt.Windows.Inventory.ExtendedInventory.ReadDevices());
+    Time("RecentHardwareEvents", () => Volt.Windows.Inventory.ExtendedInventory.RecentHardwareEvents());
+    Time("Displays.Read", () => Volt.Windows.Inventory.Displays.Read());
+    Time("HardwareDetails.Read", () => Volt.Windows.Inventory.HardwareDetails.Read(loc));
+    Time("SoftwareInventory.Read", () => Volt.Windows.Inventory.SoftwareInventory.Read(loc));
+    return 0;
+}
 if (args.Length > 0 && args[0] == "amd-tuning")
 {
     using var amd = Volt.Gpu.AmdTuning.Open();

@@ -35,6 +35,18 @@ public static class PciLink
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
     private static extern int CM_Get_Device_IDW(uint devInst, char[] buffer, int length, uint flags);
 
+    internal static uint? Address(string id)
+    {
+        if (CM_Locate_DevNodeW(out uint node, id, 0) != 0) return null;
+        var key = new DEVPROPKEY { fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 30 };
+        uint size = 4;
+        return CM_Get_DevNode_PropertyW(node, ref key, out _, out uint address, ref size, 0) == 0 ? address : null;
+    }
+
+    internal static string ParentDeviceId(string id) =>
+        CM_Locate_DevNodeW(out uint node, id, 0) == 0 && CM_Get_Parent(out uint parent, node, 0) == 0
+            ? DeviceId(parent) : "";
+
     private static string DeviceId(uint devInst)
     {
         var buffer = new char[512];
