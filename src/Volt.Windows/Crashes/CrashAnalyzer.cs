@@ -59,7 +59,13 @@ public static class CrashAnalyzer
     /// <summary>True when minidumps exist but cannot be read (they are readable for administrators only).</summary>
     public static bool DumpsNeedAdmin()
     {
-        try { foreach (string f in Dumps()) { using var s = File.OpenRead(f); } return false; }
+        try
+        {
+            // Listing the folder itself is already denied without administrator rights.
+            if (!Directory.Exists(MinidumpFolder)) return false;
+            foreach (string f in Directory.GetFiles(MinidumpFolder, "*.dmp")) { using var s = File.OpenRead(f); }
+            return false;
+        }
         catch (UnauthorizedAccessException) { return true; }
         catch (IOException) { return false; }
     }

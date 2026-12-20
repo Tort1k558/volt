@@ -3,6 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Blue screens: the "minidumps need administrator rights" banner never appeared, because the denied folder looked empty. Now shown when the folder cannot be listed.
+- Drivers: a problem device without a name was shown as "?"; now its device id is shown without the instance part (which can be a USB serial number), e.g. `ROOT\AMDTOOLS64`.
+
+### Added
+- Blue screens: the most frequent stop codes with counts above the list.
+- Drivers: search hint and wider provider column.
+
 ## [0.15.0-alpha.1] — 2026-12-20
 
 ### Added

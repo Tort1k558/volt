@@ -7,8 +7,12 @@
             <TextBlock Text="{i:T nav.drivers}" Style="{StaticResource PageTitle}"/>
             <TextBlock Text="{i:T drivers.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
             <WrapPanel Margin="0,0,0,8">
-                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,12,4"
+                <Grid Width="260" Margin="0,0,12,4">
+                    <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" 
                          AutomationProperties.Name="{i:T common.search}" ToolTip="{i:T common.search}"/>
+                    <TextBlock Text="{i:T drivers.searchHint}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
+                               Visibility="{Binding Search, Converter={StaticResource Hidden}}"/>
+                </Grid>
                 <CheckBox Content="{i:T drivers.onlyAttention}" IsChecked="{Binding OnlyAttention}" VerticalAlignment="Center" Margin="0,0,12,4"/>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}" Margin="0,0,12,4"/>
                 <ProgressBar IsIndeterminate="True" Width="120" Height="4" VerticalAlignment="Center" Visibility="{Binding Loading, Converter={StaticResource Visible}}"/>
@@ -23,9 +27,9 @@
                   AutomationProperties.Name="{i:T nav.drivers}">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="{i:T drivers.col.state}" Binding="{Binding State}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T drivers.col.device}" Binding="{Binding Device}" Width="2*"/>
-                <DataGridTextColumn Header="{i:T drivers.col.class}" Binding="{Binding Class}" Width="*"/>
-                <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="*"/>
+                <DataGridTextColumn Header="{i:T drivers.col.device}" Binding="{Binding Device}" Width="2*" MinWidth="200"/>
+                <DataGridTextColumn Header="{i:T drivers.col.class}" Binding="{Binding Class}" Width="0.7*" MinWidth="90"/>
+                <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="1.2*" MinWidth="150"/>
                 <DataGridTextColumn Header="{i:T drivers.col.version}" Binding="{Binding Version}" Width="Auto"/>
                 <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" Width="Auto"/>
                 <DataGridTextColumn Header="{i:T drivers.col.signed}" Binding="{Binding Signed}" Width="Auto"/>

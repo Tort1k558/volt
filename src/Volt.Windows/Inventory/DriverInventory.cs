@@ -20,7 +20,7 @@ public static class DriverInventory
     {
         var problems = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var problemNames = new List<(string Name, string Class, int Code)>();
-        using (var searcher = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name, PNPClass, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0"))
+        using (var searcher = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name, PNPClass, ConfigManagerErrorCode, DeviceID FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0"))
         using (var collection = searcher.Get())
         {
             foreach (ManagementBaseObject item in collection)
@@ -29,7 +29,7 @@ public static class DriverInventory
                 {
                     string name = (item["Name"]?.ToString() ?? "").Trim();
                     int code = Convert.ToInt32(item["ConfigManagerErrorCode"] ?? 0, CultureInfo.InvariantCulture);
-                    if (name.Length == 0) name = "?";
+                    if (name.Length == 0) name = DeviceIdWithoutInstance(item["DeviceID"]?.ToString());
                     problems[name] = code;
                     problemNames.Add((name, (item["PNPClass"]?.ToString() ?? "").Trim(), code));
                 }
@@ -74,5 +74,16 @@ public static class DriverInventory
             .GroupBy(e => (e.Device, e.Version, e.ProblemCode)).Select(g => g.First())
             .OrderByDescending(e => e.HasProblem).ThenByDescending(e => !e.Signed).ThenBy(e => e.Class, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Device, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>
+    /// "ROOT\\AMDTOOLS64\\0000" → "ROOT\\AMDTOOLS64": enumerator and hardware part only. The last part is an instance
+    /// id that for USB devices is often the serial number, so it is never shown.
+    /// </summary>
+    public static string DeviceIdWithoutInstance(string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId)) return "?";
+        var parts = deviceId.Split('\\');
+        return parts.Length >= 2 ? $"{parts[0]}\\{parts[1]}" : parts[0];
     }
 }

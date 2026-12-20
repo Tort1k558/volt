@@ -45,6 +45,8 @@ public sealed class CrashesViewModel : PageViewModel
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
     public bool NeedsAdmin { get => _needsAdmin; private set => Set(ref _needsAdmin, value); }
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
+    private string _codes = "";
+    public string CodesSummary { get => _codes; private set => Set(ref _codes, value); }
     public bool HasTopDrivers => TopDrivers.Count > 0;
 
     public override void OnShown()
@@ -67,6 +69,10 @@ public sealed class CrashesViewModel : PageViewModel
             Raise(nameof(HasTopDrivers));
             var recent = crashes.Count(c => c.TimeUtc > DateTime.UtcNow.AddDays(-30));
             Summary = crashes.Count == 0 ? Loc.T("crash.none") : Loc.F("crash.summary", crashes.Count, recent);
+            // The most frequent stop codes: repeated codes point to one cause more than single ones.
+            var top = crashes.GroupBy(c => c.BugCheck).OrderByDescending(g => g.Count()).Take(3)
+                .Select(g => $"{g.First().Code} {CrashAnalyzer.Name(g.Key)} × {g.Count()}");
+            CodesSummary = crashes.Count > 1 ? Loc.F("crash.topCodes", string.Join(" · ", top)) : "";
             _loaded = true;
         }
         finally
