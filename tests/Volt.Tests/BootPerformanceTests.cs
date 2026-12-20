@@ -1,0 +1,31 @@
+using Volt.Windows.Inventory;
+
+namespace Volt.Tests;
+
+public class BootPerformanceTests
+{
+    [Fact]
+    public void Degraders_are_summed_per_program_and_boot()
+    {
+        var t1 = new DateTime(2026, 12, 1); var t2 = new DateTime(2026, 12, 5);
+        var d = BootPerformance.Summarize([("Discord.exe", 14.1, t1), ("discord.exe", 2.5, t2), ("Steam", 11.2, t2)]);
+        Assert.Equal("Discord.exe", d[0].Name);
+        Assert.Equal(2, d[0].Boots);
+        Assert.Equal(14.1, d[0].WorstSeconds);
+    }
+
+    [Fact]
+    public void Health_item_uses_the_median_and_flags_slow_starts()
+    {
+        var boots = new[] { 20.0, 22, 24, 19, 21 }.Select((m, i) => new BootRecord(DateTime.UtcNow.AddDays(-i), m + 25, m, 25)).ToList();
+        var items = new List<HealthItem>();
+        HealthCheck.Boot(items, (boots, [new BootDegrader("Discord.exe", 4, 14.2, 28)]));
+        Assert.Equal("boot.ok", items[0].Key);
+        Assert.Equal("21", items[0].Args[0]);
+        Assert.Contains("Discord.exe ×4", items[0].Args[2]);
+        HealthCheck.Boot(items, (boots.Select(b => b with { MainPathSeconds = 45 }).ToList(), []));
+        Assert.Equal("boot.slow", items[1].Key);
+        HealthCheck.Boot(items, null);
+        Assert.Equal("boot.needsAdmin", items[2].Key);
+    }
+}

@@ -1089,5 +1089,12 @@
   "crash.topCodes": "Most frequent: {0}",
   "drivers.searchHint": "Search: device, class, provider",
   "clean.largest": "Largest: {0}",
-  "clean.rootFiles": "files in the folder itself"
+  "clean.rootFiles": "files in the folder itself",
+  "health.boot.ok.title": "Windows starts in about {0} s to the desktop, plus {1} s for startup programs",
+  "health.boot.ok.detail": "Programs Windows reported as slowing the start (× number of starts, ≤ longest delay in seconds): {2}.",
+  "health.boot.slow.title": "Slow Windows start: {0} s to the desktop, then {1} s for startup programs",
+  "health.boot.slow.detail": "Programs Windows reported as slowing the start (× number of starts, ≤ longest delay in seconds): {2}.",
+  "health.boot.slow.advice": "Switch off programs you do not need at startup on the Optimization → Startup tab; check the disk on the Disks page.",
+  "health.boot.needsAdmin.title": "Windows start time not checked",
+  "health.boot.needsAdmin.detail": "Windows keeps boot measurements in a log readable by administrators only."
 }

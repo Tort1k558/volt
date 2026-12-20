@@ -1,0 +1,73 @@
+using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
+using System.Xml.Linq;
+
+namespace Volt.Windows.Inventory;
+
+/// <summary>One Windows start as measured by Windows itself (Diagnostics-Performance event 100).</summary>
+public sealed record BootRecord(DateTime TimeUtc, double TotalSeconds, double MainPathSeconds, double PostBootSeconds);
+
+/// <summary>A program, driver or service that Windows reported as slowing the start (events 101–110), summed.</summary>
+public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, double TotalSeconds);
+
+/// <summary>
+/// Boot times and the programs that delayed them, from the Microsoft-Windows-Diagnostics-Performance log. The log is
+/// readable for administrators only; without rights <see cref="Read"/> returns null.
+/// </summary>
+public static class BootPerformance
+{
+    private const string Log = "Microsoft-Windows-Diagnostics-Performance/Operational";
+
+    public static (List<BootRecord> Boots, List<BootDegrader> Degraders)? Read(int days = 60)
+    {
+        try
+        {
+            var boots = new List<BootRecord>();
+            var raw = new List<(string Name, double Seconds, DateTime Time)>();
+            long ms = days * 86_400_000L;
+            var query = new EventLogQuery(Log, PathType.LogName,
+                $"*[System[(EventID=100 or (EventID>=101 and EventID<=110)) and TimeCreated[timediff(@SystemTime) <= {ms}]]]");
+            using var reader = new EventLogReader(query);
+            for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
+            {
+                using (e)
+                {
+                    var data = Data(e.ToXml());
+                    var time = e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue;
+                    if (e.Id == 100)
+                    {
+                        double Sec(string k) => data.TryGetValue(k, out var v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x / 1000 : double.NaN;
+                        boots.Add(new BootRecord(time, Sec("BootTime"), Sec("MainPathBootTime"), Sec("BootPostBootTime")));
+                    }
+                    else
+                    {
+                        string name = data.GetValueOrDefault("FriendlyName") is { Length: > 0 } f ? f : data.GetValueOrDefault("Name") ?? "";
+                        if (name.Length == 0) continue;
+                        double degr = double.TryParse(data.GetValueOrDefault("DegradationTime"), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d / 1000 : 0;
+                        raw.Add((name, degr, time));
+                    }
+                }
+            }
+            return (boots.OrderByDescending(b => b.TimeUtc).ToList(), Summarize(raw));
+        }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (EventLogException) { return null; }
+    }
+
+    internal static List<BootDegrader> Summarize(IEnumerable<(string Name, double Seconds, DateTime Time)> raw) =>
+        raw.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new BootDegrader(g.First().Name, g.Select(x => x.Time).Distinct().Count(), g.Max(x => x.Seconds), g.Sum(x => x.Seconds)))
+            .OrderByDescending(d => d.TotalSeconds).ToList();
+
+    private static Dictionary<string, string> Data(string xml)
+    {
+        XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
+        return XDocument.Parse(xml).Descendants(ns + "Data")
+            .Where(d => d.Attribute("Name") is not null)
+            .GroupBy(d => d.Attribute("Name")!.Value)
+            .ToDictionary(g => g.Key, g => g.First().Value);
+    }
+
+    /// <summary>Main path (until the desktop) above 30 s, or programs still loading for more than 60 s after it.</summary>
+    public const double SlowMainPath = 30, SlowPostBoot = 60;
+}

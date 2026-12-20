@@ -31,6 +31,7 @@ public static class HealthCheck
         Try(() => Devices(items, drivers));
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
+        Try(() => Boot(items, BootPerformance.Read()));
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
         foreach (var extra in ExtraChecks) Try(() => items.AddRange(extra()));
         Try(() => GpuDriverAge(snapshot, items));
@@ -209,6 +210,20 @@ public static class HealthCheck
     /// deliberately ignored — many programs leave entries there permanently.
     /// </summary>
     public static List<Func<IEnumerable<HealthItem>>> ExtraChecks { get; } = [];
+
+    /// <summary>Median of the last five boots; the programs Windows blamed most often for slowing them.</summary>
+    internal static void Boot(List<HealthItem> items, (List<BootRecord> Boots, List<BootDegrader> Degraders)? data)
+    {
+        if (data is not { } d) { items.Add(new("system", "boot.needsAdmin", HealthLevel.NotChecked)); return; }
+        var recent = d.Boots.Where(b => double.IsFinite(b.MainPathSeconds)).Take(5).ToList();
+        if (recent.Count == 0) return;
+        static double Median(IEnumerable<double> v) { var s = v.Order().ToArray(); return s[s.Length / 2]; }
+        double main = Median(recent.Select(b => b.MainPathSeconds)), post = Median(recent.Select(b => double.IsFinite(b.PostBootSeconds) ? b.PostBootSeconds : 0));
+        string culprits = string.Join(", ", d.Degraders.Take(3).Select(x => $"{x.Name} ×{x.Boots}, ≤ {x.WorstSeconds.ToString("0", CultureInfo.InvariantCulture)}"));
+        bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
+        items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
+            main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits.Length > 0 ? culprits : "—"));
+    }
 
     public static List<string> RebootReasons()
     {
