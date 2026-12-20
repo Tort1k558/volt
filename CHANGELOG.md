@@ -3,7 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.15.0-alpha.1] — 2026-12-20
+
+### Added
+- Test that every localization key used literally in code or XAML exists in English and Russian (an audit found none missing).
 
 ### Fixed
 - Starting Volt a second time opened a second copy writing to the same database. Now the running Volt is brought to the front (also from the tray) and the second start exits. A copy with another data folder (portable) and `--report=` runs are still allowed.
