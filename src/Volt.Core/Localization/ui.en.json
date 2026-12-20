@@ -1078,5 +1078,9 @@
   "health.reboot.pending.title": "Windows is waiting for a restart",
   "health.reboot.pending.detail": "Updates or system components were installed and take effect only after a restart. Until then some drivers and files are in a mixed state.",
   "health.reboot.pending.advice": "Restart the PC (Start → Power → Update and restart) before testing or troubleshooting.",
-  "health.reboot.none.title": "No restart pending"
+  "health.reboot.none.title": "No restart pending",
+  "health.rebar.on.title": "{0}: Resizable BAR (Smart Access Memory) is on",
+  "health.rebar.off.title": "{0}: Resizable BAR (Smart Access Memory) is off",
+  "health.rebar.off.detail": "The processor sees video memory through a 256 MB window. With Resizable BAR many recent games gain a few percent, some more.",
+  "health.rebar.off.advice": "In BIOS enable \"Above 4G Decoding\" and \"Re-Size BAR Support\" (needs UEFI boot without CSM). Check the board and GPU support it first."
 }

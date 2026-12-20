@@ -61,7 +61,7 @@ Every finding says what was observed, what to try next, and **what it does not p
 
 | | |
 |---|---|
-| **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits, GPU PCIe link width, HAGS, Game Mode, power plan, free space, page file, device problems, old GPU driver, temperatures. |
+| **Health check** | Resizable BAR (SAM), monitor refresh rate, pending restart,  Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits, GPU PCIe link width, HAGS, Game Mode, power plan, free space, page file, device problems, old GPU driver, temperatures. |
 | **System** | **Change history** (BIOS, memory, GPU driver, disks, Windows, drivers and installed updates over time) and inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
 | **Disks** | Start the drive's own short/extended self-test and read the result; NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
 | **Drivers** | All drivers with provider, version, date and signature; devices with problem codes. |

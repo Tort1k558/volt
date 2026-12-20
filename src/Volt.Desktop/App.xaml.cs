@@ -13,8 +13,21 @@ public partial class App : Application
     private AppServices? _services;
     private MainViewModel? _main;
 
+    /// <summary>Resizable BAR on the first discrete graphics card (only reported when Windows can tell).</summary>
+    private static IEnumerable<Volt.Windows.Inventory.HealthItem> ResizableBarCheck()
+    {
+        var adapter = Volt.Gpu.GpuDevice.Enumerate().FirstOrDefault();
+        if (adapter is null) yield break;
+        switch (Volt.Gpu.GpuFeatures.ResizableBar(adapter))
+        {
+            case true: yield return new("graphics", "rebar.on", Volt.Windows.Inventory.HealthLevel.Ok, adapter.Name); break;
+            case false: yield return new("graphics", "rebar.off", Volt.Windows.Inventory.HealthLevel.Info, adapter.Name); break;
+        }
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        Volt.Windows.Inventory.HealthCheck.ExtraChecks.Add(ResizableBarCheck);
         // Elevated helper mode: change autostart and exit without showing anything.
         if (e.Args.FirstOrDefault(a => a.StartsWith(Services.Autostart.HelperArgument, StringComparison.Ordinal)) is { } helper)
         {

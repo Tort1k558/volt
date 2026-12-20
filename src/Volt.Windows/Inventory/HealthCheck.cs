@@ -31,6 +31,8 @@ public static class HealthCheck
         Try(() => Devices(items, drivers));
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
+        // Checks from other assemblies (for example graphics features that need Direct3D 12).
+        foreach (var extra in ExtraChecks) Try(() => items.AddRange(extra()));
         Try(() => GpuDriverAge(snapshot, items));
         Try(() => DisplayRefresh(Displays.Read(), items));
         return items;
@@ -206,6 +208,8 @@ public static class HealthCheck
     /// Reliable "restart needed" flags only: Windows Update and component servicing. PendingFileRenameOperations is
     /// deliberately ignored — many programs leave entries there permanently.
     /// </summary>
+    public static List<Func<IEnumerable<HealthItem>>> ExtraChecks { get; } = [];
+
     public static List<string> RebootReasons()
     {
         var reasons = new List<string>();

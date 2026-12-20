@@ -3,9 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.13.0-alpha.1] — 2026-12-20
 
 ### Added
+- Health check: Resizable BAR / Smart Access Memory state of the graphics card (Direct3D 12 "GPU upload heap"); reported only when Windows can tell, with BIOS steps when it is off.
 - Health check: "Windows is waiting for a restart" from the Windows Update and component-servicing flags (PendingFileRenameOperations is ignored as too noisy).
 
 ### Changed
