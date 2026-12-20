@@ -11,6 +11,9 @@ public sealed class ExportOptions
     /// <summary>Notes are free text and may hold personal details, so they are left out unless asked for.</summary>
     public bool IncludeNote { get; set; }
     public string AppVersion { get; set; } = "";
+    /// <summary>Frame times of the session in ms (optional): adds a frame-rate section to the HTML report.</summary>
+    public IReadOnlyList<double>? FrameTimesMs { get; set; }
+    public string FramesApp { get; set; } = "";
 }
 
 /// <summary>

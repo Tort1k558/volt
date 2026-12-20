@@ -432,7 +432,11 @@ public sealed class SessionsViewModel : PageViewModel
         if (_data is null) return;
         var preview = new ExportPreviewWindow(_data, html) { Owner = Application.Current.MainWindow };
         if (preview.ShowDialog() != true) return;
-        var options = new ExportOptions { IncludeNote = preview.IncludeNote, AppVersion = Services_AppVersion };
+        var options = new ExportOptions
+        {
+            IncludeNote = preview.IncludeNote, AppVersion = Services_AppVersion,
+            FrameTimesMs = _presents.Count > 0 ? _presents.Select(p => p.FrameMs).ToList() : null, FramesApp = _framesApp,
+        };
         string safeName = string.Concat(_data.Info.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
         var dialog = new SaveFileDialog
         {

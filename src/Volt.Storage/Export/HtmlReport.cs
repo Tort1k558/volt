@@ -138,6 +138,26 @@ public static class HtmlReport
             sb.Append("</div>\n");
         }
 
+        // ---- frames ----
+        if (options.FrameTimesMs is { Count: > 0 } frameTimes)
+        {
+            var st = Volt.Core.Analysis.FrameStats.Compute(frameTimes);
+            if (st.HasData)
+            {
+                sb.Append("<h2>").Append(E(loc["frames.tab"])).Append("</h2>\n<table>\n");
+                if (options.FramesApp.Length > 0) Row(sb, loc["frames.app"], options.FramesApp);
+                Row(sb, loc["frames.avg"], st.AverageFps.ToString("0.0", culture));
+                Row(sb, loc["frames.low1"], st.Low1Fps.ToString("0.0", culture));
+                Row(sb, loc["frames.low01"], st.Low01Fps.ToString("0.0", culture));
+                Row(sb, loc["frames.median"], st.MedianMs.ToString("0.00", culture) + " ms");
+                Row(sb, loc["frames.p99"], st.P99Ms.ToString("0.00", culture) + " ms");
+                Row(sb, loc["frames.max"], st.MaxMs.ToString("0.0", culture) + " ms");
+                Row(sb, loc["frames.stutters"], st.Stutters.ToString(culture));
+                Row(sb, loc["frames.count"].Replace("{0}", st.Frames.ToString("N0", culture)).Replace("{1}", ValueFormatter.Duration((long)(st.DurationSeconds * 1000))), "");
+                sb.Append("</table>\n<p class=\"muted\">").Append(E(loc["frames.formula"])).Append("</p>\n");
+            }
+        }
+
         // ---- charts ----
         var charted = new List<Series>();
         foreach (var role in ChartRoles)

@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - GPU rasterisation benchmarks: pixel fill rate (`gpu.fill`) and triangle throughput (`gpu.tris`).
 - The overlay can appear automatically while a detected game runs and hide when it closes.
+- The HTML session report includes frame statistics (average FPS, lows, percentiles, stutters) when frames were recorded.
 - **Displays** in System (model from EDID, current mode, available refresh rates) and a health check that warns when a
   monitor runs below the highest refresh rate it supports at the current resolution (the common "still at 60 Hz" case).
 
