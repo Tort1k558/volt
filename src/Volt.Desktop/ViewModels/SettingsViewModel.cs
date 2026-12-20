@@ -284,6 +284,19 @@ public sealed class SettingsViewModel : PageViewModel
         RefreshAlerts();
     }
 
+    public bool AlwaysAdmin
+    {
+        get => Services.Settings.AlwaysAdmin;
+        set
+        {
+            Services.Settings.AlwaysAdmin = value;
+            Save();
+            // Turning it off removes the launcher task when Volt has the rights to do so.
+            if (!value && Services.Elevated) { try { Volt.Desktop.Services.ElevatedLauncher.DeleteTask(); } catch (Exception) { } }
+            Raise();
+        }
+    }
+
     public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Save(); } }
     public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
     public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }

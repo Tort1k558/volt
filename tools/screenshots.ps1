@@ -1,6 +1,7 @@
 ﻿# Captures README screenshots from a portable copy of Volt (its data stays in .\data next to the exe).
 # Usage: screenshots.ps1 -Exe <path to portable Volt.exe> -OutDir docs\screenshots [-Lang en]
 param([Parameter(Mandatory)] [string]$Exe, [string]$OutDir = "docs\screenshots", [string]$Lang = "en", [switch]$Benchmark, [string[]]$Only = @())
+$env:VOLT_NO_ELEVATE = "1"  # tests drive the window of the process they start
 $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $shot = Join-Path $PSScriptRoot 'shot.ps1'

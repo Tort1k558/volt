@@ -1126,5 +1126,8 @@
   "opt.uacprompt.note": "Any program you run can then silently change the system. Recommended only with a careful attitude to downloads.",
   "opt.wupause.title": "Pause Windows Update for 5 weeks",
   "opt.wupause.desc": "Same as Settings → Windows Update → Pause: no downloads or restarts for 35 days (the maximum Windows allows), then updates resume by themselves.",
-  "opt.wupause.note": "Security fixes also wait. Apply again to extend; Undo resumes updates now."
+  "opt.wupause.note": "Security fixes also wait. Apply again to extend; Undo resumes updates now.",
+  "admin.always": "Always run as administrator",
+  "admin.alwaysHint": "All sensors, optimisation, drivers and self-tests work. The first start asks once; after that Volt starts elevated through a Task Scheduler task without a prompt.",
+  "admin.declined": "Volt runs without administrator rights (the request was declined). Some sensors and functions are unavailable."
 }

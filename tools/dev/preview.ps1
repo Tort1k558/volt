@@ -1,6 +1,7 @@
-# Dev preview: copies the Debug build to a portable folder and captures the given pages.
+﻿# Dev preview: copies the Debug build to a portable folder and captures the given pages.
 # Usage: preview.ps1 -Pages overview,system [-Demo] [-Lang ru] [-Width 1400 -Height 900]
 param([string[]]$Pages = @('overview'), [switch]$Demo, [string]$Lang = 'ru', [int]$Width = 1400, [int]$Height = 900, [switch]$Fresh)
+$env:VOLT_NO_ELEVATE = "1"  # tests drive the window of the process they start
 $ErrorActionPreference = 'Stop'
 $Pages = @($Pages | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)

@@ -117,3 +117,95 @@ public static class Autostart
         catch (Exception) { return false; }
     }
 }
+
+/// <summary>
+/// "Always run as administrator" without a UAC prompt every time: an on-demand Task Scheduler task with highest
+/// privileges is created once (one UAC prompt); later starts without rights just run that task and exit.
+/// </summary>
+public static class ElevatedLauncher
+{
+    public const string TaskName = "Volt (administrator)";
+    public const string CreateArgument = "--create-elevated-launcher";
+    public const string NoElevateArgument = "--no-elevate";
+
+    private static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Volt.exe");
+
+    public static bool IsElevated()
+    {
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+    }
+
+    /// <summary>The task exists and starts this very Volt.exe (a moved or updated copy needs a new task).</summary>
+    public static bool TaskMatches()
+    {
+        try
+        {
+            var info = new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\" /XML") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using var p = Process.Start(info)!;
+            string xml = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(10_000);
+            return p.ExitCode == 0 && xml.Contains(System.Security.SecurityElement.Escape(Exe), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception) { return false; }
+    }
+
+    public static string TaskXml(string exe, string user)
+    {
+        static string E(string s) => System.Security.SecurityElement.Escape(s);
+        return $"""
+            <?xml version="1.0" encoding="UTF-16"?>
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <RegistrationInfo><Description>Starts Volt with administrator rights on request, without a UAC prompt.</Description></RegistrationInfo>
+              <Triggers />
+              <Principals><Principal id="Author"><UserId>{E(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+              <Settings>
+                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+                <AllowStartOnDemand>true</AllowStartOnDemand>
+                <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+                <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+                <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+                <Priority>5</Priority>
+                <Enabled>true</Enabled>
+              </Settings>
+              <Actions Context="Author"><Exec><Command>{E(exe)}</Command></Exec></Actions>
+            </Task>
+            """;
+    }
+
+    /// <summary>Creates or replaces the task (needs administrator rights).</summary>
+    public static void CreateTask()
+    {
+        string xml = Path.Combine(Path.GetTempPath(), $"volt-launcher-{Guid.NewGuid():N}.xml");
+        try
+        {
+            File.WriteAllText(xml, TaskXml(Exe, Environment.UserDomainName + "\\" + Environment.UserName), System.Text.Encoding.Unicode);
+            Volt.Windows.Optimization.Shell.Run("schtasks.exe", $"/Create /TN \"{TaskName}\" /XML \"{xml}\" /F");
+        }
+        finally { File.Delete(xml); }
+    }
+
+    public static void DeleteTask() =>
+        Volt.Windows.Optimization.Shell.Run("schtasks.exe", $"/Delete /TN \"{TaskName}\" /F", throwOnError: false);
+
+    /// <summary>
+    /// Called at start without rights. Returns true when an elevated Volt was started (this process should exit);
+    /// false when the user declined the UAC prompt or something failed (continue without rights).
+    /// </summary>
+    public static bool Relaunch()
+    {
+        try
+        {
+            if (TaskMatches())
+            {
+                Volt.Windows.Optimization.Shell.Run("schtasks.exe", $"/Run /TN \"{TaskName}\"");
+                return true;
+            }
+            // One UAC prompt: the elevated copy creates the task and continues as the app.
+            using var p = Process.Start(new ProcessStartInfo(Exe, CreateArgument) { UseShellExecute = true, Verb = "runas" });
+            return p is not null;
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; } // UAC prompt declined
+        catch (Exception) { return false; }
+    }
+}

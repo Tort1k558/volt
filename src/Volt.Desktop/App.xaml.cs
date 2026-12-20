@@ -26,6 +26,7 @@ public partial class App : Application
     }
 
     private System.Threading.Mutex? _instance;
+    private bool _elevationDeclined;
     private System.Threading.EventWaitHandle? _showSignal;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -45,12 +46,33 @@ public partial class App : Application
 
         var settings = AppSettings.Load();
 
-        // One window per data folder: a second start brings the running Volt to the front and exits. A report run
-        // ("--report=") may work next to it. The name includes the data folder, so a portable copy is separate.
         bool reportOnly = e.Args.Any(a => a.StartsWith("--report=", StringComparison.Ordinal));
         string instanceId = "Volt-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(settings.EffectiveDataDirectory.ToUpperInvariant())))[..16];
-        if (!reportOnly)
+                // "Always as administrator": restart elevated through the launcher task (no UAC prompt after the first time).
+        bool noElevate = e.Args.Contains(Services.ElevatedLauncher.NoElevateArgument) || Environment.GetEnvironmentVariable("VOLT_NO_ELEVATE") == "1";
+        bool isReport = e.Args.Any(a => a.StartsWith("--report=", StringComparison.Ordinal));
+        if (e.Args.Contains(Services.ElevatedLauncher.CreateArgument))
+        {
+            try { Services.ElevatedLauncher.CreateTask(); } catch (Exception) { /* the app still runs elevated now */ }
+        }
+        else if (settings.AlwaysAdmin && !noElevate && !isReport && !Services.ElevatedLauncher.IsElevated())
+        {
+            // Volt already runs (elevated): bring it to the front instead of starting the task again.
+            if (System.Threading.Mutex.TryOpenExisting(@"Local\" + instanceId, out var running))
+            {
+                running.Dispose();
+                try { using var show = System.Threading.EventWaitHandle.OpenExisting(@"Local\" + instanceId + "-show"); show.Set(); } catch (Exception) { }
+                Shutdown(0);
+                return;
+            }
+            if (Services.ElevatedLauncher.Relaunch()) { Shutdown(0); return; }
+            _elevationDeclined = true;
+        }
+
+        // One window per data folder: a second start brings the running Volt to the front and exits. A report run
+        // ("--report=") may work next to it. The name includes the data folder, so a portable copy is separate.
+if (!reportOnly)
         {
             _instance = new System.Threading.Mutex(true, @"Local\" + instanceId, out bool first);
             _showSignal = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, @"Local\" + instanceId + "-show");
@@ -99,6 +121,7 @@ public partial class App : Application
             }) { IsBackground = true, Name = "Volt single instance" };
             listener.Start();
         }
+        if (_elevationDeclined) _main.ShowBanner(Loc.T("admin.declined"));
         var sensors = _main.StartSensorsAsync();
         // "--report=<file>" writes the PC report after sensors start and exits (for scripts and support).
         if (e.Args.FirstOrDefault(a => a.StartsWith("--report=", StringComparison.Ordinal)) is { } reportArg)

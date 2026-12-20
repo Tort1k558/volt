@@ -3,6 +3,7 @@
 # standard WPF parts and are ignored.
 # Usage: powershell -File tools\dev\a11y-audit.ps1 [-Exe path\Volt.exe]
 param([string]$Exe = "$env:TEMP\volt-dev\Volt.exe")
+$env:VOLT_NO_ELEVATE = "1"  # tests drive the window of the process they start
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $AE = [System.Windows.Automation.AutomationElement]; $TS = [System.Windows.Automation.TreeScope]; $CT = [System.Windows.Automation.ControlType]
 function Items($root) { $root.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition $AE::ControlTypeProperty, $CT::ListItem)) }
