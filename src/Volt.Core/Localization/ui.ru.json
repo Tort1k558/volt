@@ -1250,5 +1250,12 @@
   "health.stat.info": "Сведения",
   "health.stat.ok": "В порядке",
   "health.stat.unchecked": "Не проверено",
-  "health.score": "оценка"
+  "health.score": "оценка",
+  "opt.riskShort.Safe": "Безопасно",
+  "opt.riskShort.Moderate": "Побочные эффекты",
+  "opt.riskShort.Advanced": "Есть риск",
+  "oc.kind.warn": "Стоит исправить",
+  "oc.kind.ok": "В порядке",
+  "oc.kind.info": "Совет",
+  "oc.weak.gameShort": "Что ограничивало FPS в последней записи игры ({0})"
 }

@@ -88,3 +88,11 @@ public sealed class AnyTrue : IMultiValueConverter
         values.Any(v => v is true) ? Visibility.Visible : Visibility.Collapsed;
     public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>Resource key → brush (for colours chosen in code, for example chart segments).</summary>
+public sealed class ResourceBrush : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is string key ? Application.Current?.TryFindResource(key) : null;
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}

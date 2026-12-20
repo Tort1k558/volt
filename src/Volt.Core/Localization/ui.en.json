@@ -1250,5 +1250,12 @@
   "health.stat.info": "Notes",
   "health.stat.ok": "All right",
   "health.stat.unchecked": "Not checked",
-  "health.score": "score"
+  "health.score": "score",
+  "opt.riskShort.Safe": "Safe",
+  "opt.riskShort.Moderate": "Side effects",
+  "opt.riskShort.Advanced": "Risky",
+  "oc.kind.warn": "Worth fixing",
+  "oc.kind.ok": "All right",
+  "oc.kind.info": "Tip",
+  "oc.weak.gameShort": "What limited the frame rate in the last game recording ({0})"
 }

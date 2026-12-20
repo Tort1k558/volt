@@ -31,6 +31,11 @@ public sealed class TweakRow : ObservableObject
     public string CategoryTitle => Loc.T("opt.cat." + Tweak.Category);
     public string RiskText => Loc.T("opt.risk." + Tweak.Risk);
     public bool IsRisky => Tweak.Risk != TweakRisk.Safe;
+    public string StateKind => State == TweakState.Applied ? "ok" : "none";
+    /// <summary>State without the leading symbol: the pill shows its own dot.</summary>
+    public string StateShort => StateText.TrimStart('✓', '○', '✗', '—', '•', ' ');
+    public string RiskKind => Tweak.Risk == TweakRisk.Safe ? "none" : Tweak.Category == "security" ? "bad" : "warn";
+    public string RiskShort => Loc.T("opt.riskShort." + Tweak.Risk);
     public string Badges => string.Join(" · ", new[]
     {
         Tweak.Recommended ? Loc.T("opt.badge.recommended") : null,
@@ -38,7 +43,7 @@ public sealed class TweakRow : ObservableObject
         Tweak.Effect == TweakEffect.Restart ? Loc.T("opt.badge.restart") : Tweak.Effect == TweakEffect.SignOut ? Loc.T("opt.badge.signout") : null,
     }.Where(s => s is not null));
 
-    public TweakState State { get => _state; private set { if (Set(ref _state, value)) RaiseState(); } }
+    public TweakState State { get => _state; private set { if (Set(ref _state, value)) { RaiseState(); Raise(nameof(StateKind)); Raise(nameof(StateShort)); } } }
     public string StateText => State switch
     {
         TweakState.Applied => "✓ " + Loc.T("opt.state.applied"),

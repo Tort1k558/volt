@@ -9,7 +9,13 @@ using Volt.Windows.Inventory;
 namespace Volt.Desktop.ViewModels;
 
 /// <summary>One finding of the weak-link search: level symbol, text and the page that helps.</summary>
-public sealed record WeakLink(string Symbol, string Title, string Detail);
+public sealed record WeakLink(string Symbol, string Title, string Detail)
+{
+    public string Kind => Symbol switch { "⚠" => "warn", "✓" => "ok", _ => "info" };
+    public string KindText => Loc.T(Kind switch { "warn" => "oc.kind.warn", "ok" => "oc.kind.ok", _ => "oc.kind.info" });
+    public string Glyph => Kind switch { "warn" => "\uE7BA", "ok" => "\uE73E", _ => "\uE946" };
+    public bool StartExpanded => Kind == "warn";
+}
 
 public sealed record ModuleRow(string Slot, string Name, string Speed, string Note, bool Warn);
 
@@ -51,6 +57,8 @@ public sealed class OverclockViewModel : PageViewModel
     public ObservableCollection<WeakLink> WeakLinks { get; } = [];
     public ObservableCollection<ModuleRow> Modules { get; } = [];
     public string BottleneckText { get => _bottleneckText; private set => Set(ref _bottleneckText, value); }
+    public ObservableCollection<Volt.Desktop.Controls.ShareSegment> Limiters { get; } = [];
+    public bool HasLimiters => Limiters.Count > 0;
 
     // ---- Graphics card ----
     public bool HasGpuTuning => _gpu is not null;
@@ -134,9 +142,16 @@ public sealed class OverclockViewModel : PageViewModel
             }
             return ((BottleneckResult?)null, "");
         });
-        BottleneckText = bottleneck is null ? Loc.T("oc.weak.noGame")
-            : Loc.F("oc.weak.game", game, string.Join(", ", bottleneck.Shares.Where(kv => kv.Value >= 0.05).OrderByDescending(kv => kv.Value)
-                .Select(kv => $"{Loc.T("oc.limiter." + kv.Key)} {kv.Value * 100:0} %")));
+        BottleneckText = bottleneck is null ? Loc.T("oc.weak.noGame") : Loc.F("oc.weak.gameShort", game);
+        Limiters.Clear();
+        if (bottleneck is not null)
+            foreach (var kv in bottleneck.Shares.Where(kv => kv.Value >= 0.01).OrderByDescending(kv => kv.Value))
+                Limiters.Add(new(Loc.T("oc.limiter." + kv.Key), kv.Value, kv.Key switch
+                {
+                    Limiter.Gpu => "Line1Brush", Limiter.Cpu => "Line0Brush", Limiter.CpuThread => "Line3Brush",
+                    Limiter.VideoMemory => "WarningBrush", Limiter.SystemMemory => "CriticalBrush", _ => "MutedTextBrush",
+                }));
+        Raise(nameof(HasLimiters));
 
         BuildWeakLinks(modules, bottleneck);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();

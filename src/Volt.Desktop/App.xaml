@@ -17,6 +17,7 @@
             <i:EqualsParam x:Key="EqualsParam"/>
             <i:LocalTime x:Key="LocalTime"/>
             <i:AnyTrue x:Key="AnyTrue"/>
+            <i:ResourceBrush x:Key="ResourceBrush"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
