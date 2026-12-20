@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.0-alpha.1] — 2026-12-20
 
 ### Added
 - **Game profiles** (Games page): per game choose whether to record automatically and whether to show the overlay
