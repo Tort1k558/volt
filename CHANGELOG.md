@@ -3,9 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.9.0-alpha.1] — 2026-12-20
 
 ### Added
+- Accessibility: read-only value fields now have screen-reader names; `tools/dev/a11y-audit.ps1` checks every page for unnamed controls (0 found).
 - Sessions: filter by name, note or date and "Only with events"; advice and limits are shown once per rule instead of on every event.
 - Rule `gpu-power-limit` v1 (information): GPU fully loaded at its highest power of the session with the clock at least 10 % below its best, for 10 s or more.
 
