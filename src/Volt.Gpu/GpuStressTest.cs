@@ -1,3 +1,4 @@
+using System.IO;
 using System.Diagnostics;
 using Vortice.Direct3D11;
 
@@ -182,6 +183,8 @@ public sealed class GpuStressTest : IDisposable
             }
 
             foreach (var (b, v) in blocks) { v.Dispose(); b.Dispose(); }
+            // Report the result now: releasing the device and gigabytes of video memory can take seconds.
+            RaiseStopped();
         }
         catch (Exception ex)
         {
@@ -189,10 +192,18 @@ public sealed class GpuStressTest : IDisposable
         }
         finally
         {
-            _clock.Stop();
-            if (_stop == GpuStressStop.None) _stop = GpuStressStop.User;
-            Stopped?.Invoke(_stop);
+            RaiseStopped();
         }
+    }
+
+    private int _stoppedRaised;
+
+    private void RaiseStopped()
+    {
+        if (Interlocked.Exchange(ref _stoppedRaised, 1) == 1) return;
+        _clock.Stop();
+        if (_stop == GpuStressStop.None) _stop = GpuStressStop.User;
+        Stopped?.Invoke(_stop);
     }
 
     private static void RunFma(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target)

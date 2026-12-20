@@ -73,6 +73,35 @@ if (args.Length > 1 && args[0] == "selftest")
         }
     return 0;
 }
+if (args.Length > 0 && args[0] == "gpustop2")
+{
+    var cpu = new Volt.Bench.StressTest(new Volt.Bench.StressOptions { Cpu = true, Memory = true, MemoryShare = 0.6, Duration = TimeSpan.FromMinutes(5) }, () => null);
+    cpu.Start(10L << 30);
+    var adapter = Volt.Gpu.GpuDevice.Enumerate().First();
+    using var test = new Volt.Gpu.GpuStressTest(adapter, new Volt.Gpu.GpuStressOptions { Duration = TimeSpan.FromMinutes(5), VramShare = 0.7 });
+    using var done = new ManualResetEventSlim();
+    test.Stopped += r => done.Set();
+    test.Start();
+    for (int i = 0; i < 5; i++) { Thread.Sleep(3000); var st2 = test.Status(); Console.WriteLine($"{st2.Elapsed:mm\\:ss} vram {st2.VramBytes >> 20} MB passes {st2.VramPasses} compute {st2.ComputePasses}"); }
+    cpu.Stop();
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    test.Stop();
+    Console.WriteLine($"gpu signalled {done.Wait(60000)} after {sw.ElapsedMilliseconds} ms");
+    return 0;
+}
+if (args.Length > 0 && args[0] == "gpustop")
+{
+    var adapter = Volt.Gpu.GpuDevice.Enumerate().First();
+    using var test = new Volt.Gpu.GpuStressTest(adapter, new Volt.Gpu.GpuStressOptions { Duration = TimeSpan.FromMinutes(5), VramShare = 0.7 });
+    using var done = new ManualResetEventSlim();
+    test.Stopped += r => { Console.WriteLine($"stopped: {r}"); done.Set(); };
+    test.Start();
+    Thread.Sleep(8000);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    test.Stop();
+    Console.WriteLine($"signalled in {done.Wait(30000)} after {sw.ElapsedMilliseconds} ms; status {test.Status().StopReason}");
+    return 0;
+}
 if (args.Length > 0 && args[0] == "opt-selftest")
 {
     // Applies and immediately undoes one harmless per-user setting, then reads everything else.

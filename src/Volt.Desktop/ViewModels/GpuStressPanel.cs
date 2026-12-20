@@ -90,9 +90,24 @@ public sealed class GpuStressPanel : ObservableObject
     {
         if (Adapter is null) return;
         if (MessageBox.Show(Loc.T("gpustress.confirm"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
-        _test = new GpuStressTest(Adapter, new GpuStressOptions
+        StartCore(Duration, Compute, Vram);
+    }
+
+    /// <summary>Starts compute + video memory without asking (used by the combined test).</summary>
+    public void StartSilently(TimeSpan duration)
+    {
+        if (Adapter is null || _test is not null) { _owner.OnGpuStopped(); return; }
+        StartCore(duration, compute: true, vram: true);
+    }
+
+    private TimeSpan _activeDuration;
+
+    private void StartCore(TimeSpan duration, bool compute, bool vram)
+    {
+        _activeDuration = duration;
+        _test = new GpuStressTest(Adapter!, new GpuStressOptions
         {
-            Compute = Compute, Vram = Vram, VramShare = VramShare / 100, Duration = Duration,
+            Compute = compute, Vram = vram, VramShare = VramShare / 100, Duration = duration,
             TemperatureLimit = TemperatureLimit, StopOnError = StopOnError,
         }, GpuTemperature);
         _test.Stopped += reason => Application.Current?.Dispatcher.BeginInvoke(() => OnStopped(reason));
@@ -124,6 +139,7 @@ public sealed class GpuStressPanel : ObservableObject
         _test.Dispose();
         _test = null;
         RaiseRunning();
+        _owner.OnGpuStopped();
     }
 
     private void RaiseRunning()
@@ -141,7 +157,7 @@ public sealed class GpuStressPanel : ObservableObject
     private void Update(GpuStressStatus s)
     {
         var culture = Loc.Instance.Localizer.Culture;
-        Elapsed = $"{ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds)} / {ValueFormatter.Duration((long)Duration.TotalMilliseconds)}";
+        Elapsed = $"{ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds)} / {ValueFormatter.Duration((long)(_activeDuration > TimeSpan.Zero ? _activeDuration : Duration).TotalMilliseconds)}";
         ComputeText = Compute ? Loc.F("gpustress.computeWork", s.ComputePasses.ToString("N0", culture)) : "—";
         VramText = Vram ? Loc.F("gpustress.vramWork", ValueFormatter.Bytes(s.VramBytes, culture), s.VramPasses.ToString("N0", culture)) : "—";
         long errors = s.ComputeErrors + s.VramErrors;

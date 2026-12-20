@@ -277,7 +277,9 @@ public sealed class DataGapRule : IRule
 
         // 2. A metric that worked during the session stopped delivering valid values.
         long end = frames[^1];
-        foreach (var group in data.Series.GroupBy(s => s.Metric.DeviceKey))
+        // Frame rate and ping only report while a game presents frames or a host is set: their silence is normal.
+        var eventDriven = data.Devices.Where(d => d.Kind is DeviceKind.Frames or DeviceKind.Network).Select(d => d.Key).ToHashSet();
+        foreach (var group in data.Series.Where(s => !eventDriven.Contains(s.Metric.DeviceKey)).GroupBy(s => s.Metric.DeviceKey))
         {
             var spans = new List<(Hit Hit, string Metric, SampleStatus Status)>();
             foreach (var s in group)

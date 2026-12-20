@@ -13,7 +13,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Change history** (System → Change history): Volt records the configuration at start when it changed and lists
   BIOS, memory, GPU and driver, disk, Windows and driver changes over time together with installed Windows updates.
 
+- **Stability → Everything at once**: CPU + memory and GPU + video memory together with a recording that opens when
+  the tests end — a combined check of power supply, cooling and stability.
+
 ### Fixed
+- The GPU stress test now reports its end immediately; releasing gigabytes of video memory no longer blocks the UI.
+- Frame-rate and ping metrics are no longer reported as "measurement gaps" when no game runs or no host is set.
 - Frame capture received no frames after Volt had been killed: stale PresentMon ETW sessions are now stopped.
 
 ## [0.4.0-alpha.1] — 2026-12-20

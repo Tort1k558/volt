@@ -1013,5 +1013,15 @@
   "sensors.searchHint": "Search: name, device or source",
   "sensors.onlyWithData": "Only with data",
   "sensors.onlyWithDataHint": "Hides metrics that need administrator rights or are not supported here (favourites and charted ones stay).",
-  "latency.empty": "Not measured yet — press \"Measure everything\" (about 15 seconds)."
+  "latency.empty": "Not measured yet — press \"Measure everything\" (about 15 seconds).",
+  "stress.tab.combined": "Everything at once",
+  "combined.subtitle": "CPU + memory and GPU + video memory at the same time, with a recording. This is the highest power draw the PC can reach: it checks the power supply, cooling and stability together. All results are verified.",
+  "combined.start": "Start everything",
+  "combined.confirm": "The PC will run at full load (CPU, memory, GPU) for the chosen time, with a recording. Fans will be loud; a weak power supply or cooling may cause a shutdown — that is what this test reveals. Save your work first. Start?",
+  "combined.starting": "Starting the recording and the tests…",
+  "combined.running": "Running for {0}. The recording will open when the tests end.",
+  "combined.done": "Finished. CPU and memory: {0} GPU: {1} The recording with temperatures, clocks and events is open in Sessions.",
+  "combined.sessionName": "Stress test: everything, {0}",
+  "combined.what": "What to look at afterwards: errors (any error = instability), \"CPU held below maximum\" and temperature events, WHEA errors and display driver resets in the session, and whether the PC shut down (the background recording then keeps the minutes before it).",
+  "combined.stopping": "Stopping the tests (the graphics test needs a few seconds to free video memory)…"
 }

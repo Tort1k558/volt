@@ -77,3 +77,11 @@ public static class ListExtensions
         return -1;
     }
 }
+
+/// <summary>Confirmation dialogs. Setting VOLT_AUTOCONFIRM=1 answers "OK" automatically (only for UI automation tests).</summary>
+public static class Confirm
+{
+    public static bool Ask(string text, System.Windows.MessageBoxImage icon = System.Windows.MessageBoxImage.Question) =>
+        Environment.GetEnvironmentVariable("VOLT_AUTOCONFIRM") == "1" ||
+        System.Windows.MessageBox.Show(text, "Volt", System.Windows.MessageBoxButton.OKCancel, icon, System.Windows.MessageBoxResult.Cancel) == System.Windows.MessageBoxResult.OK;
+}

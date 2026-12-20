@@ -48,7 +48,8 @@ public sealed class StressViewModel : PageViewModel
     public string TemperatureLimitText => $"{TemperatureLimit:0} °C";
     public string[] Durations => [Loc.F("stress.minutes", 5), Loc.F("stress.minutes", 15), Loc.F("stress.minutes", 30), Loc.F("stress.hours", 1), Loc.F("stress.hours", 3)];
     public int DurationIndex { get => _durationIndex; set => Set(ref _durationIndex, value); }
-    private TimeSpan Duration => DurationIndex switch { 0 => TimeSpan.FromMinutes(5), 2 => TimeSpan.FromMinutes(30), 3 => TimeSpan.FromHours(1), 4 => TimeSpan.FromHours(3), _ => TimeSpan.FromMinutes(15) };
+    private TimeSpan? _durationOverride;
+    private TimeSpan Duration => _durationOverride ?? DurationIndex switch { 0 => TimeSpan.FromMinutes(5), 2 => TimeSpan.FromMinutes(30), 3 => TimeSpan.FromHours(1), 4 => TimeSpan.FromHours(3), _ => TimeSpan.FromMinutes(15) };
 
     public bool Running => _test is not null;
     public bool NotRunning => _test is null;
@@ -69,10 +70,16 @@ public sealed class StressViewModel : PageViewModel
     public double To { get => _to; set => Set(ref _to, value); }
     public double Cursor { get => _cursor; set => Set(ref _cursor, value); }
 
-    private void Start()
+    private void Start() => Start(confirm: true);
+
+    private void Start(bool confirm)
     {
-        var answer = MessageBox.Show(Loc.T("stress.confirm"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
-        if (answer != MessageBoxResult.OK) return;
+        if (confirm)
+        {
+            var answer = MessageBox.Show(Loc.T("stress.confirm"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+            if (answer != MessageBoxResult.OK) return;
+            _durationOverride = null;
+        }
 
         var options = new StressOptions
         {
@@ -122,6 +129,58 @@ public sealed class StressViewModel : PageViewModel
         _test.Dispose();
         _test = null;
         RaiseRunning();
+        _ = CheckCombinedDoneAsync();
+    }
+
+    // ---- "Everything at once": CPU + RAM + GPU + VRAM with a recording ----
+
+    private bool _combinedRunning;
+    private string _combinedState = "";
+    private int _combinedDurationIndex = 1;
+    private long _combinedSessionId;
+    public string[] CombinedDurations => [Loc.F("stress.minutes", 5), Loc.F("stress.minutes", 15), Loc.F("stress.minutes", 30), Loc.F("stress.hours", 1)];
+    public int CombinedDurationIndex { get => _combinedDurationIndex; set => Set(ref _combinedDurationIndex, value); }
+    public bool CombinedRunning { get => _combinedRunning; private set { if (Set(ref _combinedRunning, value)) { Raise(nameof(CombinedIdle)); System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } } }
+    public bool CombinedIdle => !CombinedRunning;
+    public string CombinedState { get => _combinedState; private set => Set(ref _combinedState, value); }
+    public RelayCommand StartCombinedCommand => _startCombined ??= new RelayCommand(() => _ = StartCombinedAsync(), () => !CombinedRunning && _test is null && !Gpu.Running && !Main.IsRecording);
+    public RelayCommand StopCombinedCommand => _stopCombined ??= new RelayCommand(StopCombined, () => CombinedRunning);
+    private RelayCommand? _startCombined, _stopCombined;
+
+    private void StopCombined()
+    {
+        CombinedState = Loc.T("combined.stopping");
+        // GPU first: stopping the CPU test runs its completion handler synchronously on this thread.
+        try { Gpu.StopCommand.Execute(null); } catch (Exception ex) { CombinedState = Loc.F("stress.failed", ex.Message); }
+        try { _test?.Stop(); } catch (Exception ex) { CombinedState = Loc.F("stress.failed", ex.Message); }
+    }
+
+    private async Task StartCombinedAsync()
+    {
+        if (!Confirm.Ask(Loc.T("combined.confirm"), MessageBoxImage.Warning)) return;
+        var duration = CombinedDurationIndex switch { 0 => TimeSpan.FromMinutes(5), 2 => TimeSpan.FromMinutes(30), 3 => TimeSpan.FromHours(1), _ => TimeSpan.FromMinutes(15) };
+        CombinedRunning = true;
+        CombinedState = Loc.T("combined.starting");
+        await Main.StartRecordingAsync(Loc.F("combined.sessionName", DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)));
+        _combinedSessionId = Services.Recorder.IsRecording ? Services.Recorder.SessionId : 0;
+        // Memory share is lowered so that the GPU test and Windows keep enough RAM.
+        _durationOverride = duration;
+        bool cpu = Cpu, memory = Memory;
+        Cpu = true; Memory = true;
+        Start(confirm: false);
+        Cpu = cpu; Memory = memory;
+        Gpu.StartSilently(duration);
+        CombinedState = Loc.F("combined.running", ValueFormatter.Duration((long)duration.TotalMilliseconds));
+    }
+
+    private async Task CheckCombinedDoneAsync()
+    {
+        if (!CombinedRunning || _test is not null || Gpu.Running) return;
+        CombinedRunning = false;
+        _durationOverride = null;
+        string cpuResult = State, gpuResult = Gpu.State;
+        if (Main.IsRecording) await Main.StopRecordingAsync();
+        CombinedState = Loc.F("combined.done", cpuResult, gpuResult);
     }
 
     private void RaiseRunning()
@@ -139,6 +198,8 @@ public sealed class StressViewModel : PageViewModel
         Raise(nameof(MemoryShareText));
         OnTick();
     }
+
+    public void OnGpuStopped() => _ = CheckCombinedDoneAsync();
 
     public override void OnTick()
     {
