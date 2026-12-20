@@ -24,13 +24,14 @@ public static class RuleIds
     public const string PerfLimit = "cpu-perf-limit";
     public const string HighTemperature = "temp-high";
     public const string NetworkLoss = "network-loss";
+    public const string BelowBaseClock = "below-base-clock";
 }
 
 /// <summary>Deterministic rules only: the same recording always yields the same events.</summary>
 public static class RuleEngine
 {
     public static IReadOnlyList<IRule> DefaultRules { get; } =
-        [new ThermalThrottleRule(), new PerfLimitRule(), new HighTemperatureRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
+        [new ThermalThrottleRule(), new PerfLimitRule(), new BelowBaseClockRule(), new HighTemperatureRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
 
     public static (List<SessionEvent> Events, List<RuleCheck> Checks) Run(SessionData data, IEnumerable<IRule>? rules = null)
     {
@@ -462,6 +463,60 @@ public sealed class NetworkLossRule : IRule
             ev.Facts["maxLoss"] = RuleMath.Num(RuleMath.MaxIn(loss, run.Start, run.End), "0");
             double maxPing = RuleMath.MaxIn(ping, run.Start, run.End);
             ev.Facts["maxPing"] = double.IsNaN(maxPing) ? "?" : RuleMath.Num(maxPing, "0");
+            events.Add(ev);
+        }
+        return true;
+    }
+}
+﻿
+/// <summary>
+/// The average effective CPU clock stayed more than 5 % below the processor's rated base clock for at least 10 s while
+/// total load was at least 80 %. Under load a CPU runs at or above its base clock unless it is held back by
+/// temperature, a power or current limit, a power-saving plan or firmware. Needs the base clock from the configuration.
+/// </summary>
+public sealed class BelowBaseClockRule : IRule
+{
+    public const double MinLoad = 80, Margin = 0.95;
+    public const long MinDuration = 10_000;
+
+    public RuleDefinition Definition { get; } =
+        new(RuleIds.BelowBaseClock, 1, Severity.Warning, [MetricRole.CpuFrequency, MetricRole.CpuLoadTotal], MinDuration);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        int baseMhz = data.Info.Snapshot?.Cpu.BaseMhz ?? 0;
+        var freq = data.FindByRole(MetricRole.CpuFrequency);
+        var load = data.FindByRole(MetricRole.CpuLoadTotal);
+        if (baseMhz <= 0 || freq is null || load is null || !freq.S.Any(s => s == SampleStatus.Ok)) return false;
+        double limit = baseMhz * Margin;
+        long maxGap = freq.MaxGapMs(data.Info.PeriodMs);
+        var runs = RuleMath.Runs(freq.T, i =>
+        {
+            if (freq.S[i] != SampleStatus.Ok) return null;
+            double l = SeriesRuns.At(load, freq.T[i]);
+            if (double.IsNaN(l)) return null;
+            return l >= MinLoad && freq.V[i] < limit;
+        }, maxGap).Where(r => r.End - r.Start >= MinDuration).ToList();
+        foreach (var run in RuleMath.Merge(runs, maxGap))
+        {
+            double min = double.NaN, sum = 0;
+            int n = 0;
+            for (int i = 0; i < freq.Count; i++)
+            {
+                if (freq.T[i] < run.Start || freq.T[i] > run.End || freq.S[i] != SampleStatus.Ok) continue;
+                min = double.IsNaN(min) ? freq.V[i] : Math.Min(min, freq.V[i]);
+                sum += freq.V[i];
+                n++;
+            }
+            var ev = new SessionEvent
+            {
+                Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                DeviceKey = freq.Metric.DeviceKey, MetricKey = freq.Metric.Key, StartMs = run.Start, EndMs = run.End,
+            };
+            ev.Facts["base"] = RuleMath.Num(baseMhz, "0");
+            ev.Facts["avg"] = RuleMath.Num(n > 0 ? sum / n : double.NaN, "0");
+            ev.Facts["min"] = RuleMath.Num(min, "0");
+            ev.Facts["seconds"] = RuleMath.Num((run.End - run.Start) / 1000.0, "0");
             events.Add(ev);
         }
         return true;

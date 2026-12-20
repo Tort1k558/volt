@@ -186,5 +186,10 @@
   "rule.network-loss.title": "Packet loss",
   "rule.network-loss.message": "Up to {0} % of pings to the chosen host were lost (ping up to {1} ms).",
   "rule.network-loss.next": "Try a wired connection, another host, or check whether downloads run at the same time.",
-  "rule.network-loss.limits": "Losses to one host can be caused anywhere on the route, including the host itself limiting ICMP."
+  "rule.network-loss.limits": "Losses to one host can be caused anywhere on the route, including the host itself limiting ICMP.",
+  "rule.below-base-clock.name": "Clock below base under load",
+  "rule.below-base-clock.title": "CPU below base clock",
+  "rule.below-base-clock.message": "{0}: average {1} MHz (lowest {2} MHz) under load for {4} s, below the rated base clock of {3} MHz.",
+  "rule.below-base-clock.next": "Look at CPU temperature and power at the same moment and at the power plan. A laptop on battery or a power-saving plan does this by design; on a desktop it usually means cooling or a power limit in BIOS.",
+  "rule.below-base-clock.limits": "The base clock comes from Windows (WMI) and is the vendor's nominal value. The rule shows the clock was low, not why."
 }

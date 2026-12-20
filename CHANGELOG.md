@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Direct3D 12 compute benchmark (`gpu.d3d12.fp32`): the FP32 workload through a D3D12 compute queue, next to D3D11.
+- Rule `below-base-clock` v1: effective CPU clock more than 5 % below the rated base clock for at least 10 s at 80 %+ load (works without a hardware throttle flag).
 - "Welcome" card on Overview with first steps (health check, recording, benchmark, all sensors, settings); can be hidden for good.
 
 ### Changed
