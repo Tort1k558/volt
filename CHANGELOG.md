@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Game profiles** (Games page): per game choose whether to record automatically and whether to show the overlay
   (or follow Settings), plus a note for settings, mods or the driver used.
 - Keyboard: Ctrl+1…Ctrl+9 open the pages of the side bar; F1 lists all shortcuts.
+- Storage: keep recordings for 30/90/180/365 days or forever (older ones are deleted at start), and "Compact database".
 
 ### Fixed
 - "Save last 5/30 min" stayed disabled until some other action refreshed the buttons.

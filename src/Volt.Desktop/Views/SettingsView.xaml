@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Volt.Desktop.Views.SettingsView"
+<UserControl x:Class="Volt.Desktop.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure">
@@ -113,7 +113,12 @@
                         <Button Content="{i:T settings.openFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,4"/>
                         <Button Content="{i:T settings.changeFolder}" Command="{Binding ChangeFolderCommand}" Margin="0,0,8,4"/>
                         <Button Content="{i:T settings.resetFolder}" Command="{Binding ResetFolderCommand}" Margin="0,0,8,4"/>
+                        <Button Content="{i:T compact.button}" Command="{Binding CompactCommand}" Margin="0,0,8,4" ToolTip="{i:T compact.hint}"/>
                     </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="{i:T retention.label}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
+                        <ComboBox ItemsSource="{Binding RetentionChoices}" SelectedItem="{Binding Retention}" MinWidth="160" AutomationProperties.Name="{i:T retention.label}"/>
+                    </StackPanel>
                     <TextBlock Text="{i:T settings.privacy}" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
                     <DockPanel Margin="0,10,0,0">
                         <TextBlock Text="{i:T settings.ping}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>

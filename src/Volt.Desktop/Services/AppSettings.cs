@@ -39,6 +39,8 @@ public sealed class AppSettings
     public bool OverlayGraph { get; set; } = true;
     /// <summary>Show the overlay while a detected game runs (needs automatic game detection).</summary>
     public bool OverlayOnGame { get; set; }
+    /// <summary>Delete recordings older than this many days at start; 0 = keep forever.</summary>
+    public int KeepSessionsDays { get; set; }
     /// <summary>Per-game overrides, keyed by executable name (case-insensitive).</summary>
     public Dictionary<string, GameProfile> GameProfiles
     {

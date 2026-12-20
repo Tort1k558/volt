@@ -292,6 +292,46 @@ public sealed class SettingsViewModel : PageViewModel
 
     public string DataDirectory => Services.DataDirectory;
     public string Usage { get => _usage; private set => Set(ref _usage, value); }
+
+    public List<Choice<int>> RetentionChoices => [new(0, Loc.T("retention.forever")), new(30, Loc.F("retention.days", 30)), new(90, Loc.F("retention.days", 90)), new(180, Loc.F("retention.days", 180)), new(365, Loc.F("retention.days", 365))];
+    public Choice<int> Retention
+    {
+        get => RetentionChoices.FirstOrDefault(c => c.Value == Services.Settings.KeepSessionsDays) ?? RetentionChoices[0];
+        set
+        {
+            if (value is null) return;
+            Services.Settings.KeepSessionsDays = value.Value;
+            Services.Settings.Save();
+            Raise();
+            if (value.Value > 0) _ = Main.ApplyRetentionAsync(ask: true);
+        }
+    }
+
+    public RelayCommand CompactCommand => _compact ??= new RelayCommand(() => _ = CompactAsync(), () => !_compacting && !Main.IsRecording);
+    private RelayCommand? _compact;
+    private bool _compacting;
+
+    private async Task CompactAsync()
+    {
+        _compacting = true;
+        long before = Services.Database.SizeBytes();
+        Main.ShowBanner(Loc.T("compact.running"));
+        try
+        {
+            await Task.Run(Services.Database.Compact);
+            long after = Services.Database.SizeBytes();
+            Main.ShowBanner(Loc.F("compact.done", ValueFormatter.Bytes(before, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(after, Loc.Instance.Localizer.Culture)));
+        }
+        catch (Exception ex)
+        {
+            Main.ShowBanner(Loc.F("compact.failed", ex.Message), error: true);
+        }
+        finally
+        {
+            _compacting = false;
+            OnShown();
+        }
+    }
     public string Version => Loc.F("settings.version", AppServices.AppVersion, Environment.Version);
     public string AccessText => Services.KernelDriverAvailable ? Loc.T("report.access.full") : Services.Elevated ? Loc.T("overview.access.nodriver") : Loc.T("overview.access.notelevated");
 

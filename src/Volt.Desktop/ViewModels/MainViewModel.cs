@@ -172,6 +172,19 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ShowHelpCommand { get; }
     private bool _reportBusy;
 
+    /// <summary>Deletes recordings older than the retention setting. With <paramref name="ask"/> the user confirms first.</summary>
+    public async Task ApplyRetentionAsync(bool ask)
+    {
+        int days = Services.Settings.KeepSessionsDays;
+        if (days <= 0) return;
+        var ids = await Task.Run(() => Services.Database.SessionsOlderThan(DateTime.UtcNow.AddDays(-days)));
+        if (ids.Count == 0) return;
+        if (ask && !Confirm.Ask(Loc.F("retention.confirm", ids.Count, days))) return;
+        await Task.Run(() => { foreach (long id in ids) Services.Database.DeleteSession(id); });
+        Services.NotifySessionsChanged();
+        ShowBanner(Loc.F("retention.done", ids.Count, days));
+    }
+
     public async Task SavePcReportAsync()
     {
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "HTML|*.html", FileName = $"volt-pc-report-{DateTime.Now:yyyy-MM-dd}.html" };
@@ -323,6 +336,8 @@ public sealed class MainViewModel : ObservableObject
             }
             catch (Exception) { /* history is optional */ }
         });
+
+        try { await ApplyRetentionAsync(ask: false); } catch (Exception) { }
 
         // Only now, after recovery, start the rolling recording and the game watcher.
         try

@@ -580,6 +580,16 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>Normal sessions that started before <paramref name="olderThanUtc"/> (background sessions are excluded).</summary>
+    public List<long> SessionsOlderThan(DateTime olderThanUtc) =>
+        ListSessions().Where(s => s.StartedUtc < olderThanUtc && s.Status != SessionStatus.Recording).Select(s => s.Id).ToList();
+
+    /// <summary>Rebuilds the file to return free pages to the disk. Can take a while on a large database.</summary>
+    public void Compact()
+    {
+        lock (_lock) Execute("VACUUM;");
+    }
+
     public void DeleteSession(long sessionId)
     {
         lock (_lock)
