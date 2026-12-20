@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Latency → Between cores: the explanation was cut off at the right edge; it now wraps and only the matrix scrolls.
+- Latency → Drivers (DPC/ISR): column headers were truncated; the empty table is hidden until there are results.
+
 ## [0.16.0-alpha.1] — 2026-12-20
 
 ### Fixed

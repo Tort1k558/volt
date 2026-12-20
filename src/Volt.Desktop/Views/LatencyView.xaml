@@ -69,28 +69,30 @@
                         <TextBlock Text="{Binding DpcStatus}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     </StackPanel>
                     <DataGrid ItemsSource="{Binding DpcRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
+                              Visibility="{Binding DpcRows.Count, Converter={StaticResource Visible}}" VerticalAlignment="Top"
                               AutomationProperties.Name="{i:T latency.tab.dpc}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="{i:T dpc.col.driver}" Binding="{Binding Driver}" Width="200"/>
-                            <DataGridTextColumn Header="{i:T dpc.col.dpcMax}" Binding="{Binding DpcMax}" Width="110"/>
-                            <DataGridTextColumn Header="{i:T dpc.col.dpcAvg}" Binding="{Binding DpcAvg}" Width="110"/>
-                            <DataGridTextColumn Header="{i:T dpc.col.dpcCount}" Binding="{Binding DpcCount}" Width="90"/>
-                            <DataGridTextColumn Header="{i:T dpc.col.isrMax}" Binding="{Binding IsrMax}" Width="110"/>
-                            <DataGridTextColumn Header="{i:T dpc.col.isrCount}" Binding="{Binding IsrCount}" Width="90"/>
-                            <DataGridTextColumn Header="{i:T dpc.col.cpu}" Binding="{Binding Cpu}" Width="90"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.dpcMax}" Binding="{Binding DpcMax}" Width="Auto" MinWidth="110"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.dpcAvg}" Binding="{Binding DpcAvg}" Width="Auto" MinWidth="110"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.dpcCount}" Binding="{Binding DpcCount}" Width="Auto" MinWidth="80"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.isrMax}" Binding="{Binding IsrMax}" Width="Auto" MinWidth="110"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.isrCount}" Binding="{Binding IsrCount}" Width="Auto" MinWidth="80"/>
+                            <DataGridTextColumn Header="{i:T dpc.col.cpu}" Binding="{Binding Cpu}" Width="Auto" MinWidth="80"/>
                             <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
             </TabItem>
             <TabItem Header="{i:T latency.tab.matrix}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Margin="0,8,0,0">
-                    <StackPanel>
-                        <TextBlock Text="{i:T latency.matrixHint}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
-                        <TextBlock Text="{i:T latency.empty}" Style="{StaticResource Muted}" Visibility="{Binding HasMatrix, Converter={StaticResource Hidden}}"/>
-                        <c:LatencyMatrixView Matrix="{Binding Matrix}" HorizontalAlignment="Left"/>
-                    </StackPanel>
-                </ScrollViewer>
+                <DockPanel Margin="0,8,0,0">
+                    <!-- The text wraps to the page width; only the matrix itself scrolls (CPUs with many threads). -->
+                    <TextBlock DockPanel.Dock="Top" Text="{i:T latency.matrixHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock DockPanel.Dock="Top" Text="{i:T latency.empty}" Style="{StaticResource Muted}" Visibility="{Binding HasMatrix, Converter={StaticResource Hidden}}"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        <c:LatencyMatrixView Matrix="{Binding Matrix}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                    </ScrollViewer>
+                </DockPanel>
             </TabItem>
         </TabControl>
     </DockPanel>
