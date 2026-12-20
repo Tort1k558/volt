@@ -1,5 +1,6 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:Volt.Desktop.Controls">
 
     <Style x:Key="PageTitle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
@@ -276,6 +277,105 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
         <Setter Property="Margin" Value="2,6,0,8"/>
+    </Style>
+
+    <!-- Status capsule -->
+    <Style TargetType="c:Pill">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="c:Pill">
+                    <Border x:Name="B" CornerRadius="10" Padding="9,2" Background="{DynamicResource NeutralBgBrush}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="Dot" Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{DynamicResource MutedTextBrush}"/>
+                            <TextBlock x:Name="T" Text="{TemplateBinding Text}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Kind" Value="ok">
+                            <Setter TargetName="B" Property="Background" Value="{DynamicResource OkBgBrush}"/>
+                            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource OkBrush}"/>
+                            <Setter TargetName="T" Property="Foreground" Value="{DynamicResource OkBrush}"/>
+                        </Trigger>
+                        <Trigger Property="Kind" Value="warn">
+                            <Setter TargetName="B" Property="Background" Value="{DynamicResource WarnBgBrush}"/>
+                            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                            <Setter TargetName="T" Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                        </Trigger>
+                        <Trigger Property="Kind" Value="bad">
+                            <Setter TargetName="B" Property="Background" Value="{DynamicResource BadBgBrush}"/>
+                            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource CriticalBrush}"/>
+                            <Setter TargetName="T" Property="Foreground" Value="{DynamicResource CriticalBrush}"/>
+                        </Trigger>
+                        <Trigger Property="Kind" Value="info">
+                            <Setter TargetName="B" Property="Background" Value="{DynamicResource InfoBgBrush}"/>
+                            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Line0Brush}"/>
+                            <Setter TargetName="T" Property="Foreground" Value="{DynamicResource Line0Brush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Expandable row card (Windows 11 Settings style): the header is the whole row, details open below -->
+    <Style x:Key="RowCard" TargetType="Expander">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Margin" Value="0,0,10,8"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <Border x:Name="Card" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10">
+                        <DockPanel>
+                            <ToggleButton x:Name="Head" DockPanel.Dock="Top" HorizontalAlignment="Stretch" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          Cursor="Hand" Focusable="True" FocusVisualStyle="{x:Null}" HorizontalContentAlignment="Stretch"
+                                          AutomationProperties.Name="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Hit" Background="Transparent" CornerRadius="10" Padding="14,11" BorderThickness="1" BorderBrush="Transparent">
+                                            <DockPanel>
+                                                <TextBlock x:Name="Chevron" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                                                           Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="12,0,2,0"/>
+                                                <ContentPresenter HorizontalAlignment="Stretch"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Hit" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Hit" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <ContentPresenter ContentSource="Header" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" HorizontalAlignment="Stretch"/>
+                            </ToggleButton>
+                            <Border x:Name="Body" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,10,16,12" Visibility="Collapsed">
+                                <ContentPresenter/>
+                            </Border>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsExpanded" Value="True">
+                            <Setter TargetName="Body" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Stat tile: small caption over a big number -->
+    <Style x:Key="StatValue" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
+        <Setter Property="FontSize" Value="26"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
     </Style>
 
     <Style x:Key="Card" TargetType="Border">

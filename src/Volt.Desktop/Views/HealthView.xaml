@@ -1,45 +1,77 @@
-﻿<UserControl x:Class="Volt.Desktop.Views.HealthView"
+<UserControl x:Class="Volt.Desktop.Views.HealthView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
     <DockPanel Margin="24,16,16,12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <Button DockPanel.Dock="Right" Content="{i:T report.pc.button}" Command="{Binding Main.PcReportCommand}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{i:T report.pc.hint}"/>
-            <Button DockPanel.Dock="Right" Content="{i:T health.recheck}" Command="{Binding RefreshCommand}" VerticalAlignment="Center"/>
-            <StackPanel>
-                <TextBlock Text="{i:T nav.health}" Style="{StaticResource PageTitle}"/>
-                <TextBlock Text="{i:T health.subtitle}" Style="{StaticResource Muted}"/>
-            </StackPanel>
-        </DockPanel>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-            <ProgressBar IsIndeterminate="True" Width="140" Height="4" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
-            <TextBlock Text="{Binding Summary}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-        </StackPanel>
+        <!-- Summary: score ring, counters, actions -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,16" Margin="0,0,10,14">
+            <DockPanel>
+                <c:RingGauge DockPanel.Dock="Left" Width="96" Height="96" Thickness="9" Value="{Binding Score}" Text="{Binding ScoreText}" Caption="{i:T health.score}"
+                             Stroke="{DynamicResource OkBrush}" Track="{DynamicResource BarTrackBrush}" Foreground="{DynamicResource TextBrush}" CaptionBrush="{DynamicResource MutedTextBrush}"
+                             Margin="0,0,24,0"/>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button Content="{i:T health.recheck}" Command="{Binding RefreshCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="150" Margin="0,0,0,8"/>
+                    <Button Content="{i:T report.pc.button}" Command="{Binding Main.PcReportCommand}" MinWidth="150" ToolTip="{i:T report.pc.hint}"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Summary}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{i:T health.subtitle}" Style="{StaticResource Muted}" Margin="0,2,0,12"/>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,32,0">
+                            <TextBlock Text="{Binding ProblemCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource WarningBrush}"/>
+                            <TextBlock Text="{i:T health.stat.problems}" Style="{StaticResource Muted}" FontSize="12"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,32,0">
+                            <TextBlock Text="{Binding InfoCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource Line0Brush}"/>
+                            <TextBlock Text="{i:T health.stat.info}" Style="{StaticResource Muted}" FontSize="12"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,32,0">
+                            <TextBlock Text="{Binding OkCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource OkBrush}"/>
+                            <TextBlock Text="{i:T health.stat.ok}" Style="{StaticResource Muted}" FontSize="12"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="{Binding NotCheckedCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource MutedTextBrush}"/>
+                            <TextBlock Text="{i:T health.stat.unchecked}" Style="{StaticResource Muted}" FontSize="12"/>
+                        </StackPanel>
+                    </WrapPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="3" Margin="0,0,10,8" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
+
+        <!-- One compact row per check; details open on click -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
                 <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="440" MaxColumns="3"/></ItemsPanelTemplate>
+                    <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="520" MaxColumns="2"/></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,8">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding Symbol}" FontSize="18" Width="28" VerticalAlignment="Top" Foreground="{DynamicResource TextBrush}"/>
-                                <StackPanel>
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Area}" Style="{StaticResource Muted}" FontSize="11" Margin="8,2,0,0"/>
+                        <Expander Style="{StaticResource RowCard}" IsExpanded="{Binding StartExpanded, Mode=OneTime}" Tag="{Binding Title}">
+                            <Expander.Header>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource NeutralBgBrush}" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding AreaGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource MutedTextBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <c:Pill DockPanel.Dock="Right" Text="{Binding LevelText}" Kind="{Binding Kind}" Margin="10,0,0,0"/>
+                                    <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock Text="{Binding Area}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" Visibility="{Binding Detail, Converter={StaticResource Visible}}"/>
+                                <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="10,6" Margin="0,8,0,0" Visibility="{Binding HasAdvice, Converter={StaticResource Visible}}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Line0Brush}" Margin="0,2,8,0"/>
+                                        <TextBlock Text="{Binding Advice}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     </DockPanel>
-                                    <TextBlock Text="{Binding LevelText}" FontSize="11" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding IsWarning, Converter={StaticResource Visible}}"/>
-                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" Margin="0,2,0,0"
-                                               Visibility="{Binding Detail, Converter={StaticResource Visible}}"/>
-                                    <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource TextBrush}" Visibility="{Binding HasAdvice, Converter={StaticResource Visible}}">
-                                        <Run Text="→ "/><Run Text="{Binding Advice, Mode=OneWay}"/>
-                                    </TextBlock>
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
+                                </Border>
+                            </StackPanel>
+                        </Expander>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

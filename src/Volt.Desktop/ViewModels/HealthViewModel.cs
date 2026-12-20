@@ -18,6 +18,16 @@ public sealed class HealthRow(HealthItem item)
     public string Advice => Text("advice");
     public bool HasAdvice => Advice.Length > 0;
     public bool IsWarning => Item.Level is HealthLevel.Warning or HealthLevel.Problem;
+    /// <summary>Pill colour: ok, info, warn, bad, none.</summary>
+    public string Kind => Item.Level switch { HealthLevel.Ok => "ok", HealthLevel.Info => "info", HealthLevel.Warning => "warn", HealthLevel.Problem => "bad", _ => "none" };
+    public bool HasDetails => Detail.Length > 0 || HasAdvice;
+    /// <summary>Problems open by themselves; everything else shows only its one-line title.</summary>
+    public bool StartExpanded => Item.Level is HealthLevel.Warning or HealthLevel.Problem;
+    public string AreaGlyph => Item.Area switch
+    {
+        "memory" => "\uE964", "graphics" => "\uE7F4", "storage" => "\uEDA2", "power" => "\uE945", "devices" => "\uE772",
+        "temperature" => "\uE9CA", _ => "\uE770",
+    };
 
     private string Text(string part)
     {
@@ -42,6 +52,13 @@ public sealed class HealthViewModel : PageViewModel
     public RelayCommand RefreshCommand { get; }
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
+    public int ProblemCount { get; private set; }
+    public int InfoCount { get; private set; }
+    public int OkCount { get; private set; }
+    public int NotCheckedCount { get; private set; }
+    /// <summary>Share of checked items without warnings or problems, 0..100.</summary>
+    public double Score { get; private set; }
+    public string ScoreText => _loaded ? $"{Score:0}" : "…";
 
     public override void OnShown()
     {
@@ -95,6 +112,13 @@ public sealed class HealthViewModel : PageViewModel
         foreach (var item in _items.OrderByDescending(i => i.Level switch { HealthLevel.Problem => 4, HealthLevel.Warning => 3, HealthLevel.Info => 2, HealthLevel.NotChecked => 1, _ => 0 }))
             Rows.Add(new HealthRow(item));
         int bad = _items.Count(i => i.Level is HealthLevel.Warning or HealthLevel.Problem);
+        ProblemCount = bad;
+        InfoCount = _items.Count(i => i.Level == HealthLevel.Info);
+        OkCount = _items.Count(i => i.Level == HealthLevel.Ok);
+        NotCheckedCount = _items.Count(i => i.Level == HealthLevel.NotChecked);
+        int checkedCount = _items.Count - NotCheckedCount;
+        Score = checkedCount == 0 ? 0 : (checkedCount - bad) * 100.0 / checkedCount;
+        foreach (string p in new[] { nameof(ProblemCount), nameof(InfoCount), nameof(OkCount), nameof(NotCheckedCount), nameof(Score), nameof(ScoreText) }) Raise(p);
         Summary = bad == 0 ? Loc.F("health.summary.ok", _items.Count(i => i.Level == HealthLevel.Ok)) : Loc.F("health.summary.issues", bad, _items.Count);
     }
 

@@ -1245,5 +1245,10 @@
   "nav.diagnostics": "Диагностика",
   "nav.hardware": "Железо",
   "nav.maintenance": "Обслуживание",
-  "overview.tileHint": "Открыть все датчики"
+  "overview.tileHint": "Открыть все датчики",
+  "health.stat.problems": "Требуют внимания",
+  "health.stat.info": "Сведения",
+  "health.stat.ok": "В порядке",
+  "health.stat.unchecked": "Не проверено",
+  "health.score": "оценка"
 }

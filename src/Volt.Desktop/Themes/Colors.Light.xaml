@@ -31,4 +31,9 @@
     <SolidColorBrush x:Key="Badge3Brush" Color="#1A7A4FD6"/>
     <SolidColorBrush x:Key="ChipBrush" Color="#F1F3F6"/>
     <SolidColorBrush x:Key="BannerBorderBrush" Color="#F0D48A"/>
+    <SolidColorBrush x:Key="OkBgBrush" Color="#1A1E8A47"/>
+    <SolidColorBrush x:Key="WarnBgBrush" Color="#22B07A00"/>
+    <SolidColorBrush x:Key="BadBgBrush" Color="#1AD6453B"/>
+    <SolidColorBrush x:Key="InfoBgBrush" Color="#1A1F6FE5"/>
+    <SolidColorBrush x:Key="NeutralBgBrush" Color="#12000000"/>
 </ResourceDictionary>

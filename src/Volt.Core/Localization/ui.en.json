@@ -1245,5 +1245,10 @@
   "nav.diagnostics": "Diagnostics",
   "nav.hardware": "Hardware",
   "nav.maintenance": "Maintenance",
-  "overview.tileHint": "Open all sensors"
+  "overview.tileHint": "Open all sensors",
+  "health.stat.problems": "Need attention",
+  "health.stat.info": "Notes",
+  "health.stat.ok": "All right",
+  "health.stat.unchecked": "Not checked",
+  "health.score": "score"
 }
