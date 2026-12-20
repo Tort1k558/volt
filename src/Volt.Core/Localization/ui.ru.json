@@ -979,5 +979,20 @@
   "overlay.corner.3": "Справа снизу",
   "overlay.scale": "Размер",
   "overlay.opacity": "Фон",
-  "overlay.graph": "График времени кадра за 4 секунды (красные столбцы — подтормаживания)"
+  "overlay.graph": "График времени кадра за 4 секунды (красные столбцы — подтормаживания)",
+  "alert.customTitle": "Мои оповещения",
+  "alert.sensor": "Датчик",
+  "alert.condition": "Условие",
+  "alert.value": "Значение",
+  "alert.above": "больше",
+  "alert.below": "меньше",
+  "alert.for": "дольше",
+  "alert.seconds": "Секунды",
+  "alert.secondsUnit": "с",
+  "alert.add": "Добавить",
+  "alert.invalid": "Выберите датчик и введите число.",
+  "alert.rule.above": "{0} больше {1} дольше {2} с",
+  "alert.rule.below": "{0} меньше {1} дольше {2} с",
+  "alert.custom.above": "{0}: {1} {3} (больше {2})",
+  "alert.custom.below": "{0}: {1} {3} (меньше {2})"
 }

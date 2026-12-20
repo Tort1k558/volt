@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Start with Windows** minimised to the tray: per-user, or with all sensors through an elevated Task Scheduler
+  logon task (one UAC prompt to set up).
+- **Overlay settings**: corner, size, background opacity and a frame-time graph of the last 4 seconds.
+- **My alerts**: notify when any sensor stays above or below a value for N seconds.
+
+### Fixed
+- Frame capture received no frames after Volt had been killed: stale PresentMon ETW sessions are now stopped.
+
 ## [0.4.0-alpha.1] — 2026-12-20
 
 ### Added

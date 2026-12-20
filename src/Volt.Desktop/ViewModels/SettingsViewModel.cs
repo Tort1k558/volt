@@ -220,6 +220,58 @@ public sealed class SettingsViewModel : PageViewModel
     public double OverlayOpacity { get => Services.Settings.OverlayOpacity; set { Services.Settings.OverlayOpacity = Math.Round(value, 2); Save(); Main.ApplyOverlaySettings(); } }
     public bool OverlayGraph { get => Services.Settings.OverlayGraph; set { Services.Settings.OverlayGraph = value; Save(); Main.ApplyOverlaySettings(); } }
 
+    public sealed record MetricChoice(string Key, string Title, string Unit);
+    public sealed class AlertRow(CustomAlert alert, SettingsViewModel owner)
+    {
+        public CustomAlert Alert => alert;
+        public string Text => Loc.F(alert.Above ? "alert.rule.above" : "alert.rule.below", alert.Title,
+            alert.Threshold.ToString("0.##", Loc.Instance.Localizer.Culture), alert.Seconds);
+        public RelayCommand RemoveCommand => new(() => owner.RemoveAlert(alert));
+    }
+
+    private MetricChoice? _newMetric;
+    private bool _newAbove = true;
+    private string _newThreshold = "";
+    private int _newSeconds = 5;
+    public List<MetricChoice> AlertMetrics => !Services.Hub.IsOpen ? [] : Services.Hub.Metrics
+        .Select(m => new MetricChoice(m.Key, $"{Services.Hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey} — {m.Name}{(m.Unit.Length > 0 ? $", {m.Unit}" : "")}", m.Unit))
+        .OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+    public MetricChoice? NewAlertMetric { get => _newMetric; set => Set(ref _newMetric, value); }
+    public List<Choice<bool>> AlertConditions => [new(true, Loc.T("alert.above")), new(false, Loc.T("alert.below"))];
+    public Choice<bool> NewAlertCondition { get => AlertConditions.First(c => c.Value == _newAbove); set { if (value is not null) _newAbove = value.Value; Raise(); } }
+    public string NewAlertThreshold { get => _newThreshold; set => Set(ref _newThreshold, value ?? ""); }
+    public int NewAlertSeconds { get => _newSeconds; set => Set(ref _newSeconds, Math.Clamp(value, 1, 600)); }
+    public System.Collections.ObjectModel.ObservableCollection<AlertRow> AlertRows { get; } = [];
+    public RelayCommand AddAlertCommand => _addAlert ??= new RelayCommand(AddAlert);
+    private RelayCommand? _addAlert;
+
+    private void RefreshAlerts()
+    {
+        AlertRows.Clear();
+        foreach (var a in Services.Settings.CustomAlerts) AlertRows.Add(new AlertRow(a, this));
+    }
+
+    private void AddAlert()
+    {
+        if (NewAlertMetric is null || !double.TryParse(NewAlertThreshold.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double threshold))
+        {
+            Main.ShowBanner(Loc.T("alert.invalid"), error: true);
+            return;
+        }
+        string title = NewAlertMetric.Title;
+        Services.Settings.CustomAlerts.Add(new CustomAlert { MetricKey = NewAlertMetric.Key, Title = title, Above = _newAbove, Threshold = threshold, Seconds = NewAlertSeconds });
+        Services.Settings.Save();
+        if (!Services.Settings.Alerts) Alerts = true;
+        RefreshAlerts();
+    }
+
+    public void RemoveAlert(CustomAlert alert)
+    {
+        Services.Settings.CustomAlerts.Remove(alert);
+        Services.Settings.Save();
+        RefreshAlerts();
+    }
+
     public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Save(); } }
     public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
     public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }
@@ -233,6 +285,8 @@ public sealed class SettingsViewModel : PageViewModel
 
     public override void OnShown()
     {
+        RefreshAlerts();
+        Raise(nameof(AlertMetrics));
         var culture = Loc.Instance.Localizer.Culture;
         int sessions = 0;
         try { sessions = Services.Database.ListSessions().Count; } catch (Exception) { }

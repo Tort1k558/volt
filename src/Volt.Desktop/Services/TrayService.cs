@@ -21,6 +21,7 @@ public sealed class TrayService : IDisposable
     private IntPtr _iconHandle;
     private string _lastText = "";
     private DateTime _lastEventCheck = DateTime.UtcNow;
+    private readonly Dictionary<CustomAlert, int> _alertRuns = [];
 
     public TrayService(AppServices services, Action open, Action toggleRecording, Action addMarker, Action saveLast, Action exit)
     {
@@ -91,6 +92,7 @@ public sealed class TrayService : IDisposable
         }
 
         if (!_services.Settings.Alerts) return;
+        CheckCustomAlerts(metrics, live);
         if (cpuTemp >= _services.Settings.AlertCpuTemperature)
             Alert("cpu", Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0")));
         if (gpuTemp >= _services.Settings.AlertGpuTemperature)
@@ -113,6 +115,24 @@ public sealed class TrayService : IDisposable
                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
                     Alert("event:" + first.RuleId, Infrastructure.Loc.T(first.RuleId + ".title"), force: true));
             });
+        }
+    }
+
+    /// <summary>Counts consecutive polls in which the condition holds; a missing value resets the count.</summary>
+    private void CheckCustomAlerts(IReadOnlyList<MetricInfo> metrics, LiveValue[] live)
+    {
+        foreach (var a in _services.Settings.CustomAlerts)
+        {
+            int i = -1;
+            for (int k = 0; k < metrics.Count; k++) if (metrics[k].Key == a.MetricKey) { i = k; break; }
+            if (i < 0 || i >= live.Length || live[i].Status != SampleStatus.Ok) { _alertRuns[a] = 0; continue; }
+            double v = live[i].Value;
+            bool hit = a.Above ? v > a.Threshold : v < a.Threshold;
+            int run = hit ? _alertRuns.GetValueOrDefault(a) + 1 : 0;
+            _alertRuns[a] = run;
+            if (run >= Math.Max(1, a.Seconds * 1000 / Math.Max(1, _services.Hub.PeriodMs)))
+                Alert("custom:" + a.MetricKey + a.Above + a.Threshold, Infrastructure.Loc.F(a.Above ? "alert.custom.above" : "alert.custom.below",
+                    a.Title, v.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), a.Threshold.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), metrics[i].Unit));
         }
     }
 

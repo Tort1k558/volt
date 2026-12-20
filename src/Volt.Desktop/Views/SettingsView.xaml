@@ -79,6 +79,27 @@
                         <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding AlertGpuTemperature, StringFormat=\{0:0\} °C}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
                         <CheckBox Grid.Row="2" Grid.ColumnSpan="3" Content="{i:T settings.alertErrors}" IsChecked="{Binding AlertHardwareErrors}" Margin="0,6,0,0"/>
                     </Grid>
+                    <TextBlock Text="{i:T alert.customTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="28,10,0,4"/>
+                    <ItemsControl ItemsSource="{Binding AlertRows}" Margin="28,0,0,4" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,1">
+                                    <Button DockPanel.Dock="Right" Content="✕" Command="{Binding RemoveCommand}" Padding="8,0" MinHeight="0" Margin="8,0,0,0" AutomationProperties.Name="{i:T common.delete}"/>
+                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel Margin="28,0,0,0">
+                        <ComboBox ItemsSource="{Binding AlertMetrics}" SelectedItem="{Binding NewAlertMetric}" DisplayMemberPath="Title" Width="380" Margin="0,0,8,4"
+                                  IsTextSearchEnabled="True" TextSearch.TextPath="Title" AutomationProperties.Name="{i:T alert.sensor}"/>
+                        <ComboBox ItemsSource="{Binding AlertConditions}" SelectedItem="{Binding NewAlertCondition}" Width="110" Margin="0,0,8,4" AutomationProperties.Name="{i:T alert.condition}"/>
+                        <TextBox Text="{Binding NewAlertThreshold, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,4" AutomationProperties.Name="{i:T alert.value}"/>
+                        <TextBlock Text="{i:T alert.for}" VerticalAlignment="Center" Margin="0,0,6,4" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <TextBox Text="{Binding NewAlertSeconds}" Width="50" Margin="0,0,6,4" AutomationProperties.Name="{i:T alert.seconds}"/>
+                        <TextBlock Text="{i:T alert.secondsUnit}" VerticalAlignment="Center" Margin="0,0,8,4" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <Button Content="{i:T alert.add}" Command="{Binding AddAlertCommand}" Margin="0,0,0,4"/>
+                    </WrapPanel>
                 </StackPanel>
             </Border>
 

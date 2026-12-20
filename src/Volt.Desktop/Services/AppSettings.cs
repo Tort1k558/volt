@@ -37,6 +37,8 @@ public sealed class AppSettings
     public double OverlayScale { get; set; } = 1.0;
     public double OverlayOpacity { get; set; } = 0.67;
     public bool OverlayGraph { get; set; } = true;
+    /// <summary>User-defined alerts on any sensor.</summary>
+    public List<CustomAlert> CustomAlerts { get; set; } = [];
     /// <summary>Host for the optional ping measurement; empty = off (Volt then sends nothing over the network).</summary>
     public string PingHost { get; set; } = "";
 
@@ -86,4 +88,14 @@ public sealed class AppSettings
             // Settings are a convenience; failing to save them must not break the app.
         }
     }
+}
+
+/// <summary>Alert when a metric stays above (or below) a value for the given number of seconds.</summary>
+public sealed class CustomAlert
+{
+    public string MetricKey { get; set; } = "";
+    public string Title { get; set; } = "";
+    public bool Above { get; set; } = true;
+    public double Threshold { get; set; }
+    public int Seconds { get; set; } = 5;
 }
