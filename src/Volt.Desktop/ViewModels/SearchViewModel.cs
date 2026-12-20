@@ -125,7 +125,7 @@ public sealed class SearchViewModel : ObservableObject
                 list.Add(new SearchItem($"{name}{(m.Unit.Length > 0 ? $", {m.Unit}" : "")}", kind.Length > 0 ? $"{device} · {kind}" : device, "\uE9D9", sensor, () =>
                 {
                     _main.Navigate(_main.Sensors);
-                    _main.Sensors.Search = name;
+                    _main.Sensors.FocusDevice(m.DeviceKey, name);
                 }));
             }
         }

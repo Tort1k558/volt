@@ -1,10 +1,58 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
                     xmlns:c="clr-namespace:Volt.Desktop.Controls">
+
+    <Style x:Key="ToolIcon" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="ToolAction" TargetType="Button">
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" CornerRadius="8" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                            Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.75"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="RecordAction" TargetType="Button" BasedOn="{StaticResource ToolAction}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsRecording}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource RecordBrush}"/>
+            </DataTrigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.88"/></Trigger>
+        </Style.Triggers>
+    </Style>
 
     <Style x:Key="PageTitle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
-        <Setter Property="FontSize" Value="28"/>
+        <Setter Property="FontSize" Value="26"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Margin" Value="0,0,0,4"/>
@@ -35,7 +83,7 @@
         </Setter>
         <Setter Property="ItemsPanel">
             <Setter.Value>
-                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
             </Setter.Value>
         </Setter>
         <Setter Property="ItemContainerStyle">
@@ -48,7 +96,7 @@
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
-                                <Border x:Name="Pill" Background="Transparent" CornerRadius="6" Padding="16,6" Margin="0,0,2,0"
+                                <Border x:Name="Pill" Background="Transparent" CornerRadius="6" Padding="12,6" Margin="0,0,2,0"
                                         BorderThickness="1" BorderBrush="Transparent">
                                     <ContentPresenter VerticalAlignment="Center"/>
                                 </Border>
@@ -76,6 +124,17 @@
     </Style>
 
     <!-- Tabs inside pages: plain labels with an accent underline under the selected one -->
+    <i:IsNarrowPane x:Key="IsNarrowPane"/>
+    <ControlTemplate x:Key="CompactSectionPicker" TargetType="TabControl">
+        <DockPanel>
+            <ComboBox DockPanel.Dock="Top" Margin="0,0,0,10" DisplayMemberPath="Title"
+                      AutomationProperties.Name="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
+                      ItemsSource="{TemplateBinding ItemsSource}"
+                      SelectedIndex="{Binding SelectedIndex, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
+            <ContentPresenter ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+        </DockPanel>
+    </ControlTemplate>
+
     <Style TargetType="TabControl">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
@@ -102,6 +161,15 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <Style.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource Self}}" Value="Left"/>
+                    <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource IsNarrowPane}}" Value="True"/>
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Template" Value="{StaticResource CompactSectionPicker}"/>
+            </MultiDataTrigger>
+        </Style.Triggers>
     </Style>
 
     <Style TargetType="TabItem">
@@ -490,7 +558,7 @@
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="CornerRadius" Value="14"/>
         <Setter Property="Padding" Value="16"/>
         <Setter Property="Margin" Value="0,0,12,12"/>
     </Style>

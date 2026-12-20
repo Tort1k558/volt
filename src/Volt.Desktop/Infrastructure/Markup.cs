@@ -19,6 +19,15 @@ public sealed class TExtension : MarkupExtension
         new Binding($"[{Key}]") { Source = Loc.Instance, Mode = BindingMode.OneWay }.ProvideValue(serviceProvider);
 }
 
+public sealed class IsNarrowPane : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double width && width is > 0 and < 760;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public sealed class BoolToVisibility : IValueConverter
 {
     public bool Invert { get; set; }

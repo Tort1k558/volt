@@ -41,6 +41,7 @@ public sealed class OverviewCard : ObservableObject
     public MetricRole HeadlineRole { get; init; }
     public ObservableCollection<OverviewRow> Rows { get; } = [];
 
+    public bool IsStorage { get; init; }
     public string Title => Loc.T(TitleKey);
     public string Headline { get => _headline; set => Set(ref _headline, value); }
     /// <summary>0..100 for the load bar; NaN hides it.</summary>
@@ -78,8 +79,17 @@ public sealed class OverviewViewModel : PageViewModel
         Services.Settings.Save();
         Raise(nameof(ShowWelcome));
     });
-    private RelayCommand? _openSensors;
-    public RelayCommand OpenSensorsCommand => _openSensors ??= new RelayCommand(() => Main.Navigate(Main.Sensors));
+    private RelayCommand? _openDevice;
+    public RelayCommand OpenDeviceCommand => _openDevice ??= new RelayCommand(card =>
+    {
+        if (card is not OverviewCard device) return;
+        if (device.IsStorage) Main.Navigate(Main.Disks);
+        else
+        {
+            Main.Sensors.FocusDevice(device.DeviceKey);
+            Main.Navigate(Main.Sensors);
+        }
+    });
     public RelayCommand WelcomeHealthCommand => _welcomeHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
     public RelayCommand WelcomeBenchCommand => _welcomeBench ??= new RelayCommand(() => Main.Navigate(Main.Benchmark));
     public RelayCommand WelcomeSettingsCommand => _welcomeSettings ??= new RelayCommand(() => Main.Navigate(Main.Settings));
@@ -158,7 +168,8 @@ public sealed class OverviewViewModel : PageViewModel
     public void UpdateLayout(double width)
     {
         if (width <= 0) return;
-        CardColumns = Math.Clamp((int)(width / 250), 1, 4);
+        // Keep the four primary devices balanced instead of leaving one on a third-width row.
+        CardColumns = width >= 980 ? 4 : width >= 492 ? 2 : 1;
         ChartColumns = Math.Clamp((int)(width / 380), 1, 3);
     }
     public double ChartFrom { get => _chartFrom; set => Set(ref _chartFrom, value); }
@@ -221,7 +232,14 @@ public sealed class OverviewViewModel : PageViewModel
         ram.Rows.Add(new OverviewRow("overview.commitpercent", MetricRole.CommitPercent, "memory"));
         Cards.Add(ram);
 
-        var disks = new OverviewCard { ColorIndex = 3, TitleKey = "overview.storage", Name = Loc.F("overview.disks", snapshot.Disks.Count), Glyph = "\uEDA2", Headline = "" };
+        var disks = new OverviewCard
+        {
+            IsStorage = true, ColorIndex = 3, TitleKey = "overview.storage", Glyph = "\uEDA2",
+            Name = Loc.F("overview.disks", snapshot.Disks.Count),
+            Headline = snapshot.Disks.All(d => d.SizeBytes > 0)
+                ? ValueFormatter.Bytes(snapshot.Disks.Sum(d => d.SizeBytes), Loc.Instance.Localizer.Culture)
+                : ValueFormatter.Missing,
+        };
         foreach (var disk in hub.Devices.Where(d => d.Kind == DeviceKind.Storage).GroupBy(d => d.Name).Select(g => g.First()))
         {
             disks.Rows.Add(new OverviewRow("", MetricRole.DiskHealth, disk.Key, disk.Name));
@@ -328,8 +346,12 @@ public sealed class OverviewViewModel : PageViewModel
 
     public override void OnLanguageChanged()
     {
-        foreach (var c in Cards) c.Refresh();
-        if (Main.SensorsReady) BuildSources();
+        if (Main.SensorsReady)
+        {
+            BuildCards();
+            BuildSources();
+            OnTick();
+        }
         base.OnLanguageChanged();
     }
 

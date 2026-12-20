@@ -3,77 +3,110 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <ScrollViewer Style="{StaticResource PageScroll}" Padding="28,22,16,20">
+    <ScrollViewer Style="{StaticResource PageScroll}" Padding="24,18,12,20">
         <StackPanel>
-            <!-- Header: title and state on the left, actions on the right -->
-            <DockPanel Margin="0,0,12,16">
-                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Border Background="{DynamicResource ChipBrush}" CornerRadius="14" Padding="10,4" Margin="0,0,10,4" VerticalAlignment="Center"
-                            Visibility="{Binding Main.IsRecording, Converter={StaticResource Visible}}">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="8" Height="8" Fill="{DynamicResource RecordBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock Text="{Binding Main.RecordingTime}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                        </StackPanel>
-                    </Border>
-                    <Button AutomationProperties.AutomationId="RecordButton" Command="{Binding Main.ToggleRecordingCommand}" Style="{DynamicResource AccentButtonStyle}"
-                            MinWidth="160" Margin="0,0,8,4" AutomationProperties.Name="{Binding Main.RecordButtonText}" ToolTip="Ctrl+R">
-                        <TextBlock Text="{Binding Main.RecordButtonText}"/>
-                    </Button>
-                    <Button Content="{i:T record.marker}" Command="{Binding Main.AddMarkerCommand}" Margin="0,0,8,4" ToolTip="Ctrl+M / Ctrl+Alt+M"
-                            Visibility="{Binding Main.IsRecording, Converter={StaticResource Visible}}"/>
-                    <Button Command="{Binding Main.ToggleOverlayCommand}" Margin="0,0,8,4" ToolTip="Ctrl+Alt+O" AutomationProperties.Name="{i:T overlay.toggle}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="{i:T overlay.toggle}"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Command="{Binding Main.OpenPanelCommand}" Margin="0,0,0,4" ToolTip="{i:T panel.hint}" AutomationProperties.Name="{i:T panel.open}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE80A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <TextBlock Text="{i:T panel.open}"/>
-                        </StackPanel>
-                    </Button>
-                </WrapPanel>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="{i:T nav.overview}" Style="{StaticResource PageTitle}"/>
-                    <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
-                    <WrapPanel>
-                        <TextBlock Text="{Binding Main.BackgroundText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,4"/>
-                        <Button Content="{i:T background.save5}" Command="{Binding Main.SaveLastCommand}" CommandParameter="5" Style="{StaticResource Chip}" Padding="10,2" Margin="0,0,6,4"
-                                Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
-                        <Button Content="{i:T background.save30}" Command="{Binding Main.SaveLastCommand}" CommandParameter="30" Style="{StaticResource Chip}" Padding="10,2" Margin="0,0,0,4"
-                                Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
-                    </WrapPanel>
-                </StackPanel>
-            </DockPanel>
+            <WrapPanel Margin="0,0,12,12">
+                <TextBlock Text="{i:T nav.overview}" Style="{StaticResource PageTitle}" Margin="0,0,18,0"/>
+                <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+            </WrapPanel>
 
-            <TextBlock Text="{i:T overview.starting}" Style="{StaticResource Muted}" FontSize="14" Margin="0,0,0,12" Visibility="{Binding Ready, Converter={StaticResource Hidden}}"/>
+            <ItemsControl ItemsSource="{Binding Cards}" Focusable="False" Margin="0,4,0,0">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Columns="{Binding CardColumns}"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button x:Name="Tile" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Cursor="Hand" Margin="0,0,12,12"
+                                AutomationProperties.Name="{Binding Title}" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.OpenDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Frame" Style="{StaticResource Card}" Margin="0">
+                                        <ContentPresenter VerticalAlignment="Top"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel>
+                                <DockPanel>
+                                    <Border x:Name="Badge" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Badge0Brush}">
+                                        <TextBlock x:Name="Icon" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                                                   Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <Viewbox Height="44" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,12,0,4">
+                                    <TextBlock Text="{Binding Headline}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="32"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                </Viewbox>
+                                <Grid Height="4" Margin="0,0,0,10" Visibility="{Binding HasBar, Converter={StaticResource Visible}}">
+                                    <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="2"/>
+                                    <c:PercentBar x:Name="Bar" Value="{Binding Bar}" Fill="{DynamicResource Line0Brush}"/>
+                                </Grid>
+                                <c:Sparkline x:Name="Spark" Series="{Binding Spark}" From="{Binding DataContext.ChartFrom, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                             To="{Binding DataContext.ChartTo, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Height="60" Margin="-2,0,-2,10"
+                                             Stroke="{DynamicResource Line0Brush}" Visibility="{Binding Spark, Converter={StaticResource Visible}}"/>
+                                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding Label}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Button>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding ColorIndex}" Value="1">
+                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Badge1Brush}"/>
+                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Line1Brush}"/>
+                                <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Line1Brush}"/>
+                                <Setter TargetName="Spark" Property="Stroke" Value="{DynamicResource Line1Brush}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ColorIndex}" Value="2">
+                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Badge2Brush}"/>
+                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Line2Brush}"/>
+                                <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Line2Brush}"/>
+                                <Setter TargetName="Spark" Property="Stroke" Value="{DynamicResource Line2Brush}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ColorIndex}" Value="3">
+                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Badge3Brush}"/>
+                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Line3Brush}"/>
+                                <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Line3Brush}"/>
+                                <Setter TargetName="Spark" Property="Stroke" Value="{DynamicResource Line3Brush}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsStorage}" Value="False">
+                                <Setter TargetName="Tile" Property="ToolTip" Value="{i:T overview.tileHint}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsStorage}" Value="True">
+                                <Setter TargetName="Tile" Property="ToolTip" Value="{i:T nav.disks}"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
-            <!-- Welcome: compact, closes for good -->
-            <Border Style="{StaticResource Card}" Padding="18,14" Visibility="{Binding ShowWelcome, Converter={StaticResource Visible}}">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding DismissWelcomeCommand}" VerticalAlignment="Top"
-                            Padding="8,4" MinHeight="0" Background="Transparent" BorderThickness="0" AutomationProperties.Name="{i:T common.close}" ToolTip="{i:T welcome.hide}"/>
-                    <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Badge3Brush}" VerticalAlignment="Top" Margin="0,0,14,0">
-                        <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{DynamicResource Line3Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <StackPanel>
-                        <TextBlock Text="{i:T welcome.title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Text="{i:T welcome.text}" Style="{StaticResource Muted}" Margin="0,2,0,10"/>
-                        <WrapPanel>
-                            <Button Content="{i:T welcome.step.health}" Command="{Binding WelcomeHealthCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T welcome.step.record}" Command="{Binding Main.ToggleRecordingCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T welcome.step.bench}" Command="{Binding WelcomeBenchCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T welcome.step.settings}" Command="{Binding WelcomeSettingsCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T help.guide}" Command="{Binding Main.OpenGuideCommand}" Style="{StaticResource Chip}"/>
-                        </WrapPanel>
-                        <TextBlock Text="{i:T welcome.tip}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+            <TextBlock Text="{i:T overview.markerHint}" Style="{StaticResource Muted}" Margin="2,4,0,8"
+                       Visibility="{Binding Main.IsRecording, Converter={StaticResource Visible}}"/>
 
             <!-- PC status: problems as chips; limited sensor access is one of them, not a separate banner -->
-            <Border Style="{StaticResource Card}" Padding="18,12">
+            <Border Style="{StaticResource Card}" Padding="16,12">
                 <Border.Visibility>
                     <MultiBinding Converter="{StaticResource AnyTrue}">
                         <Binding Path="HasAttention"/>
@@ -106,89 +139,44 @@
                 </DockPanel>
             </Border>
 
-            <!-- Device tiles with a five-minute sparkline; a click opens Sensors -->
-            <ItemsControl ItemsSource="{Binding Cards}" Focusable="False" Margin="0,4,0,0">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><UniformGrid Columns="{Binding CardColumns}"/></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border x:Name="Tile" Style="{StaticResource Card}" Padding="18,16" Cursor="Hand" ToolTip="{i:T overview.tileHint}">
-                            <Border.InputBindings>
-                                <MouseBinding Gesture="LeftClick" Command="{Binding DataContext.OpenSensorsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
-                            </Border.InputBindings>
-                            <StackPanel>
-                                <DockPanel>
-                                    <Border x:Name="Badge" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource Badge0Brush}">
-                                        <TextBlock x:Name="Icon" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
-                                                   Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                                        <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                                    </StackPanel>
-                                </DockPanel>
-                                <TextBlock Text="{Binding Headline}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="30" FontWeight="SemiBold" Margin="0,12,0,4" Foreground="{DynamicResource TextBrush}"/>
-                                <Grid Height="4" Margin="0,0,0,10" Visibility="{Binding HasBar, Converter={StaticResource Visible}}">
-                                    <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="2"/>
-                                    <c:PercentBar x:Name="Bar" Value="{Binding Bar}" Fill="{DynamicResource Line0Brush}"/>
-                                </Grid>
-                                <c:Sparkline x:Name="Spark" Series="{Binding Spark}" From="{Binding DataContext.ChartFrom, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                             To="{Binding DataContext.ChartTo, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Height="44" Margin="-2,0,-2,10"
-                                             Stroke="{DynamicResource Line0Brush}" Visibility="{Binding Spark, Converter={StaticResource Visible}}"/>
-                                <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding Label}"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding ColorIndex}" Value="1">
-                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Badge1Brush}"/>
-                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Line1Brush}"/>
-                                <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Line1Brush}"/>
-                                <Setter TargetName="Spark" Property="Stroke" Value="{DynamicResource Line1Brush}"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding ColorIndex}" Value="2">
-                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Badge2Brush}"/>
-                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Line2Brush}"/>
-                                <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Line2Brush}"/>
-                                <Setter TargetName="Spark" Property="Stroke" Value="{DynamicResource Line2Brush}"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding ColorIndex}" Value="3">
-                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Badge3Brush}"/>
-                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Line3Brush}"/>
-                                <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Line3Brush}"/>
-                                <Setter TargetName="Spark" Property="Stroke" Value="{DynamicResource Line3Brush}"/>
-                            </DataTrigger>
-                            <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}"/>
-                            </Trigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <Border Style="{StaticResource Card}" Padding="16,12,12,8">
+                <WrapPanel>
+                    <TextBlock Text="{Binding Main.BackgroundText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                    <Button Content="{i:T background.save5}" Command="{Binding Main.SaveLastCommand}" CommandParameter="5" Style="{StaticResource Chip}" Padding="10,2" Margin="0,0,6,4"
+                            Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
+                    <Button Content="{i:T background.save30}" Command="{Binding Main.SaveLastCommand}" CommandParameter="30" Style="{StaticResource Chip}" Padding="10,2" Margin="0,0,0,4"
+                            Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
+                </WrapPanel>
+            </Border>
 
-            <TextBlock Text="{i:T overview.recordHint}" Style="{StaticResource Muted}" Margin="2,4,0,8"
-                       Visibility="{Binding Main.IsRecording, Converter={StaticResource Hidden}}"/>
-            <TextBlock Text="{i:T overview.markerHint}" Style="{StaticResource Muted}" Margin="2,4,0,8"
-                       Visibility="{Binding Main.IsRecording, Converter={StaticResource Visible}}"/>
+            <!-- Welcome: compact, closes for good -->
+            <Border Style="{StaticResource Card}" Padding="18,14" Visibility="{Binding ShowWelcome, Converter={StaticResource Visible}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding DismissWelcomeCommand}" VerticalAlignment="Top"
+                            Padding="8,4" MinHeight="0" Background="Transparent" BorderThickness="0" AutomationProperties.Name="{i:T common.close}" ToolTip="{i:T welcome.hide}"/>
+                    <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Badge3Brush}" VerticalAlignment="Top" Margin="0,0,14,0">
+                        <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{DynamicResource Line3Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="{i:T welcome.title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{i:T welcome.text}" Style="{StaticResource Muted}" Margin="0,2,0,10"/>
+                        <WrapPanel>
+                            <Button Content="{i:T welcome.step.health}" Command="{Binding WelcomeHealthCommand}" Style="{StaticResource Chip}"/>
+                            <Button Content="{i:T welcome.step.record}" Command="{Binding Main.ToggleRecordingCommand}" Style="{StaticResource Chip}"/>
+                            <Button Content="{i:T welcome.step.bench}" Command="{Binding WelcomeBenchCommand}" Style="{StaticResource Chip}"/>
+                            <Button Content="{i:T welcome.step.settings}" Command="{Binding WelcomeSettingsCommand}" Style="{StaticResource Chip}"/>
+                            <Button Content="{i:T help.guide}" Command="{Binding Main.OpenGuideCommand}" Style="{StaticResource Chip}"/>
+                        </WrapPanel>
+                        <TextBlock Text="{i:T welcome.tip}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
             <Expander Header="{Binding SourcesHeader}" Margin="0,4,12,0" Foreground="{DynamicResource TextBrush}">
                 <ItemsControl ItemsSource="{Binding Sources}" Focusable="False" Margin="8,6,0,0">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                            <StackPanel Orientation="Horizontal" Margin="0,3">
                                 <TextBlock Text="{Binding Symbol}" Width="20" Foreground="{DynamicResource MutedTextBrush}"/>
                                 <TextBlock Text="{Binding Text}" Style="{StaticResource Body}"/>
                             </StackPanel>

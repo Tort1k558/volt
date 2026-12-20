@@ -28,8 +28,36 @@ public sealed class SensorRow : ObservableObject
     public MetricInfo Metric { get; }
     public string Device { get; }
     public DeviceKind Kind { get; }
-    public string Group => $"{Loc.T("device.kind." + Kind)} — {Device}";
-    public string Name => Metric.Name;
+    public string Name => Metric.Role switch
+    {
+        MetricRole.CpuLoadTotal => Loc.T("sensors.cpuLoad"),
+        MetricRole.CpuLoadCore when Metric.Name.StartsWith("Logical processor #", StringComparison.Ordinal)
+            => Loc.F("sensors.core", Metric.Name.Split('#')[1]),
+        MetricRole.GpuLoad => Loc.T("sensors.gpuLoad"),
+        MetricRole.CpuTemperature => Loc.T("sensors.cpuTemp"),
+        MetricRole.GpuTemperature => Loc.T("sensors.gpuTemp"),
+        MetricRole.CpuFrequency when Metric.Key == "cpu/frequency/effective" => Loc.T("sensors.cpuFreq"),
+        MetricRole.RamUsed => Loc.T("sensors.ramUsed"),
+        MetricRole.RamAvailable => Loc.T("sensors.ramFree"),
+        MetricRole.RamTotal => Loc.T("sensors.ramTotal"),
+        MetricRole.GpuMemoryUsed => Loc.T("sensors.vram"),
+        MetricRole.CommitLimit => Loc.T("overview.commitlimit"),
+        MetricRole.CommitUsed => Loc.T("overview.commit"),
+        MetricRole.CommitPercent => Loc.T("overview.commitpercent"),
+        MetricRole.CpuPerformanceLimit => Loc.T("overview.limit"),
+        _ => Metric.Name,
+    };
+
+    // Only realised rows request this binding. Never copy windows for the entire sensor catalogue.
+    public ChartSeries? Trend => Ok ? _owner.GetTrend(this) : null;
+    public void RefreshTrend() => Raise(nameof(Trend));
+    public int Priority => Metric.Role switch
+    {
+        MetricRole.CpuLoadTotal => 0, MetricRole.GpuLoad => 1,
+        MetricRole.RamUsed => 2, MetricRole.CpuTemperature => 3,
+        MetricRole.GpuTemperature => 4, MetricRole.GpuMemoryUsed => 5,
+        MetricRole.CpuLoadCore => 7, _ => 6,
+    };
     public string Unit => Metric.Unit;
     public string Source => Metric.Source;
 
@@ -38,7 +66,7 @@ public sealed class SensorRow : ObservableObject
     public string Avg { get => _avg; set => Set(ref _avg, value); }
     public string Max { get => _max; set => Set(ref _max, value); }
     public string Status { get => _status; set { if (Set(ref _status, value)) Raise(nameof(Details)); } }
-    public string Last { get => _last; set => Set(ref _last, value); }
+    public string Last { get => _last; set { if (Set(ref _last, value)) Raise(nameof(Details)); } }
     public bool Ok { get => _ok; set { if (Set(ref _ok, value)) Raise(nameof(Details)); } }
     /// <summary>The source cannot deliver this metric here (no access or not supported); hidden by "Only with data".</summary>
     public bool Unavailable { get; set; }
@@ -58,21 +86,26 @@ public sealed class SensorRow : ObservableObject
             if (value && !_owner.CanChartMore) { Raise(); return; }
             _charted = value;
             Raise();
-            _owner.OnChartedChanged();
+            _owner.OnChartedChanged(Unavailable);
+            if (value) _owner.ShowCharts = true;
         }
     }
 
+    public bool CanToggleChart => IsCharted || _owner.CanChartMore;
+    internal void RefreshChartLimit() => Raise(nameof(CanToggleChart));
+    internal void LoadFavorite(bool favorite) => _favorite = favorite;
     internal void SetChartedSilently(bool value) { _charted = value; Raise(nameof(IsCharted)); }
     /// <summary>Source, state and time of the last value, shown as a tooltip instead of three more columns.</summary>
     public string Details => $"{Device}\n{Loc.T("sensors.col.source")}: {Source}\n{Loc.T("sensors.col.status")}: {Status}\n{Loc.T("sensors.col.last")}: {Last}";
-    public void RefreshGroup() => Raise(nameof(Group));
+    public void RefreshLabels() { Raise(nameof(Name)); Raise(nameof(Details)); }
 }
 
-/// <summary>An entry of the device list on the left (null key = all sensors).</summary>
+/// <summary>An entry of the device picker (null key = all sensors).</summary>
 public sealed class SensorDevice(string? key, string name, DeviceKind kind, int count) : ObservableObject
 {
     public string? Key { get; } = key;
-    public string Name { get; } = name;
+    public string Name => Key is null ? Loc.T("sensors.allDevices") : name;
+    internal void RefreshLabels() { Raise(nameof(Name)); Raise(nameof(KindText)); }
     public DeviceKind Kind { get; } = kind;
     public int Count { get; } = count;
     public string KindText => Key is null ? "" : Loc.T("device.kind." + Kind);
@@ -96,7 +129,13 @@ public sealed class SensorsViewModel : PageViewModel
     public const int MaxCharts = 4;
     private readonly List<SensorRow> _rows = [];
     private string _search = "";
-    private bool _onlyFavorites;
+    private bool _onlyFavorites, _showCharts, _showStats;
+    public bool ShowCharts
+    {
+        get => _showCharts;
+        set { if (Set(ref _showCharts, value) && value && Ready) UpdateCharts(); }
+    }
+    public bool ShowStats { get => _showStats; set => Set(ref _showStats, value); }
     private bool _onlyWithData = true;
     private int _unavailable = -1;
     private double _from, _to = 1, _cursor = double.NaN;
@@ -104,12 +143,22 @@ public sealed class SensorsViewModel : PageViewModel
     public SensorsViewModel(MainViewModel main) : base(main)
     {
         View = CollectionViewSource.GetDefaultView(_rows);
+        ResetFiltersCommand = new RelayCommand(() => FocusDevice(null));
         ResetStatsCommand = new RelayCommand(() => { Services.Hub.Live.ResetStatistics(); OnTick(); });
         ClearChartsCommand = new RelayCommand(() => { foreach (var r in _rows) r.SetChartedSilently(false); OnChartedChanged(); });
     }
 
     public ICollectionView View { get; private set; }
     public ObservableCollection<ChartSlot> Charts { get; } = [];
+    public RelayCommand ResetFiltersCommand { get; }
+    public void FocusDevice(string? key, string search = "")
+    {
+        SelectedDevice = Devices.FirstOrDefault(d => d.Key == key) ?? Devices.FirstOrDefault();
+        OnlyFavorites = false;
+        OnlyWithData = search.Length == 0;
+        Search = search;
+    }
+
     public RelayCommand ResetStatsCommand { get; }
     public RelayCommand ClearChartsCommand { get; }
     public bool Ready => Main.SensorsReady;
@@ -145,15 +194,6 @@ public sealed class SensorsViewModel : PageViewModel
         var hub = Services.Hub;
         var favorites = Services.Settings.Favorites.ToHashSet();
         var charted = Services.Settings.ChartedMetrics.ToHashSet();
-        if (charted.Count == 0)
-        {
-            foreach (var role in new[] { MetricRole.CpuLoadTotal, MetricRole.CpuTemperature, MetricRole.GpuLoad, MetricRole.CommitPercent })
-            {
-                var m = hub.Metrics.FirstOrDefault(x => x.Role == role);
-                if (m is not null) charted.Add(m.Key);
-            }
-        }
-
         _rows.Clear();
         for (int i = 0; i < hub.Metrics.Count; i++)
         {
@@ -162,18 +202,21 @@ public sealed class SensorsViewModel : PageViewModel
             var row = new SensorRow(this, i, m, device?.Name ?? m.DeviceKey, device?.Kind ?? DeviceKind.Other);
             row.SetChartedSilently(charted.Contains(m.Key) && _rows.Count(r => r.IsCharted) < MaxCharts);
             _rows.Add(row);
-            if (favorites.Contains(m.Key)) row.IsFavorite = true;
+            row.LoadFavorite(favorites.Contains(m.Key));
         }
 
+        _rows.Sort((a, b) => a.Priority == b.Priority ? a.Index.CompareTo(b.Index) : a.Priority.CompareTo(b.Priority));
         // No grouping: grouped containers switch off row virtualisation and made the page slow.
         View = CollectionViewSource.GetDefaultView(_rows);
         View.GroupDescriptions.Clear();
         View.Filter = o => o is SensorRow r && (!OnlyFavorites || r.IsFavorite) && (!OnlyWithData || !r.Unavailable || r.IsFavorite || r.IsCharted) &&
-            // Search looks through every device; otherwise the device chosen on the left.
-            (Search.Length > 0 || SelectedDevice?.Key is null || r.Metric.DeviceKey == SelectedDevice.Key) &&
-            (Search.Length == 0 || r.Name.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Device.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Source.Contains(Search, StringComparison.OrdinalIgnoreCase));
+            (SelectedDevice?.Key is null || r.Metric.DeviceKey == SelectedDevice.Key) &&
+            (Search.Length == 0 || r.Name.Contains(Search, StringComparison.OrdinalIgnoreCase) ||
+                r.Metric.Name.Contains(Search, StringComparison.OrdinalIgnoreCase) ||
+                r.Device.Contains(Search, StringComparison.OrdinalIgnoreCase) ||
+                r.Source.Contains(Search, StringComparison.OrdinalIgnoreCase));
         Devices.Clear();
-        Devices.Add(new SensorDevice(null, Loc.T("sensors.allDevices"), DeviceKind.Other, _rows.Count));
+        Devices.Add(new SensorDevice(null, "", DeviceKind.Other, _rows.Count));
         int Order(DeviceKind k) => k switch { DeviceKind.Cpu => 0, DeviceKind.Gpu => 1, DeviceKind.Memory => 2, DeviceKind.Storage => 4, DeviceKind.Network => 6, _ => 5 };
         foreach (var d in hub.Devices.OrderBy(d => Order(d.Kind)).ThenBy(d => d.Name))
         {
@@ -184,7 +227,8 @@ public sealed class SensorsViewModel : PageViewModel
         Raise(nameof(SelectedDevice));
         Raise(nameof(View));
         Raise(nameof(Ready));
-        OnChartedChanged();
+        RebuildCharts();
+        ShowCharts = Charts.Count > 0;
         OnTick();
     }
 
@@ -194,17 +238,25 @@ public sealed class SensorsViewModel : PageViewModel
         list.Remove(row.Metric.Key);
         if (row.IsFavorite) list.Add(row.Metric.Key);
         Services.Settings.Save();
-        if (OnlyFavorites) View.Refresh();
+        if (OnlyFavorites || (OnlyWithData && row.Unavailable)) View.Refresh();
     }
 
-    internal void OnChartedChanged()
+    internal void OnChartedChanged(bool refreshFilter = true)
     {
         Services.Settings.ChartedMetrics = _rows.Where(r => r.IsCharted).Select(r => r.Metric.Key).ToList();
         Services.Settings.Save();
+        RebuildCharts();
+        if (refreshFilter && OnlyWithData) View.Refresh();
+        if (Charts.Count == 0) ShowCharts = false;
+    }
+
+    private void RebuildCharts()
+    {
         Charts.Clear();
         int n = 0;
-        foreach (var r in _rows.Where(r => r.IsCharted)) Charts.Add(new ChartSlot(r.Index, n++));
+        foreach (var r in _rows.Where(r => r.IsCharted)) Charts.Add(new ChartSlot(r, n++));
         Raise(nameof(CanChartMore));
+        foreach (var row in _rows) row.RefreshChartLimit();
         if (Ready) UpdateCharts();
     }
 
@@ -238,7 +290,17 @@ public sealed class SensorsViewModel : PageViewModel
             Raise(nameof(Counts));
         }
         UpdateCharts();
+        foreach (var row in _rows) row.RefreshTrend();
         Raise(nameof(Counts));
+    }
+
+    internal ChartSeries GetTrend(SensorRow row)
+    {
+        var hub = Services.Hub;
+        var m = row.Metric;
+        var (t, v) = hub.Live.GetWindow(row.Index);
+        return ChartSeries.FromRaw(row.Name, m.Unit, m.Kind, t, v, (long)From, (long)To,
+            3L * Math.Max(hub.PeriodMs, m.IntervalSeconds * 1000), 72);
     }
 
     private void UpdateCharts()
@@ -247,32 +309,31 @@ public sealed class SensorsViewModel : PageViewModel
         long now = hub.Live.LastOffsetMs;
         From = Math.Max(0, now - LiveStore.WindowMs);
         To = Math.Max(From + 1000, now);
+        if (!ShowCharts) return;
         foreach (var slot in Charts)
         {
-            var m = hub.Metrics[slot.MetricIndex];
-            var (t, v) = hub.Live.GetWindow(slot.MetricIndex);
-            string device = hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? "";
-            slot.Series = ChartSeries.FromRaw($"{device} — {m.Name}", m.Unit, m.Kind, t, v, (long)From, (long)To,
+            var m = hub.Metrics[slot.Row.Index];
+            var (t, v) = hub.Live.GetWindow(slot.Row.Index);
+            slot.Series = ChartSeries.FromRaw($"{slot.Row.Device} — {slot.Row.Name}", m.Unit, m.Kind, t, v, (long)From, (long)To,
                 3L * Math.Max(hub.PeriodMs, m.IntervalSeconds * 1000), 400);
         }
     }
 
     public override void OnLanguageChanged()
     {
-        foreach (var r in _rows) r.RefreshGroup();
-        if (Ready)
-        {
-            View.GroupDescriptions.Clear();
-            View.GroupDescriptions.Add(new PropertyGroupDescription(nameof(SensorRow.Group)));
-        }
+        foreach (var r in _rows) r.RefreshLabels();
+        foreach (var device in Devices) device.RefreshLabels();
+        if (Search.Length > 0) View.Refresh();
+        Raise(nameof(ChartHint));
+        OnTick();
         base.OnLanguageChanged();
     }
 }
 
-public sealed class ChartSlot(int metricIndex, int line) : ObservableObject
+public sealed class ChartSlot(SensorRow row, int line) : ObservableObject
 {
     private ChartSeries? _series;
-    public int MetricIndex { get; } = metricIndex;
+    public SensorRow Row { get; } = row;
     public int Line { get; } = line;
     public ChartSeries? Series { get => _series; set => Set(ref _series, value); }
 }

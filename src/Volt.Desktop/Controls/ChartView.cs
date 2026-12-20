@@ -17,6 +17,7 @@ public sealed class ChartSeries
     public MetricKind Kind { get; init; }
     public double[] X { get; init; } = [];
     public double[] Y { get; init; } = [];
+    public double PreviewMaximum => Unit == Units.Percent ? 100 : Math.Max(1, Y.Where(double.IsFinite).DefaultIfEmpty().Max() * 1.1);
     /// <summary>Raw samples for the value under the cursor (not decimated).</summary>
     public long[] RawT { get; init; } = [];
     public double[] RawV { get; init; } = [];

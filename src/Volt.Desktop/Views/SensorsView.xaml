@@ -3,115 +3,201 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <DockPanel Margin="24,20,16,16">
-        <!-- Header: title, search and filters in one line -->
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                <Grid Width="240" Margin="0,0,10,4">
-                    <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T common.search}"/>
-                    <TextBlock Text="{i:T sensors.searchHint}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
-                               TextTrimming="CharacterEllipsis" Visibility="{Binding Search, Converter={StaticResource Hidden}}"/>
-                </Grid>
-                <ToggleButton Content="{i:T sensors.onlyWithData}" IsChecked="{Binding OnlyWithData}" Margin="0,0,6,4" ToolTip="{i:T sensors.onlyWithDataHint}"/>
-                <ToggleButton Content="★" IsChecked="{Binding OnlyFavorites}" Margin="0,0,6,4" ToolTip="{i:T sensors.onlyFavorites}" AutomationProperties.Name="{i:T sensors.onlyFavorites}"/>
-                <Button Content="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding ResetStatsCommand}" Margin="0,0,0,4"
-                        ToolTip="{i:T sensors.resetStats}" AutomationProperties.Name="{i:T sensors.resetStats}"/>
-            </WrapPanel>
-            <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{i:T nav.sensors}" Style="{StaticResource PageTitle}"/>
-                <TextBlock Text="{Binding Counts}" Style="{StaticResource Muted}"/>
-            </StackPanel>
-        </DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{i:T overview.starting}" Style="{StaticResource Muted}" Visibility="{Binding Ready, Converter={StaticResource Hidden}}"/>
-
-        <!-- Devices on the left -->
-        <ListBox DockPanel.Dock="Left" Width="230" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" Background="Transparent" BorderThickness="0"
-                 Margin="0,0,12,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{i:T sensors.allDevices}">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <DockPanel Margin="2,2" ToolTip="{Binding Name}">
-                        <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center"
-                                   Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
-                        <Border DockPanel.Dock="Right" Background="{DynamicResource NeutralBgBrush}" CornerRadius="8" Padding="7,1" VerticalAlignment="Center" Margin="6,0,0,0">
-                            <TextBlock Text="{Binding Count}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/>
+    <UserControl.Resources>
+        <Style x:Key="FilterChip" TargetType="ToggleButton" BasedOn="{StaticResource ToggleChip}">
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+        </Style>
+        <Style x:Key="SensorAction" TargetType="ToggleButton">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Box" Background="Transparent" CornerRadius="8" BorderThickness="1">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Border>
-                        <StackPanel>
-                            <TextBlock Text="{Binding KindText}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" Visibility="{Binding HasKind, Converter={StaticResource Visible}}"/>
-                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource NeutralBgBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource InfoBgBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35"/>
+                                <Setter Property="ToolTip" Value="{i:T sensors.limit}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Reading" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="Margin" Value="10,0"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="24,16,20,16">
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <TextBlock Text="{i:T nav.sensors}" Style="{StaticResource PageTitle}" Margin="0,0,16,0"/>
+            <TextBlock Text="{Binding Counts}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" Width="222" Height="36"
+                      Margin="0,0,8,6" AutomationProperties.Name="{i:T sensors.allDevices}" TextSearch.TextPath="Name">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" ToolTip="{Binding Name}">
+                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource ToolIcon}" Margin="0,0,8,0"/>
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="154" VerticalAlignment="Center"/>
                         </StackPanel>
-                    </DockPanel>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
-
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Grid Width="184" Height="36" Margin="0,0,12,6">
+                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T common.search}"
+                         Padding="32,0,6,0" VerticalContentAlignment="Center"/>
+                <TextBlock Text="&#xE721;" Style="{StaticResource ToolIcon}" IsHitTestVisible="False"
+                           HorizontalAlignment="Left" Margin="10,0,0,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                <TextBlock Text="{i:T sensors.searchHint}" IsHitTestVisible="False" Margin="34,0,0,0" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedTextBrush}" Visibility="{Binding Search, Converter={StaticResource Hidden}}"/>
+            </Grid>
+            <ToggleButton Content="{i:T sensors.onlyWithData}" IsChecked="{Binding OnlyWithData}" Style="{StaticResource FilterChip}" ToolTip="{i:T sensors.onlyWithDataHint}" VerticalAlignment="Center"/>
+            <ToggleButton Content="{i:T sensors.favorite}" AutomationProperties.Name="{i:T sensors.onlyFavorites}" IsChecked="{Binding OnlyFavorites}" Style="{StaticResource FilterChip}" ToolTip="{i:T sensors.onlyFavorites}" VerticalAlignment="Center"/>
+            <ToggleButton x:Name="Stats" Checked="OnStatsChanged" Unchecked="OnStatsChanged" Content="{i:T sensors.stats}" IsChecked="{Binding ShowStats}" Style="{StaticResource FilterChip}" ToolTip="{i:T sensors.subtitle}" VerticalAlignment="Center"/>
+            <ToggleButton Checked="OnChartsChanged" Unchecked="OnChartsChanged" IsChecked="{Binding ShowCharts}" Style="{StaticResource FilterChip}" VerticalAlignment="Center"
+                          ToolTip="{Binding ChartHint}" AutomationProperties.Name="{i:T sensors.charts}">
+                <TextBlock><Run Text="{i:T sensors.charts}"/> (<Run Text="{Binding Charts.Count, Mode=OneWay}"/>)</TextBlock>
+            </ToggleButton>
+            <Button Content="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding ResetStatsCommand}" Margin="0,0,0,6"
+                    Visibility="{Binding ShowStats, Converter={StaticResource Visible}}" ToolTip="{i:T sensors.resetStats}" AutomationProperties.Name="{i:T sensors.resetStats}"/>
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{i:T overview.starting}" Style="{StaticResource Muted}" Visibility="{Binding Ready, Converter={StaticResource Hidden}}"/>
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="3*" MinHeight="140"/>
+                <RowDefinition Height="3*"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="2*" MinHeight="120"/>
+                <RowDefinition x:Name="ChartRow" Height="0"/>
             </Grid.RowDefinitions>
-            <!-- Virtualised table: only visible rows exist -->
-            <DataGrid ItemsSource="{Binding View}" AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                      SelectionMode="Single" CanUserAddRows="False" IsReadOnly="False" EnableRowVirtualization="True" EnableColumnVirtualization="True"
-                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
-                      AutomationProperties.Name="{i:T nav.sensors}">
-                <DataGrid.RowStyle>
-                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-                        <Setter Property="ToolTip" Value="{Binding Details}"/>
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                    </Style>
-                </DataGrid.RowStyle>
-                <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="★" Width="50">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <CheckBox IsChecked="{Binding IsFavorite, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" MinWidth="0"
-                                          AutomationProperties.Name="{i:T sensors.favorite}" ToolTip="{i:T sensors.favorite}"/>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Width="50">
-                        <DataGridTemplateColumn.Header>
-                            <TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" ToolTip="{i:T sensors.chart}"/>
-                        </DataGridTemplateColumn.Header>
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate>
-                                <CheckBox IsChecked="{Binding IsCharted, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" MinWidth="0"
-                                          AutomationProperties.Name="{i:T sensors.chart}" ToolTip="{i:T sensors.chart}"/>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="{i:T sensors.col.name}" Binding="{Binding Name}" Width="*" MinWidth="180" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="{i:T sensors.col.current}" Binding="{Binding Value}" Width="110" IsReadOnly="True">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="14"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="0,0,14,0"/></Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                    <DataGridTextColumn Header="{i:T sensors.col.unit}" Binding="{Binding Unit}" Width="56" IsReadOnly="True">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/></Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                    <DataGridTextColumn Header="{i:T sensors.col.min}" Binding="{Binding Min}" Width="80" IsReadOnly="True">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="0,0,12,0"/></Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                    <DataGridTextColumn Header="{i:T sensors.col.avg}" Binding="{Binding Avg}" Width="80" IsReadOnly="True">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="0,0,12,0"/></Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                    <DataGridTextColumn Header="{i:T sensors.col.max}" Binding="{Binding Max}" Width="80" IsReadOnly="True">
-                        <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="0,0,12,0"/></Style>
-                        </DataGridTextColumn.ElementStyle>
-                    </DataGridTextColumn>
-                </DataGrid.Columns>
-            </DataGrid>
-            <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Rows" AutomationProperties.Name="{i:T common.resize}"/>
-            <DockPanel Grid.Row="2">
+            <Border Style="{StaticResource Card}" Padding="4" Margin="0">
+                <Grid>
+                    <DataGrid x:Name="Table" ItemsSource="{Binding View}" AutoGenerateColumns="False" BorderThickness="0" RowHeight="54"
+                              SelectionMode="Single" CanUserAddRows="False" IsReadOnly="True" CanUserReorderColumns="False"
+                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                              AutomationProperties.Name="{i:T nav.sensors}">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                <Setter Property="ToolTip" Value="{Binding Details}"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Width="44" MinWidth="44" SortMemberPath="IsFavorite">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ToggleButton IsChecked="{Binding IsFavorite, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T sensors.favorite}" ToolTip="{i:T sensors.favorite}">
+                                            <ToggleButton.Style>
+                                                <Style TargetType="ToggleButton" BasedOn="{StaticResource SensorAction}">
+                                                    <Setter Property="Content" Value="&#xE734;"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter Property="Content" Value="&#xE735;"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ToggleButton.Style>
+                                        </ToggleButton>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{i:T sensors.col.name}" Width="*" MinWidth="170" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="10,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Device}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn x:Name="TrendColumn" Header="{i:T sensors.trend}" Width="168">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <c:Sparkline Series="{Binding Trend}" Height="30" Margin="10,0,20,0"
+                                                     Maximum="{Binding Series.PreviewMaximum, RelativeSource={RelativeSource Self}, FallbackValue=100}"
+                                                     From="{Binding DataContext.From, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                     To="{Binding DataContext.To, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                            <c:Sparkline.Style>
+                                                <Style TargetType="c:Sparkline">
+                                                    <Setter Property="Stroke" Value="{DynamicResource Line0Brush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="Gpu"><Setter Property="Stroke" Value="{DynamicResource Line1Brush}"/></DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="Memory"><Setter Property="Stroke" Value="{DynamicResource Line2Brush}"/></DataTrigger>
+                                                        <DataTrigger Binding="{Binding Kind}" Value="Storage"><Setter Property="Stroke" Value="{DynamicResource Line3Brush}"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </c:Sparkline.Style>
+                                        </c:Sparkline>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="{i:T sensors.colNow}" Width="SizeToCells" MinWidth="132" SortMemberPath="Value">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="10,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Value}" Foreground="{DynamicResource TextBrush}" FontSize="16" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Unit}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="{i:T sensors.col.min}" Binding="{Binding Min}" Width="SizeToCells" MinWidth="88"
+                                                ElementStyle="{StaticResource Reading}" Visibility="{Binding IsChecked, Source={x:Reference Stats}, Converter={StaticResource Visible}}"/>
+                            <DataGridTextColumn Header="{i:T sensors.col.avg}" Binding="{Binding Avg}" Width="SizeToCells" MinWidth="88"
+                                                ElementStyle="{StaticResource Reading}" Visibility="{Binding IsChecked, Source={x:Reference Stats}, Converter={StaticResource Visible}}"/>
+                            <DataGridTextColumn Header="{i:T sensors.col.max}" Binding="{Binding Max}" Width="SizeToCells" MinWidth="88"
+                                                ElementStyle="{StaticResource Reading}" Visibility="{Binding IsChecked, Source={x:Reference Stats}, Converter={StaticResource Visible}}"/>
+                            <DataGridTemplateColumn Width="52" MinWidth="52" SortMemberPath="IsCharted">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ToggleButton Content="&#xE9D9;" IsChecked="{Binding IsCharted, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanToggleChart}"
+                                                      ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{i:T sensors.chart}">
+                                            <ToggleButton.Style>
+                                                <Style TargetType="ToggleButton" BasedOn="{StaticResource SensorAction}">
+                                                    <Setter Property="ToolTip" Value="{i:T sensors.chart}"/>
+                                                </Style>
+                                            </ToggleButton.Style>
+                                        </ToggleButton>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Ready, Converter={StaticResource Visible}}">
+                        <StackPanel Visibility="{Binding HasItems, ElementName=Table, Converter={StaticResource Hidden}}">
+                            <TextBlock Text="{i:T sensors.empty}" Style="{StaticResource Muted}" Margin="0,0,0,10"/>
+                            <Button Content="{i:T sensors.clearFilters}" Command="{Binding ResetFiltersCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <GridSplitter Visibility="{Binding ShowCharts, Converter={StaticResource Visible}}" Grid.Row="1" Height="8" HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Rows" AutomationProperties.Name="{i:T common.resize}"/>
+            <DockPanel Grid.Row="2" Visibility="{Binding ShowCharts, Converter={StaticResource Visible}}">
                 <DockPanel DockPanel.Dock="Top" Margin="2,0,0,6">
                     <Button DockPanel.Dock="Right" Content="{i:T sensors.clearCharts}" Command="{Binding ClearChartsCommand}" Style="{StaticResource Chip}" Margin="0"/>
                     <TextBlock Text="{Binding ChartHint}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center"/>
@@ -119,7 +205,19 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                     <ItemsControl ItemsSource="{Binding Charts}" Focusable="False">
                         <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                            <ItemsPanelTemplate><UniformGrid>
+                                <UniformGrid.Style>
+                                    <Style TargetType="UniformGrid">
+                                        <Setter Property="Columns" Value="2"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Charts.Count}" Value="1"><Setter Property="Columns" Value="1"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True">
+                                                <Setter Property="Columns" Value="1"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </UniformGrid.Style>
+                            </UniformGrid></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>

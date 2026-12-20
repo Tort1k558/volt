@@ -26,13 +26,6 @@ public static class ThemeService
         var fresh = new ResourceDictionary { Source = new Uri($"/Volt;component/Themes/Colors.{(dark ? "Dark" : "Light")}.xaml", UriKind.Relative) };
         if (old is null) dictionaries.Add(fresh);
         else dictionaries[dictionaries.IndexOf(old)] = fresh;
-        // Selection fill follows the Windows accent colour (a tint of it), like Windows 11 apps.
-        try
-        {
-            var accent = SystemColors.AccentColor;
-            fresh["SelectedNavBrush"] = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(dark ? (byte)0x38 : (byte)0x26, accent.R, accent.G, accent.B));
-        }
-        catch (Exception) { /* keep the palette colour */ }
         Changed?.Invoke();
     }
 

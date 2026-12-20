@@ -3,6 +3,13 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.26.0-alpha.1] — 2026-12-20
+
+### Changed
+- **Sensors**: key readings first, live trend lines, device picker, search and one-click favourites. Statistics and up to four synchronised charts open on demand. Clearing the charts now persists across restarts.
+- **Overview**: hardware cards above onboarding, with direct links to device readings or storage. The new toolbar keeps search, overlay and recording controls available across pages.
+- **Navigation**: collapsible sidebar, refreshed light and dark palettes, compact device selection on narrow windows.
+
 ## [0.25.0-alpha.1] — 2026-12-20
 
 ### Changed

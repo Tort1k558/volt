@@ -71,16 +71,27 @@ public partial class MainWindow : Window
 
     private MainViewModel? Vm => DataContext as MainViewModel;
 
-    /// <summary>On a narrow window (e.g. 1280×720 at 200 %) the sidebar shrinks to icons.</summary>
+    private bool _collapseNavigation;
+
+    private void ToggleNavigation(object sender, RoutedEventArgs e)
+    {
+        _collapseNavigation = !_collapseNavigation;
+        UpdateLayoutMode();
+    }
+
     private void UpdateLayoutMode()
     {
-        if (Vm is null) return;
-        bool compact = ActualWidth < 900;
+        if (Vm is null || Sidebar is null) return;
+        bool narrow = ActualWidth < 900;
+        bool compact = narrow || _collapseNavigation;
         Vm.CompactNav = compact;
         Sidebar.Width = compact ? 64 : 216;
         AppName.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        // In compact mode recording is controlled from the overview page and with Ctrl+R / Ctrl+M.
-        RecordPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        MenuToggle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        CompactLogo.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+        OverlayLabel.Visibility = PanelLabel.Visibility = ActualWidth < 1050 ? Visibility.Collapsed : Visibility.Visible;
+        SearchLabel.Visibility = SearchShortcut.Visibility = ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
+        SearchButton.Width = ActualWidth < 760 ? 38 : 232;
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
