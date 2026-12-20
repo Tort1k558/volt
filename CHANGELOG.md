@@ -10,6 +10,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   (or follow Settings), plus a note for settings, mods or the driver used.
 - Keyboard: Ctrl+1…Ctrl+9 open the pages of the side bar; F1 lists all shortcuts.
 
+### Fixed
+- "Save last 5/30 min" stayed disabled until some other action refreshed the buttons.
+- The Overview header no longer hides the background-recording buttons in narrow windows.
+
 ## [0.6.0-alpha.1] — 2026-12-20
 
 ### Added

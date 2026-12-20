@@ -328,6 +328,8 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             if (SensorsReady) await Task.Run(Background.Start);
+            Raise(nameof(BackgroundRunning));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             ApplyGameWatcher();
         }
         catch (Exception)
