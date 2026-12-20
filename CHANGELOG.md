@@ -3,9 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.18.0-alpha.1] — 2026-12-20
 
 ### Added
+- Blue screens → "Program crashes in 30 days": program crashes from the Application log grouped by program and faulting module, with a hint when the module belongs to the graphics driver.
 - Health check: Windows start time (median of the last five starts, to the desktop and for startup programs) and the programs Windows itself reported as slowing the start, from the Diagnostics-Performance log (administrator). On the reference PC: 21 s + 24 s, Discord slowed 4 starts by up to 14 s.
 
 ## [0.17.0-alpha.1] — 2026-12-20

@@ -1096,5 +1096,14 @@
   "health.boot.slow.detail": "Programs Windows reported as slowing the start (× number of starts, ≤ longest delay in seconds): {2}.",
   "health.boot.slow.advice": "Switch off programs you do not need at startup on the Optimization → Startup tab; check the disk on the Disks page.",
   "health.boot.needsAdmin.title": "Windows start time not checked",
-  "health.boot.needsAdmin.detail": "Windows keeps boot measurements in a log readable by administrators only."
+  "health.boot.needsAdmin.detail": "Windows keeps boot measurements in a log readable by administrators only.",
+  "appcrash.title": "Program crashes in 30 days:",
+  "appcrash.none": "none",
+  "appcrash.summary": "{0} in {1} program(s)/module(s)",
+  "appcrash.row": "{0} — in {1} × {2}",
+  "appcrash.last": "last {0}",
+  "appcrash.kind.gpu": "graphics driver module: update or clean-install the GPU driver, remove GPU overclocking",
+  "appcrash.kind.system": "Windows module: usually the program itself is at fault (update or reinstall it)",
+  "appcrash.kind.app": "the program's own module: update or reinstall it",
+  "appcrash.note": "From the Windows Application log (event 1000). The module is where the crash happened, which is not always its cause."
 }

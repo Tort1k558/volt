@@ -227,3 +227,54 @@ public static class CrashAnalyzer
         _ => null,
     };
 }
+
+/// <summary>A program crash from the Application log (event 1000): program, faulting module and exception code.</summary>
+public sealed record AppCrash(DateTime TimeUtc, string App, string Module, string Exception);
+
+/// <summary>Program crashes grouped by program and faulting module, with the kind of module.</summary>
+public sealed record AppCrashGroup(string App, string Module, int Count, DateTime LastUtc, string ModuleKind);
+
+public static class AppCrashes
+{
+    /// <summary>Program crashes of the last <paramref name="days"/> days (no rights needed).</summary>
+    public static List<AppCrash> Read(int days = 30)
+    {
+        var list = new List<AppCrash>();
+        try
+        {
+            var query = new System.Diagnostics.Eventing.Reader.EventLogQuery("Application", System.Diagnostics.Eventing.Reader.PathType.LogName,
+                $"*[System[Provider[@Name='Application Error'] and EventID=1000 and TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]]]");
+            using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(query);
+            for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
+            {
+                using (e)
+                {
+                    var p = e.Properties;
+                    if (p.Count < 7) continue;
+                    list.Add(new AppCrash(e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue, p[0].Value?.ToString() ?? "", p[3].Value?.ToString() ?? "",
+                        p[6].Value is { } code ? (code is uint u ? $"0x{u:X8}" : code.ToString() ?? "") : ""));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is System.Diagnostics.Eventing.Reader.EventLogException or UnauthorizedAccessException) { }
+        return list;
+    }
+
+    public static List<AppCrashGroup> Group(IEnumerable<AppCrash> crashes) =>
+        crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant()))
+            .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), KindOf(g.First().Module)))
+            .OrderByDescending(g => g.Count).ThenByDescending(g => g.LastUtc).ToList();
+
+    /// <summary>
+    /// "gpu" for user-mode graphics driver modules (AMD, NVIDIA, Intel), "system" for core Windows modules, "app" otherwise.
+    /// A crash inside a graphics driver module points to the driver or to an unstable GPU overclock.
+    /// </summary>
+    public static string KindOf(string module)
+    {
+        string m = module.ToLowerInvariant();
+        string[] gpu = ["atiumd", "amdxx", "amdxc", "atio6axx", "aticfx", "amdvlk", "nvwgf2um", "nvd3dum", "nvoglv", "nvlddmkm", "nvcuda", "igd10", "igd12", "igxe", "ig9icd", "igc64", "dxgi.dll", "d3d11.dll", "d3d12.dll"];
+        if (gpu.Any(m.StartsWith) || gpu.Any(g => m == g)) return "gpu";
+        string[] system = ["kernelbase.dll", "ntdll.dll", "ucrtbase.dll", "msvcrt.dll", "kernel32.dll", "combase.dll"];
+        return system.Contains(m) ? "system" : "app";
+    }
+}

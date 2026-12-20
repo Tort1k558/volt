@@ -39,6 +39,11 @@ public sealed class CrashesViewModel : PageViewModel
 
     public ObservableCollection<CrashRow> Rows { get; } = [];
     public ObservableCollection<DriverCount> TopDrivers { get; } = [];
+
+    public sealed record AppCrashRow(string Title, string Detail, bool IsGpu);
+    public ObservableCollection<AppCrashRow> AppCrashRows { get; } = [];
+    private string _appSummary = "";
+    public string AppCrashSummary { get => _appSummary; private set => Set(ref _appSummary, value); }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand RestartAdminCommand { get; }
     public RelayCommand OpenFolderCommand { get; }
@@ -60,6 +65,13 @@ public sealed class CrashesViewModel : PageViewModel
         try
         {
             var (crashes, needsAdmin) = await Task.Run(() => (CrashAnalyzer.Read(), CrashAnalyzer.DumpsNeedAdmin()));
+        var appGroups = await Task.Run(() => AppCrashes.Group(AppCrashes.Read(30)));
+        AppCrashRows.Clear();
+        var culture = Loc.Instance.Localizer.Culture;
+        foreach (var g in appGroups.Take(10))
+            AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.App, g.Module.Length > 0 ? g.Module : "?", g.Count),
+                Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind), g.ModuleKind == "gpu"));
+        AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
             NeedsAdmin = needsAdmin;
             Rows.Clear();
             foreach (var c in crashes) Rows.Add(new CrashRow(c));
