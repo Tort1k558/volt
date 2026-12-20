@@ -1038,5 +1038,12 @@
   "health.display.lowRefresh.title": "{0} работает на {1} Гц, а поддерживает {2} Гц",
   "health.display.lowRefresh.detail": "Windows часто оставляет 60 Гц после подключения нового монитора или установки драйвера. Игры и рабочий стол выглядят менее плавно.",
   "health.display.lowRefresh.advice": "Параметры → Система → Дисплей → Расширенные параметры дисплея → Выберите частоту обновления. Если высокой частоты нет — проверьте кабель (DisplayPort или HDMI 2.0+).",
-  "health.display.ok.title": "{0}: {1} при {2} Гц — максимум из доступных"
+  "health.display.ok.title": "{0}: {1} при {2} Гц — максимум из доступных",
+  "games.profile.title": "Правила для этой игры",
+  "games.profile.record": "Записывать автоматически",
+  "games.profile.overlay": "Показывать оверлей",
+  "games.profile.note": "Заметка (настройки, моды, драйвер)",
+  "games.profile.default": "Как в Настройках",
+  "games.profile.yes": "Да",
+  "games.profile.no": "Нет"
 }

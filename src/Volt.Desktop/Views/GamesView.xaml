@@ -59,6 +59,21 @@
                     <c:TrendView Average="{Binding TrendAvg}" Low="{Binding TrendLow}" Height="170"/>
                 </DockPanel>
             </Border>
+            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Visibility="{Binding HasProfileKey, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Text="{i:T games.profile.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <TextBlock Text="{i:T games.profile.record}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,4"/>
+                        <ComboBox ItemsSource="{Binding ProfileChoices}" SelectedIndex="{Binding RecordChoice}" MinWidth="170" Margin="0,0,16,4" AutomationProperties.Name="{i:T games.profile.record}"/>
+                        <TextBlock Text="{i:T games.profile.overlay}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,4"/>
+                        <ComboBox ItemsSource="{Binding ProfileChoices}" SelectedIndex="{Binding OverlayChoice}" MinWidth="170" Margin="0,0,0,4" AutomationProperties.Name="{i:T games.profile.overlay}"/>
+                    </WrapPanel>
+                    <DockPanel Margin="0,4,0,0">
+                        <TextBlock Text="{i:T games.profile.note}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
+                        <TextBox Text="{Binding ProfileNote, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{i:T games.profile.note}"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <Button Content="{i:T games.open}" Command="{Binding OpenCommand}" Margin="0,0,8,0"/>
                 <Button Content="{i:T games.compare}" Command="{Binding CompareCommand}" Style="{DynamicResource AccentButtonStyle}"/>

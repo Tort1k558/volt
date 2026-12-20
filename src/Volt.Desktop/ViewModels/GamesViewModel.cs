@@ -66,6 +66,7 @@ public sealed class GamesViewModel : PageViewModel
         set
         {
             if (!Set(ref _selected, value)) return;
+            foreach (string p in new[] { nameof(RecordChoice), nameof(OverlayChoice), nameof(ProfileNote), nameof(HasProfileKey) }) Raise(p);
             SelectedRun = value?.Runs.FirstOrDefault();
             // Oldest → newest for the trend chart.
             var ordered = value?.Runs.AsEnumerable().Reverse().ToList() ?? [];
@@ -75,6 +76,43 @@ public sealed class GamesViewModel : PageViewModel
                 ? Loc.F("games.trend", ChangeText(ordered[^2].Stats.AverageFps, ordered[^1].Stats.AverageFps), ChangeText(ordered[^2].Stats.Low1Fps, ordered[^1].Stats.Low1Fps))
                 : Loc.T("games.trendSingle");
         }
+    }
+
+    /// <summary>0 = like the global setting, 1 = yes, 2 = no.</summary>
+    public List<string> ProfileChoices => [Loc.T("games.profile.default"), Loc.T("games.profile.yes"), Loc.T("games.profile.no")];
+    private static int ToIndex(bool? v) => v switch { null => 0, true => 1, false => 2 };
+    private static bool? FromIndex(int i) => i switch { 1 => true, 2 => false, _ => null };
+    private string? ProfileKey => Selected?.Name is { } n && n != Loc.T("games.unknownApp") ? n : null;
+    private Services.GameProfile? Profile => ProfileKey is { } k && Services.Settings.GameProfiles.TryGetValue(k, out var p) ? p : null;
+    public bool HasProfileKey => ProfileKey is not null;
+
+    public int RecordChoice
+    {
+        get => ToIndex(Profile?.Record);
+        set { EditProfile(p => p.Record = FromIndex(value)); Raise(); }
+    }
+
+    public int OverlayChoice
+    {
+        get => ToIndex(Profile?.Overlay);
+        set { EditProfile(p => p.Overlay = FromIndex(value)); Raise(); }
+    }
+
+    public string ProfileNote
+    {
+        get => Profile?.Note ?? "";
+        set { EditProfile(p => p.Note = (value ?? "").Trim()); Raise(); }
+    }
+
+    private void EditProfile(Action<Services.GameProfile> change)
+    {
+        if (ProfileKey is not { } key) return;
+        var map = Services.Settings.GameProfiles;
+        if (!map.TryGetValue(key, out var p)) map[key] = p = new Services.GameProfile();
+        change(p);
+        if (p.Record is null && p.Overlay is null && p.Note.Length == 0) map.Remove(key);
+        Services.Settings.Save();
+        Main.ApplyGameWatcher();
     }
 
     public GameRun? SelectedRun { get => _selectedRun; set { if (Set(ref _selectedRun, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } }

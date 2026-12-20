@@ -356,7 +356,8 @@ public sealed class MainViewModel : ObservableObject
 
     public void ApplyGameWatcher(bool force = false)
     {
-        bool needed = Services.Settings.AutoRecordGames || Services.Settings.OverlayOnGame || force;
+        bool needed = Services.Settings.AutoRecordGames || Services.Settings.OverlayOnGame || force
+            || Services.Settings.GameProfiles.Values.Any(p => p.Record == true || p.Overlay == true);
         if (needed && _games is null)
         {
             _games = new GameWatcher(() => Services.Settings.ExtraGames);
@@ -372,14 +373,15 @@ public sealed class MainViewModel : ObservableObject
 
     private async void OnGameStarted(string game, int pid)
     {
-        if (!Services.Settings.AutoRecordGames && !Services.Settings.OverlayOnGame) return;
-        if (Services.Settings.OverlayOnGame && _overlay is null)
+        bool record = Services.Settings.ShouldRecord(game), overlay = Services.Settings.ShouldShowOverlay(game);
+        if (!record && !overlay) return;
+        if (overlay && _overlay is null)
         {
             Services.Frames.FixedTarget = pid;
             ToggleOverlay();
             _autoOverlay = true;
         }
-        if (!Services.Settings.AutoRecordGames || IsRecording || _busyRecording) return;
+        if (!record || IsRecording || _busyRecording) return;
         Services.Frames.FixedTarget = pid;
         await StartRecordingAsync(Loc.F("session.gameName", game, DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)));
         _autoRecording = IsRecording;

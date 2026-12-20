@@ -39,6 +39,18 @@ public sealed class AppSettings
     public bool OverlayGraph { get; set; } = true;
     /// <summary>Show the overlay while a detected game runs (needs automatic game detection).</summary>
     public bool OverlayOnGame { get; set; }
+    /// <summary>Per-game overrides, keyed by executable name (case-insensitive).</summary>
+    public Dictionary<string, GameProfile> GameProfiles
+    {
+        get => _gameProfiles;
+        // JSON creates an ordinal dictionary; executable names must match regardless of case.
+        set => _gameProfiles = new Dictionary<string, GameProfile>(value ?? [], StringComparer.OrdinalIgnoreCase);
+    }
+    private Dictionary<string, GameProfile> _gameProfiles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Effective rule: the game's own choice if set, otherwise the global switch.</summary>
+    public bool ShouldRecord(string game) => GameProfiles.TryGetValue(game, out var p) && p.Record is { } r ? r : AutoRecordGames;
+    public bool ShouldShowOverlay(string game) => GameProfiles.TryGetValue(game, out var p) && p.Overlay is { } o ? o : OverlayOnGame;
     /// <summary>User-defined alerts on any sensor.</summary>
     public List<CustomAlert> CustomAlerts { get; set; } = [];
     /// <summary>Host for the optional ping measurement; empty = off (Volt then sends nothing over the network).</summary>
@@ -100,4 +112,12 @@ public sealed class CustomAlert
     public bool Above { get; set; } = true;
     public double Threshold { get; set; }
     public int Seconds { get; set; } = 5;
+}
+
+/// <summary>Per-game choices; null means "use the global setting".</summary>
+public sealed class GameProfile
+{
+    public bool? Record { get; set; }
+    public bool? Overlay { get; set; }
+    public string Note { get; set; } = "";
 }
