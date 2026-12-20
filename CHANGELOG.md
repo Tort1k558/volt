@@ -3,6 +3,27 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.1-alpha.1] — 2026-12-20
+
+### Changed
+- **Portable release is now one compressed `Volt.exe`** instead of ~300 files (285 DLLs, 171 MB unpacked): the folder holds Volt.exe (72 MB), PresentMon and two small trace helpers in `amd64\`. Native libraries are unpacked to a cache on the first start. Verified: start in 1.9 s, all 112 sensors as administrator, frame capture, DPC measurement, PC report.
+- `volt-cli.exe` is a separate download (`volt-cli-<version>-win-x64.zip`), also a single file.
+
+## [0.21.0-alpha.1] — 2026-12-20
+
+### Added
+- **Overclocking page** (Tests group) with three tabs:
+  - **Weak link**: memory modules from different kits, modules running above or below their rated speed, single channel, too little RAM, and what limited the frame rate in the latest game recordings (graphics card, all CPU cores, one CPU thread, video memory, system memory, other), with concrete advice; CPU overclocking guidance (PBO/Curve Optimizer, Intel power limits) — Volt deliberately does not change CPU voltages from Windows.
+  - **Memory**: installed modules with the rated speed decoded from part numbers (Crucial, Micron, Samsung, SK hynix, Kingston, Corsair, G.Skill, ADATA, TeamGroup, Patriot) and a **MemTest-style RAM test** inside Windows: address, walking ones/zeros, moving inversions, random data, block move and checkerboard over most of the free memory on all cores, pages locked in RAM, flipped-bit statistics. Reference PC: 30 passes over 6.3 GB (1.1 TB checked) in 7 min 50 s, no errors.
+  - **Graphics card**: AMD Radeon tuning through the driver's own ADLX interface — power limit, max GPU clock, voltage, video memory clock, undervolt and mild-overclock presets, reset to factory, step-by-step guide and a link to the GPU stress test.
+
+## [0.20.0-alpha.1] — 2026-12-20
+
+### Added
+- **Optimization → "Security — at your own risk"**: turn off Microsoft Defender Antivirus (Tamper Protection is detected and Windows Security is opened to switch it off), Memory integrity (HVCI), virtualization-based security, SmartScreen, the UAC confirmation for administrators (UAC itself stays on) and pause Windows Update for 35 days. Never recommended, never preselected, every change reversible; states come from what Windows actually runs.
+- **Always run as administrator** (Settings, on by default): the first start asks once and creates an on-demand Task Scheduler task; later starts relaunch elevated through it without a UAC prompt.
+- **Drivers → Driver updates**: search the Microsoft driver catalog through the Windows Update Agent and install the selected drivers after a restore point. A policy block of Windows Update is lifted only for the operation and restored right after. A button opens the graphics vendor's driver page.
+
 ## [0.19.0-alpha.1] — 2026-12-20
 
 ### Added

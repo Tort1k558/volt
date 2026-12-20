@@ -13,8 +13,8 @@ $cliDir = Join-Path $root "$Output/volt-cli-$Version-win-x64"
 $cliZip = Join-Path $root "$Output/volt-cli-$Version-win-x64.zip"
 # One compressed executable instead of ~300 runtime files; native libraries are unpacked to a cache on first start.
 $single = @("-p:PublishSingleFile=true", "-p:EnableCompressionInSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true",
-    # The single-file publish restore adds the trimming tasks package; it must not rewrite the committed lock files.
-    "-p:RestorePackagesWithLockFile=false")
+    # The analyzer would pull the ILLink tasks package into restore and break the committed lock files.
+    "-p:EnableSingleFileAnalyzer=false")
 
 $numeric = $Version -replace '-.*$', ''
 
