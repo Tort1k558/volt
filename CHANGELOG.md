@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.19.0-alpha.1] — 2026-12-20
 
 ### Added
 - PC report includes program crashes (30 days) next to blue screens.
