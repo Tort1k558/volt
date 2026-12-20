@@ -49,7 +49,7 @@ public sealed class LatencyCurveView : FrameworkElement
         double w = Math.Max(1, ActualWidth - Left - Right), h = Math.Max(1, ActualHeight - Top - Bottom);
         if (pts is null || pts.Count < 2)
         {
-            var empty = T(Infrastructure.Loc.T("chart.nodata"), muted, 12);
+            var empty = T(Infrastructure.Loc.T("latency.empty"), muted, 13);
             dc.DrawText(empty, new Point(Left + (w - empty.Width) / 2, Top + (h - empty.Height) / 2));
             return;
         }

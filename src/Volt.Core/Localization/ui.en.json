@@ -1012,5 +1012,6 @@
   "history.cat.driver": "Driver",
   "sensors.searchHint": "Search: name, device or source",
   "sensors.onlyWithData": "Only with data",
-  "sensors.onlyWithDataHint": "Hides metrics that need administrator rights or are not supported here (favourites and charted ones stay)."
+  "sensors.onlyWithDataHint": "Hides metrics that need administrator rights or are not supported here (favourites and charted ones stay).",
+  "latency.empty": "Not measured yet — press \"Measure everything\" (about 15 seconds)."
 }
