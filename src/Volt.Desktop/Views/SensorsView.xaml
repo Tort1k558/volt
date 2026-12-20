@@ -8,8 +8,12 @@
             <TextBlock Text="{i:T nav.sensors}" Style="{StaticResource PageTitle}"/>
             <TextBlock Text="{i:T sensors.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
             <WrapPanel Margin="0,0,0,8">
-                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,12,4"
-                         AutomationProperties.Name="{i:T common.search}" ToolTip="{i:T common.search}"/>
+                <Grid Width="260" Margin="0,0,12,4">
+                    <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T common.search}"/>
+                    <TextBlock Text="{i:T sensors.searchHint}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
+                               Visibility="{Binding Search, Converter={StaticResource Hidden}}"/>
+                </Grid>
+                <CheckBox Content="{i:T sensors.onlyWithData}" IsChecked="{Binding OnlyWithData}" VerticalAlignment="Center" Margin="0,0,12,4" ToolTip="{i:T sensors.onlyWithDataHint}"/>
                 <CheckBox Content="{i:T sensors.onlyFavorites}" IsChecked="{Binding OnlyFavorites}" VerticalAlignment="Center" Margin="0,0,12,4"/>
                 <Button Content="{i:T sensors.resetStats}" Command="{Binding ResetStatsCommand}" Margin="0,0,8,4"/>
                 <Button Content="{i:T sensors.clearCharts}" Command="{Binding ClearChartsCommand}" Margin="0,0,12,4"/>
@@ -31,11 +35,22 @@
                       AutomationProperties.Name="{i:T nav.sensors}">
                 <DataGrid.GroupStyle>
                     <GroupStyle>
-                        <GroupStyle.HeaderTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="4,10,0,4" Foreground="{DynamicResource TextBrush}"/>
-                            </DataTemplate>
-                        </GroupStyle.HeaderTemplate>
+                        <GroupStyle.ContainerStyle>
+                            <Style TargetType="GroupItem">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="GroupItem">
+                                            <Expander IsExpanded="True" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0">
+                                                <Expander.Header>
+                                                    <TextBlock FontWeight="SemiBold"><Run Text="{Binding Name, Mode=OneWay}"/><Run Text="  ("/><Run Text="{Binding ItemCount, Mode=OneWay}"/><Run Text=")"/></TextBlock>
+                                                </Expander.Header>
+                                                <ItemsPresenter/>
+                                            </Expander>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </GroupStyle.ContainerStyle>
                     </GroupStyle>
                 </DataGrid.GroupStyle>
                 <DataGrid.Columns>
@@ -58,7 +73,7 @@
                     <DataGridTextColumn Header="{i:T sensors.col.name}" Binding="{Binding Name}" Width="260" IsReadOnly="True"/>
                     <DataGridTextColumn Header="{i:T sensors.col.current}" Binding="{Binding Value}" Width="90" IsReadOnly="True">
                         <DataGridTextColumn.ElementStyle>
-                            <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
+                            <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="0,0,14,0"/></Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
                     <DataGridTextColumn Header="{i:T sensors.col.min}" Binding="{Binding Min}" Width="76" IsReadOnly="True"/>

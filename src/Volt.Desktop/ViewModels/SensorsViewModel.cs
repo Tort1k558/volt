@@ -40,6 +40,8 @@ public sealed class SensorRow : ObservableObject
     public string Status { get => _status; set => Set(ref _status, value); }
     public string Last { get => _last; set => Set(ref _last, value); }
     public bool Ok { get => _ok; set => Set(ref _ok, value); }
+    /// <summary>The source cannot deliver this metric here (no access or not supported); hidden by "Only with data".</summary>
+    public bool Unavailable { get; set; }
 
     public bool IsFavorite
     {
@@ -70,6 +72,8 @@ public sealed class SensorsViewModel : PageViewModel
     private readonly List<SensorRow> _rows = [];
     private string _search = "";
     private bool _onlyFavorites;
+    private bool _onlyWithData = true;
+    private int _unavailable = -1;
     private double _from, _to = 1, _cursor = double.NaN;
 
     public SensorsViewModel(MainViewModel main) : base(main)
@@ -95,6 +99,12 @@ public sealed class SensorsViewModel : PageViewModel
     {
         get => _search;
         set { if (Set(ref _search, value)) View.Refresh(); }
+    }
+
+    public bool OnlyWithData
+    {
+        get => _onlyWithData;
+        set { if (Set(ref _onlyWithData, value)) View.Refresh(); }
     }
 
     public bool OnlyFavorites
@@ -133,7 +143,7 @@ public sealed class SensorsViewModel : PageViewModel
         View = CollectionViewSource.GetDefaultView(_rows);
         View.GroupDescriptions.Clear();
         View.GroupDescriptions.Add(new PropertyGroupDescription(nameof(SensorRow.Group)));
-        View.Filter = o => o is SensorRow r && (!OnlyFavorites || r.IsFavorite) &&
+        View.Filter = o => o is SensorRow r && (!OnlyFavorites || r.IsFavorite) && (!OnlyWithData || !r.Unavailable || r.IsFavorite || r.IsCharted) &&
             (Search.Length == 0 || r.Name.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Device.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Source.Contains(Search, StringComparison.OrdinalIgnoreCase));
         Raise(nameof(View));
         Raise(nameof(Ready));
@@ -175,12 +185,20 @@ public sealed class SensorsViewModel : PageViewModel
             var v = live[row.Index];
             var m = row.Metric;
             row.Ok = v.Status == SampleStatus.Ok;
+            row.Unavailable = v.Status is SampleStatus.AccessDenied or SampleStatus.NotSupported;
             row.Value = !v.HasEverReported ? "" : row.Ok ? ValueFormatter.Number(v.Value, m.Kind, culture) : ValueFormatter.Missing;
             row.Status = !v.HasEverReported ? loc["status.Waiting"] : (row.Ok ? "✓ " : "⚠ ") + EventText.StatusName(v.Status, loc);
             row.Min = ValueFormatter.Number(v.Min, m.Kind, culture);
             row.Avg = ValueFormatter.Number(v.Avg, m.Kind, culture);
             row.Max = ValueFormatter.Number(v.Max, m.Kind, culture);
             row.Last = v.OkCount > 0 ? v.LastOkUtc.ToLocalTime().ToString("T", culture) : ValueFormatter.Missing;
+        }
+        int unavailable = _rows.Count(r => r.Unavailable);
+        if (unavailable != _unavailable)
+        {
+            _unavailable = unavailable;
+            if (OnlyWithData) View.Refresh();
+            Raise(nameof(Counts));
         }
         UpdateCharts();
         Raise(nameof(Counts));

@@ -1009,5 +1009,8 @@
   "history.cat.gpudriver": "Видеодрайвер",
   "history.cat.disk": "Накопитель",
   "history.cat.os": "Windows",
-  "history.cat.driver": "Драйвер"
+  "history.cat.driver": "Драйвер",
+  "sensors.searchHint": "Поиск: название, устройство, источник",
+  "sensors.onlyWithData": "Только с данными",
+  "sensors.onlyWithDataHint": "Скрывает показатели, которым нужны права администратора или которые здесь не поддерживаются (избранные и выведенные на график остаются)."
 }

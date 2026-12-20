@@ -1009,5 +1009,8 @@
   "history.cat.gpudriver": "Graphics driver",
   "history.cat.disk": "Disk",
   "history.cat.os": "Windows",
-  "history.cat.driver": "Driver"
+  "history.cat.driver": "Driver",
+  "sensors.searchHint": "Search: name, device or source",
+  "sensors.onlyWithData": "Only with data",
+  "sensors.onlyWithDataHint": "Hides metrics that need administrator rights or are not supported here (favourites and charted ones stay)."
 }
