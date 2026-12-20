@@ -116,7 +116,13 @@ public sealed class MainViewModel : ObservableObject
         {
             if (int.TryParse(p as string, out int n) && n >= 1 && n <= NavItems.Count) SelectedNav = NavItems[n - 1];
         });
-        ShowHelpCommand = new RelayCommand(() => System.Windows.MessageBox.Show(Loc.T("help.shortcuts"), "Volt", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information));
+        ShowHelpCommand = new RelayCommand(() =>
+        {
+            if (System.Windows.MessageBox.Show(Loc.T("help.shortcuts") + "\n\n" + Loc.T("help.guideAsk"), "Volt", System.Windows.MessageBoxButton.YesNo,
+                    System.Windows.MessageBoxImage.Information, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes)
+                OpenGuide();
+        });
+        OpenGuideCommand = new RelayCommand(OpenGuide);
         PcReportCommand = new RelayCommand(() => _ = SavePcReportAsync(), () => !_reportBusy);
         OpenPanelCommand = new RelayCommand(() =>
         {
@@ -170,6 +176,15 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand PcReportCommand { get; }
     public RelayCommand GoToCommand { get; }
     public RelayCommand ShowHelpCommand { get; }
+    public RelayCommand OpenGuideCommand { get; }
+
+    /// <summary>Opens the task guide on GitHub in the browser (only on this explicit request).</summary>
+    public void OpenGuide()
+    {
+        string file = Loc.Instance.Language == "ru" ? "GUIDE.ru.md" : "GUIDE.md";
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"https://github.com/Tort1k558/volt/blob/main/docs/{file}") { UseShellExecute = true }); }
+        catch (Exception ex) { ShowBanner(ex.Message, error: true); }
+    }
     private bool _reportBusy;
 
     /// <summary>Deletes recordings older than the retention setting. With <paramref name="ask"/> the user confirms first.</summary>

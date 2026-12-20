@@ -24,6 +24,8 @@
 
 ![Overview](docs/screenshots/overview-en.png)
 
+> **How do I…?** Step-by-step scenarios: [task guide](docs/GUIDE.md) ([на русском](docs/GUIDE.ru.md)).
+
 ## Why Volt
 
 Most hardware tools answer "what is the number right now". Volt answers three questions a PC owner actually has:

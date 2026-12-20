@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Task guide in English and Russian (`docs/GUIDE.md`, `docs/GUIDE.ru.md`): stutter in games, checking whether a change helped, shutdowns and freezes, checking a new PC, cleanup and startup, asking for help. Linked from README, F1, search and the Welcome card.
+
 ## [0.13.0-alpha.1] — 2026-12-20
 
 ### Added

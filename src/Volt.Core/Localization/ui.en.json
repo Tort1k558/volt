@@ -1082,5 +1082,7 @@
   "health.rebar.on.title": "{0}: Resizable BAR (Smart Access Memory) is on",
   "health.rebar.off.title": "{0}: Resizable BAR (Smart Access Memory) is off",
   "health.rebar.off.detail": "The processor sees video memory through a 256 MB window. With Resizable BAR many recent games gain a few percent, some more.",
-  "health.rebar.off.advice": "In BIOS enable \"Above 4G Decoding\" and \"Re-Size BAR Support\" (needs UEFI boot without CSM). Check the board and GPU support it first."
+  "health.rebar.off.advice": "In BIOS enable \"Above 4G Decoding\" and \"Re-Size BAR Support\" (needs UEFI boot without CSM). Check the board and GPU support it first.",
+  "help.guide": "Task guide (opens the browser)",
+  "help.guideAsk": "Open the task guide with step-by-step scenarios in the browser?"
 }
