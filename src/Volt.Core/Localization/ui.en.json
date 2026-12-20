@@ -206,7 +206,7 @@
   "sessions.exportJson": "Export JSON…",
   "sessions.info": "{0} · {1} · polled every {2} s · {3} · {4} polls",
   "sessions.coverage": "Data coverage: {0} % of expected polls.",
-  "sessions.eventHint": "Click an event to show its interval on the charts.",
+  "sessions.eventHint": "Click an event for details; the chart button shows its interval on the charts.",
   "sessions.chartHint": "Drag across a chart to zoom in; double-click or Esc to reset.",
   "sessions.resetZoom": "Whole session",
   "sessions.range": "Shown: {0} – {1}",
@@ -1271,5 +1271,7 @@
   "crash.stat.top": "Most frequent",
   "sensors.allDevices": "All sensors",
   "sensors.chartColumn": "Chart",
-  "sensors.favColumn": "Favourite"
+  "sensors.favColumn": "Favourite",
+  "sessions.showOnChart": "Show on charts",
+  "bench.empty.title": "No results yet"
 }

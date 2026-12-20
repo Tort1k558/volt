@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Volt.Desktop.Views.SessionsView"
+<UserControl x:Class="Volt.Desktop.Views.SessionsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
@@ -107,37 +107,60 @@
                             <ItemsControl ItemsSource="{Binding Events}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Command="{Binding DataContext.ShowEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,8" Margin="0,0,0,6"
-                                                AutomationProperties.Name="{Binding Title}">
+                                        <Expander Style="{StaticResource RowCard}" Tag="{Binding Title}" Margin="0,0,4,6">
+                                            <Expander.Header>
+                                                <DockPanel>
+                                                    <Border x:Name="Badge" DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource InfoBgBrush}" Margin="0,0,12,0">
+                                                        <TextBlock x:Name="Icon" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource Line0Brush}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <Button DockPanel.Dock="Right" Content="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="8,0,0,0" Padding="8,4" MinHeight="0"
+                                                            Command="{Binding DataContext.ShowEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                            ToolTip="{i:T sessions.showOnChart}" AutomationProperties.Name="{i:T sessions.showOnChart}"/>
+                                                    <c:Pill DockPanel.Dock="Right" Text="{Binding Severity}" Kind="{Binding Kind}" Margin="8,0,0,0"/>
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                                        <TextBlock Text="{Binding Message}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Expander.Header>
                                             <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{Binding Symbol}" Margin="0,0,6,0"/>
-                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                                                    <TextBlock Text="{Binding Time}" Margin="10,0,0,0" Opacity="0.8"/>
-                                                    <TextBlock Text="{Binding Severity}" Margin="10,0,0,0" Opacity="0.8"/>
-                                                </StackPanel>
-                                                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                                <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasNext, Converter={StaticResource Visible}}">
-                                                    <Run Text="{i:T report.event.next}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding Next, Mode=OneWay}"/>
-                                                </TextBlock>
-                                                <TextBlock TextWrapping="Wrap" Margin="0,2,0,0" Opacity="0.75" Visibility="{Binding HasLimits, Converter={StaticResource Visible}}">
+                                                <TextBlock Text="{Binding Message}" Style="{StaticResource Body}"/>
+                                                <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="10,6" Margin="0,8,0,0" Visibility="{Binding HasNext, Converter={StaticResource Visible}}">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Left" Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Line0Brush}" Margin="0,2,8,0"/>
+                                                        <TextBlock Text="{Binding Next}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                                    </DockPanel>
+                                                </Border>
+                                                <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Style="{StaticResource Muted}" FontSize="12" Visibility="{Binding HasLimits, Converter={StaticResource Visible}}">
                                                     <Run Text="{i:T report.event.limits}" FontWeight="SemiBold"/><Run Text=": "/><Run Text="{Binding Limits, Mode=OneWay}"/>
                                                 </TextBlock>
                                             </StackPanel>
-                                        </Button>
+                                        </Expander>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Kind}" Value="warn">
+                                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource WarnBgBrush}"/>
+                                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}" Value="bad">
+                                                <Setter TargetName="Badge" Property="Background" Value="{DynamicResource BadBgBrush}"/>
+                                                <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource CriticalBrush}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Text="{i:T report.checks}" Style="{StaticResource SectionTitle}" Margin="0,12,0,6"/>
                             <ItemsControl ItemsSource="{Binding Checks}" Focusable="False" Margin="0,0,0,12">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="340" MaxColumns="3"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <DockPanel Margin="0,1">
-                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Symbol}" Width="20" Foreground="{DynamicResource MutedTextBrush}"/>
-                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}">
-                                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text="  "/><Run Text="{Binding State, Mode=OneWay}"/>
-                                            </TextBlock>
+                                        <DockPanel Margin="0,0,12,6" ToolTip="{Binding State}">
+                                            <c:Pill DockPanel.Dock="Left" Text="{Binding Symbol}" Kind="{Binding Kind}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                         </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

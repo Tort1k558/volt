@@ -67,10 +67,13 @@ public sealed class EventItem(SessionEvent ev, string title, string time, string
     public bool HasLimits => Limits.Length > 0;
     public string Symbol => Event.Kind == EventKind.Marker ? "▼" : Event.Severity switch { Core.Model.Severity.Critical => "⛔", Core.Model.Severity.Warning => "⚠", _ => "ℹ" };
     public bool IsCritical => Event.Severity == Core.Model.Severity.Critical;
+    public string Kind => Event.Kind == EventKind.Marker ? "info" : Event.Severity switch { Core.Model.Severity.Critical => "bad", Core.Model.Severity.Warning => "warn", _ => "info" };
+    public string Glyph => Event.Kind == EventKind.Marker ? "\uE7C1" : Event.Severity switch { Core.Model.Severity.Critical => "\uE783", Core.Model.Severity.Warning => "\uE7BA", _ => "\uE946" };
 }
 
 public sealed class CheckItem(string name, string state, string symbol)
 {
+    public string Kind => symbol switch { "✓" => "ok", "⚠" => "warn", _ => "none" };
     public string Name { get; } = name;
     public string State { get; } = state;
     public string Symbol { get; } = symbol;

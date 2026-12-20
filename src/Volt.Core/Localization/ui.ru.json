@@ -206,7 +206,7 @@
   "sessions.exportJson": "Экспорт JSON…",
   "sessions.info": "{0} · {1} · опрос раз в {2} с · {3} · опросов: {4}",
   "sessions.coverage": "Покрытие данных: {0} % ожидаемых опросов.",
-  "sessions.eventHint": "Нажмите на событие, чтобы показать его интервал на графиках.",
+  "sessions.eventHint": "Щелчок по событию раскрывает подробности; кнопка с графиком показывает его интервал на графиках.",
   "sessions.chartHint": "Протяните мышью по графику, чтобы приблизить; двойной щелчок или Esc — сброс.",
   "sessions.resetZoom": "Весь сеанс",
   "sessions.range": "Показано: {0} – {1}",
@@ -1271,5 +1271,7 @@
   "crash.stat.top": "Чаще всего",
   "sensors.allDevices": "Все датчики",
   "sensors.chartColumn": "График",
-  "sensors.favColumn": "Избранное"
+  "sensors.favColumn": "Избранное",
+  "sessions.showOnChart": "Показать на графиках",
+  "bench.empty.title": "Результатов пока нет"
 }

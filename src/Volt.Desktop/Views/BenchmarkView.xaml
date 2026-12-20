@@ -18,12 +18,12 @@
                 </StackPanel>
             </DockPanel>
             <WrapPanel IsEnabled="{Binding NotRunning}" Margin="0,10,0,0">
-                <CheckBox Content="{i:T bench.cat.cpu}" IsChecked="{Binding Cpu}" Margin="0,0,16,4"/>
-                <CheckBox Content="{i:T bench.cat.cpuext}" IsChecked="{Binding CpuExtended}" Margin="0,0,16,4"/>
-                <CheckBox Content="{i:T bench.cat.memory}" IsChecked="{Binding Memory}" Margin="0,0,16,4"/>
-                <CheckBox Content="{i:T bench.cat.cache}" IsChecked="{Binding Cache}" Margin="0,0,16,4"/>
-                <CheckBox Content="{i:T bench.cat.gpu}" IsChecked="{Binding Gpu}" Margin="0,0,16,4"/>
-                <CheckBox Content="{i:T bench.cat.disk}" IsChecked="{Binding Disk}" Margin="0,0,16,4"/>
+                <ToggleButton Content="{i:T bench.cat.cpu}" IsChecked="{Binding Cpu}" Style="{StaticResource ToggleChip}"/>
+                <ToggleButton Content="{i:T bench.cat.cpuext}" IsChecked="{Binding CpuExtended}" Style="{StaticResource ToggleChip}"/>
+                <ToggleButton Content="{i:T bench.cat.memory}" IsChecked="{Binding Memory}" Style="{StaticResource ToggleChip}"/>
+                <ToggleButton Content="{i:T bench.cat.cache}" IsChecked="{Binding Cache}" Style="{StaticResource ToggleChip}"/>
+                <ToggleButton Content="{i:T bench.cat.gpu}" IsChecked="{Binding Gpu}" Style="{StaticResource ToggleChip}"/>
+                <ToggleButton Content="{i:T bench.cat.disk}" IsChecked="{Binding Disk}" Style="{StaticResource ToggleChip}"/>
                 <ComboBox ItemsSource="{Binding Drives}" SelectedItem="{Binding Drive}" MinWidth="220" Margin="0,0,8,4" AutomationProperties.Name="{i:T bench.drive}"
                           Visibility="{Binding Disk, Converter={StaticResource Visible}}" ToolTip="{i:T bench.diskNote}"/>
                 <ComboBox ItemsSource="{Binding DiskSizes}" SelectedIndex="{Binding DiskSizeIndex}" MinWidth="90" Margin="0,0,0,4" AutomationProperties.Name="{i:T bench.fileSize}"
@@ -39,35 +39,36 @@
         <TabControl Background="Transparent" BorderThickness="0">
             <TabItem Header="{i:T bench.tab.results}">
                 <DockPanel Margin="0,8,0,0">
-                    <!-- Scores -->
-                    <StackPanel DockPanel.Dock="Top" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
-                        <UniformGrid Rows="1" HorizontalAlignment="Left">
-                            <Border Style="{StaticResource Card}" MinWidth="150" Padding="12,8">
-                                <StackPanel>
-                                    <TextBlock Text="{i:T bench.score.overall}" Style="{StaticResource Muted}"/>
-                                    <TextBlock Text="{Binding ScoreOverall}" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
-                                </StackPanel>
+                    <!-- Scores: overall big, categories as tiles -->
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,16" Margin="0,0,10,12" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" Margin="0,0,32,0" VerticalAlignment="Center">
+                                <TextBlock Text="{i:T bench.score.overall}" Style="{StaticResource Muted}"/>
+                                <TextBlock Text="{Binding ScoreOverall}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="44" FontWeight="SemiBold" Foreground="{DynamicResource Line0Brush}"/>
+                                <TextBlock Text="{Binding ReportInfo}" Style="{StaticResource Muted}" FontSize="12" MaxWidth="260"/>
+                            </StackPanel>
+                            <UniformGrid Rows="1" VerticalAlignment="Center">
+                                <StackPanel Margin="0,0,12,0"><TextBlock Text="{i:T bench.cat.cpu}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreCpu}" Style="{StaticResource StatValue}"/></StackPanel>
+                                <StackPanel Margin="0,0,12,0"><TextBlock Text="{i:T bench.cat.memory}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreMemory}" Style="{StaticResource StatValue}"/></StackPanel>
+                                <StackPanel Margin="0,0,12,0"><TextBlock Text="{i:T bench.cat.cache}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreCache}" Style="{StaticResource StatValue}"/></StackPanel>
+                                <StackPanel Margin="0,0,12,0"><TextBlock Text="{i:T bench.cat.gpu}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreGpu}" Style="{StaticResource StatValue}"/></StackPanel>
+                                <StackPanel><TextBlock Text="{i:T bench.cat.disk}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreDisk}" Style="{StaticResource StatValue}"/></StackPanel>
+                            </UniformGrid>
+                        </DockPanel>
+                    </Border>
+                    <!-- Empty state -->
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="28,26" Margin="0,0,10,12" Visibility="{Binding HasReport, Converter={StaticResource Hidden}}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="28" Background="{DynamicResource Badge0Brush}" Margin="0,0,20,0" VerticalAlignment="Top">
+                                <TextBlock Text="&#xEC4A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="24" Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <Border Style="{StaticResource Card}" MinWidth="110" Padding="12,8">
-                                <StackPanel><TextBlock Text="{i:T bench.cat.cpu}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding ScoreCpu}" Style="{StaticResource BigValue}"/></StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}" MinWidth="110" Padding="12,8">
-                                <StackPanel><TextBlock Text="{i:T bench.cat.memory}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding ScoreMemory}" Style="{StaticResource BigValue}"/></StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}" MinWidth="110" Padding="12,8">
-                                <StackPanel><TextBlock Text="{i:T bench.cat.cache}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding ScoreCache}" Style="{StaticResource BigValue}"/></StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}" MinWidth="110" Padding="12,8">
-                                <StackPanel><TextBlock Text="{i:T bench.cat.gpu}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding ScoreGpu}" Style="{StaticResource BigValue}"/></StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource Card}" MinWidth="110" Padding="12,8">
-                                <StackPanel><TextBlock Text="{i:T bench.cat.disk}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding ScoreDisk}" Style="{StaticResource BigValue}"/></StackPanel>
-                            </Border>
-                        </UniformGrid>
-                        <TextBlock Text="{Binding ReportInfo}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
-                    </StackPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="{i:T bench.hint}" Style="{StaticResource Muted}" Margin="0,0,0,8"
-                               Visibility="{Binding HasReport, Converter={StaticResource Hidden}}"/>
+                            <StackPanel>
+                                <TextBlock Text="{i:T bench.empty.title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{i:T bench.hint}" Style="{StaticResource Muted}" Margin="0,4,0,14"/>
+                                <Button Content="{i:T bench.run}" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
 
                     <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                               CanUserAddRows="False" Visibility="{Binding HasReport, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T nav.benchmark}">
