@@ -175,3 +175,16 @@ Prefetch and browser data stay out of scope). Network access remains opt-in per 
 
 Not done yet: code signing (needs a certificate; releases carry SHA-256), drive self-test start, vendor-specific
 throttle reason bits beyond what Windows reports, exclusive-fullscreen overlay.
+
+
+## Status of versions 0.4–0.6 (2026-12-20)
+
+Added: Games page (history per game), frame comparison between sessions, drive self-test (SATA/NVMe), search palette,
+PC report (HTML, `--report=`), "Needs attention" on Overview, start with Windows (user or elevated task), overlay
+settings and automatic overlay for games, custom sensor alerts, configuration change history, combined CPU+RAM+GPU+VRAM
+stress test, GPU fill rate and triangle benchmarks, display modes and a refresh-rate check, frames in the HTML report.
+
+Measured on the reference PC: 10-minute run with the Sensors page open — working set 215–234 MB, private memory
+stable at ~161 MB, handles stable at ~1130 (no growth).
+
+Still not done: code signing, Vulkan/D3D12 tests, vendor-specific throttle reasons, exclusive-fullscreen overlay.
