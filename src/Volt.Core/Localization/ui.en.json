@@ -994,5 +994,20 @@
   "alert.rule.above": "{0} above {1} for {2} s",
   "alert.rule.below": "{0} below {1} for {2} s",
   "alert.custom.above": "{0}: {1} {3} (above {2})",
-  "alert.custom.below": "{0}: {1} {3} (below {2})"
+  "alert.custom.below": "{0}: {1} {3} (below {2})",
+  "history.title": "Change history",
+  "history.first": "First configuration recorded by Volt",
+  "history.added": "added: {0}",
+  "history.removed": "removed: {0}",
+  "history.update": "Windows update",
+  "history.empty": "Volt records the configuration at every start and shows here what changed.",
+  "history.cat.cpu": "Processor",
+  "history.cat.board": "Motherboard",
+  "history.cat.bios": "BIOS",
+  "history.cat.memory": "Memory",
+  "history.cat.gpu": "Graphics card",
+  "history.cat.gpudriver": "Graphics driver",
+  "history.cat.disk": "Disk",
+  "history.cat.os": "Windows",
+  "history.cat.driver": "Driver"
 }

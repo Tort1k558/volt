@@ -77,6 +77,60 @@ public sealed class SystemViewModel : PageViewModel
 
     public List<InfoSection> BuildSections() => Build();
 
+    /// <summary>What changed in the PC over time: differences between stored configurations, newest first, and Windows updates.</summary>
+    private InfoSection BuildHistory()
+    {
+        var section = new InfoSection(Loc.T("history.title"), "\uE81C");
+        var culture = Loc.Instance.Localizer.Culture;
+        var entries = new List<(DateTime When, string Name, string Value)>();
+        try
+        {
+            var records = Services.Database.ConfigHistory();
+            for (int i = 1; i < records.Count; i++)
+            {
+                var when = records[i].CapturedUtc.ToLocalTime();
+                foreach (var c in Volt.Core.Analysis.ConfigHistory.Compare(records[i - 1].Snapshot, records[i].Snapshot))
+                {
+                    string change = c.Before.Length == 0 ? Loc.F("history.added", c.After)
+                        : c.After.Length == 0 ? Loc.F("history.removed", c.Before)
+                        : $"{c.Before} → {c.After}";
+                    string label = c.Item is "CPU" or "Board" or "BIOS" or "RAM" or "Windows" ? Loc.T("history.cat." + c.Category) : $"{Loc.T("history.cat." + c.Category)}: {c.Item}";
+                    entries.Add((when, $"{when.ToString("g", culture)} · {label}", change));
+                }
+            }
+            if (records.Count > 0)
+            {
+                var first = records[0].CapturedUtc.ToLocalTime();
+                entries.Add((first, first.ToString("g", culture), Loc.T("history.first")));
+            }
+        }
+        catch (Exception) { /* no history yet */ }
+        try
+        {
+            using var s = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT HotFixID, Description, InstalledOn FROM Win32_QuickFixEngineering");
+            using var c = s.Get();
+            foreach (System.Management.ManagementBaseObject o in c)
+            {
+                using (o)
+                {
+                    var date = DateTime.TryParse(o["InstalledOn"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : DateTime.MinValue;
+                    entries.Add((date, (date == DateTime.MinValue ? "—" : date.ToString("d", culture)) + " · " + Loc.T("history.update"),
+                        $"{o["HotFixID"]} {o["Description"]}".Trim()));
+                }
+            }
+        }
+        catch (Exception) { }
+        foreach (var e in entries.OrderByDescending(e => e.When).Take(80)) section.Add(e.Name, e.Value);
+        if (section.Rows.Count == 0) section.Add(Loc.T("history.title"), Loc.T("history.empty"));
+        return section;
+    }
+
+    /// <summary>Rebuilds the page if it was already shown (for example after a new configuration was recorded).</summary>
+    public void RefreshIfLoaded()
+    {
+        if (_loaded) _ = LoadAsync();
+    }
+
     private List<InfoSection> Build()
     {
         var culture = Loc.Instance.Localizer.Culture;
@@ -196,6 +250,7 @@ public sealed class SystemViewModel : PageViewModel
         foreach (var (rule, count, last) in events)
             ev.Add(Loc.Instance.Localizer.Has(rule + ".title") ? T(rule + ".title") : rule, Loc.F("system.events.count", count, last.ToLocalTime().ToString("g", culture)));
         list.Add(ev);
+        list.Add(BuildHistory());
         return list;
     }
 

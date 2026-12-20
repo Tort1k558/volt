@@ -994,5 +994,20 @@
   "alert.rule.above": "{0} больше {1} дольше {2} с",
   "alert.rule.below": "{0} меньше {1} дольше {2} с",
   "alert.custom.above": "{0}: {1} {3} (больше {2})",
-  "alert.custom.below": "{0}: {1} {3} (меньше {2})"
+  "alert.custom.below": "{0}: {1} {3} (меньше {2})",
+  "history.title": "История изменений",
+  "history.first": "Первая конфигурация, записанная Volt",
+  "history.added": "добавлено: {0}",
+  "history.removed": "удалено: {0}",
+  "history.update": "Обновление Windows",
+  "history.empty": "Volt записывает конфигурацию при каждом запуске и показывает здесь, что изменилось.",
+  "history.cat.cpu": "Процессор",
+  "history.cat.board": "Материнская плата",
+  "history.cat.bios": "BIOS",
+  "history.cat.memory": "Память",
+  "history.cat.gpu": "Видеокарта",
+  "history.cat.gpudriver": "Видеодрайвер",
+  "history.cat.disk": "Накопитель",
+  "history.cat.os": "Windows",
+  "history.cat.driver": "Драйвер"
 }

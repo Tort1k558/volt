@@ -305,6 +305,17 @@ public sealed class MainViewModel : ObservableObject
             // Recovery is best effort; the sessions stay listed either way.
         }
 
+        // Remember the configuration when it changed since the last start (hardware, BIOS, Windows, drivers).
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (Services.Database.AddConfigIfChanged(Services.Snapshot(refresh: true, includeDrivers: true)))
+                    Ui(SystemPage.RefreshIfLoaded);
+            }
+            catch (Exception) { /* history is optional */ }
+        });
+
         // Only now, after recovery, start the rolling recording and the game watcher.
         try
         {

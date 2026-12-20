@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   logon task (one UAC prompt to set up).
 - **Overlay settings**: corner, size, background opacity and a frame-time graph of the last 4 seconds.
 - **My alerts**: notify when any sensor stays above or below a value for N seconds.
+- **Change history** (System → Change history): Volt records the configuration at start when it changed and lists
+  BIOS, memory, GPU and driver, disk, Windows and driver changes over time together with installed Windows updates.
 
 ### Fixed
 - Frame capture received no frames after Volt had been killed: stale PresentMon ETW sessions are now stopped.

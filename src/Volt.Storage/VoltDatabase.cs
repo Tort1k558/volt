@@ -99,6 +99,13 @@ public sealed class VoltDatabase : IDisposable
             CREATE INDEX ix_present_frames ON present_frames(session_id, offset_us);
             ALTER TABLE sessions ADD COLUMN frames_app TEXT NOT NULL DEFAULT '';
             """),
+        (5, """
+            CREATE TABLE config_history(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                captured_utc TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                json TEXT NOT NULL);
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -333,6 +340,42 @@ public sealed class VoltDatabase : IDisposable
             while (reader.Read())
                 list.Add(new PresentRow(reader.GetInt64(0) / 1000.0, reader.GetInt64(1) / 1000.0,
                     reader.IsDBNull(2) ? double.NaN : reader.GetInt64(2) / 1000.0, reader.IsDBNull(3) ? double.NaN : reader.GetInt64(3) / 1000.0));
+            return list;
+        }
+    }
+
+    public sealed record ConfigRecord(long Id, DateTime CapturedUtc, ConfigSnapshot Snapshot);
+
+    /// <summary>Stores the snapshot only if it differs from the last stored one; returns true when it was stored.</summary>
+    public bool AddConfigIfChanged(ConfigSnapshot snapshot)
+    {
+        string fingerprint = Volt.Core.Analysis.ConfigHistory.Fingerprint(snapshot);
+        lock (_lock)
+        {
+            using (var q = Command("SELECT fingerprint FROM config_history ORDER BY id DESC LIMIT 1;"))
+                if (q.ExecuteScalar() is string last && last == fingerprint) return false;
+            using var cmd = Command("INSERT INTO config_history(captured_utc, fingerprint, json) VALUES($t, $f, $j);");
+            cmd.Parameters.AddWithValue("$t", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            cmd.Parameters.AddWithValue("$f", fingerprint);
+            cmd.Parameters.AddWithValue("$j", System.Text.Json.JsonSerializer.Serialize(snapshot));
+            cmd.ExecuteNonQuery();
+            return true;
+        }
+    }
+
+    /// <summary>All stored configurations, oldest first.</summary>
+    public List<ConfigRecord> ConfigHistory()
+    {
+        lock (_lock)
+        {
+            var list = new List<ConfigRecord>();
+            using var cmd = Command("SELECT id, captured_utc, json FROM config_history ORDER BY id;");
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var s = System.Text.Json.JsonSerializer.Deserialize<ConfigSnapshot>(r.GetString(2));
+                if (s is not null) list.Add(new ConfigRecord(r.GetInt64(0), DateTime.Parse(r.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), s));
+            }
             return list;
         }
     }
