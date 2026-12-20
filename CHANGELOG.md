@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Direct3D 12 compute benchmark (`gpu.d3d12.fp32`): the FP32 workload through a D3D12 compute queue, next to D3D11.
+- "Welcome" card on Overview with first steps (health check, recording, benchmark, all sensors, settings); can be hidden for good.
 
 ### Changed
 - `gpu.fill` uses larger batches for more stable results (reference updated to 55 GPix/s).

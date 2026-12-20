@@ -41,6 +41,8 @@ public sealed class AppSettings
     public bool OverlayOnGame { get; set; }
     /// <summary>Delete recordings older than this many days at start; 0 = keep forever.</summary>
     public int KeepSessionsDays { get; set; }
+    /// <summary>The "Getting started" card on Overview was closed.</summary>
+    public bool WelcomeDismissed { get; set; }
     /// <summary>Per-game overrides, keyed by executable name (case-insensitive).</summary>
     public Dictionary<string, GameProfile> GameProfiles
     {

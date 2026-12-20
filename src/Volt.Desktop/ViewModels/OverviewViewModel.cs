@@ -67,6 +67,18 @@ public sealed class OverviewViewModel : PageViewModel
         RestartElevatedCommand = new RelayCommand(RestartElevated, () => !Services.Elevated);
     }
 
+    public bool ShowWelcome => !Services.Settings.WelcomeDismissed;
+    public RelayCommand DismissWelcomeCommand => _dismissWelcome ??= new RelayCommand(() =>
+    {
+        Services.Settings.WelcomeDismissed = true;
+        Services.Settings.Save();
+        Raise(nameof(ShowWelcome));
+    });
+    public RelayCommand WelcomeHealthCommand => _welcomeHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
+    public RelayCommand WelcomeBenchCommand => _welcomeBench ??= new RelayCommand(() => Main.Navigate(Main.Benchmark));
+    public RelayCommand WelcomeSettingsCommand => _welcomeSettings ??= new RelayCommand(() => Main.Navigate(Main.Settings));
+    private RelayCommand? _dismissWelcome, _welcomeHealth, _welcomeBench, _welcomeSettings;
+
     public sealed record AttentionItem(string Symbol, string Text, PageViewModel Target, RelayCommand Open);
 
     public ObservableCollection<AttentionItem> Attention { get; } = [];

@@ -1057,5 +1057,14 @@
   "compact.running": "Compacting the database…",
   "compact.done": "Database compacted: {0} → {1}.",
   "compact.failed": "Could not compact the database: {0}",
-  "bench.test.gpu.d3d12.fp32": "GPU FP32 compute, Direct3D 12"
+  "bench.test.gpu.d3d12.fp32": "GPU FP32 compute, Direct3D 12",
+  "welcome.title": "Welcome to Volt",
+  "welcome.text": "A few good first steps. Nothing on your PC changes unless you choose it.",
+  "welcome.step.health": "1. Check the PC",
+  "welcome.step.record": "2. Record a game or task",
+  "welcome.step.bench": "3. Run the benchmark",
+  "welcome.step.admin": "All sensors (administrator)",
+  "welcome.step.settings": "Start with Windows, alerts…",
+  "welcome.tip": "Tip: Ctrl+K searches everything, F1 lists the shortcuts.",
+  "welcome.hide": "Hide for good"
 }
