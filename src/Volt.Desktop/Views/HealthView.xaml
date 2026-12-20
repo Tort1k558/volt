@@ -42,7 +42,7 @@
 
         <!-- One compact row per check; details open on click -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" VerticalAlignment="Top">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="520" MaxColumns="2"/></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>

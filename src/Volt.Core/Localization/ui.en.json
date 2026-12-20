@@ -1257,5 +1257,7 @@
   "oc.kind.warn": "Worth fixing",
   "oc.kind.ok": "All right",
   "oc.kind.info": "Tip",
-  "oc.weak.gameShort": "What limited the frame rate in the last game recording ({0})"
+  "oc.weak.gameShort": "What limited the frame rate in the last game recording ({0})",
+  "clean.canFree": "can be freed",
+  "clean.other": "other"
 }

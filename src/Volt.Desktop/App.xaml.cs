@@ -131,7 +131,7 @@ if (!reportOnly)
                     foreach (string p in pages)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
-                        await Task.Delay(5000);
+                        await Task.Delay(int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-wait=", StringComparison.Ordinal))?[16..], out int wait) ? wait : 5000);
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
                     }
                 }

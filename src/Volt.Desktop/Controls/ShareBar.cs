@@ -14,7 +14,17 @@ public sealed record ShareSegment(string Label, double Share, string BrushKey)
 public sealed class ShareBar : FrameworkElement
 {
     public static readonly DependencyProperty SegmentsProperty = DependencyProperty.Register(nameof(Segments), typeof(IEnumerable), typeof(ShareBar),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnSegmentsChanged));
+
+    /// <summary>Redraws when items are added to or removed from an observable collection.</summary>
+    private static void OnSegmentsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var bar = (ShareBar)d;
+        if (e.OldValue is System.Collections.Specialized.INotifyCollectionChanged o) o.CollectionChanged -= bar.OnItemsChanged;
+        if (e.NewValue is System.Collections.Specialized.INotifyCollectionChanged n) n.CollectionChanged += bar.OnItemsChanged;
+    }
+
+    private void OnItemsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => InvalidateVisual();
 
     public IEnumerable? Segments { get => (IEnumerable?)GetValue(SegmentsProperty); set => SetValue(SegmentsProperty, value); }
 
