@@ -1283,5 +1283,8 @@
   "drvupd.pill.catalog": "Каталог Microsoft",
   "drvupd.pill.restore": "Сначала точка восстановления",
   "drvupd.pill.blocked": "Центр обновления заблокирован — снимается только на время операции",
-  "drvupd.pill.admin": "Нужны права администратора"
+  "drvupd.pill.admin": "Нужны права администратора",
+  "disk.lifeLeft": "ресурс",
+  "disk.hoursShort": "в работе",
+  "disk.yearsShort": "{0} г."
 }

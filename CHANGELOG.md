@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.25.0-alpha.1] — 2026-12-20
+
+### Changed
+- **Settings in the Windows 11 Settings style**: one row per setting with an icon, title, short description and the control on the right; on/off switches instead of check boxes; sections General, Recording, Start and tray, Overlay, Alerts, Data, About; custom alerts folded.
+- **Sessions**: every event is one line (icon, title, short message, time, severity pill, "show on charts" button) with the explanation and the next step inside; rule checks as a grid of pills.
+- **Benchmark**: test categories as toggle chips; results start with a big overall score and category numbers; an empty state with a start button.
+- **Latency**: empty state with a start button.
+- **Disks**: each drive starts with a life ring, a health pill and the key numbers (temperature, years powered on, data written, unsafe shutdowns); health pills in the drive list.
+- **Drivers**: the driver-update card is compact — status as pills (catalog, restore point, policy block, rights) with details in tooltips.
+- New controls: `SettingRow`, `Switch` and `ToggleChip` styles.
+
 ## [0.24.1-alpha.1] — 2026-12-20
 
 ### Fixed

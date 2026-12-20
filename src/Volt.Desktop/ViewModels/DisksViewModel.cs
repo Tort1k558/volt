@@ -104,6 +104,26 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             return rows;
         }
     }
+    public sealed record Stat(string Label, string Value);
+    /// <summary>Remaining life in percent when the drive reports wear; otherwise 100 for healthy drives (ring stays full).</summary>
+    public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : d.Health == "healthy" ? 100 : d.Health == "warning" ? 50 : 10;
+    public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol.Trim();
+    public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Health;
+    public string HealthKind => HasProblems || d.Health == "warning" ? "warn" : d.Health == "critical" ? "bad" : d.Health == "healthy" ? "ok" : "none";
+    /// <summary>The four numbers people look for first.</summary>
+    public List<Stat> Stats
+    {
+        get
+        {
+            var list = new List<Stat>();
+            if (d.Temperature is { } t) list.Add(new(Loc.T("disk.temperature"), $"{t} °C"));
+            if (d.PowerOnHours is { } h) list.Add(new(Loc.T("disk.hoursShort"), Loc.F("disk.yearsShort", (h / 24.0 / 365).ToString("0.0", C))));
+            if (d.Nvme is { } n) list.Add(new(Loc.T("disk.written"), $"{n.DataWrittenTB.ToString("0.0", C)} TB"));
+            if (d.Nvme is { } n2) list.Add(new(Loc.T("disk.unsafe"), n2.UnsafeShutdowns.ToString("N0", C)));
+            else if (d.ReadErrorsUncorrected is { } re) list.Add(new(Loc.T("disk.readErrors"), re.ToString("N0", C)));
+            return list;
+        }
+    }
     public List<SmartAttribute> Smart => d.Smart;
     public bool HasSmart => d.Smart.Count > 0;
     public List<string> Problems
