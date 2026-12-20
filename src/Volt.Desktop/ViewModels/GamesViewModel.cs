@@ -139,9 +139,7 @@ public sealed class GamesViewModel : PageViewModel
                 var runs = new List<(string App, GameRun Run)>();
                 foreach (var s in db.ListFrameSessions())
                 {
-                    var frames = db.LoadPresentFrames(s.Id);
-                    var stats = FrameStats.Compute(frames.Select(f => f.FrameMs).ToList());
-                    if (!stats.HasData) continue;
+                    if (db.FrameStatsCached(s.Id) is not { HasData: true } stats) continue;
                     string app = s.App.Length > 0 ? s.App : Loc.T("games.unknownApp");
                     runs.Add((app, new GameRun { Id = s.Id, Name = s.Name, StartedUtc = s.StartedUtc, Stats = stats }));
                 }

@@ -106,6 +106,12 @@ public sealed class VoltDatabase : IDisposable
                 fingerprint TEXT NOT NULL,
                 json TEXT NOT NULL);
             """),
+        (6, """
+            CREATE TABLE frame_stats(
+                session_id INTEGER PRIMARY KEY,
+                frames INTEGER NOT NULL,
+                json TEXT NOT NULL);
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -340,6 +346,53 @@ public sealed class VoltDatabase : IDisposable
             while (reader.Read())
                 list.Add(new PresentRow(reader.GetInt64(0) / 1000.0, reader.GetInt64(1) / 1000.0,
                     reader.IsDBNull(2) ? double.NaN : reader.GetInt64(2) / 1000.0, reader.IsDBNull(3) ? double.NaN : reader.GetInt64(3) / 1000.0));
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// Frame statistics of a session, computed once and cached. The cache is keyed by the number of stored frames, so
+    /// a session that is still growing (or got new frames) is recomputed. Returns null when there are no frames.
+    /// </summary>
+    public Volt.Core.Analysis.FrameStatistics? FrameStatsCached(long sessionId)
+    {
+        long count;
+        lock (_lock)
+        {
+            using (var c = Command("SELECT COUNT(*) FROM present_frames WHERE session_id=$s;"))
+            {
+                c.Parameters.AddWithValue("$s", sessionId);
+                count = (long)c.ExecuteScalar()!;
+            }
+            if (count == 0) return null;
+            using var q = Command("SELECT frames, json FROM frame_stats WHERE session_id=$s;");
+            q.Parameters.AddWithValue("$s", sessionId);
+            using var r = q.ExecuteReader();
+            if (r.Read() && r.GetInt64(0) == count)
+                return System.Text.Json.JsonSerializer.Deserialize<Volt.Core.Analysis.FrameStatistics>(r.GetString(1));
+        }
+        var stats = Volt.Core.Analysis.FrameStats.Compute(LoadFrameTimes(sessionId));
+        lock (_lock)
+        {
+            using var w = Command("INSERT OR REPLACE INTO frame_stats(session_id, frames, json) VALUES($s, $n, $j);");
+            w.Parameters.AddWithValue("$s", sessionId);
+            w.Parameters.AddWithValue("$n", count);
+            w.Parameters.AddWithValue("$j", System.Text.Json.JsonSerializer.Serialize(stats));
+            w.ExecuteNonQuery();
+        }
+        return stats;
+    }
+
+    /// <summary>Only the frame times (ms) of a session, in order — lighter than full present rows.</summary>
+    public List<double> LoadFrameTimes(long sessionId)
+    {
+        lock (_lock)
+        {
+            var list = new List<double>();
+            using var cmd = Command("SELECT frame_us FROM present_frames WHERE session_id=$s ORDER BY offset_us;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(r.GetInt64(0) / 1000.0);
             return list;
         }
     }
@@ -596,7 +649,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);

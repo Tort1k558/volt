@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Games page: frame statistics are cached per recording (database migration 6). For a 4-hour recording with 1.4 million frames, reopening costs 67 ms instead of ~1.4 s and ~130 MB of memory.
+- `volt-cli perf-big [seconds]` measures import, load, rules, frame statistics and report time for a synthetic long session.
+
 ## [0.11.0-alpha.1] — 2026-12-20
 
 ### Added

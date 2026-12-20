@@ -73,6 +73,42 @@ if (args.Length > 1 && args[0] == "selftest")
         }
     return 0;
 }
+if (args.Length > 0 && args[0] == "perf-big")
+{
+    int perfSeconds = args.Length > 1 ? int.Parse(args[1]) : 4 * 3600;
+    string dir = Path.Combine(Path.GetTempPath(), "volt-perf-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    void Lap(string what) { Console.WriteLine($"{what,-28} {sw.ElapsedMilliseconds,7} ms   {GC.GetTotalMemory(false) >> 20} MB managed"); sw.Restart(); }
+    var data = Volt.Core.Testing.DemoData.Create(hot: true, durationSeconds: perfSeconds);
+    Lap($"generate {data.Series.Count} series x {perfSeconds}");
+    using (var db = Volt.Storage.VoltDatabase.Open(dir))
+    {
+        long id = db.ImportSession(data);
+        Lap("import");
+        var frames = Volt.Core.Testing.DemoFrames.Create(hot: true, durationSeconds: perfSeconds);
+        db.AppendPresentFrames(id, frames.OffsetsMs.Select((o, i) => new Volt.Storage.VoltDatabase.PresentRow(o, frames.FrameMs[i], frames.FrameMs[i], frames.FrameMs[i])).ToList());
+        Lap($"append {frames.FrameMs.Count:N0} frames");
+        var loaded = db.LoadSession(id)!;
+        Lap("load session");
+        var (events, checks) = Volt.Core.Diagnostics.RuleEngine.Run(loaded);
+        Lap($"rules ({events.Count} events)");
+        var pf = db.LoadPresentFrames(id);
+        Lap($"load {pf.Count:N0} frames");
+        var stats = Volt.Core.Analysis.FrameStats.Compute(pf.Select(p => p.FrameMs).ToList());
+        Lap($"frame stats ({stats.AverageFps:0} fps)");
+        var cached1 = db.FrameStatsCached(id);
+        Lap($"frame stats first (cache fill)");
+        var cached2 = db.FrameStatsCached(id);
+        Lap($"frame stats cached ({cached2?.AverageFps:0} fps, same={cached1 == cached2})");
+        string html = Volt.Storage.Export.HtmlReport.Build(loaded, new Volt.Core.Localization.Localizer("en"), new Volt.Storage.Export.ExportOptions());
+        Lap($"html report ({html.Length >> 10} KB)");
+        Console.WriteLine($"db size {new FileInfo(db.FilePath).Length >> 20} MB");
+    }
+    Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    Directory.Delete(dir, true);
+    return 0;
+}
 if (args.Length > 0 && args[0] == "displays")
 {
     foreach (var d in Volt.Windows.Inventory.Displays.Read())

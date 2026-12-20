@@ -188,3 +188,10 @@ Measured on the reference PC: 10-minute run with the Sensors page open — worki
 stable at ~161 MB, handles stable at ~1130 (no growth).
 
 Still not done: code signing, Vulkan/D3D12 tests, vendor-specific throttle reasons, exclusive-fullscreen overlay.
+
+
+### Long recordings (measured 2026-12-20, reference PC, `volt-cli perf-big 14400`)
+
+4 hours, 19 series at 1 s and 1.43 million frames (≈100 FPS): import 0.9 s, appending frames 3.3 s, loading the
+session 0.26 s, all rules 11 ms, loading all frames 1.0 s, frame statistics 0.38 s (cached afterwards: 67 ms),
+HTML report 57 ms, database 63 MB.
