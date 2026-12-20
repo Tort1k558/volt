@@ -54,7 +54,8 @@
             </Grid>
             <WrapPanel Visibility="{Binding NotEnough, Converter={StaticResource Hidden}}" Margin="0,0,0,8">
                 <Button Content="{i:T compare.run}" Command="{Binding CompareCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"/>
-                <Button Content="{i:T compare.swap}" Command="{Binding SwapCommand}" Margin="0,0,12,4"/>
+                <Button Content="{i:T compare.swap}" Command="{Binding SwapCommand}" Margin="0,0,8,4"/>
+                <Button Content="{i:T compare.saveHtml}" Command="{Binding SaveHtmlCommand}" Margin="0,0,12,4"/>
                 <CheckBox Content="{i:T compare.onlyKey}" IsChecked="{Binding OnlyKey}" VerticalAlignment="Center" Margin="0,0,12,4"/>
                 <TextBlock Text="{i:T compare.rangeHint}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
             </WrapPanel>

@@ -187,16 +187,15 @@ public sealed class MainViewModel : ObservableObject
 
     public async Task SavePcReportAsync()
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "HTML|*.html", FileName = $"volt-pc-report-{DateTime.Now:yyyy-MM-dd}.html" };
-        if (dialog.ShowDialog() != true) return;
+        if (SaveDialog.Ask("HTML|*.html", $"volt-pc-report-{DateTime.Now:yyyy-MM-dd}.html") is not { } fileName) return;
         _reportBusy = true;
         ShowBanner(Loc.T("report.pc.building"));
         try
         {
             string html = await PcReport.BuildAsync(this);
-            await System.IO.File.WriteAllTextAsync(dialog.FileName, html, new System.Text.UTF8Encoding(false));
-            ShowBanner(Loc.F("common.saved", dialog.FileName));
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
+            await System.IO.File.WriteAllTextAsync(fileName, html, new System.Text.UTF8Encoding(false));
+            ShowBanner(Loc.F("common.saved", fileName));
+            if (Environment.GetEnvironmentVariable("VOLT_SAVE_PATH") is null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(fileName) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

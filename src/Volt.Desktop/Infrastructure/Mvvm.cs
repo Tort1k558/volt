@@ -85,3 +85,14 @@ public static class Confirm
         Environment.GetEnvironmentVariable("VOLT_AUTOCONFIRM") == "1" ||
         System.Windows.MessageBox.Show(text, "Volt", System.Windows.MessageBoxButton.OKCancel, icon, System.Windows.MessageBoxResult.Cancel) == System.Windows.MessageBoxResult.OK;
 }
+
+/// <summary>Save-file dialog. VOLT_SAVE_PATH=file skips the dialog and uses that path (only for UI automation tests).</summary>
+public static class SaveDialog
+{
+    public static string? Ask(string filter, string fileName)
+    {
+        if (Environment.GetEnvironmentVariable("VOLT_SAVE_PATH") is { Length: > 0 } path) return path;
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = filter, FileName = fileName };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+}

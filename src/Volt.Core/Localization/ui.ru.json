@@ -1069,5 +1069,6 @@
   "welcome.hide": "Скрыть навсегда",
   "sessions.filter": "Фильтр: название, заметка, дата",
   "sessions.onlyEvents": "Только с событиями",
-  "sessions.filterCount": "{0} из {1}"
+  "sessions.filterCount": "{0} из {1}",
+  "compare.saveHtml": "Сохранить HTML…"
 }

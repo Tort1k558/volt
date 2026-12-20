@@ -1069,5 +1069,6 @@
   "welcome.hide": "Hide for good",
   "sessions.filter": "Filter: name, note, date",
   "sessions.onlyEvents": "Only with events",
-  "sessions.filterCount": "{0} of {1}"
+  "sessions.filterCount": "{0} of {1}",
+  "compare.saveHtml": "Save HTML…"
 }

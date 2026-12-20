@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Compare → "Save HTML…": both sessions with ranges, all comparability warnings, frame comparison and every metric in one file.
 - Rule `implausible-sensor` v1: readings outside physical limits (temperature −10…125 °C, fans ≤ 12 000 RPM, load ≤ 100 %, voltage ≤ 15 V, clock ≤ 10 GHz, power ≤ 1.5 kW) mark the metric as untrustworthy.
 
 ## [0.9.0-alpha.1] — 2026-12-20
