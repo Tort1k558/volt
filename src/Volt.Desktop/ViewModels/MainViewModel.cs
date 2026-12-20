@@ -58,6 +58,7 @@ public sealed class MainViewModel : ObservableObject
     private bool _sensorsReady;
     private bool _busyRecording;
     private bool _autoRecording;
+    private bool _autoOverlay;
     private bool _recordingCapture;
     private Views.OverlayWindow? _overlay;
     private GameWatcher? _games;
@@ -353,15 +354,16 @@ public sealed class MainViewModel : ObservableObject
         else _ = StartRecordingAsync();
     }
 
-    public void ApplyGameWatcher()
+    public void ApplyGameWatcher(bool force = false)
     {
-        if (Services.Settings.AutoRecordGames && _games is null)
+        bool needed = Services.Settings.AutoRecordGames || Services.Settings.OverlayOnGame || force;
+        if (needed && _games is null)
         {
             _games = new GameWatcher(() => Services.Settings.ExtraGames);
             _games.GameStarted += (game, pid) => Ui(() => OnGameStarted(game, pid));
             _games.GameStopped += game => Ui(() => OnGameStopped(game));
         }
-        else if (!Services.Settings.AutoRecordGames && _games is not null)
+        else if (!needed && _games is not null)
         {
             _games.Dispose();
             _games = null;
@@ -370,7 +372,14 @@ public sealed class MainViewModel : ObservableObject
 
     private async void OnGameStarted(string game, int pid)
     {
-        if (IsRecording || _busyRecording) return;
+        if (!Services.Settings.AutoRecordGames && !Services.Settings.OverlayOnGame) return;
+        if (Services.Settings.OverlayOnGame && _overlay is null)
+        {
+            Services.Frames.FixedTarget = pid;
+            ToggleOverlay();
+            _autoOverlay = true;
+        }
+        if (!Services.Settings.AutoRecordGames || IsRecording || _busyRecording) return;
         Services.Frames.FixedTarget = pid;
         await StartRecordingAsync(Loc.F("session.gameName", game, DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)));
         _autoRecording = IsRecording;
@@ -379,6 +388,11 @@ public sealed class MainViewModel : ObservableObject
 
     private void OnGameStopped(string game)
     {
+        if (_autoOverlay && _overlay is not null)
+        {
+            ToggleOverlay();
+            _autoOverlay = false;
+        }
         if (!_autoRecording || !IsRecording) return;
         _autoRecording = false;
         _ = StopRecordingAsync();

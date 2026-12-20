@@ -1025,5 +1025,6 @@
   "combined.what": "What to look at afterwards: errors (any error = instability), \"CPU held below maximum\" and temperature events, WHEA errors and display driver resets in the session, and whether the PC shut down (the background recording then keeps the minutes before it).",
   "combined.stopping": "Stopping the tests (the graphics test needs a few seconds to free video memory)…",
   "bench.test.gpu.fill": "GPU pixel fill rate",
-  "bench.test.gpu.tris": "GPU triangle throughput"
+  "bench.test.gpu.tris": "GPU triangle throughput",
+  "overlay.onGame": "Show the overlay automatically while a game runs"
 }

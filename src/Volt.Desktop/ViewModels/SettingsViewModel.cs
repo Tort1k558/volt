@@ -218,6 +218,18 @@ public sealed class SettingsViewModel : PageViewModel
     }
     public double OverlayScale { get => Services.Settings.OverlayScale; set { Services.Settings.OverlayScale = Math.Round(value, 1); Save(); Main.ApplyOverlaySettings(); } }
     public double OverlayOpacity { get => Services.Settings.OverlayOpacity; set { Services.Settings.OverlayOpacity = Math.Round(value, 2); Save(); Main.ApplyOverlaySettings(); } }
+    public bool OverlayOnGame
+    {
+        get => Services.Settings.OverlayOnGame;
+        set
+        {
+            Services.Settings.OverlayOnGame = value;
+            Save();
+            // Game detection is what triggers the overlay, so it must run.
+            if (value && !Services.Settings.AutoRecordGames) Main.ApplyGameWatcher(force: true);
+        }
+    }
+
     public bool OverlayGraph { get => Services.Settings.OverlayGraph; set { Services.Settings.OverlayGraph = value; Save(); Main.ApplyOverlaySettings(); } }
 
     public sealed record MetricChoice(string Key, string Title, string Unit);

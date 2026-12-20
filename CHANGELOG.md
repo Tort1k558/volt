@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - GPU rasterisation benchmarks: pixel fill rate (`gpu.fill`) and triangle throughput (`gpu.tris`).
+- The overlay can appear automatically while a detected game runs and hide when it closes.
 
 ## [0.5.0-alpha.1] — 2026-12-20
 

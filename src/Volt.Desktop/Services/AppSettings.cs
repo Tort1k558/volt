@@ -37,6 +37,8 @@ public sealed class AppSettings
     public double OverlayScale { get; set; } = 1.0;
     public double OverlayOpacity { get; set; } = 0.67;
     public bool OverlayGraph { get; set; } = true;
+    /// <summary>Show the overlay while a detected game runs (needs automatic game detection).</summary>
+    public bool OverlayOnGame { get; set; }
     /// <summary>User-defined alerts on any sensor.</summary>
     public List<CustomAlert> CustomAlerts { get; set; } = [];
     /// <summary>Host for the optional ping measurement; empty = off (Volt then sends nothing over the network).</summary>
