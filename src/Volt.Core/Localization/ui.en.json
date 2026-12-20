@@ -1087,5 +1087,7 @@
   "help.guideAsk": "Open the task guide with step-by-step scenarios in the browser?",
   "db.recovered": "The Volt database was damaged (for example by a power loss) and could not be opened. It was kept as \"{0}\" in the data folder and a new empty database was created; earlier recordings are not shown.",
   "crash.topCodes": "Most frequent: {0}",
-  "drivers.searchHint": "Search: device, class, provider"
+  "drivers.searchHint": "Search: device, class, provider",
+  "clean.largest": "Largest: {0}",
+  "clean.rootFiles": "files in the folder itself"
 }

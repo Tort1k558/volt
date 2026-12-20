@@ -29,6 +29,10 @@ public sealed class CleanRow : ObservableObject
         : $"{(Bytes > 0 ? ValueFormatter.Bytes(Bytes, Loc.Instance.Localizer.Culture) : "0 KB")} · {Loc.F("clean.files", Files)}";
     public string Blocked { get => _blocked; set { if (Set(ref _blocked, value)) Raise(nameof(IsBlocked)); } }
     public bool IsBlocked => _blocked.Length > 0;
+    private string _largest = "";
+    /// <summary>"Largest: folder 4.3 GB, …" — what the category consists of.</summary>
+    public string Largest { get => _largest; set { if (Set(ref _largest, value)) Raise(nameof(HasLargest)); } }
+    public bool HasLargest => _largest.Length > 0;
     public void Refresh() { Raise(nameof(Name)); Raise(nameof(Description)); Raise(nameof(SizeText)); }
 }
 
@@ -70,6 +74,12 @@ public sealed class CleanerViewModel : PageViewModel
                 var row = Rows.First(r => r.Category.Id == e.Category.Id);
                 row.Bytes = e.Bytes;
                 row.Files = e.Files;
+                var culture = Loc.Instance.Localizer.Culture;
+                // Only worth showing when a category spans several folders and is big enough to matter.
+                row.Largest = e.Bytes >= 100L << 20 && e.Largest.Count > 1
+                    ? Loc.F("clean.largest", string.Join(", ", e.Largest.Where(x => x.Bytes >= e.Bytes / 50).Take(4)
+                        .Select(x => $"{(x.Name.Length == 0 ? Loc.T("clean.rootFiles") : x.Name)} {ValueFormatter.Bytes(x.Bytes, culture)}")))
+                    : "";
                 row.Blocked = e.Blocked switch
                 {
                     null => "",
@@ -81,6 +91,8 @@ public sealed class CleanerViewModel : PageViewModel
                     }),
                     var s => s,
                 };
+                // A category that cannot be cleaned now is not shown as selected.
+                if (row.IsBlocked) row.Selected = false;
             }
             _analyzed = true;
             long total = Rows.Where(r => !r.IsBlocked).Sum(r => r.Bytes);

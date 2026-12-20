@@ -12,6 +12,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - Blue screens: the most frequent stop codes with counts above the list.
 - Drivers: search hint and wider provider column.
+- Cleanup: "Largest: …" under big categories — the biggest folders inside (for browser and shader caches, the program), so 12 GB of temporary files is no longer a mystery.
+
+### Changed
+- Cleanup: a category that cannot be cleaned now (needs administrator, program running) is shown unselected.
 
 ## [0.15.0-alpha.1] — 2026-12-20
 

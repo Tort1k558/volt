@@ -28,6 +28,8 @@ public sealed class CleanEstimate
     public int Files { get; set; }
     /// <summary>Why the category cannot be cleaned now: "admin", "running:chrome", or null.</summary>
     public string? Blocked { get; set; }
+    /// <summary>The largest first-level folders inside the category roots (name, bytes), biggest first.</summary>
+    public List<(string Name, long Bytes)> Largest { get; set; } = [];
 }
 
 public sealed class CleanResult
@@ -108,11 +110,15 @@ public static class SystemCleaner
             }
             else
             {
+                var byFolder = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
                 foreach (var f in EnumerateTargets(c, cancellation))
                 {
                     e.Bytes += f.Length;
                     e.Files++;
+                    string group = c.Roots.Count > 1 ? AppOf(f.FullName) : TopFolder(c.Roots, f.FullName);
+                    byFolder[group] = byFolder.GetValueOrDefault(group) + f.Length;
                 }
+                e.Largest = byFolder.OrderByDescending(kv => kv.Value).Take(5).Select(kv => (kv.Key, kv.Value)).ToList();
                 if (c.NeedsAdmin && !elevated) e.Blocked = "admin";
             }
             string? running = RunningProcess(c.BlockingProcesses);
@@ -157,6 +163,32 @@ public static class SystemCleaner
     }
 
     /// <summary>Files of a category. Links and junctions are never followed, so cleaning cannot escape the root.</summary>
+    /// <summary>First folder below the category root that contains the file; files directly in the root form one group ("").</summary>
+    internal static string TopFolder(IEnumerable<string> roots, string file)
+    {
+        foreach (string root in roots)
+        {
+            string r = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+            if (!file.StartsWith(r, StringComparison.OrdinalIgnoreCase)) continue;
+            string rest = file[r.Length..];
+            int slash = rest.IndexOf(Path.DirectorySeparatorChar);
+            return slash < 0 ? "" : rest[..slash];
+        }
+        return "";
+    }
+
+    /// <summary>
+    /// For categories spread over several programs (browser caches, shader caches): "Google\\Chrome",
+    /// "Yandex\\YandexBrowser", "NVIDIA\\DXCache" — the two folders below Local AppData.
+    /// </summary>
+    internal static string AppOf(string file)
+    {
+        string local = Path.TrimEndingDirectorySeparator(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)) + Path.DirectorySeparatorChar;
+        if (!file.StartsWith(local, StringComparison.OrdinalIgnoreCase)) return Path.GetPathRoot(file) ?? "";
+        var parts = file[local.Length..].Split(Path.DirectorySeparatorChar);
+        return parts.Length > 2 ? $"{parts[0]}{Path.DirectorySeparatorChar}{parts[1]}" : parts[0];
+    }
+
     internal static IEnumerable<FileInfo> EnumerateTargets(CleanCategory c, CancellationToken cancellation)
     {
         var now = DateTime.UtcNow;

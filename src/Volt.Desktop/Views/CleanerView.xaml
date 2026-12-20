@@ -38,6 +38,8 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="{Binding Description}" Style="{StaticResource Muted}" FontSize="12"/>
+                                    <TextBlock Text="{Binding Largest}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                                               Visibility="{Binding HasLargest, Converter={StaticResource Visible}}"/>
                                     <TextBlock Text="{Binding Blocked}" Foreground="{DynamicResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
                                                Visibility="{Binding IsBlocked, Converter={StaticResource Visible}}"/>
                                 </StackPanel>
