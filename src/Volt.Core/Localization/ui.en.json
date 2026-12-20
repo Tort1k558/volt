@@ -1013,7 +1013,7 @@
   "sensors.searchHint": "Search: name, device or source",
   "sensors.onlyWithData": "Only with data",
   "sensors.onlyWithDataHint": "Hides metrics that need administrator rights or are not supported here (favourites and charted ones stay).",
-  "latency.empty": "Not measured yet — press \"Measure everything\" (about 15 seconds).",
+  "latency.empty": "Press “Measure all” — it takes about 15 seconds.",
   "stress.tab.combined": "Everything at once",
   "combined.subtitle": "CPU + memory and GPU + video memory at the same time, with a recording. This is the highest power draw the PC can reach: it checks the power supply, cooling and stability together. All results are verified.",
   "combined.start": "Start everything",
@@ -1273,5 +1273,11 @@
   "sensors.chartColumn": "Chart",
   "sensors.favColumn": "Favourite",
   "sessions.showOnChart": "Show on charts",
-  "bench.empty.title": "No results yet"
+  "bench.empty.title": "No results yet",
+  "latency.empty.title": "Not measured yet",
+  "common.on": "On",
+  "common.off": "Off",
+  "settings.section.general": "General",
+  "settings.section.start": "Start and tray",
+  "settings.section.alerts": "Alerts"
 }

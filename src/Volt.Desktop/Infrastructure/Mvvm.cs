@@ -57,11 +57,20 @@ public sealed class Loc : INotifyPropertyChanged
 
     public void SetLanguage(string language)
     {
-        if (language == _localizer.Language) return;
+        if (language == _localizer.Language) { UpdateResources(); return; }
         _localizer = new Localizer(language);
+        UpdateResources();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Language)));
         LanguageChanged?.Invoke();
+    }
+
+    /// <summary>Texts used inside control templates (switch labels) as application resources.</summary>
+    private void UpdateResources()
+    {
+        if (System.Windows.Application.Current is not { } app) return;
+        app.Resources["SwitchOn"] = _localizer["common.on"];
+        app.Resources["SwitchOff"] = _localizer["common.off"];
     }
 
     public static string T(string key) => Instance._localizer[key];

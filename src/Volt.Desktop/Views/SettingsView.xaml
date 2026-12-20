@@ -1,102 +1,125 @@
 <UserControl x:Class="Volt.Desktop.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure">
-    <ScrollViewer Style="{StaticResource PageScroll}">
-        <StackPanel MaxWidth="820" HorizontalAlignment="Left">
-            <TextBlock Text="{i:T nav.settings}" Style="{StaticResource PageTitle}" Margin="0,0,0,16"/>
+             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
+             xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <ScrollViewer Style="{StaticResource PageScroll}" Padding="28,22,16,24">
+        <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+            <TextBlock Text="{i:T nav.settings}" Style="{StaticResource PageTitle}" Margin="0,0,0,12"/>
 
-            <Border Style="{StaticResource Card}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" MinWidth="200"/>
-                        <ColumnDefinition Width="260"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="{i:T settings.language}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" Margin="0,4" AutomationProperties.Name="{i:T settings.language}"/>
-                    <TextBlock Grid.Row="1" Text="{i:T settings.theme}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Margin="0,4" AutomationProperties.Name="{i:T settings.theme}"/>
-                    <TextBlock Grid.Row="2" Text="{i:T settings.period}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Periods}" SelectedItem="{Binding Period}" IsEnabled="{Binding CanChangePeriod}" Margin="0,4" AutomationProperties.Name="{i:T settings.period}"/>
-                    <CheckBox Grid.Row="3" Grid.ColumnSpan="2" Content="{i:T settings.hotkey}" IsChecked="{Binding MarkerHotkey}" Margin="0,8,0,0"/>
-                </Grid>
-            </Border>
+            <!-- General -->
+            <TextBlock Text="{i:T settings.section.general}" Style="{StaticResource Caption}"/>
+            <c:SettingRow Glyph="&#xF2B7;" Title="{i:T settings.language}">
+                <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="200" AutomationProperties.Name="{i:T settings.language}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE790;" Title="{i:T settings.theme}">
+                <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" MinWidth="200" AutomationProperties.Name="{i:T settings.theme}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE916;" Title="{i:T settings.period}">
+                <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding Period}" IsEnabled="{Binding CanChangePeriod}" MinWidth="200" AutomationProperties.Name="{i:T settings.period}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE7C1;" Title="{i:T settings.hotkey}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MarkerHotkey}" AutomationProperties.Name="{i:T settings.hotkey}"/>
+            </c:SettingRow>
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="{i:T settings.recording}" Style="{StaticResource SectionTitle}"/>
-                    <CheckBox Content="{i:T settings.background}" IsChecked="{Binding BackgroundRecording}" Margin="0,0,0,4"/>
-                    <StackPanel Orientation="Horizontal" Margin="28,0,0,4" IsEnabled="{Binding BackgroundRecording}">
-                        <TextBlock Text="{i:T settings.backgroundKeep}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
-                        <ComboBox ItemsSource="{Binding BackgroundChoices}" SelectedItem="{Binding BackgroundMinutes}" MinWidth="110" AutomationProperties.Name="{i:T settings.backgroundKeep}"/>
-                    </StackPanel>
-                    <TextBlock Text="{i:T settings.backgroundHint}" Style="{StaticResource Muted}" Margin="28,0,0,10"/>
-                    <CheckBox Content="{i:T settings.autoGames}" IsChecked="{Binding AutoRecordGames}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{i:T settings.autoGamesHint}" Style="{StaticResource Muted}" Margin="28,0,0,4"/>
-                    <DockPanel Margin="28,0,0,0" IsEnabled="{Binding AutoRecordGames}">
-                        <TextBlock Text="{i:T settings.extraGames}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
-                        <TextBox Text="{Binding ExtraGames, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{i:T settings.extraGames}"/>
-                    </DockPanel>
+            <!-- Recording -->
+            <TextBlock Text="{i:T settings.recording}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
+            <c:SettingRow Glyph="&#xE81C;" Title="{i:T settings.background}" Description="{i:T settings.backgroundHint}">
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox ItemsSource="{Binding BackgroundChoices}" SelectedItem="{Binding BackgroundMinutes}" MinWidth="100" Margin="0,0,14,0" IsEnabled="{Binding BackgroundRecording}"
+                              AutomationProperties.Name="{i:T settings.backgroundKeep}" ToolTip="{i:T settings.backgroundKeep}"/>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BackgroundRecording}" AutomationProperties.Name="{i:T settings.background}"/>
                 </StackPanel>
-            </Border>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE7FC;" Title="{i:T settings.autoGames}" Description="{i:T settings.autoGamesHint}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoRecordGames}" AutomationProperties.Name="{i:T settings.autoGames}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE710;" Title="{i:T settings.extraGames}" IsEnabled="{Binding AutoRecordGames}">
+                <TextBox Text="{Binding ExtraGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.extraGames}"/>
+            </c:SettingRow>
 
-            <Border Style="{StaticResource Card}">
+            <!-- Start and tray -->
+            <TextBlock Text="{i:T settings.section.start}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
+            <c:SettingRow Glyph="&#xE7EF;" Title="{i:T admin.always}" Description="{i:T admin.alwaysHint}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlwaysAdmin}" AutomationProperties.Name="{i:T admin.always}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE7E8;" Title="{i:T autostart.label}" Description="{i:T autostart.hint}">
+                <ComboBox ItemsSource="{Binding AutostartChoices}" SelectedItem="{Binding Autostart}" Width="300" AutomationProperties.Name="{i:T autostart.label}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE9F5;" Title="{i:T settings.tray}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TrayIcon}" AutomationProperties.Name="{i:T settings.tray}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE8BB;" Title="{i:T settings.closeToTray}" IsEnabled="{Binding TrayIcon}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CloseToTray}" AutomationProperties.Name="{i:T settings.closeToTray}"/>
+            </c:SettingRow>
+
+            <!-- Overlay -->
+            <TextBlock Text="{i:T overlay.settings}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
+            <c:SettingRow Glyph="&#xE7F4;" Title="{i:T overlay.onGame}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OverlayOnGame}" AutomationProperties.Name="{i:T overlay.onGame}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE8A9;" Title="{i:T overlay.corner}">
+                <ComboBox ItemsSource="{Binding OverlayCorners}" SelectedItem="{Binding OverlayCorner}" MinWidth="200" AutomationProperties.Name="{i:T overlay.corner}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE740;" Title="{i:T overlay.scale}">
+                <StackPanel Orientation="Horizontal">
+                    <Slider Minimum="0.8" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding OverlayScale}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.scale}"/>
+                    <TextBlock Text="{Binding OverlayScale, StringFormat=\{0:0.0\}×}" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                </StackPanel>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE793;" Title="{i:T overlay.opacity}">
+                <StackPanel Orientation="Horizontal">
+                    <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding OverlayOpacity}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.opacity}"/>
+                    <TextBlock Text="{Binding OverlayOpacity, StringFormat=\{0:P0\}}" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                </StackPanel>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE9D9;" Title="{i:T overlay.graph}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OverlayGraph}" AutomationProperties.Name="{i:T overlay.graph}"/>
+            </c:SettingRow>
+
+            <!-- Alerts -->
+            <TextBlock Text="{i:T settings.section.alerts}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
+            <c:SettingRow Glyph="&#xEA8F;" Title="{i:T settings.alerts}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Alerts}" AutomationProperties.Name="{i:T settings.alerts}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE950;" Title="{i:T settings.alertCpu}" IsEnabled="{Binding Alerts}">
+                <StackPanel Orientation="Horizontal">
+                    <Slider Minimum="70" Maximum="105" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertCpuTemperature}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertCpu}"/>
+                    <TextBlock Text="{Binding AlertCpuTemperature, StringFormat=\{0:0\} °C}" Width="52" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                </StackPanel>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE7F4;" Title="{i:T settings.alertGpu}" IsEnabled="{Binding Alerts}">
+                <StackPanel Orientation="Horizontal">
+                    <Slider Minimum="70" Maximum="110" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertGpuTemperature}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertGpu}"/>
+                    <TextBlock Text="{Binding AlertGpuTemperature, StringFormat=\{0:0\} °C}" Width="52" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                </StackPanel>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE7BA;" Title="{i:T settings.alertErrors}" IsEnabled="{Binding Alerts}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlertHardwareErrors}" AutomationProperties.Name="{i:T settings.alertErrors}"/>
+            </c:SettingRow>
+            <Expander Style="{StaticResource RowCard}" Tag="{i:T alert.customTitle}" Margin="0,0,0,4">
+                <Expander.Header>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Width="24" Margin="2,0,16,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{i:T alert.customTitle}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                    </DockPanel>
+                </Expander.Header>
                 <StackPanel>
-                    <TextBlock Text="{i:T settings.trayAlerts}" Style="{StaticResource SectionTitle}"/>
-                    <CheckBox Content="{i:T admin.always}" IsChecked="{Binding AlwaysAdmin}" Margin="0,0,0,2"/>
-                    <TextBlock Text="{i:T admin.alwaysHint}" Style="{StaticResource Muted}" Margin="28,0,0,8"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="{i:T autostart.label}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
-                        <ComboBox ItemsSource="{Binding AutostartChoices}" SelectedItem="{Binding Autostart}" MinWidth="320" AutomationProperties.Name="{i:T autostart.label}"/>
-                    </StackPanel>
-                    <TextBlock Text="{i:T autostart.hint}" Style="{StaticResource Muted}" Margin="0,0,0,8"/>
-                    <CheckBox Content="{i:T settings.tray}" IsChecked="{Binding TrayIcon}" Margin="0,0,0,4"/>
-                    <CheckBox Content="{i:T settings.closeToTray}" IsChecked="{Binding CloseToTray}" IsEnabled="{Binding TrayIcon}" Margin="28,0,0,8"/>
-                    <TextBlock Text="{i:T overlay.settings}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,4"/>
-                    <Grid Margin="28,0,0,8" HorizontalAlignment="Left">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="200"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                        <TextBlock Text="{i:T overlay.corner}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding OverlayCorners}" SelectedItem="{Binding OverlayCorner}" Margin="0,2" AutomationProperties.Name="{i:T overlay.corner}"/>
-                        <TextBlock Grid.Row="1" Text="{i:T overlay.scale}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <Slider Grid.Row="1" Grid.Column="1" Minimum="0.8" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding OverlayScale}" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.scale}"/>
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding OverlayScale, StringFormat=\{0:0.0\}×}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Grid.Row="2" Text="{i:T overlay.opacity}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding OverlayOpacity}" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.opacity}"/>
-                        <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding OverlayOpacity, StringFormat=\{0:P0\}}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
-                        <CheckBox Grid.Row="3" Grid.ColumnSpan="3" Content="{i:T overlay.graph}" IsChecked="{Binding OverlayGraph}" Margin="0,4,0,0"/>
-                    </Grid>
-                    <CheckBox Content="{i:T overlay.onGame}" IsChecked="{Binding OverlayOnGame}" Margin="28,0,0,8"/>
-                    <CheckBox Content="{i:T settings.alerts}" IsChecked="{Binding Alerts}" Margin="0,0,0,4"/>
-                    <Grid Margin="28,0,0,0" IsEnabled="{Binding Alerts}" HorizontalAlignment="Left">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="200"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                        <TextBlock Text="{i:T settings.alertCpu}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <Slider Grid.Column="1" Minimum="70" Maximum="105" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertCpuTemperature}" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertCpu}"/>
-                        <TextBlock Grid.Column="2" Text="{Binding AlertCpuTemperature, StringFormat=\{0:0\} °C}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Grid.Row="1" Text="{i:T settings.alertGpu}" Style="{StaticResource KeyText}" VerticalAlignment="Center"/>
-                        <Slider Grid.Row="1" Grid.Column="1" Minimum="70" Maximum="110" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertGpuTemperature}" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertGpu}"/>
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding AlertGpuTemperature, StringFormat=\{0:0\} °C}" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextBrush}"/>
-                        <CheckBox Grid.Row="2" Grid.ColumnSpan="3" Content="{i:T settings.alertErrors}" IsChecked="{Binding AlertHardwareErrors}" Margin="0,6,0,0"/>
-                    </Grid>
-                    <TextBlock Text="{i:T alert.customTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="28,10,0,4"/>
-                    <ItemsControl ItemsSource="{Binding AlertRows}" Margin="28,0,0,4" Focusable="False">
+                    <ItemsControl ItemsSource="{Binding AlertRows}" Margin="0,0,0,6" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <DockPanel Margin="0,1">
-                                    <Button DockPanel.Dock="Right" Content="✕" Command="{Binding RemoveCommand}" Padding="8,0" MinHeight="0" Margin="8,0,0,0" AutomationProperties.Name="{i:T common.delete}"/>
+                                <DockPanel Margin="0,2">
+                                    <Button DockPanel.Dock="Right" Content="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding RemoveCommand}" Padding="8,3" MinHeight="0" Margin="8,0,0,0"
+                                            AutomationProperties.Name="{i:T common.delete}" ToolTip="{i:T common.delete}"/>
                                     <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                                 </DockPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <WrapPanel Margin="28,0,0,0">
-                        <ComboBox ItemsSource="{Binding AlertMetrics}" SelectedItem="{Binding NewAlertMetric}" DisplayMemberPath="Title" Width="380" Margin="0,0,8,4"
+                    <WrapPanel>
+                        <ComboBox ItemsSource="{Binding AlertMetrics}" SelectedItem="{Binding NewAlertMetric}" DisplayMemberPath="Title" Width="340" Margin="0,0,8,4"
                                   IsTextSearchEnabled="True" TextSearch.TextPath="Title" AutomationProperties.Name="{i:T alert.sensor}"/>
-                        <ComboBox ItemsSource="{Binding AlertConditions}" SelectedItem="{Binding NewAlertCondition}" Width="110" Margin="0,0,8,4" AutomationProperties.Name="{i:T alert.condition}"/>
+                        <ComboBox ItemsSource="{Binding AlertConditions}" SelectedItem="{Binding NewAlertCondition}" Width="100" Margin="0,0,8,4" AutomationProperties.Name="{i:T alert.condition}"/>
                         <TextBox Text="{Binding NewAlertThreshold, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,4" AutomationProperties.Name="{i:T alert.value}"/>
                         <TextBlock Text="{i:T alert.for}" VerticalAlignment="Center" Margin="0,0,6,4" Foreground="{DynamicResource MutedTextBrush}"/>
                         <TextBox Text="{Binding NewAlertSeconds}" Width="50" Margin="0,0,6,4" AutomationProperties.Name="{i:T alert.seconds}"/>
@@ -104,62 +127,43 @@
                         <Button Content="{i:T alert.add}" Command="{Binding AddAlertCommand}" Margin="0,0,0,4"/>
                     </WrapPanel>
                 </StackPanel>
-            </Border>
+            </Expander>
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="{i:T settings.data}" Style="{StaticResource SectionTitle}"/>
-                    <TextBox Text="{Binding DataDirectory, Mode=OneWay}" Style="{StaticResource ValueText}"/>
-                    <TextBlock Text="{Binding Usage}" Style="{StaticResource Muted}" Margin="0,4,0,8"/>
-                    <WrapPanel>
-                        <Button Content="{i:T settings.openFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,4"/>
-                        <Button Content="{i:T settings.changeFolder}" Command="{Binding ChangeFolderCommand}" Margin="0,0,8,4"/>
-                        <Button Content="{i:T settings.resetFolder}" Command="{Binding ResetFolderCommand}" Margin="0,0,8,4"/>
-                        <Button Content="{i:T compact.button}" Command="{Binding CompactCommand}" Margin="0,0,8,4" ToolTip="{i:T compact.hint}"/>
+            <!-- Data -->
+            <TextBlock Text="{i:T settings.data}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
+            <c:SettingRow Glyph="&#xE8B7;" Title="{Binding DataDirectory}" Description="{Binding Usage}">
+                <WrapPanel>
+                    <Button Content="{i:T settings.openFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,6,0"/>
+                    <Button Content="{i:T settings.changeFolder}" Command="{Binding ChangeFolderCommand}" Margin="0,0,6,0"/>
+                    <Button Content="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding ResetFolderCommand}" ToolTip="{i:T settings.resetFolder}" AutomationProperties.Name="{i:T settings.resetFolder}"/>
+                </WrapPanel>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE81C;" Title="{i:T retention.label}" Description="{i:T settings.privacy}">
+                <ComboBox ItemsSource="{Binding RetentionChoices}" SelectedItem="{Binding Retention}" MinWidth="200" AutomationProperties.Name="{i:T retention.label}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE74C;" Title="{i:T compact.button}" Description="{i:T compact.hint}">
+                <Button Content="{i:T compact.button}" Command="{Binding CompactCommand}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE968;" Title="{i:T settings.ping}" Description="{i:T settings.pingHint}">
+                <TextBox Text="{Binding PingHost, UpdateSourceTrigger=LostFocus}" Width="200" AutomationProperties.Name="{i:T settings.ping}" ToolTip="1.1.1.1"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE9D9;" Title="{i:T settings.demoTitle}" Description="{i:T settings.demoText}">
+                <Button Content="{i:T settings.demo}" Command="{Binding LoadDemoCommand}"/>
+            </c:SettingRow>
+
+            <!-- About -->
+            <TextBlock Text="{i:T settings.about}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
+            <c:SettingRow Glyph="&#xE72E;" Title="{i:T settings.access}" Description="{Binding AccessText}"/>
+            <c:SettingRow Glyph="&#xE946;" Title="{Binding Version}" Description="{i:T settings.aboutText}">
+                <StackPanel HorizontalAlignment="Right">
+                    <WrapPanel HorizontalAlignment="Right">
+                        <Button Content="{i:T update.check}" Command="{Binding CheckUpdateCommand}" Margin="0,0,6,0"/>
+                        <Button Content="{i:T update.open}" Command="{Binding OpenUpdateCommand}" Visibility="{Binding HasUpdateUrl, Converter={StaticResource Visible}}" Margin="0,0,6,0"/>
+                        <Button Content="{i:T settings.licenses}" Command="{Binding OpenLicensesCommand}"/>
                     </WrapPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <TextBlock Text="{i:T retention.label}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
-                        <ComboBox ItemsSource="{Binding RetentionChoices}" SelectedItem="{Binding Retention}" MinWidth="160" AutomationProperties.Name="{i:T retention.label}"/>
-                    </StackPanel>
-                    <TextBlock Text="{i:T settings.privacy}" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
-                    <DockPanel Margin="0,10,0,0">
-                        <TextBlock Text="{i:T settings.ping}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>
-                        <TextBox Text="{Binding PingHost, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{i:T settings.ping}" ToolTip="1.1.1.1"/>
-                    </DockPanel>
-                    <TextBlock Text="{i:T settings.pingHint}" Style="{StaticResource Muted}" FontSize="12"/>
+                    <TextBlock Text="{Binding UpdateStatus}" HorizontalAlignment="Right" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" MaxWidth="360"/>
                 </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="{i:T settings.access}" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="{Binding AccessText}" Style="{StaticResource Body}"/>
-                    <TextBlock Text="{i:T settings.accessHelp}" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="{i:T settings.demoTitle}" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="{i:T settings.demoText}" Style="{StaticResource Body}" Margin="0,0,0,8"/>
-                    <Button Content="{i:T settings.demo}" Command="{Binding LoadDemoCommand}" HorizontalAlignment="Left"/>
-                </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="{i:T settings.about}" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="{Binding Version}" Style="{StaticResource Body}"/>
-                    <TextBlock Text="{i:T settings.aboutText}" Style="{StaticResource Muted}" Margin="0,6,0,8"/>
-                    <WrapPanel Margin="0,0,0,8">
-                        <Button Content="{i:T update.check}" Command="{Binding CheckUpdateCommand}" Margin="0,0,8,0"/>
-                        <Button Content="{i:T update.open}" Command="{Binding OpenUpdateCommand}" Visibility="{Binding HasUpdateUrl, Converter={StaticResource Visible}}" Margin="0,0,8,0"/>
-                        <TextBlock Text="{Binding UpdateStatus}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
-                    </WrapPanel>
-                    <TextBlock Text="{i:T update.note}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8"/>
-                    <Button Content="{i:T settings.licenses}" Command="{Binding OpenLicensesCommand}" HorizontalAlignment="Left"/>
-                </StackPanel>
-            </Border>
+            </c:SettingRow>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
