@@ -1279,5 +1279,9 @@
   "common.off": "Off",
   "settings.section.general": "General",
   "settings.section.start": "Start and tray",
-  "settings.section.alerts": "Alerts"
+  "settings.section.alerts": "Alerts",
+  "drvupd.pill.catalog": "Microsoft catalog",
+  "drvupd.pill.restore": "Restore point first",
+  "drvupd.pill.blocked": "Windows Update blocked by policy — lifted only for the operation",
+  "drvupd.pill.admin": "Needs administrator"
 }

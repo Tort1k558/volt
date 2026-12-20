@@ -1279,5 +1279,9 @@
   "common.off": "Откл.",
   "settings.section.general": "Общие",
   "settings.section.start": "Запуск и трей",
-  "settings.section.alerts": "Оповещения"
+  "settings.section.alerts": "Оповещения",
+  "drvupd.pill.catalog": "Каталог Microsoft",
+  "drvupd.pill.restore": "Сначала точка восстановления",
+  "drvupd.pill.blocked": "Центр обновления заблокирован — снимается только на время операции",
+  "drvupd.pill.admin": "Нужны права администратора"
 }
