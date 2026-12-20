@@ -1105,5 +1105,6 @@
   "appcrash.kind.gpu": "graphics driver module: update or clean-install the GPU driver, remove GPU overclocking",
   "appcrash.kind.system": "Windows module: usually the program itself is at fault (update or reinstall it)",
   "appcrash.kind.app": "the program's own module: update or reinstall it",
-  "appcrash.note": "From the Windows Application log (event 1000). The module is where the crash happened, which is not always its cause."
+  "appcrash.note": "From the Windows Application log (event 1000). The module is where the crash happened, which is not always its cause.",
+  "overview.attention.gpuCrashes": "Programs crashed in the graphics driver: {0} in 30 days"
 }

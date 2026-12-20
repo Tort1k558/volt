@@ -93,14 +93,16 @@ public sealed class OverviewViewModel : PageViewModel
         try
         {
             var snapshot = Services.Snapshot();
-            var (items, crashes) = await Task.Run(() =>
+            var (items, crashes, gpuCrashes) = await Task.Run(() =>
             {
                 List<Volt.Windows.Inventory.DriverEntry>? drivers = null;
                 try { drivers = Volt.Windows.Inventory.DriverInventory.Read(); } catch (Exception) { }
                 var health = Volt.Windows.Inventory.HealthCheck.Run(snapshot, drivers);
                 int recent = 0;
                 try { recent = Volt.Windows.Crashes.CrashAnalyzer.Read(30).Count; } catch (Exception) { }
-                return (health, recent);
+                int gpuCrashes = 0;
+                try { gpuCrashes = Volt.Windows.Crashes.AppCrashes.Read(30).Count(c => Volt.Windows.Crashes.AppCrashes.KindOf(c.Module) == "gpu"); } catch (Exception) { }
+                return (health, recent, gpuCrashes);
             });
             Attention.Clear();
             RelayCommand Go(PageViewModel page) => new(() => Main.Navigate(page));
@@ -119,6 +121,7 @@ public sealed class OverviewViewModel : PageViewModel
                 Attention.Add(new AttentionItem(row.Symbol, row.Title, target, Go(target)));
             }
             if (crashes > 0) Attention.Add(new AttentionItem("⛔", Loc.F("overview.attention.crashes", crashes), Main.Crashes, Go(Main.Crashes)));
+            if (gpuCrashes > 0) Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.gpuCrashes", gpuCrashes), Main.Crashes, Go(Main.Crashes)));
             Raise(nameof(HasAttention));
         }
         catch (Exception)
