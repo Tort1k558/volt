@@ -33,6 +33,7 @@
         <KeyBinding Key="M" Modifiers="Control" Command="{Binding AddMarkerCommand}"/>
         <KeyBinding Key="K" Modifiers="Control" Command="{Binding Search.OpenCommand}"/>
         <KeyBinding Key="F" Modifiers="Control" Command="{Binding Search.OpenCommand}"/>
+        <KeyBinding Key="F1" Command="{Binding ShowHelpCommand}"/>
     </Window.InputBindings>
 
     <Grid>
@@ -51,7 +52,7 @@
                 <Button x:Name="SearchButton" DockPanel.Dock="Top" Command="{Binding Search.OpenCommand}" Margin="12,0,12,6" HorizontalContentAlignment="Left"
                         AutomationProperties.Name="{i:T search.placeholder}" ToolTip="Ctrl+K">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="Ctrl+K" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0"
+                        <TextBlock DockPanel.Dock="Right" Text="Ctrl+K · F1" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0"
                                    Visibility="{Binding CompactNav, Converter={StaticResource Hidden}}"/>
                         <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center"/>
                         <TextBlock Text="{i:T search.short}" Margin="8,0,0,0" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"

@@ -1045,5 +1045,6 @@
   "games.profile.note": "Note (settings, mods, driver)",
   "games.profile.default": "As in Settings",
   "games.profile.yes": "Yes",
-  "games.profile.no": "No"
+  "games.profile.no": "No",
+  "help.shortcuts": "Keyboard shortcuts\n\nCtrl+K or Ctrl+F — search pages, sensors, settings and actions\nCtrl+1 … Ctrl+9 — go to the n-th page in the side bar\nCtrl+R — start or stop recording\nCtrl+M — add a marker while recording\nCtrl+Alt+M — add a marker from anywhere, even in a full-screen game\nCtrl+Alt+O — show or hide the overlay\nF1 — this help\n\nIn search: ↑↓ to choose, Enter to open, Esc to close.\nOn charts: drag to zoom, double-click to reset, arrow keys move the cursor."
 }

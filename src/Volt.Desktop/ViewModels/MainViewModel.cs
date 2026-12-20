@@ -112,6 +112,11 @@ public sealed class MainViewModel : ObservableObject
         Background = new BackgroundRecording(services);
         ToggleRecordingCommand = new RelayCommand(ToggleRecording, () => SensorsReady && !_busyRecording);
         ToggleOverlayCommand = new RelayCommand(ToggleOverlay);
+        GoToCommand = new RelayCommand(p =>
+        {
+            if (int.TryParse(p as string, out int n) && n >= 1 && n <= NavItems.Count) SelectedNav = NavItems[n - 1];
+        });
+        ShowHelpCommand = new RelayCommand(() => System.Windows.MessageBox.Show(Loc.T("help.shortcuts"), "Volt", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information));
         PcReportCommand = new RelayCommand(() => _ = SavePcReportAsync(), () => !_reportBusy);
         OpenPanelCommand = new RelayCommand(() =>
         {
@@ -163,6 +168,8 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand SaveLastCommand { get; }
     public RelayCommand ToggleOverlayCommand { get; }
     public RelayCommand PcReportCommand { get; }
+    public RelayCommand GoToCommand { get; }
+    public RelayCommand ShowHelpCommand { get; }
     private bool _reportBusy;
 
     public async Task SavePcReportAsync()

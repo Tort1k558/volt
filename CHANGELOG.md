@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - **Game profiles** (Games page): per game choose whether to record automatically and whether to show the overlay
   (or follow Settings), plus a note for settings, mods or the driver used.
+- Keyboard: Ctrl+1…Ctrl+9 open the pages of the side bar; F1 lists all shortcuts.
 
 ## [0.6.0-alpha.1] — 2026-12-20
 

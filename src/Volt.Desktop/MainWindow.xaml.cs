@@ -19,6 +19,16 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => UpdateLayoutMode();
         SourceInitialized += OnSourceInitialized;
         Closed += (_, _) => UnregisterHotkey();
+        // Ctrl+1…9 in the preview phase, so lists and text boxes cannot swallow it.
+        PreviewKeyDown += (_, e) =>
+        {
+            if (Vm is null || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+            int n = e.Key is >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D9 ? e.Key - System.Windows.Input.Key.D0
+                : e.Key is >= System.Windows.Input.Key.NumPad1 and <= System.Windows.Input.Key.NumPad9 ? e.Key - System.Windows.Input.Key.NumPad0 : 0;
+            if (n == 0) return;
+            Vm.GoToCommand.Execute(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            e.Handled = true;
+        };
         DataContextChanged += (_, _) =>
         {
             if (Vm is not { } vm) return;
