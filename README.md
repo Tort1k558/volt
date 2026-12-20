@@ -45,9 +45,9 @@ Every finding says what was observed, what to try next, and **what it does not p
 | **Sessions** | Recordings with events, checks and zoomable charts in tabs; **Frames** tab with average FPS, 1 % / 0.1 % low, frame-time chart and stutters; export HTML / JSON / CSV. |
 | **Games** | History per game: average FPS, 1 % / 0.1 % low, stutters, trend, compare with the previous run. |
 | **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
-| **Overlay** | Ctrl+Alt+O: click-through FPS / frame time / temperatures over borderless and windowed games. |
+| **Overlay** | Ctrl+Alt+O: click-through FPS / frame time / temperatures and a frame-time graph over borderless and windowed games; corner, size and opacity are adjustable. |
 | **Panel** | Large tiles for a second monitor or a screen in the case; double-click for full screen. |
-| **Tray** | CPU temperature in the notification area, alerts for high temperatures, WHEA errors, driver resets and disk warnings. |
+| **Tray** | CPU temperature in the notification area, alerts for high temperatures, WHEA errors, driver resets and disk warnings, plus **your own alerts on any sensor**; optional start with Windows (also elevated, without a UAC prompt). |
 
 **Tests**
 
@@ -55,14 +55,14 @@ Every finding says what was observed, what to try next, and **what it does not p
 |---|---|
 | **Benchmark** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute), disks. Median of five runs, history, Volt Score, **community comparison**. |
 | **Latency** | Memory/cache latency curve from 4 KB to 512 MB with L1/L2/L3 marks; **core-to-core latency matrix**; **DPC/ISR latency per driver** (kernel ETW, as LatencyMon). |
-| **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit. Time and temperature limits, stop on first error. |
+| **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Time and temperature limits, stop on first error. |
 
 **System**
 
 | | |
 |---|---|
 | **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits, GPU PCIe link width, HAGS, Game Mode, power plan, free space, page file, device problems, old GPU driver, temperatures. |
-| **System** | Inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
+| **System** | **Change history** (BIOS, memory, GPU driver, disks, Windows, drivers and installed updates over time) and inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
 | **Disks** | Start the drive's own short/extended self-test and read the result; NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
 | **Drivers** | All drivers with provider, version, date and signature; devices with problem codes. |
 | **Blue screens** | Stop codes from the Windows log and minidumps, with the **probable driver** (faulting address / crashing stack) and an honest hint. |
