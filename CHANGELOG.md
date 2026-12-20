@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.24.0-alpha.1] — 2026-12-20
+
+### Changed
+- **Less text, more widgets.** New UI kit: ring gauges, status pills, expandable row cards (Windows 11 Settings style: one line with icon, title and status, details on click), stacked share bars, big-number stat tiles.
+- **Health check**: score ring with counters (attention / notes / OK / not checked) and two columns of one-line rows; problems open by themselves, advice in a highlighted box inside.
+- **Optimization**: each setting is one line — checkbox, title, short badges, risk and state pills; description, warning and Undo inside.
+- **Overclocking → Weak link**: frame-rate limiters as a coloured share bar with a legend; findings as expandable rows.
+- **Cleanup**: "can be freed" as a big number with a share bar by category; categories as compact tiles with a size bar; "what Volt never cleans" folded.
+- **Stability**: four live gauges (CPU load, CPU temperature or clock, GPU load, GPU temperature) at the top; shorter introduction.
+- **Blue screens**: counters (year / 30 days / program crashes) and frequent stop codes as pills; each crash is one line with the probable driver, hint and parameters inside.
+
 ## [0.23.0-alpha.1] — 2026-12-20
 
 ### Changed

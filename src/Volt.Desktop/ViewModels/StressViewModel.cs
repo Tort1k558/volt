@@ -201,6 +201,12 @@ public sealed class StressViewModel : PageViewModel
 
     public void OnGpuStopped() => _ = CheckCombinedDoneAsync();
 
+    public LiveGauge[] Gauges { get; } =
+    [
+        new("stress.gauge.cpuLoad", "Line0Brush"), new("stress.gauge.cpuTemp", "Line1Brush"),
+        new("stress.gauge.gpuLoad", "Line3Brush"), new("stress.gauge.gpuTemp", "WarningBrush"),
+    ];
+
     public override void OnTick()
     {
         if (_test is not null) Update(_test.Status());
@@ -211,6 +217,20 @@ public sealed class StressViewModel : PageViewModel
         From = Math.Max(0, now - LiveStore.WindowMs);
         To = Math.Max(From + 1000, now);
         LoadChart = Chart(MetricRole.CpuLoadTotal, Loc.T("stress.chart.load"));
+        // Live gauges at the top of the page.
+        var live = hub.Live.Snapshot();
+        double? Now(MetricRole role)
+        {
+            for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
+                if (hub.Metrics[i].Role == role && live[i].Status == Volt.Core.Model.SampleStatus.Ok) return live[i].Value;
+            return null;
+        }
+        Gauges[0].Set(Now(MetricRole.CpuLoadTotal), "%", 100);
+        var temp = Now(MetricRole.CpuTemperature);
+        if (temp is not null) Gauges[1].Set(temp, "°C", 100, Loc.T("stress.gauge.cpuTemp"));
+        else Gauges[1].Set(Now(MetricRole.CpuFrequency), "MHz", 5500, Loc.T("stress.gauge.cpuFreq"));
+        Gauges[2].Set(Now(MetricRole.GpuLoad), "%", 100);
+        Gauges[3].Set(Now(MetricRole.GpuTemperature), "°C", 100);
         TempChart = Chart(MetricRole.CpuTemperature, Loc.T("stress.chart.temp")) ?? Chart(MetricRole.CpuFrequency, Loc.T("stress.chart.freq"));
     }
 
@@ -264,5 +284,26 @@ public sealed class StressViewModel : PageViewModel
         Gpu.Shutdown();
         _test?.Stop();
         _test?.Dispose();
+    }
+}
+
+/// <summary>One ring on the Stability page: current value, its maximum for the ring and a caption.</summary>
+public sealed class LiveGauge(string captionKey, string brushKey) : ObservableObject
+{
+    private double _value;
+    private string _text = "—", _caption = "";
+    public string BrushKey { get; } = brushKey;
+    public double Value { get => _value; private set => Set(ref _value, value); }
+    public double Maximum { get; private set; } = 100;
+    public string Text { get => _text; private set => Set(ref _text, value); }
+    public string Caption { get => _caption.Length > 0 ? _caption : Loc.T(captionKey); private set => Set(ref _caption, value); }
+
+    public void Set(double? value, string unit, double maximum, string? caption = null)
+    {
+        Maximum = maximum;
+        Raise(nameof(Maximum));
+        Value = value ?? 0;
+        Text = value is { } v ? (unit == "MHz" ? $"{v:0}" : $"{v:0}{(unit == "%" ? "%" : "°")}") : "—";
+        if (caption is not null) Caption = caption;
     }
 }

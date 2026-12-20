@@ -52,6 +52,10 @@ public sealed class CrashesViewModel : PageViewModel
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
     private string _codes = "";
     public string CodesSummary { get => _codes; private set => Set(ref _codes, value); }
+    public int YearCount { get; private set; }
+    public int RecentCount { get; private set; }
+    public int AppCrashCount { get; private set; }
+    public ObservableCollection<string> TopCodes { get; } = [];
     public bool HasTopDrivers => TopDrivers.Count > 0;
 
     public override void OnShown()
@@ -85,6 +89,13 @@ public sealed class CrashesViewModel : PageViewModel
             var top = crashes.GroupBy(c => c.BugCheck).OrderByDescending(g => g.Count()).Take(3)
                 .Select(g => $"{g.First().Code} {CrashAnalyzer.Name(g.Key)} × {g.Count()}");
             CodesSummary = crashes.Count > 1 ? Loc.F("crash.topCodes", string.Join(" · ", top)) : "";
+            YearCount = crashes.Count;
+            RecentCount = recent;
+            AppCrashCount = appGroups.Sum(g => g.Count);
+            TopCodes.Clear();
+            foreach (var g in crashes.GroupBy(c => c.BugCheck).OrderByDescending(g => g.Count()).Take(4))
+                TopCodes.Add($"{CrashAnalyzer.Name(g.Key)} × {g.Count()}");
+            foreach (string p in new[] { nameof(YearCount), nameof(RecentCount), nameof(AppCrashCount) }) Raise(p);
             _loaded = true;
         }
         finally

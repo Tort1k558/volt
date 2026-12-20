@@ -293,7 +293,7 @@
   "bench.test.disk.4k.read.t8": "Disk random read 4 KiB, 8 threads",
   "bench.test.disk.4k.write": "Disk random write 4 KiB, QD1",
   "stress.subtitle": "Full load on the processor and memory with verification of every result. A wrong result means the system is not stable at its current settings.",
-  "stress.warning": "The test loads the system fully: temperature and power consumption rise. Make sure cooling works. It stops by itself at the time limit, at the temperature limit (if a CPU temperature sensor is available) and at the first error. A test inside Windows does not replace MemTest86 run from a USB stick: memory used by Windows and other programs is not tested.",
+  "stress.warning": "Full load of CPU, memory and graphics card: watch the temperatures. The test stops by itself on the time limit, the temperature limit or the first error.",
   "stress.cpu": "Processor",
   "stress.memory": "Memory",
   "stress.stopOnError": "Stop at the first error",
@@ -1259,5 +1259,14 @@
   "oc.kind.info": "Tip",
   "oc.weak.gameShort": "What limited the frame rate in the last game recording ({0})",
   "clean.canFree": "can be freed",
-  "clean.other": "other"
+  "clean.other": "other",
+  "stress.gauge.cpuLoad": "CPU load",
+  "stress.gauge.cpuTemp": "CPU temperature",
+  "stress.gauge.cpuFreq": "CPU clock, MHz",
+  "stress.gauge.gpuLoad": "GPU load",
+  "stress.gauge.gpuTemp": "GPU temperature",
+  "crash.stat.year": "blue screens in a year",
+  "crash.stat.recent": "in the last 30 days",
+  "crash.stat.apps": "program crashes in 30 days",
+  "crash.stat.top": "Most frequent"
 }
