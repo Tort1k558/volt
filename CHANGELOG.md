@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.22.1-alpha.1] — 2026-12-20
+
+### Changed
+- **New logo**: a dark rounded tile with a gradient lightning bolt (cyan → violet → magenta), a soft glow and a gauge arc for monitoring; simplified bolt-only variant at 16–24 px for the tray and title bar. Drawn by `tools/dev/make_logo.py`, so it can be regenerated.
+
 ## [0.22.0-alpha.1] — 2026-12-20
 
 ### Changed
