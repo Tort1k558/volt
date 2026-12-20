@@ -1084,5 +1084,6 @@
   "health.rebar.off.detail": "The processor sees video memory through a 256 MB window. With Resizable BAR many recent games gain a few percent, some more.",
   "health.rebar.off.advice": "In BIOS enable \"Above 4G Decoding\" and \"Re-Size BAR Support\" (needs UEFI boot without CSM). Check the board and GPU support it first.",
   "help.guide": "Task guide (opens the browser)",
-  "help.guideAsk": "Open the task guide with step-by-step scenarios in the browser?"
+  "help.guideAsk": "Open the task guide with step-by-step scenarios in the browser?",
+  "db.recovered": "The Volt database was damaged (for example by a power loss) and could not be opened. It was kept as \"{0}\" in the data folder and a new empty database was created; earlier recordings are not shown."
 }

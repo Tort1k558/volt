@@ -3,7 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.14.0-alpha.1] — 2026-12-20
+
+### Fixed
+- Volt did not start at all when its database was damaged ("SQLite Error 26: file is not a database"). The damaged file is now kept as `volt-broken-<date>.db`, a new database is created and a banner explains what happened. After an abnormal end (detected by a `volt.running` marker) SQLite's page check also runs, so corrupt pages are caught too; normal starts skip it (337 ms on a 63 MB database).
+- Damaged or wrongly typed `settings.json` was already tolerated; verified again.
 
 ### Added
 - Task guide in English and Russian (`docs/GUIDE.md`, `docs/GUIDE.ru.md`): stutter in games, checking whether a change helped, shutdowns and freezes, checking a new PC, cleanup and startup, asking for help. Linked from README, F1, search and the Welcome card.

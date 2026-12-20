@@ -129,6 +129,66 @@ public sealed class VoltDatabase : IDisposable
     public string FilePath { get; }
     public static int LatestSchemaVersion => Migrations[^1].Version;
 
+    /// <summary>
+    /// Opens the database; if the file is damaged (not a database, corrupt pages), it is renamed to
+    /// <c>volt-broken-…db</c> next to it — nothing is deleted — and a new empty database is created.
+    /// <paramref name="movedTo"/> is the new name of the damaged file, or null when the database was fine.
+    /// </summary>
+    public static VoltDatabase OpenOrRecover(string directory, out string? movedTo)
+    {
+        movedTo = null;
+        string marker = Path.Combine(directory, RunningMarker);
+        // The marker survives only an abnormal end (crash, power loss): only then the slower page check runs.
+        bool uncleanExit = File.Exists(marker);
+        try
+        {
+            var db = Open(directory);
+            if (!uncleanExit || db.QuickCheck()) { db.MarkRunning(); return db; }
+            db.Dispose();
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode is 11 or 26)
+        {
+            // 11 = SQLITE_CORRUPT, 26 = SQLITE_NOTADB.
+        }
+        SqliteConnection.ClearAllPools();
+        string path = Path.Combine(directory, FileName);
+        movedTo = Path.Combine(directory, $"volt-broken-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+        File.Move(path, movedTo);
+        foreach (string suffix in new[] { "-wal", "-shm" })
+            if (File.Exists(path + suffix)) File.Move(path + suffix, movedTo + suffix);
+        var fresh = Open(directory);
+        fresh.MarkRunning();
+        return fresh;
+    }
+
+    public const string RunningMarker = "volt.running";
+    private string? _marker;
+
+    private void MarkRunning()
+    {
+        try
+        {
+            _marker = Path.Combine(Path.GetDirectoryName(FilePath)!, RunningMarker);
+            File.WriteAllText(_marker, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (IOException) { _marker = null; }
+        catch (UnauthorizedAccessException) { _marker = null; }
+    }
+
+    /// <summary>SQLite's structural check of the first pages; fast even on large files.</summary>
+    public bool QuickCheck()
+    {
+        try
+        {
+            lock (_lock)
+            {
+                using var cmd = Command("PRAGMA quick_check(1);");
+                return cmd.ExecuteScalar() as string == "ok";
+            }
+        }
+        catch (SqliteException) { return false; }
+    }
+
     public static VoltDatabase Open(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -931,6 +991,7 @@ public sealed class VoltDatabase : IDisposable
 
     public void Dispose()
     {
+        if (_marker is not null) { try { File.Delete(_marker); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         lock (_lock)
         {
             try { Execute("PRAGMA wal_checkpoint(TRUNCATE);"); }

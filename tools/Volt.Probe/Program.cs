@@ -103,6 +103,7 @@ if (args.Length > 0 && args[0] == "perf-big")
         Lap($"frame stats cached ({cached2?.AverageFps:0} fps, same={cached1 == cached2})");
         string html = Volt.Storage.Export.HtmlReport.Build(loaded, new Volt.Core.Localization.Localizer("en"), new Volt.Storage.Export.ExportOptions());
         Lap($"html report ({html.Length >> 10} KB)");
+        db.QuickCheck(); Lap("quick_check");
         Console.WriteLine($"db size {new FileInfo(db.FilePath).Length >> 20} MB");
     }
     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();

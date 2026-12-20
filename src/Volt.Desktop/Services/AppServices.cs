@@ -65,20 +65,25 @@ public sealed class AppServices : IDisposable
     public event Action? RecordingChanged;
     public void NotifyRecordingChanged() => RecordingChanged?.Invoke();
 
+    /// <summary>Where a damaged database was moved at start (shown to the user once), or null.</summary>
+    public static string? BrokenDatabase { get; private set; }
+
     public static AppServices Create(AppSettings settings)
     {
         string dir = settings.EffectiveDataDirectory;
         VoltDatabase db;
+        string? broken;
         try
         {
-            db = VoltDatabase.Open(dir);
+            db = VoltDatabase.OpenOrRecover(dir, out broken);
         }
         catch (Exception) when (dir != AppSettings.DefaultDirectory)
         {
             // A custom directory that is no longer available: fall back to the default one instead of failing.
             settings.DataDirectory = "";
-            db = VoltDatabase.Open(AppSettings.DefaultDirectory);
+            db = VoltDatabase.OpenOrRecover(AppSettings.DefaultDirectory, out broken);
         }
+        BrokenDatabase = broken;
 
         var lhm = new LhmSource();
         var capture = new Volt.Windows.Frames.PresentMonCapture();

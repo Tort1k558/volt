@@ -352,6 +352,7 @@ public sealed class MainViewModel : ObservableObject
         });
 
         try { await ApplyRetentionAsync(ask: false); } catch (Exception) { }
+        if (AppServices.BrokenDatabase is { } broken) ShowBanner(Loc.F("db.recovered", System.IO.Path.GetFileName(broken)), error: true);
 
         // Only now, after recovery, start the rolling recording and the game watcher.
         try
