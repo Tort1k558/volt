@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Rule `gpu-power-limit` v1 (information): GPU fully loaded at its highest power of the session with the clock at least 10 % below its best, for 10 s or more.
+
 ## [0.8.0-alpha.1] — 2026-12-20
 
 ### Added

@@ -102,6 +102,7 @@ public static class EventText
                 ? loc.Format("rule.thermal-throttle.message.temp", deviceName, Fact(ev, "samples"), Fact(ev, "maxTemperature"), Fact(ev, "source"))
                 : loc.Format("rule.thermal-throttle.message", deviceName, Fact(ev, "samples"), Fact(ev, "source")),
             "commit-high" => loc.Format("rule.commit-high.message", Fact(ev, "maxPercent"), Fact(ev, "maxCommit"), Fact(ev, "limit"), Fact(ev, "unit"), Fact(ev, "thresholdPercent")),
+            "gpu-power-limit" => loc.Format("rule.gpu-power-limit.message", deviceName, Fact(ev, "power"), Fact(ev, "clock"), Fact(ev, "maxClock"), Fact(ev, "seconds")),
             "below-base-clock" => loc.Format("rule.below-base-clock.message", deviceName, Fact(ev, "avg"), Fact(ev, "min"), Fact(ev, "base"), Fact(ev, "seconds")),
             "cpu-perf-limit" => loc.Format("rule.cpu-perf-limit.message", deviceName, Fact(ev, "minLimit"), Fact(ev, "seconds")),
             "temp-high" => loc.Format("rule.temp-high.message", deviceName, Fact(ev, "sensor"), Fact(ev, "max"), Fact(ev, "threshold"), Fact(ev, "seconds")),

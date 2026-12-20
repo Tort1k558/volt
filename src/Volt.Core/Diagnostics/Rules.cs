@@ -25,13 +25,14 @@ public static class RuleIds
     public const string HighTemperature = "temp-high";
     public const string NetworkLoss = "network-loss";
     public const string BelowBaseClock = "below-base-clock";
+    public const string GpuPowerLimit = "gpu-power-limit";
 }
 
 /// <summary>Deterministic rules only: the same recording always yields the same events.</summary>
 public static class RuleEngine
 {
     public static IReadOnlyList<IRule> DefaultRules { get; } =
-        [new ThermalThrottleRule(), new PerfLimitRule(), new BelowBaseClockRule(), new HighTemperatureRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
+        [new ThermalThrottleRule(), new PerfLimitRule(), new BelowBaseClockRule(), new HighTemperatureRule(), new GpuPowerLimitRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
 
     public static (List<SessionEvent> Events, List<RuleCheck> Checks) Run(SessionData data, IEnumerable<IRule>? rules = null)
     {
@@ -516,6 +517,62 @@ public sealed class BelowBaseClockRule : IRule
             ev.Facts["base"] = RuleMath.Num(baseMhz, "0");
             ev.Facts["avg"] = RuleMath.Num(n > 0 ? sum / n : double.NaN, "0");
             ev.Facts["min"] = RuleMath.Num(min, "0");
+            ev.Facts["seconds"] = RuleMath.Num((run.End - run.Start) / 1000.0, "0");
+            events.Add(ev);
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// The graphics card ran at its power ceiling: load at least 90 %, board power within 3 % of the highest value in the
+/// session and the core clock at least 10 % below the highest clock in the session, for at least 10 s. This is normal
+/// behaviour of modern GPUs under heavy load; it explains lower clocks, it is not a fault.
+/// </summary>
+public sealed class GpuPowerLimitRule : IRule
+{
+    public const double MinLoad = 90, PowerShare = 0.97, ClockShare = 0.90;
+    public const long MinDuration = 10_000;
+
+    public RuleDefinition Definition { get; } =
+        new(RuleIds.GpuPowerLimit, 1, Severity.Info, [MetricRole.GpuPower, MetricRole.GpuLoad, MetricRole.GpuFrequency], MinDuration);
+
+    private static double Max(Series s)
+    {
+        double max = double.NaN;
+        for (int i = 0; i < s.Count; i++) if (s.S[i] == SampleStatus.Ok && (double.IsNaN(max) || s.V[i] > max)) max = s.V[i];
+        return max;
+    }
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        var power = data.FindByRole(MetricRole.GpuPower);
+        var load = data.FindByRole(MetricRole.GpuLoad);
+        var clock = data.FindByRole(MetricRole.GpuFrequency);
+        if (power is null || load is null || clock is null) return false;
+        double maxPower = Max(power), maxClock = Max(clock);
+        if (double.IsNaN(maxPower) || double.IsNaN(maxClock) || maxPower <= 0 || maxClock <= 0) return false;
+        long maxGap = power.MaxGapMs(data.Info.PeriodMs);
+        var runs = RuleMath.Runs(power.T, i =>
+        {
+            if (power.S[i] != SampleStatus.Ok) return null;
+            double l = SeriesRuns.At(load, power.T[i]), c = SeriesRuns.At(clock, power.T[i]);
+            if (double.IsNaN(l) || double.IsNaN(c)) return null;
+            return l >= MinLoad && power.V[i] >= maxPower * PowerShare && c <= maxClock * ClockShare;
+        }, maxGap).Where(r => r.End - r.Start >= MinDuration).ToList();
+        foreach (var run in RuleMath.Merge(runs, maxGap))
+        {
+            var ev = new SessionEvent
+            {
+                Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                DeviceKey = power.Metric.DeviceKey, MetricKey = power.Metric.Key, StartMs = run.Start, EndMs = run.End,
+            };
+            ev.Facts["power"] = RuleMath.Num(maxPower, "0");
+            double sum = 0; int n = 0;
+            for (int i = 0; i < clock.Count; i++)
+                if (clock.T[i] >= run.Start && clock.T[i] <= run.End && clock.S[i] == SampleStatus.Ok) { sum += clock.V[i]; n++; }
+            ev.Facts["clock"] = RuleMath.Num(n > 0 ? sum / n : double.NaN, "0");
+            ev.Facts["maxClock"] = RuleMath.Num(maxClock, "0");
             ev.Facts["seconds"] = RuleMath.Num((run.End - run.Start) / 1000.0, "0");
             events.Add(ev);
         }

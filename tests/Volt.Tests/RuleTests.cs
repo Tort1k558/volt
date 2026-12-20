@@ -301,7 +301,7 @@ public class RuleEngineTests
 
         var calm = Volt.Core.Testing.DemoData.Create(hot: false);
         Assert.Empty(calm.Events);
-        // Demo data has no performance-limit counter and no ping host: those rules are honestly "not checked".
-        Assert.All(calm.Checks.Where(c => c.RuleId is not (RuleIds.PerfLimit or RuleIds.NetworkLoss)), c => Assert.Equal(CheckState.Passed, c.State));
+        // Demo data has no performance-limit counter, no ping host and no GPU power: those rules are honestly "not checked".
+        Assert.All(calm.Checks.Where(c => c.RuleId is not (RuleIds.PerfLimit or RuleIds.NetworkLoss or RuleIds.GpuPowerLimit)), c => Assert.Equal(CheckState.Passed, c.State));
     }
 }

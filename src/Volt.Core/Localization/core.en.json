@@ -191,5 +191,10 @@
   "rule.below-base-clock.title": "CPU below base clock",
   "rule.below-base-clock.message": "{0}: average {1} MHz (lowest {2} MHz) under load for {4} s, below the rated base clock of {3} MHz.",
   "rule.below-base-clock.next": "Look at CPU temperature and power at the same moment and at the power plan. A laptop on battery or a power-saving plan does this by design; on a desktop it usually means cooling or a power limit in BIOS.",
-  "rule.below-base-clock.limits": "The base clock comes from Windows (WMI) and is the vendor's nominal value. The rule shows the clock was low, not why."
+  "rule.below-base-clock.limits": "The base clock comes from Windows (WMI) and is the vendor's nominal value. The rule shows the clock was low, not why.",
+  "rule.gpu-power-limit.name": "GPU power limit",
+  "rule.gpu-power-limit.title": "GPU at its power limit",
+  "rule.gpu-power-limit.message": "{0}: about {1} W, the highest in this session, for {4} s while fully loaded; the core clock averaged {2} MHz against {3} MHz at best.",
+  "rule.gpu-power-limit.next": "This is normal under heavy load. To gain clock speed, the card needs more power headroom (vendor power limit, better cooling) or a lighter load (frame limiter, lower settings).",
+  "rule.gpu-power-limit.limits": "The ceiling is the highest power seen in this session, not the card's official limit. It explains lower clocks; it is not a fault."
 }
