@@ -17,7 +17,8 @@ public static class GpuBench
     public static List<BenchTest> CreateSuite(GpuAdapterInfo adapter)
     {
         var shared = new SharedDevice(adapter);
-        return [new GpuFmaTest(shared), new GpuBandwidthTest(shared), new GpuTransferTest(shared, upload: true), new GpuTransferTest(shared, upload: false)];
+        return [new GpuFmaTest(shared), new GpuBandwidthTest(shared), new GpuFillRateTest(shared), new GpuTriangleTest(shared),
+            new GpuTransferTest(shared, upload: true), new GpuTransferTest(shared, upload: false)];
     }
 
     /// <summary>Creates the device lazily and disposes it after the last GPU test.</summary>

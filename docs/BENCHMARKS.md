@@ -75,3 +75,15 @@ Repeat runs on the reference machine land within about ±2 % of 1000 per categor
 * The disk test measures the file system on that volume, including encryption (BitLocker) if enabled.
 * Background programs, power plan, laptop power source and temperature change results. Volt records them in the
   configuration snapshot but does not correct for them.
+
+
+## GPU rasterisation tests (added in 0.6)
+
+| Test | What it does | Unit | Reference (RX 6700 XT) |
+|---|---|---|---|
+| `gpu.fill` | 64 full-screen triangles per batch into a 4096×4096 RGBA8 render target, opaque, trivial pixel shader | GPix/s | 51 |
+| `gpu.tris` | 8 draws of 1,048,576 small (~8 px) triangles generated from `SV_VertexID`, no vertex buffers | GTri/s | 1.68 |
+
+Both run through Direct3D 11 on the same device as the compute tests and finish every batch with an event query, so
+the time includes all GPU work. Fill rate on modern GPUs is often limited by memory bandwidth for RGBA8 targets rather
+than by the number of ROPs; the value is meant for comparing runs of the same PC, not for spec-sheet numbers.

@@ -318,6 +318,8 @@ public static class BenchScore
         ["cpux.raytrace.mt"] = 71,
         ["gpu.fp32"] = 9140,
         ["gpu.vram.bw"] = 305,
+        ["gpu.fill"] = 51,
+        ["gpu.tris"] = 1.68,
         ["gpu.upload"] = 13.8,
         ["gpu.download"] = 13.0,
     };

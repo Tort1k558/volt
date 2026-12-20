@@ -388,7 +388,7 @@
   "bench.tab.results": "Results",
   "bench.historyHint": "Select a run to show it.",
   "bench.method.ext": "Applications: zlib compression and decompression of 4 MB text-like blocks per thread, AES-256-GCM encryption and SHA-256 hashing of 1 MB blocks (using AES-NI/SHA instructions when the CPU has them), sorting 1 million integers on one thread, and a small ray tracer (7 spheres, shadows, one reflection) on all threads.",
-  "bench.method.gpu": "Graphics, through Direct3D 11 compute shaders on the first discrete adapter: FP32 throughput with eight independent multiply-add chains per thread; video memory bandwidth by copying a 256 MB buffer (bytes read plus written); host-to-GPU and GPU-to-host transfers of 128 MB through staging buffers (PCIe). Each dispatch is short so the Windows GPU watchdog is never triggered.",
+  "bench.method.gpu": "Graphics, through Direct3D 11 on the first discrete adapter: FP32 compute with eight independent multiply-add chains per thread; video memory bandwidth by copying a 256 MB buffer (bytes read plus written); pixel fill rate by drawing full-screen triangles into a 4096×4096 RGBA8 target; triangle throughput with one million small triangles per draw generated in the vertex shader; host-to-GPU and GPU-to-host transfers of 128 MB (PCIe). Each draw or dispatch is short so the Windows GPU watchdog is never triggered.",
   "bench.test.cpux.zip.mt": "Compression (zlib), all threads",
   "bench.test.cpux.unzip.mt": "Decompression (zlib), all threads",
   "bench.test.cpux.aes.mt": "AES-256-GCM, all threads",
@@ -1023,5 +1023,7 @@
   "combined.done": "Finished. CPU and memory: {0} GPU: {1} The recording with temperatures, clocks and events is open in Sessions.",
   "combined.sessionName": "Stress test: everything, {0}",
   "combined.what": "What to look at afterwards: errors (any error = instability), \"CPU held below maximum\" and temperature events, WHEA errors and display driver resets in the session, and whether the PC shut down (the background recording then keeps the minutes before it).",
-  "combined.stopping": "Stopping the tests (the graphics test needs a few seconds to free video memory)…"
+  "combined.stopping": "Stopping the tests (the graphics test needs a few seconds to free video memory)…",
+  "bench.test.gpu.fill": "GPU pixel fill rate",
+  "bench.test.gpu.tris": "GPU triangle throughput"
 }
