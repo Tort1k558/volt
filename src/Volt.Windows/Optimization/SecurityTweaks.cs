@@ -1,0 +1,139 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace Volt.Windows.Optimization;
+
+/// <summary>Windows blocks Defender changes while Tamper Protection is on; only the user can switch it off.</summary>
+public sealed class TamperProtectionException() : InvalidOperationException("Tamper Protection is on.");
+
+/// <summary>
+/// Microsoft Defender Antivirus: real-time, behaviour, on-access and cloud protection switched off through the
+/// documented group-policy values, plus the live preference. Reversible: the previous policy values are restored.
+/// Windows refuses this while Tamper Protection is on, so that is checked first.
+/// </summary>
+public sealed class DefenderTweak : Tweak
+{
+    private const string Policy = @"SOFTWARE\Policies\Microsoft\Windows Defender";
+    private readonly RegistryTweak _policies = new()
+    {
+        Id = "defender.policies", Category = "security",
+        Values =
+        [
+            new(RegistryHive.LocalMachine, $@"{Policy}\Real-Time Protection", "DisableRealtimeMonitoring", 1),
+            new(RegistryHive.LocalMachine, $@"{Policy}\Real-Time Protection", "DisableBehaviorMonitoring", 1),
+            new(RegistryHive.LocalMachine, $@"{Policy}\Real-Time Protection", "DisableOnAccessProtection", 1),
+            new(RegistryHive.LocalMachine, $@"{Policy}\Real-Time Protection", "DisableIOAVProtection", 1),
+            new(RegistryHive.LocalMachine, $@"{Policy}\Spynet", "SpynetReporting", 0),
+            new(RegistryHive.LocalMachine, $@"{Policy}\Spynet", "SubmitSamplesConsent", 2),
+        ],
+    };
+
+    /// <summary>Tamper Protection from Defender's own feature key: 5 = on, 4 = off (missing = unknown, treated as off).</summary>
+    public static bool TamperProtected()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Defender\Features");
+        return key?.GetValue("TamperProtection") is int v && (v & 1) == 1;
+    }
+
+    /// <summary>The Defender service is missing or not running (removed, disabled, or another antivirus replaced it).</summary>
+    public static bool ServiceInactive()
+    {
+        using var service = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\WinDefend");
+        if (service is null || service.GetValue("Start") is 4) return true;
+        var engines = System.Diagnostics.Process.GetProcessesByName("MsMpEng");
+        foreach (var p in engines) p.Dispose();
+        return engines.Length == 0;
+    }
+
+    public override TweakState Read() => ServiceInactive() || _policies.Read() == TweakState.Applied ? TweakState.Applied : TweakState.NotApplied;
+
+    public override string? CurrentText() => ServiceInactive() ? "service: off" : TamperProtected() ? "tamper: on" : null;
+
+    public override string Capture() => _policies.Capture();
+
+    public override void Apply()
+    {
+        if (TamperProtected()) throw new TamperProtectionException();
+        _policies.Apply();
+        // The live switch acts at once; the policies keep it off after a restart.
+        Shell.Run("powershell.exe", "-NoProfile -NonInteractive -Command \"Set-MpPreference -DisableRealtimeMonitoring $true\"", throwOnError: false);
+    }
+
+    public override void Restore(string backup)
+    {
+        _policies.Restore(backup);
+        if (!ServiceInactive())
+            Shell.Run("powershell.exe", "-NoProfile -NonInteractive -Command \"Set-MpPreference -DisableRealtimeMonitoring $false\"", throwOnError: false);
+    }
+}
+
+/// <summary>
+/// Pauses Windows Update for the longest period Windows allows (35 days), the same way Settings → Windows Update →
+/// Pause does. It ends by itself; Restore resumes updates at once.
+/// </summary>
+public sealed class UpdatePauseTweak : Tweak
+{
+    private const string Key = @"SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
+    private static readonly string[] Names = ["PauseUpdatesStartTime", "PauseUpdatesExpiryTime", "PauseFeatureUpdatesStartTime", "PauseFeatureUpdatesEndTime", "PauseQualityUpdatesStartTime", "PauseQualityUpdatesEndTime"];
+    public const int Days = 35;
+
+    public static DateTime? PausedUntil()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(Key);
+        return key?.GetValue("PauseUpdatesExpiryTime") is string s && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+    }
+
+    public override TweakState Read() => PausedUntil() is { } d && d > DateTime.UtcNow ? TweakState.Applied : TweakState.NotApplied;
+    public override string? CurrentText() => PausedUntil() is { } d && d > DateTime.UtcNow ? d.ToLocalTime().ToString("d", CultureInfo.CurrentCulture) : null;
+
+    public override string Capture()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(Key);
+        return JsonSerializer.Serialize(Names.ToDictionary(n => n, n => key?.GetValue(n) as string));
+    }
+
+    public override void Apply()
+    {
+        var now = DateTime.UtcNow;
+        string start = now.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), end = now.AddDays(Days).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        using var key = Registry.LocalMachine.CreateSubKey(Key, writable: true);
+        foreach (string n in Names) key.SetValue(n, n.Contains("Start") ? start : end, RegistryValueKind.String);
+    }
+
+    public override void Restore(string backup)
+    {
+        var saved = JsonSerializer.Deserialize<Dictionary<string, string?>>(backup) ?? [];
+        using var key = Registry.LocalMachine.CreateSubKey(Key, writable: true);
+        foreach (string n in Names)
+        {
+            if (saved.GetValueOrDefault(n) is { } v) key.SetValue(n, v, RegistryValueKind.String);
+            else key.DeleteValue(n, throwOnMissingValue: false);
+        }
+    }
+}
+
+/// <summary>What Windows actually runs (Win32_DeviceGuard): VBS status and the security services in use.</summary>
+public static class DeviceGuardState
+{
+    /// <summary>(VbsRunning, HvciRunning); null values when Windows does not say.</summary>
+    public static (bool? Vbs, bool? Hvci) Read()
+    {
+        try
+        {
+            using var s = new System.Management.ManagementObjectSearcher(@"root\Microsoft\Windows\DeviceGuard", "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning FROM Win32_DeviceGuard");
+            using var c = s.Get();
+            foreach (System.Management.ManagementBaseObject o in c)
+            {
+                using (o)
+                {
+                    bool vbs = Convert.ToInt32(o["VirtualizationBasedSecurityStatus"] ?? 0, CultureInfo.InvariantCulture) == 2;
+                    bool hvci = o["SecurityServicesRunning"] is int[] running ? running.Contains(2) : o["SecurityServicesRunning"] is uint[] u && u.Contains(2u);
+                    return (vbs, hvci);
+                }
+            }
+        }
+        catch (Exception) { }
+        return (null, null);
+    }
+}

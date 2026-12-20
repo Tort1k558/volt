@@ -45,12 +45,15 @@ public sealed class RegistryTweak : Tweak
     public Action? AfterChange { get; init; }
     /// <summary>When set, the tweak is shown only if this returns true.</summary>
     public Func<bool>? Applicable { get; init; }
+    /// <summary>When it returns true, the desired effect is already in place whatever the registry says.</summary>
+    public Func<bool>? AlreadyInEffect { get; init; }
 
     internal static RegistryKey Root(RegistryHive hive) => RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
 
     public override TweakState Read()
     {
         if (Applicable is not null && !Applicable()) return TweakState.NotApplicable;
+        if (AlreadyInEffect?.Invoke() == true) return TweakState.Applied;
         foreach (var v in Values)
         {
             using var key = Root(v.Hive).OpenSubKey(v.Path);

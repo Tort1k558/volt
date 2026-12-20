@@ -37,7 +37,7 @@ if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
 if (args.Length > 1 && args[0] == "opt-selftest-admin")
 {
     var lines = new List<string>();
-    foreach (string id in new[] { "svc.retaildemo", "telemetry" })
+    foreach (string id in args.Length > 2 ? args[2].Split(",") : new[] { "svc.retaildemo", "telemetry" })
     {
         var t = Volt.Windows.Optimization.TweakCatalog.Create().First(x => x.Id == id);
         lines.Add($"{id} before: {t.Read()} {t.CurrentText()}");

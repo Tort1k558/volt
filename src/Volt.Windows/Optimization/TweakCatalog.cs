@@ -124,6 +124,33 @@ public static class TweakCatalog
         },
 
         // ---- services ----
+        // Security: off by default, never recommended. Each one trades protection for speed or convenience.
+        new DefenderTweak { Id = "defender", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new RegistryTweak
+        {
+            Id = "memintegrity", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Restart,
+            AlreadyInEffect = () => DeviceGuardState.Read().Hvci == false,
+            Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", 0)],
+        },
+        new RegistryTweak
+        {
+            Id = "vbs", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Restart,
+            AlreadyInEffect = () => DeviceGuardState.Read().Vbs == false,
+            Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity", 0)],
+        },
+        new RegistryTweak
+        {
+            Id = "smartscreen", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Immediate,
+            Values = [new(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", 0)],
+        },
+        new RegistryTweak
+        {
+            Id = "uacprompt", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Immediate,
+            // UAC itself (EnableLUA) stays on: turning it off breaks Store apps. Only the confirmation for administrators goes.
+            Values = [new(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 0),
+                new(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "PromptOnSecureDesktop", 0)],
+        },
+        new UpdatePauseTweak { Id = "wupause", Category = "security", Risk = TweakRisk.Moderate, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         new ServiceTweak { Id = "svc.diagtrack", Category = "services", Service = "DiagTrack", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         new ServiceTweak { Id = "svc.dmwappush", Category = "services", Service = "dmwappushservice", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         new ServiceTweak { Id = "svc.mapsbroker", Category = "services", Service = "MapsBroker", DesiredStart = 3, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart },

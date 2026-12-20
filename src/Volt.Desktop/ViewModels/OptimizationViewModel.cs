@@ -304,6 +304,13 @@ public sealed class OptimizationViewModel : PageViewModel
                     });
                     done++;
                 }
+                catch (Volt.Windows.Optimization.TamperProtectionException)
+                {
+                    // Nothing was changed. Only the user can switch Tamper Protection off, in Windows Security.
+                    Journal.Remove(row.Tweak.Id);
+                    errors.Add($"{row.Title}: {Loc.T("opt.tamper")}");
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("windowsdefender://threatsettings") { UseShellExecute = true }); } catch (Exception) { }
+                }
                 catch (Exception ex)
                 {
                     errors.Add($"{row.Title}: {ex.Message}");
@@ -347,6 +354,13 @@ public sealed class OptimizationViewModel : PageViewModel
                     await Task.Run(() => row.Tweak.Restore(entry.Backup));
                     Journal.Remove(row.Tweak.Id);
                     done++;
+                }
+                catch (Volt.Windows.Optimization.TamperProtectionException)
+                {
+                    // Nothing was changed. Only the user can switch Tamper Protection off, in Windows Security.
+                    Journal.Remove(row.Tweak.Id);
+                    errors.Add($"{row.Title}: {Loc.T("opt.tamper")}");
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("windowsdefender://threatsettings") { UseShellExecute = true }); } catch (Exception) { }
                 }
                 catch (Exception ex)
                 {
