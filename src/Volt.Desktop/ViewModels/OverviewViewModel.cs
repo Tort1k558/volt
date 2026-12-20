@@ -46,6 +46,10 @@ public sealed class OverviewCard : ObservableObject
     /// <summary>0..100 for the load bar; NaN hides it.</summary>
     public double Bar { get => _bar; set { if (Set(ref _bar, value)) Raise(nameof(HasBar)); } }
     public bool HasBar => !double.IsNaN(_bar);
+    /// <summary>0 blue (CPU), 1 coral (GPU), 2 green (memory), 3 violet (storage): icon badge and sparkline colour.</summary>
+    public int ColorIndex { get; init; }
+    private ChartSeries? _spark;
+    public ChartSeries? Spark { get => _spark; set => Set(ref _spark, value); }
     public void Refresh() { Raise(nameof(Title)); foreach (var r in Rows) r.Refresh(); }
 }
 
@@ -74,6 +78,8 @@ public sealed class OverviewViewModel : PageViewModel
         Services.Settings.Save();
         Raise(nameof(ShowWelcome));
     });
+    private RelayCommand? _openSensors;
+    public RelayCommand OpenSensorsCommand => _openSensors ??= new RelayCommand(() => Main.Navigate(Main.Sensors));
     public RelayCommand WelcomeHealthCommand => _welcomeHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
     public RelayCommand WelcomeBenchCommand => _welcomeBench ??= new RelayCommand(() => Main.Navigate(Main.Benchmark));
     public RelayCommand WelcomeSettingsCommand => _welcomeSettings ??= new RelayCommand(() => Main.Navigate(Main.Settings));
@@ -179,7 +185,7 @@ public sealed class OverviewViewModel : PageViewModel
         var cpu = hub.Devices.FirstOrDefault(d => d.Kind == DeviceKind.Cpu);
         if (cpu is not null)
         {
-            var card = new OverviewCard { TitleKey = "overview.cpu", Name = cpu.Name, Glyph = "\uE950", DeviceKey = cpu.Key, HeadlineRole = MetricRole.CpuLoadTotal };
+            var card = new OverviewCard { ColorIndex = 0, TitleKey = "overview.cpu", Name = cpu.Name, Glyph = "\uE950", DeviceKey = cpu.Key, HeadlineRole = MetricRole.CpuLoadTotal };
             card.Rows.Add(new OverviewRow("overview.frequency", MetricRole.CpuFrequency, cpu.Key));
             card.Rows.Add(new OverviewRow("overview.temperature", MetricRole.CpuTemperature, cpu.Key));
             card.Rows.Add(new OverviewRow("overview.power", MetricRole.CpuPower, cpu.Key));
@@ -189,7 +195,7 @@ public sealed class OverviewViewModel : PageViewModel
 
         foreach (var gpu in hub.Devices.Where(d => d.Kind == DeviceKind.Gpu))
         {
-            var card = new OverviewCard { TitleKey = "overview.gpu", Name = gpu.Name, Glyph = "\uE7F4", DeviceKey = gpu.Key, HeadlineRole = MetricRole.GpuLoad };
+            var card = new OverviewCard { ColorIndex = 1, TitleKey = "overview.gpu", Name = gpu.Name, Glyph = "\uE7F4", DeviceKey = gpu.Key, HeadlineRole = MetricRole.GpuLoad };
             card.Rows.Add(new OverviewRow("overview.temperature", MetricRole.GpuTemperature, gpu.Key));
             card.Rows.Add(new OverviewRow("overview.hotspot", MetricRole.GpuHotspot, gpu.Key));
             card.Rows.Add(new OverviewRow("overview.power", MetricRole.GpuPower, gpu.Key));
@@ -199,10 +205,11 @@ public sealed class OverviewViewModel : PageViewModel
         }
         // Adapters without sensors (for example an integrated GPU) still appear, from the inventory.
         foreach (var g in snapshot.Gpus.Where(g => !hub.Devices.Any(d => d.Kind == DeviceKind.Gpu && d.Name == g.Name)))
-            Cards.Add(new OverviewCard { TitleKey = "overview.gpu", Name = g.Name, Glyph = "\uE7F4", Headline = Loc.T("overview.nosensors") });
+            Cards.Add(new OverviewCard { ColorIndex = 1, TitleKey = "overview.gpu", Name = g.Name, Glyph = "\uE7F4", Headline = Loc.T("overview.nosensors") });
 
         var ram = new OverviewCard
         {
+            ColorIndex = 2,
             TitleKey = "overview.ram",
             Name = ValueFormatter.Bytes(snapshot.RamTotalBytes, Loc.Instance.Localizer.Culture) +
                    (snapshot.RamModules.FirstOrDefault()?.ConfiguredSpeed is > 0 and var speed ? $", {speed} MT/s" : ""),
@@ -214,7 +221,7 @@ public sealed class OverviewViewModel : PageViewModel
         ram.Rows.Add(new OverviewRow("overview.commitpercent", MetricRole.CommitPercent, "memory"));
         Cards.Add(ram);
 
-        var disks = new OverviewCard { TitleKey = "overview.storage", Name = Loc.F("overview.disks", snapshot.Disks.Count), Glyph = "\uEDA2", Headline = "" };
+        var disks = new OverviewCard { ColorIndex = 3, TitleKey = "overview.storage", Name = Loc.F("overview.disks", snapshot.Disks.Count), Glyph = "\uEDA2", Headline = "" };
         foreach (var disk in hub.Devices.Where(d => d.Kind == DeviceKind.Storage).GroupBy(d => d.Name).Select(g => g.First()))
         {
             disks.Rows.Add(new OverviewRow("", MetricRole.DiskHealth, disk.Key, disk.Name));
@@ -295,6 +302,15 @@ public sealed class OverviewViewModel : PageViewModel
         ChartTo = Math.Max(ChartFrom + 1000, now);
         CpuChart = Live(Find(MetricRole.CpuLoadTotal, null), Loc.T("overview.chart.cpu"));
         GpuChart = Live(Find(MetricRole.GpuLoad, null), Loc.T("overview.chart.gpu"));
+        // Sparklines in the tiles: CPU load, GPU load, memory commit.
+        foreach (var c in Cards)
+            c.Spark = c.HeadlineRole switch
+            {
+                MetricRole.CpuLoadTotal => CpuChart,
+                MetricRole.GpuLoad => c.DeviceKey is { } dk ? Live(Find(MetricRole.GpuLoad, dk), c.Name) : GpuChart,
+                _ when c.ColorIndex == 2 => Live(Find(MetricRole.CommitPercent, null), c.Name),
+                _ => null,
+            };
         int temp = Find(MetricRole.CpuTemperature, null);
         ThirdChart = temp >= 0 && live[temp].OkCount > 0
             ? Live(temp, Loc.T("overview.chart.cputemp"))

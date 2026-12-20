@@ -1244,5 +1244,6 @@
   "nav.performance": "Performance",
   "nav.diagnostics": "Diagnostics",
   "nav.hardware": "Hardware",
-  "nav.maintenance": "Maintenance"
+  "nav.maintenance": "Maintenance",
+  "overview.tileHint": "Open all sensors"
 }

@@ -1244,5 +1244,6 @@
   "nav.performance": "Производительность",
   "nav.diagnostics": "Диагностика",
   "nav.hardware": "Железо",
-  "nav.maintenance": "Обслуживание"
+  "nav.maintenance": "Обслуживание",
+  "overview.tileHint": "Открыть все датчики"
 }

@@ -80,3 +80,11 @@ public static class Ints
 {
     public static readonly object One = 1, Four = 4, Ten = 10, Thirty = 30;
 }
+
+/// <summary>Visible when any bound value is true.</summary>
+public sealed class AnyTrue : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture) =>
+        values.Any(v => v is true) ? Visibility.Visible : Visibility.Collapsed;
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

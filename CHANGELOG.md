@@ -3,6 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.23.0-alpha.1] — 2026-12-20
+
+### Changed
+- **Overview redesigned as a dashboard**: one header line with the actions (record, overlay, panel) and quick "save last minutes" chips; a single "Needs attention" card where problems and limited sensor access are chips (the yellow banner is gone); a compact welcome card; device tiles with a coloured icon badge, a large value, a load bar and a five-minute sparkline — the separate row of three charts is gone, and a click on a tile opens Sensors.
+- **New palette and type**: deeper background, more contrast for cards, softer borders, Segoe UI Variable (the Windows 11 font), larger titles; colour per device (CPU blue, GPU coral, memory green, storage violet).
+- Tables have a quiet header row and horizontal lines only; warning banners are softer; the recording block in the side bar has a status dot, a full-width button and a marker icon.
+
+### Added
+- `--snapshot=<dir>` (with `--snapshot-pages`, `--size`, `--theme`) renders pages to PNG off-screen without activating a window; `tools/dev/snap.ps1` uses it for design checks.
+
 ## [0.22.1-alpha.1] — 2026-12-20
 
 ### Changed
