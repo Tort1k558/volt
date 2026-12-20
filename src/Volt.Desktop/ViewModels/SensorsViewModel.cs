@@ -37,9 +37,9 @@ public sealed class SensorRow : ObservableObject
     public string Min { get => _min; set => Set(ref _min, value); }
     public string Avg { get => _avg; set => Set(ref _avg, value); }
     public string Max { get => _max; set => Set(ref _max, value); }
-    public string Status { get => _status; set => Set(ref _status, value); }
+    public string Status { get => _status; set { if (Set(ref _status, value)) Raise(nameof(Details)); } }
     public string Last { get => _last; set => Set(ref _last, value); }
-    public bool Ok { get => _ok; set => Set(ref _ok, value); }
+    public bool Ok { get => _ok; set { if (Set(ref _ok, value)) Raise(nameof(Details)); } }
     /// <summary>The source cannot deliver this metric here (no access or not supported); hidden by "Only with data".</summary>
     public bool Unavailable { get; set; }
 
@@ -63,11 +63,36 @@ public sealed class SensorRow : ObservableObject
     }
 
     internal void SetChartedSilently(bool value) { _charted = value; Raise(nameof(IsCharted)); }
+    /// <summary>Source, state and time of the last value, shown as a tooltip instead of three more columns.</summary>
+    public string Details => $"{Device}\n{Loc.T("sensors.col.source")}: {Source}\n{Loc.T("sensors.col.status")}: {Status}\n{Loc.T("sensors.col.last")}: {Last}";
     public void RefreshGroup() => Raise(nameof(Group));
+}
+
+/// <summary>An entry of the device list on the left (null key = all sensors).</summary>
+public sealed class SensorDevice(string? key, string name, DeviceKind kind, int count) : ObservableObject
+{
+    public string? Key { get; } = key;
+    public string Name { get; } = name;
+    public DeviceKind Kind { get; } = kind;
+    public int Count { get; } = count;
+    public string KindText => Key is null ? "" : Loc.T("device.kind." + Kind);
+    public bool HasKind => Key is not null;
+    public string Glyph => Key is null ? "\uE9D9" : Kind switch
+    {
+        DeviceKind.Cpu => "\uE950", DeviceKind.Gpu => "\uE7F4", DeviceKind.Memory => "\uE964", DeviceKind.Storage => "\uEDA2",
+        DeviceKind.Network => "\uE968", DeviceKind.Battery => "\uE83F", _ => "\uE772",
+    };
 }
 
 public sealed class SensorsViewModel : PageViewModel
 {
+    private SensorDevice? _selectedDevice;
+    public ObservableCollection<SensorDevice> Devices { get; } = [];
+    public SensorDevice? SelectedDevice
+    {
+        get => _selectedDevice;
+        set { if (Set(ref _selectedDevice, value)) View.Refresh(); }
+    }
     public const int MaxCharts = 4;
     private readonly List<SensorRow> _rows = [];
     private string _search = "";
@@ -140,11 +165,23 @@ public sealed class SensorsViewModel : PageViewModel
             if (favorites.Contains(m.Key)) row.IsFavorite = true;
         }
 
+        // No grouping: grouped containers switch off row virtualisation and made the page slow.
         View = CollectionViewSource.GetDefaultView(_rows);
         View.GroupDescriptions.Clear();
-        View.GroupDescriptions.Add(new PropertyGroupDescription(nameof(SensorRow.Group)));
         View.Filter = o => o is SensorRow r && (!OnlyFavorites || r.IsFavorite) && (!OnlyWithData || !r.Unavailable || r.IsFavorite || r.IsCharted) &&
+            // Search looks through every device; otherwise the device chosen on the left.
+            (Search.Length > 0 || SelectedDevice?.Key is null || r.Metric.DeviceKey == SelectedDevice.Key) &&
             (Search.Length == 0 || r.Name.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Device.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Source.Contains(Search, StringComparison.OrdinalIgnoreCase));
+        Devices.Clear();
+        Devices.Add(new SensorDevice(null, Loc.T("sensors.allDevices"), DeviceKind.Other, _rows.Count));
+        int Order(DeviceKind k) => k switch { DeviceKind.Cpu => 0, DeviceKind.Gpu => 1, DeviceKind.Memory => 2, DeviceKind.Storage => 4, DeviceKind.Network => 6, _ => 5 };
+        foreach (var d in hub.Devices.OrderBy(d => Order(d.Kind)).ThenBy(d => d.Name))
+        {
+            int count = _rows.Count(r => r.Metric.DeviceKey == d.Key);
+            if (count > 0) Devices.Add(new SensorDevice(d.Key, d.Name, d.Kind, count));
+        }
+        _selectedDevice = Devices[0];
+        Raise(nameof(SelectedDevice));
         Raise(nameof(View));
         Raise(nameof(Ready));
         OnChartedChanged();

@@ -61,7 +61,7 @@ public sealed class LhmSource : ISensorSource
             IsControllerEnabled = false,
             IsPsuEnabled = false,
         };
-        _computer.Open();
+        lock (Volt.Core.NativeGate.AmdDisplayLibrary) _computer.Open();
 
         int cpuCount = _computer.Hardware.Count(h => h.HardwareType == HardwareType.Cpu);
         var diskSeen = new Dictionary<string, int>();
@@ -72,7 +72,7 @@ public sealed class LhmSource : ISensorSource
     private void AddHardware(IHardware hardware, DeviceInfo? parent, int cpuCount, Dictionary<string, int> diskSeen)
     {
         _hardware.Add(hardware);
-        try { hardware.Update(); } catch (Exception) { /* sensors of this device stay without values */ }
+        try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) hardware.Update(); } catch (Exception) { /* sensors of this device stay without values */ }
 
         DeviceInfo device;
         if (parent is not null && hardware.HardwareType is HardwareType.SuperIO or HardwareType.EmbeddedController)
@@ -206,7 +206,12 @@ public sealed class LhmSource : ISensorSource
     {
         foreach (var hardware in _hardware)
         {
-            try { hardware.Update(); }
+            try
+            {
+                // AMD graphics sensors go through atiadlxx.dll, which graphics-card tuning uses too.
+                if (hardware.HardwareType == HardwareType.GpuAmd) { lock (Volt.Core.NativeGate.AmdDisplayLibrary) hardware.Update(); }
+                else hardware.Update();
+            }
             catch (Exception) { /* its sensors keep old values and are caught by plausibility checks below */ }
         }
 
@@ -256,7 +261,7 @@ public sealed class LhmSource : ISensorSource
 
     public void Dispose()
     {
-        try { _computer?.Close(); }
+        try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) _computer?.Close(); }
         catch (Exception) { /* shutting down */ }
         _computer = null;
     }

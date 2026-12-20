@@ -1268,5 +1268,8 @@
   "crash.stat.year": "синих экранов за год",
   "crash.stat.recent": "за последние 30 дней",
   "crash.stat.apps": "вылетов программ за 30 дней",
-  "crash.stat.top": "Чаще всего"
+  "crash.stat.top": "Чаще всего",
+  "sensors.allDevices": "Все датчики",
+  "sensors.chartColumn": "График",
+  "sensors.favColumn": "Избранное"
 }

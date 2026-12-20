@@ -38,8 +38,32 @@ public sealed unsafe class AmdTuning : IDisposable
 
     public string GpuName { get; }
 
+    private static AmdTuning? _shared;
+    private static bool _sharedTried;
+
+    /// <summary>
+    /// One ADLX session for the whole run. Initialising and terminating ADLX repeatedly resets the AMD display library
+    /// state the sensor library relies on; the shared session is closed only when the process ends.
+    /// </summary>
+    public static AmdTuning? Shared
+    {
+        get
+        {
+            lock (Volt.Core.NativeGate.AmdDisplayLibrary)
+            {
+                if (!_sharedTried) { _sharedTried = true; _shared = Open(); }
+                return _shared;
+            }
+        }
+    }
+
     /// <summary>Opens ADLX and selects the first AMD graphics card, or returns null (no AMD driver, older driver).</summary>
     public static AmdTuning? Open()
+    {
+        lock (Volt.Core.NativeGate.AmdDisplayLibrary) return OpenLocked();
+    }
+
+    private static AmdTuning? OpenLocked()
     {
         if (!NativeLibrary.TryLoad("amdadlx64.dll", out IntPtr lib)) return null;
         try
@@ -116,6 +140,11 @@ public sealed unsafe class AmdTuning : IDisposable
 
     public AmdTuningState Read()
     {
+        lock (Volt.Core.NativeGate.AmdDisplayLibrary) return ReadLocked();
+    }
+
+    private AmdTuningState ReadLocked()
+    {
         bool factory = ServiceFlag(4);
         var (pr, pv) = ServiceFlag(11) ? With(17, "IADLXManualPowerTuning", t => (Range(t, 3), Get(t, 4)), ((TuningRange?)null, (int?)null)) : (null, null);
         var gfx = ServiceFlag(8)
@@ -141,6 +170,11 @@ public sealed unsafe class AmdTuning : IDisposable
 
     private void WithSet(int getter, string id, Action<IntPtr> set)
     {
+        lock (Volt.Core.NativeGate.AmdDisplayLibrary) WithSetLocked(getter, id, set);
+    }
+
+    private void WithSetLocked(int getter, string id, Action<IntPtr> set)
+    {
         IntPtr t = Tuning(getter, id);
         if (t == IntPtr.Zero) throw new NotSupportedException($"{id} is not available for this card or driver.");
         try { set(t); } finally { Release(t); }
@@ -149,12 +183,14 @@ public sealed unsafe class AmdTuning : IDisposable
     /// <summary>Back to the card's factory settings (the same as Adrenalin's "Reset").</summary>
     public void ResetToFactory()
     {
-        int r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)Method(_services, 5))(_services, _gpu);
+        int r;
+        lock (Volt.Core.NativeGate.AmdDisplayLibrary) r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int>)Method(_services, 5))(_services, _gpu);
         if (r != 0) throw new InvalidOperationException($"Reset failed (ADLX result {r}).");
     }
 
     public void Dispose()
     {
+        if (ReferenceEquals(this, _shared)) return; // lives until the process ends
         if (_gpu != IntPtr.Zero) Release(_gpu);
         if (_services != IntPtr.Zero) Release(_services);
         _terminate();

@@ -124,7 +124,7 @@ public sealed class OverclockViewModel : PageViewModel
         }
 
         // GPU tuning through ADLX (AMD only for now).
-        _gpu = await Task.Run(() => { try { using var a = AmdTuning.Open(); return a?.Read(); } catch (Exception) { return null; } });
+        _gpu = await Task.Run(() => { try { return AmdTuning.Shared?.Read(); } catch (Exception) { return null; } });
         if (_gpu is not null) TakeCurrent();
         GpuStatus = _gpu is null ? Loc.T("oc.gpu.unavailable") : "";
         foreach (string p in new[] { nameof(HasGpuTuning), nameof(GpuTitle), nameof(PowerRange), nameof(ClockRange), nameof(VoltageRange), nameof(VramRange),
@@ -227,7 +227,7 @@ public sealed class OverclockViewModel : PageViewModel
             var before = _gpu;
             await Task.Run(() =>
             {
-                using var a = AmdTuning.Open() ?? throw new InvalidOperationException(Loc.T("oc.gpu.unavailable"));
+                var a = AmdTuning.Shared ?? throw new InvalidOperationException(Loc.T("oc.gpu.unavailable"));
                 if (before.PowerRange is not null && Power != before.PowerLimit) a.SetPowerLimit(Power);
                 if (before.VoltageRange is not null && Voltage != before.Voltage) a.SetVoltage(Voltage);
                 if (before.MaxClockRange is not null && MaxClock != before.MaxClock) a.SetMaxClock(MaxClock);
@@ -248,7 +248,7 @@ public sealed class OverclockViewModel : PageViewModel
         _gpuBusy = true;
         try
         {
-            await Task.Run(() => { using var a = AmdTuning.Open() ?? throw new InvalidOperationException(Loc.T("oc.gpu.unavailable")); a.ResetToFactory(); });
+            await Task.Run(() => { var a = AmdTuning.Shared ?? throw new InvalidOperationException(Loc.T("oc.gpu.unavailable")); a.ResetToFactory(); });
             GpuStatus = Loc.T("oc.gpu.reset");
         }
         catch (Exception ex) { GpuStatus = Loc.F("oc.gpu.failed", ex.Message); }
@@ -261,7 +261,7 @@ public sealed class OverclockViewModel : PageViewModel
 
     private async Task ReloadGpuAsync()
     {
-        _gpu = await Task.Run(() => { try { using var a = AmdTuning.Open(); return a?.Read(); } catch (Exception) { return null; } });
+        _gpu = await Task.Run(() => { try { return AmdTuning.Shared?.Read(); } catch (Exception) { return null; } });
         TakeCurrent();
         Raise(nameof(GpuTitle));
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();

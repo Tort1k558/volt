@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.24.1-alpha.1] — 2026-12-20
+
+### Fixed
+- **Crash in `atiadlxx.dll` (AMD display library)** on AMD graphics cards: the sensor library and graphics-card tuning (ADLX) called the driver library from two threads, and each ADLX open/close reset its state. All calls now go through one lock, and ADLX stays open for the whole run.
+- **Sensors page was slow to open**: the table was grouped by device inside expanders, which switches off row virtualisation (all ~110 rows × 11 columns were built at once). Now a device list on the left filters a virtualised table without groups.
+
+### Changed
+- Sensors: device list with icons and counts, one-line header with search and toggle filters, fewer columns (name, current value, unit, min/avg/max); source, state and time are in the row tooltip.
+
 ## [0.24.0-alpha.1] — 2026-12-20
 
 ### Changed

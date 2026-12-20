@@ -1268,5 +1268,8 @@
   "crash.stat.year": "blue screens in a year",
   "crash.stat.recent": "in the last 30 days",
   "crash.stat.apps": "program crashes in 30 days",
-  "crash.stat.top": "Most frequent"
+  "crash.stat.top": "Most frequent",
+  "sensors.allDevices": "All sensors",
+  "sensors.chartColumn": "Chart",
+  "sensors.favColumn": "Favourite"
 }
