@@ -99,7 +99,7 @@ public sealed class StartupRow : ObservableObject
     }
 
     public StartupItem Item { get; }
-    public string Name => Item.Name;
+    public string Name => Item.DisplayName;
     public string Publisher => Item.Publisher.Length > 0 ? Item.Publisher : "—";
     public string Location => Item.Location;
     public string Command => Item.Command;

@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Latency → Between cores: the explanation was cut off at the right edge; it now wraps and only the matrix scrolls.
 - Latency → Drivers (DPC/ISR): column headers were truncated; the empty table is hidden until there are results.
+- Optimization → Startup: shortcuts are shown without ".lnk" and their publisher is read from the program they point to (it was "—").
 
 ## [0.16.0-alpha.1] — 2026-12-20
 

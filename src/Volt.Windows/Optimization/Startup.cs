@@ -5,7 +5,10 @@ namespace Volt.Windows.Optimization;
 
 public sealed class StartupItem
 {
+    /// <summary>Registry value or file name; also the key in StartupApproved, so it is never changed.</summary>
     public string Name { get; init; } = "";
+    /// <summary>Name for people: without ".lnk".</summary>
+    public string DisplayName => Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Name[..^4] : Name;
     public string Command { get; init; } = "";
     /// <summary>HKCU Run, HKLM Run, HKLM Run32, Startup (user), Startup (all users).</summary>
     public string Location { get; init; } = "";
@@ -65,7 +68,8 @@ public static class StartupManager
                     {
                         Name = name, Command = file, Location = location, MachineWide = hive == RegistryHive.LocalMachine,
                         ApprovedHive = hive, ApprovedKey = $@"{Approved}\StartupFolder",
-                        Enabled = IsEnabled(hive, $@"{Approved}\StartupFolder", name), Publisher = PublisherOf(file),
+                        Enabled = IsEnabled(hive, $@"{Approved}\StartupFolder", name),
+                        Publisher = PublisherOf(file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(file) : file),
                     });
                 }
             }
@@ -108,6 +112,27 @@ public static class StartupManager
             return FileVersionInfo.GetVersionInfo(path).CompanyName?.Trim() ?? "";
         }
         catch (Exception) { return ""; }
+    }
+
+    /// <summary>The file a shortcut points to (through the Windows Script Host), or "" if it cannot be read.</summary>
+    public static string ShortcutTarget(string lnk)
+    {
+        object? shell = null, shortcut = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("WScript.Shell");
+            if (type is null) return "";
+            shell = Activator.CreateInstance(type);
+            shortcut = type.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, [lnk]);
+            string target = shortcut?.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null) as string ?? "";
+            return target.Length > 0 ? "\"" + target + "\"" : "";
+        }
+        catch (Exception) { return ""; }
+        finally
+        {
+            if (shortcut is not null && System.Runtime.InteropServices.Marshal.IsComObject(shortcut)) System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
+            if (shell is not null && System.Runtime.InteropServices.Marshal.IsComObject(shell)) System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+        }
     }
 
     public static string ExecutablePath(string command)
