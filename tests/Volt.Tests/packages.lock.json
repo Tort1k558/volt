@@ -341,17 +341,17 @@
       "Volt": {
         "type": "Project",
         "dependencies": {
-          "Volt.Bench": "[0.1.0, )",
-          "Volt.Core": "[0.1.0, )",
-          "Volt.Gpu": "[0.1.0, )",
-          "Volt.Storage": "[0.1.0, )",
-          "Volt.Windows": "[0.1.0, )"
+          "Volt.Bench": "[0.7.0, )",
+          "Volt.Core": "[0.7.0, )",
+          "Volt.Gpu": "[0.7.0, )",
+          "Volt.Storage": "[0.7.0, )",
+          "Volt.Windows": "[0.7.0, )"
         }
       },
       "volt.bench": {
         "type": "Project",
         "dependencies": {
-          "Volt.Core": "[0.1.0, )"
+          "Volt.Core": "[0.7.0, )"
         }
       },
       "volt.core": {
@@ -360,16 +360,17 @@
       "volt.gpu": {
         "type": "Project",
         "dependencies": {
-          "Volt.Bench": "[0.1.0, )",
+          "Volt.Bench": "[0.7.0, )",
           "Vortice.D3DCompiler": "[3.9.0, )",
-          "Vortice.Direct3D11": "[3.9.0, )"
+          "Vortice.Direct3D11": "[3.9.0, )",
+          "Vortice.Direct3D12": "[3.9.0, )"
         }
       },
       "volt.storage": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.16, )",
-          "Volt.Core": "[0.1.0, )"
+          "Volt.Core": "[0.7.0, )"
         }
       },
       "volt.windows": {
@@ -379,7 +380,7 @@
           "Microsoft.Diagnostics.Tracing.TraceEvent": "[4.0.2, )",
           "System.Diagnostics.EventLog": "[10.0.16, )",
           "System.Management": "[10.0.16, )",
-          "Volt.Core": "[0.1.0, )"
+          "Volt.Core": "[0.7.0, )"
         }
       },
       "LibreHardwareMonitorLib": {
@@ -448,6 +449,16 @@
         "requested": "[3.9.0, )",
         "resolved": "3.9.0",
         "contentHash": "Xfr+UuSR5YlB0qEwed/mnUgBpva9UFYxwCUCs2jZCuyJ2G+pBJ+TLMju+QeatC2E+BzjxxFg/NXyIl9od4k5Aw==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DXGI": "3.9.0"
+        }
+      },
+      "Vortice.Direct3D12": {
+        "type": "CentralTransitive",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "5zzlY+B4TH+N+fDDw6Cp09mhb890WJlk+jTCrrXhlO9EkQiQlITr1bVNT5LHW7Jp4LmW/SwInmNob5PmKiBLLw==",
         "dependencies": {
           "SharpGen.Runtime": "2.4.2-beta",
           "Vortice.DXGI": "3.9.0"

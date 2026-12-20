@@ -22,6 +22,16 @@
           "Vortice.DXGI": "3.9.0"
         }
       },
+      "Vortice.Direct3D12": {
+        "type": "Direct",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "5zzlY+B4TH+N+fDDw6Cp09mhb890WJlk+jTCrrXhlO9EkQiQlITr1bVNT5LHW7Jp4LmW/SwInmNob5PmKiBLLw==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DXGI": "3.9.0"
+        }
+      },
       "SharpGen.Runtime": {
         "type": "Transitive",
         "resolved": "2.4.2-beta",
@@ -62,7 +72,7 @@
       "volt.bench": {
         "type": "Project",
         "dependencies": {
-          "Volt.Core": "[0.1.0, )"
+          "Volt.Core": "[0.7.0, )"
         }
       },
       "volt.core": {

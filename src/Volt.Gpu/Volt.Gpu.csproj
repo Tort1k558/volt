@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Vortice.Direct3D11" />
     <PackageReference Include="Vortice.D3DCompiler" />
+    <PackageReference Include="Vortice.Direct3D12" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Volt.Tests" />

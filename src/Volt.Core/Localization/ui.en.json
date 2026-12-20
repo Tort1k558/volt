@@ -1056,5 +1056,6 @@
   "compact.hint": "Returns the space of deleted recordings to the disk.",
   "compact.running": "Compacting the database…",
   "compact.done": "Database compacted: {0} → {1}.",
-  "compact.failed": "Could not compact the database: {0}"
+  "compact.failed": "Could not compact the database: {0}",
+  "bench.test.gpu.d3d12.fp32": "GPU FP32 compute, Direct3D 12"
 }

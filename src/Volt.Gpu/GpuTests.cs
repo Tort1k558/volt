@@ -18,7 +18,7 @@ public static class GpuBench
     {
         var shared = new SharedDevice(adapter);
         return [new GpuFmaTest(shared), new GpuBandwidthTest(shared), new GpuFillRateTest(shared), new GpuTriangleTest(shared),
-            new GpuTransferTest(shared, upload: true), new GpuTransferTest(shared, upload: false)];
+            new GpuTransferTest(shared, upload: true), new GpuTransferTest(shared, upload: false), new D3D12FmaTest(adapter)];
     }
 
     /// <summary>Creates the device lazily and disposes it after the last GPU test.</summary>

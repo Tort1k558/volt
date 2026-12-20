@@ -115,7 +115,7 @@ internal sealed class GpuFillRateTest(GpuBench.SharedDevice shared) : GraphicsTe
     public override double Measure(BenchContext context)
     {
         Bind(_vs!);
-        const int draws = 64;
+        const int draws = 256;
         return Timed(context.RunSeconds, () =>
         {
             for (int i = 0; i < draws; i++) Gpu.Context.Draw(3, 0);

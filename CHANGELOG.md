@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Direct3D 12 compute benchmark (`gpu.d3d12.fp32`): the FP32 workload through a D3D12 compute queue, next to D3D11.
+
+### Changed
+- `gpu.fill` uses larger batches for more stable results (reference updated to 55 GPix/s).
+
 ## [0.7.0-alpha.1] — 2026-12-20
 
 ### Added

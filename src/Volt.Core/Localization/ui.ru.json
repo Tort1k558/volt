@@ -1056,5 +1056,6 @@
   "compact.hint": "Возвращает диску место удалённых записей.",
   "compact.running": "Сжатие базы…",
   "compact.done": "База сжата: {0} → {1}.",
-  "compact.failed": "Не удалось сжать базу: {0}"
+  "compact.failed": "Не удалось сжать базу: {0}",
+  "bench.test.gpu.d3d12.fp32": "GPU, вычисления FP32 через Direct3D 12"
 }
