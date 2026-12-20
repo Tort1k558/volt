@@ -73,6 +73,12 @@ if (args.Length > 1 && args[0] == "selftest")
         }
     return 0;
 }
+if (args.Length > 0 && args[0] == "displays")
+{
+    foreach (var d in Volt.Windows.Inventory.Displays.Read())
+        Console.WriteLine($"{d.Name} | {d.Adapter} | primary={d.Primary} | {d.Current} | max@cur={d.MaxRefreshAtCurrent} | rates={string.Join(",", d.RefreshRates)} | maxRes={d.MaxResolution} | below={d.BelowMaxRefresh}");
+    return 0;
+}
 if (args.Length > 0 && args[0] == "gpustop2")
 {
     var cpu = new Volt.Bench.StressTest(new Volt.Bench.StressOptions { Cpu = true, Memory = true, MemoryShare = 0.6, Duration = TimeSpan.FromMinutes(5) }, () => null);

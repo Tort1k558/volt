@@ -1027,5 +1027,16 @@
   "bench.test.gpu.fill": "GPU pixel fill rate",
   "bench.test.gpu.tris": "GPU triangle throughput",
   "overlay.onGame": "Show the overlay automatically while a game runs",
-  "gpustress.errorDetail": "Wrong compute results: {0}; wrong video memory words: {1}."
+  "gpustress.errorDetail": "Wrong compute results: {0}; wrong video memory words: {1}.",
+  "system.displays": "Displays",
+  "system.display.model": "Monitor",
+  "system.display.primary": "primary",
+  "system.display.mode": "Current mode",
+  "system.display.rates": "Refresh rates at this resolution",
+  "system.display.maxMode": "Highest mode",
+  "system.display.adapter": "Connected to",
+  "health.display.lowRefresh.title": "{0} runs at {1} Hz but supports {2} Hz",
+  "health.display.lowRefresh.detail": "Windows often keeps 60 Hz after a new monitor or driver is installed. Games and the desktop look less smooth.",
+  "health.display.lowRefresh.advice": "Settings → System → Display → Advanced display → Choose a refresh rate. If the higher rate is missing, check the cable (DisplayPort or HDMI 2.0+).",
+  "health.display.ok.title": "{0}: {1} at {2} Hz, the highest available"
 }

@@ -250,6 +250,24 @@ public sealed class SystemViewModel : PageViewModel
         foreach (var (rule, count, last) in events)
             ev.Add(Loc.Instance.Localizer.Has(rule + ".title") ? T(rule + ".title") : rule, Loc.F("system.events.count", count, last.ToLocalTime().ToString("g", culture)));
         list.Add(ev);
+        try
+        {
+            var displays = Volt.Windows.Inventory.Displays.Read();
+            if (displays.Count > 0)
+            {
+                var mon = new InfoSection(T("system.displays"), "\uE7F4");
+                foreach (var d in displays)
+                {
+                    mon.Add(T("system.display.model"), d.Name + (d.Primary ? " · " + T("system.display.primary") : ""));
+                    mon.Add(T("system.display.mode"), $"{d.Current.Width} × {d.Current.Height}, {d.Current.RefreshHz} Hz, {d.Current.BitsPerPixel} bit");
+                    mon.Add(T("system.display.rates"), string.Join(", ", d.RefreshRates.Select(r => r + " Hz")));
+                    mon.Add(T("system.display.maxMode"), $"{d.MaxResolution.Width} × {d.MaxResolution.Height}, {d.MaxResolution.RefreshHz} Hz");
+                    mon.Add(T("system.display.adapter"), d.Adapter);
+                }
+                list.Add(mon);
+            }
+        }
+        catch (Exception) { /* display enumeration is optional */ }
         list.Add(BuildHistory());
         return list;
     }

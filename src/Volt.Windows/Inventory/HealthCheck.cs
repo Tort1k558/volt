@@ -31,6 +31,7 @@ public static class HealthCheck
         Try(() => Devices(items, drivers));
         Try(() => Uptime(items));
         Try(() => GpuDriverAge(snapshot, items));
+        Try(() => DisplayRefresh(Displays.Read(), items));
         return items;
     }
 
@@ -186,6 +187,18 @@ public static class HealthCheck
     {
         var up = TimeSpan.FromMilliseconds(Environment.TickCount64);
         if (up.TotalDays >= 14) items.Add(new("system", "uptime.long", HealthLevel.Info, ((int)up.TotalDays).ToString(CultureInfo.InvariantCulture)));
+    }
+
+    internal static void DisplayRefresh(IEnumerable<DisplayInfo> displays, List<HealthItem> items)
+    {
+        foreach (var d in displays)
+        {
+            string current = d.Current.RefreshHz.ToString(CultureInfo.InvariantCulture), max = d.MaxRefreshAtCurrent.ToString(CultureInfo.InvariantCulture);
+            if (d.BelowMaxRefresh)
+                items.Add(new("graphics", "display.lowRefresh", HealthLevel.Warning, d.Name, current, max));
+            else
+                items.Add(new("graphics", "display.ok", HealthLevel.Ok, d.Name, $"{d.Current.Width}×{d.Current.Height}", current));
+        }
     }
 
     private static void GpuDriverAge(ConfigSnapshot s, List<HealthItem> items)

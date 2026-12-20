@@ -1027,5 +1027,16 @@
   "bench.test.gpu.fill": "GPU, скорость заполнения пикселей",
   "bench.test.gpu.tris": "GPU, треугольники в секунду",
   "overlay.onGame": "Показывать оверлей автоматически, пока идёт игра",
-  "gpustress.errorDetail": "Неверных результатов вычислений: {0}; неверных слов видеопамяти: {1}."
+  "gpustress.errorDetail": "Неверных результатов вычислений: {0}; неверных слов видеопамяти: {1}.",
+  "system.displays": "Мониторы",
+  "system.display.model": "Монитор",
+  "system.display.primary": "основной",
+  "system.display.mode": "Текущий режим",
+  "system.display.rates": "Частоты при этом разрешении",
+  "system.display.maxMode": "Максимальный режим",
+  "system.display.adapter": "Подключён к",
+  "health.display.lowRefresh.title": "{0} работает на {1} Гц, а поддерживает {2} Гц",
+  "health.display.lowRefresh.detail": "Windows часто оставляет 60 Гц после подключения нового монитора или установки драйвера. Игры и рабочий стол выглядят менее плавно.",
+  "health.display.lowRefresh.advice": "Параметры → Система → Дисплей → Расширенные параметры дисплея → Выберите частоту обновления. Если высокой частоты нет — проверьте кабель (DisplayPort или HDMI 2.0+).",
+  "health.display.ok.title": "{0}: {1} при {2} Гц — максимум из доступных"
 }
