@@ -149,7 +149,7 @@ dotnet run --project src/Volt.Desktop -c Release
 powershell -ExecutionPolicy Bypass -File build/publish.ps1 -Version 0.1.0-alpha.1
 ```
 
-`volt-cli.exe` ships next to `Volt.exe` (source in `tools/Volt.Probe`): `volt-cli help` lists the commands — sensor coverage report, `record --seconds 60 --out run.csv`, `serve --port 9183` (Prometheus at `http://127.0.0.1:9183/metrics`), `bench cpu,cpux,mem,cache,gpu`, `latency`, `stress`, `gpustress`, `dpc`, `disks`, `crash <folder>`.
+`volt-cli.exe` ships as a separate `volt-cli-<version>-win-x64.zip` on the release page (source in `tools/Volt.Probe`): `volt-cli help` lists the commands — sensor coverage report, `record --seconds 60 --out run.csv`, `serve --port 9183` (Prometheus at `http://127.0.0.1:9183/metrics`), `bench cpu,cpux,mem,cache,gpu`, `latency`, `stress`, `gpustress`, `dpc`, `disks`, `crash <folder>`.
 
 Frame capture uses [Intel PresentMon](https://github.com/GameTechDev/PresentMon) (MIT), downloaded by `build/fetch-presentmon.ps1` with a pinned SHA-256. It needs administrator rights or membership in *Performance Log Users*.
 
