@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Rule `frozen-sensor` v1 (information): a CPU or GPU temperature, clock or power value stays exactly the same for 5 min while the matching load swings by 30+ points. Disks, boards and threshold values ("Warning/Critical Temperature") are excluded — found during a real 6.5-minute test.
+
+### Fixed
+- "Not checked" now names what is really missing: present metrics are no longer listed, and a missing configuration (for example the base clock) is named.
+- `volt-cli record` stores the PC configuration in the trace, so configuration-based rules run there too.
+
 ## [0.10.0-alpha.1] — 2026-12-20
 
 ### Added

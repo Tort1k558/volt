@@ -27,13 +27,26 @@ public static class RuleIds
     public const string BelowBaseClock = "below-base-clock";
     public const string GpuPowerLimit = "gpu-power-limit";
     public const string ImplausibleSensor = "implausible-sensor";
+    public const string FrozenSensor = "frozen-sensor";
 }
 
 /// <summary>Deterministic rules only: the same recording always yields the same events.</summary>
 public static class RuleEngine
 {
     public static IReadOnlyList<IRule> DefaultRules { get; } =
-        [new ThermalThrottleRule(), new PerfLimitRule(), new BelowBaseClockRule(), new HighTemperatureRule(), new GpuPowerLimitRule(), new ImplausibleSensorRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
+        [new ThermalThrottleRule(), new PerfLimitRule(), new BelowBaseClockRule(), new HighTemperatureRule(), new GpuPowerLimitRule(), new ImplausibleSensorRule(), new FrozenSensorRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
+
+    /// <summary>
+    /// The required roles that really have no valid data; when all of them do, the rule needed something else
+    /// (for example the base clock from the configuration), reported as "Configuration".
+    /// </summary>
+    private static List<string> MissingInputs(SessionData data, RuleDefinition def)
+    {
+        var missing = def.Required
+            .Where(r => data.FindByRole(r) is not { } s || !s.S.Any(x => x == SampleStatus.Ok))
+            .Select(r => r.ToString()).ToList();
+        return missing.Count > 0 || def.Required.Length == 0 ? missing : ["Configuration"];
+    }
 
     public static (List<SessionEvent> Events, List<RuleCheck> Checks) Run(SessionData data, IEnumerable<IRule>? rules = null)
     {
@@ -49,7 +62,7 @@ public static class RuleEngine
                 RuleId = def.Id,
                 RuleVersion = def.Version,
                 State = !checkedOk ? CheckState.NotChecked : found.Count > 0 ? CheckState.Triggered : CheckState.Passed,
-                Missing = checkedOk ? [] : def.Required.Select(r => r.ToString()).ToList(),
+                Missing = checkedOk ? [] : MissingInputs(data, def),
             });
             if (checkedOk) all.AddRange(found);
         }
@@ -638,5 +651,78 @@ public sealed class ImplausibleSensorRule : IRule
             events.Add(ev);
         }
         return true;
+    }
+}
+
+/// <summary>
+/// A temperature, clock or power metric kept exactly the same value for at least five minutes while CPU load moved by
+/// 30 points or more. Real sensors fluctuate under changing load; an unchanged value usually means a stale or cached
+/// reading. Information only: the metric may still be right.
+/// </summary>
+public sealed class FrozenSensorRule : IRule
+{
+    public const long MinDuration = 300_000;
+    public const double MinLoadSwing = 30;
+
+    public RuleDefinition Definition { get; } = new(RuleIds.FrozenSensor, 1, Severity.Info, [MetricRole.CpuLoadTotal], MinDuration);
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        var cpuLoad = data.FindByRole(MetricRole.CpuLoadTotal);
+        if (cpuLoad is null || !cpuLoad.S.Any(s => s == SampleStatus.Ok)) return false;
+        var gpuDevices = data.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => d.Key).ToHashSet();
+        // Only processors and graphics cards: their sensors follow load directly. Disks, boards and thresholds do not.
+        var checkedDevices = data.Devices.Where(d => d.Kind is DeviceKind.Cpu or DeviceKind.Gpu).Select(d => d.Key).ToHashSet();
+        foreach (var s in data.Series)
+        {
+            if (s.Metric.Kind is not (MetricKind.Temperature or MetricKind.Frequency or MetricKind.Power)) continue;
+            if (!checkedDevices.Contains(s.Metric.DeviceKey) || IsThreshold(s.Metric.Name)) continue;
+            // A graphics card is compared with its own load; an idle GPU legitimately sits at a fixed clock or power.
+            var load = gpuDevices.Contains(s.Metric.DeviceKey)
+                ? data.Series.FirstOrDefault(x => x.Metric.DeviceKey == s.Metric.DeviceKey && x.Metric.Role == MetricRole.GpuLoad)
+                : cpuLoad;
+            if (load is null) continue;
+            int start = -1;
+            for (int i = 0; i <= s.Count; i++)
+            {
+                bool same = i < s.Count && s.S[i] == SampleStatus.Ok && start >= 0 && s.V[i] == s.V[start];
+                if (same) continue;
+                if (start >= 0 && i - 1 > start)
+                {
+                    long from = s.T[start], to = s.T[i - 1];
+                    if (to - from >= MinDuration && s.V[start] != 0 && LoadSwing(load, from, to) >= MinLoadSwing)
+                    {
+                        var ev = new SessionEvent
+                        {
+                            Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                            DeviceKey = s.Metric.DeviceKey, MetricKey = s.Metric.Key, StartMs = from, EndMs = to,
+                        };
+                        ev.Facts["metric"] = s.Metric.Name;
+                        ev.Facts["value"] = RuleMath.Num(s.V[start], "0.##");
+                        ev.Facts["unit"] = s.Metric.Unit;
+                        ev.Facts["minutes"] = RuleMath.Num((to - from) / 60_000.0, "0");
+                        events.Add(ev);
+                    }
+                }
+                start = i < s.Count && s.S[i] == SampleStatus.Ok && !double.IsNaN(s.V[i]) ? i : -1;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Limits such as "Warning Temperature", "Critical", "Max" or "TjMax" are constants by definition.</summary>
+    internal static bool IsThreshold(string name) =>
+        new[] { "warning", "critical", "limit", "max", "tjmax", "target" }.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    private static double LoadSwing(Series load, long from, long to)
+    {
+        double min = double.MaxValue, max = double.MinValue;
+        for (int i = 0; i < load.Count; i++)
+        {
+            if (load.T[i] < from || load.T[i] > to || load.S[i] != SampleStatus.Ok) continue;
+            min = Math.Min(min, load.V[i]);
+            max = Math.Max(max, load.V[i]);
+        }
+        return max >= min ? max - min : 0;
     }
 }

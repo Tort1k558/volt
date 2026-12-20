@@ -201,5 +201,11 @@
   "rule.implausible-sensor.title": "Implausible sensor reading",
   "rule.implausible-sensor.message": "{0} — {1}: {4} of {5} readings outside {6}…{7} {3}, up to {2} {3}.",
   "rule.implausible-sensor.next": "Do not trust this metric and the checks built on it. Compare it with another tool or the BIOS; motherboard sensors are often mislabelled or disconnected.",
-  "rule.implausible-sensor.limits": "The ranges are wide physical limits, not safe values. A value inside the range can still be wrong."
+  "rule.implausible-sensor.limits": "The ranges are wide physical limits, not safe values. A value inside the range can still be wrong.",
+  "rule.frozen-sensor.name": "Frozen sensor",
+  "rule.frozen-sensor.title": "Sensor value did not change",
+  "rule.frozen-sensor.message": "{0} — {1}: exactly {2} {3} for {4} min while the CPU load changed a lot.",
+  "rule.frozen-sensor.next": "Check this metric in another tool. If it is also stuck there, the sensor or its driver delivers a cached value; restarting the PC often helps.",
+  "rule.frozen-sensor.limits": "Some sensors legitimately report coarse steps or a fixed value. This is a hint, not proof of a fault.",
+  "role.Configuration": "configuration of the PC (for example the rated base clock)"
 }

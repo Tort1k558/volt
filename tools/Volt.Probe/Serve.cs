@@ -30,7 +30,10 @@ internal static class Serve
             long wait = (i + 1) * 1000L - clock.ElapsedMilliseconds;
             if (i < seconds && wait > 0) Thread.Sleep((int)wait);
         }
-        var data = builder.Build(new SessionInfo { Name = "volt-cli", StartedUtc = start, PeriodMs = 1000, Status = SessionStatus.Completed });
+        // The configuration is part of the trace: some rules (base clock) and comparisons need it.
+        Volt.Core.Model.ConfigSnapshot? snapshot = null;
+        try { snapshot = Volt.Windows.Inventory.InventoryService.Capture(false); } catch (Exception) { }
+        var data = builder.Build(new SessionInfo { Name = "volt-cli", StartedUtc = start, PeriodMs = 1000, Status = SessionStatus.Completed, Snapshot = snapshot });
         var (events, checks) = Volt.Core.Diagnostics.RuleEngine.Run(data);
         data.Events.AddRange(events);
         data.Checks.AddRange(checks);
