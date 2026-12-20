@@ -115,6 +115,7 @@ Volt **never installs drivers** and never changes clocks, voltages, fan curves o
 | `thermal-throttle` v1 | The device itself reports thermal limiting in two consecutive polls | High temperature alone is not throttling |
 | `below-base-clock` v1 | Effective CPU clock more than 5 % below the rated base clock for ≥ 10 s at ≥ 80 % load | Why it was low |
 | `gpu-power-limit` v1 | GPU at ≥ 90 % load sits at its session power ceiling while the clock is ≥ 10 % below its best, ≥ 10 s (information) | That the official limit was reached |
+| `implausible-sensor` v1 | A sensor reports values outside physical limits (e.g. 255 °C, 60 000 RPM) | That values inside the range are correct |
 | `cpu-perf-limit` v1 | Windows reports the CPU held below 90 % of its maximum performance for ≥ 10 s while load ≥ 50 % | Which limit (thermal, power, current) is not known |
 | `temp-high` v1 | CPU ≥ 95 °C, GPU hot spot ≥ 105 °C, GPU ≥ 90 °C or drive ≥ 70 °C for ≥ 10 s | Not proof of throttling or damage |
 | `commit-high` v1 | Commit charge ≥ 90 % of the commit limit for ≥ 30 s (project heuristic) | Not advice to buy RAM |

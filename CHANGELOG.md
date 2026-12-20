@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Rule `implausible-sensor` v1: readings outside physical limits (temperature −10…125 °C, fans ≤ 12 000 RPM, load ≤ 100 %, voltage ≤ 15 V, clock ≤ 10 GHz, power ≤ 1.5 kW) mark the metric as untrustworthy.
+
 ## [0.9.0-alpha.1] — 2026-12-20
 
 ### Added

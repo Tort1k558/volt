@@ -196,5 +196,10 @@
   "rule.gpu-power-limit.title": "GPU at its power limit",
   "rule.gpu-power-limit.message": "{0}: about {1} W, the highest in this session, for {4} s while fully loaded; the core clock averaged {2} MHz against {3} MHz at best.",
   "rule.gpu-power-limit.next": "This is normal under heavy load. To gain clock speed, the card needs more power headroom (vendor power limit, better cooling) or a lighter load (frame limiter, lower settings).",
-  "rule.gpu-power-limit.limits": "The ceiling is the highest power seen in this session, not the card's official limit. It explains lower clocks; it is not a fault."
+  "rule.gpu-power-limit.limits": "The ceiling is the highest power seen in this session, not the card's official limit. It explains lower clocks; it is not a fault.",
+  "rule.implausible-sensor.name": "Implausible sensor values",
+  "rule.implausible-sensor.title": "Implausible sensor reading",
+  "rule.implausible-sensor.message": "{0} — {1}: {4} of {5} readings outside {6}…{7} {3}, up to {2} {3}.",
+  "rule.implausible-sensor.next": "Do not trust this metric and the checks built on it. Compare it with another tool or the BIOS; motherboard sensors are often mislabelled or disconnected.",
+  "rule.implausible-sensor.limits": "The ranges are wide physical limits, not safe values. A value inside the range can still be wrong."
 }

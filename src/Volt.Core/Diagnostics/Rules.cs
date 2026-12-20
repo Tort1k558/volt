@@ -26,13 +26,14 @@ public static class RuleIds
     public const string NetworkLoss = "network-loss";
     public const string BelowBaseClock = "below-base-clock";
     public const string GpuPowerLimit = "gpu-power-limit";
+    public const string ImplausibleSensor = "implausible-sensor";
 }
 
 /// <summary>Deterministic rules only: the same recording always yields the same events.</summary>
 public static class RuleEngine
 {
     public static IReadOnlyList<IRule> DefaultRules { get; } =
-        [new ThermalThrottleRule(), new PerfLimitRule(), new BelowBaseClockRule(), new HighTemperatureRule(), new GpuPowerLimitRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
+        [new ThermalThrottleRule(), new PerfLimitRule(), new BelowBaseClockRule(), new HighTemperatureRule(), new GpuPowerLimitRule(), new ImplausibleSensorRule(), new CommitHighRule(), new DiskHealthRule(), new NetworkLossRule(), new DataGapRule()];
 
     public static (List<SessionEvent> Events, List<RuleCheck> Checks) Run(SessionData data, IEnumerable<IRule>? rules = null)
     {
@@ -574,6 +575,66 @@ public sealed class GpuPowerLimitRule : IRule
             ev.Facts["clock"] = RuleMath.Num(n > 0 ? sum / n : double.NaN, "0");
             ev.Facts["maxClock"] = RuleMath.Num(maxClock, "0");
             ev.Facts["seconds"] = RuleMath.Num((run.End - run.Start) / 1000.0, "0");
+            events.Add(ev);
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// A sensor reported values outside what the physical quantity can be on a working PC (for example 255 °C, -40 °C or
+/// 60 000 RPM). Such readings come from misread or disconnected sensors; other rules may be wrong for this metric.
+/// </summary>
+public sealed class ImplausibleSensorRule : IRule
+{
+    public RuleDefinition Definition { get; } = new(RuleIds.ImplausibleSensor, 1, Severity.Warning, [], 0);
+
+    /// <summary>Plausible range per kind and unit; null when the kind is not checked.</summary>
+    public static (double Min, double Max)? Range(MetricKind kind, string unit) => kind switch
+    {
+        MetricKind.Temperature => (-10, 125),
+        MetricKind.FanSpeed => (0, 12_000),
+        MetricKind.Load when unit == Units.Percent => (0, 100.5),
+        MetricKind.Voltage => (0, 15),
+        MetricKind.Frequency when unit == Units.Megahertz => (0, 10_000),
+        MetricKind.Power when unit == Units.Watt => (0, 1_500),
+        _ => null,
+    };
+
+    public bool Evaluate(SessionData data, List<SessionEvent> events)
+    {
+        foreach (var s in data.Series)
+        {
+            if (Range(s.Metric.Kind, s.Metric.Unit) is not { } range) continue;
+            int bad = 0, total = 0;
+            double worst = double.NaN;
+            long first = -1, last = -1;
+            for (int i = 0; i < s.Count; i++)
+            {
+                if (s.S[i] != SampleStatus.Ok || double.IsNaN(s.V[i])) continue;
+                total++;
+                double v = s.V[i];
+                if (v >= range.Min && v <= range.Max) continue;
+                bad++;
+                if (first < 0) first = s.T[i];
+                last = s.T[i];
+                double distance = v > range.Max ? v - range.Max : range.Min - v;
+                double worstDistance = double.IsNaN(worst) ? -1 : worst > range.Max ? worst - range.Max : range.Min - worst;
+                if (distance > worstDistance) worst = v;
+            }
+            if (bad == 0) continue;
+            var ev = new SessionEvent
+            {
+                Kind = EventKind.Rule, RuleId = Definition.Id, RuleVersion = Definition.Version, Severity = Definition.Severity,
+                DeviceKey = s.Metric.DeviceKey, MetricKey = s.Metric.Key, StartMs = first, EndMs = last,
+            };
+            ev.Facts["metric"] = s.Metric.Name;
+            ev.Facts["value"] = RuleMath.Num(worst, "0.#");
+            ev.Facts["unit"] = s.Metric.Unit;
+            ev.Facts["count"] = bad.ToString(CultureInfo.InvariantCulture);
+            ev.Facts["total"] = total.ToString(CultureInfo.InvariantCulture);
+            ev.Facts["min"] = RuleMath.Num(range.Min, "0.#");
+            ev.Facts["max"] = RuleMath.Num(range.Max, "0.#");
             events.Add(ev);
         }
         return true;
