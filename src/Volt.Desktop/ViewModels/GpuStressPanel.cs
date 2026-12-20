@@ -124,7 +124,12 @@ public sealed class GpuStressPanel : ObservableObject
         Update(s);
         long errors = s.ComputeErrors + s.VramErrors;
         State = Loc.T("gpustress.stop." + reason) + " " + (errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", errors))
-                + (s.Detail is { Length: > 0 } d && reason != GpuStressStop.TimeLimit ? $" ({d})" : "");
+                + (reason switch
+                {
+                    GpuStressStop.Error => " " + Loc.F("gpustress.errorDetail", s.ComputeErrors, s.VramErrors),
+                    GpuStressStop.DeviceLost when s.Detail is { Length: > 0 } d => $" ({d})",
+                    _ => "",
+                });
         try
         {
             string summary = $"{Adapter?.Name}: " + Loc.F("stress.summary", ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds), errors, Loc.T("gpustress.stop." + reason));

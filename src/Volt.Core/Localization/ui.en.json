@@ -1026,5 +1026,6 @@
   "combined.stopping": "Stopping the tests (the graphics test needs a few seconds to free video memory)…",
   "bench.test.gpu.fill": "GPU pixel fill rate",
   "bench.test.gpu.tris": "GPU triangle throughput",
-  "overlay.onGame": "Show the overlay automatically while a game runs"
+  "overlay.onGame": "Show the overlay automatically while a game runs",
+  "gpustress.errorDetail": "Wrong compute results: {0}; wrong video memory words: {1}."
 }
