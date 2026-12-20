@@ -1066,5 +1066,8 @@
   "welcome.step.admin": "Все датчики (администратор)",
   "welcome.step.settings": "Автозапуск, оповещения…",
   "welcome.tip": "Совет: Ctrl+K — поиск по всему приложению, F1 — список горячих клавиш.",
-  "welcome.hide": "Скрыть навсегда"
+  "welcome.hide": "Скрыть навсегда",
+  "sessions.filter": "Фильтр: название, заметка, дата",
+  "sessions.onlyEvents": "Только с событиями",
+  "sessions.filterCount": "{0} из {1}"
 }

@@ -142,6 +142,35 @@ public sealed class SessionsViewModel : PageViewModel
     public void Initialize() => Reload();
 
     public ObservableCollection<SessionItem> Sessions { get; } = [];
+
+    private string _filter = "";
+    private bool _onlyWithEvents;
+    private System.ComponentModel.ICollectionView? _sessionsView;
+
+    /// <summary>Filtered view of the list: words must all appear in the name, note, date or status.</summary>
+    public System.ComponentModel.ICollectionView SessionsView
+    {
+        get
+        {
+            if (_sessionsView is null)
+            {
+                _sessionsView = System.Windows.Data.CollectionViewSource.GetDefaultView(Sessions);
+                _sessionsView.Filter = o => o is SessionItem s && Matches(s, _filter, _onlyWithEvents);
+            }
+            return _sessionsView;
+        }
+    }
+
+    public string Filter { get => _filter; set { if (Set(ref _filter, value ?? "")) { SessionsView.Refresh(); Raise(nameof(FilterCount)); } } }
+    public bool OnlyWithEvents { get => _onlyWithEvents; set { if (Set(ref _onlyWithEvents, value)) { SessionsView.Refresh(); Raise(nameof(FilterCount)); } } }
+    public string FilterCount => _filter.Length == 0 && !_onlyWithEvents ? "" : Loc.F("sessions.filterCount", Sessions.Count(s => Matches(s, _filter, _onlyWithEvents)), Sessions.Count);
+
+    public static bool Matches(SessionItem s, string filter, bool onlyWithEvents)
+    {
+        if (onlyWithEvents && s.Info.EventCount == 0) return false;
+        string text = $"{s.Name} {s.Info.Note} {s.Subtitle}";
+        return filter.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => text.Contains(w, StringComparison.CurrentCultureIgnoreCase));
+    }
     public ObservableCollection<EventItem> Events { get; } = [];
     public ObservableCollection<CheckItem> Checks { get; } = [];
     public ObservableCollection<SessionChart> Charts { get; } = [];
@@ -265,6 +294,7 @@ public sealed class SessionsViewModel : PageViewModel
             if (compare.Contains(info.Id)) item.SelectedForCompare = true;
         }
         Raise(nameof(IsEmpty));
+        Raise(nameof(FilterCount));
         var target = Sessions.FirstOrDefault(s => s.Id == keep) ?? (keep is null ? Sessions.FirstOrDefault(s => !IsCurrentRecording(s.Id)) : null);
         _selected = null;
         Selected = target;
@@ -309,11 +339,14 @@ public sealed class SessionsViewModel : PageViewModel
         var data = _data!;
         var loc = Loc.Instance.Localizer;
         Events.Clear();
+        // The advice and limits are the same for every event of one rule: show them on the first one only.
+        var explained = new HashSet<string>();
         foreach (var ev in data.Events)
         {
             string time = ev.EndMs > ev.StartMs ? $"{ValueFormatter.Duration(ev.StartMs)} – {ValueFormatter.Duration(ev.EndMs)}" : ValueFormatter.Duration(ev.StartMs);
+            bool first = explained.Add(ev.RuleId ?? ev.Kind.ToString());
             Events.Add(new EventItem(ev, EventText.Title(ev, loc), time, EventText.SeverityName(ev.Severity, loc),
-                EventText.Message(ev, loc, data.DeviceName(ev.DeviceKey)), EventText.NextStep(ev, loc), EventText.Limits(ev, loc)));
+                EventText.Message(ev, loc, data.DeviceName(ev.DeviceKey)), first ? EventText.NextStep(ev, loc) : "", first ? EventText.Limits(ev, loc) : ""));
         }
 
         Checks.Clear();

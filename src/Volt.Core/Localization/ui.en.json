@@ -1066,5 +1066,8 @@
   "welcome.step.admin": "All sensors (administrator)",
   "welcome.step.settings": "Start with Windows, alerts…",
   "welcome.tip": "Tip: Ctrl+K searches everything, F1 lists the shortcuts.",
-  "welcome.hide": "Hide for good"
+  "welcome.hide": "Hide for good",
+  "sessions.filter": "Filter: name, note, date",
+  "sessions.onlyEvents": "Only with events",
+  "sessions.filterCount": "{0} of {1}"
 }

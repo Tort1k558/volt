@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Sessions: filter by name, note or date and "Only with events"; advice and limits are shown once per rule instead of on every event.
 - Rule `gpu-power-limit` v1 (information): GPU fully loaded at its highest power of the session with the clock at least 10 % below its best, for 10 s or more.
 
 ## [0.8.0-alpha.1] — 2026-12-20

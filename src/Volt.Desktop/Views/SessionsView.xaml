@@ -1,4 +1,4 @@
-<UserControl x:Class="Volt.Desktop.Views.SessionsView"
+﻿<UserControl x:Class="Volt.Desktop.Views.SessionsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
@@ -37,7 +37,19 @@
         </Border>
 
         <!-- Session list -->
-        <ListBox Grid.Row="1" ItemsSource="{Binding Sessions}" SelectedItem="{Binding Selected}"
+        <DockPanel Grid.Row="1" Grid.Column="0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <Grid>
+                    <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T sessions.filter}"/>
+                    <TextBlock Text="{i:T sessions.filter}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
+                               Visibility="{Binding Filter, Converter={StaticResource Hidden}}"/>
+                </Grid>
+                <DockPanel Margin="0,4,0,0">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding FilterCount}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                    <CheckBox Content="{i:T sessions.onlyEvents}" IsChecked="{Binding OnlyWithEvents}"/>
+                </DockPanel>
+            </StackPanel>
+            <ListBox ItemsSource="{Binding SessionsView}" SelectedItem="{Binding Selected}"
                  Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{i:T nav.sessions}"
                  Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
@@ -62,6 +74,7 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+        </DockPanel>
 
         <GridSplitter Grid.Row="1" Grid.Column="1" Width="8" HorizontalAlignment="Center" Background="Transparent"
                       Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
