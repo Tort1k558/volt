@@ -46,12 +46,14 @@ public partial class App : Application
 
         var settings = AppSettings.Load();
 
-        bool reportOnly = e.Args.Any(a => a.StartsWith("--report=", StringComparison.Ordinal));
+        // "--snapshot=<dir>" renders pages to PNG off-screen without activating a window (design checks), then exits.
+        string? snapshotDir = e.Args.FirstOrDefault(a => a.StartsWith("--snapshot=", StringComparison.Ordinal))?["--snapshot=".Length..].Trim('"');
+        bool reportOnly = snapshotDir is not null || e.Args.Any(a => a.StartsWith("--report=", StringComparison.Ordinal));
         string instanceId = "Volt-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(settings.EffectiveDataDirectory.ToUpperInvariant())))[..16];
                 // "Always as administrator": restart elevated through the launcher task (no UAC prompt after the first time).
         bool noElevate = e.Args.Contains(Services.ElevatedLauncher.NoElevateArgument) || Environment.GetEnvironmentVariable("VOLT_NO_ELEVATE") == "1";
-        bool isReport = e.Args.Any(a => a.StartsWith("--report=", StringComparison.Ordinal));
+        bool isReport = reportOnly;
         if (e.Args.Contains(Services.ElevatedLauncher.CreateArgument))
         {
             try { Services.ElevatedLauncher.CreateTask(); } catch (Exception) { /* the app still runs elevated now */ }
@@ -86,7 +88,9 @@ if (!reportOnly)
         // "--lang=en" overrides the language for this run only (used for screenshots).
         string? langArg = e.Args.FirstOrDefault(a => a.StartsWith("--lang=", StringComparison.Ordinal))?[7..];
         Loc.Instance.SetLanguage(langArg ?? (string.IsNullOrEmpty(settings.Language) ? Localizer.DetectLanguage() : settings.Language));
-        ThemeService.Apply(settings.Theme);
+        // "--theme=light|dark" overrides the theme for this run only (snapshots of both themes).
+        string? themeArg = e.Args.FirstOrDefault(a => a.StartsWith("--theme=", StringComparison.Ordinal))?[8..];
+        ThemeService.Apply(themeArg == "light" ? ThemeChoice.Light : themeArg == "dark" ? ThemeChoice.Dark : settings.Theme);
 
         try
         {
@@ -104,6 +108,38 @@ if (!reportOnly)
         MainWindow = window;
         // "--minimized" (autostart): keep the window hidden; the tray icon opens it.
         bool minimized = e.Args.Contains(Services.Autostart.MinimizedArgument) && _services.Settings.TrayIcon;
+        if (snapshotDir is not null)
+        {
+            var size = (e.Args.FirstOrDefault(a => a.StartsWith("--size=", StringComparison.Ordinal))?[7..] ?? "1400x900").Split('x');
+            window.ShowActivated = false;
+            window.ShowInTaskbar = false;
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = -32000;
+            window.Top = 0;
+            window.Width = double.Parse(size[0], System.Globalization.CultureInfo.InvariantCulture);
+            window.Height = double.Parse(size[1], System.Globalization.CultureInfo.InvariantCulture);
+            window.Show();
+            string[] pages = (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-pages=", StringComparison.Ordinal))?["--snapshot-pages=".Length..] ?? "overview").Split(',', StringSplitOptions.RemoveEmptyEntries);
+            bool demo = e.Args.Contains("--demo");
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                try
+                {
+                    if (demo) await _main.Settings.LoadDemoAsync();
+                    await _main.StartSensorsAsync();
+                    Directory.CreateDirectory(snapshotDir);
+                    foreach (string p in pages)
+                    {
+                        if (_main.FindPage(p) is { } target) _main.Navigate(target);
+                        await Task.Delay(5000);
+                        Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
+                    }
+                }
+                catch (Exception ex) { File.WriteAllText(Path.Combine(snapshotDir, "error.txt"), ex.ToString()); }
+                finally { window.ExitRequested = true; window.Close(); }
+            });
+            return;
+        }
         if (!minimized) window.Show();
         _main.Tray = new TrayService(_services,
             open: () => { window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); },
