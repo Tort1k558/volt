@@ -81,6 +81,7 @@ public sealed class MainViewModel : ObservableObject
         Disks = new DisksViewModel(this);
         Optimization = new OptimizationViewModel(this);
         Games = new GamesViewModel(this);
+        Overclock = new OverclockViewModel(this);
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
@@ -95,6 +96,7 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(tests, "nav.benchmark", "\uEC4A", Benchmark),
             new NavItem(tests, "nav.latency", "\uE916", Latency),
             new NavItem(tests, "nav.stress", "\uE945", Stress),
+            new NavItem(tests, "nav.overclock", "\uEC4A", Overclock),
             new NavItem(system, "nav.health", "\uE9F5", Health),
             new NavItem(system, "nav.optimization", "\uE9E9", Optimization),
             new NavItem(system, "nav.system", "\uE7F8", SystemPage),
@@ -164,6 +166,7 @@ public sealed class MainViewModel : ObservableObject
     public OptimizationViewModel Optimization { get; }
     public SearchViewModel Search { get; }
     public GamesViewModel Games { get; }
+    public OverclockViewModel Overclock { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }

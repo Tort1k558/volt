@@ -63,6 +63,7 @@ Every finding says what was observed, what to try next, and **what it does not p
 
 | | |
 |---|---|
+| **Overclocking** | **Weak link** (mixed memory kits, modules above/below their rated speed, single channel, what limits FPS in recorded games); **MemTest-style RAM test** inside Windows (6 algorithms, all cores, flipped-bit statistics) and rated module speeds from part numbers; **AMD graphics card tuning** through the driver (power limit, clock, voltage, video memory, undervolt, reset). |
 | **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits; GPU PCIe link and **Resizable BAR (SAM)**, HAGS, Game Mode; monitor refresh rate; power plan; **Windows start time and the programs that slow it**; pending restart; free space, page file; device problems, old GPU driver, temperatures. Masonry cards, one-file HTML PC report. |
 | **System** | **Change history** (BIOS, memory, GPU driver, disks, Windows, drivers and installed updates over time) and inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
 | **Disks** | Start the drive's own short/extended self-test and read the result; NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |

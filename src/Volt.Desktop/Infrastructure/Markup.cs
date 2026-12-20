@@ -74,3 +74,9 @@ public sealed class PercentToWidth : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>Boxed integers for XAML item tags (x:Static).</summary>
+public static class Ints
+{
+    public static readonly object One = 1, Four = 4, Ten = 10, Thirty = 30;
+}

@@ -73,6 +73,38 @@ if (args.Length > 1 && args[0] == "selftest")
         }
     return 0;
 }
+if (args.Length > 0 && args[0] == "amd-tuning")
+{
+    using var amd = Volt.Gpu.AmdTuning.Open();
+    Console.WriteLine(amd is null ? "ADLX not available" : amd.Read().ToString());
+    if (amd is not null && args.Length > 1)
+    {
+        var lines = new List<string> { "before: " + amd.Read() };
+        try { amd.SetPowerLimit(amd.Read().PowerLimit ?? 0); lines.Add("set same power limit: ok"); } catch (Exception ex) { lines.Add("set: " + ex.Message); }
+        try { amd.ResetToFactory(); lines.Add("reset: ok"); } catch (Exception ex) { lines.Add("reset: " + ex.Message); }
+        lines.Add("after: " + amd.Read());
+        File.WriteAllLines(args[1], lines);
+    }
+    return 0;
+}
+if (args.Length > 1 && args[0] == "memtest")
+{
+    int passes = args.Length > 2 ? int.Parse(args[2]) : 1;
+    double share = args.Length > 3 ? double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : 0.8;
+    var lines = new List<string>();
+    void Log(string s) { lines.Add($"{DateTime.Now:HH:mm:ss} {s}"); File.WriteAllLines(args[1], lines); }
+    long avail; using (var q = new System.Management.ManagementObjectSearcher("SELECT FreePhysicalMemory FROM Win32_OperatingSystem")) avail = q.Get().Cast<System.Management.ManagementBaseObject>().Select(o => Convert.ToInt64(o["FreePhysicalMemory"]) * 1024).First();
+    using var mt = new Volt.Bench.MemoryTest(new Volt.Bench.MemoryTestOptions { Passes = passes, Share = share });
+    using var done = new ManualResetEventSlim();
+    mt.Stopped += _ => done.Set();
+    mt.Start(avail);
+    Log($"available {avail >> 20} MB, allocated {mt.AllocatedBytes >> 20} MB, locked {mt.Status().LockedBytes >> 20} MB");
+    while (!done.Wait(15000)) { var ms = mt.Status(); Log($"pass {ms.Pass} {ms.Test} {ms.Progress:P0} tested {ms.TestedBytes >> 30} GB errors {ms.Errors}"); }
+    var f = mt.Status();
+    Log($"finished: {f.StopReason} in {f.Elapsed:mm\\:ss}, tested {f.TestedBytes >> 30} GB, errors {f.Errors}, bits {string.Join(",", f.BitCounts.Select(kv => $"{kv.Key}:{kv.Value}"))}");
+    foreach (var e in f.Recent.Take(10)) Log($"  {e.Test} pass {e.Pass} @0x{e.Offset:X} expected {e.Expected:X16} got {e.Actual:X16}");
+    return 0;
+}
 if (args.Length > 1 && args[0] == "drivers-search")
 {
     var lines = new List<string> { $"blocked: {Volt.Windows.Drivers.DriverUpdater.BlockedByPolicy()}" };

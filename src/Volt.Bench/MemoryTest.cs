@@ -1,0 +1,231 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace Volt.Bench;
+
+public sealed class MemoryTestOptions
+{
+    /// <summary>Share of the currently free physical memory to test (0.1–0.9).</summary>
+    public double Share { get; init; } = 0.8;
+    /// <summary>Full passes over all algorithms; 0 = until stopped.</summary>
+    public int Passes { get; init; } = 2;
+    public int Threads { get; init; } = Environment.ProcessorCount;
+    public bool StopOnError { get; init; }
+}
+
+/// <summary>One wrong word: which algorithm, where and which bits flipped.</summary>
+public sealed record MemoryError(int Pass, string Test, long Offset, ulong Expected, ulong Actual)
+{
+    public ulong Flipped => Expected ^ Actual;
+}
+
+public sealed record MemoryTestStatus(bool Running, int Pass, string Test, double Progress, long TestedBytes, long LockedBytes, long Errors,
+    IReadOnlyList<MemoryError> Recent, IReadOnlyDictionary<int, long> BitCounts, TimeSpan Elapsed, string? StopReason);
+
+/// <summary>
+/// RAM test in the spirit of MemTest86 inside Windows: address-in-address, walking ones/zeros, moving inversions
+/// (MemTest86 test 3–5 style), random sequence, block move and checkerboard, multi-threaded over most of the free
+/// memory. Pages are locked in RAM when Windows allows it, so the data is not tested on the page file. Memory used by
+/// Windows and other programs is not tested; a boot-time test (MemTest86) covers that.
+/// </summary>
+public sealed class MemoryTest : IDisposable
+{
+    public static readonly string[] Tests = ["address", "walking", "inversions", "random", "blockmove", "checkerboard"];
+    private const long BlockBytes = 256L << 20;
+
+    private readonly MemoryTestOptions _options;
+    private readonly List<(IntPtr Ptr, long Bytes, bool Locked)> _blocks = [];
+    private readonly ConcurrentErrors _errors = new();
+    private readonly Stopwatch _clock = new();
+    private CancellationTokenSource _cts = new();
+    private Thread? _runner;
+    private volatile int _pass;
+    private volatile string _test = "";
+    private double _progress;
+    private long _tested;
+    private string? _stop;
+
+    public MemoryTest(MemoryTestOptions options) => _options = options;
+
+    public event Action<string>? Stopped;
+
+    public long AllocatedBytes => _blocks.Sum(b => b.Bytes);
+
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool VirtualLock(IntPtr address, nuint size);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool VirtualUnlock(IntPtr address, nuint size);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr VirtualAlloc(IntPtr address, nuint size, uint type, uint protect);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool VirtualFree(IntPtr address, nuint size, uint type);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetProcessWorkingSetSizeEx(IntPtr process, nuint min, nuint max, uint flags);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+
+    public void Start(long availableBytes)
+    {
+        long target = (long)(availableBytes * Math.Clamp(_options.Share, 0.05, 0.9));
+        // Raise the working set so VirtualLock may keep the blocks in RAM (needs the "lock pages" quota, works elevated).
+        SetProcessWorkingSetSizeEx(GetCurrentProcess(), (nuint)(target + (512L << 20)), (nuint)(target + (1024L << 20)), 0);
+        for (long done = 0; done + (16L << 20) <= target;)
+        {
+            long size = Math.Min(BlockBytes, target - done);
+            IntPtr p = VirtualAlloc(IntPtr.Zero, (nuint)size, 0x1000 | 0x2000, 0x04); // commit|reserve, read/write
+            if (p == IntPtr.Zero) break;
+            bool locked = VirtualLock(p, (nuint)size);
+            _blocks.Add((p, size, locked));
+            done += size;
+        }
+        if (_blocks.Count == 0) throw new OutOfMemoryException("No memory could be allocated for the test.");
+        _clock.Start();
+        _runner = new Thread(Run) { IsBackground = true, Name = "Volt memory test", Priority = ThreadPriority.BelowNormal };
+        _runner.Start();
+    }
+
+    public void Stop() => Finish("user");
+
+    private void Finish(string reason)
+    {
+        if (_stop is not null) return;
+        _stop = reason;
+        _cts.Cancel();
+    }
+
+    public MemoryTestStatus Status() => new(_stop is null && _runner is { IsAlive: true }, _pass, _test, _progress, Interlocked.Read(ref _tested),
+        _blocks.Where(b => b.Locked).Sum(b => b.Bytes), _errors.Count, _errors.Recent(), _errors.Bits(), _clock.Elapsed, _stop);
+
+    private void Run()
+    {
+        try
+        {
+            for (int pass = 1; _options.Passes == 0 || pass <= _options.Passes; pass++)
+            {
+                _pass = pass;
+                for (int t = 0; t < Tests.Length; t++)
+                {
+                    _cts.Token.ThrowIfCancellationRequested();
+                    _test = Tests[t];
+                    _progress = (t + (pass - 1) * Tests.Length) / (double)(Tests.Length * Math.Max(1, _options.Passes));
+                    RunTest(Tests[t], pass, (ulong)pass * 0x9E3779B97F4A7C15UL + (ulong)t);
+                }
+            }
+            Finish("done");
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _clock.Stop();
+            Stopped?.Invoke(_stop ?? "done");
+        }
+    }
+
+    /// <summary>Every block is processed by one thread at a time; blocks are spread over all threads.</summary>
+    private void RunTest(string test, int pass, ulong seed)
+    {
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, _options.Threads), CancellationToken = _cts.Token };
+        Parallel.For(0, _blocks.Count, options, i =>
+        {
+            var (ptr, bytes, _) = _blocks[i];
+            long offset = _blocks.Take(i).Sum(b => b.Bytes);
+            unsafe { TestBlock((ulong*)ptr, bytes / 8, test, pass, seed + (ulong)i, offset); }
+            Interlocked.Add(ref _tested, bytes);
+        });
+    }
+
+    private unsafe void TestBlock(ulong* p, long words, string test, int pass, ulong seed, long offset)
+    {
+        void Check(long w, ulong expected)
+        {
+            ulong actual = p[w];
+            if (actual == expected) return;
+            _errors.Add(new MemoryError(pass, test, offset + w * 8, expected, actual));
+            if (_options.StopOnError) Finish("error");
+        }
+        var token = _cts.Token;
+        switch (test)
+        {
+            case "address":
+                for (long w = 0; w < words; w++) p[w] = (ulong)(p + w);
+                for (long w = 0; w < words; w++) Check(w, (ulong)(p + w));
+                break;
+            case "walking":
+                for (int bit = 0; bit < 64 && !token.IsCancellationRequested; bit += 8)
+                {
+                    ulong ones = 1UL << bit, zeros = ~ones;
+                    for (long w = 0; w < words; w++) p[w] = (w & 1) == 0 ? ones : zeros;
+                    for (long w = 0; w < words; w++) Check(w, (w & 1) == 0 ? ones : zeros);
+                }
+                break;
+            case "inversions":
+            {
+                // Moving inversions: fill, then up: verify p / write ~p, then down: verify ~p / write p.
+                ulong pattern = seed | 1;
+                for (long w = 0; w < words; w++) p[w] = pattern;
+                for (long w = 0; w < words; w++) { Check(w, pattern); p[w] = ~pattern; }
+                for (long w = words - 1; w >= 0; w--) { Check(w, ~pattern); p[w] = pattern; }
+                for (long w = 0; w < words; w++) Check(w, pattern);
+                break;
+            }
+            case "random":
+            {
+                ulong x = seed | 1;
+                for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; p[w] = x; }
+                x = seed | 1;
+                for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; Check(w, x); }
+                break;
+            }
+            case "blockmove":
+            {
+                long half = words / 2;
+                ulong x = seed | 3;
+                for (long w = 0; w < half; w++) { x = x * 6364136223846793005UL + 1442695040888963407UL; p[w] = x; }
+                Buffer.MemoryCopy(p, p + half, half * 8, half * 8);
+                for (long w = 0; w < half; w++) Check(half + w, p[w]);
+                break;
+            }
+            default: // checkerboard: alternating 0x5555…/0xAAAA…, then swapped
+                for (int round = 0; round < 2; round++)
+                {
+                    for (long w = 0; w < words; w++) p[w] = ((w + round) & 1) == 0 ? 0x5555555555555555UL : 0xAAAAAAAAAAAAAAAAUL;
+                    for (long w = 0; w < words; w++) Check(w, ((w + round) & 1) == 0 ? 0x5555555555555555UL : 0xAAAAAAAAAAAAAAAAUL);
+                }
+                break;
+        }
+    }
+
+    public void Dispose()
+    {
+        Finish(_stop ?? "user");
+        _runner?.Join(TimeSpan.FromSeconds(30));
+        foreach (var (ptr, bytes, locked) in _blocks)
+        {
+            if (locked) VirtualUnlock(ptr, (nuint)bytes);
+            VirtualFree(ptr, 0, 0x8000);
+        }
+        _blocks.Clear();
+        _cts.Dispose();
+    }
+
+    /// <summary>Thread-safe error store: total count, the last 50 errors and how often each bit position flipped.</summary>
+    private sealed class ConcurrentErrors
+    {
+        private readonly Lock _lock = new();
+        private readonly Queue<MemoryError> _recent = new();
+        private readonly long[] _bits = new long[64];
+        private long _count;
+
+        public long Count => Interlocked.Read(ref _count);
+
+        public void Add(MemoryError e)
+        {
+            Interlocked.Increment(ref _count);
+            lock (_lock)
+            {
+                if (_recent.Count == 50) _recent.Dequeue();
+                _recent.Enqueue(e);
+                ulong f = e.Flipped;
+                while (f != 0) { int b = BitOperations.TrailingZeroCount(f); _bits[b]++; f &= f - 1; }
+            }
+        }
+
+        public IReadOnlyList<MemoryError> Recent() { lock (_lock) return _recent.ToList(); }
+        public IReadOnlyDictionary<int, long> Bits() { lock (_lock) return Enumerable.Range(0, 64).Where(b => _bits[b] > 0).ToDictionary(b => b, b => _bits[b]); }
+    }
+}
