@@ -3,9 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.11.0-alpha.1] — 2026-12-20
 
 ### Added
+- Right-click any chart (sensors, sessions, compare, latency, games) → "Copy image" or "Save as PNG…" at 2× resolution.
 - Rule `frozen-sensor` v1 (information): a CPU or GPU temperature, clock or power value stays exactly the same for 5 min while the matching load swings by 30+ points. Disks, boards and threshold values ("Warning/Critical Temperature") are excluded — found during a real 6.5-minute test.
 
 ### Fixed

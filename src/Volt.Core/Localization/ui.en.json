@@ -1070,5 +1070,7 @@
   "sessions.filter": "Filter: name, note, date",
   "sessions.onlyEvents": "Only with events",
   "sessions.filterCount": "{0} of {1}",
-  "compare.saveHtml": "Save HTML…"
+  "compare.saveHtml": "Save HTML…",
+  "chart.copyImage": "Copy image",
+  "chart.savePng": "Save as PNG…"
 }

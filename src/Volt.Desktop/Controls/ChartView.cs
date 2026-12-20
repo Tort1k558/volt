@@ -63,6 +63,7 @@ public sealed class ChartView : FrameworkElement
 
     public ChartView()
     {
+        ChartExport.Attach(this);
         Focusable = true;
         FocusVisualStyle = null;
         MinHeight = 140;

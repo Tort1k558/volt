@@ -19,6 +19,7 @@ public sealed class LatencyCurveView : FrameworkElement
 
     public LatencyCurveView()
     {
+        ChartExport.Attach(this);
         MinHeight = 240;
         Focusable = true;
         Loaded += (_, _) => Services.ThemeService.Changed += InvalidateVisual;

@@ -21,6 +21,7 @@ public sealed class FrameCurveView : FrameworkElement
 
     public FrameCurveView()
     {
+        ChartExport.Attach(this);
         MinHeight = 220;
         Loaded += (_, _) => Services.ThemeService.Changed += InvalidateVisual;
         Unloaded += (_, _) => Services.ThemeService.Changed -= InvalidateVisual;

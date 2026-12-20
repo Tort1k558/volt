@@ -13,6 +13,7 @@ public sealed class TrendView : FrameworkElement
 
     public TrendView()
     {
+        ChartExport.Attach(this);
         MinHeight = 160;
         Loaded += (_, _) => Services.ThemeService.Changed += InvalidateVisual;
         Unloaded += (_, _) => Services.ThemeService.Changed -= InvalidateVisual;
