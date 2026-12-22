@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.36.0-alpha.1] — unreleased
+
+### Changed
+- File recovery on **FAT32**: when Windows has removed half of a file's address, the place is worked out from the files created just before and after it. Right after deleting, 301 of 303 test files came back (the two others had been written in alternating pieces, whose places FAT forgets).
+
+### Fixed
+- The recovery test put old pieces of the file system's tables back into its images, which made earlier FAT32 results look worse than they were (296 of 303).
+
 ## [0.35.0-alpha.1] — 2026-12-23
 
 ### Added

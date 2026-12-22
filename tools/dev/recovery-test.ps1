@@ -10,7 +10,7 @@ Set-Content $Log '' -Encoding utf8
 New-Item -ItemType Directory -Force $base | Out-Null
 foreach ($case in $Cases) {
     $fs = if ($case -in 'ntfs', 'trim', 'shadow') { 'ntfs' } else { $case }
-    # Windows trims virtual disks of every kind, which makes them SSDs; the image puts back what a hard disk would keep.
+    # Virtual disks keep deleted data like a hard disk; what an SSD does can only be seen on a real one.
     $file = if ($case -eq 'trim') { "$base\$case.vhdx" } else { "$base\$case.vhd" }
     $kind = if ($case -eq 'trim') { 'expandable' } else { 'fixed' }
     $size = if ($case -eq 'fat32') { 700 } elseif ($case -eq 'shadow') { 2000 } else { 450 }
@@ -34,13 +34,12 @@ foreach ($case in $Cases) {
             $made = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = $volume; Context = 'ClientAccessible' }
             Say "shadow copy: result $($made.ReturnValue)"
         }
-        if ($case -notin 'trim', 'shadow') { Say (& $Python "$here\recovery-test.py" image $m $img 2>&1) }
         Say (& $Python "$here\recovery-test.py" delete $m $state 2>&1)
         Flush
         if ($case -in 'trim', 'shadow') {
             Optimize-Volume -Path (mountvol $m /L | Select-Object -First 1).Trim() -ReTrim -ErrorAction SilentlyContinue
             Start-Sleep 3
-            Try-Recover 'SSD: TRIM has erased the data, search in the file table' $m @()
+            Try-Recover 'directly from the mounted volume' $m @()
         }
         if ($case -eq 'shadow') {
             Say '--- with shadow copies'; Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue

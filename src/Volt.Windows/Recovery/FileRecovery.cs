@@ -178,6 +178,9 @@ public sealed class FileRecovery : IDisposable
             {
                 if (a.File == c.File) continue;
                 var older = a.File.Newest <= c.File.Newest ? a.File : c.File;
+                // Both pieces only guessed and written at the same time: where one file begins the other cannot go on, so the
+                // guess that runs over the beginning is the wrong one.
+                if (a.File.Guessed && c.File.Guessed && c.Offset == c.File.Extents[0].Offset && a.Offset < c.Offset && (a.File.Newest - c.File.Newest).Duration() < TimeSpan.FromMinutes(1)) older = a.File;
                 covered[older] = covered.GetValueOrDefault(older) + Math.Min(a.End, c.End) - c.Offset;
             }
             active.Add(c);
@@ -207,7 +210,7 @@ public sealed class FileRecovery : IDisposable
         long stored = f.Extents.Where(e => e.Offset >= 0).Sum(e => e.Length);
         long gone = Math.Min(stored, f.Extents.Sum(volume.Occupied) + claimed);
         if (stored > 0) f.Intact *= 1 - (double)gone / stored;
-        if (f.Intact <= 0.0001 || f.Extents.Count == 0) { (f.State, f.Intact, f.Extents) = (LostState.Lost, 0, []); return; }
+        if (f.Intact <= 0.0001 || f.Extents.Count == 0) { (f.State, f.Intact, f.Extents) = (LostState.Lost, 0, f.Extents.Take(1).ToArray()); return; }
         bool damaged = f.Encrypted || f.Intact < 0.9999;
         if (!read) { f.State = damaged ? LostState.Damaged : LostState.Likely; return; }
 

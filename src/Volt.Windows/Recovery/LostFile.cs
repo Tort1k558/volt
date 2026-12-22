@@ -53,6 +53,8 @@ public sealed class LostFile
     internal string? LivePath { get; init; }
     internal string? InfoPath { get; init; }
 
+    /// <summary>Where the content begins on the drive, -1 when that is not known.</summary>
+    public long Position => Extents.Count > 0 ? Extents[0].Offset : -1;
     public string Extension => ExtensionOf(Name);
     internal static string ExtensionOf(string name) => Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
 

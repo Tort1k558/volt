@@ -117,12 +117,15 @@ internal sealed class FatVolume : LostVolume
         if (!_fat32) Source.Read(_rootOffset, root);
         queue.Enqueue(("", root, false, 2));
         var visited = new HashSet<uint>();
+        var pending = new List<(Item Item, string Path, uint Near)>();
+        var anchors = new List<(DateTime Time, uint Start)>();
         for (int done = 0; queue.TryDequeue(out var folder); done++)
         {
             token.ThrowIfCancellationRequested();
             foreach (var item in Items(folder.Data, folder.Deleted))
             {
                 uint start = item.Start;
+                if (!item.Deleted && start != 0 && item.Created is { } born) anchors.Add((born, start));
                 if (item.Folder)
                 {
                     string path = folder.Path.Length == 0 ? item.Name : folder.Path + "\\" + item.Name;
@@ -132,19 +135,24 @@ internal sealed class FatVolume : LostVolume
                     continue;
                 }
                 if (!item.Deleted || item.Size <= 0 || start == 0) continue;
-                start = Locate(start, Path.GetExtension(item.Name).TrimStart('.').ToLowerInvariant(), folder.Near);
-                bool gone = !Exists(start) || _fat[start] != 0;
-                result.Add(new LostFile
-                {
-                    Name = item.Name, Folder = folder.Path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
-                    Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = true,
-                    Extents = Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
-                    // The start belongs to another file now: where the rest was is unknown.
-                    Intact = gone ? 0 : 1,
-                });
+                pending.Add((item, folder.Path, folder.Near));
             }
-            progress(Math.Min(0.99, done / (done + 1.0 + queue.Count)));
+            progress(Math.Min(0.8, done / (done + 1.0 + queue.Count)));
         }
+
+        foreach (var ((item, path, _), start) in Locate(pending, anchors, token))
+        {
+            bool gone = !Exists(start) || _fat[start] != 0;
+            result.Add(new LostFile
+            {
+                Name = item.Name, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
+                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = true,
+                Extents = Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
+                // The start belongs to another file now: where the rest was is unknown.
+                Intact = gone ? 0 : 1,
+            });
+        }
+        progress(1);
         return result;
     }
 
@@ -155,16 +163,71 @@ internal sealed class FatVolume : LostVolume
         for (uint high = 1; (high << 16 | start) < _fat.Length; high++) yield return high << 16 | start;
     }
 
-    /// <summary>With the upper half of the start missing, the place whose content fits the type wins, then the one nearest to the folder.</summary>
-    private uint Locate(uint start, string extension, uint near)
+    /// <summary>
+    /// Windows removes the upper half of the start when it deletes a file on FAT32, which leaves one candidate every 65536
+    /// clusters. First come the files whose place is certain: the half is still there, only one candidate is free, or only
+    /// one has content of the right type. FAT hands out space in the order of time, so the others belong next to the files
+    /// that were created just before or after them, and never on top of a certain one.
+    /// </summary>
+    private List<((Item Item, string Path, uint Near) File, uint Start)> Locate(List<(Item Item, string Path, uint Near)> files, List<(DateTime Time, uint Start)> anchors, CancellationToken token)
     {
-        if (!_fat32 || start >> 16 != 0 || _fat.Length <= 65536) return start;
-        var free = Candidates(start).Where(c => _fat[c] == 0).ToList();
-        if (free.Count == 0) return start;
-        var head = new byte[64];
-        var fits = free.Where(c => { Source.Read(Offset(c), head); return FileCheck.HeaderFits(extension, head) == true; }).ToList();
-        if (fits.Count == 0) fits = free.Where(c => { Source.Read(Offset(c), head); return head.AsSpan().ContainsAnyExcept((byte)0); }).ToList();
-        return (fits.Count > 0 ? fits : free).MinBy(c => Math.Abs((long)c - near));
+        var placed = new List<((Item, string, uint), uint)>();
+        var open = new List<((Item Item, string Path, uint Near) File, List<uint> Places)>();
+        var taken = new HashSet<uint>();
+        var head = new byte[512];
+        void Place((Item Item, string Path, uint Near) file, uint start)
+        {
+            placed.Add((file, start));
+            if (!Exists(start) || _fat[start] != 0) return;
+            if (file.Item.Created is { } born) anchors.Add((born, start));
+            // Only the space next to the start is certain enough to keep others away.
+            for (long n = Math.Min(1024, (file.Item.Size + Cluster - 1) / Cluster), c = start; n > 0 && c < _fat.Length; c++) if (_fat[c] == 0) { taken.Add((uint)c); n--; }
+        }
+        foreach (var file in files)
+        {
+            token.ThrowIfCancellationRequested();
+            uint start = file.Item.Start;
+            if (!_fat32 || start >> 16 != 0 || _fat.Length <= 65536) { Place(file, start); continue; }
+            var free = Candidates(start).Where(c => _fat[c] == 0).ToList();
+            if (free.Count == 0) { Place(file, start); continue; }
+            if (free.Count == 1) { Place(file, free[0]); continue; }
+            string extension = LostFile.ExtensionOf(file.Item.Name);
+            var fits = new List<uint>();
+            var filled = new List<uint>();
+            foreach (uint c in free)
+            {
+                Source.Read(Offset(c), head);
+                var content = head.AsSpan(0, (int)Math.Min(head.Length, file.Item.Size));
+                if (FileCheck.HeaderFits(extension, head) == true || FileCheck.IsText(extension, content) == true) fits.Add(c);
+                if (content.ContainsAnyExcept((byte)0) && FileCheck.IsText(extension, content) != false) filled.Add(c);
+            }
+            if (fits.Count == 1) Place(file, fits[0]);
+            else open.Add((file, fits.Count > 0 ? fits : filled.Count > 0 ? filled : free));
+        }
+
+        // The later ones profit from what is known about the earlier ones.
+        anchors.Sort((x, y) => x.Time.CompareTo(y.Time));
+        foreach (var (file, places) in open.OrderBy(o => o.File.Item.Created ?? DateTime.MaxValue).ToList())
+        {
+            token.ThrowIfCancellationRequested();
+            var untouched = places.Where(c => !taken.Contains(c)).ToList();
+            uint expected = file.Item.Created is { } born && Nearest(anchors, born) is { } a ? a : file.Near;
+            uint best = (untouched.Count > 0 ? untouched : places).MinBy(c => Math.Abs((long)c - expected));
+            int before = anchors.Count;
+            Place(file, best);
+            if (anchors.Count > before) { var added = anchors[^1]; anchors.RemoveAt(anchors.Count - 1); int at = anchors.FindLastIndex(x => x.Time <= added.Time) + 1; anchors.Insert(at, added); }
+        }
+        return placed;
+    }
+
+    /// <summary>Start of the file created closest in time.</summary>
+    private static uint? Nearest(List<(DateTime Time, uint Start)> sorted, DateTime time)
+    {
+        if (sorted.Count == 0) return null;
+        int low = 0, high = sorted.Count;
+        while (low < high) { int mid = (low + high) / 2; if (sorted[mid].Time < time) low = mid + 1; else high = mid; }
+        if (low == sorted.Count) return sorted[^1].Start;
+        return low == 0 || sorted[low].Time - time <= time - sorted[low - 1].Time ? sorted[low].Start : sorted[low - 1].Start;
     }
 
     private List<Extent> Follow(uint start, long size)
@@ -228,7 +291,7 @@ internal sealed class FatVolume : LostVolume
             if (stem.Any(char.IsControl) || ext.Any(char.IsControl)) return null;
             name = ext.Length > 0 ? stem + "." + ext : stem;
         }
-        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Date(U16(e, 16), U16(e, 14)), deleted || parentDeleted);
+        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0), deleted || parentDeleted);
     }
 
     /// <summary>FAT keeps local time.</summary>

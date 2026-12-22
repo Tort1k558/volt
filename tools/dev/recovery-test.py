@@ -3,8 +3,7 @@
   recovery-test.py fill    <mounted folder> <state.json> [megabytes]
   recovery-test.py delete  <mounted folder> <state.json>
   recovery-test.py reuse   <mounted folder> <state.json>       writes new files over a part of the free space
-  recovery-test.py image   <mounted folder> <image file>       copies the volume; run again it keeps what TRIM has zeroed,
-                                                              which gives the volume a hard disk would have
+  recovery-test.py image   <mounted folder> <image file>       copies the volume
   recovery-test.py compare <restored folder> <state.json>
 
 Only ever used on virtual disks made for the test: it refuses drive roots.
@@ -126,27 +125,15 @@ def delete_bin(root):
 
 
 def image(root, target):
+    """A plain copy. Virtual disks keep deleted data the way hard disks do; nothing is patched, because putting old data
+    back would also bring back parts of the file system's own tables."""
     import ctypes
     name = ctypes.create_unicode_buffer(64)
     if not ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(str(root) + '\\', name, 64): raise SystemExit('no volume')
-    again = target.exists()
-    kept = at = 0
-    with open(name.value.rstrip('\\'), 'rb', buffering=0) as volume, open(target, 'r+b' if again else 'w+b') as out:
-        while True:
-            block = volume.read(1 << 20)
-            if not block: break
-            if again:
-                out.seek(at)
-                old = out.read(len(block))
-                if old != block:
-                    new = bytearray(block)
-                    for i in range(0, len(block), 4096):
-                        if not any(block[i:i + 4096]) and any(old[i:i + 4096]): new[i:i + 4096] = old[i:i + 4096]; kept += 4096
-                    block = bytes(new)
-            out.seek(at)
-            out.write(block)
-            at += len(block)
-    print('image', at >> 20, 'MB, kept', kept >> 20, 'MB')
+    size = 0
+    with open(name.value.rstrip('\\'), 'rb', buffering=0) as volume, open(target, 'wb') as out:
+        while block := volume.read(1 << 20): out.write(block); size += len(block)
+    print('image', size >> 20, 'MB')
 
 
 def main():

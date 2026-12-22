@@ -33,6 +33,7 @@ internal static class RecoverCli
             // One line per file, so that a test can compare the promise with the result.
             Directory.CreateDirectory(paths[1]);
             File.WriteAllLines(Path.Combine(paths[1], "_list.txt"), r.Files.Select(f => string.Join('|', f.Source, f.State, f.Intact.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture), f.Size, f.Folder, f.Name)));
+            File.WriteAllLines(Path.Combine(paths[1], "_places.txt"), r.Files.Select(f => string.Join('|', f.Position, f.State, f.Size, f.Folder, f.Name)));
             var s = recovery.Restore(r.Files.Where(f => f.State != LostState.Lost).ToList(), Path.Combine(paths[1], "files"), keepFolders: true, null, default);
             Console.WriteLine($"saved {s.Written}: complete {s.Complete}, broken {s.Broken}, failed {s.Failed} {string.Join("; ", s.Errors.Take(3))}");
             return 0;

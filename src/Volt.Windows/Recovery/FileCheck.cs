@@ -44,6 +44,14 @@ public static class FileCheck
         _ => null,
     };
 
+    /// <summary>Whether content can be text; null for types that are none.</summary>
+    internal static bool? IsText(string extension, ReadOnlySpan<byte> content)
+    {
+        if (extension is not ("txt" or "md" or "csv" or "log" or "json" or "xml" or "ini" or "srt" or "html" or "htm" or "css" or "js" or "py" or "cs" or "sql" or "bat" or "ps1")) return null;
+        if (content.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) || content.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF])) return true;
+        return !content.IsEmpty && !content.ContainsAnyInRange((byte)0, (byte)8) && !content.ContainsAnyInRange((byte)14, (byte)26) && content.IndexOf((byte)127) < 0;
+    }
+
     public static bool Knows(string extension) => Expected(extension) is not null;
 
     /// <summary>True or false when the type is known, null when nothing can be said.</summary>
