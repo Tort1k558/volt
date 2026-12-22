@@ -88,6 +88,7 @@ public sealed class MainViewModel : ObservableObject
         Games = new GamesViewModel(this);
         Overclock = new OverclockViewModel(this);
         Memory = new MemoryViewModel(this);
+        Fans = new FansViewModel(this);
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
@@ -96,7 +97,7 @@ public sealed class MainViewModel : ObservableObject
         Hubs =
         [
             new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare), new("nav.games", Games)),
-            new HubViewModel(this, "nav.tuning", new("nav.stress", Stress), new("nav.memory", Memory), new("nav.overclock", Overclock), new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
+            new HubViewModel(this, "nav.tuning", new("nav.stress", Stress), new("nav.memory", Memory), new("nav.overclock", Overclock), new("nav.fans", Fans), new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
             new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes), new("nav.freeze", Freeze)),
             new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers)),
             new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.space", Space)),
@@ -175,6 +176,7 @@ public sealed class MainViewModel : ObservableObject
     public GamesViewModel Games { get; }
     public OverclockViewModel Overclock { get; }
     public MemoryViewModel Memory { get; }
+    public FansViewModel Fans { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }
@@ -605,6 +607,7 @@ public sealed class MainViewModel : ObservableObject
         _games?.Dispose();
         _overlay?.Close();
         Background.Stop();
+        Fans.Shutdown();
         Freeze.Shutdown();
         Overclock.Shutdown();
         Memory.Shutdown();

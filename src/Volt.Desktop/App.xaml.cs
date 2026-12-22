@@ -145,8 +145,16 @@ if (!reportOnly)
                     foreach (string p in pages)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
+                        // "--snapshot-freeze": the real recorder on whatever window is in front.
+                        if (p == "freeze" && e.Args.Contains("--snapshot-freeze"))
+                        {
+                            _main.Freeze.Enabled = true;
+                            await Task.Delay(8000);
+                            await _main.Freeze.CaptureForegroundAsync();
+                        }
                         // "--snapshot-example": a made-up freeze on its page.
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
+                        if (p == "fans" && e.Args.Contains("--snapshot-example")) _main.Fans.ShowExample();
                         // "--snapshot-tab=<n>": tab of the opened recording.
                         if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))
                         {

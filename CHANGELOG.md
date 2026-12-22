@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   - A name is given only when it explains at least half of the delay. Pauses of programs that draw only when something changes are not called freezes.
   - `volt-cli blackbox` checks the recorder on delays with a known culprit.
 - **What grew** (Disk space → Folder map): sizes from earlier scans of a drive are kept, and Volt shows which folders and files grew or shrank since then. Every change is listed once, where it happened.
+- **Fan noise** (Tests and tuning): runs a motherboard fan from 100 % down to 40 % and finds with the microphone up to which speed it is not heard and where it hums, as advice for the BIOS fan curve. The sound is never stored; at 80 °C, on an unknown temperature and on cancelling the board gets the fan back. Volt does not control fans permanently.
 - **Would an upgrade help?** in every game recording: the frame rate a faster graphics card or processor could reach before the other part becomes the limit. The estimate must first reproduce the recorded frame rate; with a frame cap Volt gives none.
 - **Automatic graphics card tuning** (Overclocking → Graphics card, AMD Radeon): finds the lowest stable voltage, steps back by a margin and shows power, temperatures, fan speed and test speed before and after. Two goals: cooler and quieter at the same speed, or faster at the same power limit.
   - Every step is checked under a steady load and under irregular bursts; bursts reach the highest clocks, where too low a voltage fails first.
