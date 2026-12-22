@@ -1,0 +1,312 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace Volt.Windows.Space;
+
+/// <summary>Why a folder cannot be moved; <see cref="Key"/> is the suffix of a localisation key.</summary>
+public sealed class MoveException(string key, string detail = "") : IOException(key + (detail.Length > 0 ? ": " + detail : ""))
+{
+    public string Key { get; } = key;
+    public string Detail { get; } = detail;
+}
+
+/// <param name="Phase">"copy" or "verify".</param>
+public sealed record MoveProgress(string Phase, long Done, long Total);
+
+/// <param name="Leftover">Old copy that could not be deleted completely, or null.</param>
+public sealed record MoveResult(long Bytes, string? Leftover);
+
+/// <summary>
+/// Moves a folder to another drive and leaves a junction at the old path, so programs keep working. The original is
+/// deleted only after every file was read back from the new drive and matched, and nothing changed meanwhile. Any
+/// failure or cancellation before that point leaves the original exactly as it was.
+/// </summary>
+public static class FolderMover
+{
+    public const string OldSuffix = ".volt-old", PartialSuffix = ".volt-partial";
+    /// <summary>Free space that stays on the target drive.</summary>
+    public const long Reserve = 2L << 30;
+
+    /// <summary>Tests run on one drive.</summary>
+    [ThreadStatic] internal static bool AllowSameDrive;
+
+    private sealed record Item(string Relative, long Length, DateTime WriteUtc, FileAttributes Attributes, bool Folder);
+
+    public static MoveResult Move(string source, string target, CancellationToken token, IProgress<MoveProgress>? progress = null)
+    {
+        source = Normalize(source);
+        target = Normalize(target);
+        GuardSource(source);
+        if (IsLink(source)) throw new MoveException("link");
+        if (Directory.Exists(target) || File.Exists(target)) throw new MoveException("targetExists", target);
+        var items = Snapshot(source);
+        CheckTarget(source, target, items.Sum(i => i.Length));
+        CheckNotBusy(source);
+
+        CopyVerified(source, target, items, token, progress);
+        string old = source + OldSuffix;
+        try { Directory.Move(source, old); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DeleteTree(target);
+            throw new MoveException("busy", ex.Message);
+        }
+        try { CreateJunction(source, target); }
+        catch (Exception)
+        {
+            if (Directory.Exists(source)) Directory.Delete(source, recursive: false);
+            Directory.Move(old, source);
+            DeleteTree(target);
+            throw;
+        }
+        return new(items.Sum(i => i.Length), DeleteTree(old) ? null : old);
+    }
+
+    /// <summary>Brings a moved folder back: the junction is replaced by the real files and the copy on the other drive is removed.</summary>
+    public static MoveResult Restore(string source, string target, CancellationToken token, IProgress<MoveProgress>? progress = null)
+    {
+        source = Normalize(source);
+        target = Normalize(target);
+        if (!IsLink(source) || !SamePath(LinkTarget(source), target)) throw new MoveException("notMoved");
+        var items = Snapshot(target);
+        CheckTarget(target, source, items.Sum(i => i.Length));
+        CheckNotBusy(target);
+
+        string staged = source + ".volt-back";
+        CopyVerified(target, staged, items, token, progress);
+        Directory.Delete(source, recursive: false); // removes the junction only
+        Directory.Move(staged, source);
+        return new(items.Sum(i => i.Length), DeleteTree(target) ? null : target);
+    }
+
+    /// <summary>
+    /// Finishes or undoes a move that was interrupted by a power loss or a crash. Returns true when the folder is a
+    /// junction to the target (the move is complete), false when it is an ordinary folder again.
+    /// </summary>
+    public static bool Recover(string source, string target)
+    {
+        source = Normalize(source);
+        target = Normalize(target);
+        string old = source + OldSuffix, back = source + ".volt-back";
+        foreach (string partial in new[] { target + PartialSuffix, back + PartialSuffix })
+            if (Directory.Exists(partial)) DeleteTree(partial);
+        if (!Directory.Exists(source))
+        {
+            // Between the two renames: the verified original (or the verified returned copy) is waiting under another name.
+            if (Directory.Exists(old)) Directory.Move(old, source);
+            else if (Directory.Exists(back)) Directory.Move(back, source);
+        }
+        bool moved = Directory.Exists(source) && IsLink(source) && SamePath(LinkTarget(source), target);
+        if (moved)
+        {
+            if (Directory.Exists(back)) DeleteTree(back);
+            if (Directory.Exists(old) && Directory.Exists(target)) DeleteTree(old);
+        }
+        return moved;
+    }
+
+    public static bool IsLink(string path)
+    {
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static string Normalize(string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)) throw new MoveException("path", path);
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    }
+
+    private static bool SamePath(string? a, string b) => a is not null && string.Equals(Path.TrimEndingDirectorySeparator(a), b, StringComparison.OrdinalIgnoreCase);
+
+    private static string? LinkTarget(string path) => new DirectoryInfo(path).LinkTarget;
+
+    /// <summary>Folders of Windows and installed programs, drive roots and whole profile folders are never moved.</summary>
+    private static void GuardSource(string source)
+    {
+        if (!Directory.Exists(source)) throw new MoveException("missing", source);
+        if (string.Equals(Path.GetPathRoot(source), source, StringComparison.OrdinalIgnoreCase)) throw new MoveException("system");
+        static string Folder(Environment.SpecialFolder f) => Environment.GetFolderPath(f);
+        foreach (string tree in new[] { Folder(Environment.SpecialFolder.Windows), Folder(Environment.SpecialFolder.ProgramFiles), Folder(Environment.SpecialFolder.ProgramFilesX86) })
+            if (tree.Length > 0 && (source + "\\").StartsWith(tree + "\\", StringComparison.OrdinalIgnoreCase)) throw new MoveException("system");
+        // A folder that contains the profile's own folders is the profile or one of its containers.
+        foreach (string inner in new[] { Folder(Environment.SpecialFolder.LocalApplicationData), Folder(Environment.SpecialFolder.ApplicationData), Folder(Environment.SpecialFolder.UserProfile), Folder(Environment.SpecialFolder.CommonApplicationData), Folder(Environment.SpecialFolder.Windows) })
+            if (inner.Length > 0 && (inner + "\\").StartsWith(source + "\\", StringComparison.OrdinalIgnoreCase)) throw new MoveException("system");
+    }
+
+    private static void CheckTarget(string from, string to, long bytes)
+    {
+        string fromRoot = Path.GetPathRoot(from)!, toRoot = Path.GetPathRoot(to)!;
+        if (!AllowSameDrive && fromRoot.Equals(toRoot, StringComparison.OrdinalIgnoreCase)) throw new MoveException("sameDrive");
+        var drive = new DriveInfo(toRoot);
+        if (!drive.IsReady || drive.DriveType != DriveType.Fixed || drive.DriveFormat is not ("NTFS" or "ReFS")) throw new MoveException("drive", toRoot);
+        if (drive.AvailableFreeSpace < bytes + Reserve) throw new MoveException("space");
+    }
+
+    /// <summary>A folder with open files cannot be renamed; finding that out before copying saves the user a long wait.</summary>
+    private static void CheckNotBusy(string folder)
+    {
+        string probe = folder + OldSuffix;
+        if (Directory.Exists(probe)) throw new MoveException("leftover", probe);
+        try { Directory.Move(folder, probe); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new MoveException("busy", ex.Message); }
+        Directory.Move(probe, folder);
+    }
+
+    private static List<Item> Snapshot(string root)
+    {
+        var list = new List<Item>();
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false };
+        void Visit(string folder)
+        {
+            foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
+            {
+                // Links inside would be copied as contents or break; encrypted files would silently lose their protection.
+                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Encrypted)) != 0) throw new MoveException("links", info.FullName);
+                bool isFolder = info is DirectoryInfo;
+                list.Add(new(Path.GetRelativePath(root, info.FullName), info is FileInfo f ? f.Length : 0, info.LastWriteTimeUtc, info.Attributes, isFolder));
+                if (isFolder) Visit(info.FullName);
+            }
+        }
+        try { Visit(root); }
+        catch (UnauthorizedAccessException ex) { throw new MoveException("access", ex.Message); }
+        return list;
+    }
+
+    private static void CopyVerified(string from, string to, List<Item> items, CancellationToken token, IProgress<MoveProgress>? progress)
+    {
+        string partial = to + PartialSuffix;
+        if (Directory.Exists(partial)) DeleteTree(partial); // our own unfinished copy
+        long total = items.Sum(i => i.Length), done = 0;
+        try
+        {
+            Directory.CreateDirectory(partial);
+            var hashes = new byte[items.Count][];
+            var buffer = new byte[1 << 20];
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            void Report(string phase, bool force = false)
+            {
+                if (!force && clock.ElapsedMilliseconds < 200) return;
+                progress?.Report(new(phase, done, total));
+                clock.Restart();
+            }
+            foreach (var folder in items.Where(i => i.Folder)) Directory.CreateDirectory(Path.Combine(partial, folder.Relative));
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i].Folder) continue;
+                string destination = Path.Combine(partial, items[i].Relative);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                using (var input = new FileStream(Path.Combine(from, items[i].Relative), FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan))
+                using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1))
+                {
+                    if (items[i].Length > 0) output.SetLength(items[i].Length);
+                    int read;
+                    while ((read = input.Read(buffer)) > 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        hash.AppendData(buffer, 0, read);
+                        output.Write(buffer, 0, read);
+                        done += read;
+                        Report("copy");
+                    }
+                    output.Flush(flushToDisk: true);
+                }
+                hashes[i] = hash.GetHashAndReset();
+                File.SetLastWriteTimeUtc(destination, items[i].WriteUtc);
+            }
+            Report("copy", force: true);
+            done = 0;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i].Folder) continue;
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                using (var copy = new FileStream(Path.Combine(partial, items[i].Relative), FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan))
+                {
+                    int read;
+                    while ((read = copy.Read(buffer)) > 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        hash.AppendData(buffer, 0, read);
+                        done += read;
+                        Report("verify");
+                    }
+                }
+                if (!hash.GetHashAndReset().AsSpan().SequenceEqual(hashes[i])) throw new MoveException("mismatch", items[i].Relative);
+            }
+            // Attributes last: a read-only or hidden file could not be written above.
+            const FileAttributes kept = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive;
+            foreach (var item in items.AsEnumerable().Reverse())
+            {
+                string path = Path.Combine(partial, item.Relative);
+                if (item.Folder) Directory.SetLastWriteTimeUtc(path, item.WriteUtc);
+                if ((item.Attributes & kept) != 0) File.SetAttributes(path, (item.Folder ? FileAttributes.Directory : 0) | (item.Attributes & kept));
+            }
+            token.ThrowIfCancellationRequested();
+            static IEnumerable<(string, long, DateTime)> Files(List<Item> list) => list.Where(i => !i.Folder).Select(i => (i.Relative, i.Length, i.WriteUtc)).Order();
+            if (!Files(Snapshot(from)).SequenceEqual(Files(items))) throw new MoveException("changed");
+            Directory.Move(partial, to);
+        }
+        catch
+        {
+            if (Directory.Exists(partial)) DeleteTree(partial);
+            throw;
+        }
+    }
+
+    /// <summary>Deletes a folder without following links. Returns false when something remained.</summary>
+    private static bool DeleteTree(string root)
+    {
+        bool all = true;
+        var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true, RecurseSubdirectories = false };
+        void Visit(string folder)
+        {
+            foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options).ToList())
+            {
+                try
+                {
+                    if (info is DirectoryInfo && (info.Attributes & FileAttributes.ReparsePoint) == 0) { Visit(info.FullName); continue; }
+                    if ((info.Attributes & FileAttributes.ReadOnly) != 0) info.Attributes &= ~FileAttributes.ReadOnly;
+                    if (info is DirectoryInfo link) link.Delete(false); else info.Delete();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { all = false; }
+            }
+            try
+            {
+                var self = new DirectoryInfo(folder);
+                if ((self.Attributes & FileAttributes.ReadOnly) != 0) self.Attributes &= ~FileAttributes.ReadOnly;
+                self.Delete(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { all = false; }
+        }
+        Visit(root);
+        return all;
+    }
+
+    /// <summary>A junction needs no administrator rights, unlike a symbolic link.</summary>
+    internal static void CreateJunction(string link, string target)
+    {
+        const uint genericWrite = 0x40000000, openExisting = 3, backupSemantics = 0x02000000, openReparsePoint = 0x00200000, setReparsePoint = 0x000900A4, mountPoint = 0xA0000003;
+        Directory.CreateDirectory(link);
+        byte[] substitute = Encoding.Unicode.GetBytes(@"\??\" + target + "\\"), print = Encoding.Unicode.GetBytes(target);
+        var data = new byte[8 + 8 + substitute.Length + 2 + print.Length + 2];
+        BinaryPrimitives.WriteUInt32LittleEndian(data, mountPoint);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(4), (ushort)(data.Length - 8));
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(10), (ushort)substitute.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(12), (ushort)(substitute.Length + 2));
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(14), (ushort)print.Length);
+        substitute.CopyTo(data, 16);
+        print.CopyTo(data, 16 + substitute.Length + 2);
+        using var handle = CreateFile(link, genericWrite, 0, IntPtr.Zero, openExisting, backupSemantics | openReparsePoint, IntPtr.Zero);
+        if (handle.IsInvalid || !DeviceIoControl(handle, setReparsePoint, data, data.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
+            throw new MoveException("junction", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).Message);
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
+}

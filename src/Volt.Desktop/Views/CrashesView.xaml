@@ -50,6 +50,73 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
+            <!-- Investigation: suspects with evidence and an ordered plan -->
+            <StackPanel Visibility="{Binding HasSuspects, Converter={StaticResource Visible}}">
+                <DockPanel Margin="0,2,10,8">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding QuietText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <TextBlock Text="{i:T inv.title}" Style="{StaticResource SectionTitle}" Margin="0"/>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding Suspects}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Expander Style="{StaticResource RowCard}" Tag="{Binding Title}" IsExpanded="{Binding Main, Mode=OneTime}">
+                                <Expander.Header>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="18" Background="{DynamicResource WarnBgBrush}" Margin="0,0,14,0">
+                                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource WarningBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <c:Pill DockPanel.Dock="Right" Text="{Binding Label}" Kind="{Binding Kind}" Margin="10,0,0,0"/>
+                                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel>
+                                    <TextBlock Text="{i:T inv.evidence}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                                    <ItemsControl ItemsSource="{Binding Evidence}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,2">
+                                                    <Ellipse DockPanel.Dock="Left" Width="5" Height="5" Fill="{DynamicResource MutedTextBrush}" Margin="2,8,10,0" VerticalAlignment="Top"/>
+                                                    <TextBlock Text="{Binding}" Style="{StaticResource Body}"/>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{i:T inv.plan}" Style="{StaticResource Caption}" Margin="0,12,0,6"/>
+                                    <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="12,10" Margin="0,0,0,6">
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Width="26" Height="26" CornerRadius="13" Background="{DynamicResource InfoBgBrush}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                                            <TextBlock Text="{Binding Number}" FontWeight="SemiBold" Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <StackPanel DockPanel.Dock="Right" Margin="14,0,0,0">
+                                                            <CheckBox Content="{i:T inv.done}" IsChecked="{Binding Done}" HorizontalAlignment="Right"/>
+                                                            <TextBlock Text="{Binding DoneText}" Style="{StaticResource Muted}" FontSize="11" TextAlignment="Right" Visibility="{Binding DoneText, Converter={StaticResource Visible}}"/>
+                                                            <Button Content="{Binding PageText}" Margin="0,6,0,0" HorizontalAlignment="Right"
+                                                                    Command="{Binding DataContext.OpenStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                                    Visibility="{Binding HasPage, Converter={StaticResource Visible}}"/>
+                                                        </StackPanel>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                                            <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+                                                            <c:Pill Text="{Binding OutcomeText}" Kind="{Binding OutcomeKind}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                                    Visibility="{Binding OutcomeText, Converter={StaticResource Visible}}"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding InnocentText}" Style="{StaticResource Muted}" FontSize="12" Margin="2,2,10,4" Visibility="{Binding InnocentText, Converter={StaticResource Visible}}"/>
+                <TextBlock Text="{i:T inv.note}" Style="{StaticResource Muted}" FontSize="12" Margin="2,0,10,12"/>
+            </StackPanel>
             <Border Style="{StaticResource Card}" Visibility="{Binding HasTopDrivers, Converter={StaticResource Visible}}">
                 <StackPanel>
                     <TextBlock Text="{i:T crash.topDrivers}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>

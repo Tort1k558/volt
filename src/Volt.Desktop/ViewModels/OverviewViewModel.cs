@@ -127,7 +127,7 @@ public sealed class OverviewViewModel : PageViewModel
                 var row = new HealthRow(i);
                 PageViewModel target = i.Key switch
                 {
-                    "disk.lowSpace" => Main.Cleaner,
+                    "disk.lowSpace" => Main.Space,
                     "devices.problems" => Main.Drivers,
                     "disk.warning" or "disk.unhealthy" => Main.Disks,
                     "ram.slow" or "ram.single" or "ram.sameChannel" or "pagefile.off" => Main.Health,

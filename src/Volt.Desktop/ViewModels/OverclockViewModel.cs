@@ -267,6 +267,9 @@ public sealed class OverclockViewModel : PageViewModel
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 
+    public const string MemoryRunKind = "memtest";
+    private DateTime _memStartedUtc;
+
     private void StartMemTest()
     {
         if (!Confirm.Ask(Loc.T("oc.mem.confirm"))) return;
@@ -276,6 +279,7 @@ public sealed class OverclockViewModel : PageViewModel
             long free = FreeMemory();
             _memTest = new MemoryTest(new MemoryTestOptions { Passes = MemPasses, Share = MemShare });
             _memTest.Stopped += reason => Ui(() => OnMemStopped(reason));
+            _memStartedUtc = DateTime.UtcNow;
             _memTest.Start(free);
             MemStatus = Loc.F("oc.mem.allocated", ValueFormatter.Bytes(_memTest.AllocatedBytes, Culture), ValueFormatter.Bytes(_memTest.Status().LockedBytes, Culture));
         }
@@ -300,6 +304,13 @@ public sealed class OverclockViewModel : PageViewModel
             ? Loc.F("oc.mem.passed", ValueFormatter.Bytes(s.TestedBytes, Culture), s.Elapsed.ToString(@"h\:mm\:ss"))
             : s.Errors > 0 ? Loc.F("oc.mem.failedErrors", s.Errors) + bits
             : Loc.F("oc.mem.stopped", ValueFormatter.Bytes(s.TestedBytes, Culture))) ;
+        // A run without errors counts only when it went to the end.
+        if (s.Errors > 0 || reason == "done")
+            try
+            {
+                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes }));
+            }
+            catch (Exception) { /* history is optional */ }
         _memTest.Dispose();
         _memTest = null;
         MemProgress = 0;

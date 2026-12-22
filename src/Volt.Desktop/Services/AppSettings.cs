@@ -62,6 +62,11 @@ public sealed class AppSettings
     /// <summary>Host for the optional ping measurement; empty = off (Volt then sends nothing over the network).</summary>
     public string PingHost { get; set; } = "";
 
+    /// <summary>Folders the disk space helper moved to another drive (a junction stays at the old place).</summary>
+    public List<MovedFolder> MovedFolders { get; set; } = [];
+    /// <summary>Steps of the blue screen plan the user marked as done, with the time (UTC).</summary>
+    public Dictionary<string, DateTime> CrashSteps { get; set; } = [];
+
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public static string DefaultDirectory
@@ -118,6 +123,12 @@ public sealed class CustomAlert
     public bool Above { get; set; } = true;
     public double Threshold { get; set; }
     public int Seconds { get; set; } = 5;
+}
+
+public sealed class MovedFolder
+{
+    public string Source { get; set; } = "";
+    public string Target { get; set; } = "";
 }
 
 /// <summary>Per-game choices; null means "use the global setting".</summary>

@@ -1,0 +1,132 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
+using Volt.Desktop.Infrastructure;
+using Volt.Windows.Crashes;
+using Volt.Windows.Inventory;
+using Volt.Windows.Optimization;
+
+namespace Volt.Desktop.ViewModels;
+
+/// <summary>One step of the plan with the user's mark and, for changes, what happened to the crashes since.</summary>
+public sealed class CrashStepRow(int number, CrashStep step, DateTime? doneUtc, StepOutcome? outcome, CrashesViewModel owner) : ObservableObject
+{
+    public int Number => number;
+    public CrashStep Step => step;
+    public string Title => Loc.T($"inv.step.{step.Id}");
+    public string Why => Loc.T($"inv.step.{step.Id}.why");
+    public bool Done
+    {
+        get => doneUtc is not null;
+        set => owner.Mark(step, value);
+    }
+    public string DoneText => doneUtc is { } d ? Loc.F("inv.doneAt", d.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture)) : "";
+    public string OutcomeText => outcome is null ? "" : outcome.Kind switch
+    {
+        "failed" => Loc.F("inv.out.failed", outcome.NewCrashes),
+        "helped" => Loc.F("inv.out.helped", outcome.QuietDays),
+        _ => Loc.F("inv.out.waiting", outcome.QuietDays, outcome.NeededDays),
+    };
+    public string OutcomeKind => outcome?.Kind switch { "failed" => "bad", "helped" => "ok", _ => "info" };
+    public bool HasPage => step.Page.Length > 0;
+    public string PageText => HasPage ? Loc.T(step.Page) : "";
+}
+
+public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnlyList<string> Evidence, IReadOnlyList<CrashStepRow> Steps)
+{
+    public string Title => Loc.T($"inv.suspect.{Suspect.Id}");
+    public string Label => Loc.T(Main ? "inv.main" : "inv.also");
+    public string Kind => Main ? "bad" : "warn";
+    public string Glyph => Suspect.Id switch
+    {
+        "memory" => "\uE964", "driver" => "\uE90F", "storage" => "\uEDA2", "gpu" => "\uE7F4", "cpu" => "\uE950", _ => "\uE945",
+    };
+}
+
+/// <summary>Blue screen investigation: suspects with evidence, an ordered plan and whether a change helped.</summary>
+public sealed partial class CrashesViewModel
+{
+    private List<CrashInfo> _crashes = [];
+    private CrashFacts _facts = new();
+    private RelayCommand? _openStep;
+
+    public ObservableCollection<CrashSuspectCard> Suspects { get; } = [];
+    public bool HasSuspects => Suspects.Count > 0;
+    public string QuietText { get; private set; } = "";
+    /// <summary>Broken device entries without a loaded driver look alarming but cannot crash Windows.</summary>
+    public string InnocentText { get; private set; } = "";
+    public RelayCommand OpenStepCommand => _openStep ??= new RelayCommand(p =>
+    {
+        if (p is CrashStepRow { HasPage: true } row && Main.FindPage(row.Step.Page) is { } page) Main.Navigate(page);
+    });
+
+    private CrashFacts ReadFacts()
+    {
+        (long errors, DateTime? last) Errors(params string[] kinds)
+        {
+            long errors = 0;
+            DateTime? last = null;
+            foreach (var run in kinds.SelectMany(k => Services.Database.ListRuns(k)))
+            {
+                if (last is null || run.StartedUtc > last) last = run.StartedUtc;
+                try
+                {
+                    using var json = JsonDocument.Parse(run.Json);
+                    foreach (string name in new[] { "errors", "ComputeErrors", "VramErrors" })
+                        if (json.RootElement.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number) errors += e.GetInt64();
+                }
+                catch (JsonException) { }
+            }
+            return (errors, last);
+        }
+        var system = Errors(StressViewModel.RunKind, OverclockViewModel.MemoryRunKind);
+        return new CrashFacts
+        {
+            Memory = MemoryModules.Read(), ToolDrivers = CrashInvestigator.RunningToolDrivers(), HibernationEnabled = HibernationTweak.Enabled(),
+            Dumps = CrashInvestigator.DumpCount(), TestErrors = system.errors, LastTestUtc = system.last, GpuTestErrors = Errors(GpuStressPanel.RunKind).errors,
+        };
+    }
+
+    private string ReadInnocent()
+    {
+        try
+        {
+            // Codes for devices whose driver is missing, damaged in the registry or disabled: nothing is running for them.
+            var idle = DriverInventory.Read().Where(d => d.ProblemCode is 1 or 18 or 19 or 28 or 32 or 39 or 45).Select(d => d.Device).Distinct().Take(3).ToList();
+            return idle.Count == 0 ? "" : Loc.F("inv.innocent", string.Join(", ", idle));
+        }
+        catch (Exception) { return ""; }
+    }
+
+    private void BuildPlan()
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        var now = DateTime.UtcNow;
+        var marks = Services.Settings.CrashSteps;
+        Suspects.Clear();
+        int number = 1;
+        var used = new HashSet<string>();
+        foreach (var suspect in CrashInvestigator.Build(_crashes, _facts).Take(3))
+        {
+            var steps = new List<CrashStepRow>();
+            foreach (var step in suspect.Steps.Where(s => used.Add(s.Id)))
+            {
+                DateTime? done = marks.TryGetValue(step.Id, out var at) ? at : null;
+                var outcome = step.Change && done is { } changed ? CrashInvestigator.Judge(_crashes.Select(c => c.TimeUtc), changed, now) : null;
+                steps.Add(new CrashStepRow(number++, step, done, outcome, this));
+            }
+            var evidence = suspect.Evidence.Select(e => Loc.F("inv.ev." + e.Key, e.Args.Select(a => a is DateTime d ? d.ToLocalTime().ToString("d", culture) : a).ToArray())).ToList();
+            Suspects.Add(new CrashSuspectCard(suspect, Suspects.Count == 0, evidence, steps));
+        }
+        QuietText = _crashes.Count == 0 ? "" : Loc.F("inv.quiet", Math.Max(0, (int)(now - _crashes.Max(c => c.TimeUtc)).TotalDays));
+        foreach (string p in new[] { nameof(HasSuspects), nameof(QuietText), nameof(InnocentText) }) Raise(p);
+    }
+
+    public void Mark(CrashStep step, bool done)
+    {
+        if (done) Services.Settings.CrashSteps[step.Id] = DateTime.UtcNow;
+        else Services.Settings.CrashSteps.Remove(step.Id);
+        Services.Settings.Save();
+        Ui(BuildPlan);
+    }
+}

@@ -79,6 +79,7 @@ public sealed class MainViewModel : ObservableObject
         Stress = new StressViewModel(this);
         Latency = new LatencyViewModel(this);
         Cleaner = new CleanerViewModel(this);
+        Space = new SpaceViewModel(this);
         Health = new HealthViewModel(this);
         Crashes = new CrashesViewModel(this);
         Disks = new DisksViewModel(this);
@@ -96,7 +97,7 @@ public sealed class MainViewModel : ObservableObject
             new HubViewModel(this, "nav.performance", new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
             new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes)),
             new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.disks", Disks), new("nav.drivers", Drivers)),
-            new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.cleaner", Cleaner)),
+            new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.cleaner", Cleaner), new("nav.space", Space)),
         ];
         NavItems =
         [
@@ -165,6 +166,7 @@ public sealed class MainViewModel : ObservableObject
     public StressViewModel Stress { get; }
     public LatencyViewModel Latency { get; }
     public CleanerViewModel Cleaner { get; }
+    public SpaceViewModel Space { get; }
     public HealthViewModel Health { get; }
     public CrashesViewModel Crashes { get; }
     public DisksViewModel Disks { get; }

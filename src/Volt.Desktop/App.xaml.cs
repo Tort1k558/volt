@@ -131,6 +131,17 @@ if (!reportOnly)
                     foreach (string p in pages)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
+                        // "--snapshot-map=<folder>": show the disk map of that folder with its first branch open.
+                        if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-map=", StringComparison.Ordinal))?[15..] is { } mapRoot)
+                        {
+                            _main.Space.Tab = 1;
+                            _main.Space.Map.Root = mapRoot;
+                            await _main.Space.Map.ScanAsync();
+                            foreach (int _ in Enumerable.Range(0, 3))
+                                if (_main.Space.Map.Rows.LastOrDefault(r => r.Expanded) is var open && _main.Space.Map.Rows.FirstOrDefault(r => r.CanExpand && !r.Expanded && r.Depth > (open?.Depth ?? -1)) is { } row)
+                                    _main.Space.Map.Toggle(row);
+                            _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
+                        }
                         await Task.Delay(int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-wait=", StringComparison.Ordinal))?[16..], out int wait) ? wait : 5000);
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
                     }

@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.29.0-alpha.1] — 2026-12-22
+
+### Added
+- **Maintenance → Disk space → Helper**: recognises what fills the system drive — AI models (ComfyUI, Ollama, LM Studio, Hugging Face, Stability Matrix, GPT4All), Docker and WSL disks, page file, hibernation file, Steam games, developer caches — and offers a fitting action:
+  - *Move* to another drive: every file is copied, read back and compared by SHA-256 before the original is removed; a junction keeps the old path working; can be cancelled and brought back; an interrupted move is finished or undone at the next start. System folders, folders in use and folders with links are refused.
+  - *Compact* a Docker or WSL disk, *clear* unused Docker build cache, *turn off* hibernation. The page file advice uses its real peak usage.
+- **Blue screens → Investigation**: suspects (memory, driver, drive, graphics card, processor, power) with evidence from stop codes, documented parameters, module ratings, running tool drivers and Volt's own tests; an ordered plan. Mark a change as done and Volt compares the quiet days with the usual gap between crashes before saying whether it helped.
+- Results of the memory test are kept in the history and used by the investigation.
+
+### Changed
+- **Folder map** replaces the flat disk analysis: a real tree in which a subfolder is inside its folder, share of the parent, breadcrumbs, nested tiles, keyboard control. Lines always add up to the folder. "Long untouched" lists only the topmost folder of a branch.
+- Scanning runs in parallel and is about twice as fast (reference PC, 2.6 million files: 59 → 32 s). Sparse, compressed and cloud-only files count with their size on disk.
+- "Low disk space" on Overview and in the health check opens the helper.
+
 ## [0.28.0-alpha.1] — 2026-12-22
 
 ### Added

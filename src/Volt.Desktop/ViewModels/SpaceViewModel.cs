@@ -1,0 +1,318 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using Volt.Core.Localization;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Services;
+using Volt.Windows.Inventory;
+using Volt.Windows.Optimization;
+using Volt.Windows.Space;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed record TargetDrive(string Root, long Free, bool Rotational)
+{
+    public override string ToString() => Loc.F(Rotational ? "space.target.hdd" : "space.target.ssd", Root.TrimEnd('\\'), ValueFormatter.Bytes(Free, Loc.Instance.Localizer.Culture));
+}
+
+/// <summary>One recommendation of the disk space helper with its action.</summary>
+public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : ObservableObject
+{
+    private TargetDrive? _target;
+    public SpaceFinding Finding => finding;
+    private static string Bytes(long b) => ValueFormatter.Bytes(b, Loc.Instance.Localizer.Culture);
+    public string Title => finding.Name.Length > 0 ? Loc.F($"space.kind.{finding.Kind}", finding.Name) : Loc.T($"space.kind.{finding.Kind}");
+    public string Size => Bytes(finding.Bytes);
+    public string Location => finding.Path;
+    public double Share => owner.UsedBytes > 0 ? 100d * finding.Bytes / owner.UsedBytes : 0;
+    public string Glyph => finding.Kind switch
+    {
+        "models" => "\uE99A", "docker" or "wsl" => "\uE7B8", "steam" => "\uE7FC", "cache" => "\uE943", "hibernation" => "\uE708", _ => "\uE964",
+    };
+
+    public string Text => finding.Kind switch
+    {
+        "docker" when finding.Reclaimable is > 0 and var cache => Loc.F("space.text.docker.cache", Bytes(cache)),
+        "docker" => Loc.T(VirtualDisk.DockerRunning() ? "space.text.docker.running" : "space.text.docker"),
+        "pagefile" when owner.PagePeakMB > 0 => Loc.F(owner.PagePeakMB << 20 > finding.Bytes / 2 ? "space.text.pagefile.needed" : "space.text.pagefile.spare", Bytes(owner.PagePeakMB << 20)),
+        "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
+        "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
+        _ => Loc.T($"space.text.{finding.Kind}"),
+    };
+
+    public bool CanMove => finding.Kind == "models" && Targets.Count > 0;
+    public bool NoTarget => finding.Kind == "models" && Targets.Count == 0;
+    public string NoTargetText => Loc.F("space.noTarget", Bytes(finding.Bytes));
+    /// <summary>Drives with enough room for this folder.</summary>
+    public IReadOnlyList<TargetDrive> Targets => field ??= owner.Drives.Where(d => d.Free >= finding.Bytes + FolderMover.Reserve).ToList();
+    public TargetDrive? Target { get => _target ??= Targets.FirstOrDefault(); set => Set(ref _target, value); }
+
+    public string Command => finding.Command;
+    /// <summary>The main action; "" when there is only advice.</summary>
+    public string Action => finding.Kind switch
+    {
+        "models" => CanMove ? "move" : "",
+        "docker" when finding.Reclaimable is >= 1L << 30 => "dockercache",
+        "docker" => VirtualDisk.DockerRunning() ? "" : "compact",
+        "wsl" => "compact",
+        "hibernation" => owner.Elevated ? "hibernation" : "",
+        "pagefile" => "pagefile",
+        "cache" when finding.Command.Length > 0 => "copy",
+        _ => "",
+    };
+    public bool HasAction => Action.Length > 0;
+    public string ActionText => HasAction ? Loc.T("space.do." + Action) : "";
+}
+
+public sealed class MovedRow(MovedFolder moved)
+{
+    public MovedFolder Moved => moved;
+    public string Text => Loc.F("space.moved.row", moved.Source, moved.Target);
+}
+
+/// <summary>Disk space: the helper recognises large residents of the system drive; the map shows every folder.</summary>
+public sealed class SpaceViewModel : PageViewModel
+{
+    private bool _busy, _loaded;
+    private int _tab;
+    private string _status = "", _phase = "";
+    private double _progress = double.NaN;
+    private long _free, _used, _total;
+    private CancellationTokenSource? _work;
+
+    public SpaceViewModel(MainViewModel main) : base(main)
+    {
+        RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Busy);
+        CancelCommand = new RelayCommand(() => _work?.Cancel(), () => _work is not null);
+        ActCommand = new RelayCommand(p => { if (p is SpaceAdvice a) _ = ActAsync(a); }, _ => !Busy);
+        MapCommand = new RelayCommand(p =>
+        {
+            if (p is not SpaceAdvice a) return;
+            Tab = 1;
+            Map.ScanPath(Directory.Exists(a.Finding.Path) ? a.Finding.Path : Path.GetDirectoryName(a.Finding.Path)!);
+        }, _ => !Map.Busy);
+        RestoreCommand = new RelayCommand(p => { if (p is MovedRow r) _ = RestoreAsync(r.Moved); }, _ => !Busy);
+        CleanupCommand = new RelayCommand(() => Main.Navigate(Main.Cleaner));
+    }
+
+    public SpaceMapPanel Map { get; } = new();
+    public ObservableCollection<SpaceAdvice> Advice { get; } = [];
+    public ObservableCollection<MovedRow> Moved { get; } = [];
+    public bool HasMoved => Moved.Count > 0;
+    public RelayCommand RefreshCommand { get; }
+    public RelayCommand CancelCommand { get; }
+    public RelayCommand ActCommand { get; }
+    public RelayCommand MapCommand { get; }
+    public RelayCommand RestoreCommand { get; }
+    public RelayCommand CleanupCommand { get; }
+
+    /// <summary>0 = helper, 1 = map.</summary>
+    public int Tab { get => _tab; set => Set(ref _tab, value); }
+    public bool Elevated => Services.Elevated;
+    public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
+    public bool Working => _work is not null;
+    public bool NothingFound => _loaded && !Busy && Advice.Count == 0;
+    public string Status { get => _status; private set => Set(ref _status, value); }
+    public string Phase { get => _phase; private set => Set(ref _phase, value); }
+    public double Progress { get => _progress; private set { if (Set(ref _progress, value)) Raise(nameof(Indeterminate)); } }
+    public bool Indeterminate => double.IsNaN(_progress);
+
+    public IReadOnlyList<TargetDrive> Drives { get; private set; } = [];
+    public long PagePeakMB { get; private set; }
+    public long UsedBytes => _used;
+    public string DriveName => Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\');
+    public double UsedPercent => _total > 0 ? 100d * _used / _total : 0;
+    public string FreeText => _total == 0 ? "" : Loc.F("space.free", ValueFormatter.Bytes(_free, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(_total, Loc.Instance.Localizer.Culture), DriveName);
+    public string FreeKind => _total == 0 ? "none" : _free * 10 < _total ? "bad" : _free * 5 < _total ? "warn" : "ok";
+    public string FreeLabel => FreeKind == "none" ? "" : Loc.T("space.level." + FreeKind);
+    public string FreeBrush => FreeKind switch { "bad" => "CriticalBrush", "warn" => "WarningBrush", _ => "Line0Brush" };
+
+    public override void OnShown()
+    {
+        if (!_loaded && !Busy) _ = LoadAsync();
+    }
+
+    private async Task LoadAsync(string? keepStatus = null)
+    {
+        Busy = true;
+        Status = Loc.T("space.searching");
+        try
+        {
+            var pending = Services.Settings.MovedFolders.ToList();
+            var (findings, drives, page, moved) = await Task.Run(() =>
+            {
+                // A move interrupted by a power loss is finished or undone before anything else is offered.
+                var alive = new List<MovedFolder>();
+                foreach (var m in pending)
+                    try { if (FolderMover.Recover(m.Source, m.Target)) alive.Add(m); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { alive.Add(m); }
+                long peak = 0;
+                try { peak = PageFile.Read().Usage.Sum(u => (long)u.PeakMB); } catch (Exception) { }
+                return (SpaceAdvisor.Find(default), ReadDrives(), peak, alive);
+            });
+            if (moved.Count != pending.Count) { Services.Settings.MovedFolders = moved; Services.Settings.Save(); }
+            Drives = drives;
+            PagePeakMB = page;
+            var system = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
+            (_free, _total) = (system.AvailableFreeSpace, system.TotalSize);
+            _used = _total - _free;
+            Advice.Clear();
+            foreach (var f in findings) Advice.Add(new SpaceAdvice(f, this));
+            Moved.Clear();
+            foreach (var m in moved) Moved.Add(new MovedRow(m));
+            _loaded = true;
+            Status = keepStatus ?? "";
+        }
+        catch (Exception ex) { Status = Loc.F("opt.failed", ex.Message); }
+        finally
+        {
+            Busy = false;
+            foreach (string p in new[] { nameof(HasMoved), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
+        }
+    }
+
+    private static List<TargetDrive> ReadDrives()
+    {
+        string system = Path.GetPathRoot(Environment.SystemDirectory)!;
+        List<DiskDetail> disks = [];
+        try { disks = DiskDetails.Read(); } catch (Exception) { /* the drive type is a hint only */ }
+        return DriveInfo.GetDrives()
+            .Where(d => d.DriveType == DriveType.Fixed && d.IsReady && d.DriveFormat is "NTFS" or "ReFS" && !d.Name.Equals(system, StringComparison.OrdinalIgnoreCase))
+            .Select(d => new TargetDrive(d.Name, d.AvailableFreeSpace,
+                disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(d.Name.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))?.MediaType == "HDD"))
+            .OrderBy(d => d.Rotational).ThenByDescending(d => d.Free).ToList();
+    }
+
+    private Task ActAsync(SpaceAdvice advice) => advice.Action switch
+    {
+        "move" => MoveAsync(advice),
+        "compact" => CompactAsync(advice),
+        "dockercache" => RunAsync(Loc.F("space.confirm.dockercache", ValueFormatter.Bytes(advice.Finding.Reclaimable ?? 0, Loc.Instance.Localizer.Culture)), _ =>
+        {
+            VirtualDisk.ClearDockerBuildCache();
+            return Loc.T("space.done.dockercache");
+        }),
+        "hibernation" => HibernationAsync(),
+        "pagefile" => OpenPageFile(),
+        "copy" => CopyCommandText(advice),
+        _ => Task.CompletedTask,
+    };
+
+    private Task OpenPageFile()
+    {
+        Main.Optimization.SelectedTab = OptimizationViewModel.PageFileTab;
+        Main.Navigate(Main.Optimization);
+        return Task.CompletedTask;
+    }
+
+    private Task CopyCommandText(SpaceAdvice advice)
+    {
+        try { Clipboard.SetText(advice.Command); Status = Loc.F("space.copied", advice.Command); }
+        catch (System.Runtime.InteropServices.ExternalException) { Status = Loc.T("hw.ioError"); }
+        return Task.CompletedTask;
+    }
+
+    private async Task HibernationAsync()
+    {
+        await Main.Optimization.ApplyOneAsync("hibernate");
+        await LoadAsync(Main.Optimization.Status);
+    }
+
+    private Task CompactAsync(SpaceAdvice advice)
+    {
+        if (advice.Finding.Kind == "docker" && VirtualDisk.DockerRunning()) { Status = Loc.T("space.text.docker.running"); return Task.CompletedTask; }
+        return RunAsync(Loc.T("space.confirm.compact"), token =>
+        {
+            long freed = VirtualDisk.StopWslAndCompact(advice.Finding.Path, token);
+            return freed >= 1 << 20 ? Loc.F("space.done.compact", ValueFormatter.Bytes(freed, Loc.Instance.Localizer.Culture)) : Loc.T("space.done.compactNothing");
+        });
+    }
+
+    private async Task MoveAsync(SpaceAdvice advice)
+    {
+        if (advice.Target is not { } drive) return;
+        string source = advice.Finding.Path, target = FreeName(Path.Combine(drive.Root, "VoltMoved", advice.Finding.Name + "-" + Path.GetFileName(source)));
+        string question = Loc.F("space.confirm.move", advice.Title, advice.Size, target) + (drive.Rotational ? "\n\n" + Loc.T("space.confirm.hdd") : "");
+        var record = new MovedFolder { Source = source, Target = target };
+        await RunAsync(question, token =>
+        {
+            // Recorded first: after a power loss Volt knows what to finish or undo.
+            Services.Settings.MovedFolders.Add(record);
+            Services.Settings.Save();
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                var result = FolderMover.Move(source, target, token, MoveReporter());
+                string done = Loc.F("space.done.move", ValueFormatter.Bytes(result.Bytes, Loc.Instance.Localizer.Culture), target);
+                return result.Leftover is null ? done : done + " " + Loc.F("space.leftover", result.Leftover);
+            }
+            catch
+            {
+                Services.Settings.MovedFolders.Remove(record);
+                Services.Settings.Save();
+                throw;
+            }
+        });
+    }
+
+    private Task RestoreAsync(MovedFolder moved) => RunAsync(Loc.F("space.confirm.restore", moved.Target, moved.Source), token =>
+    {
+        var result = FolderMover.Restore(moved.Source, moved.Target, token, MoveReporter());
+        Services.Settings.MovedFolders.Remove(moved);
+        Services.Settings.Save();
+        string done = Loc.F("space.done.restore", moved.Source);
+        return result.Leftover is null ? done : done + " " + Loc.F("space.leftover", result.Leftover);
+    });
+
+    private static string FreeName(string path)
+    {
+        string name = path;
+        for (int i = 2; Directory.Exists(name) || File.Exists(name); i++) name = $"{path}-{i}";
+        return name;
+    }
+
+    private IProgress<MoveProgress> MoveReporter() => new DirectProgress(p => Ui(() =>
+    {
+        Progress = p.Total > 0 ? 100d * p.Done / p.Total : double.NaN;
+        var culture = Loc.Instance.Localizer.Culture;
+        Phase = Loc.F("space.phase." + p.Phase, ValueFormatter.Bytes(p.Done, culture), ValueFormatter.Bytes(p.Total, culture));
+    }));
+
+    private sealed class DirectProgress(Action<MoveProgress> report) : IProgress<MoveProgress>
+    {
+        public void Report(MoveProgress value) => report(value);
+    }
+
+    /// <summary>Asks, runs a long operation off the UI thread and refreshes the list.</summary>
+    private async Task RunAsync(string question, Func<CancellationToken, string> work)
+    {
+        if (Busy || !Confirm.Ask(question)) return;
+        using var source = new CancellationTokenSource();
+        _work = source;
+        Busy = true;
+        Progress = double.NaN;
+        Phase = Loc.T("opt.working");
+        Status = "";
+        Raise(nameof(Working));
+        string result;
+        try { result = await Task.Run(() => work(source.Token)); }
+        catch (OperationCanceledException) { result = Loc.T("space.move.cancelled"); }
+        catch (MoveException ex) { result = Loc.T("space.error." + ex.Key) + (ex.Detail.Length > 0 ? " " + ex.Detail : ""); }
+        catch (Exception ex) { result = Loc.F("opt.failed", ex.Message); }
+        finally
+        {
+            _work = null;
+            Busy = false;
+            Raise(nameof(Working));
+        }
+        await LoadAsync(result);
+    }
+
+    public override void OnLanguageChanged()
+    {
+        Map.RefreshTexts();
+        if (_loaded && !Busy) _ = LoadAsync();
+        base.OnLanguageChanged();
+    }
+}

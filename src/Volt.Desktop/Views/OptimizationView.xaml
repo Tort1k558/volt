@@ -44,7 +44,6 @@
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsSelected, ElementName=SpaceTab}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                         <DataTrigger Binding="{Binding IsSelected, ElementName=JobsTab}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                     </Style.Triggers>
                 </Style>
@@ -71,7 +70,7 @@
         </DockPanel>
 
         </StackPanel>
-        <TabControl Background="Transparent" BorderThickness="0">
+        <TabControl Background="Transparent" BorderThickness="0" SelectedIndex="{Binding SelectedTab}">
             <TabItem x:Name="SettingsTab" Header="{i:T opt.tab.settings}">
                 <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
@@ -137,9 +136,6 @@
                 </DockPanel>
             </TabItem>
 
-            <TabItem x:Name="SpaceTab" Header="{i:T space.tab}">
-                <v:DiskAnalysisView DataContext="{Binding DiskAnalysis}"/>
-            </TabItem>
             <TabItem x:Name="JobsTab" Header="{i:T jobs.tab}">
                 <v:SchedulerView DataContext="{Binding Scheduler}"/>
             </TabItem>

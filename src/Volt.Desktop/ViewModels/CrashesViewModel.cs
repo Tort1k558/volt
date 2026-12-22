@@ -26,7 +26,7 @@ public sealed class DriverCount(string driver, int count)
 }
 
 /// <summary>Blue screens: when, which stop code, which driver is most likely involved.</summary>
-public sealed class CrashesViewModel : PageViewModel
+public sealed partial class CrashesViewModel : PageViewModel
 {
     private bool _busy, _loaded, _needsAdmin;
     private string _summary = "";
@@ -77,7 +77,8 @@ public sealed class CrashesViewModel : PageViewModel
 
     public override void OnShown()
     {
-        if (!_loaded && !Busy) _ = LoadAsync();
+        // Again on every visit: a finished memory test or a fixed driver changes the plan.
+        if (!Busy) _ = LoadAsync();
     }
 
     private async Task LoadAsync()
@@ -113,6 +114,9 @@ public sealed class CrashesViewModel : PageViewModel
             foreach (var g in crashes.GroupBy(c => c.BugCheck).OrderByDescending(g => g.Count()).Take(4))
                 TopCodes.Add($"{CrashAnalyzer.Name(g.Key)} × {g.Count()}");
             foreach (string p in new[] { nameof(YearCount), nameof(RecentCount), nameof(AppCrashCount) }) Raise(p);
+            _crashes = crashes;
+            (_facts, InnocentText) = await Task.Run(() => (ReadFacts(), crashes.Count > 0 ? ReadInnocent() : ""));
+            BuildPlan();
             _loaded = true;
             FilterRows();
         }

@@ -64,6 +64,8 @@ Every finding says what was observed, what to try next, and **what it does not p
 | | |
 |---|---|
 | **Overclocking** | **Weak link** (mixed memory kits, modules above/below their rated speed, single channel, what limits FPS in recorded games); **MemTest-style RAM test** inside Windows (6 algorithms, all cores, flipped-bit statistics) and rated module speeds from part numbers; **AMD graphics card tuning** through the driver (power limit, clock, voltage, video memory, undervolt, reset). |
+| **Disk space** | **Helper** for a full system drive: recognises AI models, Docker and WSL disks, the page and hibernation files, Steam and developer caches, and offers a fitting action (verified move to another drive with a link and a way back, compacting, turning off). **Folder map**: a real tree with nested tiles, largest files, long untouched folders. |
+| **Blue screen investigation** | Suspects with evidence from stop codes, their documented parameters and the PC's configuration, an ordered plan, and whether a change helped. |
 | **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits; GPU PCIe link and **Resizable BAR (SAM)**, HAGS, Game Mode; monitor refresh rate; power plan; **Windows start time and the programs that slow it**; pending restart; free space, page file; device problems, old GPU driver, temperatures. Masonry cards, one-file HTML PC report. |
 | **System** | **Change history** (BIOS, memory, GPU driver, disks, Windows, drivers and installed updates over time) and inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
 | **Disks** | Start the drive's own short/extended self-test and read the result; NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
@@ -167,7 +169,7 @@ Frame capture uses [Intel PresentMon](https://github.com/GameTechDev/PresentMon)
 
 ## Roadmap
 
-- **Next** — disk space helper, step-by-step blue screen investigation, stutter causes in game recordings, in-app update.
+- **Next** — stutter causes in game recordings, in-app update, before/after measurement of settings.
 - **Later** — CPU power limits (PPT/TDC/EDC), AGESA version, SSD endurance (TBW), Vulkan/D3D12 GPU tests.
 - **1.0** — signed releases, documented compatibility matrix from community reports.
 

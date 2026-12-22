@@ -1,0 +1,238 @@
+<UserControl x:Class="Volt.Desktop.Views.SpaceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
+             xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <UserControl.Resources>
+        <!-- One line of the folder tree: indent, arrow, icon, name | share of the parent | size | files | date -->
+        <DataTemplate x:Key="SpaceRow">
+            <Grid Height="34">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="112"/>
+                    <ColumnDefinition Width="82"/>
+                    <ColumnDefinition Width="84"/>
+                </Grid.ColumnDefinitions>
+                <DockPanel Margin="{Binding Indent}" ToolTip="{Binding FullPath}">
+                    <Button DockPanel.Dock="Left" Width="24" Height="24" Padding="0" MinHeight="0" Background="Transparent" BorderThickness="0" Focusable="False"
+                            Content="{Binding Chevron}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" IsHitTestVisible="{Binding CanExpand}"
+                            Command="{Binding DataContext.Map.ToggleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{i:T space.toggle}"/>
+                    <TextBlock x:Name="Icon" DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Width="22" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Line0Brush}"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="NameText" Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding FullPath}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding ShowPath, Converter={StaticResource Visible}}"/>
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ShareText}" FontSize="11" Width="36" TextAlignment="Right" Foreground="{DynamicResource MutedTextBrush}"/>
+                    <Grid Height="6">
+                        <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="3"/>
+                        <c:PercentBar Value="{Binding Share}" Fill="{DynamicResource Line0Brush}"/>
+                    </Grid>
+                </DockPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Size}" FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock Grid.Column="3" Text="{Binding Date}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsRest}" Value="True">
+                    <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                    <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel Margin="24,16,16,12">
+        <TextBlock DockPanel.Dock="Top" Text="{i:T nav.space}" Style="{StaticResource PageTitle}"/>
+        <TabControl SelectedIndex="{Binding Tab}">
+            <!-- ============ Helper ============ -->
+            <TabItem Header="{i:T space.helper}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Padding="20,16" Margin="0,0,10,12">
+                            <StackPanel>
+                                <DockPanel>
+                                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                        <Button Content="{i:T nav.cleaner}" Command="{Binding CleanupCommand}" Margin="0,0,8,0"/>
+                                        <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}"/>
+                                    </WrapPanel>
+                                    <c:Pill DockPanel.Dock="Right" Text="{Binding FreeLabel}" Kind="{Binding FreeKind}" Margin="0,0,14,0" Visibility="{Binding FreeLabel, Converter={StaticResource Visible}}"/>
+                                    <TextBlock Text="{Binding FreeText}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <Grid Height="10" Margin="0,12,0,0">
+                                    <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="5"/>
+                                    <c:PercentBar Value="{Binding UsedPercent}" Fill="{Binding FreeBrush, Converter={StaticResource ResourceBrush}}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Status}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,10,0,0" Visibility="{Binding Status, Converter={StaticResource Visible}}"/>
+                                <StackPanel Margin="0,10,0,0" Visibility="{Binding Working, Converter={StaticResource Visible}}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="{i:T common.cancel}" Command="{Binding CancelCommand}"/>
+                                        <TextBlock Text="{Binding Phase}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ProgressBar Height="6" Margin="0,8,0,0" Maximum="100" Value="{Binding Progress, Mode=OneWay, FallbackValue=0}" IsIndeterminate="{Binding Indeterminate}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{i:T space.nothing}" Style="{StaticResource Muted}" Visibility="{Binding NothingFound, Converter={StaticResource Visible}}"/>
+                        <ItemsControl ItemsSource="{Binding Advice}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,10,8">
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Badge0Brush}" Margin="0,0,14,0" VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Foreground="{DynamicResource Line0Brush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel DockPanel.Dock="Right" Width="130" Margin="16,0,0,0">
+                                                <TextBlock Text="{Binding Size}" FontSize="18" FontWeight="SemiBold" TextAlignment="Right" Foreground="{DynamicResource TextBrush}"/>
+                                                <Grid Height="4" Margin="0,8,0,0">
+                                                    <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="2"/>
+                                                    <c:PercentBar Value="{Binding Share}" Fill="{DynamicResource Line0Brush}"/>
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Location}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}"/>
+                                                <TextBlock Text="{Binding Text}" Style="{StaticResource Body}" Margin="0,6,0,0"/>
+                                                <TextBlock Text="{Binding NoTargetText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                           Visibility="{Binding NoTarget, Converter={StaticResource Visible}}"/>
+                                                <WrapPanel Margin="0,10,0,0">
+                                                    <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" MinWidth="220" Margin="0,0,8,4"
+                                                              AutomationProperties.Name="{i:T space.drive}" Visibility="{Binding CanMove, Converter={StaticResource Visible}}"/>
+                                                    <Button Content="{Binding ActionText}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"
+                                                            Command="{Binding DataContext.ActCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                            Visibility="{Binding HasAction, Converter={StaticResource Visible}}"/>
+                                                    <Button Content="{i:T space.onMap}" Margin="0,0,8,4"
+                                                            Command="{Binding DataContext.MapCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Visibility="{Binding HasMoved, Converter={StaticResource Visible}}" Margin="0,8,10,0">
+                            <TextBlock Text="{i:T space.moved}" Style="{StaticResource Caption}"/>
+                            <ItemsControl ItemsSource="{Binding Moved}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="{i:T space.restore}" Margin="12,0,0,0"
+                                                        Command="{Binding DataContext.RestoreCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ============ Map ============ -->
+            <TabItem Header="{i:T space.map}">
+                <DockPanel DataContext="{Binding Map}" Margin="0,0,10,0">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,2,0,8">
+                        <Button DockPanel.Dock="Right" Content="{i:T space.scan}" Style="{DynamicResource AccentButtonStyle}" Command="{Binding ScanCommand}"
+                                AutomationProperties.AutomationId="AnalyzeDisk" Visibility="{Binding Idle, Converter={StaticResource Visible}}"/>
+                        <Button DockPanel.Dock="Right" Content="{i:T space.stop}" Command="{Binding CancelCommand}" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
+                        <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Drives}" SelectedItem="{Binding SelectedDrive}" IsEnabled="{Binding Idle}" Width="84"
+                                  AutomationProperties.Name="{i:T space.drive}" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Left" Content="{i:T space.pick}" Command="{Binding PickCommand}" Margin="0,0,14,0"/>
+                        <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                    </DockPanel>
+                    <ProgressBar DockPanel.Dock="Top" Height="3" Margin="0,0,0,8" IsIndeterminate="True" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
+                    <WrapPanel DockPanel.Dock="Top" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
+                        <ListBox SelectedIndex="{Binding Mode}" Style="{StaticResource Segmented}" Margin="0,0,12,8" AutomationProperties.Name="{i:T space.map}">
+                            <ListBoxItem Content="{i:T space.folders}"/>
+                            <ListBoxItem Content="{i:T space.largest}"/>
+                            <ListBoxItem Content="{i:T space.unused}"/>
+                        </ListBox>
+                        <ComboBox ItemsSource="{Binding SizeChoices}" SelectedIndex="{Binding SizeIndex}" MinWidth="120" Margin="0,0,8,8" VerticalAlignment="Center" AutomationProperties.Name="{i:T space.size}"
+                                  Visibility="{Binding IsTree, Converter={StaticResource Hidden}}"/>
+                        <ComboBox ItemsSource="{Binding AgeChoices}" SelectedIndex="{Binding AgeIndex}" MinWidth="190" Margin="0,0,8,8" VerticalAlignment="Center" AutomationProperties.Name="{i:T space.activity}"
+                                  Visibility="{Binding IsUnused, Converter={StaticResource Visible}}"/>
+                        <TextBlock Text="{Binding Results}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="4,0,0,8"/>
+                    </WrapPanel>
+                    <!-- Path: every part is a button -->
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasReport}" Value="True"/>
+                                            <Condition Binding="{Binding IsTree}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <Button DockPanel.Dock="Left" Content="&#xE74A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding UpCommand}" Padding="9,5" Margin="0,0,8,0"
+                                ToolTip="{i:T space.up}" AutomationProperties.Name="{i:T space.up}"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding CurrentSize}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource TextBrush}"/>
+                        <ItemsControl ItemsSource="{Binding Crumbs}" Focusable="False" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="{Binding Name}" Padding="7,3" MinHeight="0" Background="Transparent" BorderThickness="0"
+                                                Command="{Binding DataContext.Map.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                        <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="9" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
+                        <Button DockPanel.Dock="Right" Content="{i:T space.reveal}" Command="{Binding RevealCommand}"/>
+                        <TextBlock Text="{i:T space.hint}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    </DockPanel>
+                    <Grid Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition>
+                                <ColumnDefinition.Style>
+                                    <Style TargetType="ColumnDefinition">
+                                        <Setter Property="Width" Value="0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsTree}" Value="True"><Setter Property="Width" Value="2*"/></DataTrigger>
+                                            <!-- Names matter more than tiles in a narrow window. -->
+                                            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=900}" Value="True"><Setter Property="Width" Value="0"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ColumnDefinition.Style>
+                            </ColumnDefinition>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="4" Margin="0">
+                            <ListBox x:Name="Tree" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ItemTemplate="{StaticResource SpaceRow}" Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                     PreviewKeyDown="OnTreeKey" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="{i:T space.map}">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                        <Setter Property="Padding" Value="6,0"/>
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
+                                        <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick"/>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource Card}" Padding="6" Margin="10,0,0,0">
+                            <c:Treemap Root="{Binding Current}" Highlight="{Binding SelectedNode}" SelectCommand="{Binding ShowCommand}" OpenCommand="{Binding OpenCommand}"
+                                       AutomationProperties.Name="{i:T space.tiles}"/>
+                        </Border>
+                    </Grid>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

@@ -180,7 +180,10 @@ public sealed class OptimizationViewModel : PageViewModel
         OpenCleanupCommand = new RelayCommand(() => Main.Navigate(Main.Cleaner));
     }
 
-    public DiskAnalysisPanel DiskAnalysis { get; } = new();
+    /// <summary>Index of the "Page file" tab in OptimizationView.</summary>
+    public const int PageFileTab = 4;
+    private int _selectedTab;
+    public int SelectedTab { get => _selectedTab; set => Set(ref _selectedTab, value); }
     public SchedulerPanel Scheduler { get; } = new();
     public OptimizationJournal Journal { get; }
     public bool Elevated => Services.Elevated;
@@ -295,9 +298,22 @@ public sealed class OptimizationViewModel : PageViewModel
         }
     }
 
-    private async Task ApplyAsync(IEnumerable<TweakRow> source)
+    /// <summary>Applies one setting from another page, with the same confirmation and undo journal, without a restore point.</summary>
+    public async Task ApplyOneAsync(string id)
     {
-        var chosen = source.Where(r => r.Selected).ToList();
+        var row = Rows.First(r => r.Tweak.Id == id);
+        row.Publish(await Task.Run(row.ReadNow), keepSelection: true);
+        if (!row.CanSelect || Busy) return;
+        bool restorePoint = _createRestorePoint;
+        _createRestorePoint = false;
+        try { await ApplyChosenAsync([row]); }
+        finally { _createRestorePoint = restorePoint; }
+    }
+
+    private Task ApplyAsync(IEnumerable<TweakRow> source) => ApplyChosenAsync(source.Where(r => r.Selected).ToList());
+
+    private async Task ApplyChosenAsync(List<TweakRow> chosen)
+    {
         if (chosen.Count == 0) return;
         string list = string.Join("\n", chosen.Select(r => "• " + r.Title + (r.IsRisky ? $" ({r.RiskText})" : "")));
         bool restart = chosen.Any(r => r.Tweak.Effect == TweakEffect.Restart);
@@ -466,7 +482,6 @@ public sealed class OptimizationViewModel : PageViewModel
     {
         foreach (var r in Rows.Concat(ServiceRows)) r.RefreshTexts();
         foreach (var row in StartupRows) row.RefreshTexts();
-        DiskAnalysis.RefreshTexts();
         Scheduler.RefreshTexts();
         RowsView.Refresh();
         if (_loaded) { _ = LoadPageFileAsync(); StartupChanged(); }

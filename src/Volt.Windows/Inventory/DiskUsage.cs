@@ -1,24 +1,83 @@
 using System.Diagnostics;
-using System.IO;
+using System.IO.Enumeration;
+using System.Runtime.InteropServices;
 
 namespace Volt.Windows.Inventory;
 
-public sealed record SpaceEntry(string Path, bool Folder, long Bytes, DateTime? ActivityUtc);
-public sealed record SpaceProgress(long Files, long Bytes, int Skipped);
-public sealed record SpaceReport(SpaceProgress Totals, IReadOnlyList<SpaceEntry> Entries, DateTime ScannedUtc)
+/// <summary>
+/// A folder or a file in the scanned tree. A folder's size includes everything inside it, so a child is always a part
+/// of its parent: <c>Bytes = sum of Children + SmallBytes</c>.
+/// </summary>
+public sealed class SpaceNode
 {
-    public IEnumerable<SpaceEntry> Largest(bool folders, long minimumBytes, int days) =>
-        Entries.Where(e => e.Folder == folders && e.Bytes >= minimumBytes &&
-            (days == 0 || e.ActivityUtc <= ScannedUtc.AddDays(-days)))
-            .OrderByDescending(e => e.Bytes).Take(DiskUsage.Limit);
+    public required string Name { get; init; }
+    public SpaceNode? Parent { get; internal set; }
+    public bool Folder { get; init; }
+    public long Bytes { get; internal set; }
+    /// <summary>Files inside the folder and its subfolders (1 for a file).</summary>
+    public long Files { get; internal set; }
+    /// <summary>Newest access, write or creation time of anything inside; null when a part could not be read.</summary>
+    public DateTime? ActivityUtc { get; internal set; }
+    /// <summary>Folders and files of at least 1 MB, largest first.</summary>
+    public IReadOnlyList<SpaceNode> Children { get; internal set; } = [];
+    /// <summary>Everything smaller than 1 MB directly inside this folder, as one sum.</summary>
+    public long SmallBytes { get; internal set; }
+    public string Path => Parent is null ? Name : System.IO.Path.Combine(Parent.Path, Name);
+
+    public IEnumerable<SpaceNode> Descendants()
+    {
+        var stack = new Stack<SpaceNode>(Children);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            yield return node;
+            foreach (var child in node.Children) stack.Push(child);
+        }
+    }
 }
 
-/// <summary>Logical sizes only. Never open file contents or descend through reparse points.</summary>
+public sealed record SpaceProgress(long Files, long Bytes, int Skipped);
+
+public sealed record SpaceReport(SpaceProgress Totals, SpaceNode Root, DateTime ScannedUtc)
+{
+    public List<SpaceNode> LargestFiles(long minimumBytes) =>
+        Root.Descendants().Where(n => !n.Folder && n.Bytes >= minimumBytes).OrderByDescending(n => n.Bytes).Take(DiskUsage.Limit).ToList();
+
+    /// <summary>
+    /// Items without activity for the given days. Only the topmost match of a branch is returned: a folder and its own
+    /// subfolder never appear side by side, so the sizes can be added up.
+    /// </summary>
+    public List<SpaceNode> Unused(int days, long minimumBytes)
+    {
+        var limit = ScannedUtc.AddDays(-days);
+        var found = new List<SpaceNode>();
+        var stack = new Stack<SpaceNode>(Root.Children);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (node.Bytes < minimumBytes) continue;
+            if (node.ActivityUtc <= limit) found.Add(node);
+            else foreach (var child in node.Children) stack.Push(child);
+        }
+        return found.OrderByDescending(n => n.Bytes).Take(DiskUsage.Limit).ToList();
+    }
+}
+
+/// <summary>Reads names, sizes and dates only. Never opens file contents or follows links and junctions.</summary>
 public static class DiskUsage
 {
     public const int Limit = 500;
     public const long MiB = 1L << 20;
-    public static IReadOnlyList<int> Ages { get; } = [0, 30, 90, 180, 365];
+    private const int MaxDepth = 200;
+    /// <summary>Folders down to this depth are read in parallel; deeper ones belong to one of those branches.</summary>
+    private const int ParallelDepth = 5;
+
+    private readonly record struct Entry(string? Name, bool Folder, FileAttributes Attributes, long Length, DateTime Activity);
+
+    private static readonly EnumerationOptions Options = new()
+    {
+        AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false, ReturnSpecialDirectories = false, BufferSize = 64 * 1024,
+    };
 
     public static SpaceReport Scan(string root, CancellationToken token, IProgress<SpaceProgress>? progress = null)
     {
@@ -27,73 +86,118 @@ public static class DiskUsage
         if (!directory.Exists || directory.Attributes.HasFlag(FileAttributes.ReparsePoint))
             throw new DirectoryNotFoundException(directory.FullName);
 
-        var now = DateTime.UtcNow;
-        long files = 0, bytes = 0;
+        long files = 0, bytes = 0, lastReport = Stopwatch.GetTimestamp();
         int skipped = 0;
-        var clock = Stopwatch.StartNew();
-        // Keep the largest entries in each age bucket, so old files cannot be displaced by new ones.
-        var heaps = new Dictionary<(bool, int), PriorityQueue<SpaceEntry, long>>();
-        void Keep(FileSystemInfo item, long size, DateTime? activity)
+        var parallel = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8) };
+
+        void Report()
         {
-            if (size < MiB) return;
-            int age = activity.HasValue ? (int)(now - activity.Value).TotalDays : 0;
-            int bucket = Ages.LastOrDefault(days => days <= age);
-            var key = (item is DirectoryInfo, bucket);
-            if (!heaps.TryGetValue(key, out var heap)) heaps[key] = heap = new();
-            if (heap.Count == Limit && heap.Peek().Bytes >= size) return;
-            heap.Enqueue(new(item.FullName, key.Item1, size, activity), size);
-            if (heap.Count > Limit) heap.Dequeue();
+            long last = Interlocked.Read(ref lastReport), now = Stopwatch.GetTimestamp();
+            if (progress is null || now - last < Stopwatch.Frequency / 4 || Interlocked.CompareExchange(ref lastReport, now, last) != last) return;
+            progress.Report(new(Interlocked.Read(ref files), Interlocked.Read(ref bytes), Volatile.Read(ref skipped)));
         }
 
-        DateTime Visit(DirectoryInfo folder, int depth)
+        SpaceNode Visit(string path, string name, int depth)
         {
             token.ThrowIfCancellationRequested();
-            long start = bytes;
-            int before = skipped;
+            var folders = new List<string>();
+            var children = new List<SpaceNode>();
+            long own = 0, count = 0, small = 0;
             var newest = DateTime.MinValue;
+            bool complete = true;
             try
             {
-                foreach (var item in folder.EnumerateFileSystemInfos())
+                var entries = new FileSystemEnumerable<Entry>(path, static (ref FileSystemEntry e) =>
                 {
-                    token.ThrowIfCancellationRequested();
-                    if (clock.ElapsedMilliseconds >= 250)
-                    {
-                        progress?.Report(new(files, bytes, skipped));
-                        clock.Restart();
-                    }
-                    try
-                    {
-                        if ((item.Attributes & FileAttributes.ReparsePoint) != 0) { skipped++; continue; }
-                        DateTime activity;
-                        if (item is DirectoryInfo child)
-                        {
-                            if (depth >= 128) { skipped++; continue; }
-                            activity = Visit(child, depth + 1);
-                        }
-                        else if (item is FileInfo file)
-                        {
-                            long length = file.Length;
-                            activity = file.LastAccessTimeUtc;
-                            if (file.LastWriteTimeUtc > activity) activity = file.LastWriteTimeUtc;
-                            if (file.CreationTimeUtc > activity) activity = file.CreationTimeUtc;
-                            files++;
-                            bytes += length;
-                            Keep(file, length, activity.Year > 1601 ? activity : null);
-                            if (activity.Year <= 1601) skipped++;
-                        }
-                        else continue;
-                        if (activity > newest) newest = activity;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped++; }
+                    long length = e.IsDirectory ? 0 : e.Length;
+                    var time = e.LastWriteTimeUtc;
+                    if (e.LastAccessTimeUtc > time) time = e.LastAccessTimeUtc;
+                    if (e.CreationTimeUtc > time) time = e.CreationTimeUtc;
+                    return new Entry(e.IsDirectory || length >= MiB ? e.FileName.ToString() : null, e.IsDirectory, e.Attributes, length, time.UtcDateTime);
+                }, Options);
+                foreach (var e in entries)
+                {
+                    if ((e.Attributes & FileAttributes.ReparsePoint) != 0 && (e.Folder || e.Length == 0)) { Interlocked.Increment(ref skipped); continue; }
+                    if (e.Folder) { folders.Add(e.Name!); continue; }
+                    long size = e.Name is null ? e.Length : SizeOnDisk(System.IO.Path.Combine(path, e.Name), e.Attributes, e.Length);
+                    own += size;
+                    count++;
+                    DateTime? activity = e.Activity.Year > 1601 ? e.Activity : null;
+                    if (activity is null) complete = false;
+                    else if (activity > newest) newest = activity.Value;
+                    if (size >= MiB) children.Add(new SpaceNode { Name = e.Name!, Bytes = size, Files = 1, ActivityUtc = activity });
+                    else small += size;
                 }
             }
-            catch (Exception ex) when (depth > 0 && ex is (IOException or UnauthorizedAccessException)) { skipped++; }
-            if (depth > 0) Keep(folder, bytes - start, before == skipped ? newest : null);
-            return newest;
+            catch (Exception ex) when ((depth > 0 && ex is IOException) || ex is UnauthorizedAccessException)
+            {
+                Interlocked.Increment(ref skipped);
+                complete = false;
+            }
+            Interlocked.Add(ref files, count);
+            Interlocked.Add(ref bytes, own);
+            Report();
+
+            if (depth >= MaxDepth && folders.Count > 0)
+            {
+                Interlocked.Add(ref skipped, folders.Count);
+                complete = false;
+                folders.Clear();
+            }
+            var nodes = new SpaceNode[folders.Count];
+            void One(int i) => nodes[i] = Visit(System.IO.Path.Combine(path, folders[i]), folders[i], depth + 1);
+            if (depth < ParallelDepth && folders.Count > 1) Parallel.For(0, folders.Count, parallel, One);
+            else for (int i = 0; i < folders.Count; i++) One(i);
+
+            var node = new SpaceNode { Name = name, Folder = true };
+            foreach (var child in nodes)
+            {
+                own += child.Bytes;
+                count += child.Files;
+                if (child.ActivityUtc is { } time) { if (time > newest) newest = time; }
+                else if (child.Files > 0) complete = false;
+                if (child.Bytes >= MiB) children.Add(child);
+                else small += child.Bytes;
+            }
+            foreach (var child in children) child.Parent = node;
+            children.Sort(static (a, b) => b.Bytes.CompareTo(a.Bytes));
+            children.TrimExcess();
+            node.Children = children;
+            node.Bytes = own;
+            node.Files = count;
+            node.SmallBytes = small;
+            node.ActivityUtc = complete && newest > DateTime.MinValue ? newest : null;
+            return node;
         }
 
-        Visit(directory, 0);
+        SpaceNode tree;
+        try { tree = Visit(directory.FullName, directory.FullName, 0); }
+        catch (AggregateException ex)
+        {
+            token.ThrowIfCancellationRequested();
+            throw ex.Flatten().InnerExceptions[0];
+        }
         token.ThrowIfCancellationRequested();
-        return new(new(files, bytes, skipped), heaps.Values.SelectMany(h => h.UnorderedItems.Select(x => x.Element)).ToList(), now);
+        return new(new(files, bytes, skipped), tree, DateTime.UtcNow);
     }
+
+    /// <summary>Size of one folder; 0 when it does not exist or cannot be read.</summary>
+    public static long Measure(string path, CancellationToken token = default)
+    {
+        try { return Directory.Exists(path) ? Scan(path, token).Totals.Bytes : 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    /// <summary>Compressed, sparse and cloud-only files take less space than their length says.</summary>
+    private static long SizeOnDisk(string path, FileAttributes attributes, long length)
+    {
+        const FileAttributes recall = (FileAttributes)0x400000;
+        if ((attributes & (FileAttributes.Compressed | FileAttributes.SparseFile | FileAttributes.Offline | recall)) == 0) return length;
+        uint low = GetCompressedFileSize(path.Length < 248 ? path : @"\\?\" + path, out uint high);
+        if (low == uint.MaxValue && Marshal.GetLastWin32Error() != 0) return length;
+        return ((long)high << 32) | low;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "GetCompressedFileSizeW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetCompressedFileSize(string fileName, out uint high);
 }

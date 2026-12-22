@@ -22,7 +22,7 @@ public sealed class TExtension : MarkupExtension
 public sealed class IsNarrowPane : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is double width && width is > 0 and < 760;
+        value is double width && width > 0 && width < (parameter is string s && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double limit) ? limit : 760);
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
