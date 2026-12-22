@@ -20,6 +20,7 @@ public sealed class SessionRecorder : IDisposable
     private readonly Func<long> _freeBytes;
     private readonly ConcurrentQueue<Frame> _queue = new();
     private readonly ConcurrentQueue<VoltDatabase.PresentRow> _presents = new();
+    private readonly ConcurrentQueue<Volt.Core.Analysis.ActivitySample> _activity = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _stateLock = new();
     private Thread? _writer;
@@ -77,6 +78,8 @@ public sealed class SessionRecorder : IDisposable
             _result = SessionStatus.Completed;
             _stopRequested = false;
             while (_queue.TryDequeue(out _)) { }
+            _presents.Clear();
+            _activity.Clear();
             _recording = true;
             _writer = new Thread(WriterLoop) { IsBackground = true, Name = "Volt.Recorder" };
             _writer.Start();
@@ -104,12 +107,19 @@ public sealed class SessionRecorder : IDisposable
     }
 
     /// <summary>Queues a presented frame; <paramref name="offsetMs"/> is on the sampler's monotonic axis.</summary>
-    public void OnPresentFrame(double offsetMs, double frameMs, double gpuMs, double latencyMs)
+    public void OnPresentFrame(double offsetMs, double frameMs, double gpuMs, double latencyMs, double cpuMs = double.NaN)
     {
         if (!_recording || _offsetBase < 0) return;
         double relative = offsetMs - _offsetBase;
         if (relative < 0) return;
-        _presents.Enqueue(new VoltDatabase.PresentRow(relative, frameMs, gpuMs, latencyMs));
+        _presents.Enqueue(new VoltDatabase.PresentRow(relative, frameMs, gpuMs, latencyMs, cpuMs));
+    }
+
+    /// <summary>Queues an activity sample whose offset is on the sampler's monotonic axis.</summary>
+    public void OnActivity(Volt.Core.Analysis.ActivitySample sample)
+    {
+        if (!_recording || _offsetBase < 0 || sample.OffsetMs < _offsetBase) return;
+        _activity.Enqueue(sample with { OffsetMs = sample.OffsetMs - _offsetBase });
     }
 
     public void AddMarker(string label = "")
@@ -145,6 +155,10 @@ public sealed class SessionRecorder : IDisposable
             try { _db.AppendPresentFrames(_sessionId, presents); }
             catch (SqliteException) { /* frame times are an addition; sensor data has priority */ }
         }
+        var activity = new List<Volt.Core.Analysis.ActivitySample>();
+        while (_activity.TryDequeue(out var a)) activity.Add(a);
+        try { _db.AppendActivity(_sessionId, activity); }
+        catch (SqliteException) { /* an addition as well */ }
         if (batch.Count == 0) return true;
 
         try

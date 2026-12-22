@@ -32,6 +32,11 @@ Not a list of codes but a plan: the main suspect, the evidence, and what to chec
 
 ![Blue screen investigation with a main suspect and steps](docs/screenshots/crashes-en.png)
 
+### Explains stutters in games
+Not just "there was a spike", but why: the game was loading data, another program got in the way, video memory ran out, a clock dropped. A cause counts only if it is clearly more common during stutters than in the rest of the recording.
+
+![Causes of stutters in a recording](docs/screenshots/stutters-en.png)
+
 ### Shows whether a change helped
 Record a game before and after a new cooler, driver or setting. Volt compares FPS, 1 % lows, stutters, temperatures and clocks, and warns when the two runs are not comparable.
 
@@ -75,7 +80,7 @@ One button loads the processor, memory and graphics card and verifies every resu
 
 ## Roadmap
 
-- **Next** — causes of stutters in game recordings, one-click update, automatic before/after measurement of settings.
+- **Next** — one-click update, automatic before/after measurement of settings.
 - **Later** — CPU power limits (PPT/TDC/EDC), AGESA version, SSD endurance (TBW), Vulkan/D3D12 GPU tests.
 - **1.0** — signed releases and a compatibility list built from user reports.
 

@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Volt.Windows.Frames;
 
 /// <summary>One presented frame. Times are milliseconds; <see cref="QpcMs"/> is the QueryPerformanceCounter time in ms.</summary>
-public readonly record struct PresentFrame(int ProcessId, double QpcMs, double FrameTimeMs, double GpuBusyMs, double DisplayLatencyMs, bool Displayed);
+public readonly record struct PresentFrame(int ProcessId, double QpcMs, double FrameTimeMs, double GpuBusyMs, double DisplayLatencyMs, bool Displayed, double CpuBusyMs = double.NaN);
 
 /// <summary>
 /// Runs Intel PresentMon (MIT licence, shipped next to Volt.exe) as a child process and parses its CSV stream.
@@ -116,11 +116,12 @@ public sealed class PresentMonCapture : IDisposable
             int pidCol = Col("ProcessID"), timeCol = Array.FindIndex(columns, c => c.StartsWith("CPUStart", StringComparison.OrdinalIgnoreCase));
             int frameCol = Col("FrameTime", "MsBetweenPresents"), gpuCol = Col("GPUBusy", "MsGPUActive");
             int latencyCol = Col("DisplayLatency", "MsUntilDisplayed"), displayedCol = Col("DisplayedTime", "MsBetweenDisplayChange");
+            int cpuCol = Col("CPUBusy");
             if (pidCol < 0 || timeCol < 0 || frameCol < 0) { LastError = "unexpected PresentMon output"; return; }
             string? line;
             while (!_stopping && (line = process.StandardOutput.ReadLine()) is not null)
             {
-                var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol);
+                var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
                 if (f is null) continue;
                 lock (_lock)
                 {
@@ -136,7 +137,7 @@ public sealed class PresentMonCapture : IDisposable
         }
     }
 
-    internal static PresentFrame? Parse(string line, int pidCol, int timeCol, int frameCol, int gpuCol, int latencyCol, int displayedCol)
+    internal static PresentFrame? Parse(string line, int pidCol, int timeCol, int frameCol, int gpuCol, int latencyCol, int displayedCol, int cpuCol = -1)
     {
         var parts = line.Split(',');
         if (parts.Length <= Math.Max(pidCol, Math.Max(timeCol, frameCol))) return null;
@@ -146,7 +147,7 @@ public sealed class PresentMonCapture : IDisposable
         if (!double.TryParse(parts[frameCol], NumberStyles.Float, inv, out double frame) || frame <= 0 || frame > 60_000) return null;
         double Opt(int col) => col >= 0 && col < parts.Length && double.TryParse(parts[col], NumberStyles.Float, inv, out double v) ? v : double.NaN;
         double displayed = Opt(displayedCol);
-        return new PresentFrame(pid, time, frame, Opt(gpuCol), Opt(latencyCol), !double.IsNaN(displayed));
+        return new PresentFrame(pid, time, frame, Opt(gpuCol), Opt(latencyCol), !double.IsNaN(displayed), Opt(cpuCol));
     }
 
     /// <summary>

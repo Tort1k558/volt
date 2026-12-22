@@ -25,6 +25,8 @@ public sealed class AppServices : IDisposable
         Hub = hub;
         Lhm = lhm;
         Recorder = new SessionRecorder(database);
+        Activity = new Volt.Windows.Frames.ActivitySampler(() => frames.CurrentTarget);
+        Activity.Sampled += a => Recorder.OnActivity(a with { OffsetMs = a.OffsetMs - hub.ClockOriginQpcMs });
         hub.FrameReady += Recorder.OnFrame;
     }
 
@@ -33,6 +35,8 @@ public sealed class AppServices : IDisposable
     public SensorHub Hub { get; }
     public LhmSource Lhm { get; }
     public SessionRecorder Recorder { get; }
+    /// <summary>What the game and other programs do; runs only while frames are recorded.</summary>
+    public Volt.Windows.Frames.ActivitySampler Activity { get; }
     public Volt.Windows.Frames.PresentMonCapture Capture { get; }
     public Volt.Windows.Frames.FrameSource Frames { get; }
     private int _captureUsers;
@@ -95,7 +99,7 @@ public sealed class AppServices : IDisposable
         capture.FrameReceived += f =>
         {
             if (!services.Recorder.IsRecording || f.ProcessId != frames.CurrentTarget) return;
-            services.Recorder.OnPresentFrame(f.QpcMs - hub.ClockOriginQpcMs, f.FrameTimeMs, f.GpuBusyMs, f.DisplayLatencyMs);
+            services.Recorder.OnPresentFrame(f.QpcMs - hub.ClockOriginQpcMs, f.FrameTimeMs, f.GpuBusyMs, f.DisplayLatencyMs, f.CpuBusyMs);
         };
         return services;
     }
@@ -152,6 +156,7 @@ public sealed class AppServices : IDisposable
     public void Dispose()
     {
         try { if (Recorder.IsRecording) Recorder.Stop(); } catch (Exception) { /* closing */ }
+        Activity.Dispose();
         Recorder.Dispose();
         Capture.Dispose();
         Hub.Dispose();

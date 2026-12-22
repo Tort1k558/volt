@@ -500,6 +500,7 @@ public sealed class MainViewModel : ObservableObject
                 Services.Recorder.Start(info, hub.Devices, hub.Metrics);
                 hub.RefreshSlowSources();
                 _recordingCapture = Services.AcquireCapture();
+                if (_recordingCapture) Services.Activity.Start();
             });
             Banner = "";
         }
@@ -528,7 +529,7 @@ public sealed class MainViewModel : ObservableObject
         {
             string? app = Services.Frames.CurrentTargetName;
             await Task.Run(() => Services.Recorder.Stop());
-            if (_recordingCapture) { Services.ReleaseCapture(); _recordingCapture = false; }
+            await Task.Run(ReleaseRecordingCapture);
             Services.Frames.FixedTarget = null;
             if (app is not null) Services.Database.SetFramesApp(id, app);
             OnRecordingStateChanged();
@@ -556,8 +557,17 @@ public sealed class MainViewModel : ObservableObject
         Navigate(Sessions);
     }
 
+    private void ReleaseRecordingCapture()
+    {
+        Services.Activity.Stop();
+        if (!_recordingCapture) return;
+        _recordingCapture = false;
+        Services.ReleaseCapture();
+    }
+
     private void OnAutoStopped(SessionStatus status)
     {
+        ReleaseRecordingCapture();
         OnRecordingStateChanged();
         ShowBanner(status == SessionStatus.StoppedLowDisk ? Loc.T("banner.stoppedLowDisk") : Loc.T("banner.stoppedError"), error: true);
         _ = AnalyzeAndOpenAsync(Services.Recorder.SessionId);

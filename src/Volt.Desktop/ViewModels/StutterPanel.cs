@@ -1,0 +1,87 @@
+using Volt.Core.Analysis;
+using Volt.Core.Localization;
+using Volt.Core.Model;
+using Volt.Desktop.Controls;
+using Volt.Desktop.Infrastructure;
+
+namespace Volt.Desktop.ViewModels;
+
+public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
+{
+    public SessionEvent? Event => ev;
+    public string Time => ValueFormatter.Duration((long)finding.OffsetMs);
+    public string Length => $"{finding.FrameMs:0} ms";
+    public string Cause => Loc.T("stut.cause." + finding.Cause);
+    public string Evidence => StutterPanel.EvidenceText(finding);
+    public string BrushKey => StutterPanel.Brush(finding.Cause);
+    public string AccessibleName => $"{Time}, {Length}, {Cause}. {Evidence}";
+}
+
+/// <summary>"Why did it stutter": the answer for a whole recording, in words.</summary>
+public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEvent> events)
+{
+    private static System.Globalization.CultureInfo Culture => Loc.Instance.Localizer.Culture;
+    private int Total => report.Stutters.Count;
+    private StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause is not (StutterCause.Unknown or StutterCause.Wait)) ?? report.Causes.FirstOrDefault();
+    /// <summary>A cause leads when it explains at least 40 % of the stutters; three stutters say too little.</summary>
+    private bool Clear => Main is { } m && m.Cause != StutterCause.Unknown && Total >= 4 && m.Count >= Total * 0.4;
+
+    public bool HasStutters => Total > 0;
+    public string Title => Total == 0 ? Loc.T("stut.none")
+        : Clear ? Loc.F("stut.main", Loc.T("stut.cause." + Main!.Cause), Main.Count, Total)
+        : Loc.F(Total < 4 ? "stut.few" : "stut.mixed", Total);
+    /// <summary>Why this is more than a coincidence.</summary>
+    public string Proof => !Clear ? "" : double.IsFinite(Main!.NormalShare) ? Loc.F("stut.proof", $"{Main.NormalShare * 100:0}") : Loc.T("stut.proofFrame");
+    public string Advice => Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
+    public bool HasAdvice => Advice.Length > 0;
+
+    public string Notes
+    {
+        get
+        {
+            var notes = new List<string>();
+            if (Total > 0 && double.IsFinite(report.PeriodSeconds)) notes.Add(Loc.F("stut.period", report.PeriodSeconds.ToString("0", Culture)));
+            if (Total > 0 && report.VideoMemoryAlwaysFull) notes.Add(Loc.T("stut.vramAlways"));
+            // Older recordings do not contain these measurements; the reader must know what could not be checked.
+            if (Total > 0 && (!report.HasActivity || !report.HasCpuTimes)) notes.Add(Loc.T("stut.oldRecording"));
+            return string.Join("\n", notes);
+        }
+    }
+
+    public List<ShareSegment> Segments { get; } = report.Causes.Select(c => new ShareSegment($"{Loc.T("stut.cause." + c.Cause)} — {c.Count}", c.Count, Brush(c.Cause))).ToList();
+
+    public List<StutterRow> Worst { get; } = report.Stutters.OrderByDescending(s => s.FrameMs).Take(12)
+        .Select(s => new StutterRow(s, events.LastOrDefault(e => e.RuleId == "frame-stutter" && e.StartMs <= (long)s.OffsetMs))).ToList();
+
+    /// <summary>Short cause for the event list, or "".</summary>
+    public string For(SessionEvent ev)
+    {
+        if (ev.RuleId != "frame-stutter") return "";
+        var s = report.Stutters.FirstOrDefault(s => (long)s.OffsetMs >= ev.StartMs && (long)s.OffsetMs <= ev.EndMs);
+        return s is null || s.Cause == StutterCause.Unknown ? "" : Loc.T("stut.cause." + s.Cause) + ". " + EvidenceText(s);
+    }
+
+    internal static string EvidenceText(StutterFinding f)
+    {
+        string Rate(double v) => ValueFormatter.Bytes((long)v, Culture);
+        string N(double v) => v.ToString("0", Culture);
+        return f.Cause switch
+        {
+            StutterCause.Loading => Loc.F("stut.ev.Loading", Rate(f.Value), f.Usual < 1 ? "0" : Rate(f.Usual)),
+            StutterCause.Background => Loc.F("stut.ev.Background", N(f.Value), N(f.Usual), f.Program),
+            StutterCause.Paging or StutterCause.CpuClock or StutterCause.GpuClock or StutterCause.VideoMemory => Loc.F("stut.ev." + f.Cause, N(f.Value), N(f.Usual)),
+            StutterCause.Unknown => Loc.T("stut.ev.Unknown"),
+            _ => Loc.F("stut.ev." + f.Cause, N(f.Value), N(f.FrameMs)),
+        };
+    }
+
+    internal static string Brush(StutterCause cause) => cause switch
+    {
+        StutterCause.Gpu or StutterCause.GpuClock => "Line1Brush",
+        StutterCause.VideoMemory or StutterCause.Paging => "WarningBrush",
+        StutterCause.Loading => "Line2Brush",
+        StutterCause.Background => "Line3Brush",
+        StutterCause.Game or StutterCause.CpuFull or StutterCause.CpuClock => "Line0Brush",
+        _ => "MutedTextBrush",
+    };
+}

@@ -163,4 +163,31 @@ public static class DemoFrames
         }
         return (offsets, frames);
     }
+
+    /// <summary>Long demo frames are long on the processor side; ordinary ones wait for the graphics card.</summary>
+    public static double CpuMs(double frameMs) => frameMs >= 40 ? frameMs * 0.9 : frameMs * 0.55;
+    public static double GpuMs(double frameMs) => frameMs >= 40 ? Math.Min(frameMs, 7) : frameMs * 0.8;
+
+    /// <summary>Activity that belongs to the demo frames: two of three long frames load data, others meet a busy background program or nothing.</summary>
+    public static List<Volt.Core.Analysis.ActivitySample> Activity(List<double> offsetsMs, List<double> frameMs, int seed = 5)
+    {
+        var rnd = new Random(seed);
+        var kinds = new Dictionary<int, int>(); // sample index → 0 loading, 1 background, 2 nothing
+        for (int i = 0, n = 0; i < frameMs.Count; i++)
+        {
+            if (frameMs[i] < 40) continue;
+            int kind = (n++ % 6) switch { 0 or 1 or 3 or 4 => 0, 2 => 1, _ => 2 };
+            for (int s = (int)(offsetsMs[i] / 200); s <= (int)((offsetsMs[i] + frameMs[i]) / 200); s++) kinds[s] = kind;
+        }
+        var list = new List<Volt.Core.Analysis.ActivitySample>();
+        int count = offsetsMs.Count == 0 ? 0 : (int)(offsetsMs[^1] / 200);
+        for (int s = 0; s <= count; s++)
+        {
+            int kind = kinds.GetValueOrDefault(s, rnd.NextDouble() < 0.02 ? 0 : 2);
+            list.Add(new((s + 1) * 200, 200, 38 + rnd.NextDouble() * 8, 70 + rnd.NextDouble() * 15, 0,
+                kind == 0 ? 16_000_000 + rnd.Next(20_000_000) : rnd.Next(300_000), kind == 1 ? 41 + rnd.NextDouble() * 10 : 3 + rnd.NextDouble() * 4,
+                kind == 1 ? "backup-tool.exe" : "browser.exe", kind == 1 ? 38 : 2));
+        }
+        return list;
+    }
 }

@@ -1,0 +1,225 @@
+using Volt.Core.Model;
+
+namespace Volt.Core.Analysis;
+
+/// <summary>What the game and the other programs did during <see cref="SpanMs"/> before <see cref="OffsetMs"/>. CPU values are percent of the whole processor.</summary>
+/// <param name="GameThread">Busiest thread of the game, percent of one logical processor.</param>
+/// <param name="GameFaults">Pages of the game that had to be read from a drive.</param>
+/// <param name="TopName">The busiest other program.</param>
+public readonly record struct ActivitySample(double OffsetMs, double SpanMs, double GameCpu, double GameThread, long GameFaults, long GameReadBytes,
+    double OtherCpu, string TopName, double TopCpu);
+
+/// <summary>One presented frame. Offset is the start of the frame; missing values are NaN.</summary>
+public readonly record struct FrameTiming(double OffsetMs, double FrameMs, double CpuMs, double GpuMs);
+
+public enum StutterCause
+{
+    /// <summary>The graphics card worked for most of the long frame.</summary>
+    Gpu,
+    /// <summary>The graphics card worked for most of the frame while video memory was full.</summary>
+    VideoMemory,
+    /// <summary>The graphics card worked for most of the frame at a much lower clock than usual.</summary>
+    GpuClock,
+    /// <summary>The game read much more from a drive than usual.</summary>
+    Loading,
+    /// <summary>The game's memory was read back from a drive while little RAM was free.</summary>
+    Paging,
+    /// <summary>Other programs used much more processor time than usual.</summary>
+    Background,
+    CpuClock,
+    /// <summary>The whole processor was busy.</summary>
+    CpuFull,
+    /// <summary>The game's own code took long; nothing outside it stands out.</summary>
+    Game,
+    /// <summary>The game waited although neither processor nor graphics work explains it.</summary>
+    Wait,
+    Unknown,
+}
+
+/// <param name="Value">The measured value behind the cause (unit depends on the cause); NaN when there is none.</param>
+/// <param name="Usual">The usual value of the same quantity in this recording.</param>
+public sealed record StutterFinding(double OffsetMs, double FrameMs, StutterCause Cause, double Value, double Usual, string Program);
+
+/// <param name="Count">Stutters with this cause.</param>
+/// <param name="NormalShare">How often the same condition held outside stutters (0..1); NaN for causes measured per frame.</param>
+public sealed record StutterCauseShare(StutterCause Cause, int Count, double NormalShare);
+
+/// <param name="PeriodSeconds">Interval when stutters repeat like clockwork, otherwise NaN.</param>
+/// <param name="VideoMemoryAlwaysFull">Video memory was full most of the time, so it cannot be tied to single stutters.</param>
+public sealed record StutterReport(IReadOnlyList<StutterFinding> Stutters, IReadOnlyList<StutterCauseShare> Causes, double PeriodSeconds,
+    bool VideoMemoryAlwaysFull, bool HasActivity, bool HasCpuTimes)
+{
+    public static readonly StutterReport Empty = new([], [], double.NaN, false, false, false);
+}
+
+/// <summary>
+/// Looks for the cause of every stutter. The per-frame times of PresentMon tell which side made the frame long. What
+/// happened around it (drive, other programs, clocks, memory) counts as a cause only when it is at least twice as common
+/// during stutters as during the rest of the recording — a condition that holds all the time explains nothing.
+/// </summary>
+public static class StutterAnalyzer
+{
+    public const double DominantShare = 0.7;
+    public const double MinLift = 2;
+    private const double SensorGapMs = 2500;
+
+    private sealed record Condition(StutterCause Cause, Func<double, double, (bool Hit, double Value, double Usual, string Program)?> Test);
+
+    public static StutterReport Analyze(IReadOnlyList<FrameTiming> frames, IReadOnlyList<ActivitySample> activity, SessionData? sensors)
+    {
+        var groups = Group(frames);
+        bool hasCpu = frames.Any(f => double.IsFinite(f.CpuMs));
+        if (groups.Count == 0) return StutterReport.Empty with { HasActivity = activity.Count > 0, HasCpuTimes = hasCpu };
+
+        var conditions = Conditions(activity, sensors);
+        // Moments for comparison: every activity sample (or every sensor poll) that touches no stutter.
+        var moments = activity.Count > 0 ? activity.Select(a => (From: a.OffsetMs - a.SpanMs, To: a.OffsetMs)).ToList()
+            : (sensors?.FrameOffsetsMs ?? []).Select(t => (From: (double)t, To: (double)t)).ToList();
+        double first = frames[0].OffsetMs, last = frames[^1].OffsetMs;
+        var normal = moments.Where(m => m.From >= first && m.To <= last && !groups.Any(g => g.OffsetMs < m.To && g.OffsetMs + g.FrameMs > m.From)).ToList();
+
+        var normalShare = new Dictionary<StutterCause, double>();
+        var usable = new HashSet<StutterCause>();
+        foreach (var c in conditions)
+        {
+            var calm = normal.Select(m => c.Test(m.From, m.To)).Where(r => r is not null).ToList();
+            var during = groups.Select(g => c.Test(g.OffsetMs, g.OffsetMs + g.FrameMs)).Where(r => r is not null).ToList();
+            if (during.Count == 0) continue;
+            double share = calm.Count == 0 ? double.NaN : calm.Count(r => r!.Value.Hit) / (double)calm.Count;
+            normalShare[c.Cause] = share;
+            double stutterShare = during.Count(r => r!.Value.Hit) / (double)during.Count;
+            // Without calm moments there is nothing to compare with, so nothing can be claimed.
+            if (calm.Count >= 10 && stutterShare > 0 && stutterShare >= share * MinLift) usable.Add(c.Cause);
+        }
+
+        var findings = groups.Select(g => Explain(g, conditions, usable)).ToList();
+        var causes = findings.GroupBy(f => f.Cause).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(g => new StutterCauseShare(g.Key, g.Count(), normalShare.GetValueOrDefault(g.Key, double.NaN))).ToList();
+        bool alwaysFull = normalShare.TryGetValue(StutterCause.VideoMemory, out double vram) && vram >= 0.8;
+        return new StutterReport(findings, causes, Period(findings.Select(f => f.OffsetMs).ToList()), alwaysFull, activity.Count > 0, hasCpu);
+    }
+
+    private static StutterFinding Explain(FrameTiming frame, List<Condition> conditions, HashSet<StutterCause> usable)
+    {
+        StutterFinding? Try(params StutterCause[] order)
+        {
+            foreach (var cause in order)
+                if (usable.Contains(cause) && conditions.First(c => c.Cause == cause).Test(frame.OffsetMs, frame.OffsetMs + frame.FrameMs) is { Hit: true } r)
+                    return new(frame.OffsetMs, frame.FrameMs, cause, r.Value, r.Usual, r.Program);
+            return null;
+        }
+        // An unmeasured GPU time is not evidence for the processor side either.
+        if (frame.GpuMs >= frame.FrameMs * DominantShare)
+            return Try(StutterCause.VideoMemory, StutterCause.GpuClock) ?? new(frame.OffsetMs, frame.FrameMs, StutterCause.Gpu, frame.GpuMs, double.NaN, "");
+        if (Try(StutterCause.Paging, StutterCause.Loading, StutterCause.Background, StutterCause.CpuClock, StutterCause.CpuFull) is { } found) return found;
+        if (!double.IsFinite(frame.CpuMs)) return new(frame.OffsetMs, frame.FrameMs, StutterCause.Unknown, double.NaN, double.NaN, "");
+        return frame.CpuMs >= frame.FrameMs * DominantShare
+            ? new(frame.OffsetMs, frame.FrameMs, StutterCause.Game, frame.CpuMs, double.NaN, "")
+            : new(frame.OffsetMs, frame.FrameMs, StutterCause.Wait, Math.Max(0, frame.FrameMs - frame.CpuMs), double.NaN, "");
+    }
+
+    private static List<Condition> Conditions(IReadOnlyList<ActivitySample> activity, SessionData? sensors)
+    {
+        var list = new List<Condition>();
+        if (activity.Count > 0)
+        {
+            static double Rate(ActivitySample a) => a.GameReadBytes / Math.Max(1, a.SpanMs) * 1000;
+            static double Faults(ActivitySample a) => a.GameFaults / Math.Max(1, a.SpanMs) * 1000;
+            double usualRead = Median(activity.Select(Rate)), usualFaults = Median(activity.Select(Faults)), usualOther = Median(activity.Select(a => a.OtherCpu));
+            var available = sensors?.FindByRole(MetricRole.RamAvailable);
+            var total = sensors?.FindByRole(MetricRole.RamTotal);
+
+            void Activity(StutterCause cause, Func<ActivitySample, (bool, double, double, string)?> test) =>
+                list.Add(new(cause, (from, to) => MostOverlapping(activity, from, to) is { } a ? test(a) : null));
+
+            Activity(StutterCause.Paging, a =>
+            {
+                double free = Near(available, a.OffsetMs), all = Near(total, a.OffsetMs);
+                if (!(all > 0) || !double.IsFinite(free)) return null;
+                return (free / all < 0.1 && Faults(a) >= Math.Max(150, usualFaults * 4), Faults(a), usualFaults, "");
+            });
+            Activity(StutterCause.Loading, a => Rate(a) >= Math.Max(20e6, usualRead * 4) || a.GameReadBytes == 0 && Faults(a) >= Math.Max(1000, usualFaults * 4)
+                ? (true, Math.Max(Rate(a), Faults(a) * 4096), Math.Max(usualRead, usualFaults * 4096), "") : (false, Rate(a), usualRead, ""));
+            Activity(StutterCause.Background, a => (a.OtherCpu >= Math.Max(25, usualOther * 2), a.OtherCpu, usualOther, a.TopName));
+            Activity(StutterCause.CpuFull, a => (a.GameCpu + a.OtherCpu >= 95, a.GameCpu + a.OtherCpu, double.NaN, ""));
+        }
+        else if (sensors?.FindByRole(MetricRole.CpuLoadTotal) is { } load)
+            list.Add(new(StutterCause.CpuFull, (from, to) => Near(load, to) is var v && double.IsFinite(v) ? (v >= 95, v, double.NaN, "") : null));
+
+        if (sensors is null) return list;
+        void Clock(StutterCause cause, MetricRole role, MetricRole loadRole)
+        {
+            if (sensors.FindByRole(role) is not { } clock || sensors.FindByRole(loadRole) is not { } busy) return;
+            // The clock under load; idle clocks would make every busy moment look fast and every quiet one slow.
+            double usual = Median(Enumerable.Range(0, clock.Count).Where(i => clock.S[i] == SampleStatus.Ok && Near(busy, clock.T[i]) >= 50).Select(i => clock.V[i]));
+            if (!(usual > 0)) return;
+            list.Add(new(cause, (from, to) => Near(clock, to) is var v && double.IsFinite(v) && Near(busy, to) >= 50 ? (v < usual * 0.75, v, usual, "") : null));
+        }
+        Clock(StutterCause.CpuClock, MetricRole.CpuFrequency, MetricRole.CpuLoadTotal);
+        Clock(StutterCause.GpuClock, MetricRole.GpuFrequency, MetricRole.GpuLoad);
+        if (sensors.FindByRole(MetricRole.GpuMemoryUsed) is { } used && sensors.FindByRole(MetricRole.GpuMemoryTotal) is { } capacity)
+        {
+            double usual = Median(Enumerable.Range(0, used.Count).Where(i => used.S[i] == SampleStatus.Ok).Select(i => used.V[i] / Near(capacity, used.T[i]) * 100));
+            list.Add(new(StutterCause.VideoMemory, (from, to) => Near(used, to) / Near(capacity, to) * 100 is var v && double.IsFinite(v) ? (v >= 95, v, usual, "") : null));
+        }
+        return list;
+    }
+
+    /// <summary>The worst frame of every group of stutters less than a second apart — the same groups as the "frame-stutter" events.</summary>
+    private static List<FrameTiming> Group(IReadOnlyList<FrameTiming> frames)
+    {
+        var result = new List<FrameTiming>();
+        if (frames.Count < 30) return result;
+        double previous = double.NegativeInfinity;
+        foreach (int i in FrameStats.StutterIndexes(frames.Select(f => f.FrameMs).ToList()))
+        {
+            if ((long)frames[i].OffsetMs - (long)previous > 1000 || result.Count == 0) result.Add(frames[i]);
+            else if (frames[i].FrameMs > result[^1].FrameMs) result[^1] = frames[i];
+            previous = frames[i].OffsetMs;
+        }
+        return result;
+    }
+
+    private static ActivitySample? MostOverlapping(IReadOnlyList<ActivitySample> activity, double from, double to)
+    {
+        int low = 0, high = activity.Count;
+        while (low < high) { int mid = (low + high) / 2; if (activity[mid].OffsetMs <= from) low = mid + 1; else high = mid; }
+        ActivitySample? best = null;
+        double most = 0;
+        for (int i = low; i < activity.Count && activity[i].OffsetMs - activity[i].SpanMs < to; i++)
+        {
+            double overlap = Math.Min(to, activity[i].OffsetMs) - Math.Max(from, activity[i].OffsetMs - activity[i].SpanMs);
+            if (overlap > most) { most = overlap; best = activity[i]; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Regular stutters come from something on a timer. At least 6 stutters and 60 % of the gaps within 8 % of the
+    /// typical gap; random stutters reach that very rarely.
+    /// </summary>
+    private static double Period(List<double> offsets)
+    {
+        if (offsets.Count < 6) return double.NaN;
+        var gaps = offsets.Zip(offsets.Skip(1), (a, b) => b - a).ToList();
+        double typical = Median(gaps);
+        return typical >= 2000 && gaps.Count(g => Math.Abs(g - typical) <= typical * 0.08) >= gaps.Count * 0.6 ? typical / 1000 : double.NaN;
+    }
+
+    private static double Near(Series? series, double t)
+    {
+        if (series is null || series.Count == 0) return double.NaN;
+        int i = Array.BinarySearch(series.T, (long)t);
+        if (i < 0) i = ~i;
+        double best = double.NaN, distance = SensorGapMs;
+        for (int k = Math.Max(0, i - 1); k <= i && k < series.Count; k++)
+            if (series.S[k] == SampleStatus.Ok && Math.Abs(series.T[k] - t) <= distance) { distance = Math.Abs(series.T[k] - t); best = series.V[k]; }
+        return best;
+    }
+
+    private static double Median(IEnumerable<double> values)
+    {
+        var sorted = values.Where(double.IsFinite).Order().ToArray();
+        return sorted.Length == 0 ? 0 : sorted[sorted.Length / 2];
+    }
+}

@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.30.0-alpha.1] — 2026-12-22
+
+### Added
+- **Causes of stutters** (Recordings → Frames): one answer for the whole recording, for example "Game was loading data: 17 of 26 stutters", with the share of every cause, advice and the worst moments. The event list shows the cause of each stutter.
+  - Per-frame processor and graphics times from PresentMon tell which side made the frame long.
+  - While frames are recorded, Volt samples the game and other programs five times a second: processor time, file reads, page reads. No process is opened; cost on the reference PC is about 2 % of one core with 270 processes.
+  - A condition counts as a cause only if it is at least twice as common during stutters as in calm moments of the same recording; if nothing stands out, Volt says so.
+  - Stutters that repeat like clockwork are pointed out.
+- Older recordings are explained as far as their data allows, with a note about what is missing.
+
+### Fixed
+- Event labels no longer overlap on charts.
+- A recording that stopped by itself (full disk) left frame capture running.
+
+### Notes
+- The name of the busiest other program is stored in the local database only; it is not part of HTML, JSON or CSV exports.
+
 ## [0.29.0-alpha.1] — 2026-12-22
 
 ### Added

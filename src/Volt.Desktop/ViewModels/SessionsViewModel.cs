@@ -123,6 +123,10 @@ public sealed class SessionsViewModel : PageViewModel
     private FrameStatistics _frameStats;
     private ChartSeries? _frameChart;
     private string _framesApp = "";
+    private StutterReport _stutterReport = StutterReport.Empty;
+    private RelayCommand? _showStutter;
+    public StutterPanel? Why { get; private set; }
+    public RelayCommand ShowStutterCommand => _showStutter ??= new RelayCommand(p => { if (p is StutterRow { Event: { } ev }) ShowEvent(ev); });
 
     public SessionsViewModel(MainViewModel main) : base(main)
     {
@@ -321,11 +325,20 @@ public sealed class SessionsViewModel : PageViewModel
         Loading = true;
         try
         {
-            var (data, presents, app) = await Task.Run(() => (Services.Database.LoadSession(item.Id), Services.Database.LoadPresentFrames(item.Id), Services.Database.FramesApp(item.Id)));
+            var (data, presents, app, why) = await Task.Run(() =>
+            {
+                var session = Services.Database.LoadSession(item.Id);
+                var rows = Services.Database.LoadPresentFrames(item.Id);
+                // Computed on opening, not stored: better rules also explain older recordings.
+                var report = rows.Count == 0 ? StutterReport.Empty : StutterAnalyzer.Analyze(
+                    rows.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList(), Services.Database.LoadActivity(item.Id), session);
+                return (session, rows, Services.Database.FramesApp(item.Id), report);
+            });
             if (_selected != item) return;
             _data = data;
             _presents = presents;
             _framesApp = app;
+            _stutterReport = why;
             if (data is null) { Clear(); return; }
             Name = data.Info.Name;
             Note = data.Info.Note;
@@ -341,6 +354,8 @@ public sealed class SessionsViewModel : PageViewModel
     {
         var data = _data!;
         var loc = Loc.Instance.Localizer;
+        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events);
+        Raise(nameof(Why));
         Events.Clear();
         // The advice and limits are the same for every event of one rule: show them on the first one only.
         var explained = new HashSet<string>();
@@ -349,7 +364,7 @@ public sealed class SessionsViewModel : PageViewModel
             string time = ev.EndMs > ev.StartMs ? $"{ValueFormatter.Duration(ev.StartMs)} – {ValueFormatter.Duration(ev.EndMs)}" : ValueFormatter.Duration(ev.StartMs);
             bool first = explained.Add(ev.RuleId ?? ev.Kind.ToString());
             Events.Add(new EventItem(ev, EventText.Title(ev, loc), time, EventText.SeverityName(ev.Severity, loc),
-                EventText.Message(ev, loc, data.DeviceName(ev.DeviceKey)), first ? EventText.NextStep(ev, loc) : "", first ? EventText.Limits(ev, loc) : ""));
+                (Why?.For(ev) is { Length: > 0 } cause ? cause + "\n" : "") + EventText.Message(ev, loc, data.DeviceName(ev.DeviceKey)), first ? EventText.NextStep(ev, loc) : "", first ? EventText.Limits(ev, loc) : ""));
         }
 
         Checks.Clear();

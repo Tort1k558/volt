@@ -181,6 +181,15 @@ public sealed class ChartView : FrameworkElement
         if (Bands is { Count: > 0 } bands)
         {
             var hatch = HatchBrush(band);
+            // Close events: only the first label is written out, the others keep their symbol, so texts never overlap.
+            double free = double.NegativeInfinity;
+            void Label(string symbol, string text, Brush brush, double x)
+            {
+                var full = Text(symbol + " " + text, brush, 10);
+                if (x < free) { full = Text(symbol, brush, 10); if (x + full.Width > free) free = x + full.Width; dc.DrawText(full, new Point(x, Top + 11)); return; }
+                dc.DrawText(full, new Point(x, Top));
+                free = x + full.Width + 6;
+            }
             foreach (var b in bands)
             {
                 if (b.To < From || b.From > To) continue;
@@ -190,7 +199,7 @@ public sealed class ChartView : FrameworkElement
                     var pen = new Pen(brush, 1.5) { DashStyle = DashStyles.Dash };
                     double x = XToPixel(b.From);
                     dc.DrawLine(pen, new Point(x, Top), new Point(x, Top + plotH));
-                    dc.DrawText(Text("▼ " + b.Label, brush, 10), new Point(x + 3, Top));
+                    Label("▼", b.Label, brush, x + 3);
                 }
                 else
                 {
@@ -198,7 +207,7 @@ public sealed class ChartView : FrameworkElement
                     var rect = new Rect(x1, Top, x2 - x1, plotH);
                     dc.DrawRectangle(bandFill, null, rect);
                     dc.DrawRectangle(hatch, new Pen(brush, 1), rect);
-                    dc.DrawText(Text("⚠ " + b.Label, brush, 10), new Point(x1 + 3, Top));
+                    Label("⚠", b.Label, brush, x1 + 3);
                 }
             }
         }

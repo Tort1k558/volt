@@ -219,6 +219,52 @@
                                 <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.low01}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding FpsLow01}" Style="{StaticResource BigValue}"/></StackPanel></Border>
                                 <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.stutters}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding Stutters}" Style="{StaticResource BigValue}"/></StackPanel></Border>
                             </UniformGrid>
+                            <!-- Why it stuttered: answer, share of causes, worst moments -->
+                            <Border Style="{StaticResource Card}" Padding="18,14" DataContext="{Binding Why}" Visibility="{Binding Converter={StaticResource Visible}}">
+                                <StackPanel>
+                                    <TextBlock Text="{i:T stut.title}" Style="{StaticResource Muted}" FontSize="12"/>
+                                    <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding Proof}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding Proof, Converter={StaticResource Visible}}"/>
+                                    <StackPanel Visibility="{Binding HasStutters, Converter={StaticResource Visible}}">
+                                        <c:ShareBar Segments="{Binding Segments}" Height="12" Margin="0,12,0,10"/>
+                                        <ItemsControl ItemsSource="{Binding Segments}" Focusable="False">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,18,4">
+                                                        <Ellipse Width="8" Height="8" Fill="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextBrush}"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="12,8" Margin="0,8,0,0" Visibility="{Binding HasAdvice, Converter={StaticResource Visible}}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Line0Brush}" Margin="0,2,10,0"/>
+                                                <TextBlock Text="{Binding Advice}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock Text="{Binding Notes}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" Visibility="{Binding Notes, Converter={StaticResource Visible}}"/>
+                                        <Expander Header="{i:T stut.worst}" Margin="0,10,0,0" Foreground="{DynamicResource TextBrush}">
+                                            <ItemsControl ItemsSource="{Binding Worst}" Focusable="False" Margin="0,6,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="0,3">
+                                                            <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" Margin="0,0,10,0"/>
+                                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" Width="56" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"/>
+                                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Length}" Width="66" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+                                                            <Button DockPanel.Dock="Right" Content="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="8,4" MinHeight="0" Margin="10,0,0,0"
+                                                                    Command="{Binding DataContext.ShowStutterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                                    ToolTip="{i:T sessions.showOnChart}" AutomationProperties.Name="{Binding AccessibleName}"/>
+                                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center"><Run Text="{Binding Cause, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/><Run Text=".  "/><Run Text="{Binding Evidence, Mode=OneWay}"/></TextBlock>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Expander>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                             <WrapPanel Margin="0,0,0,8">
                                 <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}"><Run Text="{i:T frames.median}"/><Run Text=": "/><Run Text="{Binding FrameMedian, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                                 <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}"><Run Text="{i:T frames.p99}"/><Run Text=": "/><Run Text="{Binding FrameP99, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>

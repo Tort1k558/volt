@@ -128,9 +128,22 @@ if (!reportOnly)
                     if (demo) await _main.Settings.LoadDemoAsync();
                     await _main.StartSensorsAsync();
                     Directory.CreateDirectory(snapshotDir);
+                    // "--snapshot-record=<seconds>": a real recording first, to check the whole path from capture to the page.
+                    if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-record=", StringComparison.Ordinal))?[18..], out int seconds))
+                    {
+                        await _main.StartRecordingAsync("Snapshot check");
+                        await Task.Delay(seconds * 1000);
+                        await _main.StopRecordingAsync();
+                    }
                     foreach (string p in pages)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
+                        // "--snapshot-tab=<n>": tab of the opened recording.
+                        if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))
+                        {
+                            await Task.Delay(2500);
+                            _main.Sessions.DetailTab = tab;
+                        }
                         // "--snapshot-map=<folder>": show the disk map of that folder with its first branch open.
                         if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-map=", StringComparison.Ordinal))?[15..] is { } mapRoot)
                         {

@@ -8,6 +8,7 @@
 | **Sensors** | Every metric with current/min/avg/max, unit, source, state; search, favourites, synchronised charts. |
 | **Sessions** | Recordings with events, checks and zoomable charts in tabs; **Frames** tab with average FPS, 1 % / 0.1 % low, frame-time chart and stutters; export HTML / JSON / CSV. |
 | **Games** | History per game: average FPS, 1 % / 0.1 % low, stutters, trend, compare with the previous run; **per-game rules** for recording and the overlay. |
+| **Stutter causes** | For every stutter: graphics card, video memory, clock drop, loading, paging, another program (named), full processor, the game itself or waiting. Uses the processor and graphics time of each frame plus activity sampled five times a second; compares with calm moments of the same recording; notices stutters on a timer. The name of the busiest other program is stored in the local database only and is not exported. |
 | **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
 | **Overlay** | Ctrl+Alt+O: click-through FPS / frame time / temperatures and a frame-time graph over borderless and windowed games; corner, size and opacity are adjustable. |
 | **Panel** | Large tiles for a second monitor or a screen in the case; double-click for full screen. |

@@ -112,6 +112,21 @@ public sealed class VoltDatabase : IDisposable
                 frames INTEGER NOT NULL,
                 json TEXT NOT NULL);
             """),
+        (7, """
+            ALTER TABLE present_frames ADD COLUMN cpu_us INTEGER;
+            CREATE TABLE activity(
+                session_id INTEGER NOT NULL,
+                offset_ms REAL NOT NULL,
+                span_ms REAL NOT NULL,
+                game_cpu REAL NOT NULL,
+                game_thread REAL NOT NULL,
+                game_faults INTEGER NOT NULL,
+                game_read INTEGER NOT NULL,
+                other_cpu REAL NOT NULL,
+                top_name TEXT NOT NULL,
+                top_cpu REAL NOT NULL);
+            CREATE INDEX ix_activity ON activity(session_id, offset_ms);
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -385,7 +400,7 @@ public sealed class VoltDatabase : IDisposable
     }
 
     /// <summary>One presented frame of a recording; times in milliseconds, offset relative to the session start.</summary>
-    public readonly record struct PresentRow(double OffsetMs, double FrameMs, double GpuMs, double LatencyMs);
+    public readonly record struct PresentRow(double OffsetMs, double FrameMs, double GpuMs, double LatencyMs, double CpuMs = double.NaN);
 
     public void AppendPresentFrames(long sessionId, IReadOnlyList<PresentRow> rows)
     {
@@ -393,12 +408,13 @@ public sealed class VoltDatabase : IDisposable
         lock (_lock)
         {
             using var tx = _connection.BeginTransaction();
-            using var cmd = Command("INSERT INTO present_frames(session_id, offset_us, frame_us, gpu_us, latency_us) VALUES($s, $o, $f, $g, $l);", tx);
+            using var cmd = Command("INSERT INTO present_frames(session_id, offset_us, frame_us, gpu_us, latency_us, cpu_us) VALUES($s, $o, $f, $g, $l, $c);", tx);
             var s = cmd.Parameters.Add("$s", SqliteType.Integer);
             var o = cmd.Parameters.Add("$o", SqliteType.Integer);
             var fr = cmd.Parameters.Add("$f", SqliteType.Integer);
             var g = cmd.Parameters.Add("$g", SqliteType.Integer);
             var l = cmd.Parameters.Add("$l", SqliteType.Integer);
+            var c = cmd.Parameters.Add("$c", SqliteType.Integer);
             foreach (var r in rows)
             {
                 s.Value = sessionId;
@@ -406,6 +422,7 @@ public sealed class VoltDatabase : IDisposable
                 fr.Value = (long)(r.FrameMs * 1000);
                 g.Value = double.IsFinite(r.GpuMs) ? (long)(r.GpuMs * 1000) : DBNull.Value;
                 l.Value = double.IsFinite(r.LatencyMs) ? (long)(r.LatencyMs * 1000) : DBNull.Value;
+                c.Value = double.IsFinite(r.CpuMs) ? (long)(r.CpuMs * 1000) : DBNull.Value;
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -417,12 +434,53 @@ public sealed class VoltDatabase : IDisposable
         lock (_lock)
         {
             var list = new List<PresentRow>();
-            using var cmd = Command("SELECT offset_us, frame_us, gpu_us, latency_us FROM present_frames WHERE session_id=$s ORDER BY offset_us;");
+            using var cmd = Command("SELECT offset_us, frame_us, gpu_us, latency_us, cpu_us FROM present_frames WHERE session_id=$s ORDER BY offset_us;");
             cmd.Parameters.AddWithValue("$s", sessionId);
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
                 list.Add(new PresentRow(reader.GetInt64(0) / 1000.0, reader.GetInt64(1) / 1000.0,
-                    reader.IsDBNull(2) ? double.NaN : reader.GetInt64(2) / 1000.0, reader.IsDBNull(3) ? double.NaN : reader.GetInt64(3) / 1000.0));
+                    reader.IsDBNull(2) ? double.NaN : reader.GetInt64(2) / 1000.0, reader.IsDBNull(3) ? double.NaN : reader.GetInt64(3) / 1000.0,
+                    reader.IsDBNull(4) ? double.NaN : reader.GetInt64(4) / 1000.0));
+            return list;
+        }
+    }
+
+    /// <summary>What the game and other programs did during the recording, several samples per second.</summary>
+    public void AppendActivity(long sessionId, IReadOnlyList<Volt.Core.Analysis.ActivitySample> rows)
+    {
+        if (rows.Count == 0) return;
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            foreach (var r in rows)
+            {
+                using var cmd = Command("INSERT INTO activity VALUES($s, $o, $p, $gc, $gt, $gf, $gr, $oc, $n, $tc);", tx);
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.Parameters.AddWithValue("$o", r.OffsetMs);
+                cmd.Parameters.AddWithValue("$p", r.SpanMs);
+                cmd.Parameters.AddWithValue("$gc", r.GameCpu);
+                cmd.Parameters.AddWithValue("$gt", r.GameThread);
+                cmd.Parameters.AddWithValue("$gf", r.GameFaults);
+                cmd.Parameters.AddWithValue("$gr", r.GameReadBytes);
+                cmd.Parameters.AddWithValue("$oc", r.OtherCpu);
+                cmd.Parameters.AddWithValue("$n", r.TopName);
+                cmd.Parameters.AddWithValue("$tc", r.TopCpu);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    public List<Volt.Core.Analysis.ActivitySample> LoadActivity(long sessionId)
+    {
+        lock (_lock)
+        {
+            var list = new List<Volt.Core.Analysis.ActivitySample>();
+            using var cmd = Command("SELECT offset_ms, span_ms, game_cpu, game_thread, game_faults, game_read, other_cpu, top_name, top_cpu FROM activity WHERE session_id=$s ORDER BY offset_ms;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                list.Add(new(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetInt64(4), r.GetInt64(5), r.GetDouble(6), r.GetString(7), r.GetDouble(8)));
             return list;
         }
     }
@@ -726,7 +784,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats", "activity" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);

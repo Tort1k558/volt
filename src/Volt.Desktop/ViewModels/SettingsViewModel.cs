@@ -406,7 +406,8 @@ public sealed class SettingsViewModel : PageViewModel
             {
                 long id = Services.Database.ImportSession(data);
                 Services.Database.AppendPresentFrames(id, frames.OffsetsMs.Select((o, i) =>
-                    new Volt.Storage.VoltDatabase.PresentRow(o, frames.FrameMs[i], frames.FrameMs[i] * 0.8, frames.FrameMs[i] + 6)).ToList());
+                    new Volt.Storage.VoltDatabase.PresentRow(o, frames.FrameMs[i], DemoFrames.GpuMs(frames.FrameMs[i]), frames.FrameMs[i] + 6, DemoFrames.CpuMs(frames.FrameMs[i]))).ToList());
+                Services.Database.AppendActivity(id, DemoFrames.Activity(frames.OffsetsMs, frames.FrameMs));
                 Services.Database.SetFramesApp(id, "demo-game");
                 return id;
             }
