@@ -1,6 +1,6 @@
 # Recovery on virtual disks. Needs administrator rights. No drive letter is assigned, so no window opens.
 # Nothing outside %TEMP%\volt-rec is written; the disks are detached and deleted at the end.
-param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli, [string[]]$Cases = @('ntfs', 'fat32', 'exfat', 'trim', 'shadow'), [string]$Log = "$env:TEMP\volt-rec.log")
+param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli, [string[]]$Cases = @('ntfs', 'fat32', 'fat32full', 'exfat', 'trim', 'shadow'), [string]$Log = "$env:TEMP\volt-rec.log")
 $ErrorActionPreference = 'Continue'; $env:PYTHONIOENCODING = 'utf-8'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $base = "$env:TEMP\volt-rec"; $here = Split-Path $MyInvocation.MyCommand.Path
 if ($Cases.Count -eq 1) { $Cases = $Cases[0].Split(',') }
@@ -9,19 +9,20 @@ function Run-DiskScript([string[]]$lines) { $f = "$base\dp.txt"; $lines | Set-Co
 Set-Content $Log '' -Encoding utf8
 New-Item -ItemType Directory -Force $base | Out-Null
 foreach ($case in $Cases) {
-    $fs = if ($case -in 'ntfs', 'trim', 'shadow') { 'ntfs' } else { $case }
+    $fs = if ($case -in 'ntfs', 'trim', 'shadow') { 'ntfs' } elseif ($case -eq 'fat32full') { 'fat32' } else { $case }
     # Virtual disks keep deleted data like a hard disk; what an SSD does can only be seen on a real one.
     $file = if ($case -eq 'trim') { "$base\$case.vhdx" } else { "$base\$case.vhd" }
     $kind = if ($case -eq 'trim') { 'expandable' } else { 'fixed' }
-    $size = if ($case -eq 'fat32') { 700 } elseif ($case -eq 'shadow') { 2000 } else { 450 }
-    $unit = if ($case -eq 'fat32') { ' unit=4096' } else { '' }
+    $size = if ($case -eq 'fat32') { 700 } elseif ($case -eq 'fat32full') { 1300 } elseif ($case -eq 'shadow') { 2000 } else { 450 }
+    $fill = if ($case -eq 'fat32full') { 1100 } else { 200 }   # nearly full: files lie everywhere on the volume
+    $unit = if ($fs -eq 'fat32') { ' unit=4096' } else { '' }
     $m = "$base\m-$case"; $out = "$base\out-$case"; $state = "$base\$case.json"
     New-Item -ItemType Directory -Force $m | Out-Null
     Say "=== $case"
     Run-DiskScript @("create vdisk file=`"$file`" maximum=$size type=$kind", 'attach vdisk', 'create partition primary', "format fs=$fs quick label=voltrec$unit", "assign mount=`"$m`"")
     if ((Get-Item $m -Force).Attributes -notmatch 'ReparsePoint') { Say 'not mounted - skipped'; continue }
     try {
-        Say (& $Python "$here\recovery-test.py" fill $m $state 200 $fs 2>&1)
+        Say (& $Python "$here\recovery-test.py" fill $m $state $fill $fs 2>&1)
         $img = "$base\$case.img"
         function Flush { mountvol $m /L | ForEach-Object { Write-VolumeCache -Path $_.Trim() -ErrorAction SilentlyContinue }; Start-Sleep 3 }
         function Try-Recover($title, $what, [string[]]$more) {

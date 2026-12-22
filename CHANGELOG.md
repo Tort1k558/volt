@@ -3,13 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.36.0-alpha.1] — unreleased
+## [0.36.0-alpha.1] — 2026-12-23
 
 ### Changed
-- File recovery on **FAT32**: when Windows has removed half of a file's address, the place is worked out from the files created just before and after it. Right after deleting, 301 of 303 test files came back (the two others had been written in alternating pieces, whose places FAT forgets).
+- File recovery on **FAT32** (most flash drives and memory cards) is far more complete on well-filled drives. Windows removes half of a file's address when it deletes it; Volt now works the place out from the files created just before and after, and follows a large deleted folder through its scattered pieces. On the same nearly full test volume 1459 of 1466 files came back with name and folder; 0.35 managed 839. The missing seven had been written in alternating pieces, whose places FAT forgets.
 
 ### Fixed
-- The recovery test put old pieces of the file system's tables back into its images, which made earlier FAT32 results look worse than they were (296 of 303).
+- The recovery test put old pieces of the file system's tables back into its images, which made the FAT32 result published with 0.33 (296 of 303) look worse than it was (301 of 303).
+
+### По-русски
+- **Восстановление с флешек (FAT32)** стало намного полнее: на почти заполненном пробном диске с именами вернулись 1459 файлов из 1466, раньше 839.
 
 ## [0.35.0-alpha.1] — 2026-12-23
 

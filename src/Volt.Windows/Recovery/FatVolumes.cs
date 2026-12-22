@@ -68,27 +68,75 @@ internal sealed class FatVolume : LostVolume
     }
 
     /// <summary>
-    /// The first cluster of a deleted folder and the later ones, which lie wherever there was space when the folder grew:
-    /// between the files that were being written to it. They are recognised by consisting of nothing but entries.
+    /// The first cluster of a deleted folder and the later ones, which lie wherever there was space when the folder grew.
+    /// They are recognised by consisting of nothing but entries.
     /// </summary>
     private byte[] DeletedFolder(uint start, HashSet<uint> taken)
     {
-        const int reach = 65536;
         using var stream = new MemoryStream();
         var part = new byte[Cluster];
         Source.Read(Offset(start), part);
         stream.Write(part);
-        for (uint c = start + 1; part[Cluster - 32] != 0 && Exists(c) && c < start + reach; c++)
+        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, taken) ?? NextEntries(c, taken)) is { } next;)
         {
-            if (_fat[c] != 0 || taken.Contains(c)) continue;
-            var next = new byte[Cluster];
-            Source.Read(Offset(c), next);
-            if (!Entries(next)) continue;
-            taken.Add(c);
-            stream.Write(part = next);
+            taken.Add(next);
+            part = new byte[Cluster];
+            Source.Read(Offset(next), part);
+            stream.Write(part);
+            c = next;
         }
         return stream.ToArray();
     }
+
+    private bool EntriesAt(uint c, HashSet<uint> taken, byte[] buffer)
+    {
+        if (!Exists(c) || _fat[c] != 0 || taken.Contains(c)) return false;
+        Source.Read(Offset(c), buffer);
+        return Entries(buffer);
+    }
+
+    /// <summary>
+    /// When a folder is full, Windows takes the next free cluster for it: the one behind the file written last. Of several
+    /// matches the one whose first file was created closest in time to the last file here belongs to this folder.
+    /// </summary>
+    private uint? Continuation(byte[] part, HashSet<uint> taken)
+    {
+        var last = new List<(uint Start, long Clusters, DateTime Created)>();
+        for (int at = Cluster - 32; at >= 0 && last.Count < 3; at -= 32)
+        {
+            var e = part.AsSpan(at, 32);
+            if (e[11] == 0x0F || (e[11] & 0x18) != 0 || Created(e) is not { } born) continue;
+            uint start = (uint)U16(e, 20) << 16 | U16(e, 26);
+            if (start != 0) last.Add((start, (U32(e, 28) + (long)Cluster - 1) / Cluster, born));
+        }
+        var buffer = new byte[Cluster];
+        (TimeSpan Apart, uint Cluster)? best = null;
+        foreach (var (start, clusters, born) in last)
+        {
+            foreach (uint place in Candidates(start))
+                for (long c = Math.Max(2, place + clusters - 2), end = place + clusters + 64; c < end && c < _fat.Length; c++)
+                {
+                    if (!EntriesAt((uint)c, taken, buffer)) continue;
+                    DateTime? first = null;
+                    for (int at = 0; at < Cluster && first is null; at += 32) if (buffer[at] != 0 && buffer[at + 11] != 0x0F) first = Created(buffer.AsSpan(at, 32));
+                    if (first is not { } time) continue;
+                    var apart = (time - born).Duration();
+                    if (best is null || apart < best.Value.Apart) best = (apart, (uint)c);
+                }
+            if (best is not null) break;
+        }
+        return best?.Cluster;
+    }
+
+    private uint? NextEntries(uint after, HashSet<uint> taken)
+    {
+        const int reach = 65536;
+        var buffer = new byte[Cluster];
+        for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
+        return null;
+    }
+
+    private static DateTime? Created(ReadOnlySpan<byte> e) => Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0);
 
     /// <summary>
     /// Only entries, optionally followed by nothing: random data practically never looks like this. They need not be marked
@@ -291,7 +339,7 @@ internal sealed class FatVolume : LostVolume
             if (stem.Any(char.IsControl) || ext.Any(char.IsControl)) return null;
             name = ext.Length > 0 ? stem + "." + ext : stem;
         }
-        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0), deleted || parentDeleted);
+        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Created(e), deleted || parentDeleted);
     }
 
     /// <summary>FAT keeps local time.</summary>
