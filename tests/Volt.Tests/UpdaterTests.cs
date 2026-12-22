@@ -146,4 +146,13 @@ public sealed class UpdaterTests : IDisposable
     [InlineData("<html>not found</html>", null)]
     [InlineData("", null)]
     public void Checksums_are_read_strictly(string text, string? expected) => Assert.Equal(expected, UpdateFiles.ParseChecksum(text));
+
+    [Fact]
+    public void Release_notes_are_shown_in_the_language_of_the_user()
+    {
+        const string notes = "## [1.0]\r\n### Added\r\n- **Drive speed**: `new`.\r\n  - detail\r\n\r\n### По-русски\r\n- **Скорость дисков**\r\n";
+        Assert.Equal("•  Скорость дисков", Volt.Desktop.ViewModels.UpdateViewModel.ShortNotes(notes, "ru"));
+        Assert.Equal("•  Drive speed: new.", Volt.Desktop.ViewModels.UpdateViewModel.ShortNotes(notes, "en"));
+        Assert.Equal("•  Only English", Volt.Desktop.ViewModels.UpdateViewModel.ShortNotes("- Only English", "ru"));
+    }
 }

@@ -72,6 +72,8 @@ Repeat runs on the reference machine land within about ±2 % of 1000 per categor
 * Kernels are written in C# and compiled by the .NET JIT; a newer runtime can change results. That is why the
   runtime version is part of every report.
 * Memory latency with 4 KB pages includes TLB misses and is higher than "large page" figures of other tools.
+* **Drive speed page**: overlapped, unbuffered, write-through requests on a preallocated 1 or 4 GiB file of random data, one thread,
+  queue depth 8, 1, 32 and 1; best of three runs of 3 s; writing stops after two passes over the file. Same method as DiskSpd.
 * The disk test measures the file system on that volume, including encryption (BitLocker) if enabled.
 * Background programs, power plan, laptop power source and temperature change results. Volt records them in the
   configuration snapshot but does not correct for them.

@@ -36,9 +36,18 @@ public sealed class UpdateViewModel : ObservableObject
     private AppSettings S => _main.Services.Settings;
     public bool Available => _release is not null;
     public string Title => _release is { } r ? Loc.F("update.title", r.Tag.TrimStart('v')) : "";
-    /// <summary>The beginning of the release notes without Markdown marks.</summary>
-    public string Notes => _release?.Notes is not { Length: > 0 } text ? "" : string.Join("\n", text.Replace("\r", "").Split('\n')
-        .Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Take(6).Select(l => "•  " + l[2..].Replace("**", "").Replace("`", "")).Select(l => l.Length > 170 ? l[..169] + "…" : l));
+    public string Notes => _release?.Notes is { Length: > 0 } text ? ShortNotes(text, Loc.Instance.Language) : "";
+
+    /// <summary>The first points of the release notes without Markdown marks, in Russian when the notes have a Russian part.</summary>
+    public static string ShortNotes(string text, string language)
+    {
+        const string russian = "### По-русски";
+        text = text.Replace("\r", "");
+        int at = text.IndexOf(russian, StringComparison.Ordinal);
+        string part = at < 0 ? text : language == "ru" ? text[(at + russian.Length)..] : text[..at];
+        return string.Join("\n", part.Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Take(6)
+            .Select(l => "•  " + l[2..].Replace("**", "").Replace("`", "")).Select(l => l.Length > 170 ? l[..169] + "…" : l));
+    }
     public bool Installing => _run is not null;
     public double Percent { get => _percent; private set => Set(ref _percent, value); }
     public string Status { get => _status; private set { if (Set(ref _status, value)) { Raise(nameof(HasStatus)); Raise(nameof(ShowPlainStatus)); } } }
@@ -91,7 +100,7 @@ public sealed class UpdateViewModel : ObservableObject
     }
 
     /// <summary>What must not be interrupted by a restart; null when nothing is going on.</summary>
-    private string? Occupied => _main.IsRecording ? "update.busy.recording" : _main.Stress.AnyRunning || _main.Overclock.Tune.Running || _main.Memory.MemRunning ? "update.busy.test" : null;
+    private string? Occupied => _main.IsRecording ? "update.busy.recording" : _main.Stress.AnyRunning || _main.Overclock.Tune.Running || _main.Memory.MemRunning || _main.DiskSpeed.Running ? "update.busy.test" : null;
 
     internal async Task InstallAsync()
     {

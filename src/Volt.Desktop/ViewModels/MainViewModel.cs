@@ -91,6 +91,7 @@ public sealed class MainViewModel : ObservableObject
         if (!services.Settings.OverlayGraph && services.Settings.OverlayItems is null)
             services.Settings.OverlayItems = OverlayLayout.Standard.Where(i => i != "graph").ToList();
         Overlay = new OverlayViewModel(this);
+        DiskSpeed = new DiskSpeedViewModel(this);
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
@@ -114,6 +115,7 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(tools, "nav.memory", "\uE964", Memory),
             new NavItem(tools, "nav.overclock", "\uE7F4", Overclock),
             new NavItem(tools, "nav.benchmark", "\uEC4A", Benchmark),
+            new NavItem(tools, "nav.diskspeed", "\uE9D9", DiskSpeed),
             new NavItem(tools, "nav.latency", "\uE916", Latency),
             new NavItem(tools, "nav.space", "\uEDA2", Space),
             new NavItem(tools, "nav.optimization", "\uE90F", Optimization),
@@ -201,6 +203,7 @@ public sealed class MainViewModel : ObservableObject
     public OverclockViewModel Overclock { get; }
     public MemoryViewModel Memory { get; }
     public OverlayViewModel Overlay { get; }
+    public DiskSpeedViewModel DiskSpeed { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }
@@ -654,6 +657,7 @@ public sealed class MainViewModel : ObservableObject
         _games?.Dispose();
         _overlay?.Close();
         Background.Stop();
+        DiskSpeed.Shutdown();
         Overclock.Shutdown();
         Memory.Shutdown();
         Stress.Shutdown();

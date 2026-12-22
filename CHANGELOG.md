@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.32.0-alpha.1] — 2026-12-23
+
+### Added
+- **Drive speed**: the four tests of CrystalDiskMark's standard profile (large files and small pieces, many at a time and one by one), reading and writing, as MB/s, IOPS or response time. Says whether the result is normal for a drive of this kind, compares with the previous measurement and warns when the drive works unevenly.
+  - Checked against Microsoft DiskSpd on the same file on an NVMe and a SATA SSD.
+  - Writing is limited to two passes over the test file per run and can be turned off; Volt says how much was written.
+  - Replaces the simpler drive test inside the general benchmark; `volt-cli diskspeed <folder>` does the same.
+
+### Changed
+- The update card shows what is new in Russian when Volt runs in Russian.
+- The stability check stops faster on a PC that is busy with other programs.
+
+### По-русски
+- **Скорость дисков**: те же четыре теста, что в стандартном профиле CrystalDiskMark, на чтение и запись, в МБ/с, IOPS или времени отклика.
+- Volt говорит, нормален ли результат для такого диска, сравнивает его с прошлым замером и предупреждает, если диск работает неровно.
+- Список изменений в карточке обновления теперь на русском.
+
 ## [0.31.0-alpha.5] — 2026-12-22
 
 ### Added

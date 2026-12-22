@@ -20,6 +20,7 @@
 | | |
 |---|---|
 | **Benchmark** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute), disks. Median of five runs, history, Volt Score, **community comparison**. |
+| **Drive speed** | The four tests of CrystalDiskMark's standard profile (SEQ1M Q8T1 and Q1T1, RND4K Q32T1 and Q1T1), reading and writing, as MB/s, IOPS or response time; verdict for the kind of drive, comparison with the previous measurement, warning when repeats differ a lot. |
 | **Latency** | Memory/cache latency curve from 4 KB to 512 MB with L1/L2/L3 marks; **core-to-core latency matrix**; **DPC/ISR latency per driver** (kernel ETW, as LatencyMon). |
 | **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Six ready-made checks with one start button and a verdict with the next step. Time and temperature limits, stop on first error. |
 

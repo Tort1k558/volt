@@ -174,6 +174,15 @@ if (!reportOnly)
                         }
                         // "--snapshot-example": a made-up freeze on its page.
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
+                        if (p == "diskspeed" && e.Args.Contains("--snapshot-example")) { await Task.Delay(2500); _main.DiskSpeed.ShowExample(); }
+                        // "--snapshot-diskspeed=E:": a real measurement, reading only.
+                        if (p == "diskspeed" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-diskspeed=", StringComparison.Ordinal))?[21..] is { } speedDrive)
+                        {
+                            await Task.Delay(3000);
+                            _main.DiskSpeed.Choose(speedDrive);
+                            _main.DiskSpeed.WithWrite = false;
+                            await _main.DiskSpeed.StartAsync();
+                        }
                         // "--snapshot-tab=<n>": tab of the opened recording.
                         if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))
                         {

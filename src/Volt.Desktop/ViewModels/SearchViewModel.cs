@@ -104,6 +104,7 @@ public sealed class SearchViewModel : ObservableObject
             list.Add(new SearchItem(Loc.T("background.save30"), "", "\uE74E", action, () => _ = _main.SaveLastAsync(30)));
         }
         Act("bench.run", "\uEC4A", () => { _main.Navigate(_main.Benchmark); _main.Benchmark.RunCommand.Execute(null); });
+        list.Add(new SearchItem(Loc.T("nav.diskspeed") + " (CrystalDiskMark)", Loc.T("nav.tools"), "\uE9D9", page, () => _main.Navigate(_main.DiskSpeed)));
         Act("latency.runAll", "\uE916", () => { _main.Navigate(_main.Latency); _main.Latency.RunAllCommand.Execute(null); });
         Act("health.recheck", "\uE9F5", () => { _main.Navigate(_main.Health); _main.Health.RefreshCommand.Execute(null); });
         Act("clean.analyze", "\uE74D", () => { _main.Navigate(_main.Cleaner); _main.Cleaner.AnalyzeCommand.Execute(null); });

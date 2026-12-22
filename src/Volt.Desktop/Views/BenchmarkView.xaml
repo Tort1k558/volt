@@ -23,11 +23,6 @@
                 <ToggleButton Content="{i:T bench.cat.memory}" IsChecked="{Binding Memory}" Style="{StaticResource ToggleChip}"/>
                 <ToggleButton Content="{i:T bench.cat.cache}" IsChecked="{Binding Cache}" Style="{StaticResource ToggleChip}"/>
                 <ToggleButton Content="{i:T bench.cat.gpu}" IsChecked="{Binding Gpu}" Style="{StaticResource ToggleChip}"/>
-                <ToggleButton Content="{i:T bench.cat.disk}" IsChecked="{Binding Disk}" Style="{StaticResource ToggleChip}"/>
-                <ComboBox ItemsSource="{Binding Drives}" SelectedItem="{Binding Drive}" MinWidth="220" Margin="0,0,8,4" AutomationProperties.Name="{i:T bench.drive}"
-                          Visibility="{Binding Disk, Converter={StaticResource Visible}}" ToolTip="{i:T bench.diskNote}"/>
-                <ComboBox ItemsSource="{Binding DiskSizes}" SelectedIndex="{Binding DiskSizeIndex}" MinWidth="90" Margin="0,0,0,4" AutomationProperties.Name="{i:T bench.fileSize}"
-                          Visibility="{Binding Disk, Converter={StaticResource Visible}}" ToolTip="{i:T bench.fileSize}"/>
             </WrapPanel>
             <DockPanel Margin="0,6,0,8">
                 <ProgressBar DockPanel.Dock="Right" Value="{Binding ProgressValue, Mode=OneWay}" Maximum="100" Width="220" Height="6" VerticalAlignment="Center"

@@ -155,12 +155,19 @@ public sealed class DisksViewModel : PageViewModel
     public DisksViewModel(MainViewModel main) : base(main)
     {
         RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Busy);
+        SpeedCommand = new RelayCommand(p =>
+        {
+            if (p is not DiskCard card) return;
+            Main.DiskSpeed.Choose(card.Detail.Volumes.FirstOrDefault()?[..2]);
+            Main.Navigate(Main.DiskSpeed);
+        });
         RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Services.Elevated);
     }
 
     public ObservableCollection<DiskCard> Disks { get; } = [];
     public RelayCommand RefreshCommand { get; }
     public RelayCommand RestartAdminCommand { get; }
+    public RelayCommand SpeedCommand { get; }
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
     public bool NotElevated => !Services.Elevated;
 

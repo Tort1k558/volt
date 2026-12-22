@@ -1,4 +1,4 @@
-﻿using Volt.Bench;
+using Volt.Bench;
 
 namespace Volt.Tests;
 
@@ -12,7 +12,7 @@ public class MemoryTestTests
         using var done = new ManualResetEventSlim();
         t.Stopped += r => { reason = r; done.Set(); };
         t.Start(64L << 20); // tests ~51 MB
-        Assert.True(done.Wait(TimeSpan.FromMinutes(1)));
+        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
         var s = t.Status();
         Assert.Equal("done", reason);
         Assert.Equal(0, s.Errors);

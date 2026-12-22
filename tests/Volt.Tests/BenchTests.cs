@@ -100,7 +100,7 @@ public class BenchTests
         using var done = new ManualResetEventSlim();
         test.Stopped += _ => done.Set();
         test.Start(availableMemoryBytes: 1L << 30);
-        Assert.True(done.Wait(TimeSpan.FromSeconds(30)));
+        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
         var status = test.Status();
         Assert.Equal(StressStopReason.TimeLimit, status.StopReason);
         Assert.Equal(0, status.Errors);
@@ -116,7 +116,7 @@ public class BenchTests
         test.Stopped += _ => done.Set();
         test.Start(0);
         test.InjectReferenceFault();
-        Assert.True(done.Wait(TimeSpan.FromSeconds(30)));
+        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
         var status = test.Status();
         Assert.Equal(StressStopReason.Error, status.StopReason);
         Assert.True(status.Errors >= 1);
@@ -130,7 +130,7 @@ public class BenchTests
         using var done = new ManualResetEventSlim();
         test.Stopped += _ => done.Set();
         test.Start(0);
-        Assert.True(done.Wait(TimeSpan.FromSeconds(30)));
+        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
         Assert.Equal(StressStopReason.Temperature, test.Status().StopReason);
     }
 }

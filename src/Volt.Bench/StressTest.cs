@@ -235,6 +235,9 @@ public sealed class StressTest : IDisposable
         if (_stopReason != StressStopReason.None) return;
         _stopReason = reason;
         _cts.Cancel();
+        // The workers run below normal priority; on a busy PC they would take long to finish their last piece of work.
+        foreach (var t in _threads)
+            try { t.Priority = ThreadPriority.Normal; } catch (ThreadStateException) { /* already ended */ }
         // Joining happens on a separate thread so that a worker can request a stop without deadlocking.
         new Thread(Finish) { IsBackground = true }.Start();
     }
