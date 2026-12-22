@@ -42,6 +42,14 @@ public sealed class AppSettings
     public int OverlayCorner { get; set; }
     public double OverlayScale { get; set; } = 1.0;
     public double OverlayOpacity { get; set; } = 0.67;
+    /// <summary>What the overlay shows (see OverlayLayout); null = the standard set.</summary>
+    public List<string>? OverlayItems { get; set; }
+    /// <summary>Order of the overlay's lines; null = the standard order.</summary>
+    public List<string>? OverlayOrder { get; set; }
+    /// <summary>Everything in one line instead of lines below each other.</summary>
+    public bool OverlayOneLine { get; set; }
+    public bool OverlayColors { get; set; } = true;
+    /// <summary>Before 0.31 the graph was the only thing that could be hidden; taken over once.</summary>
     public bool OverlayGraph { get; set; } = true;
     /// <summary>Show the overlay while a detected game runs (needs automatic game detection).</summary>
     public bool OverlayOnGame { get; set; }

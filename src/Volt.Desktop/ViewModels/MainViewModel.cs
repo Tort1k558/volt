@@ -89,6 +89,9 @@ public sealed class MainViewModel : ObservableObject
         Overclock = new OverclockViewModel(this);
         Memory = new MemoryViewModel(this);
         Fans = new FansViewModel(this);
+        if (!services.Settings.OverlayGraph && services.Settings.OverlayItems is null)
+            services.Settings.OverlayItems = OverlayLayout.Standard.Where(i => i != "graph").ToList();
+        Overlay = new OverlayViewModel(this);
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
@@ -106,6 +109,7 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(group, "nav.records", "\uE7FC", games),
             new NavItem(group, "nav.crashes", "\uE783", Crashes),
             new NavItem(group, "nav.hardware", "\uE7F8", hardware),
+            new NavItem(tools, "nav.overlay", "\uE8A7", Overlay),
             new NavItem(tools, "nav.stress", "\uE73E", Stress),
             new NavItem(tools, "nav.memory", "\uE964", Memory),
             new NavItem(tools, "nav.overclock", "\uE7F4", Overclock),
@@ -197,6 +201,7 @@ public sealed class MainViewModel : ObservableObject
     public OverclockViewModel Overclock { get; }
     public MemoryViewModel Memory { get; }
     public FansViewModel Fans { get; }
+    public OverlayViewModel Overlay { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }
@@ -275,6 +280,7 @@ public sealed class MainViewModel : ObservableObject
             Services.ReleaseCapture();
         }
         Raise(nameof(OverlayVisible));
+        Overlay.OnVisibleChanged();
     }
     public BackgroundRecording Background { get; }
     public TrayService? Tray { get; set; }

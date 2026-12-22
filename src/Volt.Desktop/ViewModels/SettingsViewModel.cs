@@ -210,27 +210,6 @@ public sealed class SettingsViewModel : PageViewModel
         }
     }
 
-    public List<Choice<int>> OverlayCorners => [new(0, Loc.T("overlay.corner.0")), new(1, Loc.T("overlay.corner.1")), new(2, Loc.T("overlay.corner.2")), new(3, Loc.T("overlay.corner.3"))];
-    public Choice<int> OverlayCorner
-    {
-        get => OverlayCorners.First(c => c.Value == Math.Clamp(Services.Settings.OverlayCorner, 0, 3));
-        set { if (value is null) return; Services.Settings.OverlayCorner = value.Value; Save(); Main.ApplyOverlaySettings(); }
-    }
-    public double OverlayScale { get => Services.Settings.OverlayScale; set { Services.Settings.OverlayScale = Math.Round(value, 1); Save(); Main.ApplyOverlaySettings(); } }
-    public double OverlayOpacity { get => Services.Settings.OverlayOpacity; set { Services.Settings.OverlayOpacity = Math.Round(value, 2); Save(); Main.ApplyOverlaySettings(); } }
-    public bool OverlayOnGame
-    {
-        get => Services.Settings.OverlayOnGame;
-        set
-        {
-            Services.Settings.OverlayOnGame = value;
-            Save();
-            // Game detection is what triggers the overlay, so it must run.
-            if (value && !Services.Settings.AutoRecordGames) Main.ApplyGameWatcher(force: true);
-        }
-    }
-
-    public bool OverlayGraph { get => Services.Settings.OverlayGraph; set { Services.Settings.OverlayGraph = value; Save(); Main.ApplyOverlaySettings(); } }
 
     public sealed record MetricChoice(string Key, string Title, string Unit);
     public sealed class AlertRow(CustomAlert alert, SettingsViewModel owner)

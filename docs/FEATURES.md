@@ -11,7 +11,7 @@
 | **Stutter causes** | For every stutter: graphics card, video memory, clock drop, loading, paging, another program (named), full processor, the game itself or waiting. Uses the processor and graphics time of each frame plus activity sampled five times a second; compares with calm moments of the same recording; notices stutters on a timer. The name of the busiest other program is stored in the local database only and is not exported. |
 | **Would an upgrade help?** | The frame rate a faster graphics card or processor could reach in a recorded game before the other part becomes the limit. No estimate when a frame cap decides. |
 | **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
-| **Overlay** | Ctrl+Alt+O: click-through FPS / frame time / temperatures and a frame-time graph over borderless and windowed games; corner, size and opacity are adjustable. |
+| **Overlay** | Ctrl+Alt+O: click-through over borderless and windowed games. Choose every value (FPS, 1 % low, frame time, latency, clocks, temperatures, power, fan, memory, time, any sensor), the order, one line or several, size, background and warning colours, with a live preview. |
 | **Panel** | Large tiles for a second monitor or a screen in the case; double-click for full screen. |
 | **Tray** | CPU temperature in the notification area, alerts for high temperatures, WHEA errors, driver resets and disk warnings, plus **your own alerts on any sensor**; optional start with Windows (also elevated, without a UAC prompt). |
 

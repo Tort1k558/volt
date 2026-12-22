@@ -53,30 +53,6 @@
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CloseToTray}" AutomationProperties.Name="{i:T settings.closeToTray}"/>
             </c:SettingRow>
 
-            <!-- Overlay -->
-            <TextBlock Text="{i:T overlay.settings}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
-            <c:SettingRow Glyph="&#xE7F4;" Title="{i:T overlay.onGame}">
-                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OverlayOnGame}" AutomationProperties.Name="{i:T overlay.onGame}"/>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE8A9;" Title="{i:T overlay.corner}">
-                <ComboBox ItemsSource="{Binding OverlayCorners}" SelectedItem="{Binding OverlayCorner}" MinWidth="200" AutomationProperties.Name="{i:T overlay.corner}"/>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE740;" Title="{i:T overlay.scale}">
-                <StackPanel Orientation="Horizontal">
-                    <Slider Minimum="0.8" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding OverlayScale}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.scale}"/>
-                    <TextBlock Text="{Binding OverlayScale, StringFormat=\{0:0.0\}×}" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                </StackPanel>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE793;" Title="{i:T overlay.opacity}">
-                <StackPanel Orientation="Horizontal">
-                    <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding OverlayOpacity}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.opacity}"/>
-                    <TextBlock Text="{Binding OverlayOpacity, StringFormat=\{0:P0\}}" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                </StackPanel>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE9D9;" Title="{i:T overlay.graph}">
-                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OverlayGraph}" AutomationProperties.Name="{i:T overlay.graph}"/>
-            </c:SettingRow>
-
             <!-- Alerts -->
             <TextBlock Text="{i:T settings.section.alerts}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
             <c:SettingRow Glyph="&#xEA8F;" Title="{i:T settings.alerts}">

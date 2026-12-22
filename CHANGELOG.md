@@ -13,6 +13,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   - `volt-cli blackbox` checks the recorder on delays with a known culprit.
 - **What happened?** on the start page: choose the problem in plain words and get the page with the answer or a short answer right there.
 - **Result after a game** as a notification: average FPS, stutters and what caused most of them.
+- **Overlay page** with a live preview: choose every value (FPS, 1 % low, latency, clocks, temperatures, power, fan, memory, time …), up to eight more of any sensor, the order of the lines, one line or several, ready-made sets and warning colours. Its settings moved there from Settings.
 - **What grew** (Disk space → Folder map): sizes from earlier scans of a drive are kept, and Volt shows which folders and files grew or shrank since then. Every change is listed once, where it happened.
 - **Fan noise** (Tests and tuning): runs a motherboard fan from 100 % down to 40 % and finds with the microphone up to which speed it is not heard and where it hums, as advice for the BIOS fan curve. The sound is never stored; at 80 °C, on an unknown temperature and on cancelling the board gets the fan back. Volt does not control fans permanently.
 - **Would an upgrade help?** in every game recording: the frame rate a faster graphics card or processor could reach before the other part becomes the limit. The estimate must first reproduce the recorded frame rate; with a frame cap Volt gives none.
