@@ -78,6 +78,7 @@ public sealed class MainViewModel : ObservableObject
         Benchmark = new BenchmarkViewModel(this);
         Stress = new StressViewModel(this);
         Latency = new LatencyViewModel(this);
+        DriverDelay = new DriverDelayViewModel(this);
         Cleaner = new CleanerViewModel(this);
         Space = new SpaceViewModel(this);
         Health = new HealthViewModel(this);
@@ -103,7 +104,8 @@ public sealed class MainViewModel : ObservableObject
         var home = new HubViewModel(this, "nav.overview", new("nav.overview", Overview), new("nav.health", Health, behind: true));
         var games = new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare, behind: true), new("nav.games", Games, behind: true));
         var hardware = new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers));
-        Hubs = [home, games, hardware];
+        var speed = new HubViewModel(this, "nav.benchmark", new("nav.benchmark", Benchmark), new("nav.latency", Latency, behind: true));
+        Hubs = [home, games, hardware, speed];
         const string group = "", tools = "nav.tools";
         NavItems =
         [
@@ -115,9 +117,9 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(tools, "nav.stress", "\uE73E", Stress),
             new NavItem(tools, "nav.memory", "\uE964", Memory),
             new NavItem(tools, "nav.overclock", "\uE7F4", Overclock),
-            new NavItem(tools, "nav.benchmark", "\uEC4A", Benchmark),
+            new NavItem(tools, "nav.benchmark", "\uEC4A", speed),
             new NavItem(tools, "nav.diskspeed", "\uE9D9", DiskSpeed),
-            new NavItem(tools, "nav.latency", "\uE916", Latency),
+            new NavItem(tools, "nav.dpc", "\uE767", DriverDelay),
             new NavItem(tools, "nav.space", "\uEDA2", Space),
             new NavItem(tools, "nav.recovery", "\uE81C", Recovery),
             new NavItem(tools, "nav.optimization", "\uE90F", Optimization),
@@ -193,6 +195,7 @@ public sealed class MainViewModel : ObservableObject
     public BenchmarkViewModel Benchmark { get; }
     public StressViewModel Stress { get; }
     public LatencyViewModel Latency { get; }
+    public DriverDelayViewModel DriverDelay { get; }
     public CleanerViewModel Cleaner { get; }
     public SpaceViewModel Space { get; }
     public HealthViewModel Health { get; }
@@ -661,6 +664,7 @@ public sealed class MainViewModel : ObservableObject
         _overlay?.Close();
         Background.Stop();
         DiskSpeed.Shutdown();
+        DriverDelay.Shutdown();
         Recovery.Shutdown();
         Overclock.Shutdown();
         Memory.Shutdown();

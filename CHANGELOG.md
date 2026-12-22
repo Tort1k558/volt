@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.35.0-alpha.1] — 2026-12-23
+
+### Added
+- **Crackling and hitches**: the measurement of driver delays now gives an answer instead of a table: which driver holds up the PC, what it is, and what to do. A driver is only blamed when long delays repeat; single ones, which nearly every PC has, are called that.
+
+### Changed
+- Memory and core latency moved behind a button in Speed.
+- A device that the user has switched off is no longer counted as a problem on the Drivers page.
+
+### По-русски
+- **Треск и рывки**: вместо таблицы понятный ответ, какой драйвер задерживает ПК, что это такое и что делать. Разовые задержки, которые бывают почти у всех, виновником больше не считаются.
+- Задержки памяти и ядер переехали в «Скорость».
+- Устройство, которое вы сами выключили, больше не считается поломкой.
+
 ## [0.34.0-alpha.1] — 2026-12-23
 
 ### Added

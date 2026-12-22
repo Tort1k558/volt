@@ -16,7 +16,7 @@ public sealed class DriverRow(DriverEntry entry)
     public string Signed => Entry.Signed ? Loc.T("common.yes") : "⚠ " + Loc.T("common.no");
     public string State => Entry.ProblemCode == 0
         ? "✓ " + Loc.T("drivers.ok")
-        : "⚠ " + (Loc.Instance.Localizer.Has($"drivers.code.{Entry.ProblemCode}") ? Loc.T($"drivers.code.{Entry.ProblemCode}") : Loc.F("drivers.code", Entry.ProblemCode));
+        : (Entry.Disabled ? "○ " : "⚠ ") + (Loc.Instance.Localizer.Has($"drivers.code.{Entry.ProblemCode}") ? Loc.T($"drivers.code.{Entry.ProblemCode}") : Loc.F("drivers.code", Entry.ProblemCode));
     public bool Attention => Entry.NeedsAttention;
 }
 

@@ -172,7 +172,7 @@ public static class HealthCheck
     private static void Devices(List<HealthItem> items, IReadOnlyList<DriverEntry>? drivers)
     {
         if (drivers is null) return;
-        int problems = drivers.Count(d => d.HasProblem && d.ProblemCode != 22);
+        int problems = drivers.Count(d => d.HasProblem);
         int disabled = drivers.Count(d => d.ProblemCode == 22);
         if (problems > 0) items.Add(new("devices", "devices.problems", HealthLevel.Warning, problems.ToString(CultureInfo.InvariantCulture)));
         else items.Add(new("devices", "devices.ok", HealthLevel.Ok));

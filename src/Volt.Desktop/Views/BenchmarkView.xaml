@@ -10,7 +10,8 @@
                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button AutomationProperties.AutomationId="RunBenchmark" Content="{i:T bench.run}" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" MinWidth="150"/>
                     <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0"/>
-                    <Button Content="{i:T bench.export}" Command="{Binding ExportCommand}"/>
+                    <Button Content="{i:T bench.export}" Command="{Binding ExportCommand}" Margin="0,0,8,0"/>
+                    <Button Content="{i:T latency.open}" Command="{Binding LatencyCommand}"/>
                 </WrapPanel>
                 <StackPanel>
                     <TextBlock Text="{i:T nav.benchmark}" Style="{StaticResource PageTitle}"/>

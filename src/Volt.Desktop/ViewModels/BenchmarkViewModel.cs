@@ -65,6 +65,8 @@ public sealed class BenchmarkViewModel : PageViewModel
         LoadHistory();
     }
 
+    private RelayCommand? _latency;
+    public RelayCommand LatencyCommand => _latency ??= new RelayCommand(() => Main.Navigate(Main.Latency));
     public RelayCommand RunCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand ExportCommand { get; }

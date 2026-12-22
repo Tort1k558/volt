@@ -16,6 +16,9 @@ public sealed class DriverLatency
     public double IsrTotalUs { get; set; }
     public double IsrMaxUs { get; set; }
     public double MaxUs => Math.Max(DpcMaxUs, IsrMaxUs);
+    /// <summary>Calls of at least 500 and 1000 µs.</summary>
+    public long Long { get; set; }
+    public long VeryLong { get; set; }
     /// <summary>Share of one CPU spent in this driver's DPCs and ISRs.</summary>
     public double CpuShare(double seconds) => seconds <= 0 ? 0 : (DpcTotalUs + IsrTotalUs) / 1e6 / seconds;
 }
@@ -98,6 +101,8 @@ public sealed class DpcMonitor
         {
             string name = Resolve(routine);
             if (!byDriver.TryGetValue(name, out var d)) byDriver[name] = d = new DriverLatency { Driver = name };
+            if (us >= Volt.Core.Analysis.DriverDelays.LongUs) d.Long++;
+            if (us >= Volt.Core.Analysis.DriverDelays.VeryLongUs) d.VeryLong++;
             if (isr) { d.IsrCount++; d.IsrTotalUs += us; d.IsrMaxUs = Math.Max(d.IsrMaxUs, us); }
             else { d.DpcCount++; d.DpcTotalUs += us; d.DpcMaxUs = Math.Max(d.DpcMaxUs, us); }
         }

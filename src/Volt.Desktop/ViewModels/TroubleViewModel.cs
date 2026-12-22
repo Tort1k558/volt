@@ -25,7 +25,7 @@ public sealed class TroubleViewModel : ObservableObject
         CloseCommand = new RelayCommand(() => Show("", "", []));
     }
 
-    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("crash", "\uE783"), new("heat", "\uE9CA"), new("space", "\uEDA2"), new("boot", "\uE7E8"), new("files", "\uE81C")];
+    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("crash", "\uE783"), new("heat", "\uE9CA"), new("space", "\uEDA2"), new("boot", "\uE7E8"), new("sound", "\uE767"), new("files", "\uE81C")];
     public RelayCommand ChooseCommand { get; }
     public RelayCommand CloseCommand { get; }
     public string Title { get; private set; } = "";
@@ -50,6 +50,7 @@ public sealed class TroubleViewModel : ObservableObject
             case "crash": _main.Navigate(_main.Crashes); return;
             case "space": _main.Space.Tab = 0; _main.Navigate(_main.Space); return;
             case "boot": _main.Optimization.SelectedTab = OptimizationViewModel.StartupTab; _main.Navigate(_main.Optimization); return;
+            case "sound": _main.Navigate(_main.DriverDelay); return;
             case "files": _main.Navigate(_main.Recovery); return;
             case "game": await GameAsync(); return;
             case "heat": Heat(); return;

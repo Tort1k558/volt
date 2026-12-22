@@ -6,7 +6,9 @@ namespace Volt.Windows.Inventory;
 /// <param name="ProblemCode">Device Manager problem code; 0 = the device works.</param>
 public sealed record DriverEntry(string Device, string Class, string Provider, string Version, string Date, bool Signed, int ProblemCode)
 {
-    public bool HasProblem => ProblemCode != 0;
+    /// <summary>Code 22 = switched off by the user, which is not a fault.</summary>
+    public bool Disabled => ProblemCode == 22;
+    public bool HasProblem => ProblemCode != 0 && !Disabled;
     public bool NeedsAttention => HasProblem || !Signed;
 }
 
