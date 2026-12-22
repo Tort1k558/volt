@@ -82,12 +82,12 @@
                       GridLinesVisibility="Horizontal" CanUserAddRows="False" SelectionMode="Single" AutomationProperties.Name="{i:T games.runs}">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{i:T games.col.date}" Binding="{Binding Date}" Width="140"/>
-                    <DataGridTextColumn Header="{i:T sessions.name}" Binding="{Binding Name}" Width="*"/>
-                    <DataGridTextColumn Header="{i:T games.col.duration}" Binding="{Binding Duration}" Width="110"/>
-                    <DataGridTextColumn Header="{i:T frames.avg}" Binding="{Binding Avg}" Width="110"/>
-                    <DataGridTextColumn Header="{i:T frames.low1}" Binding="{Binding Low1}" Width="90"/>
-                    <DataGridTextColumn Header="{i:T frames.low01}" Binding="{Binding Low01}" Width="90"/>
-                    <DataGridTextColumn Header="{i:T compare.frames.stuttersPerMin}" Binding="{Binding StuttersPerMinute}" Width="200"/>
+                    <DataGridTextColumn Header="{i:T sessions.name}" Binding="{Binding Name}" Width="*" MinWidth="120"/>
+                    <DataGridTextColumn Header="{i:T games.col.duration}" Binding="{Binding Duration}" Width="Auto" MinWidth="80"/>
+                    <DataGridTextColumn Header="{i:T frames.avg}" Binding="{Binding Avg}" Width="Auto" MinWidth="80"/>
+                    <DataGridTextColumn Header="{i:T frames.low1}" Binding="{Binding Low1}" Width="Auto" MinWidth="70"/>
+                    <DataGridTextColumn Header="{i:T frames.low01}" Binding="{Binding Low01}" Width="Auto" MinWidth="70"/>
+                    <DataGridTextColumn Header="{i:T compare.frames.stuttersPerMin}" Binding="{Binding StuttersPerMinute}" Width="Auto" MinWidth="90"/>
                 </DataGrid.Columns>
             </DataGrid>
         </DockPanel>

@@ -16,8 +16,8 @@
 
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                <TextBlock Text="{Binding CompareHint}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                <Button Content="{i:T sessions.compare}" Command="{Binding CompareCommand}" Margin="0,0,8,0"/>
+                <TextBlock Text="{Binding CompareHint}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
+                <Button Content="{i:T sessions.compare}" Command="{Binding CompareCommand}" Margin="0,0,8,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
                 <Button Content="{i:T sessions.import}" Command="{Binding ImportCommand}"/>
             </WrapPanel>
             <TextBlock Text="{i:T nav.sessions}" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
@@ -28,7 +28,7 @@
                 Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
             <StackPanel>
                 <TextBlock Text="{i:T sessions.empty.title}" Style="{StaticResource SectionTitle}"/>
-                <TextBlock Text="{i:T sessions.empty.text}" Style="{StaticResource Body}" Margin="0,0,0,12"/>
+                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Body}" Margin="0,0,0,12"/>
                 <WrapPanel>
                     <Button Content="{i:T record.start}" Command="{Binding StartRecordingCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"/>
                     <Button Content="{i:T settings.demo}" Command="{Binding LoadDemoCommand}" Margin="0,0,8,4"/>

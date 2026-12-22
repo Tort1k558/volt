@@ -25,6 +25,10 @@ public partial class App : Application
         }
     }
 
+    private static readonly List<string> Marks = [];
+    /// <summary>Notes how long after the start of the process a step was finished; written out by snapshots ("timing.txt").</summary>
+    private static void Mark(string step) => Marks.Add($"{(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds,6:0} ms  {step}");
+
     private System.Threading.Mutex? _instance;
     private bool _elevationDeclined;
     private System.Threading.EventWaitHandle? _showSignal;
@@ -63,6 +67,7 @@ public partial class App : Application
         try { UpdateFiles.Recover(Updater.AppFolder); } catch (Exception) { /* the next start tries again */ }
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
+        Mark("program code runs");
 
         var settings = AppSettings.Load();
 
@@ -112,6 +117,7 @@ if (!reportOnly)
         string? themeArg = e.Args.FirstOrDefault(a => a.StartsWith("--theme=", StringComparison.Ordinal))?[8..];
         ThemeService.Apply(themeArg == "light" ? ThemeChoice.Light : themeArg == "dark" ? ThemeChoice.Dark : settings.Theme);
 
+        Mark("language and theme");
         try
         {
             _services = AppServices.Create(settings);
@@ -123,8 +129,11 @@ if (!reportOnly)
             return;
         }
 
+        Mark("services and database");
         _main = new MainViewModel(_services);
+        Mark("pages");
         var window = new MainWindow { DataContext = _main };
+        Mark("window created");
         MainWindow = window;
         if (snapshotDir is null)
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
@@ -146,6 +155,8 @@ if (!reportOnly)
             window.Width = double.Parse(size[0], System.Globalization.CultureInfo.InvariantCulture);
             window.Height = double.Parse(size[1], System.Globalization.CultureInfo.InvariantCulture);
             window.Show();
+            Mark("window shown");
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => Mark("first picture complete"));
             string[] pages = (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-pages=", StringComparison.Ordinal))?["--snapshot-pages=".Length..] ?? "overview").Split(',', StringSplitOptions.RemoveEmptyEntries);
             bool demo = e.Args.Contains("--demo");
             _ = Dispatcher.InvokeAsync(async () =>
@@ -154,7 +165,9 @@ if (!reportOnly)
                 {
                     if (demo) await _main.Settings.LoadDemoAsync();
                     await _main.StartSensorsAsync();
+                    Mark("sensors deliver");
                     Directory.CreateDirectory(snapshotDir);
+                    File.WriteAllLines(Path.Combine(snapshotDir, "timing.txt"), Marks);
                     // "--snapshot-record=<seconds>": a real recording first, to check the whole path from capture to the page.
                     if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-record=", StringComparison.Ordinal))?[18..], out int seconds))
                     {

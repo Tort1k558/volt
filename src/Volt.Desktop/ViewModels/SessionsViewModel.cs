@@ -249,6 +249,8 @@ public sealed class SessionsViewModel : PageViewModel
     public RelayCommand StartRecordingCommand { get; }
 
     public bool IsEmpty => Sessions.Count == 0;
+    /// <summary>Games are recorded by themselves; only when that is switched off a recording has to be started by hand.</summary>
+    public string EmptyText => Loc.T(Services.Settings.AutoRecordGames ? "sessions.empty.auto" : "sessions.empty.text");
     public bool HasSelection => _data is not null;
     public bool Loading { get => _loading; private set => Set(ref _loading, value); }
     public bool CanSelectMoreForCompare => Sessions.Count(s => s.SelectedForCompare) < 2;

@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.37.0-alpha.1] — 2026-12-23
+
+### Changed
+- The whole side bar fits on a 1366×768 screen.
+- The empty Games page says what really happens: start a game, Volt records it by itself.
+- One word for one thing: "recording" everywhere instead of "session" in some places. References to pages that no longer exist are corrected.
+- The table in the history of a game no longer cuts off its headings.
+
+### По-русски
+- Меню целиком помещается на экране ноутбука 1366×768.
+- Пустая страница «Игры» объясняет, как всё работает на самом деле: просто запустите игру.
+- Везде одно слово «запись» вместо «сеанса», исправлены ссылки на разделы, которых уже нет.
+
 ## [0.36.0-alpha.1] — 2026-12-23
 
 ### Changed

@@ -124,7 +124,7 @@
                                 <Setter.Value>
                                     <!-- Windows 11 style: soft fill and a short accent bar on the left of the selected item -->
                                     <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Item" Background="Transparent" CornerRadius="9" Margin="0,1" MinHeight="40" BorderThickness="1" BorderBrush="Transparent">
+                                        <Border x:Name="Item" Background="Transparent" CornerRadius="9" Margin="0,1" MinHeight="35" BorderThickness="1" BorderBrush="Transparent">
                                             <Grid>
                                                 <Border x:Name="Bar" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Margin="0,0,0,0" Visibility="Hidden"
                                                         Background="{DynamicResource AccentBrush}"/>
