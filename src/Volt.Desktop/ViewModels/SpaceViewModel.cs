@@ -93,6 +93,7 @@ public sealed class SpaceViewModel : PageViewModel
             Map.ScanPath(Directory.Exists(a.Finding.Path) ? a.Finding.Path : Path.GetDirectoryName(a.Finding.Path)!);
         }, _ => !Map.Busy);
         RestoreCommand = new RelayCommand(p => { if (p is MovedRow r) _ = RestoreAsync(r.Moved); }, _ => !Busy);
+        Map.History = new Volt.Windows.Space.SpaceHistory(System.IO.Path.Combine(Services.DataDirectory, "space"));
         CleanupCommand = new RelayCommand(() => Tab = CleanupTab);
     }
 

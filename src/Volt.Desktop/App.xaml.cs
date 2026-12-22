@@ -165,6 +165,7 @@ if (!reportOnly)
                             _main.Space.Tab = SpaceViewModel.MapTab;
                             _main.Space.Map.Root = mapRoot;
                             await _main.Space.Map.ScanAsync();
+                            if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-mode=", StringComparison.Ordinal))?[16..], out int mapMode)) _main.Space.Map.Mode = mapMode;
                             foreach (int _ in Enumerable.Range(0, 3))
                                 if (_main.Space.Map.Rows.LastOrDefault(r => r.Expanded) is var open && _main.Space.Map.Rows.FirstOrDefault(r => r.CanExpand && !r.Expanded && r.Depth > (open?.Depth ?? -1)) is { } row)
                                     _main.Space.Map.Toggle(row);

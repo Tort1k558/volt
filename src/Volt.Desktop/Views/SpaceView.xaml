@@ -158,11 +158,14 @@
                             <ListBoxItem Content="{i:T space.folders}"/>
                             <ListBoxItem Content="{i:T space.largest}"/>
                             <ListBoxItem Content="{i:T space.unused}"/>
+                            <ListBoxItem Content="{i:T space.grown}"/>
                         </ListBox>
                         <ComboBox ItemsSource="{Binding SizeChoices}" SelectedIndex="{Binding SizeIndex}" MinWidth="120" Margin="0,0,8,8" VerticalAlignment="Center" AutomationProperties.Name="{i:T space.size}"
                                   Visibility="{Binding IsTree, Converter={StaticResource Hidden}}"/>
                         <ComboBox ItemsSource="{Binding AgeChoices}" SelectedIndex="{Binding AgeIndex}" MinWidth="190" Margin="0,0,8,8" VerticalAlignment="Center" AutomationProperties.Name="{i:T space.activity}"
                                   Visibility="{Binding IsUnused, Converter={StaticResource Visible}}"/>
+                        <ComboBox ItemsSource="{Binding SinceChoices}" SelectedIndex="{Binding SinceIndex}" MinWidth="190" Margin="0,0,8,8" VerticalAlignment="Center" AutomationProperties.Name="{i:T space.grown}"
+                                  Visibility="{Binding IsGrown, Converter={StaticResource Visible}}"/>
                         <TextBlock Text="{Binding Results}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="4,0,0,8"/>
                     </WrapPanel>
                     <!-- Path: every part is a button -->

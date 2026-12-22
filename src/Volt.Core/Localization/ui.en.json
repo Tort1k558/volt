@@ -1789,5 +1789,11 @@
   "frz.advice.mixed": "The delay has several causes; the parts are shown above. Catch it a few more times and compare.",
   "frz.advice.unknown": "Press the key sooner after the freeze: only the last seconds are kept.",
   "frz.note": "Volt sees who waited for whom, but not why a program works the way it does. Nothing is sent anywhere; the recording is deleted after it has been read.",
-  "frz.title.diskOther": "{0} was held up by {1}, which was busy with {2}"
+  "frz.title.diskOther": "{0} was held up by {1}, which was busy with {2}",
+  "space.grown": "What grew",
+  "space.since": "since {0}",
+  "space.grown.first": "This is the first scan of this drive. Scan it again later, and Volt will show what grew.",
+  "space.grown.driveOnly": "Growth is tracked for whole drives. Choose a drive instead of a folder.",
+  "space.grown.none": "Nothing changed by this much.",
+  "space.grown.sum": "Grew by {0}  ·  shrank by {1}"
 }

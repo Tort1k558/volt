@@ -40,6 +40,9 @@ public sealed record SpaceProgress(long Files, long Bytes, int Skipped);
 
 public sealed record SpaceReport(SpaceProgress Totals, SpaceNode Root, DateTime ScannedUtc)
 {
+    /// <summary>Read from the file table: linked files are counted once, so the sums differ from a folder walk.</summary>
+    public bool FromTable { get; init; }
+
     public List<SpaceNode> LargestFiles(long minimumBytes) =>
         Root.Descendants().Where(n => !n.Folder && n.Bytes >= minimumBytes).OrderByDescending(n => n.Bytes).Take(DiskUsage.Limit).ToList();
 
@@ -78,6 +81,15 @@ public static class DiskUsage
     {
         AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false, ReturnSpecialDirectories = false, BufferSize = 64 * 1024,
     };
+
+    /// <summary>Whole NTFS drives are read from their file table when Volt runs as administrator; everything else folder by folder.</summary>
+    public static SpaceReport ScanFast(string root, CancellationToken token, IProgress<SpaceProgress>? progress = null)
+    {
+        if (MftScanner.Supports(root))
+            try { return MftScanner.Scan(root, token, progress); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OverflowException or ArgumentException or IndexOutOfRangeException) { /* an unusual table: walk the folders */ }
+        return Scan(root, token, progress);
+    }
 
     public static SpaceReport Scan(string root, CancellationToken token, IProgress<SpaceProgress>? progress = null)
     {

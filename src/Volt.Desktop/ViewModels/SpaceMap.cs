@@ -7,11 +7,12 @@ using Microsoft.Win32;
 using Volt.Core.Localization;
 using Volt.Desktop.Infrastructure;
 using Volt.Windows.Inventory;
+using Volt.Windows.Space;
 
 namespace Volt.Desktop.ViewModels;
 
 /// <summary>A line of the folder tree: a folder, a file or the sum of everything too small to list (Node is null).</summary>
-public sealed class SpaceTreeRow(SpaceNode? node, SpaceNode owner, long bytes, int depth, bool flat = false) : ObservableObject
+public sealed class SpaceTreeRow(SpaceNode? node, SpaceNode owner, long bytes, int depth, bool flat = false, SpaceChange? change = null) : ObservableObject
 {
     private bool _expanded;
     public SpaceNode? Node => node;
@@ -21,15 +22,16 @@ public sealed class SpaceTreeRow(SpaceNode? node, SpaceNode owner, long bytes, i
     public bool CanExpand => !flat && node is { Folder: true } && node.Bytes > 0;
     public bool Expanded { get => _expanded; set { if (Set(ref _expanded, value)) Raise(nameof(Chevron)); } }
     public string Chevron => !CanExpand ? "" : Expanded ? "\uE70D" : "\uE76C";
-    public string Glyph => node is null ? "\uE712" : node.Folder ? "\uE8B7" : "\uE8A5";
-    public string Name => node?.Name ?? Loc.T("space.rest");
-    public string FullPath => node?.Path ?? owner.Path;
+    public string Glyph => change is not null ? (change.Folder ? "\uE8B7" : "\uE8A5") : node is null ? "\uE712" : node.Folder ? "\uE8B7" : "\uE8A5";
+    public string Name => change is not null ? (Path.GetFileName(change.Path) is { Length: > 0 } n ? n : change.Path) : node?.Name ?? Loc.T("space.rest");
+    public string FullPath => change?.Path ?? node?.Path ?? owner.Path;
     public bool ShowPath => flat;
-    public bool IsRest => node is null;
-    public string Size => bytes == 0 ? "0" : ValueFormatter.Bytes(bytes, Loc.Instance.Localizer.Culture);
+    public bool IsRest => node is null && change is null;
+    public SpaceChange? Change => change;
+    public string Size => change is not null ? (change.Change > 0 ? "+" : "−") + ValueFormatter.Bytes(Math.Abs(change.Change), Loc.Instance.Localizer.Culture) : bytes == 0 ? "0" : ValueFormatter.Bytes(bytes, Loc.Instance.Localizer.Culture);
     /// <summary>Share of the folder that contains this line.</summary>
-    public double Share => owner.Bytes > 0 ? 100d * bytes / owner.Bytes : 0;
-    public string ShareText => $"{Share:0} %";
+    public double Share => change is not null ? bytes : owner.Bytes > 0 ? 100d * bytes / owner.Bytes : 0;
+    public string ShareText => change is not null ? "" : $"{Share:0} %";
     public string Files => node is { Folder: true } ? node.Files.ToString("N0", Loc.Instance.Localizer.Culture) : "";
     public string Date => node?.ActivityUtc?.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture) ?? "";
     public string AccessibleName => $"{Name}, {Size}, {ShareText}";
@@ -47,6 +49,11 @@ public sealed class SpaceMapPanel : ObservableObject
     private int _mode, _size = 1, _age = 2;
     private string _message = "", _root = Path.GetPathRoot(Environment.SystemDirectory)!;
     private SpaceTreeRow? _selected;
+    private List<SpaceSnapshot> _earlier = [];
+    private int _since;
+
+    /// <summary>Earlier scans to compare with; null until the page is connected to Volt's data folder.</summary>
+    public SpaceHistory? History { get; set; }
 
     public SpaceMapPanel()
     {
@@ -58,7 +65,7 @@ public sealed class SpaceMapPanel : ObservableObject
         UpCommand = new RelayCommand(() => Open(Current?.Parent), () => Mode == 0 && Current?.Parent is not null);
         ToggleCommand = new RelayCommand(p => { if ((p as SpaceTreeRow ?? Selected) is { } row) Toggle(row); });
         ShowCommand = new RelayCommand(p => { if (p is SpaceNode node) Show(node); });
-        FindCommand = new RelayCommand(() => { if (Selected?.Node is { } node) { Mode = 0; Open(node.Parent); Show(node); } }, () => Mode != 0 && Selected is not null);
+        FindCommand = new RelayCommand(() => { if ((Selected?.Node ?? Find(Selected?.Change?.Path)) is { } node) { Mode = 0; Open(node.Parent); Show(node); } }, () => Mode != 0 && Selected is not null);
     }
 
     public RelayCommand PickCommand { get; }
@@ -96,10 +103,13 @@ public sealed class SpaceMapPanel : ObservableObject
     public bool Busy => _scan is not null;
     public bool Idle => !Busy;
     public bool HasReport => _report is not null;
-    /// <summary>0 = folders as a tree, 1 = largest files, 2 = not used for a long time.</summary>
-    public int Mode { get => _mode; set { if (value is >= 0 and <= 2 && Set(ref _mode, value)) { Raise(nameof(IsTree)); Raise(nameof(IsUnused)); Fill(); } } }
+    /// <summary>0 = folders as a tree, 1 = largest files, 2 = not used for a long time, 3 = what grew since an earlier scan.</summary>
+    public int Mode { get => _mode; set { if (value is >= 0 and <= 3 && Set(ref _mode, value)) { Raise(nameof(IsTree)); Raise(nameof(IsUnused)); Raise(nameof(IsGrown)); Fill(); } } }
     public bool IsTree => Mode == 0;
     public bool IsUnused => Mode == 2;
+    public bool IsGrown => Mode == 3;
+    public string[] SinceChoices => _earlier.Select(s => Loc.F("space.since", s.TakenUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture))).ToArray();
+    public int SinceIndex { get => _since; set { if (value >= 0 && value < _earlier.Count && Set(ref _since, value)) Fill(); } }
     public int SizeIndex { get => _size; set { if (value >= 0 && value < Sizes.Length && Set(ref _size, value)) Fill(); } }
     public int AgeIndex { get => _age; set { if (value >= 0 && value < Ages.Length && Set(ref _age, value)) Fill(); } }
     public string[] SizeChoices => Sizes.Select(x => Loc.F("space.from", ValueFormatter.Bytes(x * DiskUsage.MiB, Loc.Instance.Localizer.Culture))).ToArray();
@@ -125,8 +135,29 @@ public sealed class SpaceMapPanel : ObservableObject
     public SpaceNode? SelectedNode => Selected?.Node;
     public string Summary => _message.Length > 0 ? _message : _progress is null ? Loc.T("space.startHint") :
         Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped);
-    public string Results => _report is null || IsTree ? "" : Rows.Count == 0 ? Loc.T("space.empty") :
+    public string Results => _report is null || IsTree ? "" : IsGrown ? GrownText : Rows.Count == 0 ? Loc.T("space.empty") :
         Loc.F("space.found", Rows.Count, ValueFormatter.Bytes(Rows.Sum(r => r.Node!.Bytes), Loc.Instance.Localizer.Culture));
+
+    private string GrownText
+    {
+        get
+        {
+            if (_earlier.Count == 0) return Loc.T(_report!.Root.Name.Length > 3 ? "space.grown.driveOnly" : "space.grown.first");
+            if (Rows.Count == 0) return Loc.T("space.grown.none");
+            string Size(long b) => ValueFormatter.Bytes(b, Loc.Instance.Localizer.Culture);
+            long up = Rows.Sum(r => Math.Max(0, r.Change!.Change)), down = Rows.Sum(r => Math.Max(0, -r.Change!.Change));
+            return Loc.F("space.grown.sum", up == 0 ? "0" : Size(up), down == 0 ? "0" : Size(down));
+        }
+    }
+
+    private SpaceNode? Find(string? path)
+    {
+        if (path is null || _report is null) return null;
+        var node = _report.Root;
+        while (node is not null && !node.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
+            node = node.Children.FirstOrDefault(c => path.Equals(c.Path, StringComparison.OrdinalIgnoreCase) || path.StartsWith(c.Path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        return node;
+    }
 
     private void Fill()
     {
@@ -136,6 +167,12 @@ public sealed class SpaceMapPanel : ObservableObject
         {
             Current ??= _report.Root;
             Rows = new(ChildRows(Current, 0));
+        }
+        else if (IsGrown)
+        {
+            var changes = _earlier.Count == 0 ? [] : SpaceHistory.Compare(_earlier[SinceIndex].File, _report.Root, Sizes[SizeIndex] * DiskUsage.MiB);
+            long most = changes.Select(c => Math.Abs(c.Change)).DefaultIfEmpty(1).Max();
+            Rows = new(changes.Select(c => new SpaceTreeRow(null, _report.Root, 100 * Math.Abs(c.Change) / most, 0, flat: true, change: c)));
         }
         else
         {
@@ -258,7 +295,18 @@ public sealed class SpaceMapPanel : ObservableObject
         });
         try
         {
-            _report = await Task.Run(() => DiskUsage.Scan(path, source.Token, progress));
+            (_report, _earlier) = await Task.Run(() =>
+            {
+                var report = DiskUsage.ScanFast(path, source.Token, progress);
+                // Only whole drives are remembered: parts of a drive could not be compared later.
+                if (History is null || report.Root.Name.Length > 3) return (report, new List<SpaceSnapshot>());
+                var earlier = History.List(report.Root.Name, report.FromTable);
+                try { History.Save(report); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a full drive must not hide the result */ }
+                return (report, earlier.Where(s => File.Exists(s.File)).ToList());
+            });
+            _since = 0;
+            Raise(nameof(SinceChoices));
+            Raise(nameof(SinceIndex));
             _progress = _report.Totals;
         }
         catch (OperationCanceledException) { _message = Loc.T("space.cancelled"); }
