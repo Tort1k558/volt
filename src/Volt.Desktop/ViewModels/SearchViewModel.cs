@@ -91,6 +91,8 @@ public sealed class SearchViewModel : ObservableObject
             else list.Add(new SearchItem(n.Title, n.GroupTitle, n.Glyph, page, () => _main.SelectedNav = n));
         }
 
+        list.Add(new SearchItem(Loc.T("nav.cleaner"), Loc.T("nav.space"), "\uE74D", page, () => _main.Navigate(_main.Cleaner)));
+
         void Act(string key, string glyph, Action run) => list.Add(new SearchItem(Loc.T(key), "", glyph, action, run));
         Act(_main.IsRecording ? "record.stop" : "record.start", "\uE7C8", _main.ToggleRecording);
         if (_main.IsRecording) Act("record.marker", "\uE7C1", () => _main.AddMarker());

@@ -18,8 +18,23 @@ public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
 }
 
 /// <summary>"Why did it stutter": the answer for a whole recording, in words.</summary>
-public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEvent> events)
+public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEvent> events, BottleneckResult limits)
 {
+    // ---- What limited the frame rate for the rest of the time ----
+    public bool HasLimits => limits.Seconds >= 20;
+    private string LimitKey => limits.Main switch
+    {
+        Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", _ => "other",
+    };
+    public string LimitTitle => Loc.T($"oc.weak.limit.{LimitKey}.title");
+    public string LimitAdvice => Loc.T($"oc.weak.limit.{LimitKey}.detail");
+    public List<ShareSegment> LimitSegments { get; } = limits.Shares.Where(kv => kv.Value >= 0.01).OrderByDescending(kv => kv.Value)
+        .Select(kv => new ShareSegment($"{Loc.T("oc.limiter." + kv.Key)} — {kv.Value * 100:0} %", kv.Value, kv.Key switch
+        {
+            Limiter.Gpu => "Line1Brush", Limiter.Cpu => "Line0Brush", Limiter.CpuThread => "Line3Brush",
+            Limiter.VideoMemory => "WarningBrush", Limiter.SystemMemory => "CriticalBrush", _ => "MutedTextBrush",
+        })).ToList();
+
     private static System.Globalization.CultureInfo Culture => Loc.Instance.Localizer.Culture;
     private int Total => report.Stutters.Count;
     private StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause is not (StutterCause.Unknown or StutterCause.Wait)) ?? report.Causes.FirstOrDefault();

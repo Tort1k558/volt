@@ -50,6 +50,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Button Content="{i:T stab.memoryPage}" Command="{Binding MemoryPageCommand}" Style="{StaticResource Chip}" HorizontalAlignment="Left"/>
                 <DockPanel Margin="0,6,10,0">
                     <Button DockPanel.Dock="Right" Content="{i:T stab.start}" Command="{Binding StartProfileCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="200" Padding="20,8"
                             AutomationProperties.AutomationId="StartStability"/>

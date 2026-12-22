@@ -79,7 +79,7 @@ public sealed partial class CrashesViewModel
             }
             return (errors, last);
         }
-        var system = Errors(StressViewModel.RunKind, OverclockViewModel.MemoryRunKind);
+        var system = Errors(StressViewModel.RunKind, MemoryViewModel.MemoryRunKind);
         return new CrashFacts
         {
             Memory = MemoryModules.Read(), ToolDrivers = CrashInvestigator.RunningToolDrivers(), HibernationEnabled = HibernationTweak.Enabled(),

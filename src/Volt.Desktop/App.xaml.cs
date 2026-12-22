@@ -154,14 +154,13 @@ if (!reportOnly)
                         // "--snapshot-tune=<ms per step>": graphics card tab with a simulated tuning run.
                         if (p == "overclock" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tune=", StringComparison.Ordinal))?[16..], out int stepMs))
                         {
-                            _main.Overclock.SelectedTab = 2;
                             await Task.Delay(3000);
                             _ = _main.Overclock.Tune.SimulateAsync(TimeSpan.FromMilliseconds(stepMs));
                         }
                         // "--snapshot-map=<folder>": show the disk map of that folder with its first branch open.
                         if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-map=", StringComparison.Ordinal))?[15..] is { } mapRoot)
                         {
-                            _main.Space.Tab = 1;
+                            _main.Space.Tab = SpaceViewModel.MapTab;
                             _main.Space.Map.Root = mapRoot;
                             await _main.Space.Map.ScanAsync();
                             foreach (int _ in Enumerable.Range(0, 3))

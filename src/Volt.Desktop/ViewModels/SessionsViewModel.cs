@@ -354,7 +354,7 @@ public sealed class SessionsViewModel : PageViewModel
     {
         var data = _data!;
         var loc = Loc.Instance.Localizer;
-        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events);
+        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data));
         Raise(nameof(Why));
         Events.Clear();
         // The advice and limits are the same for every event of one rule: show them on the first one only.

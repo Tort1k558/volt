@@ -14,6 +14,7 @@ public sealed class HealthRow(HealthItem item)
         _ when Item.Area == "devices" => "nav.drivers",
         _ when Item.Area == "storage" => "nav.disks",
         _ when Item.Area == "temperature" => "nav.sensors",
+        _ when Item.Key.StartsWith("ram.", StringComparison.Ordinal) => "nav.memory",
         _ when Item.Area is "memory" or "graphics" => "nav.system",
         _ => null,
     };

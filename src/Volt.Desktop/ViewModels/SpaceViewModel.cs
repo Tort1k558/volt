@@ -89,11 +89,11 @@ public sealed class SpaceViewModel : PageViewModel
         MapCommand = new RelayCommand(p =>
         {
             if (p is not SpaceAdvice a) return;
-            Tab = 1;
+            Tab = MapTab;
             Map.ScanPath(Directory.Exists(a.Finding.Path) ? a.Finding.Path : Path.GetDirectoryName(a.Finding.Path)!);
         }, _ => !Map.Busy);
         RestoreCommand = new RelayCommand(p => { if (p is MovedRow r) _ = RestoreAsync(r.Moved); }, _ => !Busy);
-        CleanupCommand = new RelayCommand(() => Main.Navigate(Main.Cleaner));
+        CleanupCommand = new RelayCommand(() => Tab = CleanupTab);
     }
 
     public SpaceMapPanel Map { get; } = new();
@@ -107,8 +107,10 @@ public sealed class SpaceViewModel : PageViewModel
     public RelayCommand RestoreCommand { get; }
     public RelayCommand CleanupCommand { get; }
 
-    /// <summary>0 = helper, 1 = map.</summary>
-    public int Tab { get => _tab; set => Set(ref _tab, value); }
+    public const int CleanupTab = 1, MapTab = 2;
+    /// <summary>0 = helper, 1 = cleanup, 2 = folder map.</summary>
+    public int Tab { get => _tab; set { if (Set(ref _tab, value) && value == CleanupTab) Cleanup.OnShown(); } }
+    public CleanerViewModel Cleanup => Main.Cleaner;
     public bool Elevated => Services.Elevated;
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
     public bool Working => _work is not null;
@@ -130,6 +132,7 @@ public sealed class SpaceViewModel : PageViewModel
 
     public override void OnShown()
     {
+        if (Tab == CleanupTab) Cleanup.OnShown();
         if (!_loaded && !Busy) _ = LoadAsync();
     }
 
@@ -312,6 +315,7 @@ public sealed class SpaceViewModel : PageViewModel
     public override void OnLanguageChanged()
     {
         Map.RefreshTexts();
+        Cleanup.OnLanguageChanged();
         if (_loaded && !Busy) _ = LoadAsync();
         base.OnLanguageChanged();
     }

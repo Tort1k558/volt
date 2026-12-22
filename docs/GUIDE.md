@@ -30,7 +30,7 @@ disk activity or high memory commit → background work, page file, too little R
 ## 3. The PC shuts down, restarts or freezes
 
 1. **Blue screens**: stop code, probable driver and a hint for every crash.
-2. **Stability → Everything at once** (15–30 minutes): CPU, memory and GPU together with a recording. A wrong result
+2. **Tests and tuning → Stability → Full check** (15 minutes): CPU, memory and GPU together with a recording. A wrong result
    means instability (overclock, XMP, voltage); a shutdown under load points to the power supply or overheating.
 3. If the PC turned off during the test, the background recording keeps the minutes before it — see Sessions.
 

@@ -13,6 +13,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **Sensors moved into Hardware**: Specifications · Sensors · Disks · Drivers. The side bar is one entry shorter; the duplicate sensor list at the bottom of the specifications is replaced by a button that opens Sensors for that device.
+- **Seven entries in the side bar instead of ten.** Pages with one goal are now together:
+  - *Tests and tuning*: Stability · Memory · Overclocking · Benchmark · Latency.
+  - *Disk space*: Helper · Cleanup · Folder map on one page.
+- **Duplicates removed**: one memory test instead of two (the detailed one; Stability links to it, and its combined checks still load memory); the "Weak link" tab is gone — memory findings are part of the health check, and "what limited the frame rate" is shown in every game recording next to the causes of stutters.
+- Findings about memory in the health check and in the blue screen plan open the Memory page.
 
 ## [0.30.0-alpha.1] — 2026-12-22
 

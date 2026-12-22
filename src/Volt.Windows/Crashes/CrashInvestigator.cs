@@ -64,7 +64,7 @@ public static class CrashInvestigator
             if (hibernation > 0) evidence.Add(new("hiberChecksum", hibernation));
             if (store > 0) evidence.Add(new("store", store));
             if (facts.TestErrors > 0) evidence.Add(new("testErrors", facts.TestErrors));
-            var steps = new List<CrashStep> { new("mem.test", "nav.overclock", false) };
+            var steps = new List<CrashStep> { new("mem.test", "nav.memory", false) };
             if (score > 0)
             {
                 var above = facts.Memory.Where(m => m.AboveRating).ToList();

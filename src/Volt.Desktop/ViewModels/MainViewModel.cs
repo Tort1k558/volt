@@ -86,29 +86,28 @@ public sealed class MainViewModel : ObservableObject
         Optimization = new OptimizationViewModel(this);
         Games = new GamesViewModel(this);
         Overclock = new OverclockViewModel(this);
+        Memory = new MemoryViewModel(this);
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
-        const string monitor = "nav.group.monitor", tests = "nav.group.tests", system = "nav.group.system", app = "nav.group.app";
-        // Ten entries instead of seventeen: related pages are tabs of one section.
+        const string monitor = "nav.group.monitor", tools = "nav.group.tests", app = "nav.group.app";
+        // Seven entries: pages that serve one goal are tabs of one section.
         Hubs =
         [
             new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare), new("nav.games", Games)),
-            new HubViewModel(this, "nav.performance", new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
+            new HubViewModel(this, "nav.tuning", new("nav.stress", Stress), new("nav.memory", Memory), new("nav.overclock", Overclock), new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
             new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes)),
             new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers)),
-            new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.cleaner", Cleaner), new("nav.space", Space)),
+            new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.space", Space)),
         ];
         NavItems =
         [
             new NavItem(monitor, "nav.overview", "\uE80F", Overview),
             new NavItem(monitor, "nav.hardware", "\uE7F8", Hubs[3]),
             new NavItem(monitor, "nav.records", "\uE81C", Hubs[0]),
-            new NavItem(tests, "nav.performance", "\uEC4A", Hubs[1]),
-            new NavItem(tests, "nav.stress", "\uE945", Stress),
-            new NavItem(tests, "nav.overclock", "\uE9E9", Overclock),
-            new NavItem(system, "nav.diagnostics", "\uE9F5", Hubs[2]),
-            new NavItem(system, "nav.maintenance", "\uE90F", Hubs[4]),
+            new NavItem(tools, "nav.diagnostics", "\uE9F5", Hubs[2]),
+            new NavItem(tools, "nav.tuning", "\uE945", Hubs[1]),
+            new NavItem(tools, "nav.maintenance", "\uE90F", Hubs[4]),
             new NavItem(app, "nav.settings", "\uE713", Settings),
         ];
         NavView = System.Windows.Data.CollectionViewSource.GetDefaultView(NavItems);
@@ -173,6 +172,7 @@ public sealed class MainViewModel : ObservableObject
     public SearchViewModel Search { get; }
     public GamesViewModel Games { get; }
     public OverclockViewModel Overclock { get; }
+    public MemoryViewModel Memory { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }
@@ -302,6 +302,8 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Opens a page: directly from the side bar, or the section that holds it with its tab selected.</summary>
     public void Navigate(PageViewModel page)
     {
+        // Cleanup is a tab inside "Disk space".
+        if (page == Cleaner) { Space.Tab = SpaceViewModel.CleanupTab; page = Space; }
         if (NavItems.FirstOrDefault(n => n.Page == page) is { } direct) { SelectedNav = direct; return; }
         if (Hubs.FirstOrDefault(h => h.Contains(page)) is not { } hub) return;
         hub.Show(page);
@@ -312,6 +314,7 @@ public sealed class MainViewModel : ObservableObject
     public PageViewModel? FindPage(string key)
     {
         if (!key.StartsWith("nav.", StringComparison.Ordinal)) key = "nav." + key;
+        if (key == "nav.cleaner") return Cleaner;
         return NavItems.FirstOrDefault(n => n.Key == key)?.Page
             ?? Hubs.SelectMany(h => h.Sections).FirstOrDefault(s => s.Key == key)?.Page;
     }
@@ -600,6 +603,7 @@ public sealed class MainViewModel : ObservableObject
         _overlay?.Close();
         Background.Stop();
         Overclock.Shutdown();
+        Memory.Shutdown();
         Stress.Shutdown();
         Latency.Shutdown();
         Benchmark.Shutdown();

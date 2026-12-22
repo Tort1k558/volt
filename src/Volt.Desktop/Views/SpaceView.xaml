@@ -136,6 +136,10 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="{i:T nav.cleaner}">
+                <ContentControl Content="{Binding Cleanup}" Focusable="False" Margin="-24,-14,-10,-12"/>
+            </TabItem>
+
             <!-- ============ Map ============ -->
             <TabItem Header="{i:T space.map}">
                 <DockPanel DataContext="{Binding Map}" Margin="0,0,10,0">

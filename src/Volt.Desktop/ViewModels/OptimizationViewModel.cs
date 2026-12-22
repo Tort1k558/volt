@@ -177,7 +177,6 @@ public sealed class OptimizationViewModel : PageViewModel
         ComponentCleanupCommand = new RelayCommand(() => _ = RunMaintenance(() => Loc.F("opt.dism.done", Maintenance.ComponentCleanup())), () => !Busy && Elevated);
         FlushDnsCommand = new RelayCommand(() => _ = RunMaintenance(() => Maintenance.FlushDns()), () => !Busy);
         RestartExplorerCommand = new RelayCommand(() => _ = RunMaintenance(() => { Maintenance.RestartExplorer(); return Loc.T("opt.explorer.done"); }), () => !Busy);
-        OpenCleanupCommand = new RelayCommand(() => Main.Navigate(Main.Cleaner));
     }
 
     /// <summary>Index of the "Page file" tab in OptimizationView.</summary>
@@ -204,7 +203,6 @@ public sealed class OptimizationViewModel : PageViewModel
     public RelayCommand ComponentCleanupCommand { get; }
     public RelayCommand FlushDnsCommand { get; }
     public RelayCommand RestartExplorerCommand { get; }
-    public RelayCommand OpenCleanupCommand { get; }
 
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) Raise(nameof(Idle)); } }
     public bool Idle => !Busy;

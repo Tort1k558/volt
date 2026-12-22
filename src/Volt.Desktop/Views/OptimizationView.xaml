@@ -191,12 +191,6 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="{i:T opt.open}" Command="{Binding OpenCleanupCommand}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                <StackPanel><TextBlock Text="{i:T opt.m.cleanup.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><TextBlock Text="{i:T opt.m.cleanup.desc}" Style="{StaticResource Muted}" FontSize="12"/></StackPanel>
-                            </DockPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
-                            <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="{i:T opt.run}" Command="{Binding TrimCommand}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 <StackPanel><TextBlock Text="{i:T opt.m.trim.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><TextBlock Text="{i:T opt.m.trim.desc}" Style="{StaticResource Muted}" FontSize="12"/></StackPanel>
                             </DockPanel>
