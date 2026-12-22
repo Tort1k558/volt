@@ -1879,5 +1879,7 @@
   "stut.culprit.proof": "Volt followed who waited for whom inside Windows, so this is not a guess from averages.",
   "game.result": "{0}: {1} FPS on average, stutters: {2}.",
   "game.result.culprit": "Mostly because of {0}.",
-  "sessions.more": "Export and delete"
+  "sessions.more": "Export and delete",
+  "home.checking": "Checking the PC…",
+  "home.unknown": "The check did not finish"
 }

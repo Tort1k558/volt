@@ -91,10 +91,13 @@ public sealed class OverviewViewModel : PageViewModel
         }
     });
     public RelayCommand WelcomeHealthCommand => _welcomeHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
-    private bool Fine => !HasAttention && !AccessLimited;
-    public string StatusTitle => Loc.T(Fine ? "home.fine" : "overview.attention.title");
-    public string StatusGlyph => Fine ? "\uE73E" : "\uE7BA";
-    public string StatusBrush => Fine ? "OkBrush" : "WarningBrush";
+    /// <summary>Null until the background check has ended; false when it failed. "No problems" needs a finished check.</summary>
+    private bool? _checked;
+    private string StatusKind => HasAttention || AccessLimited ? "attention" : _checked switch { true => "fine", null => "checking", false => "unknown" };
+    public string StatusTitle => Loc.T(StatusKind == "attention" ? "overview.attention.title" : "home." + StatusKind);
+    public string StatusGlyph => StatusKind switch { "fine" => "\uE73E", "attention" => "\uE7BA", "checking" => "\uE895", _ => "\uE9CE" };
+    public string StatusBrush => StatusKind switch { "fine" => "OkBrush", "attention" => "WarningBrush", _ => "MutedTextBrush" };
+    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush) }) Raise(p); }
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
     public RelayCommand WelcomeBenchCommand => _welcomeBench ??= new RelayCommand(() => Main.Navigate(Main.Benchmark));
@@ -144,10 +147,13 @@ public sealed class OverviewViewModel : PageViewModel
             }
             if (crashes > 0) Attention.Add(new AttentionItem("⛔", Loc.F("overview.attention.crashes", crashes), Main.Crashes, Go(Main.Crashes)));
             if (gpuCrashes > 0) Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.gpuCrashes", gpuCrashes), Main.Crashes, Go(Main.Crashes)));
-            Raise(nameof(HasAttention)); Raise(nameof(StatusTitle)); Raise(nameof(StatusGlyph)); Raise(nameof(StatusBrush));
+            _checked = true;
+            RaiseStatus();
         }
         catch (Exception)
         {
+            _checked = false;
+            RaiseStatus();
             // The overview must never fail because of a background check.
         }
     }
@@ -189,7 +195,7 @@ public sealed class OverviewViewModel : PageViewModel
         BuildSources();
         Raise(nameof(Ready));
         Raise(nameof(CollectionState));
-        Raise(nameof(AccessLimited));
+        Raise(nameof(AccessLimited)); RaiseStatus();
         OnTick();
     }
 
