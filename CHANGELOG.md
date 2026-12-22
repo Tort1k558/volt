@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.31.0-alpha.1] — unreleased
+
+### Added
+- **Automatic graphics card tuning** (Overclocking → Graphics card, AMD Radeon): finds the lowest stable voltage, steps back by a margin and shows power, temperatures, fan speed and test speed before and after. Two goals: cooler and quieter at the same speed, or faster at the same power limit.
+  - Every step is checked under a steady load and under irregular bursts; bursts reach the highest clocks, where too low a voltage fails first.
+  - The first failure ends the search. Errors, a driver reset, a hot spot of 105 °C, cancelling or closing Volt return the card to factory settings.
+  - Protection against a frozen PC: a marker is written to disk before the first change, and the card is reset at the next logon and the next start of Volt.
+
 ## [0.30.0-alpha.1] — 2026-12-22
 
 ### Added

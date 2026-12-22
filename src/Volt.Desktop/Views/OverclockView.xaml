@@ -11,7 +11,7 @@
                 <TextBlock Text="{i:T oc.subtitle}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
             </StackPanel>
         </DockPanel>
-        <TabControl Background="Transparent" BorderThickness="0">
+        <TabControl Background="Transparent" BorderThickness="0" SelectedIndex="{Binding SelectedTab}">
             <!-- Weak link -->
             <TabItem Header="{i:T oc.tab.weak}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -137,6 +137,66 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,8,8,0">
                         <TextBlock Text="{i:T oc.gpu.needsAdmin}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
+                        <!-- Automatic undervolt -->
+                        <Border Style="{StaticResource Card}" Padding="20,16" DataContext="{Binding Tune}" Visibility="{Binding Available, Converter={StaticResource Visible}}">
+                            <StackPanel>
+                                <StackPanel Visibility="{Binding ShowStart, Converter={StaticResource Visible}}">
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="22" Background="{DynamicResource Badge0Brush}" Margin="0,0,16,0" VerticalAlignment="Top">
+                                            <TextBlock Text="&#xE9CA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Button DockPanel.Dock="Right" Content="{i:T tune.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="150" Margin="16,0,0,0"
+                                                VerticalAlignment="Center" AutomationProperties.AutomationId="StartGpuTune"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{i:T tune.title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Text="{i:T tune.intro}" Style="{StaticResource Muted}" Margin="0,3,0,10"/>
+                                            <ListBox SelectedIndex="{Binding Goal}" Style="{StaticResource Segmented}" HorizontalAlignment="Left" AutomationProperties.Name="{i:T tune.goal}">
+                                                <ListBoxItem Content="{i:T tune.goal.quiet}" ToolTip="{i:T tune.goal.quiet.hint}"/>
+                                                <ListBoxItem Content="{i:T tune.goal.fast}" ToolTip="{i:T tune.goal.fast.hint}"/>
+                                            </ListBox>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding Running, Converter={StaticResource Visible}}">
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="{i:T stab.stop}" Command="{Binding StopCommand}" MinWidth="120" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Step}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                            <TextBlock Text="{i:T tune.keepCalm}" Style="{StaticResource Muted}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <ProgressBar Height="6" Margin="0,14,0,0" Maximum="100" Value="{Binding Percent, Mode=OneWay}"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding ShowResult, Converter={StaticResource Visible}}">
+                                    <DockPanel>
+                                        <c:Pill DockPanel.Dock="Right" Text="{Binding ResultLabel}" Kind="{Binding ResultKind}" Margin="14,0,0,0"/>
+                                        <TextBlock Text="{Binding ResultTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding ResultText}" Style="{StaticResource Muted}" Margin="0,4,0,12"/>
+                                    <ItemsControl ItemsSource="{Binding Figures}" Focusable="False">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Padding="14,10" Margin="0,0,8,8" MinWidth="150">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12"/>
+                                                        <TextBlock Text="{Binding After}" Style="{StaticResource StatValue}" FontSize="22" Margin="0,2,0,0"/>
+                                                        <TextBlock Style="{StaticResource Muted}" FontSize="12"><Run Text="{i:T tune.was}"/><Run Text=" "/><Run Text="{Binding Before, Mode=OneWay}"/></TextBlock>
+                                                        <c:Pill Text="{Binding Change}" Kind="{Binding Kind}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{i:T tune.after}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0" Visibility="{Binding ResultApplied, Converter={StaticResource Visible}}"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button Content="{i:T oc.gpu.resetFactory}" Command="{Binding UndoCommand}" Margin="0,0,8,0" Visibility="{Binding ResultApplied, Converter={StaticResource Visible}}"/>
+                                        <Button Content="{i:T tune.again}" Command="{Binding AgainCommand}"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="{Binding Error, Converter={StaticResource Visible}}"/>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Card}" Padding="14,10" Visibility="{Binding HasGpuTuning, Converter={StaticResource Visible}}">
                             <StackPanel>
                                 <TextBlock Text="{Binding GpuTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>

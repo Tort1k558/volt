@@ -41,6 +41,13 @@ public partial class App : Application
             Shutdown(code);
             return;
         }
+        // Started by Windows after a freeze during graphics card tuning: reset the card and exit without a window.
+        if (e.Args.FirstOrDefault(a => a.StartsWith(Volt.Gpu.GpuTuneGuard.RecoverArgument, StringComparison.Ordinal)) is { } recover)
+        {
+            string marker = recover[Volt.Gpu.GpuTuneGuard.RecoverArgument.Length..];
+            Shutdown(!File.Exists(marker) || Volt.Gpu.GpuTuneGuard.Recover(marker, TimeSpan.FromSeconds(60)) ? 0 : 1);
+            return;
+        }
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
 
@@ -143,6 +150,13 @@ if (!reportOnly)
                         {
                             await Task.Delay(2500);
                             _main.Sessions.DetailTab = tab;
+                        }
+                        // "--snapshot-tune=<ms per step>": graphics card tab with a simulated tuning run.
+                        if (p == "overclock" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tune=", StringComparison.Ordinal))?[16..], out int stepMs))
+                        {
+                            _main.Overclock.SelectedTab = 2;
+                            await Task.Delay(3000);
+                            _ = _main.Overclock.Tune.SimulateAsync(TimeSpan.FromMilliseconds(stepMs));
                         }
                         // "--snapshot-map=<folder>": show the disk map of that folder with its first branch open.
                         if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-map=", StringComparison.Ordinal))?[15..] is { } mapRoot)

@@ -330,6 +330,10 @@ public sealed class MainViewModel : ObservableObject
             SensorsReady = true;
             Overview.OnSensorsReady();
             Sensors.OnSensorsReady();
+            // The PC froze while the graphics card was being tuned: factory settings before anything else.
+            string tuning = GpuTunePanel.MarkerPath(Services);
+            if (Volt.Gpu.GpuTuneGuard.Interrupted(tuning))
+                ShowBanner(Loc.T(await Task.Run(() => Volt.Gpu.GpuTuneGuard.Recover(tuning, TimeSpan.FromSeconds(20))) ? "tune.recovered" : "tune.notRecovered"));
             // The rolling recording of the previous run survived only if the app or Windows stopped unexpectedly.
             var kept = await Task.Run(() => BackgroundRecording.RecoverAfterCrash(Services, Loc.T("background.crashName")));
             if (kept.Count > 0)
@@ -596,6 +600,7 @@ public sealed class MainViewModel : ObservableObject
         _games?.Dispose();
         _overlay?.Close();
         Background.Stop();
+        Overclock.Shutdown();
         Stress.Shutdown();
         Latency.Shutdown();
         Benchmark.Shutdown();

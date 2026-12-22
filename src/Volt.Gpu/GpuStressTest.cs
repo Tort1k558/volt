@@ -13,6 +13,8 @@ public sealed class GpuStressOptions
     public TimeSpan Duration { get; init; } = TimeSpan.FromMinutes(10);
     public double TemperatureLimit { get; init; } = 90;
     public bool StopOnError { get; init; } = true;
+    /// <summary>Small pieces of work with irregular pauses instead of a constant load: the card boosts to its highest clocks, as in games.</summary>
+    public bool Bursts { get; init; }
 }
 
 public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost }
@@ -119,6 +121,7 @@ public sealed class GpuStressTest : IDisposable
             }
 
             uint pass = 0;
+            var random = new Random(1);
             var lastCheck = Stopwatch.StartNew();
             while (!_cts.IsCancellationRequested)
             {
@@ -126,13 +129,15 @@ public sealed class GpuStressTest : IDisposable
                 {
                     for (int r = 0; r < 4 && !_cts.IsCancellationRequested; r++)
                     {
-                        RunFma(gpu, cb, curUav);
+                        uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : ComputeGroups;
+                        if (_options.Bursts && random.Next(3) == 0) _cts.Token.WaitHandle.WaitOne(random.Next(1, 25));
+                        RunFma(gpu, cb, curUav, groups);
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, 0, 0, 0));
                         ctx.CSSetShader(gpu.Shader("compare", Shaders.Compare));
                         ctx.CSSetUnorderedAccessView(0, refUav, 0);
                         ctx.CSSetUnorderedAccessView(1, curUav, 0);
                         ctx.CSSetUnorderedAccessView(2, errUav, 0);
-                        ctx.Dispatch(ComputeGroups, 1, 1);
+                        ctx.Dispatch(groups, 1, 1);
                         uint bad = gpu.Read(errors, 1)[0];
                         Interlocked.Increment(ref _computePasses);
                         if (bad > 0)
@@ -206,13 +211,13 @@ public sealed class GpuStressTest : IDisposable
         Stopped?.Invoke(_stop);
     }
 
-    private static void RunFma(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target)
+    private static void RunFma(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target, uint groups = ComputeGroups)
     {
         var ctx = gpu.Context;
         ctx.CSSetShader(gpu.Shader("fma", Shaders.Fma));
         ctx.CSSetConstantBuffer(0, cb);
         ctx.CSSetUnorderedAccessView(0, target, 0);
-        ctx.Dispatch(ComputeGroups, 1, 1);
+        ctx.Dispatch(groups, 1, 1);
     }
 
     public GpuStressStatus Status() => new()

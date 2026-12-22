@@ -35,9 +35,10 @@ public sealed class OverclockViewModel : PageViewModel
 
     public OverclockViewModel(MainViewModel main) : base(main)
     {
-        RefreshCommand = new RelayCommand(() => _ = LoadAsync());
-        ApplyGpuCommand = new RelayCommand(() => _ = ApplyGpuAsync(), () => _gpu is not null && !_gpuBusy && Services.Elevated);
-        ResetGpuCommand = new RelayCommand(() => _ = ResetGpuAsync(), () => _gpu is not null && !_gpuBusy && Services.Elevated);
+        Tune = new GpuTunePanel(this);
+        RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Tune.Running);
+        ApplyGpuCommand = new RelayCommand(() => _ = ApplyGpuAsync(), () => _gpu is not null && !_gpuBusy && !Tune.Running && Services.Elevated);
+        ResetGpuCommand = new RelayCommand(() => _ = ResetGpuAsync(), () => _gpu is not null && !_gpuBusy && !Tune.Running && Services.Elevated);
         UndervoltPresetCommand = new RelayCommand(() => Preset("undervolt"), () => _gpu is not null);
         PerformancePresetCommand = new RelayCommand(() => Preset("performance"), () => _gpu is not null);
         StressGpuCommand = new RelayCommand(() => Main.Navigate(Main.Stress));
@@ -59,6 +60,11 @@ public sealed class OverclockViewModel : PageViewModel
     public string BottleneckText { get => _bottleneckText; private set => Set(ref _bottleneckText, value); }
     public ObservableCollection<Volt.Desktop.Controls.ShareSegment> Limiters { get; } = [];
     public bool HasLimiters => Limiters.Count > 0;
+
+    public GpuTunePanel Tune { get; }
+    private int _selectedTab;
+    public int SelectedTab { get => _selectedTab; set => Set(ref _selectedTab, value); }
+    public void Shutdown() => Tune.Shutdown();
 
     // ---- Graphics card ----
     public bool HasGpuTuning => _gpu is not null;
@@ -130,6 +136,8 @@ public sealed class OverclockViewModel : PageViewModel
         foreach (string p in new[] { nameof(HasGpuTuning), nameof(GpuTitle), nameof(PowerRange), nameof(ClockRange), nameof(VoltageRange), nameof(VramRange),
                      nameof(HasPower), nameof(HasClock), nameof(HasVoltage), nameof(HasVram), nameof(NeedsAdmin) })
             Raise(p);
+
+        Tune.OnOwnerLoaded();
 
         // What limits games: the latest recordings with frames.
         var (bottleneck, game) = await Task.Run(() =>
@@ -259,7 +267,7 @@ public sealed class OverclockViewModel : PageViewModel
         }
     }
 
-    private async Task ReloadGpuAsync()
+    internal async Task ReloadGpuAsync()
     {
         _gpu = await Task.Run(() => { try { return AmdTuning.Shared?.Read(); } catch (Exception) { return null; } });
         TakeCurrent();
