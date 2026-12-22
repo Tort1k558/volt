@@ -126,6 +126,7 @@ public sealed class SessionsViewModel : PageViewModel
     private StutterReport _stutterReport = StutterReport.Empty;
     private RelayCommand? _showStutter;
     public StutterPanel? Why { get; private set; }
+    public UpgradePanel? Upgrade { get; private set; }
     public RelayCommand ShowStutterCommand => _showStutter ??= new RelayCommand(p => { if (p is StutterRow { Event: { } ev }) ShowEvent(ev); });
 
     public SessionsViewModel(MainViewModel main) : base(main)
@@ -356,6 +357,8 @@ public sealed class SessionsViewModel : PageViewModel
         var loc = Loc.Instance.Localizer;
         Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data));
         Raise(nameof(Why));
+        Upgrade = _presents.Count == 0 ? null : new UpgradePanel(UpgradeEstimator.Estimate(_presents.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList()));
+        Raise(nameof(Upgrade));
         Events.Clear();
         // The advice and limits are the same for every event of one rule: show them on the first one only.
         var explained = new HashSet<string>();

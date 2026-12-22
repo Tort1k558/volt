@@ -166,7 +166,7 @@ public static class DemoFrames
 
     /// <summary>Long demo frames are long on the processor side; ordinary ones wait for the graphics card.</summary>
     public static double CpuMs(double frameMs) => frameMs >= 40 ? frameMs * 0.9 : frameMs * 0.55;
-    public static double GpuMs(double frameMs) => frameMs >= 40 ? Math.Min(frameMs, 7) : frameMs * 0.8;
+    public static double GpuMs(double frameMs) => frameMs >= 40 ? Math.Min(frameMs, 7) : frameMs * 0.97;
 
     /// <summary>Activity that belongs to the demo frames: two of three long frames load data, others meet a busy background program or nothing.</summary>
     public static List<Volt.Core.Analysis.ActivitySample> Activity(List<double> offsetsMs, List<double> frameMs, int seed = 5)

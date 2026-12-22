@@ -1795,5 +1795,18 @@
   "space.grown.first": "This is the first scan of this drive. Scan it again later, and Volt will show what grew.",
   "space.grown.driveOnly": "Growth is tracked for whole drives. Choose a drive instead of a folder.",
   "space.grown.none": "Nothing changed by this much.",
-  "space.grown.sum": "Grew by {0}  ·  shrank by {1}"
+  "space.grown.sum": "Grew by {0}  ·  shrank by {1}",
+  "upg.title": "Would an upgrade help?",
+  "upg.title.Gpu": "A faster graphics card would help",
+  "upg.title.Cpu": "A faster processor would help",
+  "upg.title.Balanced": "One faster part alone gives little",
+  "upg.title.Capped": "No estimate: the frame rate is held by something else",
+  "upg.text.Gpu": "But not beyond about {0} FPS: there the processor becomes the limit.",
+  "upg.text.Cpu": "But not beyond about {0} FPS: there the graphics card becomes the limit. A new graphics card would not help here.",
+  "upg.text.Balanced": "Processor and graphics card are about equally busy. With any graphics card the limit is about {0} FPS.",
+  "upg.text.Capped": "Recorded: {0} FPS, but the parts could do about {1}. Turn off V-Sync and the frame-rate limit and record again.",
+  "upg.gpu": "Graphics card {0} % faster",
+  "upg.cpu": "Processor {0} % faster",
+  "upg.upTo": "up to {0} FPS",
+  "upg.note": "An upper limit for this game at these settings, not a promise. At a higher resolution the graphics card matters more."
 }

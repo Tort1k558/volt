@@ -9,12 +9,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Black box** (Diagnostics → Freezes): keeps thread switches, wake-ups, drive operations and frames of the last seconds in memory. After a freeze press Ctrl+Alt+F: Volt follows who waited for whom and names the program, the file or the lack of processor time behind the delay. Off by default; needs administrator rights and 128 MB of memory. On the reference PC a pure computation ran 1.7 % slower while it recorded.
   - A name is given only when it explains at least half of the delay. Pauses of programs that draw only when something changes are not called freezes.
   - `volt-cli blackbox` checks the recorder on delays with a known culprit.
+- **What grew** (Disk space → Folder map): sizes from earlier scans of a drive are kept, and Volt shows which folders and files grew or shrank since then. Every change is listed once, where it happened.
+- **Would an upgrade help?** in every game recording: the frame rate a faster graphics card or processor could reach before the other part becomes the limit. The estimate must first reproduce the recorded frame rate; with a frame cap Volt gives none.
 - **Automatic graphics card tuning** (Overclocking → Graphics card, AMD Radeon): finds the lowest stable voltage, steps back by a margin and shows power, temperatures, fan speed and test speed before and after. Two goals: cooler and quieter at the same speed, or faster at the same power limit.
   - Every step is checked under a steady load and under irregular bursts; bursts reach the highest clocks, where too low a voltage fails first.
   - The first failure ends the search. Errors, a driver reset, a hot spot of 105 °C, cancelling or closing Volt return the card to factory settings.
   - Protection against a frozen PC: a marker is written to disk before the first change, and the card is reset at the next logon and the next start of Volt.
 
 ### Changed
+- **Whole NTFS drives are read from their file table** when Volt runs as administrator. Reference PC: system SSD 9–19 s instead of 27–33 s; a small SSD takes about a second either way. Files with several names (Windows, Edge) are counted once, and NTFS's own files are visible. Read-only; folders and other file systems are scanned as before.
 - **Sensors moved into Hardware**: Specifications · Sensors · Disks · Drivers. The side bar is one entry shorter; the duplicate sensor list at the bottom of the specifications is replaced by a button that opens Sensors for that device.
 - **Seven entries in the side bar instead of ten.** Pages with one goal are now together:
   - *Tests and tuning*: Stability · Memory · Overclocking · Benchmark · Latency.
