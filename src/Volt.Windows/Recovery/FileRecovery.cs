@@ -101,24 +101,25 @@ public sealed class FileRecovery : IDisposable
         foreach (string folder in folders)
             try
             {
+                var sizes = new DirectoryInfo(folder).EnumerateFiles("$R*").ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
                 foreach (string info in Directory.EnumerateFiles(folder, "$I*"))
                 {
                     if (RecycleInfo.Parse(File.ReadAllBytes(info)) is not { } r) continue;
                     string content = Path.Combine(folder, "$R" + Path.GetFileName(info)[2..]);
                     string relative = r.Path.Length > 2 && r.Path[1] == ':' ? r.Path[2..].Trim('\\') : r.Path.Trim('\\');
-                    if (File.Exists(content)) Add(content, Path.GetFileName(relative), Path.GetDirectoryName(relative) ?? "", r.DeletedUtc, info);
+                    if (sizes.TryGetValue(Path.GetFileName(content), out var single)) Add(single, Path.GetFileName(relative), Path.GetDirectoryName(relative) ?? "", r.DeletedUtc, info);
                     else if (Directory.Exists(content))
-                        foreach (string f in Directory.EnumerateFiles(content, "*", new System.IO.EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }))
-                            Add(f, Path.GetFileName(f), Path.Combine(relative, Path.GetDirectoryName(Path.GetRelativePath(content, f)) ?? ""), r.DeletedUtc, null);
+                        foreach (var f in new DirectoryInfo(content).EnumerateFiles("*", new System.IO.EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }))
+                            Add(f, f.Name, Path.Combine(relative, Path.GetDirectoryName(Path.GetRelativePath(content, f.FullName)) ?? ""), r.DeletedUtc, null);
                 }
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
         return list;
 
-        void Add(string path, string name, string folder, DateTime? deleted, string? info)
+        // Size and date come with the listing of the folder; asking for every file would take a minute on a hard disk.
+        void Add(FileInfo f, string name, string folder, DateTime? deleted, string? info)
         {
-            var f = new FileInfo(path);
-            list.Add(new LostFile { Name = name, Folder = folder, Size = f.Length, ModifiedUtc = f.LastWriteTimeUtc, DeletedUtc = deleted, Source = LostSource.RecycleBin, State = LostState.Whole, LivePath = path, InfoPath = info });
+            list.Add(new LostFile { Name = name, Folder = folder, Size = f.Length, ModifiedUtc = f.LastWriteTimeUtc, DeletedUtc = deleted, Source = LostSource.RecycleBin, State = LostState.Whole, LivePath = f.FullName, InfoPath = info });
         }
     }
 
@@ -202,7 +203,7 @@ public sealed class FileRecovery : IDisposable
 
     private static void Judge(LostVolume volume, LostFile f, long claimed, byte[] sample, bool read)
     {
-        if (f.Resident is not null) { f.State = FileCheck.HeaderFits(f.Extension, f.Resident) == true ? LostState.Whole : LostState.Likely; return; }
+        if (f.InRecord is not null) { f.State = FileCheck.Knows(f.Extension) && read && f.InRecord.Read() is { } small && FileCheck.HeaderFits(f.Extension, small) == true ? LostState.Whole : LostState.Likely; return; }
         long stored = f.Extents.Where(e => e.Offset >= 0).Sum(e => e.Length);
         long gone = Math.Min(stored, f.Extents.Sum(volume.Occupied) + claimed);
         if (stored > 0) f.Intact *= 1 - (double)gone / stored;
@@ -219,6 +220,8 @@ public sealed class FileRecovery : IDisposable
             int n = stream.ReadAtLeast(sample, (int)Math.Min(sample.Length, f.Size), throwOnEndOfStream: false);
             if (k == 0) header = FileCheck.HeaderFits(f.Extension, sample.AsSpan(0, n));
             zeros &= !sample.AsSpan(0, n).ContainsAnyExcept((byte)0);
+            // A picture or an archive never begins with 4 KB of nothing; looking at more places would only cost time.
+            if (k == 0 && zeros && header == false) break;
         }
         f.Zeros = zeros;
         f.State = zeros ? LostState.Lost : damaged || header == false ? LostState.Damaged : header == true && !f.Guessed ? LostState.Whole : LostState.Likely;

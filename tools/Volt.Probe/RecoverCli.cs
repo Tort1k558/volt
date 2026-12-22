@@ -3,18 +3,30 @@ using Volt.Windows.Recovery;
 /// <summary>"volt-cli recover &lt;drive or mounted folder&gt; [target folder] [content] [noshadow]": lists lost files and saves them elsewhere.</summary>
 internal static class RecoverCli
 {
+    /// <summary>Prints when each step begins, to see where the time goes.</summary>
+    private sealed class Steps(System.Diagnostics.Stopwatch clock) : IProgress<RecoveryProgress>
+    {
+        private string _last = "";
+        public void Report(RecoveryProgress p)
+        {
+            lock (this) { if (p.Step == _last) return; _last = p.Step; Console.WriteLine($"  {clock.ElapsedMilliseconds,7} ms {p.Step}, memory {Environment.WorkingSet >> 20} MB"); }
+        }
+    }
+
     public static int Run(string[] args)
     {
         if (args.Length == 0) { Console.Error.WriteLine("volt-cli recover <drive> [target folder] [content] [noshadow]"); return 2; }
-        var flags = args.Where(a => a is "content" or "noshadow" or "all" || a.StartsWith("find=", StringComparison.Ordinal)).ToHashSet();
+        var flags = args.Where(a => a is "content" or "noshadow" or "all" or "stats" || a.StartsWith("find=", StringComparison.Ordinal)).ToHashSet();
         var paths = args.Where(a => !flags.Contains(a)).ToArray();
         try
         {
             using var recovery = new FileRecovery(paths[0]);
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, null, default);
+            var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, new Steps(clock), default);
             Console.WriteLine($"found {r.Files.Count} in {clock.ElapsedMilliseconds} ms; trim {r.Trim}, rotating {r.Rotating}, shadow copies {r.ShadowCopies}, unreadable {r.BadBytes}, system files left out {r.Hidden}, memory {Environment.WorkingSet >> 20} MB");
             foreach (var g in r.Files.GroupBy(f => (f.Source, f.State)).OrderBy(g => g.Key)) Console.WriteLine($"  {g.Key.Source} {g.Key.State}: {g.Count()}");
+            if (flags.Contains("stats"))
+                foreach (var g in r.Files.GroupBy(f => f.Kind + " | " + (f.FolderUnknown ? "(unknown)" : string.Join('\\', f.Folder.Split('\\').Take(4)))).OrderByDescending(g => g.Count()).Take(25)) Console.WriteLine($"  {g.Count(),8} {g.Key}");
             if (args.FirstOrDefault(a => a.StartsWith("find=", StringComparison.Ordinal))?[5..] is { } text)
                 foreach (var g in r.Files.Where(f => f.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).GroupBy(f => (f.State, f.Zeros))) Console.WriteLine($"  \"{text}\" {g.Key.State}{(g.Key.Zeros ? " (only zeros)" : "")}: {g.Count()}");
             if (paths.Length < 2) return 0;

@@ -2026,5 +2026,11 @@
   "rec.why.overwritten": "На его место записано новое.",
   "rec.why.zeros": "Диск отдаёт одни нули: SSD уже стёр этот файл.",
   "rec.why.encrypted": "Зашифрован Windows, без ключа не прочитать.",
-  "trouble.files": "Пропали файлы"
+  "trouble.files": "Пропали файлы",
+  "rec.folder.count": "Файлов: {0}",
+  "rec.folder.about": "Можно вернуть: {0}, повреждены: {1}.",
+  "rec.folder.lost": "Потеряны: {0}.",
+  "rec.path.search": "Найдено по названию",
+  "rec.up": "Назад",
+  "rec.enter": "Открыть  ›"
 }

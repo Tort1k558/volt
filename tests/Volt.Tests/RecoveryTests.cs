@@ -153,5 +153,20 @@ public class RecoveryTests
     public void Files_of_the_system_are_left_out(string folder, string name, bool system) => Assert.Equal(system, LostVolume.IsSystem(folder, name));
 
     [Fact]
+    public void The_result_can_be_opened_folder_by_folder()
+    {
+        LostFile F(string folder, string name, bool unknown = false) => new() { Name = name, Folder = folder, FolderUnknown = unknown, Size = 10, Source = LostSource.FileTable };
+        LostFile[] files = [F("Фото\\Лето", "1.jpg"), F("фото\\Зима", "2.jpg"), F("Фото", "3.jpg"), F("", "root.txt"), F("Фотоальбом", "4.jpg"), F("x", "5.jpg", unknown: true)];
+        var (folders, direct) = LostFolders.Open(files, "");
+        Assert.Equal([("Фото", 3), ("Фотоальбом", 1), ("", 1)], folders.Select(f => (f.Name, f.Files.Count)));
+        Assert.Equal("root.txt", Assert.Single(direct).Name);
+        (folders, direct) = LostFolders.Open(files, "Фото");
+        Assert.Equal(["Зима", "Лето"], folders.Select(f => f.Name));
+        Assert.Equal("3.jpg", Assert.Single(direct).Name);
+        Assert.Equal("5.jpg", Assert.Single(LostFolders.Open(files, LostFolders.Unknown).Files).Name);
+        Assert.Equal(("a\\b", "", ""), (LostFolders.Parent("a\\b\\c"), LostFolders.Parent("a"), LostFolders.Parent(LostFolders.Unknown)));
+    }
+
+    [Fact]
     public void The_searched_drive_is_refused_as_target() => Assert.True(FileRecovery.SameVolume(Path.GetTempPath(), Path.Combine(Path.GetTempPath(), "x", "y")));
 }

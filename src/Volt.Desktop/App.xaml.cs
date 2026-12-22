@@ -181,7 +181,7 @@ if (!reportOnly)
                             await _main.Recovery.ScanAsync(recover[0]);
                             _main.Recovery.SelectAll();
                             await _main.Recovery.SaveAsync(recover[1]);
-                            _main.Recovery.FilterText = "jpg";
+                            if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-folder=", StringComparison.Ordinal)) is { } inner) await _main.Recovery.ShowAsync(inner[18..]);
                             await Task.Delay(1500);
                         }
                         // "--snapshot-diskspeed=E:": a real measurement, reading only.

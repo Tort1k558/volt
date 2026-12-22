@@ -63,6 +63,12 @@
                 <ComboBox ItemsSource="{Binding KindChoices}" DisplayMemberPath="Title" SelectedIndex="{Binding Kind}" MinWidth="190" Margin="0,0,14,6" AutomationProperties.Name="{i:T rec.kind}"/>
                 <CheckBox Content="{i:T rec.showLost}" IsChecked="{Binding ShowLost}" VerticalAlignment="Center" Margin="0,0,0,6"/>
             </WrapPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <Button DockPanel.Dock="Left" Command="{Binding UpCommand}" Style="{StaticResource Chip}" Margin="0,0,10,0" ToolTip="Backspace" Visibility="{Binding CanGoUp, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T rec.up}">
+                    <TextBlock><Run Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"/><Run Text="  "/><Run Text="{i:T rec.up}"/></TextBlock>
+                </Button>
+                <TextBlock Text="{Binding PathText}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding PathText}"/>
+            </DockPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                 <Button DockPanel.Dock="Right" Content="{Binding SaveText}" Command="{Binding SaveCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="180"/>
                 <Button DockPanel.Dock="Left" Content="{i:T rec.selectAll}" Command="{Binding SelectAllCommand}"/>
@@ -70,7 +76,7 @@
             </DockPanel>
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
-                <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                <ListBox x:Name="List" ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}" MouseDoubleClick="OnOpen" PreviewKeyDown="OnKey" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="{i:T nav.recovery}">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
@@ -83,7 +89,11 @@
                             <DockPanel>
                                 <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Selected}" MinWidth="0" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name}"/>
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                <Grid DockPanel.Dock="Right" Width="150" Margin="10,0,0,0"><c:Pill Text="{Binding State}" Kind="{Binding StateKind}" HorizontalAlignment="Left" VerticalAlignment="Center"/></Grid>
+                                <Grid DockPanel.Dock="Right" Width="150" Margin="10,0,0,0">
+                                    <c:Pill Text="{Binding State}" Kind="{Binding StateKind}" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{Binding State, Converter={StaticResource Visible}}"/>
+                                    <Button Content="{i:T rec.enter}" Style="{StaticResource Chip}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0" CommandParameter="{Binding}" Visibility="{Binding IsFolder, Converter={StaticResource Visible}}"
+                                            Command="{Binding DataContext.EnterCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+                                </Grid>
                                 <StackPanel DockPanel.Dock="Right" Width="86" VerticalAlignment="Center" Margin="10,0,0,0">
                                     <TextBlock Text="{Binding Size}" TextAlignment="Right"/>
                                     <TextBlock Text="{Binding Date}" TextAlignment="Right" FontSize="11" Opacity="0.7"/>

@@ -15,9 +15,15 @@ public enum LostState
     Lost,
 }
 
+/// <summary>A small file inside its record of the file table; read when it is needed.</summary>
+internal sealed record RecordContent(NtfsVolume Volume, int Number, int Length)
+{
+    public byte[]? Read() => Volume.InRecord(Number, Length);
+}
+
 public sealed class LostFile
 {
-    public required string Name { get; init; }
+    public required string Name { get; set; }
     /// <summary>Folder relative to the drive, "" = unknown or the root.</summary>
     public string Folder { get; set; } = "";
     /// <summary>The folder itself no longer exists in the file table.</summary>
@@ -38,7 +44,7 @@ public sealed class LostFile
 
     internal IBlockSource? Blocks { get; init; }
     internal IReadOnlyList<Extent> Extents { get; set; } = [];
-    internal byte[]? Resident { get; init; }
+    internal RecordContent? InRecord { get; init; }
     internal long Valid { get; init; } = long.MaxValue;
     internal int CompressionUnit { get; init; }
     /// <summary>Newest date known to the file system; decides who wrote last to a place that two lost files claim.</summary>
@@ -51,7 +57,8 @@ public sealed class LostFile
     internal static string ExtensionOf(string name) => Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
 
     /// <summary>photo, video, music, document, archive or other.</summary>
-    public string Kind => KindOf(Extension);
+    public string Kind => _kind ??= KindOf(Extension);
+    private string? _kind;
     internal static string KindOf(string extension) => extension switch
     {
         "jpg" or "jpeg" or "jfif" or "png" or "gif" or "bmp" or "webp" or "heic" or "tif" or "tiff" or "raw" or "cr2" or "cr3" or "nef" or "arw" or "dng" or "psd" or "svg" or "avif" => "photo",
@@ -63,7 +70,7 @@ public sealed class LostFile
     };
 
     public Stream Open() => LivePath is not null ? new FileStream(LivePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
-        : Resident is not null ? new MemoryStream(Resident, writable: false)
+        : InRecord is not null ? new MemoryStream(InRecord.Read() ?? throw new IOException("The record has been used again."), writable: false)
         : new ExtentStream(Blocks!, Extents, Size, Valid, CompressionUnit);
 }
 

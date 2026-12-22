@@ -24,18 +24,27 @@ public sealed class KindChoice(string key) : ObservableObject
     public override string ToString() => Title;
 }
 
-public sealed class LostRow(LostFile file, RecoveryViewModel owner) : ObservableObject
+/// <summary>A file, or a folder with all lost files below it.</summary>
+public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewModel owner) : ObservableObject
 {
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
-    public LostFile File => file;
-    public string Name => file.Name;
-    public string Place => file.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown")) : "\\" + file.Folder;
-    public string Size => ValueFormatter.Bytes(file.Size, C);
-    public string Date => file.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
-    public string State => Loc.T("rec.state." + file.State);
-    public string StateKind => file.State switch { LostState.Whole => "ok", LostState.Likely => "info", LostState.Damaged => "warn", _ => "bad" };
-    public string Glyph => file.Kind switch { "photo" => "\uEB9F", "video" => "\uE8B2", "music" => "\uE8D6", "document" => "\uE8A5", "archive" => "\uE7B8", _ => "\uE7C3" };
-    public bool Selected { get => owner.IsSelected(file); set { owner.Select(file, value); Raise(); } }
+    public LostFile? File => file;
+    public LostFolder? Folder => folder;
+    public bool IsFolder => folder is not null;
+    public string Name => folder is not null ? (folder.Path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : folder.Name) : file!.Name;
+    public string Place => folder is not null ? Loc.F("rec.folder.count", folder.Files.Count.ToString("N0", C))
+        : file!.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown")) : "\\" + file.Folder;
+    public string Size { get; } = ValueFormatter.Bytes(folder?.Size ?? file!.Size, C);
+    public string Date => file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
+    public string State => file is null ? "" : Loc.T("rec.state." + file.State);
+    public string StateKind => file?.State switch { LostState.Whole => "ok", LostState.Likely => "info", LostState.Damaged => "warn", LostState.Lost => "bad", _ => "none" };
+    public string Glyph => folder is not null ? "\uE8B7" : file!.Kind switch { "photo" => "\uEB9F", "video" => "\uE8B2", "music" => "\uE8D6", "document" => "\uE8A5", "archive" => "\uE7B8", _ => "\uE7C3" };
+    /// <summary>Null = a part of the folder.</summary>
+    public bool? Selected
+    {
+        get => file is not null ? owner.IsSelected(file) : owner.SelectedIn(folder!);
+        set { owner.Select(folder?.Files ?? [file!], value == true); Raise(); }
+    }
     public void Refresh() => Raise(nameof(Selected));
 }
 
@@ -55,7 +64,8 @@ public sealed class RecoveryViewModel : PageViewModel
     private List<LostRow> _rows = [];
     private string _filter = "", _status = "", _outcome = "", _text = "", _savedTo = "";
     private bool _content, _lost, _saving;
-    private int _kind, _matches, _previewNumber;
+    private int _kind, _matches, _previewNumber, _filterNumber;
+    private string _path = "";
     private double _percent;
     private BitmapSource? _picture;
 
@@ -63,7 +73,9 @@ public sealed class RecoveryViewModel : PageViewModel
     {
         StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Elevated);
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
-        SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); foreach (var f in Shown) if (all) _selected.Add(f); else _selected.Remove(f); foreach (var r in _rows) r.Refresh(); RaiseSelection(); }, () => _rows.Count > 0 && !Running);
+        SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); Select(Shown, all); foreach (var row in _rows) row.Refresh(); }, () => _rows.Count > 0 && !Running);
+        EnterCommand = new RelayCommand(p => { if ((p as LostRow ?? Current)?.Folder is { } folder) Go(folder.Path); });
+        UpCommand = new RelayCommand(() => Go(LostFolders.Parent(_path)), () => CanGoUp);
         SaveCommand = new RelayCommand(ChooseAndSave, () => _selected.Count > 0 && !Running);
         OpenCommand = new RelayCommand(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_savedTo}\"")), () => _savedTo.Length > 0);
         AgainCommand = new RelayCommand(Reset, () => !Running);
@@ -72,6 +84,8 @@ public sealed class RecoveryViewModel : PageViewModel
     public RelayCommand StartCommand { get; }
     public RelayCommand StopCommand { get; }
     public RelayCommand SelectAllCommand { get; }
+    public RelayCommand EnterCommand { get; }
+    public RelayCommand UpCommand { get; }
     public RelayCommand SaveCommand { get; }
     public RelayCommand OpenCommand { get; }
     public RelayCommand AgainCommand { get; }
@@ -154,13 +168,14 @@ public sealed class RecoveryViewModel : PageViewModel
         _work = work;
         try
         {
-            _result = await work;
+            var found = await work;
+            // The surest finds first, then the newest. A million entries take a moment, so not on this thread.
+            await Task.Run(() => found.Files.Sort((a, b) => a.State != b.State ? a.State.CompareTo(b.State) : Nullable.Compare(b.DeletedUtc ?? b.ModifiedUtc, a.DeletedUtc ?? a.ModifiedUtc)));
+            _result = found;
             _recovery = recovery;
             Status = "";
-            // The surest finds first, then the newest.
-            _result.Files.Sort((a, b) => a.State != b.State ? a.State.CompareTo(b.State) : Nullable.Compare(b.DeletedUtc ?? b.ModifiedUtc, a.DeletedUtc ?? a.ModifiedUtc));
             CountKinds();
-            Filter();
+            await FilterAsync();
         }
         catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
         catch (Exception ex) { recovery.Dispose(); Status = Loc.F("rec.failed", ex.Message); }
@@ -175,6 +190,8 @@ public sealed class RecoveryViewModel : PageViewModel
         _selected.Clear();
         _rows = [];
         Shown = [];
+        _path = "";
+        _filterNumber++;
         Current = null;
         Status = Outcome = _savedTo = "";
         Changed();
@@ -185,7 +202,7 @@ public sealed class RecoveryViewModel : PageViewModel
     // ---- results ----
     private List<LostFile> Shown { get; set; } = [];
     public List<LostRow> Rows => _rows;
-    public string FilterText { get => _filter; set { if (Set(ref _filter, value)) Filter(); } }
+    public string FilterText { get => _filter; set { if (Set(ref _filter, value)) _ = FilterAsync(); } }
     /// <summary>The same objects all the time: a new list would clear the choice in the box.</summary>
     public IReadOnlyList<KindChoice> KindChoices { get; } = Kinds.Select(k => new KindChoice(k)).ToList();
     private void CountKinds()
@@ -193,8 +210,8 @@ public sealed class RecoveryViewModel : PageViewModel
         var counts = _result?.Files.Where(Visible).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()) ?? [];
         foreach (var k in KindChoices) k.Count = k.Key.Length == 0 ? counts.Values.Sum() : counts.GetValueOrDefault(k.Key);
     }
-    public int Kind { get => _kind; set { if (value >= 0 && Set(ref _kind, value)) Filter(); } }
-    public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; CountKinds(); Filter(); } }
+    public int Kind { get => _kind; set { if (value >= 0 && Set(ref _kind, value)) _ = FilterAsync(); } }
+    public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; CountKinds(); _ = FilterAsync(); } }
     private bool Visible(LostFile f) => ShowLost || f.State != LostState.Lost;
 
     public string Summary
@@ -212,21 +229,45 @@ public sealed class RecoveryViewModel : PageViewModel
     public string Limit => _matches > MostRows ? Loc.F("rec.limit", MostRows.ToString("N0", C), _matches.ToString("N0", C)) : "";
     public bool Nothing => HasResult && _matches == 0;
 
-    private void Filter()
+    /// <summary>Without words to look for the result is shown folder by folder, otherwise as one list.</summary>
+    private bool Browsing => string.IsNullOrWhiteSpace(FilterText);
+    public bool CanGoUp => HasResult && Browsing && _path.Length > 0;
+    public string PathText => !HasResult ? "" : !Browsing ? Loc.T("rec.path.search") : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : "\\" + _path;
+    private void Go(string path) { _path = path; _ = FilterAsync(); }
+
+    private async Task FilterAsync()
     {
-        if (_result is null) return;
+        if (_result is not { } result) return;
+        int number = ++_filterNumber;
         var words = FilterText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        string kind = Kinds[Kind];
-        Shown = _result.Files.Where(f => Visible(f) && (kind.Length == 0 || f.Kind == kind)
-            && words.All(w => f.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || f.Folder.Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToList();
-        _matches = Shown.Count;
-        _rows = Shown.Take(MostRows).Select(f => new LostRow(f, this)).ToList();
-        foreach (string p in new[] { nameof(Rows), nameof(Limit), nameof(Nothing) }) Raise(p);
+        string kind = Kinds[Kind], path = _path;
+        bool browse = Browsing, lost = ShowLost;
+        var (shown, folders, files) = await Task.Run(() =>
+        {
+            var all = result.Files.Where(f => (lost || f.State != LostState.Lost) && (kind.Length == 0 || f.Kind == kind)
+                && words.All(w => f.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || f.Folder.Contains(w, StringComparison.CurrentCultureIgnoreCase)));
+            if (!browse) { var list = all.ToList(); return (list, new List<LostFolder>(), list); }
+            var (inside, direct) = LostFolders.Open(all, path);
+            return (inside.SelectMany(g => g.Files).Concat(direct).ToList(), inside, direct);
+        });
+        if (number != _filterNumber) return; // something newer was asked for
+        Shown = shown;
+        _matches = folders.Count + files.Count;
+        _rows = folders.Select(g => new LostRow(null, g, this)).Concat(files.Select(f => new LostRow(f, null, this))).Take(MostRows).ToList();
+        foreach (string p in new[] { nameof(Rows), nameof(Limit), nameof(Nothing), nameof(PathText), nameof(CanGoUp) }) Raise(p);
+        CommandManager.InvalidateRequerySuggested();
         Current = _rows.FirstOrDefault();
     }
 
     public bool IsSelected(LostFile f) => _selected.Contains(f);
-    public void Select(LostFile f, bool on) { if (on) _selected.Add(f); else _selected.Remove(f); RaiseSelection(); }
+    public bool? SelectedIn(LostFolder folder)
+    {
+        if (_selected.Count == 0) return false;
+        bool any = false, all = true;
+        foreach (var f in folder.Files) { if (_selected.Contains(f)) any = true; else all = false; if (any && !all) return null; }
+        return any;
+    }
+    public void Select(IReadOnlyList<LostFile> files, bool on) { foreach (var f in files) if (on) _selected.Add(f); else _selected.Remove(f); RaiseSelection(); }
     private void RaiseSelection() { Raise(nameof(SaveText)); CommandManager.InvalidateRequerySuggested(); }
     public string SaveText => _selected.Count == 0 ? Loc.T("rec.save") : Loc.F("rec.save.n", _selected.Count.ToString("N0", C), ValueFormatter.Bytes(_selected.Sum(f => f.Size), C));
 
@@ -234,7 +275,12 @@ public sealed class RecoveryViewModel : PageViewModel
     public LostRow? Current { get => _current; set { if (Set(ref _current, value)) _ = PreviewAsync(value?.File); } }
     public BitmapSource? Picture { get => _picture; private set => Set(ref _picture, value); }
     public string PreviewText { get => _text; private set => Set(ref _text, value); }
-    public string Explanation => Current?.File is not { } f ? "" : f.Zeros ? Loc.T("rec.why.zeros") : f.Encrypted ? Loc.T("rec.why.encrypted")
+    private string AboutFolder(LostFolder g)
+    {
+        int whole = g.Files.Count(f => f.State is LostState.Whole or LostState.Likely), damaged = g.Files.Count(f => f.State == LostState.Damaged), lost = g.Files.Count - whole - damaged;
+        return Loc.F("rec.folder.about", whole.ToString("N0", C), damaged.ToString("N0", C)) + (lost > 0 ? " " + Loc.F("rec.folder.lost", lost.ToString("N0", C)) : "");
+    }
+    public string Explanation => Current?.Folder is { } g ? AboutFolder(g) : Current?.File is not { } f ? "" : f.Zeros ? Loc.T("rec.why.zeros") : f.Encrypted ? Loc.T("rec.why.encrypted")
         : f.Source switch
         {
             LostSource.RecycleBin => Loc.T("rec.why.bin"), LostSource.ShadowCopy => Loc.T("rec.why.shadow"),
@@ -340,9 +386,10 @@ public sealed class RecoveryViewModel : PageViewModel
     }
 
     /// <summary>Selects everything that can be saved (tests).</summary>
-    internal void SelectAll() { foreach (var f in Shown) _selected.Add(f); foreach (var r in _rows) r.Refresh(); RaiseSelection(); }
+    internal void SelectAll() { Select(Shown, true); foreach (var r in _rows) r.Refresh(); }
+    internal Task ShowAsync(string path) { _path = path; return FilterAsync(); }
 
-    public override void OnLanguageChanged() { Status = Outcome = ""; if (!Running) Filter(); CountKinds(); base.OnLanguageChanged(); }
+    public override void OnLanguageChanged() { Status = Outcome = ""; if (!Running) _ = FilterAsync(); CountKinds(); base.OnLanguageChanged(); }
 
     public void Shutdown()
     {

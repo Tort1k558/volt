@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.34.0-alpha.1] — 2026-12-23
+
+### Added
+- File recovery shows the result **folder by folder**; a whole folder can be ticked and saved at once. Searching by name still gives one list.
+- Releases carry a **signed proof of origin** (GitHub build attestation).
+
+### Changed
+- File recovery needs far less memory on drives with millions of old records (reference drive: 1.1 GB instead of 2.3 GB) and reads a large recycle bin about three times faster.
+- The window no longer freezes while a very long result is sorted or filtered.
+
+### По-русски
+- **Восстановление по папкам**: найденное открывается папка за папкой, целую папку можно вернуть сразу.
+- Восстановлению нужно вдвое меньше памяти на дисках с миллионами старых записей, большая корзина читается втрое быстрее.
+- У каждого выпуска есть подписанное GitHub подтверждение, что он собран из открытого кода.
+
 ## [0.33.0-alpha.1] — 2026-12-23
 
 ### Added

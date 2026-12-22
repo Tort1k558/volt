@@ -2026,5 +2026,11 @@
   "rec.why.overwritten": "Something new has been written in its place.",
   "rec.why.zeros": "The drive returns only zeros: an SSD has already erased it.",
   "rec.why.encrypted": "Encrypted by Windows; it cannot be read without the key.",
-  "trouble.files": "Files are gone"
+  "trouble.files": "Files are gone",
+  "rec.folder.count": "Files: {0}",
+  "rec.folder.about": "Can be saved: {0}, damaged: {1}.",
+  "rec.folder.lost": "Lost: {0}.",
+  "rec.path.search": "Found by name",
+  "rec.up": "Up",
+  "rec.enter": "Open  ›"
 }

@@ -203,11 +203,17 @@ internal sealed class NtfsVolume : LostVolume
     private List<LostFile> Files(bool deleted, Func<int, ushort, bool> wanted, Action<double> progress, CancellationToken token)
     {
         var folders = new Dictionary<int, Folder>();
-        var found = new List<(int Number, ushort Sequence, Entry Entry)>();
+        // Millions of records are normal on an old drive: a finished file is kept instead of its record, and only those
+        // whose description continues elsewhere wait for the end of the table.
+        var result = new List<LostFile>();
+        var parents = new List<long>();
+        var waiting = new List<(int Number, Entry Entry)>();
+        var notes = new Dictionary<(long, string), (string Path, DateTime? Deleted)>();
+        int nextSweep = 200_000;
         var continued = new Dictionary<long, List<Entry>>();
         long total = Math.Min(TableBytes, _table.Sum(e => e.Length)) / _record;
         var table = new ExtentStream(Source, _table, total * _record);
-        var buffer = new byte[Math.Max(1 << 20, _record)];
+        var buffer = new byte[Math.Max(4 << 20, _record)];
         for (long number = 0; number < total;)
         {
             token.ThrowIfCancellationRequested();
@@ -235,61 +241,95 @@ internal sealed class NtfsVolume : LostVolume
                 var e = new Entry();
                 Parse(record, e);
                 if (folder) { if (e.Name is not null) folders[(int)number] = new(e.Name, e.Parent, sequence, used); }
-                else found.Add(((int)number, sequence, e));
+                else if (e.HasList) waiting.Add(((int)number, e));
+                else Keep((int)number, e);
             }
             progress((double)number / total);
+            if (result.Count >= nextSweep) { Sweep(final: false); nextSweep = result.Count + 200_000; }
         }
 
-        // An emptied recycle bin: "$R..." holds the content, the small "$I..." next to it the original path.
-        var original = new Dictionary<(long, string), (string Path, DateTime? Deleted)>();
-        foreach (var (_, _, e) in found)
-            if (e.Name is { Length: > 2 } n && n.StartsWith("$I", StringComparison.OrdinalIgnoreCase) && e.Resident is { } info && RecycleInfo.Parse(info) is { } r) original[(e.Parent & RecordMask, n[2..].ToUpperInvariant())] = (r.Path, r.DeletedUtc);
-
-        var result = new List<LostFile>();
-        var places = new Dictionary<long, (string Path, bool Known, DateTime? Removed)>();
-        for (int i = 0; i < found.Count; i++)
+        foreach (var (number, e) in waiting)
         {
-            var (number, _, e) = found[i];
-            found[i] = default; // the record is not needed any more; there can be millions
-            if (e.HasList && continued.TryGetValue(number, out var parts))
+            if (continued.TryGetValue(number, out var parts))
                 foreach (var p in parts)
                 {
                     if (e.Name is null && p.Name is not null) (e.Name, e.Parent) = (p.Name, p.Parent);
                     if (p.Size >= 0 && e.Size < 0) (e.Size, e.Valid, e.DataFlags, e.UnitShift, e.Resident) = (p.Size, p.Valid, p.DataFlags, p.UnitShift, p.Resident);
                     e.Pieces.AddRange(p.Pieces.Where(x => e.Pieces.All(y => y.Vcn != x.Vcn)));
                 }
-            if (e.Name is null || e.Size <= 0) continue;
-            string name = e.Name;
-            DateTime? removed = null;
-            if (name.StartsWith("$I", StringComparison.OrdinalIgnoreCase) && e.Resident is not null && RecycleInfo.Parse(e.Resident) is not null) continue;
-            if (!places.TryGetValue(e.Parent, out var place))
+            Keep(number, e);
+        }
+
+        Sweep(final: true);
+        result.TrimExcess();
+        return result;
+
+        // While the table is being read only files whose folder is already known to belong to the system are thrown out;
+        // the rest is decided at the end, when all folders are known. Every folder is worked out once.
+        void Sweep(bool final)
+        {
+            if (!final && !OnlyPersonal) return;
+            var places = new Dictionary<long, (string Path, bool Known, DateTime? Removed)>();
+            int kept = 0;
+            for (int i = 0; i < result.Count; i++)
             {
-                DateTime? emptied = null;
-                var (p, k) = PathOf(e.Parent, folders, original, ref emptied);
-                places[e.Parent] = place = (p, k, emptied);
+                var file = result[i];
+                long parent = parents[i];
+                if (!places.TryGetValue(parent, out var place))
+                {
+                    DateTime? emptied = null;
+                    var (path, known) = PathOf(parent, folders, notes, ref emptied);
+                    places[parent] = place = (path, known, emptied);
+                }
+                if (final && file.Name.StartsWith("$R", StringComparison.OrdinalIgnoreCase) && notes.TryGetValue((parent & RecordMask, file.Name[2..].ToUpperInvariant()), out var o))
+                {
+                    file.Name = System.IO.Path.GetFileName(o.Path);
+                    place = (Relative(System.IO.Path.GetDirectoryName(o.Path) ?? ""), true, o.Deleted);
+                }
+                bool drop = OnlyPersonal && (final || place.Known) && (IsSystem(place.Path, file.Name)
+                    // Without its folder nobody can tell whose file it was; then only the usual kinds of personal files are listed.
+                    || !place.Known && LostFile.KindOf(LostFile.ExtensionOf(file.Name)) == "other");
+                if (drop) { Hidden++; continue; }
+                if (final) (file.Folder, file.FolderUnknown, file.DeletedUtc) = (place.Path, !place.Known, place.Removed);
+                (result[kept], parents[kept]) = (file, parent);
+                kept++;
             }
-            (string path, bool known, removed) = place;
-            if (name.StartsWith("$R", StringComparison.OrdinalIgnoreCase) && original.TryGetValue((e.Parent & RecordMask, name[2..].ToUpperInvariant()), out var o))
+            result.RemoveRange(kept, result.Count - kept);
+            parents.RemoveRange(kept, parents.Count - kept);
+        }
+
+        void Keep(int number, Entry e)
+        {
+            if (e.Name is null || e.Size <= 0) return;
+            // An emptied recycle bin: "$R..." holds the content, the small "$I..." next to it the original path.
+            if (e.Name.Length > 2 && e.Name.StartsWith("$I", StringComparison.OrdinalIgnoreCase) && e.Resident is { } info && RecycleInfo.Parse(info) is { } note)
             {
-                removed = o.Deleted;
-                name = System.IO.Path.GetFileName(o.Path);
-                (path, known) = (Relative(System.IO.Path.GetDirectoryName(o.Path) ?? ""), true);
+                notes[(e.Parent & RecordMask, e.Name[2..].ToUpperInvariant())] = (note.Path, note.DeletedUtc);
+                return;
             }
-            // Without its folder nobody can tell whose file it was; then only the usual kinds of personal files are listed.
-            if (OnlyPersonal && (IsSystem(path, name) || !known && LostFile.KindOf(LostFile.ExtensionOf(name)) == "other")) { Hidden++; continue; }
+            bool packed = (e.DataFlags & 0xFF) != 0;
             var extents = e.Resident is null ? Extents(e.Pieces) : [];
             long covered = extents.Sum(x => x.Length);
+            parents.Add(e.Parent);
             result.Add(new LostFile
             {
-                Name = name, Folder = path, FolderUnknown = !known, Size = e.Size, Source = deleted ? LostSource.FileTable : LostSource.ShadowCopy,
-                ModifiedUtc = Time(e.Modified), DeletedUtc = removed, Newest = Time(Math.Max(e.Changed, Math.Max(e.Created, e.Modified))) ?? default,
-                Blocks = Source, Resident = e.Resident, Extents = Cut(extents, e.Size, (e.DataFlags & 0xFF) != 0), Valid = e.Valid,
-                CompressionUnit = (e.DataFlags & 0xFF) != 0 && e.UnitShift > 0 ? Cluster << e.UnitShift : 0, Encrypted = (e.DataFlags & 0x4000) != 0,
+                Name = e.Name, Size = e.Size, Source = deleted ? LostSource.FileTable : LostSource.ShadowCopy,
+                ModifiedUtc = Time(e.Modified), Newest = Time(Math.Max(e.Changed, Math.Max(e.Created, e.Modified))) ?? default,
+                Blocks = Source, InRecord = e.Resident is null ? null : new(this, number, e.Resident.Length), Extents = extents.Count == 0 ? [] : Cut(extents, e.Size, packed).ToArray(), Valid = e.Valid,
+                CompressionUnit = packed && e.UnitShift > 0 ? Cluster << e.UnitShift : 0, Encrypted = (e.DataFlags & 0x4000) != 0,
                 // Pieces that could not be found any more.
                 Intact = e.Resident is null && covered < e.Size ? (double)covered / e.Size : 1,
             });
         }
-        return result;
+    }
+
+    /// <summary>Content of a small file, which NTFS keeps inside its record. Null when the record has been used again since.</summary>
+    internal byte[]? InRecord(int number, int length)
+    {
+        if (Record(number) is not { } record) return null;
+        var e = new Entry();
+        Parse(record, e);
+        return e.Resident?.Length == length ? e.Resident : null;
     }
 
     /// <summary>The reserved space behind the end of a file is of no interest.</summary>
