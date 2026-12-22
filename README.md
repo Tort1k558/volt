@@ -55,7 +55,7 @@ One button loads the processor, memory and graphics card and verifies every resu
 
 ![Stability checks](docs/screenshots/stress-en.png)
 
-**Also inside:** 160+ sensors, an FPS overlay, a PC health check, a MemTest-style RAM test, benchmarks and latency tests, drive self-tests, driver updates, AMD graphics tuning, reversible Windows settings and `volt-cli` with a Prometheus exporter. → [All features](docs/FEATURES.md)
+**Also inside:** recovery of deleted files, 160+ sensors, an FPS overlay, a PC health check, a MemTest-style RAM test, benchmarks and latency tests, drive self-tests, driver updates, AMD graphics tuning, reversible Windows settings and `volt-cli` with a Prometheus exporter. → [All features](docs/FEATURES.md)
 
 ## Get started
 

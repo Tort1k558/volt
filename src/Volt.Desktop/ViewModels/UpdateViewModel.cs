@@ -100,7 +100,7 @@ public sealed class UpdateViewModel : ObservableObject
     }
 
     /// <summary>What must not be interrupted by a restart; null when nothing is going on.</summary>
-    private string? Occupied => _main.IsRecording ? "update.busy.recording" : _main.Stress.AnyRunning || _main.Overclock.Tune.Running || _main.Memory.MemRunning || _main.DiskSpeed.Running ? "update.busy.test" : null;
+    private string? Occupied => _main.IsRecording ? "update.busy.recording" : _main.Stress.AnyRunning || _main.Overclock.Tune.Running || _main.Memory.MemRunning || _main.DiskSpeed.Running || _main.Recovery.Running ? "update.busy.test" : null;
 
     internal async Task InstallAsync()
     {

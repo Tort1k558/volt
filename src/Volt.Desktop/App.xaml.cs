@@ -175,6 +175,15 @@ if (!reportOnly)
                         // "--snapshot-example": a made-up freeze on its page.
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
                         if (p == "diskspeed" && e.Args.Contains("--snapshot-example")) { await Task.Delay(2500); _main.DiskSpeed.ShowExample(); }
+                        // "--snapshot-recover=<image>|<folder>": searches the image of a volume and saves everything.
+                        if (p == "recovery" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-recover=", StringComparison.Ordinal))?[19..].Split('|') is { Length: 2 } recover)
+                        {
+                            await _main.Recovery.ScanAsync(recover[0]);
+                            _main.Recovery.SelectAll();
+                            await _main.Recovery.SaveAsync(recover[1]);
+                            _main.Recovery.FilterText = "jpg";
+                            await Task.Delay(1500);
+                        }
                         // "--snapshot-diskspeed=E:": a real measurement, reading only.
                         if (p == "diskspeed" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-diskspeed=", StringComparison.Ordinal))?[21..] is { } speedDrive)
                         {

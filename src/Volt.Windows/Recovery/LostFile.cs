@@ -1,0 +1,70 @@
+namespace Volt.Windows.Recovery;
+
+public enum LostSource { RecycleBin, ShadowCopy, FileTable, Content }
+
+/// <summary>What can be expected of a lost file.</summary>
+public enum LostState
+{
+    /// <summary>All of its space is untouched and the content fits the type.</summary>
+    Whole,
+    /// <summary>Its space is untouched, but the type of the file gives no way to check the content.</summary>
+    Likely,
+    /// <summary>Parts have been overwritten, or the content does not fit the type.</summary>
+    Damaged,
+    /// <summary>Overwritten, or the drive returns only zeros.</summary>
+    Lost,
+}
+
+public sealed class LostFile
+{
+    public required string Name { get; init; }
+    /// <summary>Folder relative to the drive, "" = unknown or the root.</summary>
+    public string Folder { get; set; } = "";
+    /// <summary>The folder itself no longer exists in the file table.</summary>
+    public bool FolderUnknown { get; set; }
+    public long Size { get; init; }
+    public DateTime? ModifiedUtc { get; init; }
+    public DateTime? DeletedUtc { get; set; }
+    public required LostSource Source { get; init; }
+    public LostState State { get; set; } = LostState.Likely;
+    /// <summary>Share of the space that still belongs to nobody else, 0..1.</summary>
+    public double Intact { get; set; } = 1;
+    /// <summary>The drive returned only zeros where the content should be.</summary>
+    public bool Zeros { get; set; }
+    /// <summary>The pieces were guessed (FAT forgets them when a file is deleted).</summary>
+    public bool Guessed { get; init; }
+    /// <summary>Encrypted by Windows (EFS): the content cannot be read without the key.</summary>
+    public bool Encrypted { get; init; }
+
+    internal IBlockSource? Blocks { get; init; }
+    internal IReadOnlyList<Extent> Extents { get; set; } = [];
+    internal byte[]? Resident { get; init; }
+    internal long Valid { get; init; } = long.MaxValue;
+    internal int CompressionUnit { get; init; }
+    /// <summary>Newest date known to the file system; decides who wrote last to a place that two lost files claim.</summary>
+    internal DateTime Newest { get; init; }
+    /// <summary>A file that still exists (recycle bin).</summary>
+    internal string? LivePath { get; init; }
+    internal string? InfoPath { get; init; }
+
+    public string Extension => ExtensionOf(Name);
+    internal static string ExtensionOf(string name) => Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
+
+    /// <summary>photo, video, music, document, archive or other.</summary>
+    public string Kind => KindOf(Extension);
+    internal static string KindOf(string extension) => extension switch
+    {
+        "jpg" or "jpeg" or "jfif" or "png" or "gif" or "bmp" or "webp" or "heic" or "tif" or "tiff" or "raw" or "cr2" or "cr3" or "nef" or "arw" or "dng" or "psd" or "svg" or "avif" => "photo",
+        "mp4" or "mov" or "m4v" or "avi" or "mkv" or "webm" or "wmv" or "mts" or "m2ts" or "3gp" or "mpg" or "mpeg" or "flv" => "video",
+        "mp3" or "wav" or "flac" or "m4a" or "ogg" or "opus" or "aac" or "wma" or "mid" => "music",
+        "doc" or "docx" or "xls" or "xlsx" or "ppt" or "pptx" or "pdf" or "txt" or "rtf" or "odt" or "ods" or "odp" or "csv" or "md" or "epub" or "fb2" or "djvu" or "one" or "vsdx" => "document",
+        "zip" or "7z" or "rar" or "gz" or "tar" or "bz2" or "xz" or "iso" => "archive",
+        _ => "other",
+    };
+
+    public Stream Open() => LivePath is not null ? new FileStream(LivePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
+        : Resident is not null ? new MemoryStream(Resident, writable: false)
+        : new ExtentStream(Blocks!, Extents, Size, Valid, CompressionUnit);
+}
+
+public sealed record RecoveryProgress(string Step, double Done, int Found);

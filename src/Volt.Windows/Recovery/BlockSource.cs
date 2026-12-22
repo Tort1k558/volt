@@ -1,0 +1,234 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Volt.Windows.Recovery;
+
+/// <summary>Bytes of a volume. Only reading exists: nothing in this folder can change the drive that is searched.</summary>
+public interface IBlockSource : IDisposable
+{
+    long Length { get; }
+    /// <summary>Fills the buffer. Unreadable places become zeros and are counted in <see cref="BadBytes"/>.</summary>
+    void Read(long offset, Span<byte> buffer);
+    long BadBytes { get; }
+}
+
+/// <summary>An image in memory, for tests.</summary>
+public sealed class MemorySource(byte[] data) : IBlockSource
+{
+    public long Length => data.Length;
+    public long BadBytes => 0;
+    public void Read(long offset, Span<byte> buffer)
+    {
+        buffer.Clear();
+        if (offset < 0 || offset >= data.Length) return;
+        int n = (int)Math.Min(buffer.Length, data.Length - offset);
+        data.AsSpan((int)offset, n).CopyTo(buffer);
+    }
+    public void Dispose() { }
+}
+
+/// <summary>An image file of a volume (not of a whole disk).</summary>
+public sealed class ImageSource(string path) : IBlockSource
+{
+    private readonly SafeFileHandle _file = File.OpenHandle(path);
+    public long Length => RandomAccess.GetLength(_file);
+    public long BadBytes => 0;
+    public void Read(long offset, Span<byte> buffer)
+    {
+        for (int done = 0; done < buffer.Length;)
+        {
+            int n = offset < 0 ? 0 : RandomAccess.Read(_file, buffer[done..], offset + done);
+            if (n <= 0) { buffer[done..].Clear(); return; }
+            done += n;
+        }
+    }
+    public void Dispose() => _file.Dispose();
+}
+
+/// <summary>A mounted volume or a shadow copy, opened for reading only.</summary>
+public sealed unsafe class VolumeSource : IBlockSource
+{
+    private const int Align = 4096;
+    private readonly SafeFileHandle _handle;
+    private readonly SafeFileHandle[] _handles;
+    private int _next;
+    private long _bad;
+
+    /// <param name="device">"\\.\D:", "\\?\Volume{...}" or "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1"; no backslash at the end.</param>
+    public VolumeSource(string device)
+    {
+        _handle = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (_handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); _handle.Dispose(); throw new IOException($"The drive could not be opened (error {error})."); }
+        long length = 0;
+        if (!DeviceIoControl(_handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero) || length <= 0)
+        {
+            int error = Marshal.GetLastWin32Error();
+            _handle.Dispose();
+            throw new IOException($"The drive did not tell its size (error {error}).");
+        }
+        Length = length;
+        _handles = [_handle];
+        if (Rotating != false) return;
+        // Windows handles the requests of one handle one after the other; an SSD wants many at once.
+        var more = Enumerable.Range(0, 15).Select(_ => CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero)).Where(h => !h.IsInvalid);
+        _handles = [_handle, .. more];
+    }
+
+    public long Length { get; }
+    public long BadBytes => Interlocked.Read(ref _bad);
+    /// <summary>How many reads at the same time make sense.</summary>
+    public int Parallel => _handles.Length;
+
+    /// <summary>True when Windows tells the drive which space is free: deleted data is then usually gone at once.</summary>
+    public bool? Trim => Query(8) is { } b ? b != 0 : null;
+    public bool? Rotating => Query(7) is { } b ? b != 0 : null;
+
+    private byte? Query(uint property)
+    {
+        uint* query = stackalloc uint[3] { property, 0, 0 };
+        byte* answer = stackalloc byte[12];
+        return DeviceIoControl(_handle, 0x002D1400, query, 12, answer, 12, out uint got, IntPtr.Zero) && got >= 9 ? answer[8] : null;
+    }
+
+    public void Read(long offset, Span<byte> buffer)
+    {
+        if (buffer.IsEmpty) return;
+        if (offset < 0 || offset >= Length) { buffer.Clear(); return; }
+        // A volume can only be read in whole sectors.
+        long from = offset / Align * Align, to = Math.Min(Length, (offset + buffer.Length + Align - 1) / Align * Align);
+        if (from == offset && to - from == buffer.Length) { Fill(from, buffer); return; }
+        byte[] rented = System.Buffers.ArrayPool<byte>.Shared.Rent((int)(to - from));
+        try
+        {
+            var all = rented.AsSpan(0, (int)(to - from));
+            Fill(from, all);
+            var part = all[(int)(offset - from)..];
+            int n = Math.Min(part.Length, buffer.Length);
+            part[..n].CopyTo(buffer);
+            buffer[n..].Clear();
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(rented); }
+    }
+
+    private void Fill(long offset, Span<byte> buffer)
+    {
+        var handle = _handles[(int)((uint)Interlocked.Increment(ref _next) % _handles.Length)];
+        try
+        {
+            for (int done = 0; done < buffer.Length;)
+            {
+                int n = RandomAccess.Read(handle, buffer[done..], offset + done);
+                if (n <= 0) { buffer[done..].Clear(); return; }
+                done += n;
+            }
+        }
+        catch (IOException)
+        {
+            // A damaged place: halve the piece until only the unreadable sectors are missing.
+            if (buffer.Length <= Align) { buffer.Clear(); Interlocked.Add(ref _bad, buffer.Length); return; }
+            int half = Math.Max(Align, buffer.Length / 2 / Align * Align);
+            Fill(offset, buffer[..half]);
+            Fill(offset + half, buffer[half..]);
+        }
+    }
+
+    public void Dispose() { foreach (var h in _handles) h.Dispose(); }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, void* input, uint inputSize, void* output, uint outputSize, out uint returned, IntPtr overlapped);
+}
+
+/// <summary>A piece of a file; Offset -1 = a hole that reads as zeros.</summary>
+public readonly record struct Extent(long Offset, long Length);
+
+/// <summary>A lost file as a stream over its pieces on the drive.</summary>
+public sealed class ExtentStream(IBlockSource source, IReadOnlyList<Extent> extents, long length, long valid = long.MaxValue, int compressionUnit = 0) : Stream
+{
+    private long _position;
+    private int _index;
+    private long _indexStart;
+    private byte[]? _unit;
+    private long _unitNumber = -1;
+
+    public override bool CanRead => true;
+    public override bool CanSeek => true;
+    public override bool CanWrite => false;
+    public override long Length => length;
+    public override long Position { get => _position; set => _position = value; }
+
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
+    {
+        int n = (int)Math.Min(buffer.Length, Math.Max(0, length - _position));
+        if (n == 0) return 0;
+        buffer = buffer[..n];
+        if (compressionUnit > 0) Compressed(_position, buffer);
+        else Raw(_position, buffer);
+        // Behind the valid length Windows shows zeros whatever the drive holds.
+        if (_position + n > valid) buffer[(int)Math.Max(0, valid - _position)..].Clear();
+        _position += n;
+        return n;
+    }
+
+    private void Raw(long at, Span<byte> buffer)
+    {
+        if (at < _indexStart) (_index, _indexStart) = (0, 0);
+        while (!buffer.IsEmpty)
+        {
+            while (_index < extents.Count && at >= _indexStart + extents[_index].Length) _indexStart += extents[_index++].Length;
+            if (_index >= extents.Count) { buffer.Clear(); return; }
+            var e = extents[_index];
+            int n = (int)Math.Min(buffer.Length, _indexStart + e.Length - at);
+            if (e.Offset < 0) buffer[..n].Clear(); else source.Read(e.Offset + (at - _indexStart), buffer[..n]);
+            buffer = buffer[n..];
+            at += n;
+        }
+    }
+
+    private void Compressed(long at, Span<byte> buffer)
+    {
+        while (!buffer.IsEmpty)
+        {
+            long number = at / compressionUnit;
+            if (number != _unitNumber) { _unit = Unit(number); _unitNumber = number; }
+            int from = (int)(at % compressionUnit), n = Math.Min(buffer.Length, compressionUnit - from);
+            _unit.AsSpan(from, n).CopyTo(buffer);
+            buffer = buffer[n..];
+            at += n;
+        }
+    }
+
+    /// <summary>NTFS stores 16 clusters either as they are, not at all, or compressed with the rest left out.</summary>
+    private byte[] Unit(long number)
+    {
+        long start = number * compressionUnit, end = start + compressionUnit, at = 0;
+        var parts = new List<Extent>();
+        bool hole = false;
+        foreach (var e in extents)
+        {
+            long from = Math.Max(start, at), to = Math.Min(end, at + e.Length);
+            if (from < to) { if (e.Offset < 0) hole = true; else parts.Add(new(e.Offset + (from - at), to - from)); }
+            at += e.Length;
+            if (at >= end) break;
+        }
+        var result = new byte[compressionUnit];
+        if (parts.Count == 0) return result;
+        var stored = new byte[parts.Sum(p => p.Length)];
+        int done = 0;
+        foreach (var p in parts) { source.Read(p.Offset, stored.AsSpan(done, (int)p.Length)); done += (int)p.Length; }
+        if (!hole) { stored.AsSpan(0, Math.Min(stored.Length, result.Length)).CopyTo(result); return result; }
+        if (RtlDecompressBuffer(2, result, result.Length, stored, stored.Length, out _) != 0) Array.Clear(result);
+        return result;
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => _position = origin switch { SeekOrigin.Begin => offset, SeekOrigin.Current => _position + offset, _ => length + offset };
+    public override void Flush() { }
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    [DllImport("ntdll.dll")]
+    private static extern int RtlDecompressBuffer(ushort format, byte[] output, int outputSize, byte[] input, int inputSize, out int final);
+}

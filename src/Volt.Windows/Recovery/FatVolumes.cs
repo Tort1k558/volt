@@ -1,0 +1,356 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace Volt.Windows.Recovery;
+
+/// <summary>
+/// FAT12, FAT16 and FAT32. Deleting clears the chain of clusters, so only the start and the size of a file are known; the
+/// rest is assumed to follow in the free clusters behind it. FAT32 may also lose the upper half of the start.
+/// </summary>
+internal sealed class FatVolume : LostVolume
+{
+    private readonly uint[] _fat;
+    private readonly bool _fat32;
+    private readonly long _rootOffset;
+    private readonly int _rootBytes;
+    private readonly uint _rootCluster;
+
+    private sealed record Item(string Name, bool Folder, uint Start, long Size, DateTime? Modified, DateTime? Created, bool Deleted);
+
+    public override int Cluster { get; }
+    public override long ClusterBase { get; }
+    public override long Clusters { get; }
+    public override bool IsFree(long c) => c >= 0 && c < Clusters && _fat[c + 2] == 0;
+
+    public static bool Looks(byte[] b) => BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(11)) is 512 or 1024 or 2048 or 4096 && b[13] != 0 && (b[13] & (b[13] - 1)) == 0
+        && BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(14)) != 0 && b[16] is 1 or 2;
+
+    public FatVolume(IBlockSource source, byte[] b) : base(source)
+    {
+        int sector = U16(b, 11), reserved = U16(b, 14), copies = b[16], entries = U16(b, 17);
+        long sectors = U16(b, 19) != 0 ? U16(b, 19) : U32(b, 32), fatSectors = U16(b, 22) != 0 ? U16(b, 22) : U32(b, 36);
+        Cluster = sector * b[13];
+        _rootOffset = (reserved + copies * fatSectors) * sector;
+        _rootBytes = entries * 32;
+        ClusterBase = _rootOffset + (_rootBytes + sector - 1) / sector * sector;
+        Clusters = (sectors * sector - ClusterBase) / Cluster;
+        if (Clusters is <= 0 or > 0x0FFFFFF5) throw new IOException("The file system header is damaged.");
+        _fat32 = Clusters >= 65525;
+        _rootCluster = _fat32 ? U32(b, 44) : 0;
+
+        var raw = new byte[fatSectors * sector];
+        for (int at = 0; at < raw.Length; at += 1 << 20) source.Read((long)reserved * sector + at, raw.AsSpan(at, Math.Min(1 << 20, raw.Length - at)));
+        _fat = new uint[Clusters + 2];
+        for (int i = 0; i < _fat.Length; i++)
+            _fat[i] = _fat32 ? U32(raw, i * 4) & 0x0FFFFFFF : Clusters >= 4085 ? U16(raw, i * 2) : (uint)(U16(raw, i * 3 / 2) >> (i % 2 * 4) & 0xFFF);
+    }
+
+    private static ushort U16(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt16LittleEndian(b[at..]);
+    private static uint U32(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt32LittleEndian(b[at..]);
+    private long Offset(uint cluster) => ClusterBase + (cluster - 2L) * Cluster;
+    private bool Exists(uint cluster) => cluster >= 2 && cluster < _fat.Length;
+
+    private byte[] Chain(uint start)
+    {
+        using var stream = new MemoryStream();
+        var part = new byte[Cluster];
+        for (int n = 0; Exists(start) && n < 65536; n++, start = _fat[start]) { Source.Read(Offset(start), part); stream.Write(part); }
+        return stream.ToArray();
+    }
+
+    /// <summary>A deleted folder begins with ".", which still holds its own complete start cluster.</summary>
+    private bool IsFolderAt(uint cluster)
+    {
+        if (!Exists(cluster)) return false;
+        var head = new byte[64];
+        Source.Read(Offset(cluster), head);
+        return head[0] == '.' && head[1] == ' ' && head[32] == '.' && head[33] == '.' && ((uint)U16(head, 20) << 16 | U16(head, 26)) == cluster;
+    }
+
+    /// <summary>
+    /// The first cluster of a deleted folder and the later ones, which lie wherever there was space when the folder grew:
+    /// between the files that were being written to it. They are recognised by consisting of nothing but entries.
+    /// </summary>
+    private byte[] DeletedFolder(uint start, HashSet<uint> taken)
+    {
+        const int reach = 65536;
+        using var stream = new MemoryStream();
+        var part = new byte[Cluster];
+        Source.Read(Offset(start), part);
+        stream.Write(part);
+        for (uint c = start + 1; part[Cluster - 32] != 0 && Exists(c) && c < start + reach; c++)
+        {
+            if (_fat[c] != 0 || taken.Contains(c)) continue;
+            var next = new byte[Cluster];
+            Source.Read(Offset(c), next);
+            if (!Entries(next)) continue;
+            taken.Add(c);
+            stream.Write(part = next);
+        }
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// Only entries, optionally followed by nothing: random data practically never looks like this. They need not be marked
+    /// as deleted, because Windows may drop a folder before it has written the marks.
+    /// </summary>
+    private static bool Entries(ReadOnlySpan<byte> cluster)
+    {
+        int count = 0;
+        for (int at = 0; at + 32 <= cluster.Length; at += 32)
+        {
+            var e = cluster.Slice(at, 32);
+            if (e[0] == 0) return count > 0 && !cluster[at..].ContainsAnyExcept((byte)0);
+            if ((e[11] & 0xC0) != 0 || e[0] < 0x20 && e[0] is not (0x05 or > 0 and <= 20)) return false;
+            if (e[11] != 0x0F && e[0] != 0xE5 && e.Slice(0, 11).ContainsAnyInRange((byte)0, (byte)0x1F) && e[0] != 0x05) return false;
+            if (e[11] == 0x0F ? e[12] != 0 || e[26] != 0 || e[27] != 0 : Date(U16(e, 24), U16(e, 22)) is null) return false;
+            count++;
+        }
+        return count > 0;
+    }
+
+    public override List<LostFile> Deleted(Action<double> progress, CancellationToken token)
+    {
+        var result = new List<LostFile>();
+        var queue = new Queue<(string Path, byte[] Data, bool Deleted, uint Near)>();
+        var root = _fat32 ? Chain(_rootCluster) : new byte[_rootBytes];
+        if (!_fat32) Source.Read(_rootOffset, root);
+        queue.Enqueue(("", root, false, 2));
+        var visited = new HashSet<uint>();
+        for (int done = 0; queue.TryDequeue(out var folder); done++)
+        {
+            token.ThrowIfCancellationRequested();
+            foreach (var item in Items(folder.Data, folder.Deleted))
+            {
+                uint start = item.Start;
+                if (item.Folder)
+                {
+                    string path = folder.Path.Length == 0 ? item.Name : folder.Path + "\\" + item.Name;
+                    if (!item.Deleted) { if (visited.Add(start)) queue.Enqueue((path, Chain(start), false, start)); continue; }
+                    uint? place = Candidates(start).Cast<uint?>().FirstOrDefault(c => _fat[c!.Value] == 0 && IsFolderAt(c.Value));
+                    if (place is { } p && visited.Add(p)) queue.Enqueue((path, DeletedFolder(p, visited), true, p));
+                    continue;
+                }
+                if (!item.Deleted || item.Size <= 0 || start == 0) continue;
+                start = Locate(start, Path.GetExtension(item.Name).TrimStart('.').ToLowerInvariant(), folder.Near);
+                bool gone = !Exists(start) || _fat[start] != 0;
+                result.Add(new LostFile
+                {
+                    Name = item.Name, Folder = folder.Path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
+                    Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = true,
+                    Extents = Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
+                    // The start belongs to another file now: where the rest was is unknown.
+                    Intact = gone ? 0 : 1,
+                });
+            }
+            progress(Math.Min(0.99, done / (done + 1.0 + queue.Count)));
+        }
+        return result;
+    }
+
+    private IEnumerable<uint> Candidates(uint start)
+    {
+        if (Exists(start)) yield return start;
+        if (!_fat32 || start >> 16 != 0) yield break;
+        for (uint high = 1; (high << 16 | start) < _fat.Length; high++) yield return high << 16 | start;
+    }
+
+    /// <summary>With the upper half of the start missing, the place whose content fits the type wins, then the one nearest to the folder.</summary>
+    private uint Locate(uint start, string extension, uint near)
+    {
+        if (!_fat32 || start >> 16 != 0 || _fat.Length <= 65536) return start;
+        var free = Candidates(start).Where(c => _fat[c] == 0).ToList();
+        if (free.Count == 0) return start;
+        var head = new byte[64];
+        var fits = free.Where(c => { Source.Read(Offset(c), head); return FileCheck.HeaderFits(extension, head) == true; }).ToList();
+        if (fits.Count == 0) fits = free.Where(c => { Source.Read(Offset(c), head); return head.AsSpan().ContainsAnyExcept((byte)0); }).ToList();
+        return (fits.Count > 0 ? fits : free).MinBy(c => Math.Abs((long)c - near));
+    }
+
+    private List<Extent> Follow(uint start, long size)
+    {
+        var list = new List<Extent>();
+        for (uint c = start; size > 0 && Exists(c); c++)
+        {
+            if (_fat[c] != 0) continue; // existed before or was written since: either way not part of this file
+            long n = Math.Min(size, Cluster);
+            if (list.Count > 0 && list[^1] is var last && last.Offset + last.Length == Offset(c)) list[^1] = last with { Length = last.Length + n };
+            else list.Add(new(Offset(c), n));
+            size -= n;
+        }
+        return list;
+    }
+
+    private static IEnumerable<Item> Items(byte[] data, bool parentDeleted)
+    {
+        var parts = new List<(byte Sum, string Text)>();
+        for (int at = 0; at + 32 <= data.Length; at += 32)
+        {
+            var e = data.AsSpan(at, 32);
+            if (e[0] == 0) yield break;
+            if (e[11] == 0x0F)
+            {
+                byte[] text = [.. e.Slice(1, 10), .. e.Slice(14, 12), .. e.Slice(28, 4)];
+                if (parts.Count > 0 && parts[^1].Sum != e[13]) parts.Clear();
+                parts.Add((e[13], Encoding.Unicode.GetString(text)));
+                continue;
+            }
+            var item = Read(e, parts, parentDeleted);
+            parts.Clear();
+            if (item is not null) yield return item;
+        }
+    }
+
+    private static Item? Read(ReadOnlySpan<byte> e, List<(byte Sum, string Text)> parts, bool parentDeleted)
+    {
+        if (e[0] == '.' || (e[11] & 0x08) != 0 || (e[11] & 0xC0) != 0) return null;
+        bool deleted = e[0] == 0xE5;
+        // The long name lies in front of the entry, its end first.
+        string name = string.Concat(parts.AsEnumerable().Reverse().Select(p => p.Text));
+        int end = name.IndexOf('\0');
+        if (end >= 0) name = name[..end];
+        name = name.TrimEnd('\uFFFF');
+        if (parts.Count > 0 && name.Length > 0)
+        {
+            // The checksum covers the short name, whose first letter was replaced by the mark "deleted".
+            byte sum = parts[0].Sum;
+            var copy = e[..11].ToArray();
+            char first = char.ToUpperInvariant(name.FirstOrDefault(c => c is not ('.' or ' ')));
+            copy[0] = deleted ? first < 128 ? (byte)first : copy[0] : copy[0];
+            byte check = 0;
+            foreach (byte c in copy) check = (byte)(((check & 1) << 7) + (check >> 1) + c);
+            if (check != sum && (!deleted || first < 128 && char.IsAsciiLetterOrDigit(first))) name = "";
+        }
+        if (name.Length == 0)
+        {
+            string Part(ReadOnlySpan<byte> s, bool lower) { string t = Encoding.Latin1.GetString(s).TrimEnd(); return lower ? t.ToLowerInvariant() : t; }
+            string stem = (deleted ? "_" : Part(e[..1], (e[12] & 8) != 0)) + Part(e.Slice(1, 7), (e[12] & 8) != 0), ext = Part(e.Slice(8, 3), (e[12] & 16) != 0);
+            if (stem.Any(char.IsControl) || ext.Any(char.IsControl)) return null;
+            name = ext.Length > 0 ? stem + "." + ext : stem;
+        }
+        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Date(U16(e, 16), U16(e, 14)), deleted || parentDeleted);
+    }
+
+    /// <summary>FAT keeps local time.</summary>
+    internal static DateTime? Date(int date, int time)
+    {
+        if (date == 0) return null;
+        try { return new DateTime(1980 + (date >> 9), date >> 5 & 15, date & 31, time >> 11, time >> 5 & 63, Math.Min(59, (time & 31) * 2), DateTimeKind.Local).ToUniversalTime(); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+}
+
+/// <summary>exFAT only marks the entries as unused; the start, the size and mostly the chain stay readable.</summary>
+internal sealed class ExFatVolume : LostVolume
+{
+    private readonly uint[] _fat;
+    private readonly byte[] _bitmap;
+    private readonly uint _root;
+
+    public override int Cluster { get; }
+    public override long ClusterBase { get; }
+    public override long Clusters { get; }
+    public override bool IsFree(long c) => c >= 0 && c < Clusters && (_bitmap[c >> 3] & 1 << (int)(c & 7)) == 0;
+
+    public ExFatVolume(IBlockSource source, byte[] b) : base(source)
+    {
+        int sectorShift = b[108], clusterShift = b[109];
+        if (sectorShift is < 9 or > 12 || sectorShift + clusterShift > 25) throw new IOException("The file system header is damaged.");
+        Cluster = 1 << (sectorShift + clusterShift);
+        long fatOffset = (long)U32(b, 80) << sectorShift;
+        ClusterBase = (long)U32(b, 88) << sectorShift;
+        Clusters = U32(b, 92);
+        _root = U32(b, 96);
+        var raw = new byte[(Clusters + 2) * 4];
+        for (int at = 0; at < raw.Length; at += 1 << 20) source.Read(fatOffset + at, raw.AsSpan(at, Math.Min(1 << 20, raw.Length - at)));
+        _fat = new uint[Clusters + 2];
+        Buffer.BlockCopy(raw, 0, _fat, 0, raw.Length);
+        _bitmap = new byte[(Clusters + 7) / 8];
+        var root = Data(_root, long.MaxValue, false, deleted: false);
+        for (int at = 0; at + 32 <= root.Length && root[at] != 0; at += 32)
+            if (root[at] == 0x81) { var map = Data(U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)), true, deleted: false); map.AsSpan(0, Math.Min(map.Length, _bitmap.Length)).CopyTo(_bitmap); return; }
+        throw new IOException("The map of free space could not be read.");
+    }
+
+    private static ushort U16(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt16LittleEndian(b[at..]);
+    private static uint U32(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt32LittleEndian(b[at..]);
+    private bool Exists(uint c) => c >= 2 && c < _fat.Length;
+
+    private (List<Extent> Extents, bool Guessed) Follow(uint start, long size, bool contiguous)
+    {
+        var list = new List<Extent>();
+        bool guessed = false;
+        for (uint c = start; size > 0 && Exists(c);)
+        {
+            long offset = ClusterBase + (c - 2L) * Cluster, n = Math.Min(size, Cluster);
+            if (list.Count > 0 && list[^1] is var last && last.Offset + last.Length == offset) list[^1] = last with { Length = last.Length + n };
+            else list.Add(new(offset, n));
+            size -= n;
+            if (contiguous) c++;
+            else if (Exists(_fat[c])) c = _fat[c];
+            else if (size > 0 && size != long.MaxValue && _fat[c] == 0) { c++; guessed = true; } // the chain was cleared
+            else break;
+        }
+        return (list, guessed);
+    }
+
+    private byte[] Data(uint start, long size, bool contiguous, bool deleted)
+    {
+        const long most = 64 << 20;
+        var (extents, _) = Follow(start, Math.Min(size, most), contiguous);
+        var data = new byte[extents.Sum(e => e.Length)];
+        new ExtentStream(Source, extents, data.Length).ReadExactly(data);
+        return data;
+    }
+
+    public override List<LostFile> Deleted(Action<double> progress, CancellationToken token)
+    {
+        var result = new List<LostFile>();
+        var queue = new Queue<(string Path, byte[] Data, bool Deleted)>();
+        queue.Enqueue(("", Data(_root, long.MaxValue, false, false), false));
+        var visited = new HashSet<uint> { _root };
+        for (int done = 0; queue.TryDequeue(out var folder); done++)
+        {
+            token.ThrowIfCancellationRequested();
+            var d = folder.Data;
+            for (int at = 0; at + 96 <= d.Length; at += 32)
+            {
+                if (d[at] == 0) break;
+                if ((d[at] & 0x7F) != 0x05) continue;
+                int more = d[at + 1];
+                if (more is < 2 or > 18 || at + (more + 1) * 32 > d.Length || (d[at + 32] & 0x7F) != 0x40) continue;
+                bool deleted = (d[at] & 0x80) == 0 || folder.Deleted;
+                var set = d.AsSpan(at, (more + 1) * 32).ToArray();
+                for (int i = 0; i < set.Length; i += 32) set[i] |= 0x80;
+                ushort sum = 0;
+                for (int i = 0; i < set.Length; i++) if (i is not (2 or 3)) sum = (ushort)((sum << 15 | sum >> 1) + set[i]);
+                if (sum != U16(set, 2)) continue; // partly overwritten by a newer entry
+                var text = new StringBuilder();
+                for (int i = 64; i < set.Length; i += 32) if (set[i] == 0xC1) text.Append(Encoding.Unicode.GetString(set, i + 2, 30));
+                string name = text.ToString(0, Math.Min(text.Length, set[35]));
+                bool contiguous = (set[33] & 2) != 0;
+                uint start = U32(set, 52);
+                long valid = BinaryPrimitives.ReadInt64LittleEndian(set.AsSpan(40)), size = BinaryPrimitives.ReadInt64LittleEndian(set.AsSpan(56));
+                at += more * 32;
+                if ((set[4] & 0x10) != 0)
+                {
+                    if (!Exists(start) || !visited.Add(start) || deleted && !IsFree(start - 2)) continue;
+                    queue.Enqueue((folder.Path.Length == 0 ? name : folder.Path + "\\" + name, Data(start, size, contiguous, deleted), deleted));
+                    continue;
+                }
+                if (!deleted || size <= 0 || !Exists(start)) continue;
+                var (extents, guessed) = Follow(start, size, contiguous);
+                var modified = FatVolume.Date(U16(set, 14), U16(set, 12));
+                var created = FatVolume.Date(U16(set, 10), U16(set, 8));
+                long covered = extents.Sum(e => e.Length);
+                result.Add(new LostFile
+                {
+                    Name = name, Folder = folder.Path, Size = size, Valid = valid, Source = LostSource.FileTable, ModifiedUtc = modified, Newest = created > modified ? created ?? default : modified ?? default,
+                    Blocks = Source, Extents = extents, Guessed = guessed, Intact = covered < size ? (double)covered / size : 1,
+                });
+            }
+            progress(Math.Min(0.99, done / (done + 1.0 + queue.Count)));
+        }
+        return result;
+    }
+}

@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.33.0-alpha.1] — 2026-12-23
+
+### Added
+- **File recovery**: finds deleted files on NTFS, exFAT and FAT drives in the recycle bin, in existing shadow copies, in the records of the file system (with names and folders, also from an emptied recycle bin) and, if wanted, by content.
+  - Says before the search how good the chances are: on an SSD deleted files are usually erased within seconds.
+  - Every file is judged: intact, probably intact, damaged or lost. After saving, the structure of common types is checked to the end.
+  - Preview of pictures and text. The searched drive is only read, and saving to it is refused.
+  - Tested on virtual disks by comparing every byte: right after deleting, 324 of 324 files on NTFS, 303 of 303 on exFAT and 296 of 303 on FAT32 came back.
+  - `volt-cli recover <drive or image> [target folder] [content]` does the same; `tools/dev/recovery-test.ps1` repeats the test.
+
+### По-русски
+- **Восстановление файлов**: находит удалённое в корзине, теневых копиях, записях файловой системы и по содержимому. Работает с NTFS, exFAT и FAT.
+- Volt заранее говорит о шансах и честно оценивает каждый файл: целый, вероятно целый, повреждён или потерян.
+- Есть предпросмотр фото и текста. Диск только читается, сохранить на него же нельзя.
+
 ## [0.32.0-alpha.1] — 2026-12-23
 
 ### Added

@@ -33,6 +33,7 @@
         <DataTemplate DataType="{x:Type vm:MemoryViewModel}"><v:MemoryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:OverlayViewModel}"><v:OverlayView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:DiskSpeedViewModel}"><v:DiskSpeedView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RecoveryViewModel}"><v:RecoveryView/></DataTemplate>
         <!-- A new version: what is new, one button, progress. Nothing is shown when there is none. -->
         <DataTemplate DataType="{x:Type vm:UpdateViewModel}">
             <StackPanel>

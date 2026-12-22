@@ -1,0 +1,64 @@
+# Recovery on virtual disks. Needs administrator rights. No drive letter is assigned, so no window opens.
+# Nothing outside %TEMP%\volt-rec is written; the disks are detached and deleted at the end.
+param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli, [string[]]$Cases = @('ntfs', 'fat32', 'exfat', 'trim', 'shadow'), [string]$Log = "$env:TEMP\volt-rec.log")
+$ErrorActionPreference = 'Continue'; $env:PYTHONIOENCODING = 'utf-8'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+$base = "$env:TEMP\volt-rec"; $here = Split-Path $MyInvocation.MyCommand.Path
+if ($Cases.Count -eq 1) { $Cases = $Cases[0].Split(',') }
+function Say($t) { $t | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf8 }
+function Run-DiskScript([string[]]$lines) { $f = "$base\dp.txt"; $lines | Set-Content $f -Encoding ascii; $o = diskpart.exe /s $f; if ($LASTEXITCODE) { Say "diskpart failed: $($o -join ' ')" } }
+Set-Content $Log '' -Encoding utf8
+New-Item -ItemType Directory -Force $base | Out-Null
+foreach ($case in $Cases) {
+    $fs = if ($case -in 'ntfs', 'trim', 'shadow') { 'ntfs' } else { $case }
+    # Windows trims virtual disks of every kind, which makes them SSDs; the image puts back what a hard disk would keep.
+    $file = if ($case -eq 'trim') { "$base\$case.vhdx" } else { "$base\$case.vhd" }
+    $kind = if ($case -eq 'trim') { 'expandable' } else { 'fixed' }
+    $size = if ($case -eq 'fat32') { 700 } elseif ($case -eq 'shadow') { 2000 } else { 450 }
+    $unit = if ($case -eq 'fat32') { ' unit=4096' } else { '' }
+    $m = "$base\m-$case"; $out = "$base\out-$case"; $state = "$base\$case.json"
+    New-Item -ItemType Directory -Force $m | Out-Null
+    Say "=== $case"
+    Run-DiskScript @("create vdisk file=`"$file`" maximum=$size type=$kind", 'attach vdisk', 'create partition primary', "format fs=$fs quick label=voltrec$unit", "assign mount=`"$m`"")
+    if ((Get-Item $m -Force).Attributes -notmatch 'ReparsePoint') { Say 'not mounted - skipped'; continue }
+    try {
+        Say (& $Python "$here\recovery-test.py" fill $m $state 200 $fs 2>&1)
+        $img = "$base\$case.img"
+        function Flush { mountvol $m /L | ForEach-Object { Write-VolumeCache -Path $_.Trim() -ErrorAction SilentlyContinue }; Start-Sleep 3 }
+        function Try-Recover($title, $what, [string[]]$more) {
+            Say "--- $title"; Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+            Say (& $Cli recover $what $out noshadow @more 2>&1); Say (& $Python "$here\recovery-test.py" compare $out $state 2>&1)
+        }
+        Flush
+        if ($case -eq 'shadow') {
+            $volume = (mountvol $m /L | Select-Object -First 1).Trim()
+            $made = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = $volume; Context = 'ClientAccessible' }
+            Say "shadow copy: result $($made.ReturnValue)"
+        }
+        if ($case -notin 'trim', 'shadow') { Say (& $Python "$here\recovery-test.py" image $m $img 2>&1) }
+        Say (& $Python "$here\recovery-test.py" delete $m $state 2>&1)
+        Flush
+        if ($case -in 'trim', 'shadow') {
+            Optimize-Volume -Path (mountvol $m /L | Select-Object -First 1).Trim() -ReTrim -ErrorAction SilentlyContinue
+            Start-Sleep 3
+            Try-Recover 'SSD: TRIM has erased the data, search in the file table' $m @()
+        }
+        if ($case -eq 'shadow') {
+            Say '--- with shadow copies'; Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+            Say (& $Cli recover $m $out 2>&1); Say (& $Python "$here\recovery-test.py" compare $out $state 2>&1)
+        }
+        if ($case -in 'trim', 'shadow') { }
+        else {
+            Say (& $Python "$here\recovery-test.py" image $m $img 2>&1)
+            Try-Recover 'hard disk or flash drive, right after deleting' $img @()
+            Try-Recover 'the same with the search by content' $img @('content')
+            Say (& $Python "$here\recovery-test.py" reuse $m $state 2>&1)
+            Flush
+            Say (& $Python "$here\recovery-test.py" image $m $img 2>&1)
+            Try-Recover 'after new files were written' $img @('content')
+        }
+    }
+    finally { if ($env:VOLT_KEEP_IMAGE) { Copy-Item "$base\$case.img" "$env:TEMP\volt-rec-keep.img" -ErrorAction SilentlyContinue; Copy-Item $state "$env:TEMP\volt-rec-keep.json" }; Run-DiskScript @("select vdisk file=`"$file`"", 'detach vdisk') }
+}
+Start-Sleep 2
+Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
+Say "cleaned: $(-not (Test-Path $base))"

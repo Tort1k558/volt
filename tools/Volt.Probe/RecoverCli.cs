@@ -1,0 +1,30 @@
+using Volt.Windows.Recovery;
+
+/// <summary>"volt-cli recover &lt;drive or mounted folder&gt; [target folder] [content] [noshadow]": lists lost files and saves them elsewhere.</summary>
+internal static class RecoverCli
+{
+    public static int Run(string[] args)
+    {
+        if (args.Length == 0) { Console.Error.WriteLine("volt-cli recover <drive> [target folder] [content] [noshadow]"); return 2; }
+        var flags = args.Where(a => a is "content" or "noshadow" or "all" || a.StartsWith("find=", StringComparison.Ordinal)).ToHashSet();
+        var paths = args.Where(a => !flags.Contains(a)).ToArray();
+        try
+        {
+            using var recovery = new FileRecovery(paths[0]);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, null, default);
+            Console.WriteLine($"found {r.Files.Count} in {clock.ElapsedMilliseconds} ms; trim {r.Trim}, rotating {r.Rotating}, shadow copies {r.ShadowCopies}, unreadable {r.BadBytes}, system files left out {r.Hidden}, memory {Environment.WorkingSet >> 20} MB");
+            foreach (var g in r.Files.GroupBy(f => (f.Source, f.State)).OrderBy(g => g.Key)) Console.WriteLine($"  {g.Key.Source} {g.Key.State}: {g.Count()}");
+            if (args.FirstOrDefault(a => a.StartsWith("find=", StringComparison.Ordinal))?[5..] is { } text)
+                foreach (var g in r.Files.Where(f => f.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).GroupBy(f => (f.State, f.Zeros))) Console.WriteLine($"  \"{text}\" {g.Key.State}{(g.Key.Zeros ? " (only zeros)" : "")}: {g.Count()}");
+            if (paths.Length < 2) return 0;
+            // One line per file, so that a test can compare the promise with the result.
+            Directory.CreateDirectory(paths[1]);
+            File.WriteAllLines(Path.Combine(paths[1], "_list.txt"), r.Files.Select(f => string.Join('|', f.Source, f.State, f.Intact.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture), f.Size, f.Folder, f.Name)));
+            var s = recovery.Restore(r.Files.Where(f => f.State != LostState.Lost).ToList(), Path.Combine(paths[1], "files"), keepFolders: true, null, default);
+            Console.WriteLine($"saved {s.Written}: complete {s.Complete}, broken {s.Broken}, failed {s.Failed} {string.Join("; ", s.Errors.Take(3))}");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+    }
+}

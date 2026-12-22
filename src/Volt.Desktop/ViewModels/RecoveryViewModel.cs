@@ -1,0 +1,353 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using Volt.Core.Localization;
+using Volt.Desktop.Infrastructure;
+using Volt.Windows.Inventory;
+using Volt.Windows.Recovery;
+
+namespace Volt.Desktop.ViewModels;
+
+/// <param name="Chance">hdd, flash, ssd or unknown.</param>
+public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance)
+{
+    public override string ToString() => string.Join("  ·  ", new[] { Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
+}
+
+public sealed class KindChoice(string key) : ObservableObject
+{
+    private int _count;
+    public string Key => key;
+    public int Count { get => _count; set { _count = value; Raise(nameof(Title)); } }
+    public string Title => Loc.F("rec.kind." + (key.Length == 0 ? "all" : key), _count.ToString("N0", Loc.Instance.Localizer.Culture));
+    public override string ToString() => Title;
+}
+
+public sealed class LostRow(LostFile file, RecoveryViewModel owner) : ObservableObject
+{
+    private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
+    public LostFile File => file;
+    public string Name => file.Name;
+    public string Place => file.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown")) : "\\" + file.Folder;
+    public string Size => ValueFormatter.Bytes(file.Size, C);
+    public string Date => file.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
+    public string State => Loc.T("rec.state." + file.State);
+    public string StateKind => file.State switch { LostState.Whole => "ok", LostState.Likely => "info", LostState.Damaged => "warn", _ => "bad" };
+    public string Glyph => file.Kind switch { "photo" => "\uEB9F", "video" => "\uE8B2", "music" => "\uE8D6", "document" => "\uE8A5", "archive" => "\uE7B8", _ => "\uE7C3" };
+    public bool Selected { get => owner.IsSelected(file); set { owner.Select(file, value); Raise(); } }
+    public void Refresh() => Raise(nameof(Selected));
+}
+
+/// <summary>Finds deleted files and saves them to another drive. The searched drive is only read.</summary>
+public sealed class RecoveryViewModel : PageViewModel
+{
+    private const int MostRows = 3000;
+    private static readonly string[] Kinds = ["", "photo", "video", "music", "document", "archive", "other"];
+
+    private FileRecovery? _recovery;
+    private RecoveryResult? _result;
+    private CancellationTokenSource? _run;
+    private Task _work = Task.CompletedTask;
+    private readonly HashSet<LostFile> _selected = [];
+    private RecoveryDrive? _drive;
+    private LostRow? _current;
+    private List<LostRow> _rows = [];
+    private string _filter = "", _status = "", _outcome = "", _text = "", _savedTo = "";
+    private bool _content, _lost, _saving;
+    private int _kind, _matches, _previewNumber;
+    private double _percent;
+    private BitmapSource? _picture;
+
+    public RecoveryViewModel(MainViewModel main) : base(main)
+    {
+        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Elevated);
+        StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
+        SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); foreach (var f in Shown) if (all) _selected.Add(f); else _selected.Remove(f); foreach (var r in _rows) r.Refresh(); RaiseSelection(); }, () => _rows.Count > 0 && !Running);
+        SaveCommand = new RelayCommand(ChooseAndSave, () => _selected.Count > 0 && !Running);
+        OpenCommand = new RelayCommand(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_savedTo}\"")), () => _savedTo.Length > 0);
+        AgainCommand = new RelayCommand(Reset, () => !Running);
+    }
+
+    public RelayCommand StartCommand { get; }
+    public RelayCommand StopCommand { get; }
+    public RelayCommand SelectAllCommand { get; }
+    public RelayCommand SaveCommand { get; }
+    public RelayCommand OpenCommand { get; }
+    public RelayCommand AgainCommand { get; }
+    public RelayCommand RestartAdminCommand => Main.Overview.RestartElevatedCommand;
+
+    private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
+    public bool Elevated => Services.Elevated;
+    public bool NeedsAdmin => !Elevated && !HasResult;
+    public bool Running => _run is not null;
+    public bool Setup => !HasResult && !Running;
+    public bool HasResult => _result is not null;
+    public bool ShowList => HasResult;
+    public string Status { get => _status; private set => Set(ref _status, value); }
+    public string Outcome { get => _outcome; private set { if (Set(ref _outcome, value)) Raise(nameof(HasOutcome)); } }
+    public bool HasOutcome => Outcome.Length > 0;
+    public double Percent { get => _percent; private set => Set(ref _percent, value); }
+
+    // ---- where to look ----
+    public List<RecoveryDrive> Drives { get; private set; } = [];
+    public RecoveryDrive? Drive
+    {
+        get => _drive;
+        set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
+    }
+    public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
+    public string ChanceText => Drive is null ? "" : Loc.T($"rec.chance.{Drive.Chance}.text");
+    public string ChanceKind => Drive?.Chance switch { "hdd" or "flash" => "ok", "ssd" => "warn", _ => "info" };
+    public bool ByContent { get => _content; set => Set(ref _content, value); }
+
+    public override void OnShown() { if (!Running && !HasResult) _ = LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        var drives = await Task.Run(() =>
+        {
+            List<DiskDetail> disks;
+            try { disks = DiskDetails.Read(); } catch (Exception) { disks = []; }
+            var list = new List<RecoveryDrive>();
+            foreach (var d in DriveInfo.GetDrives())
+                try
+                {
+                    if (d.DriveType is not (DriveType.Fixed or DriveType.Removable) || !d.IsReady || d.DriveFormat is not ("NTFS" or "exFAT" or "FAT32" or "FAT")) continue;
+                    var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(d.Name[..2], StringComparison.OrdinalIgnoreCase)));
+                    string chance = d.DriveType == DriveType.Removable || disk?.Interface == "USB" && disk.MediaType != "HDD" ? "flash" : disk?.MediaType switch { "HDD" => "hdd", "SSD" => "ssd", _ => "unknown" };
+                    list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance));
+                }
+                catch (IOException) { /* card reader without a card */ }
+                catch (UnauthorizedAccessException) { }
+            return list;
+        });
+        if (Running || HasResult) return;
+        string? keep = Drive?.Root;
+        Drives = drives;
+        Raise(nameof(Drives));
+        _drive = null;
+        Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
+    }
+
+    /// <param name="image">Image file of a volume instead of the chosen drive (tests).</param>
+    internal async Task ScanAsync(string? image = null)
+    {
+        if (Running || image is null && Drive is null) return;
+        Reset();
+        using var source = new CancellationTokenSource();
+        _run = source;
+        Percent = 0;
+        Status = Loc.T("rec.step.table");
+        Changed();
+        var recovery = new FileRecovery(image ?? Drive!.Root);
+        var options = new RecoveryOptions { ByContent = ByContent };
+        // Handled on this thread in order; steps are weighted by how long they usually take.
+        var progress = new Progress<RecoveryProgress>(p =>
+        {
+            if (!Running || _saving) return;
+            double most = options.ByContent ? 40 : 100;
+            Percent = p.Step switch { "table" => p.Done * most * 0.3, "shadow" => most * (0.3 + p.Done * 0.2), "check" => most * (0.5 + p.Done * 0.5), "content" => 40 + p.Done * 60, _ => 0 };
+            Status = Loc.F("rec.step." + p.Step, p.Found.ToString("N0", C));
+        });
+        var work = Task.Run(() => recovery.Scan(options, progress, source.Token));
+        _work = work;
+        try
+        {
+            _result = await work;
+            _recovery = recovery;
+            Status = "";
+            // The surest finds first, then the newest.
+            _result.Files.Sort((a, b) => a.State != b.State ? a.State.CompareTo(b.State) : Nullable.Compare(b.DeletedUtc ?? b.ModifiedUtc, a.DeletedUtc ?? a.ModifiedUtc));
+            CountKinds();
+            Filter();
+        }
+        catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
+        catch (Exception ex) { recovery.Dispose(); Status = Loc.F("rec.failed", ex.Message); }
+        finally { _run = null; Changed(); }
+    }
+
+    private void Reset()
+    {
+        _recovery?.Dispose();
+        _recovery = null;
+        _result = null;
+        _selected.Clear();
+        _rows = [];
+        Shown = [];
+        Current = null;
+        Status = Outcome = _savedTo = "";
+        Changed();
+    }
+
+    private void Changed() { RaiseAll(); CommandManager.InvalidateRequerySuggested(); }
+
+    // ---- results ----
+    private List<LostFile> Shown { get; set; } = [];
+    public List<LostRow> Rows => _rows;
+    public string FilterText { get => _filter; set { if (Set(ref _filter, value)) Filter(); } }
+    /// <summary>The same objects all the time: a new list would clear the choice in the box.</summary>
+    public IReadOnlyList<KindChoice> KindChoices { get; } = Kinds.Select(k => new KindChoice(k)).ToList();
+    private void CountKinds()
+    {
+        var counts = _result?.Files.Where(Visible).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()) ?? [];
+        foreach (var k in KindChoices) k.Count = k.Key.Length == 0 ? counts.Values.Sum() : counts.GetValueOrDefault(k.Key);
+    }
+    public int Kind { get => _kind; set { if (value >= 0 && Set(ref _kind, value)) Filter(); } }
+    public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; CountKinds(); Filter(); } }
+    private bool Visible(LostFile f) => ShowLost || f.State != LostState.Lost;
+
+    public string Summary
+    {
+        get
+        {
+            if (_result is null) return "";
+            int listed = _result.Files.Count(f => f.State == LostState.Lost), lost = listed + _result.LostUnlisted;
+            string s = Loc.F("rec.summary", (_result.Files.Count - listed).ToString("N0", C), lost.ToString("N0", C));
+            if (_result.Hidden > 0) s += " " + Loc.F("rec.summary.hidden", _result.Hidden.ToString("N0", C));
+            if (_result.BadBytes > 0) s += " " + Loc.T("rec.summary.bad");
+            return s;
+        }
+    }
+    public string Limit => _matches > MostRows ? Loc.F("rec.limit", MostRows.ToString("N0", C), _matches.ToString("N0", C)) : "";
+    public bool Nothing => HasResult && _matches == 0;
+
+    private void Filter()
+    {
+        if (_result is null) return;
+        var words = FilterText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string kind = Kinds[Kind];
+        Shown = _result.Files.Where(f => Visible(f) && (kind.Length == 0 || f.Kind == kind)
+            && words.All(w => f.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || f.Folder.Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToList();
+        _matches = Shown.Count;
+        _rows = Shown.Take(MostRows).Select(f => new LostRow(f, this)).ToList();
+        foreach (string p in new[] { nameof(Rows), nameof(Limit), nameof(Nothing) }) Raise(p);
+        Current = _rows.FirstOrDefault();
+    }
+
+    public bool IsSelected(LostFile f) => _selected.Contains(f);
+    public void Select(LostFile f, bool on) { if (on) _selected.Add(f); else _selected.Remove(f); RaiseSelection(); }
+    private void RaiseSelection() { Raise(nameof(SaveText)); CommandManager.InvalidateRequerySuggested(); }
+    public string SaveText => _selected.Count == 0 ? Loc.T("rec.save") : Loc.F("rec.save.n", _selected.Count.ToString("N0", C), ValueFormatter.Bytes(_selected.Sum(f => f.Size), C));
+
+    // ---- preview ----
+    public LostRow? Current { get => _current; set { if (Set(ref _current, value)) _ = PreviewAsync(value?.File); } }
+    public BitmapSource? Picture { get => _picture; private set => Set(ref _picture, value); }
+    public string PreviewText { get => _text; private set => Set(ref _text, value); }
+    public string Explanation => Current?.File is not { } f ? "" : f.Zeros ? Loc.T("rec.why.zeros") : f.Encrypted ? Loc.T("rec.why.encrypted")
+        : f.Source switch
+        {
+            LostSource.RecycleBin => Loc.T("rec.why.bin"), LostSource.ShadowCopy => Loc.T("rec.why.shadow"),
+            _ when f.State == LostState.Lost => Loc.T("rec.why.overwritten"),
+            _ when f.Intact < 0.9999 => Loc.F("rec.why.partly", ((1 - f.Intact) * 100).ToString("0", C)),
+            _ when f.State == LostState.Damaged => Loc.T("rec.why.foreign"),
+            _ when f.State == LostState.Whole => Loc.T("rec.why.whole"),
+            _ => Loc.T(f.Guessed ? "rec.why.guessed" : "rec.why.likely"),
+        };
+
+    private async Task PreviewAsync(LostFile? file)
+    {
+        int number = ++_previewNumber;
+        Picture = null;
+        PreviewText = "";
+        Raise(nameof(Explanation));
+        if (file is null || file.State == LostState.Lost || Running) return;
+        await Task.Delay(120); // moving through the list with the arrow keys
+        if (number != _previewNumber) return;
+        var (picture, text) = await Task.Run(() => Load(file));
+        if (number != _previewNumber) return;
+        Picture = picture;
+        PreviewText = text;
+    }
+
+    private static (BitmapSource?, string) Load(LostFile file)
+    {
+        try
+        {
+            if (file.Kind == "photo" && file.Size < 80 << 20)
+            {
+                using var from = file.Open();
+                var copy = new MemoryStream();
+                from.CopyTo(copy);
+                copy.Position = 0;
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 640;
+                image.StreamSource = copy;
+                image.EndInit();
+                image.Freeze();
+                return (image, "");
+            }
+            if (file.Extension is "txt" or "md" or "csv" or "log" or "json" or "xml" or "ini" or "srt" or "html" or "cs" or "py" or "js" or "yml" or "yaml" or "sql")
+            {
+                using var from = file.Open();
+                var part = new byte[4096];
+                int n = from.ReadAtLeast(part, part.Length, throwOnEndOfStream: false);
+                using var reader = new StreamReader(new MemoryStream(part, 0, n), detectEncodingFromByteOrderMarks: true);
+                string text = reader.ReadToEnd();
+                return (null, text.Contains('\0') ? "" : text.Length > 1500 ? text[..1500] + "…" : text);
+            }
+        }
+        catch (Exception) { /* a damaged file has no preview */ }
+        return (null, "");
+    }
+
+    // ---- saving ----
+    private void ChooseAndSave()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("rec.target") };
+        if (dialog.ShowDialog() == true) _ = SaveAsync(dialog.FolderName);
+    }
+
+    internal async Task SaveAsync(string folder)
+    {
+        if (_recovery is null || Running) return;
+        var files = _selected.ToList();
+        try
+        {
+            long need = files.Sum(f => f.Size);
+            if (_recovery.Refuses(files, folder)) { Outcome = Loc.T("rec.sameDrive"); return; }
+            if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace < need + (100 << 20)) { Outcome = Loc.F("rec.space", ValueFormatter.Bytes(need, C)); return; }
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { Outcome = Loc.F("rec.failed", ex.Message); return; }
+        using var source = new CancellationTokenSource();
+        _run = source;
+        _saving = true;
+        Outcome = _savedTo = "";
+        Percent = 0;
+        Changed();
+        long last = 0;
+        var recovery = _recovery;
+        var work = Task.Run(() => recovery.Restore(files, folder, keepFolders: true, (done, name) =>
+        {
+            long now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref last) < 100) return;
+            Interlocked.Exchange(ref last, now);
+            Ui(() => { if (!_saving) return; Percent = done * 100; Status = Loc.F("rec.saving", name); });
+        }, source.Token));
+        _work = work;
+        try
+        {
+            var r = await work;
+            _savedTo = folder;
+            Outcome = Loc.F("rec.saved", r.Written.ToString("N0", C), r.Complete.ToString("N0", C)) + (r.Written - r.Complete - r.Broken > 0 ? " " + Loc.F("rec.saved.unsure", r.Written - r.Complete - r.Broken) : "")
+                + (r.Broken > 0 ? " " + Loc.F("rec.saved.broken", r.Broken) : "") + (r.Failed > 0 ? " " + Loc.F("rec.saved.failed", r.Failed, r.Errors.FirstOrDefault() ?? "") : "");
+        }
+        catch (OperationCanceledException) { _savedTo = folder; Outcome = Loc.T("rec.save.stopped"); }
+        catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }
+        finally { _run = null; _saving = false; Status = ""; Changed(); }
+    }
+
+    /// <summary>Selects everything that can be saved (tests).</summary>
+    internal void SelectAll() { foreach (var f in Shown) _selected.Add(f); foreach (var r in _rows) r.Refresh(); RaiseSelection(); }
+
+    public override void OnLanguageChanged() { Status = Outcome = ""; if (!Running) Filter(); CountKinds(); base.OnLanguageChanged(); }
+
+    public void Shutdown()
+    {
+        _run?.Cancel();
+        try { _work.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { /* cancelled */ }
+        _recovery?.Dispose();
+    }
+}
