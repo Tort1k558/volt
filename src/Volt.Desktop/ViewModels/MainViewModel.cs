@@ -82,6 +82,7 @@ public sealed class MainViewModel : ObservableObject
         Space = new SpaceViewModel(this);
         Health = new HealthViewModel(this);
         Crashes = new CrashesViewModel(this);
+        Freeze = new FreezeViewModel(this);
         Disks = new DisksViewModel(this);
         Optimization = new OptimizationViewModel(this);
         Games = new GamesViewModel(this);
@@ -96,7 +97,7 @@ public sealed class MainViewModel : ObservableObject
         [
             new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare), new("nav.games", Games)),
             new HubViewModel(this, "nav.tuning", new("nav.stress", Stress), new("nav.memory", Memory), new("nav.overclock", Overclock), new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
-            new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes)),
+            new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes), new("nav.freeze", Freeze)),
             new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers)),
             new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.space", Space)),
         ];
@@ -167,6 +168,7 @@ public sealed class MainViewModel : ObservableObject
     public SpaceViewModel Space { get; }
     public HealthViewModel Health { get; }
     public CrashesViewModel Crashes { get; }
+    public FreezeViewModel Freeze { get; }
     public DisksViewModel Disks { get; }
     public OptimizationViewModel Optimization { get; }
     public SearchViewModel Search { get; }
@@ -330,6 +332,7 @@ public sealed class MainViewModel : ObservableObject
                 Services.Hub.Start();
             });
             SensorsReady = true;
+            Freeze.Apply();
             Overview.OnSensorsReady();
             Sensors.OnSensorsReady();
             // The PC froze while the graphics card was being tuned: factory settings before anything else.
@@ -602,6 +605,7 @@ public sealed class MainViewModel : ObservableObject
         _games?.Dispose();
         _overlay?.Close();
         Background.Stop();
+        Freeze.Shutdown();
         Overclock.Shutdown();
         Memory.Shutdown();
         Stress.Shutdown();

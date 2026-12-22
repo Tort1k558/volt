@@ -7,7 +7,7 @@ namespace Volt.Desktop;
 
 public partial class MainWindow : Window
 {
-    private const int HotkeyId = 0x5600, OverlayHotkeyId = 0x5601;
+    private const int HotkeyId = 0x5600, OverlayHotkeyId = 0x5601, FreezeHotkeyId = 0x5602;
     private const int WM_HOTKEY = 0x0312;
     private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
     private HwndSource? _source;
@@ -112,6 +112,8 @@ public partial class MainWindow : Window
         if (_hotkeyRegistered || _source is null) return;
         _hotkeyRegistered = RegisterHotKey(_source.Handle, HotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4D);
         RegisterHotKey(_source.Handle, OverlayHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4F); // Ctrl+Alt+O
+        bool freeze = RegisterHotKey(_source.Handle, FreezeHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x46); // Ctrl+Alt+F
+        if (Vm is { } vm) vm.Freeze.HotkeyFailed = !freeze;
     }
 
     private void UnregisterHotkey()
@@ -119,6 +121,8 @@ public partial class MainWindow : Window
         if (!_hotkeyRegistered || _source is null) return;
         UnregisterHotKey(_source.Handle, HotkeyId);
         UnregisterHotKey(_source.Handle, OverlayHotkeyId);
+        UnregisterHotKey(_source.Handle, FreezeHotkeyId);
+        if (Vm is { } vm) vm.Freeze.HotkeyFailed = true;
         _hotkeyRegistered = false;
     }
 
@@ -132,6 +136,11 @@ public partial class MainWindow : Window
         else if (msg == WM_HOTKEY && wParam.ToInt32() == OverlayHotkeyId)
         {
             Vm?.ToggleOverlay();
+            handled = true;
+        }
+        else if (msg == WM_HOTKEY && wParam.ToInt32() == FreezeHotkeyId)
+        {
+            _ = Vm?.Freeze.CaptureForegroundAsync();
             handled = true;
         }
         return IntPtr.Zero;

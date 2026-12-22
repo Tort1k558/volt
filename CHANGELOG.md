@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [0.31.0-alpha.1] — unreleased
 
 ### Added
+- **Black box** (Diagnostics → Freezes): keeps thread switches, wake-ups, drive operations and frames of the last seconds in memory. After a freeze press Ctrl+Alt+F: Volt follows who waited for whom and names the program, the file or the lack of processor time behind the delay. Off by default; needs administrator rights and 128 MB of memory. On the reference PC a pure computation ran 1.7 % slower while it recorded.
+  - A name is given only when it explains at least half of the delay. Pauses of programs that draw only when something changes are not called freezes.
+  - `volt-cli blackbox` checks the recorder on delays with a known culprit.
 - **Automatic graphics card tuning** (Overclocking → Graphics card, AMD Radeon): finds the lowest stable voltage, steps back by a margin and shows power, temperatures, fan speed and test speed before and after. Two goals: cooler and quieter at the same speed, or faster at the same power limit.
   - Every step is checked under a steady load and under irregular bursts; bursts reach the highest clocks, where too low a voltage fails first.
   - The first failure ends the search. Errors, a driver reset, a hot spot of 105 °C, cancelling or closing Volt return the card to factory settings.

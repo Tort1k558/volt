@@ -15,6 +15,8 @@ public sealed class AppSettings
     public List<string> Favorites { get; set; } = [];
     public List<string> ChartedMetrics { get; set; } = [];
     public bool MarkerHotkey { get; set; } = true;
+    /// <summary>Keep thread switches of the last seconds in memory to explain a freeze. Off by default: it costs memory and a little speed.</summary>
+    public bool BlackBox { get; set; }
     public string BenchDiskDirectory { get; set; } = "";
 
     /// <summary>Keep the last minutes in a rolling recording, so the time before a crash or a stutter is never lost.</summary>

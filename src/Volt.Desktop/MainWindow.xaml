@@ -25,6 +25,7 @@
         <DataTemplate DataType="{x:Type vm:SpaceViewModel}"><v:SpaceView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:HealthViewModel}"><v:HealthView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:CrashesViewModel}"><v:CrashesView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FreezeViewModel}"><v:FreezeView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:DisksViewModel}"><v:DisksView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:OptimizationViewModel}"><v:OptimizationView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:GamesViewModel}"><v:GamesView/></DataTemplate>

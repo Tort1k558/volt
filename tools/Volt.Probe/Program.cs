@@ -248,6 +248,7 @@ if (args.Length > 0 && args[0] == "stress") return Cli.Stress(args.Skip(1).ToArr
 if (args.Length > 0 && args[0] == "latency") return Cli.Latency();
 if (args.Length > 0 && args[0] == "frames") return Cli.Frames();
 if (args.Length > 0 && args[0] == "dpc") return Cli.Dpc(args.Skip(1).ToArray());
+if (args.Length > 0 && args[0] == "blackbox") return BlackBoxCli.Run(args.Skip(1).ToArray());
 if (args.Length > 0 && args[0] == "gpustress") return Cli.GpuStress(args.Skip(1).ToArray());
 
 int seconds = args.Length > 0 && int.TryParse(args[0], out int s) ? Math.Clamp(s, 3, 600) : 10;
