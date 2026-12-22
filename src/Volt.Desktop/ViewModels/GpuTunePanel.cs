@@ -45,7 +45,7 @@ public sealed class GpuTunePanel : ObservableObject
     /// <summary>0 = cooler and quieter, 1 = faster.</summary>
     public int Goal { get => _goal; set => Set(ref _goal, value); }
     public bool Running => _run is not null;
-    public bool Available => _owner.HasGpuTuning && _owner.HasVoltage;
+    public bool Available => Services.Settings.Experimental && _owner.HasGpuTuning && _owner.HasVoltage;
     private bool CanStart => Available && !Running && Services.Elevated && _owner.Main.SensorsReady && !_owner.Main.Stress.AnyRunning && !_owner.Main.IsRecording;
     public bool ShowStart => Available && !Running && _result is null;
     public bool ShowResult => !Running && _result is not null;

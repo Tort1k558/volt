@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.31.0</Version>
-    <InformationalVersion>0.31.0-alpha.1</InformationalVersion>
+    <InformationalVersion>0.31.0-alpha.5</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Volt</Product>
     <Authors>Volt contributors</Authors>

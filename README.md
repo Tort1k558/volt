@@ -60,7 +60,7 @@ One button loads the processor, memory and graphics card and verifies every resu
 ## Get started
 
 1. Download `Volt-<version>-win-x64.zip` from [Releases](../../releases).
-2. Unzip it anywhere and run `Volt.exe`. There is no installer, and .NET is not required.
+2. Unzip it anywhere and run `Volt.exe`. There is no installer, and .NET is not required. From then on Volt updates itself with one click.
 3. Just looking? *Settings → Load demo sessions* adds two sample recordings.
 
 **Windows may warn about an unknown publisher:** releases are not code-signed yet. Every release is built by [public GitHub Actions](../../actions) from this source and comes with a SHA-256 checksum.
@@ -70,7 +70,7 @@ One button loads the processor, memory and graphics card and verifies every resu
 ## Can I trust it?
 
 - **It changes nothing on its own.** Settings, drivers and graphics tuning are applied only after you choose and confirm them. Windows settings can be undone from a journal.
-- **It stays offline.** Volt uses the network only when you ask: update check, driver search, community results or a ping host you set. It never reads serial numbers, and reports contain no user names.
+- **It stays offline.** Volt uses the network only when you ask or have agreed to it: update check, driver search, community results or a ping host you set. It never reads serial numbers, and reports contain no user names.
 - **It does not guess.** A missing value is shown as "no access" or "not supported", never as zero. The [diagnostic rules](docs/DIAGNOSTICS.md) and [benchmark method](docs/BENCHMARKS.md) are public.
 - **It is an alpha.** So far it has been tested mostly on one PC (Ryzen 5 3600, Radeon RX 6700 XT). Intel and NVIDIA reports are especially welcome.
 
@@ -83,7 +83,7 @@ One button loads the processor, memory and graphics card and verifies every resu
 
 ## Roadmap
 
-- **Next** — one-click update, automatic before/after measurement of settings.
+- **Next** — notice when a game runs worse than before and show what changed on the PC in between.
 - **Later** — CPU power limits (PPT/TDC/EDC), AGESA version, SSD endurance (TBW), Vulkan/D3D12 GPU tests.
 - **1.0** — signed releases and a compatibility list built from user reports.
 

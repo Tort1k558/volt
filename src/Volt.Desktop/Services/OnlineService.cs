@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 namespace Volt.Desktop.Services;
 
 /// <summary>
-/// The only places where Volt goes online, and only when the user presses a button: checking GitHub for a newer
-/// release and downloading the public community benchmark table. Nothing about the PC is sent.
+/// The only places where Volt goes online, and only when the user presses a button or has agreed to it: checking GitHub
+/// for a newer release and downloading the public community benchmark table. Nothing about the PC is sent.
 /// </summary>
 public static class OnlineService
 {
@@ -27,7 +27,15 @@ public static class OnlineService
         [property: JsonPropertyName("tag_name")] string Tag,
         [property: JsonPropertyName("html_url")] string Url,
         [property: JsonPropertyName("prerelease")] bool Prerelease,
-        [property: JsonPropertyName("published_at")] DateTime Published);
+        [property: JsonPropertyName("published_at")] DateTime Published,
+        [property: JsonPropertyName("body")] string? Notes = null,
+        [property: JsonPropertyName("assets")] List<ReleaseAsset>? Assets = null);
+
+    public sealed record ReleaseAsset(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("browser_download_url")] string Url,
+        [property: JsonPropertyName("size")] long Size,
+        [property: JsonPropertyName("digest")] string? Digest);
 
     /// <summary>The newest release (including pre-releases while Volt itself is a pre-release).</summary>
     public static async Task<ReleaseInfo?> LatestReleaseAsync(bool includePrerelease)

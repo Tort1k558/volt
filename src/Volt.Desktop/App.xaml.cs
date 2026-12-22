@@ -48,6 +48,19 @@ public partial class App : Application
             Shutdown(!File.Exists(marker) || Volt.Gpu.GpuTuneGuard.Recover(marker, TimeSpan.FromSeconds(60)) ? 0 : 1);
             return;
         }
+        // Update: a new version proves that it starts, the replaced one watches over the first start.
+        if (e.Args.FirstOrDefault(a => a.StartsWith(Updater.SelfCheckArgument, StringComparison.Ordinal)) is { } check)
+        {
+            Shutdown(Updater.SelfCheck(check[Updater.SelfCheckArgument.Length..]));
+            return;
+        }
+        if (e.Args.FirstOrDefault(a => a.StartsWith(Updater.WatchArgument, StringComparison.Ordinal)) is { } watch)
+        {
+            try { Updater.Watch(watch[Updater.WatchArgument.Length..]); } catch (Exception) { /* the new version simply runs unguarded */ }
+            Shutdown(0);
+            return;
+        }
+        try { UpdateFiles.Recover(Updater.AppFolder); } catch (Exception) { /* the next start tries again */ }
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
 
@@ -113,8 +126,15 @@ if (!reportOnly)
         _main = new MainViewModel(_services);
         var window = new MainWindow { DataContext = _main };
         MainWindow = window;
+        if (snapshotDir is null)
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                try { if (UpdateFiles.Confirm(Updater.AppFolder)) _main?.ShowBanner(Loc.F("update.done", AppServices.AppVersion.Split('+')[0])); } catch (Exception) { /* asked again at the next start */ }
+                if (e.Args.Contains(Updater.FailedArgument)) _main?.ShowBanner(Loc.T("update.rolledBack"), error: true);
+            });
         // "--minimized" (autostart): keep the window hidden; the tray icon opens it.
-        bool minimized = e.Args.Contains(Services.Autostart.MinimizedArgument) && _services.Settings.TrayIcon;
+        // VOLT_START_MINIMIZED: tests of the update, whose restart cannot be given arguments.
+        bool minimized = (e.Args.Contains(Services.Autostart.MinimizedArgument) || Environment.GetEnvironmentVariable("VOLT_START_MINIMIZED") == "1") && _services.Settings.TrayIcon;
         if (snapshotDir is not null)
         {
             var size = (e.Args.FirstOrDefault(a => a.StartsWith("--size=", StringComparison.Ordinal))?[7..] ?? "1400x900").Split('x');
@@ -179,7 +199,15 @@ if (!reportOnly)
                             _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
                         }
                         await Task.Delay(int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-wait=", StringComparison.Ordinal))?[16..], out int wait) ? wait : 5000);
+                        // "--snapshot-update": finds and really installs the newest release, to test the whole way from the button.
+                        bool update = p == "overview" && e.Args.Contains("--snapshot-update");
+                        if (update) await _main.Update.CheckAsync(quiet: false);
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
+                        if (update)
+                        {
+                            await _main.Update.InstallAsync();
+                            File.WriteAllText(Path.Combine(snapshotDir, "update.txt"), _main.Update.Status);
+                        }
                     }
                 }
                 catch (Exception ex) { File.WriteAllText(Path.Combine(snapshotDir, "error.txt"), ex.ToString()); }

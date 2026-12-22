@@ -95,6 +95,7 @@ public sealed class MainViewModel : ObservableObject
         Settings = new SettingsViewModel(this);
 
         Trouble = new TroubleViewModel(this);
+        Update = new UpdateViewModel(this);
 
         // Four sections named after what the user is looking for, then every tool directly in the side bar.
         var home = new HubViewModel(this, "nav.overview", new("nav.overview", Overview), new("nav.health", Health, behind: true));
@@ -169,6 +170,7 @@ public sealed class MainViewModel : ObservableObject
             foreach (var item in NavItems) { item.Refresh(); item.Page.OnLanguageChanged(); }
             NavView.Refresh();
             Trouble.Refresh();
+            Update.OnLanguageChanged();
             RaiseAll();
         };
 
@@ -204,6 +206,7 @@ public sealed class MainViewModel : ObservableObject
     public System.ComponentModel.ICollectionView NavView { get; }
     public IReadOnlyList<NavItem> NavFooter { get; }
     public TroubleViewModel Trouble { get; }
+    public UpdateViewModel Update { get; }
 
     public RelayCommand ToggleRecordingCommand { get; }
     public RelayCommand AddMarkerCommand { get; }
@@ -363,6 +366,7 @@ public sealed class MainViewModel : ObservableObject
             });
             SensorsReady = true;
             Freeze.Apply();
+            _ = Update.CheckDailyAsync();
             Overview.OnSensorsReady();
             Sensors.OnSensorsReady();
             // The PC froze while the graphics card was being tuned: factory settings before anything else.

@@ -53,6 +53,11 @@ public sealed class AppSettings
     public bool OverlayGraph { get; set; } = true;
     /// <summary>Show the overlay while a detected game runs (needs automatic game detection).</summary>
     public bool OverlayOnGame { get; set; }
+    /// <summary>Look for a new version once a day. Null = the user has not been asked yet.</summary>
+    public bool? CheckUpdates { get; set; }
+    public DateTime LastUpdateCheckUtc { get; set; }
+    /// <summary>Shows functions that have not been tried on enough real hardware yet (automatic graphics card tuning).</summary>
+    public bool Experimental { get; set; }
     /// <summary>Delete recordings older than this many days at start; 0 = keep forever.</summary>
     public int KeepSessionsDays { get; set; }
     /// <summary>The "Getting started" card on Overview was closed.</summary>

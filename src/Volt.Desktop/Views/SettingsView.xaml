@@ -131,14 +131,17 @@
             <TextBlock Text="{i:T settings.about}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
             <c:SettingRow Glyph="&#xE72E;" Title="{i:T settings.access}" Description="{Binding AccessText}"/>
             <c:SettingRow Glyph="&#xE946;" Title="{Binding Version}" Description="{i:T settings.aboutText}">
-                <StackPanel HorizontalAlignment="Right">
-                    <WrapPanel HorizontalAlignment="Right">
-                        <Button Content="{i:T update.check}" Command="{Binding CheckUpdateCommand}" Margin="0,0,6,0"/>
-                        <Button Content="{i:T update.open}" Command="{Binding OpenUpdateCommand}" Visibility="{Binding HasUpdateUrl, Converter={StaticResource Visible}}" Margin="0,0,6,0"/>
-                        <Button Content="{i:T settings.licenses}" Command="{Binding OpenLicensesCommand}"/>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding UpdateStatus}" HorizontalAlignment="Right" Margin="0,4,0,0" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" MaxWidth="360"/>
-                </StackPanel>
+                <WrapPanel HorizontalAlignment="Right">
+                    <Button Content="{i:T update.check}" Command="{Binding CheckUpdateCommand}" Margin="0,0,6,0"/>
+                    <Button Content="{i:T settings.licenses}" Command="{Binding OpenLicensesCommand}"/>
+                </WrapPanel>
+            </c:SettingRow>
+            <ContentControl Content="{Binding Update}" Focusable="False"/>
+            <c:SettingRow Glyph="&#xE895;" Title="{i:T update.auto}" Description="{i:T update.note}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Update.Auto}" AutomationProperties.Name="{i:T update.auto}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE7A7;" Title="{i:T update.revert}" Description="{i:T update.revert.text}" Visibility="{Binding Update.CanRevert, Converter={StaticResource Visible}}">
+                <Button Content="{i:T update.revert.button}" Command="{Binding Update.RevertCommand}"/>
             </c:SettingRow>
         </StackPanel>
     </ScrollViewer>
