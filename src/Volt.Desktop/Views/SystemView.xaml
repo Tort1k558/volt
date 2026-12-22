@@ -136,6 +136,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Button Content="{Binding MoreSensorsText}" Command="{Binding OpenSensorsCommand}" Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,0,0,12"
+                        Visibility="{Binding HasMoreSensors, Converter={StaticResource Visible}}"/>
                 <ItemsControl ItemsSource="{Binding Cards}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="270" MaxColumns="2"/></ItemsPanelTemplate>
@@ -201,28 +203,6 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="{i:T hw.moreSensors}" Style="{StaticResource SectionTitle}" Margin="0,4,0,10"
-                           Visibility="{Binding OtherSensors.Count, Converter={StaticResource Visible}}"/>
-                <ItemsControl ItemsSource="{Binding OtherSensors}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="310" MaxColumns="2"/></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Style="{StaticResource Card}" Padding="12,9" Margin="0,0,8,6" ToolTip="{Binding Details}">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{DynamicResource Line0Brush}" VerticalAlignment="Center" Margin="10,0,0,0">
-                                        <Run Text="{Binding Value, Mode=OneWay}"/> <Run Text="{Binding Unit, Mode=OneWay}"/>
-                                    </TextBlock>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding Device}" Style="{StaticResource Muted}" FontSize="11" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
-                                </DockPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

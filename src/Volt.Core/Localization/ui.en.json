@@ -4,7 +4,7 @@
   "nav.toggle": "Toggle navigation",
   "nav.label": "Sections",
   "nav.overview": "Overview",
-  "nav.system": "System",
+  "nav.system": "Specifications",
   "nav.drivers": "Drivers",
   "nav.sensors": "Sensors",
   "nav.sessions": "Sessions",
@@ -321,7 +321,6 @@
   "crash.recentEmpty": "No blue screens recorded in the last 30 days.",
   "crash.logTitle": "Blue screen history",
   "crash.eventsOnly": "Source: Windows event log",
-  "hw.moreSensors": "Other sensors",
   "hw.clearSearch": "Clear search",
   "opt.queued": "Queued",
   "opt.select": "Select",
@@ -1763,5 +1762,6 @@
   "tune.noGuard": "Could not prepare the automatic reset after a freeze, so tuning was not started: {0}",
   "tune.resetFailed": "Factory settings could not be restored: {0}. Reset the card in AMD Adrenalin or restart the PC.",
   "tune.recovered": "The last graphics card tuning was interrupted. Factory settings have been restored.",
-  "tune.notRecovered": "The last graphics card tuning was interrupted, and the card could not be reset. Reset it in AMD Adrenalin."
+  "tune.notRecovered": "The last graphics card tuning was interrupted, and the card could not be reset. Reset it in AMD Adrenalin.",
+  "hw.allSensors": "All sensors: {0}  ›"
 }

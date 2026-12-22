@@ -96,19 +96,18 @@ public sealed class MainViewModel : ObservableObject
             new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare), new("nav.games", Games)),
             new HubViewModel(this, "nav.performance", new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
             new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes)),
-            new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.disks", Disks), new("nav.drivers", Drivers)),
+            new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers)),
             new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.cleaner", Cleaner), new("nav.space", Space)),
         ];
         NavItems =
         [
             new NavItem(monitor, "nav.overview", "\uE80F", Overview),
-            new NavItem(monitor, "nav.sensors", "\uE9D9", Sensors),
+            new NavItem(monitor, "nav.hardware", "\uE7F8", Hubs[3]),
             new NavItem(monitor, "nav.records", "\uE81C", Hubs[0]),
             new NavItem(tests, "nav.performance", "\uEC4A", Hubs[1]),
             new NavItem(tests, "nav.stress", "\uE945", Stress),
             new NavItem(tests, "nav.overclock", "\uE9E9", Overclock),
             new NavItem(system, "nav.diagnostics", "\uE9F5", Hubs[2]),
-            new NavItem(system, "nav.hardware", "\uE7F8", Hubs[3]),
             new NavItem(system, "nav.maintenance", "\uE90F", Hubs[4]),
             new NavItem(app, "nav.settings", "\uE713", Settings),
         ];

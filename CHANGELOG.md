@@ -11,6 +11,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   - The first failure ends the search. Errors, a driver reset, a hot spot of 105 °C, cancelling or closing Volt return the card to factory settings.
   - Protection against a frozen PC: a marker is written to disk before the first change, and the card is reset at the next logon and the next start of Volt.
 
+### Changed
+- **Sensors moved into Hardware**: Specifications · Sensors · Disks · Drivers. The side bar is one entry shorter; the duplicate sensor list at the bottom of the specifications is replaced by a button that opens Sensors for that device.
+
 ## [0.30.0-alpha.1] — 2026-12-22
 
 ### Added

@@ -16,7 +16,17 @@ public sealed partial class SystemViewModel
     public bool ReadingSoftware { get => _readingSoftware; private set => Set(ref _readingSoftware, value); }
     public sealed record ComponentCard(InfoRow Row, InfoSection Section);
     public IReadOnlyList<ComponentCard> Cards { get; private set; } = [];
-    public IReadOnlyList<SensorRow> OtherSensors { get; private set; } = [];
+    private int _sensorCount;
+    private string? _sensorDevice;
+    private RelayCommand? _openSensors;
+    /// <summary>The full list lives on the Sensors tab; here is only the way to it.</summary>
+    public bool HasMoreSensors => _sensorCount > Live.Count;
+    public string MoreSensorsText => Loc.F("hw.allSensors", _sensorCount);
+    public RelayCommand OpenSensorsCommand => _openSensors ??= new RelayCommand(() =>
+    {
+        Main.Sensors.FocusDevice(_sensorDevice);
+        Main.Navigate(Main.Sensors);
+    });
     private RelayCommand? _openComponent;
     public RelayCommand OpenComponentCommand => _openComponent ??= new RelayCommand(item =>
     {
@@ -119,7 +129,7 @@ public sealed partial class SystemViewModel
         string? key = Selected?.Key;
         if (!Main.SensorsReady || key is null || !string.IsNullOrWhiteSpace(Search))
         {
-            SetReadings([], []);
+            SetReadings([], 0, null);
             return;
         }
 
@@ -148,13 +158,19 @@ public sealed partial class SystemViewModel
             _ => 3,
         }).DistinctBy(r => r.Metric.Role == MetricRole.None ? r.Name : r.Metric.Role.ToString())
           .Take(3).ToList();
-        SetReadings(primary, rows.Except(primary).ToList());
+        var devices = rows.Select(r => r.Metric.DeviceKey).Distinct().Take(2).ToList();
+        // The summary shows three values of the whole PC; its link leads to everything.
+        SetReadings(primary, key == "summary" ? sensors.AllRows.Count(r => r.Ok) : rows.Count, key != "summary" && devices.Count == 1 ? devices[0] : null);
     }
 
-    private void SetReadings(IReadOnlyList<SensorRow> primary, IReadOnlyList<SensorRow> other)
+    private void SetReadings(IReadOnlyList<SensorRow> primary, int count, string? device)
     {
         if (!_live.SequenceEqual(primary)) { _live = primary; Raise(nameof(Live)); }
-        if (!OtherSensors.SequenceEqual(other)) { OtherSensors = other; Raise(nameof(OtherSensors)); }
+        _sensorDevice = device;
+        if (_sensorCount == count) return;
+        _sensorCount = count;
+        Raise(nameof(HasMoreSensors));
+        Raise(nameof(MoreSensorsText));
     }
 
     private void AddHardware(List<InfoSection> list, ConfigSnapshot snap, List<DeviceRow> devices)
