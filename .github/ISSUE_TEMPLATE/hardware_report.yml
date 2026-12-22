@@ -5,10 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Run `Volt.Probe.exe 15 report.md` and attach the file. If you can, run it once more as administrator with PawnIO installed.
+        Run `volt-cli.exe 15 report.md` and attach the file. If you can, run it once more as administrator with PawnIO installed.
         The report contains model names, driver versions and sensor values only. Please check it before posting.
 
-        Запустите `Volt.Probe.exe 15 report.md` и приложите файл. Если можете — ещё раз от имени администратора с установленным PawnIO.
+        Запустите `volt-cli.exe 15 report.md` и приложите файл. Если можете — ещё раз от имени администратора с установленным PawnIO.
         В отчёте только модели, версии драйверов и значения датчиков. Пожалуйста, проверьте его перед отправкой.
   - type: input
     id: summary

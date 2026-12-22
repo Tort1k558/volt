@@ -1,0 +1,47 @@
+# All features
+
+**Monitoring**
+
+| | |
+|---|---|
+| **Overview** | Dashboard of CPU, GPU, memory and disks; one button to record; live charts; *Save last 5/30 min* from the rolling background recording. |
+| **Sensors** | Every metric with current/min/avg/max, unit, source, state; search, favourites, synchronised charts. |
+| **Sessions** | Recordings with events, checks and zoomable charts in tabs; **Frames** tab with average FPS, 1 % / 0.1 % low, frame-time chart and stutters; export HTML / JSON / CSV. |
+| **Games** | History per game: average FPS, 1 % / 0.1 % low, stutters, trend, compare with the previous run; **per-game rules** for recording and the overlay. |
+| **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
+| **Overlay** | Ctrl+Alt+O: click-through FPS / frame time / temperatures and a frame-time graph over borderless and windowed games; corner, size and opacity are adjustable. |
+| **Panel** | Large tiles for a second monitor or a screen in the case; double-click for full screen. |
+| **Tray** | CPU temperature in the notification area, alerts for high temperatures, WHEA errors, driver resets and disk warnings, plus **your own alerts on any sensor**; optional start with Windows (also elevated, without a UAC prompt). |
+
+**Tests**
+
+| | |
+|---|---|
+| **Benchmark** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute), disks. Median of five runs, history, Volt Score, **community comparison**. |
+| **Latency** | Memory/cache latency curve from 4 KB to 512 MB with L1/L2/L3 marks; **core-to-core latency matrix**; **DPC/ISR latency per driver** (kernel ETW, as LatencyMon). |
+| **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Six ready-made checks with one start button and a verdict with the next step. Time and temperature limits, stop on first error. |
+
+**System**
+
+| | |
+|---|---|
+| **Overclocking** | **Weak link** (mixed memory kits, modules above/below their rated speed, single channel, what limits FPS in recorded games); **MemTest-style RAM test** inside Windows (6 algorithms, all cores, flipped-bit statistics) and rated module speeds from part numbers; **AMD graphics card tuning** through the driver (power limit, clock, voltage, video memory, undervolt, reset). |
+| **Disk space** | **Helper** for a full system drive: recognises AI models, Docker and WSL disks, the page and hibernation files, Steam and developer caches, and offers a fitting action (verified move to another drive with a link and a way back, compacting, turning off). **Folder map**: a real tree with nested tiles, largest files, long untouched folders. |
+| **Blue screen investigation** | Suspects with evidence from stop codes, their documented parameters and the PC's configuration, an ordered plan, and whether a change helped. |
+| **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits; GPU PCIe link and **Resizable BAR (SAM)**, HAGS, Game Mode; monitor refresh rate; power plan; **Windows start time and the programs that slow it**; pending restart; free space, page file; device problems, old GPU driver, temperatures. Masonry cards, one-file HTML PC report. |
+| **System** | **Change history** (BIOS, memory, GPU driver, disks, Windows, drivers and installed updates over time) and inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
+| **Disks** | Start the drive's own short/extended self-test and read the result; NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
+| **Drivers** | **Driver updates** from the Microsoft catalog (search, install the selected ones after a restore point; a policy block of Windows Update is lifted only for the operation); link to the graphics vendor drivers; All drivers with provider, version, date and signature; devices with problem codes. |
+| **Blue screens** | Stop codes from the Windows log and minidumps with the **probable driver** (faulting address / crashing stack), the most frequent codes and an honest hint; **program and game crashes** by faulting module with a hint when the graphics driver is at fault. |
+| **Optimization** | **"Security — at your own risk"** group (turn off Defender, Memory integrity, VBS, SmartScreen, UAC prompt, pause updates — all reversible); Reversible Windows settings in groups (games: Game Bar recording, Game Mode, windowed-game optimisations, HAGS, mouse acceleration; power plan, hibernation, Fast Startup; interface; privacy), a short list of services that are safe to switch off, startup programs (the same switch as Task Manager), page file with a recommendation from your recorded peak commit, restore point, TRIM, component cleanup. Every change is journaled and can be undone; a *About* tab lists the myths it refuses (registry cleaning, disabling the page file, "RAM cleaners", network "accelerators"). |
+| **Cleanup** | Temporary files, error reports, thumbnail, browser and shader caches, old update downloads, Recycle Bin — **analysed and shown before deletion**; never the registry, Prefetch, cookies, passwords or history. |
+
+**Automation**: rolling background recording that survives crashes as a "Before the crash" session, automatic recording when a game from Steam/Epic/GOG/Xbox/EA/Ubisoft/Battle.net/Riot starts, and `volt-cli` (record to CSV/JSON, Prometheus exporter, benchmarks, stress, latency, DPC, SMART, minidumps).
+
+Search everything with Ctrl+K, one-click PC report (HTML) for forums and support. Russian and English, light and dark theme, grouped navigation, keyboard friendly, 100–200 % scaling.
+
+
+
+
+
+[← Back to README](../README.md)

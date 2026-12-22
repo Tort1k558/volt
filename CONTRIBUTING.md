@@ -7,9 +7,9 @@ Thank you for helping. Issues and pull requests are welcome in English or Russia
 Volt only claims support for hardware that someone has actually checked. To add your PC to
 [docs/SENSOR_COVERAGE.md](docs/SENSOR_COVERAGE.md):
 
-1. Download a release and run `Volt.Probe.exe 15 report-user.md` (it ships in the repository under `tools/`;
-   build it with `dotnet build tools/Volt.Probe -c Release`).
-2. If you have PawnIO installed, run it again from an elevated terminal: `Volt.Probe.exe 15 report-admin.md`.
+1. Download `volt-cli-<version>-win-x64.zip` from [Releases](../../releases), unzip it and run
+   `volt-cli.exe 15 report-user.md` in a terminal in that folder.
+2. If you have PawnIO installed, run it again from an elevated terminal: `volt-cli.exe 15 report-admin.md`.
 3. Open a [Hardware report](../../issues/new?template=hardware_report.yml) issue and attach both files.
 
 The report contains model names, driver versions and sensor values only — no serial numbers, addresses or
