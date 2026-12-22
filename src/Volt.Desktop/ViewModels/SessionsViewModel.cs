@@ -123,7 +123,22 @@ public sealed class SessionsViewModel : PageViewModel
     private FrameStatistics _frameStats;
     private ChartSeries? _frameChart;
     private string _framesApp = "";
+    /// <summary>Tabs of a recording: the answer first, then events, then charts. Without frames there is no summary.</summary>
+    public const int SummaryTab = 0, EventsTab = 1, ChartsTab = 2;
     private StutterReport _stutterReport = StutterReport.Empty;
+    private List<VoltDatabase.FreezeRow> _freezes = [];
+    private RelayCommand? _comparePrevious, _gameHistory;
+    private long? PreviousRun => Services.Database.ListFrameSessions().Where(s => _framesApp.Length > 0 && s.App.Equals(_framesApp, StringComparison.OrdinalIgnoreCase)
+        && s.StartedUtc < _data?.Info.StartedUtc).Select(s => (long?)s.Id).FirstOrDefault();
+    /// <summary>The same game before this recording: did a change help?</summary>
+    public RelayCommand ComparePreviousCommand => _comparePrevious ??= new RelayCommand(() =>
+    {
+        if (_data is null) return;
+        if (PreviousRun is not { } before) { Main.ShowBanner(Loc.T("games.noPrevious")); return; }
+        Main.Compare.Select(before, _data.Info.Id);
+        Main.Navigate(Main.Compare);
+    });
+    public RelayCommand GameHistoryCommand => _gameHistory ??= new RelayCommand(() => { Main.Games.Show(_framesApp); Main.Navigate(Main.Games); });
     private RelayCommand? _showStutter;
     public StutterPanel? Why { get; private set; }
     public UpgradePanel? Upgrade { get; private set; }
@@ -326,20 +341,22 @@ public sealed class SessionsViewModel : PageViewModel
         Loading = true;
         try
         {
-            var (data, presents, app, why) = await Task.Run(() =>
+            var (data, presents, app, why, freezes) = await Task.Run(() =>
             {
                 var session = Services.Database.LoadSession(item.Id);
                 var rows = Services.Database.LoadPresentFrames(item.Id);
                 // Computed on opening, not stored: better rules also explain older recordings.
                 var report = rows.Count == 0 ? StutterReport.Empty : StutterAnalyzer.Analyze(
                     rows.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList(), Services.Database.LoadActivity(item.Id), session);
-                return (session, rows, Services.Database.FramesApp(item.Id), report);
+                return (session, rows, Services.Database.FramesApp(item.Id), report, Services.Database.ListFreezes(item.Id));
             });
             if (_selected != item) return;
             _data = data;
             _presents = presents;
             _framesApp = app;
             _stutterReport = why;
+            _freezes = freezes;
+            DetailTab = presents.Count > 0 ? SummaryTab : EventsTab;
             if (data is null) { Clear(); return; }
             Name = data.Info.Name;
             Note = data.Info.Note;
@@ -355,7 +372,7 @@ public sealed class SessionsViewModel : PageViewModel
     {
         var data = _data!;
         var loc = Loc.Instance.Localizer;
-        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data));
+        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data), _freezes);
         Raise(nameof(Why));
         Upgrade = _presents.Count == 0 ? null : new UpgradePanel(UpgradeEstimator.Estimate(_presents.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList()));
         Raise(nameof(Upgrade));
@@ -455,7 +472,7 @@ public sealed class SessionsViewModel : PageViewModel
         long length = Math.Max(ev.EndMs - ev.StartMs, 10_000);
         SetRange(ev.StartMs - length, ev.EndMs + length);
         Cursor = ev.StartMs;
-        DetailTab = ev.RuleId == "frame-stutter" && HasFrames ? 2 : 1;
+        DetailTab = ev.RuleId == "frame-stutter" && HasFrames ? SummaryTab : ChartsTab;
     }
 
     private void SaveMeta()

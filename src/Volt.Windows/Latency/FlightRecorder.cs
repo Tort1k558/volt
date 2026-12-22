@@ -7,6 +7,9 @@ using Volt.Core.Analysis;
 
 namespace Volt.Windows.Latency;
 
+/// <summary>A saved buffer: the file and which program every thread belonged to at that moment.</summary>
+public sealed record RawTrace(string File, Dictionary<int, ThreadOwner> Threads, DateTime TakenUtc);
+
 /// <summary>
 /// "Black box" of Windows: thread switches, wake-ups, drive operations and presented frames of the last seconds in a
 /// ring buffer in memory. Nothing is written to a drive until a dump is requested. Needs administrator rights.
@@ -50,23 +53,32 @@ public sealed class FlightRecorder : IDisposable
         lock (_lock) { _session?.Dispose(); _session = null; }
     }
 
-    /// <summary>Writes the buffer to a temporary file, reads it and deletes it. Recording continues with an empty buffer.</summary>
-    public TraceData? Dump(string directory)
+    /// <summary>Writes the buffer to a file; recording continues with an empty buffer. Null when nothing is recorded.</summary>
+    public RawTrace? Save(string file)
     {
-        string file = Path.Combine(directory, $"blackbox-{Environment.ProcessId}.etl");
-        Dictionary<int, ThreadOwner> threads;
+        RawTrace trace;
         lock (_lock)
         {
             if (_session is null) return null;
+            var at = DateTime.UtcNow;
             _session.SetFileName(file);
-            threads = Owners();
+            trace = new(file, Owners(), at);
             _session.Dispose();
             _session = null;
         }
-        try { Start(); } catch (Exception) { /* the dump still has its value; Running tells the rest */ }
-        try { return Read(file, threads); }
-        finally { try { File.Delete(file); } catch (IOException) { } }
+        try { Start(); } catch (Exception) { /* the saved part still has its value; Running tells the rest */ }
+        return trace;
     }
+
+    /// <summary>Saves to a temporary file, reads it and deletes it.</summary>
+    public TraceData? Dump(string directory)
+    {
+        if (Save(Path.Combine(directory, $"blackbox-{Environment.ProcessId}.etl")) is not { } trace) return null;
+        try { return Read(trace); }
+        finally { try { File.Delete(trace.File); } catch (IOException) { } }
+    }
+
+    public static TraceData Read(RawTrace trace) => Read(trace.File, new(trace.Threads));
 
     private static TraceData Read(string file, Dictionary<int, ThreadOwner> threads)
     {
@@ -98,6 +110,7 @@ public sealed class FlightRecorder : IDisposable
         };
         source.Process();
         data.Start = double.IsNaN(first) ? 0 : first;
+        data.StartUtc = source.SessionStartTime.ToUniversalTime();
         return data;
     }
 

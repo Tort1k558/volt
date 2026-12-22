@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| **Overview** | Dashboard of CPU, GPU, memory and disks; one button to record; live charts; *Save last 5/30 min* from the rolling background recording. |
+| **Home** | "What happened?" leads from a problem in plain words to the answer; dashboard of CPU, GPU, memory and disks; one button to record; live charts; *Save last 5/30 min* from the rolling background recording. |
 | **Sensors** | Every metric with current/min/avg/max, unit, source, state; search, favourites, synchronised charts. |
-| **Sessions** | Recordings with events, checks and zoomable charts in tabs; **Frames** tab with average FPS, 1 % / 0.1 % low, frame-time chart and stutters; export HTML / JSON / CSV. |
-| **Games** | History per game: average FPS, 1 % / 0.1 % low, stutters, trend, compare with the previous run; **per-game rules** for recording and the overlay. |
+| **Games** | Recordings with events, checks and zoomable charts in tabs; the **Summary** begins with the answer: average FPS, 1 % / 0.1 % low, frame-time chart and stutters; export HTML / JSON / CSV. |
+| **History by game** | History per game: average FPS, 1 % / 0.1 % low, stutters, trend, compare with the previous run; **per-game rules** for recording and the overlay. |
 | **Stutter causes** | For every stutter: graphics card, video memory, clock drop, loading, paging, another program (named), full processor, the game itself or waiting. Uses the processor and graphics time of each frame plus activity sampled five times a second; compares with calm moments of the same recording; notices stutters on a timer. The name of the busiest other program is stored in the local database only and is not exported. |
 | **Would an upgrade help?** | The frame rate a faster graphics card or processor could reach in a recorded game before the other part becomes the limit. No estimate when a frame cap decides. |
 | **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
@@ -29,7 +29,7 @@
 |---|---|
 | **Memory and overclocking** | **MemTest-style RAM test** inside Windows (6 algorithms, all cores, flipped-bit statistics) with the rated speed of every module; **AMD graphics card tuning** through the driver's own ADLX: power limit, clock, voltage, video memory clock, reset to factory. |
 | **Fan noise** | Runs a motherboard fan from 100 % to 40 % and finds with the microphone up to which speed it is not heard and where it hums. The sound is never stored; Volt does not control fans permanently. |
-| **Black box** | Keeps thread switches, wake-ups, drive operations and frames of the last seconds in memory. After a freeze, Ctrl+Alt+F follows who waited for whom and names the program, file or lack of processor time behind it. Off by default; administrator rights. |
+| **Black box** | Keeps thread switches, wake-ups, drive operations and frames of the last seconds in memory. It catches stutters by itself while a game is recorded and follows who waited for whom after the game: the program, file or lack of processor time behind it becomes part of the recording. For ordinary programs it is optional; Ctrl+Alt+F examines the last seconds of any program. Administrator rights. |
 | **Automatic undervolt** | AMD Radeon: lowers the voltage in 15 mV steps, checks every step under steady and bursty load with bit-exact results, stops at the first failure, steps back 30 mV and verifies for five minutes. "Cooler and quieter" then lowers the power limit while the speed stays within 1 %; "Faster" keeps the power limit. Shows power, temperatures, fan and speed before and after. On any problem, on cancelling and after a freeze the card returns to factory settings. |
 | **Disk space** | **Helper** for a full system drive: recognises AI models, Docker and WSL disks, the page and hibernation files, Steam and developer caches, and offers a fitting action (verified move to another drive with a link and a way back, compacting, turning off). **Folder map**: a real tree with nested tiles, largest files, long untouched folders. |
 | **Blue screen investigation** | Suspects with evidence from stop codes, their documented parameters and the PC's configuration, an ordered plan, and whether a change helped. |

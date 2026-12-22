@@ -38,7 +38,7 @@ Not just "there was a spike", but why: the game was loading data, another progra
 ![Causes of stutters in a recording](docs/screenshots/stutters-en.png)
 
 ### Names the culprit of a freeze
-Turn on the black box and press Ctrl+Alt+F after a freeze. Volt follows who waited for whom, for example: game → antivirus → `textures.pak`.
+While you play, Volt catches stutters by itself and afterwards follows who waited for whom, for example: game → antivirus → `textures.pak`.
 
 ### Shows whether a change helped
 Record a game before and after a new cooler, driver or setting. Volt compares FPS, 1 % lows, stutters, temperatures and clocks, and warns when the two runs are not comparable.

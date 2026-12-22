@@ -127,6 +127,15 @@ public sealed class VoltDatabase : IDisposable
                 top_cpu REAL NOT NULL);
             CREATE INDEX ix_activity ON activity(session_id, offset_ms);
             """),
+        (8, """
+            CREATE TABLE freezes(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER,
+                utc_ms INTEGER NOT NULL,
+                offset_ms REAL NOT NULL,
+                json TEXT NOT NULL);
+            CREATE INDEX ix_freezes ON freezes(session_id, offset_ms);
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -441,6 +450,42 @@ public sealed class VoltDatabase : IDisposable
                 list.Add(new PresentRow(reader.GetInt64(0) / 1000.0, reader.GetInt64(1) / 1000.0,
                     reader.IsDBNull(2) ? double.NaN : reader.GetInt64(2) / 1000.0, reader.IsDBNull(3) ? double.NaN : reader.GetInt64(3) / 1000.0,
                     reader.IsDBNull(4) ? double.NaN : reader.GetInt64(4) / 1000.0));
+            return list;
+        }
+    }
+
+    public sealed record FreezeRow(long Id, DateTime AtUtc, double OffsetMs, Volt.Core.Analysis.FreezeFinding Finding);
+
+    /// <summary>Stores an explained freeze with a recording, or on its own (<paramref name="sessionId"/> null) for an ordinary program.</summary>
+    public void AddFreeze(long? sessionId, DateTime atUtc, double offsetMs, Volt.Core.Analysis.FreezeFinding finding)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("INSERT INTO freezes(session_id, utc_ms, offset_ms, json) VALUES($s, $u, $o, $j);");
+            cmd.Parameters.AddWithValue("$s", (object?)sessionId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$u", new DateTimeOffset(atUtc, TimeSpan.Zero).ToUnixTimeMilliseconds());
+            cmd.Parameters.AddWithValue("$o", offsetMs);
+            cmd.Parameters.AddWithValue("$j", System.Text.Json.JsonSerializer.Serialize(finding));
+            cmd.ExecuteNonQuery();
+            // Freezes of ordinary programs have no recording that would limit them.
+            using var trim = Command("DELETE FROM freezes WHERE session_id IS NULL AND id NOT IN (SELECT id FROM freezes WHERE session_id IS NULL ORDER BY id DESC LIMIT 200);");
+            trim.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Freezes of a recording in time order; for null those of ordinary programs, newest first.</summary>
+    public List<FreezeRow> ListFreezes(long? sessionId)
+    {
+        lock (_lock)
+        {
+            var list = new List<FreezeRow>();
+            using var cmd = Command(sessionId is null ? "SELECT id, utc_ms, offset_ms, json FROM freezes WHERE session_id IS NULL ORDER BY id DESC;"
+                : "SELECT id, utc_ms, offset_ms, json FROM freezes WHERE session_id=$s ORDER BY offset_ms;");
+            if (sessionId is { } id) cmd.Parameters.AddWithValue("$s", id);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                if (System.Text.Json.JsonSerializer.Deserialize<Volt.Core.Analysis.FreezeFinding>(r.GetString(3)) is { } f)
+                    list.Add(new(r.GetInt64(0), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(1)).UtcDateTime, r.GetDouble(2), f));
             return list;
         }
     }
@@ -784,7 +829,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats", "activity" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats", "activity", "freezes" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);

@@ -32,6 +32,7 @@
         <DataTemplate DataType="{x:Type vm:OverclockViewModel}"><v:OverclockView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:MemoryViewModel}"><v:MemoryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:FansViewModel}"><v:FansView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ToolsViewModel}"><v:ToolsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:HubViewModel}"><v:HubView/></DataTemplate>
     </Window.Resources>
@@ -41,6 +42,7 @@
         <KeyBinding Key="K" Modifiers="Control" Command="{Binding Search.OpenCommand}"/>
         <KeyBinding Key="F" Modifiers="Control" Command="{Binding Search.OpenCommand}"/>
         <KeyBinding Key="F1" Command="{Binding ShowHelpCommand}"/>
+        <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding CurrentPage.BackCommand}"/>
     </Window.InputBindings>
 
     <Grid>
@@ -64,24 +66,12 @@
                     </StackPanel>
                 </DockPanel>
 
+                <ListBox x:Name="NavBottom" DockPanel.Dock="Bottom" ItemsSource="{Binding NavFooter}" SelectedItem="{Binding SelectedNav}" Background="Transparent" BorderThickness="0" Margin="8,0,8,10"
+                         ItemContainerStyle="{Binding ItemContainerStyle, ElementName=Nav}" ItemTemplate="{Binding ItemTemplate, ElementName=Nav}" AutomationProperties.Name="{i:T nav.settings}"/>
                 <ListBox x:Name="Nav" ItemsSource="{Binding NavView}" SelectedItem="{Binding SelectedNav}"
-                         Background="Transparent" BorderThickness="0" Margin="8,0"
+                         Background="Transparent" BorderThickness="0" Margin="8,8,8,0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          AutomationProperties.Name="{i:T nav.label}">
-                    <ListBox.GroupStyle>
-                        <GroupStyle>
-                            <GroupStyle.HeaderTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="12,14,6,5">
-                                        <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"
-                                                   Visibility="{Binding DataContext.CompactNav, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Hidden}}"/>
-                                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0"
-                                                Visibility="{Binding DataContext.CompactNav, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}"/>
-                                    </Grid>
-                                </DataTemplate>
-                            </GroupStyle.HeaderTemplate>
-                        </GroupStyle>
-                    </ListBox.GroupStyle>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>

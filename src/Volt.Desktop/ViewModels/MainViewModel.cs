@@ -92,31 +92,45 @@ public sealed class MainViewModel : ObservableObject
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
-        const string monitor = "nav.group.monitor", tools = "nav.group.tests", app = "nav.group.app";
-        // Seven entries: pages that serve one goal are tabs of one section.
-        Hubs =
-        [
-            new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare), new("nav.games", Games)),
-            new HubViewModel(this, "nav.tuning", new("nav.stress", Stress), new("nav.memory", Memory), new("nav.overclock", Overclock), new("nav.fans", Fans), new("nav.benchmark", Benchmark), new("nav.latency", Latency)),
-            new HubViewModel(this, "nav.diagnostics", new("nav.health", Health), new("nav.crashes", Crashes), new("nav.freeze", Freeze)),
-            new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers)),
-            new HubViewModel(this, "nav.maintenance", new("nav.optimization", Optimization), new("nav.space", Space)),
-        ];
+        Tools = new ToolsViewModel(this);
+        Trouble = new TroubleViewModel(this);
+
+        // Five sections named after what the user is looking for. Rarely needed pages lie behind the start page of a section.
+        var home = new HubViewModel(this, "nav.overview", new("nav.overview", Overview), new("nav.health", Health, behind: true));
+        var games = new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare, behind: true), new("nav.games", Games, behind: true));
+        var hardware = new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers));
+        var tools = new HubViewModel(this, "nav.tools", new("nav.tools", Tools), new("nav.stress", Stress, behind: true), new("nav.memory", Memory, behind: true), new("nav.overclock", Overclock, behind: true),
+            new("nav.fans", Fans, behind: true), new("nav.benchmark", Benchmark, behind: true), new("nav.latency", Latency, behind: true), new("nav.space", Space, behind: true), new("nav.optimization", Optimization, behind: true));
+        Hubs = [home, games, hardware, tools];
+        const string group = "nav.label";
         NavItems =
         [
-            new NavItem(monitor, "nav.overview", "\uE80F", Overview),
-            new NavItem(monitor, "nav.hardware", "\uE7F8", Hubs[3]),
-            new NavItem(monitor, "nav.records", "\uE81C", Hubs[0]),
-            new NavItem(tools, "nav.diagnostics", "\uE9F5", Hubs[2]),
-            new NavItem(tools, "nav.tuning", "\uE945", Hubs[1]),
-            new NavItem(tools, "nav.maintenance", "\uE90F", Hubs[4]),
-            new NavItem(app, "nav.settings", "\uE713", Settings),
+            new NavItem(group, "nav.overview", "\uE80F", home),
+            new NavItem(group, "nav.records", "\uE7FC", games),
+            new NavItem(group, "nav.crashes", "\uE783", Crashes),
+            new NavItem(group, "nav.hardware", "\uE7F8", hardware),
+            new NavItem(group, "nav.tools", "\uE90F", tools),
+            new NavItem(group, "nav.settings", "\uE713", Settings),
         ];
-        NavView = System.Windows.Data.CollectionViewSource.GetDefaultView(NavItems);
-        NavView.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(NavItem.GroupTitle)));
+        NavFooter = [NavItems[^1]];
+        NavView = new System.Windows.Data.ListCollectionView(NavItems) { Filter = o => o != NavFooter[0] };
+        // Leaving a section closes the page that was open behind its start page.
+        HubViewModel? before = home;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(SelectedNav)) return;
+            var now = SelectedNav?.Page as HubViewModel;
+            if (before != now && before is { IsBehind: true }) before.GoHome();
+            before = now;
+        };
         _selected = NavItems[0];
         Sessions.Initialize();
 
+        if (!services.Settings.AutoRecordIntroduced)
+        {
+            services.Settings.AutoRecordGames = services.Settings.AutoRecordIntroduced = true;
+            services.Settings.Save();
+        }
         Background = new BackgroundRecording(services);
         ToggleRecordingCommand = new RelayCommand(ToggleRecording, () => SensorsReady && !_busyRecording);
         ToggleOverlayCommand = new RelayCommand(ToggleOverlay);
@@ -147,6 +161,7 @@ public sealed class MainViewModel : ObservableObject
         {
             foreach (var item in NavItems) { item.Refresh(); item.Page.OnLanguageChanged(); }
             NavView.Refresh();
+            Trouble.Refresh();
             RaiseAll();
         };
 
@@ -180,6 +195,9 @@ public sealed class MainViewModel : ObservableObject
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }
+    public IReadOnlyList<NavItem> NavFooter { get; }
+    public ToolsViewModel Tools { get; }
+    public TroubleViewModel Trouble { get; }
 
     public RelayCommand ToggleRecordingCommand { get; }
     public RelayCommand AddMarkerCommand { get; }
@@ -308,6 +326,7 @@ public sealed class MainViewModel : ObservableObject
     {
         // Cleanup is a tab inside "Disk space".
         if (page == Cleaner) { Space.Tab = SpaceViewModel.CleanupTab; page = Space; }
+        if (page == Freeze) page = Crashes;
         if (NavItems.FirstOrDefault(n => n.Page == page) is { } direct) { SelectedNav = direct; return; }
         if (Hubs.FirstOrDefault(h => h.Contains(page)) is not { } hub) return;
         hub.Show(page);
@@ -319,6 +338,8 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!key.StartsWith("nav.", StringComparison.Ordinal)) key = "nav." + key;
         if (key == "nav.cleaner") return Cleaner;
+        if (key == "nav.freeze") return Crashes;
+        if (key == "nav.overview") return Overview;
         return NavItems.FirstOrDefault(n => n.Key == key)?.Page
             ?? Hubs.SelectMany(h => h.Sections).FirstOrDefault(s => s.Key == key)?.Page;
     }
@@ -471,8 +492,20 @@ public sealed class MainViewModel : ObservableObject
         }
         if (!_autoRecording || !IsRecording) return;
         _autoRecording = false;
-        _ = StopRecordingAsync();
-        Tray?.Notify(Loc.F("game.stopped", game));
+        _ = FinishGameAsync(game);
+    }
+
+    /// <summary>The answer comes to the user: how it ran and what got in the way.</summary>
+    private async Task FinishGameAsync(string game)
+    {
+        long id = Services.Recorder.SessionId;
+        await StopRecordingAsync();
+        var (stats, freezes) = await Task.Run(() => (Services.Database.FrameStatsCached(id), Services.Database.ListFreezes(id)));
+        if (stats is not { HasData: true } s) { Tray?.Notify(Loc.F("game.stopped", game)); return; }
+        var culprit = freezes.Select(f => f.Finding).Where(f => f.Blames).GroupBy(f => f.Culprit, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault();
+        string text = Loc.F("game.result", game, s.AverageFps.ToString("0", Loc.Instance.Localizer.Culture), s.Stutters);
+        if (culprit is not null && culprit.Count() * 2 >= freezes.Count) text += " " + Loc.F("game.result.culprit", FreezeReport.Friendly(culprit.Key));
+        Tray?.Notify(text);
     }
 
     public async Task SaveLastAsync(int minutes)
@@ -511,7 +544,7 @@ public sealed class MainViewModel : ObservableObject
                 Services.Recorder.Start(info, hub.Devices, hub.Metrics);
                 hub.RefreshSlowSources();
                 _recordingCapture = Services.AcquireCapture();
-                if (_recordingCapture) Services.Activity.Start();
+                if (_recordingCapture) { Services.Activity.Start(); Services.BlackBox.BeginGame(); }
             });
             Banner = "";
         }
@@ -540,7 +573,8 @@ public sealed class MainViewModel : ObservableObject
         {
             string? app = Services.Frames.CurrentTargetName;
             await Task.Run(() => Services.Recorder.Stop());
-            await Task.Run(ReleaseRecordingCapture);
+            long offsetBase = Services.Recorder.OffsetBaseMs;
+            await Task.Run(() => { ReleaseRecordingCapture(); Services.BlackBox.EndGame(id, offsetBase); });
             Services.Frames.FixedTarget = null;
             if (app is not null) Services.Database.SetFramesApp(id, app);
             OnRecordingStateChanged();
@@ -579,6 +613,8 @@ public sealed class MainViewModel : ObservableObject
     private void OnAutoStopped(SessionStatus status)
     {
         ReleaseRecordingCapture();
+        long stopped = Services.Recorder.SessionId, start = Services.Recorder.OffsetBaseMs;
+        _ = Task.Run(() => Services.BlackBox.EndGame(stopped, start));
         OnRecordingStateChanged();
         ShowBanner(status == SessionStatus.StoppedLowDisk ? Loc.T("banner.stoppedLowDisk") : Loc.T("banner.stoppedError"), error: true);
         _ = AnalyzeAndOpenAsync(Services.Recorder.SessionId);
@@ -608,7 +644,6 @@ public sealed class MainViewModel : ObservableObject
         _overlay?.Close();
         Background.Stop();
         Fans.Shutdown();
-        Freeze.Shutdown();
         Overclock.Shutdown();
         Memory.Shutdown();
         Stress.Shutdown();

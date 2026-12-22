@@ -31,6 +31,10 @@ public sealed class GameSummary
 /// <summary>History per game: every recording with frame times, grouped by the presenting application.</summary>
 public sealed class GamesViewModel : PageViewModel
 {
+    private string? _wanted;
+    /// <summary>Selects a game now or as soon as the list has been read.</summary>
+    public void Show(string app) { _wanted = app; if (Games.FirstOrDefault(g => g.Name.Equals(app, StringComparison.OrdinalIgnoreCase)) is { } g) Selected = g; }
+
     private GameSummary? _selected;
     private GameRun? _selectedRun;
     private bool _busy, _loaded;
@@ -147,11 +151,12 @@ public sealed class GamesViewModel : PageViewModel
                     .Select(g => new GameSummary { Name = g.Key, Runs = g.Select(x => x.Run).OrderByDescending(r => r.StartedUtc).ToList() })
                     .OrderByDescending(g => g.Runs[0].StartedUtc).ToList();
             });
-            string? keep = Selected?.Name;
+            string? keep = _wanted ?? Selected?.Name;
+            _wanted = null;
             Games.Clear();
             foreach (var g in groups) Games.Add(g);
             _loaded = true;
-            Selected = Games.FirstOrDefault(g => g.Name == keep) ?? Games.FirstOrDefault();
+            Selected = Games.FirstOrDefault(g => g.Name.Equals(keep, StringComparison.OrdinalIgnoreCase)) ?? Games.FirstOrDefault();
             Raise(nameof(IsEmpty));
         }
         finally

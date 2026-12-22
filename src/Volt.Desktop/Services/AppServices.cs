@@ -26,6 +26,7 @@ public sealed class AppServices : IDisposable
         Lhm = lhm;
         Recorder = new SessionRecorder(database);
         Activity = new Volt.Windows.Frames.ActivitySampler(() => frames.CurrentTarget);
+        BlackBox = new BlackBox(this);
         Activity.Sampled += a => Recorder.OnActivity(a with { OffsetMs = a.OffsetMs - hub.ClockOriginQpcMs });
         hub.FrameReady += Recorder.OnFrame;
     }
@@ -37,6 +38,7 @@ public sealed class AppServices : IDisposable
     public SessionRecorder Recorder { get; }
     /// <summary>What the game and other programs do; runs only while frames are recorded.</summary>
     public Volt.Windows.Frames.ActivitySampler Activity { get; }
+    public BlackBox BlackBox { get; }
     public Volt.Windows.Frames.PresentMonCapture Capture { get; }
     public Volt.Windows.Frames.FrameSource Frames { get; }
     private int _captureUsers;
@@ -156,6 +158,7 @@ public sealed class AppServices : IDisposable
     public void Dispose()
     {
         try { if (Recorder.IsRecording) Recorder.Stop(); } catch (Exception) { /* closing */ }
+        BlackBox.Dispose();
         Activity.Dispose();
         Recorder.Dispose();
         Capture.Dispose();

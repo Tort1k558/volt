@@ -91,6 +91,12 @@ public sealed class OverviewViewModel : PageViewModel
         }
     });
     public RelayCommand WelcomeHealthCommand => _welcomeHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
+    private bool Fine => !HasAttention && !AccessLimited;
+    public string StatusTitle => Loc.T(Fine ? "home.fine" : "overview.attention.title");
+    public string StatusGlyph => Fine ? "\uE73E" : "\uE7BA";
+    public string StatusBrush => Fine ? "OkBrush" : "WarningBrush";
+    private RelayCommand? _openHealth;
+    public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
     public RelayCommand WelcomeBenchCommand => _welcomeBench ??= new RelayCommand(() => Main.Navigate(Main.Benchmark));
     public RelayCommand WelcomeSettingsCommand => _welcomeSettings ??= new RelayCommand(() => Main.Navigate(Main.Settings));
     private RelayCommand? _dismissWelcome, _welcomeHealth, _welcomeBench, _welcomeSettings;
@@ -138,7 +144,7 @@ public sealed class OverviewViewModel : PageViewModel
             }
             if (crashes > 0) Attention.Add(new AttentionItem("⛔", Loc.F("overview.attention.crashes", crashes), Main.Crashes, Go(Main.Crashes)));
             if (gpuCrashes > 0) Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.gpuCrashes", gpuCrashes), Main.Crashes, Go(Main.Crashes)));
-            Raise(nameof(HasAttention));
+            Raise(nameof(HasAttention)); Raise(nameof(StatusTitle)); Raise(nameof(StatusGlyph)); Raise(nameof(StatusBrush));
         }
         catch (Exception)
         {

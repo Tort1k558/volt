@@ -18,8 +18,19 @@ public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
 }
 
 /// <summary>"Why did it stutter": the answer for a whole recording, in words.</summary>
-public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEvent> events, BottleneckResult limits)
+public sealed record CaughtRow(string Count, string Text, string Kind);
+
+public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes)
 {
+    // ---- Stutters taken apart by the black box: the strongest evidence there is ----
+    private static string Who(FreezeFinding f) => f.Blames ? f.Culprit.ToLowerInvariant() : f.Key == "disk" ? "disk" : f.Key;
+    private readonly List<IGrouping<string, FreezeFinding>> _caught = freezes.Select(f => f.Finding).GroupBy(Who).OrderByDescending(g => g.Count()).ToList();
+    /// <summary>One program is behind at least half of the examined stutters, and not just once.</summary>
+    private FreezeFinding? Culprit => _caught.Count > 0 && _caught[0].First().Blames && _caught[0].Count() >= 2 && _caught[0].Count() * 2 >= freezes.Count ? _caught[0].First() : null;
+    public bool HasCaught => freezes.Count > 0;
+    public string CaughtTitle => Loc.F("stut.caught", freezes.Count);
+    public List<CaughtRow> Caught => _caught.Select(g => new CaughtRow($"{g.Count()} ×", FreezeReport.Verdict(g.OrderByDescending(f => f.MainMs).First()), g.First().Blames ? "warn" : "none")).ToList();
+
     // ---- What limited the frame rate for the rest of the time ----
     public bool HasLimits => limits.Seconds >= 20;
     private string LimitKey => limits.Main switch
@@ -42,12 +53,13 @@ public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEven
     private bool Clear => Main is { } m && m.Cause != StutterCause.Unknown && Total >= 4 && m.Count >= Total * 0.4;
 
     public bool HasStutters => Total > 0;
-    public string Title => Total == 0 ? Loc.T("stut.none")
+    public string Title => Culprit is { } c ? Loc.F("stut.culprit", FreezeReport.Friendly(c.Culprit), _caught[0].Count(), freezes.Count)
+        : Total == 0 ? Loc.T("stut.none")
         : Clear ? Loc.F("stut.main", Loc.T("stut.cause." + Main!.Cause), Main.Count, Total)
         : Loc.F(Total < 4 ? "stut.few" : "stut.mixed", Total);
     /// <summary>Why this is more than a coincidence.</summary>
-    public string Proof => !Clear ? "" : double.IsFinite(Main!.NormalShare) ? Loc.F("stut.proof", $"{Main.NormalShare * 100:0}") : Loc.T("stut.proofFrame");
-    public string Advice => Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
+    public string Proof => Culprit is not null ? Loc.T("stut.culprit.proof") : !Clear ? "" : double.IsFinite(Main!.NormalShare) ? Loc.F("stut.proof", $"{Main.NormalShare * 100:0}") : Loc.T("stut.proofFrame");
+    public string Advice => Culprit is { } c ? Loc.T("frz.advice." + (c.Key == "queue" ? "queue" : "other")) : Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
     public bool HasAdvice => Advice.Length > 0;
 
     public string Notes
@@ -72,6 +84,7 @@ public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEven
     public string For(SessionEvent ev)
     {
         if (ev.RuleId != "frame-stutter") return "";
+        if (freezes.FirstOrDefault(f => f.OffsetMs >= ev.StartMs - 100 && f.OffsetMs <= ev.EndMs + 100) is { } caught) return FreezeReport.Verdict(caught.Finding) + ".";
         var s = report.Stutters.FirstOrDefault(s => (long)s.OffsetMs >= ev.StartMs && (long)s.OffsetMs <= ev.EndMs);
         return s is null || s.Cause == StutterCause.Unknown ? "" : Loc.T("stut.cause." + s.Cause) + ". " + EvidenceText(s);
     }

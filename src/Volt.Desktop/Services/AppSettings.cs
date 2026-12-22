@@ -17,13 +17,17 @@ public sealed class AppSettings
     public bool MarkerHotkey { get; set; } = true;
     /// <summary>Keep thread switches of the last seconds in memory to explain a freeze. Off by default: it costs memory and a little speed.</summary>
     public bool BlackBox { get; set; }
+    /// <summary>Catch stutters while a game is recorded and name their cause afterwards.</summary>
+    public bool BlackBoxInGames { get; set; } = true;
     public string BenchDiskDirectory { get; set; } = "";
 
     /// <summary>Keep the last minutes in a rolling recording, so the time before a crash or a stutter is never lost.</summary>
     public bool BackgroundRecording { get; set; } = true;
     public int BackgroundMinutes { get; set; } = 30;
     /// <summary>Start a recording automatically when a game from a game library folder starts.</summary>
-    public bool AutoRecordGames { get; set; }
+    public bool AutoRecordGames { get; set; } = true;
+    /// <summary>Installations from before 0.31 had automatic recording off; it is switched on once and then left to the user.</summary>
+    public bool AutoRecordIntroduced { get; set; }
     public List<string> ExtraGames { get; set; } = [];
     public bool TrayIcon { get; set; } = true;
     public bool CloseToTray { get; set; }

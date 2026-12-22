@@ -41,6 +41,8 @@ public sealed class SessionRecorder : IDisposable
 
     public bool IsRecording => _recording;
     public long SessionId => _sessionId;
+    /// <summary>Start of the recording on the sampler's monotonic axis.</summary>
+    public long OffsetBaseMs => Math.Max(0, _offsetBase);
     public DateTime StartedUtc { get; private set; }
     /// <summary>Monotonic length of the recording so far.</summary>
     public long ElapsedMs => _offsetBase < 0 ? 0 : Interlocked.Read(ref _lastOffset) - _offsetBase;

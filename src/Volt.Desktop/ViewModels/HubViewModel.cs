@@ -4,8 +4,10 @@ using Volt.Desktop.Infrastructure;
 namespace Volt.Desktop.ViewModels;
 
 /// <summary>One tab of a section: an existing page shown inside the section.</summary>
-public sealed class HubSection(string key, PageViewModel page) : ObservableObject
+public sealed class HubSection(string key, PageViewModel page, bool behind = false) : ObservableObject
 {
+    /// <summary>Not a tab: opened from the start page of the section and left with "back".</summary>
+    public bool Behind { get; } = behind;
     /// <summary>The page's former navigation key ("nav.sessions"): keeps --page=, search and tests working.</summary>
     public string Key { get; } = key;
     public PageViewModel Page { get; } = page;
@@ -36,13 +38,22 @@ public sealed class HubViewModel : PageViewModel
     public string Title => Loc.T(TitleKey);
     public ObservableCollection<HubSection> Sections { get; } = [];
 
+    public IReadOnlyList<HubSection> Tabs => Sections.Where(s => !s.Behind).ToList();
+    public bool ShowTabs => !_selected.Behind && Sections.Count(s => !s.Behind) > 1;
+    public bool IsBehind => _selected.Behind;
+    /// <summary>Title of the page behind the start page.</summary>
+    public string BehindTitle => _selected.Behind ? _selected.Title : "";
+    private RelayCommand? _back;
+    public RelayCommand BackCommand => _back ??= new RelayCommand(GoHome);
+    public void GoHome() => Selected = Sections[0];
+
     public HubSection Selected
     {
         get => _selected;
         set
         {
             if (value is null || !Set(ref _selected, value)) return;
-            Raise(nameof(CurrentPage));
+            foreach (string p in new[] { nameof(CurrentPage), nameof(ShowTabs), nameof(IsBehind), nameof(BehindTitle) }) Raise(p);
             value.Page.OnShown();
         }
     }
@@ -63,5 +74,6 @@ public sealed class HubViewModel : PageViewModel
     {
         foreach (var s in Sections) { s.Refresh(); s.Page.OnLanguageChanged(); }
         Raise(nameof(Title));
+        Raise(nameof(BehindTitle));
     }
 }

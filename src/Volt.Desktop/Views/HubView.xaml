@@ -4,9 +4,16 @@
     <DockPanel>
         <!-- Section header: big title and segmented switch between the pages of the section -->
         <WrapPanel DockPanel.Dock="Top" Margin="24,18,16,0">
-            <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,20,6"/>
-            <ListBox ItemsSource="{Binding Sections}" SelectedItem="{Binding Selected}" Style="{StaticResource Segmented}" VerticalAlignment="Center" Margin="0,0,0,6"
-                     AutomationProperties.Name="{Binding Title}">
+            <Button Command="{Binding BackCommand}" Style="{StaticResource Chip}" VerticalAlignment="Center" Margin="0,0,14,6" ToolTip="Alt+←"
+                    Visibility="{Binding IsBehind, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Title}">
+                <TextBlock><Run Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"/><Run Text="  "/><Run Text="{Binding Title, Mode=OneWay}"/></TextBlock>
+            </Button>
+            <TextBlock Text="{Binding BehindTitle}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,20,6"
+                       Visibility="{Binding IsBehind, Converter={StaticResource Visible}}"/>
+            <TextBlock Text="{Binding Title}" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,20,6"
+                       Visibility="{Binding IsBehind, Converter={StaticResource Hidden}}"/>
+            <ListBox ItemsSource="{Binding Tabs}" SelectedItem="{Binding Selected}" Style="{StaticResource Segmented}" VerticalAlignment="Center" Margin="0,0,0,6"
+                     Visibility="{Binding ShowTabs, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Title}">
                 <ListBox.ItemTemplate>
                     <DataTemplate><TextBlock Text="{Binding Title}"/></DataTemplate>
                 </ListBox.ItemTemplate>

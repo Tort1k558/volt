@@ -6,9 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [0.31.0-alpha.1] — unreleased
 
 ### Added
-- **Black box** (Diagnostics → Freezes): keeps thread switches, wake-ups, drive operations and frames of the last seconds in memory. After a freeze press Ctrl+Alt+F: Volt follows who waited for whom and names the program, the file or the lack of processor time behind the delay. Off by default; needs administrator rights and 128 MB of memory. On the reference PC a pure computation ran 1.7 % slower while it recorded.
-  - A name is given only when it explains at least half of the delay. Pauses of programs that draw only when something changes are not called freezes.
+- **Black box**: finds out who is behind a stutter by following who waited for whom inside Windows.
+  - Works by itself while a game is recorded: a long frame only saves the last seconds to a file; it is taken apart after the game. At most 15 times per game, never twice within 20 seconds, and not when less than 5 GB is free. The result is part of the recording: "Microsoft Defender: behind 8 of 11 examined stutters".
+  - For ordinary programs it can be switched on in Crashes; Volt then explains windows that stop responding. Ctrl+Alt+F examines the last seconds of any program.
+  - A name is given only when it explains at least half of the delay. Needs administrator rights and 64 MB of memory; a pure computation ran 1.7 % slower on the reference PC while it recorded.
   - `volt-cli blackbox` checks the recorder on delays with a known culprit.
+- **What happened?** on the start page: choose the problem in plain words and get the page with the answer or a short answer right there.
+- **Result after a game** as a notification: average FPS, stutters and what caused most of them.
 - **What grew** (Disk space → Folder map): sizes from earlier scans of a drive are kept, and Volt shows which folders and files grew or shrank since then. Every change is listed once, where it happened.
 - **Fan noise** (Tests and tuning): runs a motherboard fan from 100 % down to 40 % and finds with the microphone up to which speed it is not heard and where it hums, as advice for the BIOS fan curve. The sound is never stored; at 80 °C, on an unknown temperature and on cancelling the board gets the fan back. Volt does not control fans permanently.
 - **Would an upgrade help?** in every game recording: the frame rate a faster graphics card or processor could reach before the other part becomes the limit. The estimate must first reproduce the recorded frame rate; with a frame cap Volt gives none.
@@ -19,12 +23,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **Whole NTFS drives are read from their file table** when Volt runs as administrator. Reference PC: system SSD 9–19 s instead of 27–33 s; a small SSD takes about a second either way. Files with several names (Windows, Edge) are counted once, and NTFS's own files are visible. Read-only; folders and other file systems are scanned as before.
-- **Sensors moved into Hardware**: Specifications · Sensors · Disks · Drivers. The side bar is one entry shorter; the duplicate sensor list at the bottom of the specifications is replaced by a button that opens Sensors for that device.
-- **Seven entries in the side bar instead of ten.** Pages with one goal are now together:
-  - *Tests and tuning*: Stability · Memory · Overclocking · Benchmark · Latency.
-  - *Disk space*: Helper · Cleanup · Folder map on one page.
-- **Duplicates removed**: one memory test instead of two (the detailed one; Stability links to it, and its combined checks still load memory); the "Weak link" tab is gone — memory findings are part of the health check, and "what limited the frame rate" is shown in every game recording next to the causes of stutters.
-- Findings about memory in the health check and in the blue screen plan open the Memory page.
+- **Five sections instead of ten entries**: Home · Games · Crashes · My PC · Tools, with Settings at the bottom.
+  - *Games*: one page per recording that begins with the answer; comparing with the previous recording of the same game is one click.
+  - *Crashes*: blue screens, crashed programs and programs that stopped responding on one page.
+  - *Tools*: six tiles named after what they are for. Rarely needed pages lie one step behind them, with a way back (Alt+←).
+  - Duplicates are gone: one memory test instead of two, cleanup is part of disk space, memory findings are part of the health check, and what limited the frame rate is shown in the recording.
+- **Games are recorded automatically** (once switched on also for existing installations; can be turned off in Settings). Recordings stay on the PC.
+- One accent colour for all buttons, switches and sliders.
 
 ## [0.30.0-alpha.1] — 2026-12-22
 

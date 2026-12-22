@@ -44,6 +44,7 @@ public sealed class TrayService : IDisposable
         _icon.Icon = LoadAppIcon();
         _icon.DoubleClick += (_, _) => open();
         _icon.BalloonTipClicked += (_, _) => open();
+        _icon.BalloonTipClicked += (_, _) => open();
     }
 
     public bool Visible { get => _icon.Visible; set => _icon.Visible = value; }

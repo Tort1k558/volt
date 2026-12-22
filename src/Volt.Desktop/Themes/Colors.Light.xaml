@@ -36,4 +36,46 @@
     <SolidColorBrush x:Key="BadBgBrush" Color="#1AD6453B"/>
     <SolidColorBrush x:Key="InfoBgBrush" Color="#1A1F6FE5"/>
     <SolidColorBrush x:Key="NeutralBgBrush" Color="#12000000"/>
+
+    <!-- Volt has one accent colour; the Fluent controls would use the one chosen in Windows. -->
+    <Color x:Key="{x:Static SystemColors.AccentColorKey}">#315BCB</Color>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorBrushKey}" Color="#315BCB"/>
+    <Color x:Key="{x:Static SystemColors.AccentColorLight1Key}">#315BCB</Color>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight1BrushKey}" Color="#315BCB"/>
+    <Color x:Key="{x:Static SystemColors.AccentColorLight2Key}">#315BCB</Color>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight2BrushKey}" Color="#315BCB"/>
+    <Color x:Key="{x:Static SystemColors.AccentColorLight3Key}">#315BCB</Color>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight3BrushKey}" Color="#315BCB"/>
+    <Color x:Key="{x:Static SystemColors.AccentColorDark1Key}">#315BCB</Color>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorDark1BrushKey}" Color="#315BCB"/>
+    <Color x:Key="{x:Static SystemColors.AccentColorDark2Key}">#315BCB</Color>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorDark2BrushKey}" Color="#315BCB"/>
+    <Color x:Key="{x:Static SystemColors.AccentColorDark3Key}">#315BCB</Color>
+    <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorDark3BrushKey}" Color="#315BCB"/>
+    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#315BCB"/>
+    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#3F68D4"/>
+    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#4C74DB"/>
+    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#315BCB"/>
+    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#315BCB"/>
+    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#3F68D4"/>
+    <SolidColorBrush x:Key="AccentButtonBackground" Color="#315BCB"/>
+    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#3F68D4"/>
+    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#4C74DB"/>
+    <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#315BCB"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#3F68D4"/>
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#4C74DB"/>
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#315BCB"/>
+    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#315BCB"/>
+    <SolidColorBrush x:Key="SliderThumbBackground" Color="#315BCB"/>
+    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#3F68D4"/>
+    <SolidColorBrush x:Key="ProgressBarForeground" Color="#315BCB"/>
+    <SolidColorBrush x:Key="ProgressBarIndeterminateForeground" Color="#315BCB"/>
+    <SolidColorBrush x:Key="ListViewItemPillFillBrush" Color="#315BCB"/>
+    <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundThemeBrush" Color="#315BCB"/>
 </ResourceDictionary>

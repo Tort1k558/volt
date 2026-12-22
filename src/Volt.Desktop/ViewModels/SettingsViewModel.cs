@@ -408,6 +408,17 @@ public sealed class SettingsViewModel : PageViewModel
                 Services.Database.AppendPresentFrames(id, frames.OffsetsMs.Select((o, i) =>
                     new Volt.Storage.VoltDatabase.PresentRow(o, frames.FrameMs[i], DemoFrames.GpuMs(frames.FrameMs[i]), frames.FrameMs[i] + 6, DemoFrames.CpuMs(frames.FrameMs[i]))).ToList());
                 Services.Database.AppendActivity(id, DemoFrames.Activity(frames.OffsetsMs, frames.FrameMs));
+                // A few of the long frames as the black box would have explained them.
+                int n = 0;
+                foreach (int i in Volt.Core.Analysis.FrameStats.StutterIndexes(frames.FrameMs).Where((_, k) => k % 4 == 0).Take(8))
+                {
+                    double ms = frames.FrameMs[i];
+                    var finding = n++ % 4 == 3
+                        ? new Volt.Core.Analysis.FreezeFinding("self", "demo-game.exe", "demo-game.exe", "", ["demo-game.exe"], ms, ms * 0.9, true, [new(Volt.Core.Analysis.ChainKind.Cpu, "demo-game.exe", ms * 0.9)])
+                        : new Volt.Core.Analysis.FreezeFinding("diskOther", "demo-game.exe", "antivirus.exe", @"D:\Demo\textures.pak", ["demo-game.exe", "antivirus.exe"], ms, ms * 0.8, true,
+                            [new(Volt.Core.Analysis.ChainKind.Disk, "antivirus.exe", ms * 0.8), new(Volt.Core.Analysis.ChainKind.Cpu, "demo-game.exe", ms * 0.2)]);
+                    Services.Database.AddFreeze(id, start.AddMilliseconds(frames.OffsetsMs[i]), frames.OffsetsMs[i], finding);
+                }
                 Services.Database.SetFramesApp(id, "demo-game");
                 return id;
             }

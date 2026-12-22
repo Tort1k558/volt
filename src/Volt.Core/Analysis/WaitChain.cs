@@ -25,6 +25,8 @@ public sealed class TraceData
     public Dictionary<int, ThreadOwner> Threads { get; init; } = [];
     public double Start { get; set; }
     public double End { get; set; }
+    /// <summary>Wall-clock time of the zero point of the time axis.</summary>
+    public DateTime StartUtc { get; set; }
 }
 
 public enum ChainKind
@@ -202,11 +204,13 @@ public sealed class WaitChain
     /// The longest delay of a program: the longest gap between frames when it presents frames, otherwise the longest
     /// time its window thread did not return to waiting for messages (that is when Windows shows "not responding").
     /// </summary>
-    public (int Thread, double From, double To)? LongestDelay(int process, int windowThread, double minMs)
+    public (int Thread, double From, double To)? LongestDelay(int process, int windowThread, double minMs, double? at = null)
     {
         (int Thread, double From, double To)? best = null;
         void Offer(int thread, double from, double to)
         {
+            // The clocks of the two sources agree to a few milliseconds.
+            if (at is { } moment && (moment < from - 30 || moment > to + 30)) return;
             if (to - from >= minMs && (best is null || to - from > best.Value.To - best.Value.From)) best = (thread, from, to);
         }
         if (PresentsSteadily(process))

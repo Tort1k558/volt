@@ -22,9 +22,10 @@ internal static class BlackBoxCli
             using var first = new ManualResetEvent(false);
             using var second = new ManualResetEvent(false);
             double from = 0, to = 0;
+            var fromUtc = DateTime.UtcNow;
             var threads = new[]
             {
-                new Thread(() => { victim = (int)GetCurrentThreadId(); from = Now(); first.WaitOne(); to = Now(); }),
+                new Thread(() => { victim = (int)GetCurrentThreadId(); from = Now(); fromUtc = DateTime.UtcNow; first.WaitOne(); to = Now(); }),
                 new Thread(() => { middle = (int)GetCurrentThreadId(); second.WaitOne(); first.Set(); }),
                 new Thread(() => { worker = (int)GetCurrentThreadId(); Thread.Sleep(20); var s = Stopwatch.StartNew(); while (s.ElapsedMilliseconds < 180) { } second.Set(); }),
             };
@@ -73,6 +74,8 @@ internal static class BlackBoxCli
                 return r;
             }
             var a = Explain("chain", victim);
+            double shift = a.From - (fromUtc - data.StartUtc).TotalMilliseconds;
+            Print($"clock difference {shift:0.0} ms: {(Math.Abs(shift) < 20 ? "ok" : "WRONG")}");
             var b = Explain("sleep", sleeper);
             var c = Explain("read", reader);
             // On a busy PC the worker is pushed off the processor now and then; that time is still spent on the worker.

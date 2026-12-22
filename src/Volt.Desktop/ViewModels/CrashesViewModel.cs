@@ -77,6 +77,7 @@ public sealed partial class CrashesViewModel : PageViewModel
 
     public override void OnShown()
     {
+        Main.Freeze.OnShown();
         // Again on every visit: a finished memory test or a fixed driver changes the plan.
         if (!Busy) _ = LoadAsync();
     }

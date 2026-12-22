@@ -181,6 +181,7 @@ public sealed class OptimizationViewModel : PageViewModel
 
     /// <summary>Index of the "Page file" tab in OptimizationView.</summary>
     public const int PageFileTab = 4;
+    public const int StartupTab = 2;
     private int _selectedTab;
     public int SelectedTab { get => _selectedTab; set => Set(ref _selectedTab, value); }
     public SchedulerPanel Scheduler { get; } = new();

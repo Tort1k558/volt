@@ -133,6 +133,7 @@
                     <TextBlock Text="{i:T crash.topDriversNote}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
+            <ContentControl Content="{Binding Main.Freeze}" Focusable="False"/>
             <Expander Style="{StaticResource RowCard}" Tag="{i:T appcrash.title}">
                 <Expander.Header>
                     <TextBlock><Run Text="{i:T appcrash.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding AppCrashSummary, Mode=OneWay}"/></TextBlock>
