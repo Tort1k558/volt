@@ -23,10 +23,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **Whole NTFS drives are read from their file table** when Volt runs as administrator. Reference PC: system SSD 9–19 s instead of 27–33 s; a small SSD takes about a second either way. Files with several names (Windows, Edge) are counted once, and NTFS's own files are visible. Read-only; folders and other file systems are scanned as before.
-- **Five sections instead of ten entries**: Home · Games · Crashes · My PC · Tools, with Settings at the bottom.
+- **Four sections** — Home · Games · Crashes · My PC — with every tool directly below them in the side bar and Settings at the bottom.
   - *Games*: one page per recording that begins with the answer; comparing with the previous recording of the same game is one click.
   - *Crashes*: blue screens, crashed programs and programs that stopped responding on one page.
-  - *Tools*: six tiles named after what they are for. Rarely needed pages lie one step behind them, with a way back (Alt+←).
+  - *Tools*: stability, memory test, graphics card, fan noise, speed, latency, disk space and Windows settings are one click away; no tabs inside tabs.
   - Duplicates are gone: one memory test instead of two, cleanup is part of disk space, memory findings are part of the health check, and what limited the frame rate is shown in the recording.
 - **Games are recorded automatically** (once switched on also for existing installations; can be turned off in Settings). Recordings stay on the PC.
 - One accent colour for all buttons, switches and sliders.

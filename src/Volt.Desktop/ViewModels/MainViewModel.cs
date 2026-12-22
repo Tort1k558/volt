@@ -47,7 +47,7 @@ public sealed class NavItem(string group, string key, string glyph, PageViewMode
     public string Glyph { get; } = glyph;
     public PageViewModel Page { get; } = page;
     public string Title => Loc.T(Key);
-    public string GroupTitle => Loc.T(Group);
+    public string GroupTitle => Group.Length == 0 ? "" : Loc.T(Group);
     public void Refresh() { Raise(nameof(Title)); Raise(nameof(GroupTitle)); }
 }
 
@@ -92,28 +92,33 @@ public sealed class MainViewModel : ObservableObject
         Search = new SearchViewModel(this);
         Settings = new SettingsViewModel(this);
 
-        Tools = new ToolsViewModel(this);
         Trouble = new TroubleViewModel(this);
 
-        // Five sections named after what the user is looking for. Rarely needed pages lie behind the start page of a section.
+        // Four sections named after what the user is looking for, then every tool directly in the side bar.
         var home = new HubViewModel(this, "nav.overview", new("nav.overview", Overview), new("nav.health", Health, behind: true));
         var games = new HubViewModel(this, "nav.records", new("nav.sessions", Sessions), new("nav.compare", Compare, behind: true), new("nav.games", Games, behind: true));
         var hardware = new HubViewModel(this, "nav.hardware", new("nav.system", SystemPage), new("nav.sensors", Sensors), new("nav.disks", Disks), new("nav.drivers", Drivers));
-        var tools = new HubViewModel(this, "nav.tools", new("nav.tools", Tools), new("nav.stress", Stress, behind: true), new("nav.memory", Memory, behind: true), new("nav.overclock", Overclock, behind: true),
-            new("nav.fans", Fans, behind: true), new("nav.benchmark", Benchmark, behind: true), new("nav.latency", Latency, behind: true), new("nav.space", Space, behind: true), new("nav.optimization", Optimization, behind: true));
-        Hubs = [home, games, hardware, tools];
-        const string group = "nav.label";
+        Hubs = [home, games, hardware];
+        const string group = "", tools = "nav.tools";
         NavItems =
         [
             new NavItem(group, "nav.overview", "\uE80F", home),
             new NavItem(group, "nav.records", "\uE7FC", games),
             new NavItem(group, "nav.crashes", "\uE783", Crashes),
             new NavItem(group, "nav.hardware", "\uE7F8", hardware),
-            new NavItem(group, "nav.tools", "\uE90F", tools),
+            new NavItem(tools, "nav.stress", "\uE73E", Stress),
+            new NavItem(tools, "nav.memory", "\uE964", Memory),
+            new NavItem(tools, "nav.overclock", "\uE7F4", Overclock),
+            new NavItem(tools, "nav.fans", "\uE767", Fans),
+            new NavItem(tools, "nav.benchmark", "\uEC4A", Benchmark),
+            new NavItem(tools, "nav.latency", "\uE916", Latency),
+            new NavItem(tools, "nav.space", "\uEDA2", Space),
+            new NavItem(tools, "nav.optimization", "\uE90F", Optimization),
             new NavItem(group, "nav.settings", "\uE713", Settings),
         ];
         NavFooter = [NavItems[^1]];
         NavView = new System.Windows.Data.ListCollectionView(NavItems) { Filter = o => o != NavFooter[0] };
+        NavView.GroupDescriptions!.Add(new System.Windows.Data.PropertyGroupDescription(nameof(NavItem.GroupTitle)));
         // Leaving a section closes the page that was open behind its start page.
         HubViewModel? before = home;
         PropertyChanged += (_, e) =>
@@ -196,7 +201,6 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<NavItem> NavItems { get; }
     public System.ComponentModel.ICollectionView NavView { get; }
     public IReadOnlyList<NavItem> NavFooter { get; }
-    public ToolsViewModel Tools { get; }
     public TroubleViewModel Trouble { get; }
 
     public RelayCommand ToggleRecordingCommand { get; }

@@ -30,7 +30,7 @@ disk activity or high memory commit → background work, page file, too little R
 ## 3. The PC shuts down, restarts or freezes
 
 1. **Blue screens**: stop code, probable driver and a hint for every crash.
-2. **Tools → Check stability → Full check** (15 minutes): CPU, memory and GPU together with a recording. A wrong result
+2. **Stability → Full check** (15 minutes): CPU, memory and GPU together with a recording. A wrong result
    means instability (overclock, XMP, voltage); a shutdown under load points to the power supply or overheating.
 3. If the PC turned off during the test, the background recording keeps the minutes before it — see Games.
 
@@ -60,8 +60,8 @@ disk activity or high memory commit → background work, page file, too little R
 | Keys | Action |
 |---|---|
 | Ctrl+K / Ctrl+F | Search pages, sensors, settings and actions |
-| Ctrl+1 … Ctrl+6 | Go to a section of the side bar |
-| Alt+← | Back to the start page of the section |
+| Ctrl+1 … Ctrl+9 | Go to a section of the side bar |
+| Alt+← | Back from a page such as "All checks" or "Compare" |
 | Ctrl+Alt+F | Explain why a program just froze |
 | Ctrl+R | Start / stop recording |
 | Ctrl+M, Ctrl+Alt+M | Marker in the recording (the second works from any program, even a game) |

@@ -32,7 +32,6 @@
         <DataTemplate DataType="{x:Type vm:OverclockViewModel}"><v:OverclockView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:MemoryViewModel}"><v:MemoryView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:FansViewModel}"><v:FansView/></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:ToolsViewModel}"><v:ToolsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:HubViewModel}"><v:HubView/></DataTemplate>
     </Window.Resources>
@@ -72,6 +71,21 @@
                          Background="Transparent" BorderThickness="0" Margin="8,8,8,0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          AutomationProperties.Name="{i:T nav.label}">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <!-- The first group has no name and therefore no header. -->
+                                    <Grid Margin="12,14,6,5" Visibility="{Binding Name, Converter={StaticResource Visible}}">
+                                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"
+                                                   Visibility="{Binding DataContext.CompactNav, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Hidden}}"/>
+                                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0"
+                                                Visibility="{Binding DataContext.CompactNav, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
