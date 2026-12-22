@@ -31,7 +31,6 @@
         <DataTemplate DataType="{x:Type vm:GamesViewModel}"><v:GamesView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:OverclockViewModel}"><v:OverclockView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:MemoryViewModel}"><v:MemoryView/></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:FansViewModel}"><v:FansView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:OverlayViewModel}"><v:OverlayView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}"><v:SettingsView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:HubViewModel}"><v:HubView/></DataTemplate>

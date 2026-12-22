@@ -154,7 +154,6 @@ if (!reportOnly)
                         }
                         // "--snapshot-example": a made-up freeze on its page.
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
-                        if (p == "fans" && e.Args.Contains("--snapshot-example")) _main.Fans.ShowExample();
                         // "--snapshot-tab=<n>": tab of the opened recording.
                         if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))
                         {

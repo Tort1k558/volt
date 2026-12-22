@@ -88,7 +88,6 @@ public sealed class MainViewModel : ObservableObject
         Games = new GamesViewModel(this);
         Overclock = new OverclockViewModel(this);
         Memory = new MemoryViewModel(this);
-        Fans = new FansViewModel(this);
         if (!services.Settings.OverlayGraph && services.Settings.OverlayItems is null)
             services.Settings.OverlayItems = OverlayLayout.Standard.Where(i => i != "graph").ToList();
         Overlay = new OverlayViewModel(this);
@@ -113,7 +112,6 @@ public sealed class MainViewModel : ObservableObject
             new NavItem(tools, "nav.stress", "\uE73E", Stress),
             new NavItem(tools, "nav.memory", "\uE964", Memory),
             new NavItem(tools, "nav.overclock", "\uE7F4", Overclock),
-            new NavItem(tools, "nav.fans", "\uE767", Fans),
             new NavItem(tools, "nav.benchmark", "\uEC4A", Benchmark),
             new NavItem(tools, "nav.latency", "\uE916", Latency),
             new NavItem(tools, "nav.space", "\uEDA2", Space),
@@ -200,7 +198,6 @@ public sealed class MainViewModel : ObservableObject
     public GamesViewModel Games { get; }
     public OverclockViewModel Overclock { get; }
     public MemoryViewModel Memory { get; }
-    public FansViewModel Fans { get; }
     public OverlayViewModel Overlay { get; }
     public SettingsViewModel Settings { get; }
     public ObservableCollection<NavItem> NavItems { get; }
@@ -653,7 +650,6 @@ public sealed class MainViewModel : ObservableObject
         _games?.Dispose();
         _overlay?.Close();
         Background.Stop();
-        Fans.Shutdown();
         Overclock.Shutdown();
         Memory.Shutdown();
         Stress.Shutdown();

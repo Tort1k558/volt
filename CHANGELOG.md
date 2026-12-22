@@ -15,7 +15,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Result after a game** as a notification: average FPS, stutters and what caused most of them.
 - **Overlay page** with a live preview: choose every value (FPS, 1 % low, latency, clocks, temperatures, power, fan, memory, time …), up to eight more of any sensor, the order of the lines, one line or several, ready-made sets and warning colours. Its settings moved there from Settings.
 - **What grew** (Disk space → Folder map): sizes from earlier scans of a drive are kept, and Volt shows which folders and files grew or shrank since then. Every change is listed once, where it happened.
-- **Fan noise** (Tests and tuning): runs a motherboard fan from 100 % down to 40 % and finds with the microphone up to which speed it is not heard and where it hums, as advice for the BIOS fan curve. The sound is never stored; at 80 °C, on an unknown temperature and on cancelling the board gets the fan back. Volt does not control fans permanently.
 - **Would an upgrade help?** in every game recording: the frame rate a faster graphics card or processor could reach before the other part becomes the limit. The estimate must first reproduce the recorded frame rate; with a frame cap Volt gives none.
 - **Automatic graphics card tuning** (Overclocking → Graphics card, AMD Radeon): finds the lowest stable voltage, steps back by a margin and shows power, temperatures, fan speed and test speed before and after. Two goals: cooler and quieter at the same speed, or faster at the same power limit.
   - Every step is checked under a steady load and under irregular bursts; bursts reach the highest clocks, where too low a voltage fails first.
@@ -27,7 +26,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Four sections** — Home · Games · Crashes · My PC — with every tool directly below them in the side bar and Settings at the bottom.
   - *Games*: one page per recording that begins with the answer; comparing with the previous recording of the same game is one click.
   - *Crashes*: blue screens, crashed programs and programs that stopped responding on one page.
-  - *Tools*: stability, memory test, graphics card, fan noise, speed, latency, disk space and Windows settings are one click away; no tabs inside tabs.
+  - *Tools*: stability, memory test, graphics card, speed, latency, disk space and Windows settings are one click away; no tabs inside tabs.
   - Duplicates are gone: one memory test instead of two, cleanup is part of disk space, memory findings are part of the health check, and what limited the frame rate is shown in the recording.
 - **Games are recorded automatically** (once switched on also for existing installations; can be turned off in Settings). Recordings stay on the PC.
 - One accent colour for all buttons, switches and sliders.

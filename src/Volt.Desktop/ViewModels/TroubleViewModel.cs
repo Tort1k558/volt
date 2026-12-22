@@ -84,7 +84,7 @@ public sealed class TroubleViewModel : ObservableObject
         bool hot = cpu >= 90 || gpu >= 100;
         // An idle PC is always cool; that says nothing about a game.
         string verdict = hot ? "trouble.heat.hot" : double.IsNaN(cpu) && double.IsNaN(gpu) ? "trouble.heat.none" : load < 60 ? "trouble.heat.idle" : "trouble.heat.fine";
-        var actions = new List<TroubleAction> { Go("tool.gpu", _main.Overclock, main: true), Go("tool.noise", _main.Fans) };
+        var actions = new List<TroubleAction> { Go("tool.gpu", _main.Overclock, main: true) };
         Show(Loc.T(verdict), Loc.F("trouble.heat.text", T(cpu), T(gpu)) + " " + Loc.T(verdict + ".text"), actions);
     }
 }

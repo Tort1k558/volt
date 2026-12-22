@@ -33,17 +33,6 @@ public sealed class LhmSource : ISensorSource
     /// <summary>True when the kernel driver is installed and this process may use it.</summary>
     public bool DriverAvailable { get; private set; }
 
-    /// <summary>Fans of the motherboard with a speed sensor, a control and something connected. Graphics card fans are left to their driver.</summary>
-    public IReadOnlyList<Volt.Windows.Fans.BoardFan> Fans()
-    {
-        if (!DriverAvailable) return [];
-        var list = new List<Volt.Windows.Fans.BoardFan>();
-        foreach (var chip in _hardware.Where(h => h.HardwareType == HardwareType.SuperIO))
-            foreach (var speed in chip.Sensors.Where(s => s.SensorType == SensorType.Fan && s.Value > 0))
-                if (chip.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Control && s.Index == speed.Index)?.Control is { } control) list.Add(new(speed, control));
-        return list;
-    }
-
     public static bool IsDriverInstalled()
     {
         try { return LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled; }
