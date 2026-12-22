@@ -10,7 +10,8 @@ public sealed class CrashRow(CrashInfo c)
     public string Time => c.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture);
     public string Code => c.Code;
     public string Name => CrashAnalyzer.Name(c.BugCheck);
-    public string Driver => c.ProbableDriver ?? (c.Source == "dump" ? Loc.T("crash.noDriver") : Loc.T("crash.noDump"));
+    public string Driver => c.ProbableDriver is { } driver ? Loc.T("crash.driver") + ": " + driver
+        : Loc.T(c.Source == "dump" ? "crash.noDriver" : "crash.eventsOnly");
     public string Stack => c.StackDrivers.Count > 1 ? Loc.F("crash.stack", string.Join(", ", c.StackDrivers)) : "";
     public string Parameters => string.Join("  ", c.Parameters.Select(p => $"0x{p:X}"));
     public string Hint => CrashAnalyzer.HintKey(c.BugCheck) is { } key ? Loc.T(key) : "";
@@ -35,6 +36,22 @@ public sealed class CrashesViewModel : PageViewModel
         RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Busy);
         RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Services.Elevated);
         OpenFolderCommand = new RelayCommand(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", CrashAnalyzer.MinidumpFolder) { UseShellExecute = true }));
+    }
+
+    private List<CrashRow> _all = [];
+    private int _period = 1;
+    private DateTime _cutoff;
+    public int Period
+    {
+        get => _period;
+        set { if (value is 0 or 1 && Set(ref _period, value)) FilterRows(); }
+    }
+    public string EmptyText => _loaded && Rows.Count == 0 ? Loc.T(Period == 0 ? "crash.recentEmpty" : "crash.none") : "";
+    private void FilterRows()
+    {
+        Rows.Clear();
+        foreach (var row in _all.Where(r => Period == 1 || r.Info.TimeUtc > _cutoff)) Rows.Add(row);
+        Raise(nameof(EmptyText));
     }
 
     public ObservableCollection<CrashRow> Rows { get; } = [];
@@ -69,21 +86,21 @@ public sealed class CrashesViewModel : PageViewModel
         try
         {
             var (crashes, needsAdmin) = await Task.Run(() => (CrashAnalyzer.Read(), CrashAnalyzer.DumpsNeedAdmin()));
-        var appGroups = await Task.Run(() => AppCrashes.Group(AppCrashes.Read(30)));
-        AppCrashRows.Clear();
-        var culture = Loc.Instance.Localizer.Culture;
-        foreach (var g in appGroups.Take(10))
-            AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.App, g.Module.Length > 0 ? g.Module : "?", g.Count),
-                Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind), g.ModuleKind == "gpu"));
-        AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
+            var appGroups = await Task.Run(() => AppCrashes.Group(AppCrashes.Read(30)));
+            AppCrashRows.Clear();
+            var culture = Loc.Instance.Localizer.Culture;
+            foreach (var g in appGroups.Take(10))
+                AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.App, g.Module.Length > 0 ? g.Module : "?", g.Count),
+                    Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind), g.ModuleKind == "gpu"));
+            AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
             NeedsAdmin = needsAdmin;
-            Rows.Clear();
-            foreach (var c in crashes) Rows.Add(new CrashRow(c));
+            _all = crashes.OrderByDescending(c => c.TimeUtc).Select(c => new CrashRow(c)).ToList();
+            _cutoff = DateTime.UtcNow.AddDays(-30);
             TopDrivers.Clear();
             foreach (var g in crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()))
                 TopDrivers.Add(new DriverCount(g.Key, g.Count()));
             Raise(nameof(HasTopDrivers));
-            var recent = crashes.Count(c => c.TimeUtc > DateTime.UtcNow.AddDays(-30));
+            var recent = crashes.Count(c => c.TimeUtc > _cutoff);
             Summary = crashes.Count == 0 ? Loc.T("crash.none") : Loc.F("crash.summary", crashes.Count, recent);
             // The most frequent stop codes: repeated codes point to one cause more than single ones.
             var top = crashes.GroupBy(c => c.BugCheck).OrderByDescending(g => g.Count()).Take(3)
@@ -97,10 +114,12 @@ public sealed class CrashesViewModel : PageViewModel
                 TopCodes.Add($"{CrashAnalyzer.Name(g.Key)} × {g.Count()}");
             foreach (string p in new[] { nameof(YearCount), nameof(RecentCount), nameof(AppCrashCount) }) Raise(p);
             _loaded = true;
+            FilterRows();
         }
         finally
         {
             Busy = false;
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
     }
 

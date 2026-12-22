@@ -8,6 +8,16 @@ namespace Volt.Desktop.ViewModels;
 
 public sealed class HealthRow(HealthItem item)
 {
+    public string? Destination => Item.Key switch
+    {
+        "disk.lowSpace" => "nav.cleaner",
+        _ when Item.Area == "devices" => "nav.drivers",
+        _ when Item.Area == "storage" => "nav.disks",
+        _ when Item.Area == "temperature" => "nav.sensors",
+        _ when Item.Area is "memory" or "graphics" => "nav.system",
+        _ => null,
+    };
+    public string ActionTitle => Destination is { } key && IsWarning ? Loc.T(key) : "";
     public HealthItem Item { get; } = item;
     public HealthLevel Level => Item.Level;
     public string Symbol => Item.Level switch { HealthLevel.Ok => "✓", HealthLevel.Info => "ℹ", HealthLevel.Warning => "⚠", HealthLevel.Problem => "⛔", _ => "?" };
@@ -40,15 +50,47 @@ public sealed class HealthRow(HealthItem item)
 public sealed class HealthViewModel : PageViewModel
 {
     private bool _busy, _loaded;
-    private string _summary = "";
+    private string _summary = Loc.T("health.checking");
+    private DateTime _checkedAt;
+    private int _filter;
+    public int Filter
+    {
+        get => _filter;
+        set { if (value >= 0 && Set(ref _filter, value)) ApplyFilter(); }
+    }
+    public string CheckedText => _loaded ? Loc.F("health.checked", _items.Count - NotCheckedCount, _items.Count, _checkedAt) : "";
+    public bool Empty => _loaded && !Busy && Rows.Count == 0;
+    public int Total => _items.Count;
+    private void ApplyFilter()
+    {
+        Rows.Clear();
+        foreach (var item in _items)
+        {
+            bool include = Filter switch
+            {
+                1 => item.Level is HealthLevel.Warning or HealthLevel.Problem,
+                2 => item.Level == HealthLevel.NotChecked,
+                3 => item.Level == HealthLevel.Info,
+                4 => item.Level == HealthLevel.Ok,
+                _ => true,
+            };
+            if (include) Rows.Add(new(item));
+        }
+        Raise(nameof(Empty));
+    }
     private List<HealthItem> _items = [];
 
     public HealthViewModel(MainViewModel main) : base(main)
     {
+        OpenSectionCommand = new RelayCommand(p =>
+        {
+            if (p is string key && Main.FindPage(key) is { } page) Main.Navigate(page);
+        });
         RefreshCommand = new RelayCommand(() => _ = RunAsync(), () => !Busy);
     }
 
     public ObservableCollection<HealthRow> Rows { get; } = [];
+    public RelayCommand OpenSectionCommand { get; }
     public RelayCommand RefreshCommand { get; }
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
@@ -56,10 +98,6 @@ public sealed class HealthViewModel : PageViewModel
     public int InfoCount { get; private set; }
     public int OkCount { get; private set; }
     public int NotCheckedCount { get; private set; }
-    /// <summary>Share of checked items without warnings or problems, 0..100.</summary>
-    public double Score { get; private set; }
-    public string ScoreText => _loaded ? $"{Score:0}" : "…";
-
     public override void OnShown()
     {
         if (!_loaded && !Busy) _ = RunAsync();
@@ -68,6 +106,8 @@ public sealed class HealthViewModel : PageViewModel
     private async Task RunAsync()
     {
         Busy = true;
+        Raise(nameof(Empty));
+        Summary = Loc.T("health.checking");
         try
         {
             var hub = Services.Hub;
@@ -97,29 +137,40 @@ public sealed class HealthViewModel : PageViewModel
                 list.AddRange(extra);
                 return list;
             });
+            _checkedAt = DateTime.Now;
+            if (!_loaded && _items.Any(i => i.Level is HealthLevel.Warning or HealthLevel.Problem)) _filter = 1;
             _loaded = true;
             Fill();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex.GetType().Name);
+            Summary = Loc.T("health.failed");
         }
         finally
         {
             Busy = false;
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            Raise(nameof(Empty));
         }
     }
 
     private void Fill()
     {
-        Rows.Clear();
-        foreach (var item in _items.OrderByDescending(i => i.Level switch { HealthLevel.Problem => 4, HealthLevel.Warning => 3, HealthLevel.Info => 2, HealthLevel.NotChecked => 1, _ => 0 }))
-            Rows.Add(new HealthRow(item));
+        _items = _items.OrderByDescending(i => i.Level switch
+        {
+            HealthLevel.Problem => 4, HealthLevel.Warning => 3, HealthLevel.NotChecked => 2, HealthLevel.Info => 1, _ => 0
+        }).ToList();
+        if (_filter == 1 && !_items.Any(i => i.Level is HealthLevel.Warning or HealthLevel.Problem)) _filter = 0;
+        ApplyFilter();
         int bad = _items.Count(i => i.Level is HealthLevel.Warning or HealthLevel.Problem);
         ProblemCount = bad;
         InfoCount = _items.Count(i => i.Level == HealthLevel.Info);
         OkCount = _items.Count(i => i.Level == HealthLevel.Ok);
         NotCheckedCount = _items.Count(i => i.Level == HealthLevel.NotChecked);
         int checkedCount = _items.Count - NotCheckedCount;
-        Score = checkedCount == 0 ? 0 : (checkedCount - bad) * 100.0 / checkedCount;
-        foreach (string p in new[] { nameof(ProblemCount), nameof(InfoCount), nameof(OkCount), nameof(NotCheckedCount), nameof(Score), nameof(ScoreText) }) Raise(p);
-        Summary = bad == 0 ? Loc.F("health.summary.ok", _items.Count(i => i.Level == HealthLevel.Ok)) : Loc.F("health.summary.issues", bad, _items.Count);
+        foreach (string p in new[] { nameof(ProblemCount), nameof(InfoCount), nameof(OkCount), nameof(NotCheckedCount), nameof(Filter), nameof(Total), nameof(CheckedText) }) Raise(p);
+        Summary = checkedCount == 0 ? Loc.T("health.noData") : bad == 0 ? Loc.F("health.summary.ok", _items.Count(i => i.Level == HealthLevel.Ok)) : Loc.F("health.summary.issues", bad, checkedCount);
     }
 
     public override void OnLanguageChanged()

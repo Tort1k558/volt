@@ -516,7 +516,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public async Task StopRecordingAsync()
+    public async Task StopRecordingAsync(bool openSession = true)
     {
         if (!IsRecording || _busyRecording) return;
         _busyRecording = true;
@@ -530,7 +530,7 @@ public sealed class MainViewModel : ObservableObject
             Services.Frames.FixedTarget = null;
             if (app is not null) Services.Database.SetFramesApp(id, app);
             OnRecordingStateChanged();
-            await AnalyzeAndOpenAsync(id);
+            await AnalyzeAndOpenAsync(id, openSession);
         }
         finally
         {
@@ -539,7 +539,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private async Task AnalyzeAndOpenAsync(long id)
+    private async Task AnalyzeAndOpenAsync(long id, bool openSession = true)
     {
         await Task.Run(() => SessionAnalyzer.Analyze(Services.Database, id, data =>
         {
@@ -549,6 +549,7 @@ public sealed class MainViewModel : ObservableObject
             return events;
         }));
         Services.NotifySessionsChanged();
+        if (!openSession) return;
         Sessions.SelectSession(id);
         Navigate(Sessions);
     }

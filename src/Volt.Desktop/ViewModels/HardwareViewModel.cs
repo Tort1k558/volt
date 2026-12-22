@@ -14,25 +14,18 @@ public sealed partial class SystemViewModel
     private IReadOnlyList<InfoSection> _software = [];
     private bool _readingSoftware;
     public bool ReadingSoftware { get => _readingSoftware; private set => Set(ref _readingSoftware, value); }
-    public bool Expert
+    public sealed record ComponentCard(InfoRow Row, InfoSection Section);
+    public IReadOnlyList<ComponentCard> Cards { get; private set; } = [];
+    public IReadOnlyList<SensorRow> OtherSensors { get; private set; } = [];
+    private RelayCommand? _openComponent;
+    public RelayCommand OpenComponentCommand => _openComponent ??= new RelayCommand(item =>
     {
-        get => Services.Settings.ExpertHardware;
-        set
-        {
-            if (value == Expert) return;
-            Services.Settings.ExpertHardware = value;
-            Services.Settings.Save();
-            Raise();
-            Raise(nameof(Mode));
-            ApplySearch(Selected?.Key);
-            if (value && _software.Count == 0) _ = LoadSoftwareAsync();
-        }
-    }
+        if (item is InfoSection section) Selected = section;
+    });
 
-    public string Mode => Loc.T(Expert ? "hw.expert" : "hw.basic");
     private async Task LoadSoftwareAsync()
     {
-        if (ReadingSoftware || !Expert) return;
+        if (ReadingSoftware) return;
         ReadingSoftware = true;
         try
         {
@@ -50,14 +43,14 @@ public sealed partial class SystemViewModel
             }
             _software = sections;
             // The software list can be ready before the hardware: then it waits, so the page still opens on the summary.
-            if (Expert && Sections.Count > 0) ApplySearch(Selected?.Key);
+            if (Sections.Count > 0) ApplySearch(Selected?.Key);
         }
         catch (Exception e)
         {
             System.Diagnostics.Debug.WriteLine(e.GetType().Name);
             Main.ShowBanner(Loc.T("hw.error"));
         }
-        finally { ReadingSoftware = false; }
+        finally { ReadingSoftware = false; Raise(nameof(NoMatches)); }
     }
 
     private string _search = "";
@@ -67,11 +60,12 @@ public sealed partial class SystemViewModel
     private IReadOnlyList<PropertyGroup> _groups = [];
     private int _liveColumns = 3;
     public int LiveColumns { get => _liveColumns; set => Set(ref _liveColumns, value); }
+    public RelayCommand ClearSearchCommand { get; }
     public RelayCommand CopyValueCommand { get; }
     public IReadOnlyList<InfoSection> VisibleSections => _visibleSections;
     public IReadOnlyList<SensorRow> Live => _live;
     public IReadOnlyList<PropertyGroup> Groups => _groups;
-    public bool NoMatches => !Loading && _loaded && _visibleSections.Count == 0;
+    public bool NoMatches => !Loading && !ReadingSoftware && _loaded && _visibleSections.Count == 0;
     public string Search
     {
         get => _search;
@@ -94,12 +88,13 @@ public sealed partial class SystemViewModel
 
     private void ApplySearch(string? keep)
     {
-        IEnumerable<InfoSection> sections = Expert ? Sections.Concat(_software) : Sections;
+        IEnumerable<InfoSection> sections = Sections.Concat(_software);
         _visibleSections = sections.Where(s => MatchingRows(s).Any()).ToList();
         _selected = null;
         Raise(nameof(Selected));
         Raise(nameof(VisibleSections));
-        _selected = _visibleSections.FirstOrDefault(s => s.Key == keep) ?? _visibleSections.FirstOrDefault();
+        _selected = _visibleSections.FirstOrDefault(s => s.Title.Equals(Search.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? _visibleSections.FirstOrDefault(s => s.Key == keep) ?? _visibleSections.FirstOrDefault();
         Raise(nameof(Selected));
         Raise(nameof(NoMatches));
         ShowSection();
@@ -107,9 +102,12 @@ public sealed partial class SystemViewModel
 
     private void ShowSection()
     {
-        var rows = Selected == null ? Enumerable.Empty<InfoRow>() : MatchingRows(Selected);
-        if (!Expert && string.IsNullOrWhiteSpace(Search) && Selected is { Key: "cpu" or "gpu" or "board" or "ram" or "storage" })
-            rows = rows.Where(r => r.Group == "hw.specs");
+        IEnumerable<InfoRow> rows = Selected == null ? [] : MatchingRows(Selected);
+        Cards = Selected?.Key == "summary" && string.IsNullOrWhiteSpace(Search)
+            ? rows.Join(Sections, r => r.Target, s => s.Key, (r, s) => new ComponentCard(r, s)).ToList()
+            : [];
+        Raise(nameof(Cards));
+        if (Cards.Count > 0) rows = rows.Where(r => !Cards.Any(c => c.Row == r));
         _groups = rows.GroupBy(r => r.Group)
             .Select(g => new PropertyGroup(Loc.T(g.Key), g.ToList())).ToList();
         Raise(nameof(Groups));
@@ -121,14 +119,14 @@ public sealed partial class SystemViewModel
         string? key = Selected?.Key;
         if (!Main.SensorsReady || key is null || !string.IsNullOrWhiteSpace(Search))
         {
-            if (_live.Count > 0) { _live = []; Raise(nameof(Live)); }
+            SetReadings([], []);
             return;
         }
 
         bool Include(SensorRow r) => key switch
         {
             "summary" => r.Metric.Role is MetricRole.CpuLoadTotal or MetricRole.GpuLoad or MetricRole.RamUsed,
-            "cpu" => r.Kind == DeviceKind.Cpu && (Expert || r.Metric.Role != MetricRole.CpuLoadCore),
+            "cpu" => r.Kind == DeviceKind.Cpu,
             "gpu" => r.Kind == DeviceKind.Gpu,
             "ram" => r.Kind == DeviceKind.Memory && r.Metric.Role is MetricRole.RamUsed or MetricRole.RamAvailable or MetricRole.CommitPercent,
             "storage" => r.Kind == DeviceKind.Storage && r.Metric.Role != MetricRole.DiskHealth,
@@ -140,10 +138,23 @@ public sealed partial class SystemViewModel
         };
         var sensors = Main.Sensors;
         if (sensors.AllRows.Any(Include)) sensors.OnTick();
-        var rows = sensors.AllRows.Where(r => r.Ok && Include(r)).Take(Expert || key is "cooling" or "storage" ? int.MaxValue : 3).ToList();
-        if (_live.SequenceEqual(rows)) return;
-        _live = rows;
-        Raise(nameof(Live));
+        var rows = sensors.AllRows.Where(r => r.Ok && Include(r)).ToList();
+        var primary = rows.OrderBy(r => r.Metric.Role switch
+        {
+            MetricRole.CpuLoadTotal or MetricRole.GpuLoad or MetricRole.RamUsed => 0,
+            MetricRole.CpuTemperature or MetricRole.GpuTemperature or MetricRole.DiskTemperature => 1,
+            MetricRole.CpuPower or MetricRole.GpuPower => 2,
+            MetricRole.CpuLoadCore => 4,
+            _ => 3,
+        }).DistinctBy(r => r.Metric.Role == MetricRole.None ? r.Name : r.Metric.Role.ToString())
+          .Take(3).ToList();
+        SetReadings(primary, rows.Except(primary).ToList());
+    }
+
+    private void SetReadings(IReadOnlyList<SensorRow> primary, IReadOnlyList<SensorRow> other)
+    {
+        if (!_live.SequenceEqual(primary)) { _live = primary; Raise(nameof(Live)); }
+        if (!OtherSensors.SequenceEqual(other)) { OtherSensors = other; Raise(nameof(OtherSensors)); }
     }
 
     private void AddHardware(List<InfoSection> list, ConfigSnapshot snap, List<DeviceRow> devices)

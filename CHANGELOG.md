@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.28.0-alpha.1] — 2026-12-22
+
+### Added
+- **Stability profiles**: Quick (5 min), Full (15 min), Long (1 h), Processor, Memory and Graphics card, with one start button, live state per component and a verdict (stable, calculation errors, driver reset, temperature limit, not enough memory, stopped) with the next step. A combined check links to its recording.
+- **Disk analysis** (Maintenance → Optimization): largest folders and files on a drive or in a folder, filters by size and by time without activity, drill-down and "show in Explorer". Read-only; file contents are never opened and links are not followed.
+- **Task Scheduler** (Maintenance → Optimization): tasks with state, last and next run and result code, search and filters. Read-only.
+
+### Changed
+- **Health check**: filters with counters (attention, not checked, notes, OK) instead of a numeric score, and a button to the page where the finding can be handled.
+- **Blue screens**: 30 days / year switch.
+- **Hardware → System**: the summary is a set of cards that open the matching section; every section shows all details, so the Basic/Expert switch is gone.
+- **Optimization**: settings are added to a queue with "Select" and applied together after confirmation; nothing is preselected.
+- README and SPEC now describe what Volt can change on request (drivers, Windows settings, AMD graphics card tuning).
+
+### Fixed
+- If one half of a combined stability check stops early, the other half stops too instead of running on alone.
+- A memory test that could not reserve any memory reports that instead of finishing without testing.
+
 ## [0.27.0-alpha.1] — 2026-12-20
 
 ### Added

@@ -57,7 +57,7 @@ Every finding says what was observed, what to try next, and **what it does not p
 |---|---|
 | **Benchmark** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute), disks. Median of five runs, history, Volt Score, **community comparison**. |
 | **Latency** | Memory/cache latency curve from 4 KB to 512 MB with L1/L2/L3 marks; **core-to-core latency matrix**; **DPC/ISR latency per driver** (kernel ETW, as LatencyMon). |
-| **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Time and temperature limits, stop on first error. |
+| **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Six ready-made checks with one start button and a verdict with the next step. Time and temperature limits, stop on first error. |
 
 **System**
 
@@ -109,7 +109,7 @@ Recordings are stored in `%LOCALAPPDATA%\Volt`. To keep everything next to the p
 | **Normal user (default)** | CPU load per thread and effective frequency, firmware performance limit, physical memory and commit charge, GPU load/temperatures/hot spot/power/VRAM/fan through the vendor API (verified so far on AMD Radeon RX 6700 XT — see [tested hardware](docs/SENSOR_COVERAGE.md)), disk health, ACPI thermal zones and their throttling flag (mostly laptops), Windows hardware events, all inventory, benchmarks and the stability test. |
 | **Administrator + [PawnIO](https://pawnio.eu) driver** | Additionally CPU package temperature, power and voltages, per-core clocks, motherboard temperatures and fans (through LibreHardwareMonitor). |
 
-Volt **never installs drivers** and never changes clocks, voltages, fan curves or BIOS settings. If you want the extended sensors, install PawnIO yourself and use *Restart as administrator* on the Overview page. When a metric is not available, Volt shows *No access* or *Not supported* — never a zero — and checks that need it are reported as *Not checked*, not as "OK".
+Volt changes nothing on its own. Driver updates, Windows settings and AMD graphics card tuning are applied **only when you choose and confirm them**; it never changes CPU voltages or BIOS settings and never installs the PawnIO sensor driver. If you want the extended sensors, install PawnIO yourself and use *Restart as administrator* on the Overview page. When a metric is not available, Volt shows *No access* or *Not supported* — never a zero — and checks that need it are reported as *Not checked*, not as "OK".
 
 ## Honest diagnostics
 
@@ -167,11 +167,11 @@ Frame capture uses [Intel PresentMon](https://github.com/GameTechDev/PresentMon)
 
 ## Roadmap
 
-- **0.3** — Vulkan/D3D12 GPU tests, frame-time comparison between sessions, overlay positions and themes, per-game profiles.
-- **0.4** — NVMe/SATA self-test start, extended battery report, more PCIe/USB topology.
+- **Next** — disk space helper, step-by-step blue screen investigation, stutter causes in game recordings, in-app update.
+- **Later** — CPU power limits (PPT/TDC/EDC), AGESA version, SSD endurance (TBW), Vulkan/D3D12 GPU tests.
 - **1.0** — signed releases, documented compatibility matrix from community reports.
 
-See [docs/SPEC.md](docs/SPEC.md) for the full specification and what is intentionally out of scope (overclocking, registry "cleaning", driver installation, PSU verdicts from software sensors, cloud).
+See [docs/SPEC.md](docs/SPEC.md) for the full specification and what is intentionally out of scope (CPU voltage changes from Windows, registry "cleaning", PSU verdicts from software sensors, cloud).
 
 ## Contributing
 

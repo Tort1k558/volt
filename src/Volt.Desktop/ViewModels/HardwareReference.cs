@@ -22,7 +22,7 @@ public sealed partial class SystemViewModel
         }
         if (!adapters.Any(a => a.VendorId == 0x1002) || AmdTuning.Shared?.Read() is not { } amd) return;
         gpu.Add("ADLX", amd.GpuName, "hw.detail");
-        if (amd.PowerLimit is int limit) gpu.Add(Loc.T("hw.powerLimit"), $"{limit:+0;-0;0} %", "hw.detail");
+        if (amd.PowerLimit is int limit) gpu.Add(Loc.T("hw.powerOffset"), $"{limit:+0;-0;0} %", "hw.detail");
         if (amd.MaxClock > 0) gpu.Add(Loc.T("hw.clockLimit"), $"{amd.MaxClock} MHz", "hw.detail");
         if (amd.VramClock > 0) gpu.Add(Loc.T("hw.clockMem"), $"{amd.VramClock} MHz", "hw.detail");
         if (amd.Voltage > 0) gpu.Add(Loc.T("hw.voltage"), $"{amd.Voltage} mV", "hw.detail");

@@ -25,7 +25,7 @@ public sealed class GpuStressPanel : ObservableObject
     public GpuStressPanel(StressViewModel owner)
     {
         _owner = owner;
-        StartCommand = new RelayCommand(Start, () => _test is null && Adapter is not null && (Compute || Vram));
+        StartCommand = new RelayCommand(Start, () => !_owner.AnyRunning && Adapter is not null && (Compute || Vram));
         StopCommand = new RelayCommand(() => _test?.Stop(), () => _test is not null);
         _ = LoadAdaptersAsync();
     }
@@ -93,7 +93,21 @@ public sealed class GpuStressPanel : ObservableObject
         StartCore(Duration, Compute, Vram);
     }
 
-    /// <summary>Starts compute + video memory without asking (used by the combined test).</summary>
+    /// <summary>Errors and stop reason of the last finished run (for the verdict of a stability profile).</summary>
+    public long LastErrors { get; private set; }
+    public GpuStressStop LastReason { get; private set; }
+    public bool HasAdapter => Adapter is not null;
+
+    public bool HasErrors { get; private set; }
+    private bool _activeCompute, _activeVram;
+    public void ResetResult()
+    {
+        LastReason = GpuStressStop.None;
+        LastErrors = 0;
+        HasErrors = false;
+    }
+
+    /// <summary>Starts compute + video memory without asking (used by the stability profiles).</summary>
     public void StartSilently(TimeSpan duration)
     {
         if (Adapter is null || _test is not null) { _owner.OnGpuStopped(); return; }
@@ -104,6 +118,9 @@ public sealed class GpuStressPanel : ObservableObject
 
     private void StartCore(TimeSpan duration, bool compute, bool vram)
     {
+        ResetResult();
+        _activeCompute = compute;
+        _activeVram = vram;
         _activeDuration = duration;
         _test = new GpuStressTest(Adapter!, new GpuStressOptions
         {
@@ -112,7 +129,18 @@ public sealed class GpuStressPanel : ObservableObject
         }, GpuTemperature);
         _test.Stopped += reason => Application.Current?.Dispatcher.BeginInvoke(() => OnStopped(reason));
         _startedUtc = DateTime.UtcNow;
-        _test.Start();
+        try { _test.Start(); }
+        catch (Exception ex)
+        {
+            _test.Dispose();
+            _test = null;
+            LastReason = GpuStressStop.Error;
+            State = Loc.F("stress.failed", ex.Message);
+            _owner.Main.ShowBanner(State, error: true);
+            _owner.OnGpuStopped();
+            return;
+        }
+        _owner.OnGpuStarted();
         State = Loc.T("stress.running");
         RaiseRunning();
     }
@@ -123,6 +151,8 @@ public sealed class GpuStressPanel : ObservableObject
         var s = _test.Status();
         Update(s);
         long errors = s.ComputeErrors + s.VramErrors;
+        LastErrors = errors;
+        LastReason = reason;
         State = Loc.T("gpustress.stop." + reason) + " " + (errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", errors))
                 + (reason switch
                 {
@@ -163,9 +193,10 @@ public sealed class GpuStressPanel : ObservableObject
     {
         var culture = Loc.Instance.Localizer.Culture;
         Elapsed = $"{ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds)} / {ValueFormatter.Duration((long)(_activeDuration > TimeSpan.Zero ? _activeDuration : Duration).TotalMilliseconds)}";
-        ComputeText = Compute ? Loc.F("gpustress.computeWork", s.ComputePasses.ToString("N0", culture)) : "—";
-        VramText = Vram ? Loc.F("gpustress.vramWork", ValueFormatter.Bytes(s.VramBytes, culture), s.VramPasses.ToString("N0", culture)) : "—";
+        ComputeText = _activeCompute ? Loc.F("gpustress.computeWork", s.ComputePasses.ToString("N0", culture)) : "—";
+        VramText = _activeVram ? Loc.F("gpustress.vramWork", ValueFormatter.Bytes(s.VramBytes, culture), s.VramPasses.ToString("N0", culture)) : "—";
         long errors = s.ComputeErrors + s.VramErrors;
+        HasErrors = errors > 0;
         Errors = errors == 0 ? "✓ 0" : $"⚠ {errors} ({Loc.F("gpustress.errorsSplit", s.ComputeErrors, s.VramErrors)})";
         Temperature = s.Temperature is { } t ? $"{t:0.0} °C" : Loc.T("status.NotSupported");
     }

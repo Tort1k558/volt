@@ -13,15 +13,16 @@
     </UserControl.Resources>
     <DockPanel Margin="24,16,16,14">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <ToggleButton IsChecked="{Binding Expert}" Content="{Binding Mode}" ToolTip="{i:T hw.expertTips}" VerticalAlignment="Center"
-                          Style="{StaticResource ToggleChip}" AutomationProperties.Name="{i:T hw.expert}" AutomationProperties.AutomationId="ExpertHardware"/>
-            <Grid Width="210" Margin="0,0,10,6">
-                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" Height="36" Padding="32,0,6,0"
+            <Grid Width="270" Margin="0,0,10,6">
+                <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" Height="36" Padding="32,0,32,0"
                          VerticalContentAlignment="Center" AutomationProperties.Name="{i:T hw.search}"/>
                 <TextBlock Text="&#xE721;" Style="{StaticResource ToolIcon}" HorizontalAlignment="Left" IsHitTestVisible="False"
                            Foreground="{DynamicResource MutedTextBrush}" Margin="10,0,0,0"/>
                 <TextBlock Text="{i:T hw.search}" Foreground="{DynamicResource MutedTextBrush}" IsHitTestVisible="False" Margin="34,0,0,0"
                            VerticalAlignment="Center" Visibility="{Binding Search, Converter={StaticResource Hidden}}"/>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Width="28" Height="28" FontSize="11" Margin="0,0,3,0"
+                        Style="{StaticResource InventoryIcon}" Content="&#xE711;" Command="{Binding ClearSearchCommand}"
+                        Visibility="{Binding Search, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T hw.clearSearch}"/>
             </Grid>
             <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
                 <Button Content="&#xE72C;" Command="{Binding RefreshCommand}" Style="{StaticResource InventoryIcon}"
@@ -42,7 +43,7 @@
         <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="3" Margin="0,0,0,8"
                      Visibility="{Binding ReadingSoftware, Converter={StaticResource Visible}}"/>
         <TextBlock DockPanel.Dock="Top" Text="{i:T hw.none}" Style="{StaticResource Muted}" Visibility="{Binding NoMatches, Converter={StaticResource Visible}}"/>
-        <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding Selected}" DisplayMemberPath="Title" IsSynchronizedWithCurrentItem="True"
+        <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding Selected}" DisplayMemberPath="Title" IsSynchronizedWithCurrentItem="False"
                   AutomationProperties.Name="{i:T nav.system}" Margin="0,0,0,10">
             <ComboBox.Style>
                 <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
@@ -55,7 +56,7 @@
                 </Style>
             </ComboBox.Style>
         </ComboBox>
-        <ListBox IsSynchronizedWithCurrentItem="True" x:Name="SectionList" DockPanel.Dock="Left" Width="206" Margin="0,0,16,0" Background="Transparent" BorderThickness="0"
+        <ListBox IsSynchronizedWithCurrentItem="False" x:Name="SectionList" DockPanel.Dock="Left" Width="206" Margin="0,0,16,0" Background="Transparent" BorderThickness="0"
                  ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  AutomationProperties.Name="{i:T nav.system}">
             <ListBox.Style>
@@ -69,21 +70,23 @@
             </ListBox.Style>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                     <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
                 </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <DockPanel Margin="2,4" ToolTip="{Binding Title}">
+                    <DockPanel Margin="2,5" ToolTip="{Binding Title}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Rows.Count}" Style="{StaticResource Muted}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding Glyph}" Style="{StaticResource ToolIcon}" Width="24" Margin="0,0,5,0"/>
-                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Margin="0,0,4,0" VerticalAlignment="Center"/>
                     </DockPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
         <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="0,0,6,0">
-                <TextBlock Text="{Binding Selected.Title}" Style="{StaticResource SectionTitle}" FontSize="20" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <TextBlock Text="{Binding Selected.Title}" Style="{StaticResource SectionTitle}" FontSize="21" TextWrapping="Wrap" Margin="0,0,0,10"/>
                 <ItemsControl ItemsSource="{Binding Selected.Slots}" ToolTip="{i:T hw.slotsHint}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -119,9 +122,8 @@
                         <DataTemplate>
                             <Border Style="{StaticResource Card}" Padding="12,10" Margin="0,0,8,10" ToolTip="{Binding Details}">
                                 <StackPanel>
-                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Name}"/>
-                                    <TextBlock Text="{Binding Device}" Style="{StaticResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="11"
-                                               Visibility="{Binding DataContext.Expert, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Visible}}"/>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Muted}" TextWrapping="Wrap" ToolTip="{Binding Name}"/>
+                                    <TextBlock Text="{Binding Device}" Style="{StaticResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="11"/>
                                     <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}">
                                         <Run Text="{Binding Value, Mode=OneWay}"/> <Run Text="{Binding Unit, Mode=OneWay}"/>
                                     </TextBlock>
@@ -134,6 +136,43 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <ItemsControl ItemsSource="{Binding Cards}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="270" MaxColumns="2"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Command="{Binding DataContext.OpenComponentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding Section}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    AutomationProperties.Name="{Binding Row.Name}" Margin="0,0,8,10" Cursor="Hand">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Tile" CornerRadius="12" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="14">
+                                            <ContentPresenter/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+                                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Line0Brush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Line0Brush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource ToolIcon}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Section.Glyph}" Style="{StaticResource ToolIcon}" Foreground="{DynamicResource Line0Brush}" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding Row.Name}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Row.Value}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <ItemsControl ItemsSource="{Binding Groups}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -143,10 +182,10 @@
                                     <ItemsControl ItemsSource="{Binding Rows}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,4">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="2*"/>
+                                                            <ColumnDefinition Width="1.7*"/>
                                                             <ColumnDefinition Width="3*"/>
                                                             <ColumnDefinition Width="32"/>
                                                         </Grid.ColumnDefinitions>
@@ -162,6 +201,28 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{i:T hw.moreSensors}" Style="{StaticResource SectionTitle}" Margin="0,4,0,10"
+                           Visibility="{Binding OtherSensors.Count, Converter={StaticResource Visible}}"/>
+                <ItemsControl ItemsSource="{Binding OtherSensors}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><c:MasonryPanel MinColumnWidth="310" MaxColumns="2"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Card}" Padding="12,9" Margin="0,0,8,6" ToolTip="{Binding Details}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{DynamicResource Line0Brush}" VerticalAlignment="Center" Margin="10,0,0,0">
+                                        <Run Text="{Binding Value, Mode=OneWay}"/> <Run Text="{Binding Unit, Mode=OneWay}"/>
+                                    </TextBlock>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Device}" Style="{StaticResource Muted}" FontSize="11" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DockPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

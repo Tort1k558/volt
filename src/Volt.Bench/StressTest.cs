@@ -106,6 +106,7 @@ public sealed class StressTest : IDisposable
             {
                 // Keep what was allocated; the test continues with less memory.
             }
+            if (_blocks.Count == 0) throw new OutOfMemoryException("Not enough available RAM for a memory test.");
         }
 
         _clock.Start();

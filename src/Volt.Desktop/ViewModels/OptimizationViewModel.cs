@@ -31,9 +31,10 @@ public sealed class TweakRow : ObservableObject
     public string CategoryTitle => Loc.T("opt.cat." + Tweak.Category);
     public string RiskText => Loc.T("opt.risk." + Tweak.Risk);
     public bool IsRisky => Tweak.Risk != TweakRisk.Safe;
-    public string StateKind => State == TweakState.Applied ? "ok" : "none";
-    /// <summary>State without the leading symbol: the pill shows its own dot.</summary>
-    public string StateShort => StateText.TrimStart('✓', '○', '✗', '—', '•', ' ');
+    public string StateKind => Selected ? "info" : State == TweakState.Applied ? "ok" : "none";
+    public string StateShort => Selected ? Loc.T("opt.queued")
+        : Blocked && State == TweakState.NotApplied ? Loc.T("opt.adminOnly") : StateText;
+    public string SelectionAction => Loc.T(Selected ? "opt.remove" : "opt.select");
     public string RiskKind => Tweak.Risk == TweakRisk.Safe ? "none" : Tweak.Category == "security" ? "bad" : "warn";
     public string RiskShort => Loc.T("opt.riskShort." + Tweak.Risk);
     public string Badges => string.Join(" · ", new[]
@@ -43,19 +44,28 @@ public sealed class TweakRow : ObservableObject
         Tweak.Effect == TweakEffect.Restart ? Loc.T("opt.badge.restart") : Tweak.Effect == TweakEffect.SignOut ? Loc.T("opt.badge.signout") : null,
     }.Where(s => s is not null));
 
-    public TweakState State { get => _state; private set { if (Set(ref _state, value)) { RaiseState(); Raise(nameof(StateKind)); Raise(nameof(StateShort)); } } }
+    public TweakState State { get => _state; private set { if (Set(ref _state, value)) RaiseState(); } }
     public string StateText => State switch
     {
-        TweakState.Applied => "✓ " + Loc.T("opt.state.applied"),
-        TweakState.NotApplied => "○ " + Loc.T("opt.state.notApplied"),
-        TweakState.NotApplicable => "— " + Loc.T("opt.state.notApplicable"),
-        _ => "? " + Loc.T("opt.state.unknown"),
+        TweakState.Applied => Loc.T("opt.state.applied"),
+        TweakState.NotApplied => Loc.T("opt.state.notApplied"),
+        TweakState.NotApplicable => Loc.T("opt.state.notApplicable"),
+        _ => Loc.T("opt.state.unknown"),
     };
     public string Current => _current is { Length: > 0 } c ? Loc.F("opt.current", Localize(c)) : "";
     public bool HasCurrent => Current.Length > 0;
     public bool Blocked => Tweak.NeedsAdmin && !_owner.Elevated;
     public bool CanSelect => State == TweakState.NotApplied && !Blocked;
-    public bool Selected { get => _selected && CanSelect; set { if (Set(ref _selected, value)) _owner.OnSelectionChanged(); } }
+    public bool Selected
+    {
+        get => _selected && CanSelect;
+        set
+        {
+            if (!CanSelect || !Set(ref _selected, value)) return;
+            RaiseState();
+            _owner.OnSelectionChanged();
+        }
+    }
     /// <summary>Volt changed this setting before and remembers the previous state.</summary>
     public bool CanUndo => _owner.Journal.Find(Tweak.Id) is not null && (!Tweak.NeedsAdmin || _owner.Elevated);
     public RelayCommand UndoCommand => new(() => _owner.Undo(this));
@@ -77,18 +87,18 @@ public sealed class TweakRow : ObservableObject
     {
         _current = value.Current;
         State = value.State;
-        if (!keepSelection) _selected = Tweak.Recommended && value.State == TweakState.NotApplied;
+        if (!keepSelection || !CanSelect) _selected = false;
         RaiseState();
     }
 
     public void RaiseState()
     {
-        foreach (string p in new[] { nameof(StateText), nameof(Current), nameof(HasCurrent), nameof(CanSelect), nameof(Selected), nameof(CanUndo), nameof(Blocked) }) Raise(p);
+        foreach (string p in new[] { nameof(StateText), nameof(StateKind), nameof(StateShort), nameof(SelectionAction), nameof(Current), nameof(HasCurrent), nameof(CanSelect), nameof(Selected), nameof(CanUndo), nameof(Blocked) }) Raise(p);
     }
 
     public void RefreshTexts()
     {
-        foreach (string p in new[] { nameof(Title), nameof(Description), nameof(Note), nameof(HasNote), nameof(CategoryTitle), nameof(RiskText), nameof(Badges) }) Raise(p);
+        foreach (string p in new[] { nameof(Title), nameof(Description), nameof(Note), nameof(HasNote), nameof(CategoryTitle), nameof(RiskText), nameof(RiskShort), nameof(Badges) }) Raise(p);
         RaiseState();
     }
 }
@@ -100,9 +110,15 @@ public sealed class StartupRow : ObservableObject
     public StartupRow(StartupItem item, OptimizationViewModel owner)
     {
         Item = item;
+        ChangeCommand = new RelayCommand(() => Enabled = !Enabled, () => CanChange);
         _owner = owner;
     }
 
+    public RelayCommand ChangeCommand { get; }
+    public string StateLabel => Loc.T(Enabled ? "opt.on" : "opt.off");
+    public string StateKind => Enabled ? "ok" : "none";
+    public string ChangeLabel => Loc.T(!CanChange ? "opt.adminOnly" : Enabled ? "opt.turnOff" : "opt.turnOn");
+    public void RefreshTexts() => RaiseAll();
     public StartupItem Item { get; }
     public string Name => Item.DisplayName;
     public string Publisher => Item.Publisher.Length > 0 ? Item.Publisher : "—";
@@ -124,7 +140,7 @@ public sealed class StartupRow : ObservableObject
             {
                 _owner.Main.ShowBanner(Loc.F("opt.failed", ex.Message), error: true);
             }
-            Raise();
+            RaiseAll();
         }
     }
 }
@@ -164,6 +180,8 @@ public sealed class OptimizationViewModel : PageViewModel
         OpenCleanupCommand = new RelayCommand(() => Main.Navigate(Main.Cleaner));
     }
 
+    public DiskAnalysisPanel DiskAnalysis { get; } = new();
+    public SchedulerPanel Scheduler { get; } = new();
     public OptimizationJournal Journal { get; }
     public bool Elevated => Services.Elevated;
     public bool NotElevated => !Elevated;
@@ -185,7 +203,8 @@ public sealed class OptimizationViewModel : PageViewModel
     public RelayCommand RestartExplorerCommand { get; }
     public RelayCommand OpenCleanupCommand { get; }
 
-    public bool Busy { get => _busy; private set => Set(ref _busy, value); }
+    public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) Raise(nameof(Idle)); } }
+    public bool Idle => !Busy;
     public string Status { get => _status; private set => Set(ref _status, value); }
     public bool CreateRestorePoint { get => _createRestorePoint && Elevated; set => Set(ref _createRestorePoint, value); }
     public string SelectionSummary => Loc.F("opt.selected", Rows.Count(r => r.Selected), Rows.Count(r => r.State == TweakState.Applied), Rows.Count(r => r.State != TweakState.NotApplicable));
@@ -446,6 +465,9 @@ public sealed class OptimizationViewModel : PageViewModel
     public override void OnLanguageChanged()
     {
         foreach (var r in Rows.Concat(ServiceRows)) r.RefreshTexts();
+        foreach (var row in StartupRows) row.RefreshTexts();
+        DiskAnalysis.RefreshTexts();
+        Scheduler.RefreshTexts();
         RowsView.Refresh();
         if (_loaded) { _ = LoadPageFileAsync(); StartupChanged(); }
         OnSelectionChanged();

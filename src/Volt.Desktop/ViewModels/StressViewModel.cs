@@ -1,3 +1,4 @@
+using Volt.Gpu;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Windows;
@@ -11,7 +12,7 @@ using Volt.Storage;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class StressViewModel : PageViewModel
+public sealed partial class StressViewModel : PageViewModel
 {
     public const string RunKind = "stress";
     private StressTest? _test;
@@ -26,10 +27,11 @@ public sealed class StressViewModel : PageViewModel
 
     public StressViewModel(MainViewModel main) : base(main)
     {
-        StartCommand = new RelayCommand(Start, () => _test is null && (Cpu || Memory) && Main.SensorsReady);
+        StartCommand = new RelayCommand(Start, () => !AnyRunning && (Cpu || Memory) && Main.SensorsReady);
         StopCommand = new RelayCommand(() => _test?.Stop(), () => _test is not null);
         Gpu = new GpuStressPanel(this);
         LoadHistory();
+        SelectedProfile = Profiles.First(p => p.Recommended);
     }
 
     public RelayCommand StartCommand { get; }
@@ -72,6 +74,7 @@ public sealed class StressViewModel : PageViewModel
 
     private void Start() => Start(confirm: true);
 
+    private StressOptions? _activeOptions;
     private void Start(bool confirm)
     {
         if (confirm)
@@ -83,9 +86,11 @@ public sealed class StressViewModel : PageViewModel
 
         var options = new StressOptions
         {
-            Cpu = Cpu, Memory = Memory, MemoryShare = MemoryShare / 100, Duration = Duration,
+            Cpu = _profileActive ? _runProfile!.Cpu : Cpu, Memory = _profileActive ? _runProfile!.Memory : Memory,
+            MemoryShare = (CombinedRunning ? Math.Min(50, MemoryShare) : MemoryShare) / 100, Duration = Duration,
             StopOnError = StopOnError, TemperatureLimit = TemperatureLimit,
         };
+        _activeOptions = options;
         _test = new StressTest(options, () => Services.CpuTemperature());
         _test.Stopped += reason => Ui(() => OnStopped(reason));
         ErrorLines.Clear();
@@ -98,7 +103,9 @@ public sealed class StressViewModel : PageViewModel
         {
             _test.Dispose();
             _test = null;
-            State = Loc.F("stress.failed", ex.Message);
+            if (ex is OutOfMemoryException) _lastCpuReason = StressStopReason.OutOfMemory;
+            State = ex is OutOfMemoryException ? Loc.T("stab.v.memory") : Loc.F("stress.failed", ex.Message);
+            if (_profileActive) Main.ShowBanner(State, error: true);
             return;
         }
         State = Loc.T("stress.running");
@@ -111,12 +118,14 @@ public sealed class StressViewModel : PageViewModel
         if (_test is null) return;
         var status = _test.Status();
         Update(status);
+        _lastCpuErrors = status.Errors;
+        _lastCpuReason = reason;
         State = Loc.T("stress.stop." + reason) + " " + (status.Errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", status.Errors));
         var record = new
         {
             format = "volt-stress", schema = 1, startedUtc = _startedUtc, durationSeconds = status.Elapsed.TotalSeconds,
             stopReason = reason.ToString(), errors = status.Errors, cpuChunks = status.CpuChunks, memoryPasses = status.MemoryPasses,
-            memoryBytesTested = status.MemoryBytesTested, cpu = Cpu, memory = Memory, memoryShare = MemoryShare,
+            memoryBytesTested = status.MemoryBytesTested, cpu = _activeOptions!.Cpu, memory = _activeOptions.Memory, memoryShare = _activeOptions.MemoryShare * 100,
             temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, appVersion = Volt.Desktop.Services.AppServices.AppVersion,
         };
         try
@@ -136,55 +145,86 @@ public sealed class StressViewModel : PageViewModel
 
     private bool _combinedRunning;
     private string _combinedState = "";
-    private int _combinedDurationIndex = 1;
     private long _combinedSessionId;
-    public string[] CombinedDurations => [Loc.F("stress.minutes", 5), Loc.F("stress.minutes", 15), Loc.F("stress.minutes", 30), Loc.F("stress.hours", 1)];
-    public int CombinedDurationIndex { get => _combinedDurationIndex; set => Set(ref _combinedDurationIndex, value); }
-    public bool CombinedRunning { get => _combinedRunning; private set { if (Set(ref _combinedRunning, value)) { Raise(nameof(CombinedIdle)); System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } } }
-    public bool CombinedIdle => !CombinedRunning;
+    public bool CombinedRunning { get => _combinedRunning; private set => Set(ref _combinedRunning, value); }
     public string CombinedState { get => _combinedState; private set => Set(ref _combinedState, value); }
-    public RelayCommand StartCombinedCommand => _startCombined ??= new RelayCommand(() => _ = StartCombinedAsync(), () => !CombinedRunning && _test is null && !Gpu.Running && !Main.IsRecording);
-    public RelayCommand StopCombinedCommand => _stopCombined ??= new RelayCommand(StopCombined, () => CombinedRunning);
-    private RelayCommand? _startCombined, _stopCombined;
-
+    private bool _cancelCombined;
     private void StopCombined()
     {
+        _cancelCombined = true;
         CombinedState = Loc.T("combined.stopping");
         // GPU first: stopping the CPU test runs its completion handler synchronously on this thread.
         try { Gpu.StopCommand.Execute(null); } catch (Exception ex) { CombinedState = Loc.F("stress.failed", ex.Message); }
         try { _test?.Stop(); } catch (Exception ex) { CombinedState = Loc.F("stress.failed", ex.Message); }
     }
 
-    private async Task StartCombinedAsync()
+    private async Task StartCombinedAsync(TimeSpan duration)
     {
-        if (!Confirm.Ask(Loc.T("combined.confirm"), MessageBoxImage.Warning)) return;
-        var duration = CombinedDurationIndex switch { 0 => TimeSpan.FromMinutes(5), 2 => TimeSpan.FromMinutes(30), 3 => TimeSpan.FromHours(1), _ => TimeSpan.FromMinutes(15) };
+        _cancelCombined = false;
+        _combinedSessionId = 0;
         CombinedRunning = true;
+        RaisePhase();
         CombinedState = Loc.T("combined.starting");
         await Main.StartRecordingAsync(Loc.F("combined.sessionName", DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)));
         _combinedSessionId = Services.Recorder.IsRecording ? Services.Recorder.SessionId : 0;
+        if (_cancelCombined || _combinedSessionId == 0)
+        {
+            if (_cancelCombined) _lastCpuReason = StressStopReason.User;
+            await CheckCombinedDoneAsync();
+            return;
+        }
+        _runStartedUtc = DateTime.UtcNow;
         // Memory share is lowered so that the GPU test and Windows keep enough RAM.
         _durationOverride = duration;
-        bool cpu = Cpu, memory = Memory;
-        Cpu = true; Memory = true;
         Start(confirm: false);
-        Cpu = cpu; Memory = memory;
-        Gpu.StartSilently(duration);
+        if (_test is null)
+        {
+            await CheckCombinedDoneAsync();
+            return;
+        }
         CombinedState = Loc.F("combined.running", ValueFormatter.Duration((long)duration.TotalMilliseconds));
+        Gpu.StartSilently(duration);
     }
 
     private async Task CheckCombinedDoneAsync()
     {
-        if (!CombinedRunning || _test is not null || Gpu.Running) return;
+        if (CombinedRunning)
+        {
+            if (_lastCpuReason is not (StressStopReason.None or StressStopReason.TimeLimit) && Gpu.Running)
+                Gpu.StopCommand.Execute(null);
+            if (Gpu.LastReason is not (GpuStressStop.None or GpuStressStop.TimeLimit) && !Gpu.Running)
+                _test?.Stop();
+        }
+        if (!CombinedRunning || _test is not null || Gpu.Running)
+        {
+            TickProfile();
+            RaisePhase();
+            return;
+        }
         CombinedRunning = false;
         _durationOverride = null;
         string cpuResult = State, gpuResult = Gpu.State;
-        if (Main.IsRecording) await Main.StopRecordingAsync();
+        TickProfile();
+        RaisePhase();
+        if (Main.IsRecording && _combinedSessionId != 0 && Services.Recorder.SessionId == _combinedSessionId)
+        {
+            long id = _combinedSessionId;
+            try
+            {
+                await Main.StopRecordingAsync(openSession: false);
+                if (_combinedSessionId != id || AnyRunning) return;
+                _resultSession = id;
+                Raise(nameof(HasResultSession));
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+            catch (Exception ex) { Main.ShowBanner(Loc.F("banner.recordFailed", ex.Message), error: true); }
+        }
         CombinedState = Loc.F("combined.done", cpuResult, gpuResult);
     }
 
     private void RaiseRunning()
     {
+        RaisePhase();
         Raise(nameof(Running));
         Raise(nameof(NotRunning));
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
@@ -199,6 +239,7 @@ public sealed class StressViewModel : PageViewModel
         OnTick();
     }
 
+    public void OnGpuStarted() => RaisePhase();
     public void OnGpuStopped() => _ = CheckCombinedDoneAsync();
 
     public LiveGauge[] Gauges { get; } =
@@ -211,6 +252,9 @@ public sealed class StressViewModel : PageViewModel
     {
         if (_test is not null) Update(_test.Status());
         Gpu.Tick();
+        TickProfile();
+        Raise(nameof(RecordingBlocks));
+        Raise(nameof(ProfileNote));
         if (!Main.SensorsReady) return;
         var hub = Services.Hub;
         long now = hub.Live.LastOffsetMs;
@@ -249,8 +293,8 @@ public sealed class StressViewModel : PageViewModel
     {
         var culture = Loc.Instance.Localizer.Culture;
         Elapsed = $"{ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds)} / {ValueFormatter.Duration((long)Duration.TotalMilliseconds)}";
-        CpuWork = Cpu ? Loc.F("stress.cpuWork", s.CpuChunks.ToString("N0", culture)) : "—";
-        MemoryWork = Memory ? Loc.F("stress.memoryWork", ValueFormatter.Bytes(s.MemoryBytesAllocated, culture), ValueFormatter.Bytes(s.MemoryBytesTested, culture), s.MemoryPasses) : "—";
+        CpuWork = _activeOptions!.Cpu ? Loc.F("stress.cpuWork", s.CpuChunks.ToString("N0", culture)) : "—";
+        MemoryWork = _activeOptions.Memory ? Loc.F("stress.memoryWork", ValueFormatter.Bytes(s.MemoryBytesAllocated, culture), ValueFormatter.Bytes(s.MemoryBytesTested, culture), s.MemoryPasses) : "—";
         Errors = s.Errors == 0 ? "✓ 0" : $"⚠ {s.Errors}";
         HasErrors = s.Errors > 0;
         Temperature = s.Temperature is { } t ? $"{t:0.0} °C" : Loc.T("status.NotSupported");
@@ -276,6 +320,7 @@ public sealed class StressViewModel : PageViewModel
     {
         Raise(nameof(Durations));
         Gpu.RefreshTexts();
+        RefreshProfiles();
         base.OnLanguageChanged();
     }
 

@@ -14,6 +14,7 @@ namespace Volt.Desktop.ViewModels;
 
 public sealed record InfoRow(string Name, string Value, string Group = "hw.specs")
 {
+    public string? Target { get; init; }
     public string ReportLabel => Group == "hw.reference" ? $"{Loc.T(Group)} · {Name}" : Name;
 }
 
@@ -24,6 +25,7 @@ public sealed class InfoSection(string title, string glyph, string key = "")
     public List<SlotTile> Slots { get; } = [];
     public string Glyph { get; } = glyph;
     public List<InfoRow> Rows { get; } = [];
+    public void Link(string target, string name, string value) => Rows.Add(new InfoRow(name, value) { Target = target });
     public void Add(string name, string? value, string group = "hw.specs") { if (!string.IsNullOrWhiteSpace(value)) Rows.Add(new InfoRow(name.Trim(), value.Trim(), group)); }
 }
 
@@ -41,6 +43,7 @@ public sealed partial class SystemViewModel : PageViewModel
             try { Clipboard.SetText(text); }
             catch (System.Runtime.InteropServices.ExternalException) { Main.ShowBanner(Loc.T("hw.ioError")); }
         });
+        ClearSearchCommand = new RelayCommand(() => Search = "");
         RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Loading);
         CopyCommand = new RelayCommand(Copy, () => Sections.Count > 0);
         SaveCommand = new RelayCommand(Save, () => Sections.Count > 0);
@@ -56,7 +59,7 @@ public sealed partial class SystemViewModel : PageViewModel
     public override void OnShown()
     {
         if (!_loaded) _ = LoadAsync();
-        else if (Expert && _software.Count == 0) _ = LoadSoftwareAsync();
+        else if (_software.Count == 0) _ = LoadSoftwareAsync();
     }
 
     public override void OnLanguageChanged()
@@ -69,7 +72,7 @@ public sealed partial class SystemViewModel : PageViewModel
     {
         if (Loading) return;
         Loading = true;
-        if (Expert) _ = LoadSoftwareAsync();
+        _ = LoadSoftwareAsync();
         try
         {
             var sections = await Task.Run(Build);
@@ -164,12 +167,12 @@ public sealed partial class SystemViewModel : PageViewModel
         var list = new List<InfoSection>();
 
         var summary = new InfoSection(T("system.summary"), "\uE7F8", "summary");
-        summary.Add(T("system.os"), $"{os.Name} {os.DisplayVersion} ({T("system.build")} {os.Build})");
-        summary.Add(T("system.cpu"), $"{cpu.Name} — {cpu.Cores} {T("system.cores")}, {cpu.Threads} {T("system.threads")}");
-        summary.Add(T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}");
-        summary.Add(T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}, {snap.RamModules.Max(m => m.ConfiguredSpeed)} MT/s)" : ""));
-        foreach (var g in snap.Gpus) summary.Add(T("system.gpu"), $"{g.Name}, {B(g.DedicatedMemoryBytes)}");
-        foreach (var d in snap.Disks) summary.Add(T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}");
+        summary.Link("os", T("system.os"), $"{os.Name} {os.DisplayVersion} ({T("system.build")} {os.Build})");
+        summary.Link("cpu", T("system.cpu"), $"{cpu.Name} — {cpu.Cores} {T("system.cores")}, {cpu.Threads} {T("system.threads")}");
+        summary.Link("board", T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}");
+        summary.Link("ram", T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}, {snap.RamModules.Max(m => m.ConfiguredSpeed)} MT/s)" : ""));
+        foreach (var g in snap.Gpus) summary.Link("gpu", T("system.gpu"), $"{g.Name}, {B(g.DedicatedMemoryBytes)}");
+        foreach (var d in snap.Disks) summary.Link("storage", T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}");
         list.Add(summary);
 
         var proc = new InfoSection(T("system.cpu"), "\uE950", "cpu");

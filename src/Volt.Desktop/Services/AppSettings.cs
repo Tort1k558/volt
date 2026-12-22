@@ -14,7 +14,6 @@ public sealed class AppSettings
     public string DataDirectory { get; set; } = "";
     public List<string> Favorites { get; set; } = [];
     public List<string> ChartedMetrics { get; set; } = [];
-    public bool ExpertHardware { get; set; }
     public bool MarkerHotkey { get; set; } = true;
     public string BenchDiskDirectory { get; set; } = "";
 
