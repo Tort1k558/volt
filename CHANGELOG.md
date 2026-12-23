@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.46.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Stutters that never happened.** A game can present two pictures at once, its own and for example an overlay that changes once a second. Their frame times were thrown together, so the slow one looked like stutters of a whole second. Only the main picture counts now. Users of other frame-time tools report spikes that look like this.
+- Frames drawn while the game is minimised or another window is in front no longer count, neither for FPS and 1 % low nor for stutters. A pause of three seconds or more is marked in the recording.
+
+### Tested
+- With the test game, which now draws a second picture once a second: 0.45 recorded 80 frames of more than 500 ms, this version none; the game itself had none. The game in the background was tested only by calculation, not with a real window.
+
+### По-русски
+- **Исправлено: рывки, которых не было.** Если внутри игры рисуется что-то ещё, например оверлей, Volt показывал ложные рывки по целой секунде. Теперь считается только сама игра.
+- Кадры, пока игра свёрнута или вы в другом окне, больше не портят FPS и «1 % low». Такая пауза отмечена в записи.
+
 ## [0.45.0-alpha.1] — 2026-12-23
 
 ### Fixed

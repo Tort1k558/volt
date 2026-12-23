@@ -124,11 +124,19 @@ public sealed class SessionRecorder : IDisposable
         _activity.Enqueue(sample with { OffsetMs = sample.OffsetMs - _offsetBase });
     }
 
-    public void AddMarker(string label = "")
+    public void AddMarker(string label = "") => AddMarker(label, ElapsedMs, ElapsedMs, true);
+
+    /// <summary>Marks a span; the offsets are on the sampler's monotonic axis.</summary>
+    public void AddMarker(string label, double fromMs, double toMs)
+    {
+        if (_offsetBase < 0) return;
+        AddMarker(label, (long)Math.Max(0, fromMs - _offsetBase), (long)Math.Max(0, toMs - _offsetBase), true);
+    }
+
+    private void AddMarker(string label, long start, long end, bool _)
     {
         if (!_recording) return;
-        long at = ElapsedMs;
-        var marker = new SessionEvent { Kind = EventKind.Marker, RuleId = RuleIds.Marker, Severity = Severity.Info, StartMs = at, EndMs = at };
+        var marker = new SessionEvent { Kind = EventKind.Marker, RuleId = RuleIds.Marker, Severity = Severity.Info, StartMs = start, EndMs = end };
         if (!string.IsNullOrWhiteSpace(label)) marker.Facts["label"] = label.Trim();
         try { _db.AddEvent(_sessionId, marker); }
         catch (SqliteException) { /* the writer thread will report a failing disk */ }

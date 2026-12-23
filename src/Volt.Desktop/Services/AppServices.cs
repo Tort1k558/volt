@@ -43,18 +43,51 @@ public sealed class AppServices : IDisposable
     public Volt.Windows.Frames.FrameSource Frames { get; }
     private int _captureUsers;
 
+    // ---- the game in front or not ----
+    private readonly Volt.Core.Analysis.AwayTime _away = new();
+    private System.Threading.Timer? _front;
+    private double _awaySince = double.NaN;
+    /// <summary>Shorter glances at another window are not worth a note in the recording.</summary>
+    private const double NoteAwayMs = 3000;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+
+    private void LookAtFront()
+    {
+        if (GetForegroundWindow() is var window && window != IntPtr.Zero && GetWindowThreadProcessId(window, out int process) != 0) _away.Seen(Volt.Windows.Frames.PresentMonCapture.NowQpcMs(), process);
+    }
+
+    /// <summary>Whether a frame says something about the game: not while it was minimised or the player was in another window.</summary>
+    public bool Counts(Volt.Windows.Frames.PresentFrame f) => !_away.During(f.ProcessId, f.QpcMs, f.QpcMs + f.FrameTimeMs);
+
+    /// <summary>Notes a pause in the recording, so that the gap in the chart explains itself.</summary>
+    private void NoteAway(Volt.Windows.Frames.PresentFrame f, bool counts)
+    {
+        if (!counts) { if (double.IsNaN(_awaySince)) _awaySince = f.QpcMs; return; }
+        if (!double.IsNaN(_awaySince) && f.QpcMs - _awaySince >= NoteAwayMs)
+            Recorder.AddMarker(Volt.Desktop.Infrastructure.Loc.T("frames.away"), _awaySince - Hub.ClockOriginQpcMs, f.QpcMs - Hub.ClockOriginQpcMs);
+        _awaySince = double.NaN;
+    }
+
     /// <summary>Starts PresentMon for a user (recording or overlay); it stops when the last user releases it.</summary>
     public bool AcquireCapture()
     {
         if (!Settings.CaptureFrames) return false;
         _captureUsers++;
+        _front ??= new(_ => LookAtFront(), null, 0, 100);
         return Capture.Running || Capture.Start();
     }
 
     public void ReleaseCapture()
     {
         if (_captureUsers > 0) _captureUsers--;
-        if (_captureUsers == 0) Capture.Stop();
+        if (_captureUsers > 0) return;
+        Capture.Stop();
+        _front?.Dispose();
+        _front = null;
+        _away.Reset();
+        _awaySince = double.NaN;
     }
 
     public static string AppVersion { get; } =
@@ -101,6 +134,9 @@ public sealed class AppServices : IDisposable
         capture.FrameReceived += f =>
         {
             if (!services.Recorder.IsRecording || f.ProcessId != frames.CurrentTarget) return;
+            bool counts = services.Counts(f);
+            services.NoteAway(f, counts);
+            if (!counts) return;
             services.Recorder.OnPresentFrame(f.QpcMs - hub.ClockOriginQpcMs, f.FrameTimeMs, f.GpuBusyMs, f.DisplayLatencyMs, f.CpuBusyMs);
         };
         return services;
@@ -158,6 +194,7 @@ public sealed class AppServices : IDisposable
     public void Dispose()
     {
         try { if (Recorder.IsRecording) Recorder.Stop(); } catch (Exception) { /* closing */ }
+        _front?.Dispose();
         BlackBox.Dispose();
         Activity.Dispose();
         Recorder.Dispose();

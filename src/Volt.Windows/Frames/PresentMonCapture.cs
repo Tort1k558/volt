@@ -118,11 +118,13 @@ public sealed class PresentMonCapture : IDisposable
             int latencyCol = Col("DisplayLatency", "MsUntilDisplayed"), displayedCol = Col("DisplayedTime", "MsBetweenDisplayChange");
             int cpuCol = Col("CPUBusy");
             if (pidCol < 0 || timeCol < 0 || frameCol < 0) { LastError = "unexpected PresentMon output"; return; }
+            int chainCol = Col("SwapChainAddress");
+            var chains = new Volt.Core.Analysis.MainSwapChain();
             string? line;
             while (!_stopping && (line = process.StandardOutput.ReadLine()) is not null)
             {
                 var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
-                if (f is null) continue;
+                if (f is null || !chains.Accept(f.Value.ProcessId, Address(line, chainCol), f.Value.QpcMs)) continue;
                 lock (_lock)
                 {
                     _recent.Enqueue((++_seq, f.Value));
@@ -135,6 +137,15 @@ public sealed class PresentMonCapture : IDisposable
         {
             // The process ended or was stopped.
         }
+    }
+
+    /// <summary>The swap chain of a row ("0x28F919B0"); 0 when the column is missing.</summary>
+    internal static ulong Address(string line, int column)
+    {
+        var parts = line.Split(',');
+        if (column < 0 || column >= parts.Length) return 0;
+        string text = parts[column].StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? parts[column][2..] : parts[column];
+        return ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong v) ? v : 0;
     }
 
     internal static PresentFrame? Parse(string line, int pidCol, int timeCol, int frameCol, int gpuCol, int latencyCol, int displayedCol, int cpuCol = -1)

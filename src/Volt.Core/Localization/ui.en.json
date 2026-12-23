@@ -2069,5 +2069,6 @@
   "health.failed.title": "This check could not run",
   "disk.problem.windows": "Windows considers the drive broken.",
   "disk.problem.windowsWarning": "Windows reports a warning for the drive.",
-  "inv.ev.scattered": "The dumps name a different driver almost every time ({0}: {1}). Drivers rarely all break at once; this is typical of faulty memory."
+  "inv.ev.scattered": "The dumps name a different driver almost every time ({0}: {1}). Drivers rarely all break at once; this is typical of faulty memory.",
+  "frames.away": "Game in the background, not counted"
 }

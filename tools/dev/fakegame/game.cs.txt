@@ -1,4 +1,4 @@
-﻿using System.Diagnostics; using System.Runtime.InteropServices; using Vortice.Direct3D; using Vortice.Direct3D11; using Vortice.DXGI;
+using System.Diagnostics; using System.Runtime.InteropServices; using Vortice.Direct3D; using Vortice.Direct3D11; using Vortice.DXGI;
 // args: seconds, log file, culprit exe, big file
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
 [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p); timeBeginPeriod(1);
@@ -6,6 +6,9 @@ var hwnd = CreateWindowExW(0x08000080, "STATIC", "fake", 0x80000000, 0, 0, 320, 
 D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device dev, out ID3D11DeviceContext ctx).CheckError();
 using var f = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
 using var sc = f.CreateSwapChainForHwnd(dev, hwnd, new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });
+// Like an overlay inside the game: a second picture that changes once a second and must not count as stutters.
+using var overlay = f.CreateSwapChainForHwnd(dev, CreateWindowExW(0x08000080, "STATIC", "fake2", 0x80000000, 0, 0, 320, 200, 0, 0, 0, 0), new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });
+double nextOverlay = 1;
 using var rt = dev.CreateRenderTargetView(sc.GetBuffer<ID3D11Texture2D>(0));
 double seconds = double.Parse(args[0]); var log = new List<string>(); var clock = Stopwatch.StartNew(); double last = 0, next = 25; int k = 0;
 using var ask = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-fake-ask"); using var answer = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-fake-answer");
@@ -21,7 +24,7 @@ while (clock.Elapsed.TotalSeconds < seconds)
         else if (what == "self") Burn(160);
         else { using var h = File.OpenHandle(args[3], FileMode.Open, FileAccess.Read, FileShare.Read, (FileOptions)0x20000000); unsafe { byte* m = (byte*)NativeMemory.AlignedAlloc(1 << 20, 4096); var s = Stopwatch.StartNew(); var r = new Random(k); while (s.ElapsedMilliseconds < 160) RandomAccess.Read(h, new Span<byte>(m, 1 << 20), r.Next(0, 900) * (1L << 20)); NativeMemory.AlignedFree(m); } }
     }
-    Burn(2); sc.Present(0, PresentFlags.None);
+    Burn(2); if (clock.Elapsed.TotalSeconds > nextOverlay) { nextOverlay++; overlay.Present(0, PresentFlags.None); } sc.Present(0, PresentFlags.None);
     double now = clock.Elapsed.TotalMilliseconds; if (last > 0) log.Add($"{now:0.0};{now - last:0.0};{what}"); last = now;
     Thread.Sleep(7);
 }

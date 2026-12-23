@@ -53,4 +53,12 @@ public class FrameTests
         Assert.Null(PresentMonCapture.Parse("x,notanumber,a", 1, 8, 9, 14, 16, 17));
         Assert.Null(PresentMonCapture.Parse("g,1,0,D,0,0,0,M,10,0,0,0,0,0,0,0,0,0", 1, 8, 9, 14, 16, 17)); // zero frame time
     }
+
+    [Fact]
+    public void Swap_chain_is_read_from_the_row()
+    {
+        Assert.Equal(0x28F919B0UL, PresentMonCapture.Address("game.exe,4242,0x28F919B0,DXGI", 2));
+        Assert.Equal(0UL, PresentMonCapture.Address("game.exe,4242", 2));
+        Assert.Equal(0UL, PresentMonCapture.Address("game.exe,4242,x", -1));
+    }
 }

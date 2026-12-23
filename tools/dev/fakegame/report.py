@@ -14,3 +14,6 @@ for at, ms, kind in made:
     after = max((b for a, b, c in v if at + .02 < a < at + 3 and not c), default=0)
     ok = x is not None and x['Key'] == want[kind][0] and want[kind][1] in (None, x['Culprit'])
     print(f"{at:6.1f} s {kind:5} {ms:5.0f} ms -> " + ('not examined' if x is None else f"{x['Key']} {x['Culprit']} ({x['MainMs']:.0f} of {x['TotalMs']:.0f} ms) {'ok' if ok else 'DIFFERENT'}") + f"; longest frame in the next 3 s {after:.0f} ms")
+own = sum(b >= 40 for _, b, _ in v)
+rec = [r[0] / 1000 for r in d.execute('select frame_us from present_frames where session_id=?', (s[0],))]
+print(f"frames of 40 ms and more: the game itself {own}, recorded by Volt {sum(x >= 40 for x in rec)}; of 500 ms and more: {sum(b >= 500 for _, b, _ in v)} and {sum(x >= 500 for x in rec)}; frames {len(v)} and {len(rec)}")
