@@ -1595,7 +1595,7 @@
   "stut.advice.CpuClock": "Check the processor temperature and power limits in the charts, and the Windows power plan.",
   "stut.advice.CpuFull": "Lower settings that load the processor: draw distance, crowds, physics. Close background programs.",
   "stut.advice.Game": "Often this is shader compilation: play the same place again and compare. If the stutters disappear the second time, that was it. Otherwise it is the game engine or a mod.",
-  "stut.advice.Wait": "Try without overlays and with another V-Sync or frame-cap setting, then update the graphics driver. Volt cannot see what exactly the game waited for.",
+  "stut.advice.Wait": "Close overlays and background programs and try again. If that changes nothing, try another V-Sync or frame-cap setting and update the graphics driver. What exactly the game waited for cannot be told from these measurements.",
   "stut.advice.mixed": "Start with the largest group below and change one thing at a time.",
   "tune.title": "Automatic tuning",
   "tune.intro": "Volt lowers the voltage step by step, checks every step for errors, finds the limit and steps back from it. Takes about 15 minutes.",
@@ -2200,5 +2200,8 @@
   "health.devices.leftover.title": "Left over from a removed program: {0}",
   "health.devices.leftover.detail": "A device without hardware whose driver does not run. It does no harm.",
   "upg.title.Held": "No estimate: the game seems to hold the frame rate itself",
-  "upg.text.Held": "It stays at about {0} FPS although the processor is not visibly the reason. Turn off the frame-rate limit and V-Sync in the game and record again; until then do not buy anything because of this."
+  "upg.text.Held": "It stays at about {0} FPS although the processor is not visibly the reason. Turn off the frame-rate limit and V-Sync in the game and record again; until then do not buy anything because of this.",
+  "oc.limiter.GpuElsewhere": "graphics card busy with another program",
+  "oc.weak.limit.elsewhere.title": "Another program was using the graphics card",
+  "oc.weak.limit.elsewhere.detail": "It was almost fully loaded, but the game accounts for only a small part of that. Close AI programs, video exports and other programs that calculate on it before playing. Lower settings will hardly help."
 }

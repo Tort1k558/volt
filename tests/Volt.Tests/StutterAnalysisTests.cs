@@ -189,4 +189,31 @@ public class StutterAnalysisTests
         Assert.All(StutterAnalyzer.Analyze(Around((11.1, 10.6, 150), quiet, quiet, quiet, quiet, quiet, quiet, (143.1, 9.8, 0.09)), [], null).Stutters, s => Assert.Equal(StutterCause.Wait, s.Cause));
         Assert.All(StutterAnalyzer.Analyze(Around((120.5, 120.2, 1.6)), [], null).Stutters, s => Assert.Equal(StutterCause.Game, s.Cause));
     }
+
+    /// <summary>
+    /// Measured with a real game process: usual load of its thread 22 %, samples of 217 ms. While it calculated for 170 ms the
+    /// samples showed 15 and 72 %, while it waited for another program 22 and 14 %.
+    /// </summary>
+    [Theory]
+    [InlineData(15, 72, StutterCause.Game)]
+    [InlineData(22, 14, StutterCause.Wait)]
+    [InlineData(14, 7, StutterCause.Wait)]
+    [InlineData(29, 59, StutterCause.Game)]
+    public void A_game_that_did_not_work_during_the_stutter_was_waiting(double first, double second, StutterCause expected)
+    {
+        var frames = Around((170, 169.8, 0.2));
+        var stutters = frames.Where(f => f.FrameMs > 100).ToList();
+        var activity = new List<ActivitySample>();
+        for (double t = 217; t < frames[^1].OffsetMs; t += 217)
+        {
+            // The sample in which a stutter begins gets the first value, the next one the second.
+            var hit = stutters.Where(s => s.OffsetMs < t && s.OffsetMs + s.FrameMs > t - 217).Select(s => (double?)s.OffsetMs).FirstOrDefault();
+            double thread = hit is { } o ? o >= t - 217 ? first : second : 22;
+            activity.Add(new(t, 217, thread / 12, thread, 0, 0, 60, "clang.exe", 30));
+        }
+        // Only stutters that reach over two samples are like the measured ones.
+        var both = StutterAnalyzer.Analyze(frames, activity, null).Stutters.Where(s => activity.Count(a => a.OffsetMs > s.OffsetMs && a.OffsetMs - a.SpanMs < s.OffsetMs + s.FrameMs) == 2).ToList();
+        Assert.NotEmpty(both);
+        Assert.All(both, s => Assert.Equal(expected, s.Cause));
+    }
 }

@@ -38,14 +38,14 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     public bool HasLimits => limits.Seconds >= 20;
     private string LimitKey => limits.Main switch
     {
-        Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", _ => "other",
+        Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", Limiter.GpuElsewhere => "elsewhere", _ => "other",
     };
     public string LimitTitle => Loc.T($"oc.weak.limit.{LimitKey}.title");
     public string LimitAdvice => Loc.T($"oc.weak.limit.{LimitKey}.detail");
     public List<ShareSegment> LimitSegments { get; } = limits.Shares.Where(kv => kv.Value >= 0.01).OrderByDescending(kv => kv.Value)
         .Select(kv => new ShareSegment($"{Loc.T("oc.limiter." + kv.Key)} — {kv.Value * 100:0} %", kv.Value, kv.Key switch
         {
-            Limiter.Gpu => "Line1Brush", Limiter.Cpu => "Line0Brush", Limiter.CpuThread => "Line3Brush",
+            Limiter.Gpu => "Line1Brush", Limiter.Cpu => "Line0Brush", Limiter.CpuThread => "Line3Brush", Limiter.GpuElsewhere => "WarningBrush",
             Limiter.VideoMemory => "WarningBrush", Limiter.SystemMemory => "CriticalBrush", _ => "MutedTextBrush",
         })).ToList();
 

@@ -101,7 +101,8 @@ public static class StutterAnalyzer
         }
 
         double usualFrame = Median(frames.Select(x => x.FrameMs)), usualGpu = Median(frames.Select(x => x.GpuMs));
-        var findings = indexes.Select(i => Explain(frames[i], HeldUpByGpu(frames, i, usualFrame, usualGpu), conditions, usable)).ToList();
+        double usualThread = Median(activity.Select(a => a.GameThread));
+        var findings = indexes.Select(i => Explain(frames[i], HeldUpByGpu(frames, i, usualFrame, usualGpu), Worked(activity, frames[i], usualThread), conditions, usable)).ToList();
         var causes = findings.GroupBy(f => f.Cause).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
             .Select(g => new StutterCauseShare(g.Key, g.Count(), normalShare.GetValueOrDefault(g.Key, double.NaN))).ToList();
         bool alwaysFull = normalShare.TryGetValue(StutterCause.VideoMemory, out double vram) && vram >= 0.8;
@@ -139,7 +140,28 @@ public static class StutterAnalyzer
         return extra >= (frame.FrameMs - usualFrame) * DominantShare;
     }
 
-    private static StutterFinding Explain(FrameTiming frame, bool heldUpByGpu, List<Condition> conditions, HashSet<StutterCause> usable)
+    /// <summary>
+    /// How long the busiest thread of the game worked during the long frame, in ms; NaN when that was not recorded. PresentMon
+    /// counts every pause between two frames as work of the game, also one in which it only waits for another program.
+    /// </summary>
+    private static double Worked(IReadOnlyList<ActivitySample> activity, FrameTiming frame, double usualThread)
+    {
+        double from = frame.OffsetMs, to = from + frame.FrameMs, busy = 0, covered = 0;
+        int low = 0, high = activity.Count;
+        while (low < high) { int mid = (low + high) / 2; if (activity[mid].OffsetMs <= from) low = mid + 1; else high = mid; }
+        double overlap = 0;
+        for (int i = low; i < activity.Count && activity[i].OffsetMs - activity[i].SpanMs < to; i++)
+        {
+            var a = activity[i];
+            overlap += Math.Min(to, a.OffsetMs) - Math.Max(from, a.OffsetMs - a.SpanMs);
+            busy += a.GameThread / 100 * a.SpanMs;
+            covered += a.SpanMs;
+        }
+        // The samples also hold ordinary frames before and after; those are taken off.
+        return overlap >= frame.FrameMs * 0.8 && double.IsFinite(busy) ? Math.Max(0, busy - usualThread / 100 * (covered - frame.FrameMs)) : double.NaN;
+    }
+
+    private static StutterFinding Explain(FrameTiming frame, bool heldUpByGpu, double worked, List<Condition> conditions, HashSet<StutterCause> usable)
     {
         StutterFinding? Try(params StutterCause[] order)
         {
@@ -153,6 +175,7 @@ public static class StutterAnalyzer
             return Try(StutterCause.VideoMemory, StutterCause.GpuClock) ?? new(frame.OffsetMs, frame.FrameMs, StutterCause.Gpu, heldUpByGpu ? Math.Max(frame.GpuMs, frame.FrameMs - frame.CpuMs) : frame.GpuMs, double.NaN, "");
         if (Try(StutterCause.Paging, StutterCause.Loading, StutterCause.Background, StutterCause.CpuClock, StutterCause.CpuFull) is { } found) return found;
         if (!double.IsFinite(frame.CpuMs)) return new(frame.OffsetMs, frame.FrameMs, StutterCause.Unknown, double.NaN, double.NaN, "");
+        if (worked < frame.FrameMs * 0.5) return new(frame.OffsetMs, frame.FrameMs, StutterCause.Wait, frame.FrameMs - worked, double.NaN, "");
         return frame.CpuMs >= frame.FrameMs * DominantShare
             ? new(frame.OffsetMs, frame.FrameMs, StutterCause.Game, frame.CpuMs, double.NaN, "")
             : new(frame.OffsetMs, frame.FrameMs, StutterCause.Wait, Math.Max(0, frame.FrameMs - frame.CpuMs), double.NaN, "");

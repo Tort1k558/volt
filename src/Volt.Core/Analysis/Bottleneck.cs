@@ -4,7 +4,12 @@ using Volt.Core.Model;
 namespace Volt.Core.Analysis;
 
 /// <summary>What held the frame rate back in one moment of a recording.</summary>
-public enum Limiter { Gpu, Cpu, CpuThread, VideoMemory, SystemMemory, Other }
+public enum Limiter
+{
+    Gpu, Cpu, CpuThread, VideoMemory, SystemMemory, Other,
+    /// <summary>The graphics card was busy, but hardly with this game.</summary>
+    GpuElsewhere,
+}
 
 /// <summary>Share of the analysed time per limiter (0..1) and how many seconds were analysed.</summary>
 public sealed record BottleneckResult(IReadOnlyDictionary<Limiter, double> Shares, double Seconds, Limiter Main)
@@ -14,7 +19,8 @@ public sealed record BottleneckResult(IReadOnlyDictionary<Limiter, double> Share
 
 /// <summary>
 /// Classifies every second of a recording under load. What works at its limit comes first: GPU at ≥ 95 % → the graphics card;
-/// total CPU ≥ 90 % → the processor; one thread of the game ≥ 90 % while the GPU waits (&lt; 85 %) → a single thread, unless the
+/// (if the frames of the game themselves account for it: the sensor counts every program, and next to an AI model or a video
+/// export it shows 99 % for a game that needs 2 %); total CPU ≥ 90 % → the processor; one thread of the game ≥ 90 % while the GPU waits (&lt; 85 %) → a single thread, unless the
 /// game holds the frame rate itself (<see cref="FrameCap"/>). Only when neither is busy can full memory be the reason: video
 /// memory ≥ 97 %, or less than 5 % of the RAM free. Many games fill video memory just in case, and memory that is merely
 /// promised to programs slows nothing down. Otherwise something else (frame cap, V-Sync, engine, disk).
@@ -26,7 +32,7 @@ public static class BottleneckAnalyzer
     {
         bool held = frames is not null && FrameCap.Held(frames, activity ?? []);
         var game = activity ?? [];
-        int next = 0;
+        int next = 0, frame = 0;
         var gpu = data.FindByRole(MetricRole.GpuLoad);
         var cpu = data.FindByRole(MetricRole.CpuLoadTotal);
         var vramUsed = data.FindByRole(MetricRole.GpuMemoryUsed);
@@ -51,10 +57,12 @@ public static class BottleneckAnalyzer
             bool known = next < game.Count && game[next].OffsetMs - t <= 2500;
             double maxThread = known ? game[next].GameThread
                 : threads.Count == 0 ? double.NaN : threads.Select(s => SeriesRuns.At(s, t)).Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max();
+            double own = OwnGpuShare(frames, ref frame, t - Math.Max(1000, data.Info.PeriodMs), t);
             Limiter l =
-                g >= 95 ? Limiter.Gpu
+                g >= 95 && !(own < 0.8) ? Limiter.Gpu
                 : c >= 90 ? Limiter.Cpu
                 : maxThread >= (known ? 90 : 95) && g < 85 && !held ? Limiter.CpuThread
+                : g >= 90 && own < 0.5 && !held ? Limiter.GpuElsewhere
                 : vram >= 97 ? Limiter.VideoMemory
                 : left < 5 ? Limiter.SystemMemory
                 : Limiter.Other;
@@ -65,5 +73,16 @@ public static class BottleneckAnalyzer
         var shares = counts.ToDictionary(kv => kv.Key, kv => kv.Value / (double)total);
         var main = shares.OrderByDescending(kv => kv.Value).First().Key;
         return new BottleneckResult(shares, total * (data.Info.PeriodMs / 1000.0), main);
+    }
+
+    /// <summary>Share of the time from..to in which the graphics card worked on frames of the game; NaN when that was not measured.</summary>
+    private static double OwnGpuShare(IReadOnlyList<FrameTiming>? frames, ref int at, double from, double to)
+    {
+        if (frames is null) return double.NaN;
+        while (at < frames.Count && frames[at].OffsetMs < from) at++;
+        double gpu = 0, time = 0;
+        for (int i = at; i < frames.Count && frames[i].OffsetMs < to; i++)
+            if (double.IsFinite(frames[i].GpuMs)) { gpu += frames[i].GpuMs; time += frames[i].FrameMs; }
+        return time >= (to - from) * 0.5 ? gpu / time : double.NaN;
     }
 }

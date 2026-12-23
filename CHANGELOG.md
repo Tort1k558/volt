@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.91.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **"The graphics card is the limit" also appeared when another program was using it.** The sensor counts every program: next to an AI model it showed 99 % for a game that needed 2 %, and Volt advised lowering the settings of the game. It now goes by the frames of the game itself and says when the graphics card was busy elsewhere.
+- **A game held up by another program was said to be slow itself.** For PresentMon every pause between two frames is work of the game. Volt now also looks at whether a thread of the game worked during the stutter; if not, the game was waiting, and the advice is to close overlays and background programs instead of suspecting shader compilation.
+
+### Tested
+- With a real Volt recording a small game without a window whose stutters have three known causes, while a large build and a graphics card calculation were running on the PC. By averages alone 5 of 9 causes were right before and 8 of 9 now; in the ninth the processor really was full. The exact examination, which needs administrator rights, named 8 of 9. New: `tools/dev/fakegame/averages.cs.txt`. No recording of a commercial game was available.
+
+### По-русски
+- **Volt отличает игру от других программ, занявших видеокарту** (нейросети, обработка видео): раньше он советовал снизить настройки игры, хотя дело было не в ней.
+- **Если игру задержала другая программа, Volt больше не винит саму игру.**
+
 ## [0.90.0-alpha.1] — 2026-12-24
 
 ### Fixed

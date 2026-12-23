@@ -75,4 +75,24 @@ public class BottleneckTests
         Assert.Equal(Limiter.CpuThread, BottleneckAnalyzer.Analyze(data, [], Game(96)).Main);
         Assert.Equal(Limiter.Other, BottleneckAnalyzer.Analyze(data, [], Game(35)).Main);
     }
+
+    private static List<FrameTiming> Frames(double frame, double cpu, double gpu, int seconds = 60)
+    {
+        var random = new Random(5);
+        var list = new List<FrameTiming>();
+        for (double t = 0; t < seconds * 1000;) { double k = 0.85 + random.NextDouble() * 0.3; list.Add(new(t, frame * k, cpu * k, gpu * k)); t += frame * k; }
+        return list;
+    }
+
+    /// <summary>Seen on the development PC: the sensor showed 99 % because of an AI model, the frames of the game needed 2 %.</summary>
+    [Fact]
+    public void A_graphics_card_busy_with_something_else_is_not_the_limit_of_the_game()
+    {
+        var data = Make(_ => (99, 40, 50, 80, 50));
+        Assert.Equal(Limiter.Gpu, BottleneckAnalyzer.Analyze(data, Frames(16, 6, 15.5), Game(40)).Main); // its own work: as before
+        Assert.Equal(Limiter.GpuElsewhere, BottleneckAnalyzer.Analyze(data, Frames(16, 6, 4), Game(75)).Main);
+        // The game holds its frame rate itself, so nothing else keeps it back.
+        Assert.Equal(Limiter.Other, BottleneckAnalyzer.Analyze(data, Frames(9, 8.6, 0.2), Game(22)).Main);
+        Assert.Equal(Limiter.Gpu, BottleneckAnalyzer.Analyze(data, Frames(16, double.NaN, double.NaN), Game(75)).Main); // not measured: the sensor counts
+    }
 }

@@ -1,0 +1,28 @@
+// What Volt concludes from averages alone about the recording of fakegame-test.ps1. args: work folder
+// The assembly is called Volt.Tests to see the internals.
+using System.Globalization;
+using Volt.Core.Analysis;
+using Volt.Storage;
+
+double F(string s) => double.Parse(s.Replace(',', '.'), CultureInfo.InvariantCulture);
+var made = File.ReadLines(Path.Combine(args[0], "game.csv")).Select(l => l.Split(';')).Select(x => (At: F(x[0]), Ms: F(x[1]), Kind: x[2])).ToList();
+using var db = VoltDatabase.Open(Path.Combine(args[0], "volt", "data"));
+long id = db.ListSessions().OrderByDescending(s => db.LoadPresentFrames(s.Id).Count).First().Id;
+var frames = db.LoadPresentFrames(id).Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList();
+var activity = db.LoadActivity(id);
+var data = db.LoadSession(id)!;
+var report = StutterAnalyzer.Analyze(frames, activity, data);
+// The clock of the game against that of the recording: the shift that fits most of the ordered stutters.
+var ordered = made.Where(m => m.Kind.Length > 0).ToList();
+double shift = ordered.SelectMany(m => report.Stutters.Select(s => m.At - s.OffsetMs)).MaxBy(d => ordered.Count(m => report.Stutters.Any(s => Math.Abs(m.At - s.OffsetMs - d) < 400)));
+foreach (var m in ordered)
+{
+    var s = report.Stutters.FirstOrDefault(s => Math.Abs(m.At - s.OffsetMs - shift) < 600);
+    if (s is null) { Console.WriteLine($"{m.At / 1000,6:0.0} s {m.Kind,-5} {m.Ms,4:0} ms -> not among the stutters"); continue; }
+    var near = activity.Where(a => a.OffsetMs > s.OffsetMs && a.OffsetMs - a.SpanMs < s.OffsetMs + s.FrameMs).ToList();
+    Console.WriteLine($"{m.At / 1000,6:0.0} s {m.Kind,-5} {m.Ms,4:0} ms -> {s.Cause} ({s.Value:0.#}, usually {s.Usual:0.#}) {s.Program}   samples: {string.Join(" | ", near.Select(a => $"other {a.OtherCpu:0} % top {a.TopName} {a.TopCpu:0.0} %, game thread {a.GameThread:0} %, read {a.GameReadBytes >> 20} MB"))}");
+}
+Console.WriteLine($"stutters nobody ordered: {report.Stutters.Count(s => !ordered.Any(m => Math.Abs(m.At - s.OffsetMs - shift) < 600))}");
+double Median(IEnumerable<double> v) { var a = v.Order().ToArray(); return a.Length == 0 ? double.NaN : a[a.Length / 2]; }
+Console.WriteLine($"{frames.Count} frames, {activity.Count} samples of {Median(activity.Select(a => a.SpanMs)):0} ms; usually other {Median(activity.Select(a => a.OtherCpu)):0} %, game thread {Median(activity.Select(a => a.GameThread)):0} %");
+Console.WriteLine($"limit: {BottleneckAnalyzer.Analyze(data, frames, activity).Main}; upgrade: {UpgradeEstimator.Estimate(frames, activity).Verdict}");
