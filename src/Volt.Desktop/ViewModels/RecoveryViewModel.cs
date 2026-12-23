@@ -241,6 +241,7 @@ public sealed class RecoveryViewModel : PageViewModel
             string s = Loc.F("rec.summary", (_result.Files.Count - listed).ToString("N0", C), lost.ToString("N0", C));
             if (_result.Hidden > 0) s += " " + Loc.F("rec.summary.hidden", _result.Hidden.ToString("N0", C));
             if (_result.BadBytes > 0) s += " " + Loc.T("rec.summary.bad");
+        if (_result.BrokenRecords > 0) s += " " + Loc.F("rec.summary.broken", _result.BrokenRecords.ToString("N0", C));
             return s;
         }
     }

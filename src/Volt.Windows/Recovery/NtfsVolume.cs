@@ -41,6 +41,11 @@ internal abstract class LostVolume(IBlockSource source)
     public abstract long ClusterBase { get; }
     public abstract long Clusters { get; }
     public abstract bool IsFree(long cluster);
+    /// <summary>Records of the file table that are damaged; their files are missing from it.</summary>
+    public virtual int BrokenRecords { get => 0; protected set { } }
+    /// <summary>While true, space that is marked as in use but belongs to nobody counts as free.</summary>
+    public bool SearchUnclaimed { get; set; }
+    public virtual void FindUnclaimed(CancellationToken token) { }
     public abstract List<LostFile> Deleted(Action<double> progress, CancellationToken token);
     /// <summary>Folders found in free space; those that no other folder leads to are searched as well.</summary>
     public IReadOnlyList<long> Stray { get; set; } = [];
@@ -109,7 +114,15 @@ internal sealed class NtfsVolume : LostVolume
 
         var first = new byte[_record];
         source.Read(BinaryPrimitives.ReadInt64LittleEndian(boot.AsSpan(48)) * Cluster, first);
-        if (!Valid(first)) throw new IOException("The file table could not be read.");
+        if (!Valid(first))
+        {
+            // NTFS keeps a second copy of the first records elsewhere. Without it everything would have to be read for one
+            // damaged sector. Windows does not open such a drive, so all files are listed.
+            first = new byte[_record];
+            source.Read(BinaryPrimitives.ReadInt64LittleEndian(boot.AsSpan(56)) * Cluster, first);
+            if (!Valid(first)) throw new IOException("The file table could not be read.");
+            AlsoExisting = true;
+        }
         var own = new Entry();
         Parse(first, own);
         _table = Extents(own.Pieces);
@@ -130,11 +143,14 @@ internal sealed class NtfsVolume : LostVolume
                 _table = Extents(own.Pieces);
             }
         TableBytes = own.Size;
+        _inUse = RecordsInUse(first);
+        if (_table.Count == 0) throw new IOException("The file table could not be read.");
 
         var map = new Entry();
-        if (Record(6) is not { } bitmap) throw new IOException("The map of free space could not be read.");
-        Parse(bitmap, map);
         _bitmap = new byte[(Clusters + 7) / 8];
+        // Without the map nothing is known to be in use; the files themselves can still be found.
+        if (Record(6) is not { } bitmap) { AlsoExisting = true; return; }
+        Parse(bitmap, map);
         new ExtentStream(source, Extents(map.Pieces), Math.Max(map.Size, _bitmap.Length)).ReadExactly(_bitmap);
     }
 
@@ -239,7 +255,86 @@ internal sealed class NtfsVolume : LostVolume
     internal List<LostFile> All(Action<double> progress, CancellationToken token) => Files(null, (_, _) => true, progress, token);
 
     private long TableBytes { get; }
-    public override bool IsFree(long c) => c >= 0 && c < Clusters && (_bitmap[c >> 3] & (1 << (int)(c & 7))) == 0;
+    public override bool IsFree(long c) => c >= 0 && c < Clusters && ((_bitmap[c >> 3] & (1 << (int)(c & 7))) == 0 || SearchUnclaimed && _claimed is { } own && (own[c >> 3] & (1 << (int)(c & 7))) == 0);
+
+    /// <summary>Records of files that the table has in use and that cannot be read any more.</summary>
+    public override int BrokenRecords { get; protected set; }
+    /// <summary>The table's own map: one bit for each record in use. Records that were never used hold anything. Empty when unknown.</summary>
+    private readonly byte[] _inUse = [];
+    /// <summary>The first records belong to NTFS itself, not to files.</summary>
+    private bool IsBroken(long number) => number >= 24 && number >> 3 < _inUse.Length && (_inUse[number >> 3] & 1 << (int)(number & 7)) != 0;
+
+    private byte[] RecordsInUse(ReadOnlySpan<byte> first)
+    {
+        for (int at = BinaryPrimitives.ReadUInt16LittleEndian(first[20..]); at + 24 <= first.Length;)
+        {
+            var a = first[at..];
+            int length = BinaryPrimitives.ReadInt32LittleEndian(a[4..]);
+            uint type = BinaryPrimitives.ReadUInt32LittleEndian(a);
+            if (type == uint.MaxValue || length < 24 || length > a.Length) break;
+            at += length;
+            if (type != 0xB0) continue;
+            if (a[8] == 0)
+            {
+                int bytes = BinaryPrimitives.ReadInt32LittleEndian(a[16..]), from = BinaryPrimitives.ReadUInt16LittleEndian(a[20..]);
+                return bytes >= 0 && from + (long)bytes <= length ? a.Slice(from, bytes).ToArray() : [];
+            }
+            if (length < 64) break;
+            long size = Math.Min(Long(a[48..]), TableBytes / _record / 8 + 4096); // one bit for each record
+            if (size <= 0) break;
+            var map = new byte[size];
+            new ExtentStream(Source, Extents([new() { Vcn = 0, Runs = MftScanner.Runs(a[..length]) }]), size).ReadExactly(map);
+            return map;
+        }
+        return [];
+    }
+    private byte[]? _claimed;
+
+    /// <summary>
+    /// When records are damaged: finds out which space belongs to the readable ones. Space that is marked as in use but that
+    /// nobody owns holds the files of the damaged records.
+    /// </summary>
+    public override void FindUnclaimed(CancellationToken token)
+    {
+        int broken = 0;
+        Walk(static (_, _) => { }, () => broken++, token);
+        if ((BrokenRecords = broken) == 0) return;
+        var claimed = new byte[_bitmap.Length];
+        Walk((record, _) =>
+        {
+            if ((BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(22)) & 1) == 0) return;
+            for (int at = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(20)); at + 24 <= record.Length;)
+            {
+                var a = record.AsSpan(at);
+                int length = BinaryPrimitives.ReadInt32LittleEndian(a[4..]);
+                if (BinaryPrimitives.ReadUInt32LittleEndian(a) == uint.MaxValue || length < 24 || length > a.Length) return;
+                at += length;
+                if (a[8] == 0 || length < 64) continue;
+                foreach (var run in MftScanner.Runs(a[..length]))
+                    if (run.Lcn >= 0) for (long c = run.Lcn, end = Math.Min(Clusters, run.Lcn + run.Clusters); c < end; c++) claimed[c >> 3] |= (byte)(1 << (int)(c & 7));
+            }
+        }, () => { }, token);
+        _claimed = claimed;
+    }
+
+    private void Walk(Action<byte[], long> each, Action broken, CancellationToken token)
+    {
+        long total = Math.Min(TableBytes, _table.Sum(e => e.Length)) / _record;
+        var table = new ExtentStream(Source, _table, total * _record);
+        var buffer = new byte[Math.Max(4 << 20, _record)];
+        var one = new byte[_record];
+        for (long number = 0; number < total;)
+        {
+            token.ThrowIfCancellationRequested();
+            int bytes = (int)Math.Min(buffer.Length / _record * (long)_record, (total - number) * _record);
+            table.ReadExactly(buffer, 0, bytes);
+            for (int i = 0; i < bytes; i += _record, number++)
+            {
+                buffer.AsSpan(i, _record).CopyTo(one);
+                if (Valid(one)) each(one, number); else if (IsBroken(number)) broken();
+            }
+        }
+    }
 
     private static bool Valid(Span<byte> record) => BinaryPrimitives.ReadUInt32LittleEndian(record) == 0x454C4946 && MftScanner.Repair(record, 512);
 
@@ -328,6 +423,7 @@ internal sealed class NtfsVolume : LostVolume
         var waiting = new List<(int Number, Entry Entry)>();
         var notes = new Dictionary<(long, string), (string Path, DateTime? Deleted)>();
         const int portion = 40_000;
+        int damaged = 0;
         int nextSweep = portion, swept = 0;
         var continued = new Dictionary<long, List<Entry>>();
         long total = Math.Min(TableBytes, _table.Sum(e => e.Length)) / _record;
@@ -341,7 +437,7 @@ internal sealed class NtfsVolume : LostVolume
             for (int i = 0; i < bytes; i += _record, number++)
             {
                 var record = buffer.AsSpan(i, _record);
-                if (!Valid(record)) continue;
+                if (!Valid(record)) { if (IsBroken(number)) damaged++; continue; }
                 ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(record[22..]), sequence = BinaryPrimitives.ReadUInt16LittleEndian(record[16..]);
                 bool used = (flags & 1) != 0, folder = (flags & 2) != 0;
                 long owner = Long(record[32..]);
@@ -380,6 +476,7 @@ internal sealed class NtfsVolume : LostVolume
             Keep(number, e);
         }
 
+        BrokenRecords = damaged;
         Sweep(final: true);
         result.TrimExcess();
         return result;

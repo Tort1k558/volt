@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.79.0-alpha.1] — 2026-12-23
+
+### Added
+- **File recovery says when a part of the NTFS file table is damaged**, and how many files have lost their record. Until now such a drive simply showed nothing. The thorough search also looks through space that is marked as in use but belongs to no readable record, and finds those files by content, without their names.
+
+### Fixed
+- **A damaged beginning of the file table no longer means reading the whole drive.** NTFS keeps a copy of the first records, which Volt now uses, and it can do without the map of free space. Only when records of files are damaged as well and Windows cannot open the drive is everything read, as before.
+
+### Tested
+- Eight kinds of damage on copies of an NTFS image: a damaged beginning brings back 535 of 535 files with names; the first 64 records destroyed, 531; 60 records in the middle destroyed, 38 of their files by content, none before. Exactly those 60 were counted, and none on two sound drives. New: `tools/dev/wounded-table.py`. No drive with real damage was available.
+
+### По-русски
+- **Восстановление сообщает, если таблица файлов NTFS повреждена**, и при тщательном поиске находит такие файлы по содержимому. Раньше оно молча ничего не показывало.
+- **Испорченное начало таблицы больше не требует читать весь диск**: Volt берёт запасную копию.
+
 ## [0.78.0-alpha.1] — 2026-12-23
 
 ### Added

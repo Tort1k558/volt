@@ -24,7 +24,7 @@ internal static class RecoverCli
             using var recovery = new FileRecovery(paths[0]);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, new Steps(clock), default);
-            Console.WriteLine($"found {r.Files.Count} in {clock.ElapsedMilliseconds} ms; trim {r.Trim}, rotating {r.Rotating}, shadow copies {r.ShadowCopies}, unreadable {r.BadBytes}, system files left out {r.Hidden}, memory {Environment.WorkingSet >> 20} MB");
+            Console.WriteLine($"found {r.Files.Count} in {clock.ElapsedMilliseconds} ms; trim {r.Trim}, rotating {r.Rotating}, shadow copies {r.ShadowCopies}, unreadable {r.BadBytes}, damaged records {r.BrokenRecords}, system files left out {r.Hidden}, memory {Environment.WorkingSet >> 20} MB");
             foreach (var g in r.Files.GroupBy(f => (f.Source, f.State)).OrderBy(g => g.Key)) Console.WriteLine($"  {g.Key.Source} {g.Key.State}: {g.Count()}");
             if (flags.Contains("stats"))
                 foreach (var g in r.Files.GroupBy(f => f.Kind + " | " + (f.FolderUnknown ? "(unknown)" : string.Join('\\', f.Folder.Split('\\').Take(4)))).OrderByDescending(g => g.Count()).Take(25)) Console.WriteLine($"  {g.Count(),8} {g.Key}");

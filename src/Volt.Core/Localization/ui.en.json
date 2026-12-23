@@ -2179,5 +2179,6 @@
   "health.memory.shortSmall.advice": "The page file is too small: let Windows manage its size under \"Windows settings → Advanced\".",
   "alert.memory": "Windows has almost no memory left to give: games and programs may close.",
   "alert.memory.close": "Close {0} ({1} GB) if you do not need it.",
-  "overlay.memoryLow": "⚠ memory is running out"
+  "overlay.memoryLow": "⚠ memory is running out",
+  "rec.summary.broken": "{0} records of the file table are damaged; files from them have lost their names. The thorough search looks for them by content."
 }

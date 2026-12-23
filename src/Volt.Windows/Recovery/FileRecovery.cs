@@ -34,8 +34,9 @@ public sealed record RecoveryOptions
 /// <param name="Trim">Windows tells this drive which space is free, so deleted data is usually gone.</param>
 /// <param name="ShadowCopies">Shadow copies that were looked through.</param>
 /// <param name="LostUnlisted">Lost files of no usual personal kind; only counted, there can be a million of them.</param>
+/// <param name="BrokenRecords">Damaged records of the file table: files whose name and place are lost.</param>
 /// <param name="Hidden">Files of Windows and programs that were left out.</param>
-public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0);
+public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0);
 
 public sealed record RestoreResult(int Written, int Complete, int Broken, int Failed, long Bytes, IReadOnlyList<string> Errors);
 
@@ -88,8 +89,14 @@ public sealed class FileRecovery : IDisposable
         var volume = Open(source);
         volume.OnlyPersonal = !options.SystemFiles;
         bool unknown = volume is UnknownVolume;
+        bool thorough = options.ByContent;
+        if (thorough || volume.AlsoExisting) volume.FindUnclaimed(token);
+        // Windows cannot open this drive and the table has lost files as well: the quick way would miss too much.
+        if (volume.AlsoExisting && volume.BrokenRecords > 0) thorough = true;
+        volume.SearchUnclaimed = thorough;
         // Without any header there is no other way than reading everything.
-        var sweep = options.ByContent || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token) : null;
+        var sweep = thorough || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token) : null;
+        volume.SearchUnclaimed = false; // whether a deleted file has been written over is a different question
         if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
         if (sweep is not null) volume.Stray = sweep.Folders;
         var table = volume.Deleted(p => progress?.Report(new("table", p, files.Count)), token);
@@ -114,9 +121,10 @@ public sealed class FileRecovery : IDisposable
         Assess(volume, table, (source as VolumeSource)?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep);
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
+        volume.SearchUnclaimed = true;
         if (sweep is not null) files.AddRange(Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token));
         var drive = source as VolumeSource;
-        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted);
+        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords);
     }
 
     /// <summary>The volume as it is, by its spare header, or as an unknown one.</summary>
