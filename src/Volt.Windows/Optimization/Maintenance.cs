@@ -83,8 +83,13 @@ public sealed class OptimizationJournal
         Save();
     }
 
+    /// <summary>Forces a setting that was put back onto the drive; replaceable for tests.</summary>
+    internal Action Settle { get; init; } = RegistryDisk.Flush;
+
+    /// <summary>To be called when the setting is as it was: only then may the way back be forgotten.</summary>
     public void Remove(string id)
     {
+        Settle();
         _entries.RemoveAll(e => e.Id == id);
         Save();
     }
@@ -100,5 +105,8 @@ public sealed class OptimizationJournal
             file.Flush(flushToDisk: true);
         }
         File.Move(temp, _path, overwrite: true);
+        // The new name has to be on the drive as well, not only the content.
+        using var renamed = new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        renamed.Flush(flushToDisk: true);
     }
 }

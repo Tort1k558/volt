@@ -171,4 +171,58 @@ public class UndoTests : IDisposable
         Assert.Equal("[{\"Id\":\"hags\"", File.ReadAllText(file + ".damaged"));
         Assert.NotNull(new OptimizationJournal(file).Find("a"));
     }
+
+    /// <summary>The setting goes to the drive before the way back is forgotten.</summary>
+    [Fact]
+    public void The_way_back_is_forgotten_only_after_the_setting_is_safe()
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "journal.json");
+        bool? stillKnown = null;
+        var journal = new OptimizationJournal(file) { Settle = () => stillKnown = new OptimizationJournal(file).Find("a") is not null };
+        journal.Record("a", "old");
+        Assert.Null(stillKnown);
+        journal.Remove("a");
+        Assert.True(stillKnown);
+        Assert.Null(new OptimizationJournal(file).Find("a"));
+    }
+
+    private PolicyLift Block(string file) => new(Registry.CurrentUser, _root + @"\WindowsUpdate", file);
+
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(1, null, true)]
+    [InlineData(null, 1, false)]
+    [InlineData(null, 1, true)]
+    public void A_block_of_updates_comes_back_also_after_a_crash(int? server, int? internet, bool au)
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "data", "block.json");
+        using (var wu = Registry.CurrentUser.CreateSubKey(_root + @"\WindowsUpdate")) { wu.SetValue("WUServer", "http://nowhere"); if (internet is { } v) wu.SetValue("DoNotConnectToWindowsUpdateInternetLocations", v); }
+        if (au) using (var k = Registry.CurrentUser.CreateSubKey(_root + @"\WindowsUpdate\AU")) if (server is { } v) k.SetValue("UseWUServer", v);
+        var original = Dump();
+        Assert.True(Block(file).Lift());
+        Assert.NotEqual(original, Dump());
+        // Here the PC goes down; the next start of Volt knows only the file.
+        Assert.True(Block(file).Pending);
+        Assert.True(Block(file).Restore());
+        Assert.Equal(original, Dump());
+        Assert.False(File.Exists(file));
+        Assert.False(Block(file).Restore());
+    }
+
+    [Fact]
+    public void A_block_that_could_not_be_put_back_is_not_lifted()
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "block.json");
+        using (var k = Registry.CurrentUser.CreateSubKey(_root + @"\WindowsUpdate\AU")) k.SetValue("UseWUServer", "1"); // text instead of a number
+        var original = Dump();
+        Assert.False(Block(file).Lift());
+        Assert.Equal(original, Dump());
+        File.WriteAllText(file, "{ cut"); // went down while the note was written: nothing had been changed yet
+        Assert.False(Block(file).Restore());
+        Assert.Equal(original, Dump());
+        Assert.False(File.Exists(file));
+    }
 }

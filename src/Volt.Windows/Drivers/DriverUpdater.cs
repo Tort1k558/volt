@@ -95,40 +95,33 @@ public static class DriverUpdater
     private static T WithAccess<T>(bool liftBlock, Func<T> work)
     {
         if (!liftBlock || !BlockedByPolicy()) return work();
-        var saved = Capture();
+        var block = new Optimization.PolicyLift(Registry.LocalMachine, Policy, StateFile);
+        if (!block.Lift()) return work();
         try
         {
-            using (var au = Registry.LocalMachine.CreateSubKey(Policy + @"\AU", writable: true)) au.SetValue("UseWUServer", 0, RegistryValueKind.DWord);
-            using (var wu = Registry.LocalMachine.CreateSubKey(Policy, writable: true)) wu.SetValue("DoNotConnectToWindowsUpdateInternetLocations", 0, RegistryValueKind.DWord);
             RestartService();
             return work();
         }
         finally
         {
-            Restore(saved);
+            block.Restore();
             RestartService();
         }
     }
 
-    private sealed record Saved(object? UseWuServer, object? DoNotConnect);
+    /// <summary>Where the block is remembered while it is lifted; set at the start of Volt.</summary>
+    public static string? StateFile { get; set; }
 
-    private static Saved Capture()
+    /// <summary>
+    /// Puts back a block of Windows Update that was lifted when the PC or Volt went down. Needs administrator rights;
+    /// without them it waits for a start that has them.
+    /// </summary>
+    public static bool RecoverBlock()
     {
-        using var wu = Registry.LocalMachine.OpenSubKey(Policy);
-        using var au = Registry.LocalMachine.OpenSubKey(Policy + @"\AU");
-        return new Saved(au?.GetValue("UseWUServer"), wu?.GetValue("DoNotConnectToWindowsUpdateInternetLocations"));
-    }
-
-    private static void Restore(Saved s)
-    {
-        using (var au = Registry.LocalMachine.CreateSubKey(Policy + @"\AU", writable: true))
-        {
-            if (s.UseWuServer is null) au.DeleteValue("UseWUServer", throwOnMissingValue: false);
-            else au.SetValue("UseWUServer", s.UseWuServer, RegistryValueKind.DWord);
-        }
-        using var wu = Registry.LocalMachine.CreateSubKey(Policy, writable: true);
-        if (s.DoNotConnect is null) wu.DeleteValue("DoNotConnectToWindowsUpdateInternetLocations", throwOnMissingValue: false);
-        else wu.SetValue("DoNotConnectToWindowsUpdateInternetLocations", s.DoNotConnect, RegistryValueKind.DWord);
+        var block = new Optimization.PolicyLift(Registry.LocalMachine, Policy, StateFile);
+        if (!block.Pending || !block.Restore()) return false;
+        RestartService();
+        return true;
     }
 
     /// <summary>The service reads the policy at start; restarting it makes the change effective at once.</summary>

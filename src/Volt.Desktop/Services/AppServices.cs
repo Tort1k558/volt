@@ -126,6 +126,7 @@ public sealed class AppServices : IDisposable
             db = VoltDatabase.OpenOrRecover(AppSettings.DefaultDirectory, out broken);
         }
         BrokenDatabase = broken;
+        Volt.Windows.Drivers.DriverUpdater.StateFile = Path.Combine(settings.EffectiveDataDirectory, "update-block.json");
 
         var lhm = new LhmSource();
         var capture = new Volt.Windows.Frames.PresentMonCapture();

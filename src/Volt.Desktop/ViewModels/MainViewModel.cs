@@ -435,6 +435,8 @@ public sealed class MainViewModel : ObservableObject
             string tuning = GpuTunePanel.MarkerPath(Services);
             if (Volt.Gpu.GpuTuneGuard.Interrupted(tuning))
                 ShowBanner(Loc.T(await Task.Run(() => Volt.Gpu.GpuTuneGuard.Recover(tuning, TimeSpan.FromSeconds(20))) ? "tune.recovered" : "tune.notRecovered"));
+            // The PC went down while a driver was being installed: the user's block of Windows Update comes back.
+            if (Services.Elevated) try { if (await Task.Run(Volt.Windows.Drivers.DriverUpdater.RecoverBlock)) ShowBanner(Loc.T("drvupd.blockBack")); } catch (Exception) { /* the next start tries again */ }
             // The rolling recording of the previous run survived only if the app or Windows stopped unexpectedly.
             var end = RunLog?.Unfinished is { } alive ? await Task.Run(() => Volt.Desktop.Services.RunLog.Judge(alive)) : null;
             if (end is not null) RunLog!.Note(end);

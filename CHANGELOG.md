@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.85.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **A block of Windows Update survives a crash while drivers are being updated.** Volt lifts such a block for the search and the installation and puts it back afterwards. What it was before lay only in memory, and installing a driver is a likely moment for a blue screen: the block would have been gone for good. It is on the drive first now, and the next start with administrator rights puts it back and says so. A block that could not be put back exactly is not lifted.
+- **Undoing a Windows setting is safe against a power cut.** Volt forgot the way back at once, while Windows keeps changes of the registry in memory for a while: the setting could have stayed changed with nothing left to undo. The change is now forced onto the drive first.
+
+### Tested
+- With the trace of Windows on a registry file of its own: a change alone reached the drive after 64 seconds, a forced one within 7 ms. The block was lifted, "forgotten" and put back on a branch made for the test, for all combinations of its values. The real policy, a real driver installation and a real crash were not part of it.
+
+### По-русски
+- **Ваша блокировка обновлений Windows не пропадёт, если ПК упадёт во время обновления драйверов**: при следующем запуске Volt вернёт её.
+- **Отмена настроек Windows переживает отключение питания**: сначала изменение попадает на диск, потом Volt забывает прежнее значение.
+
 ## [0.84.0-alpha.1] — 2026-12-24
 
 ### Fixed
