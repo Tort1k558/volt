@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.62.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Games outside the folders of Steam, Epic and the like were not recorded.** Volt now also goes by Windows' own list of games, the one the Game Bar uses. On the development PC 44 of its 50 entries with a path lie in ordinary folders, where Volt had never looked. To keep background tools on that list from being recorded, the program needs a large visible window.
+- Volt no longer asks for the right to read a program's memory just to learn its path. Programs that refuse this, as some anti-cheat protection does, could not be recognised.
+- With two games open the one in front is followed.
+
+### Changed
+- Looking for games took 50 ms of processor time every five seconds and is now too short to measure. Pages nobody sees are no longer updated.
+
+### Tested
+- A made-up game in a library folder, without any hint in the settings, was recognised and recorded; 2 of 5471 frames were missing. Recognition by Windows' list was tested on the rules and by reading the real list, not by starting a real game. Games with anti-cheat were not tested.
+- Against 0.45, Volt in the tray needs the same memory (about 145 MB) and processor time (a third of a percent); it writes 11 KB/s to the drive in the third minute instead of 373.
+
+### По-русски
+- **Volt не записывал игры, которые лежат не в папках Steam, Epic и других магазинов.** Теперь он узнаёт их и по списку игр самой Windows.
+- Если открыты две игры, записывается та, что на экране.
+
 ## [0.61.0-alpha.1] — 2026-12-23
 
 ### Added

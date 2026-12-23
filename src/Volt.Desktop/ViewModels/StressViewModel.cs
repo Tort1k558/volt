@@ -251,6 +251,7 @@ public sealed partial class StressViewModel : PageViewModel
         new("stress.gauge.gpuLoad", "Line3Brush"), new("stress.gauge.gpuTemp", "WarningBrush"),
     ];
 
+    public override bool TicksHidden => true;
     public override void OnTick()
     {
         if (_test is not null) Update(_test.Status());

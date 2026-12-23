@@ -738,7 +738,7 @@
   "settings.backgroundKeep": "Keep",
   "settings.backgroundHint": "Volt always keeps the most recent minutes. After a stutter press \"Save\" on Overview or in the tray; after a crash or blue screen they are kept automatically as \"Before the crash\".",
   "settings.autoGames": "Record games automatically",
-  "settings.autoGamesHint": "A recording starts when a game from Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net or Riot folders starts, and stops when it closes. Only the game's executable name is stored.",
+  "settings.autoGamesHint": "Recording begins when a game starts and ends when it closes. Volt goes by the folders of Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net and Riot and by Windows' own list of games. Only the name of the executable is stored.",
   "settings.extraGames": "Other games (exe names, comma-separated)",
   "settings.trayAlerts": "Notification area and alerts",
   "settings.tray": "Show the CPU temperature (or load) in the notification area",

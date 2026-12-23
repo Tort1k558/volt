@@ -44,7 +44,7 @@
 | **Windows settings** | Reversible settings in groups (games, power, interface, privacy, a short list of services that are safe to switch off) and a separate "Security — at your own risk" group that is never recommended or preselected. Startup programs with the time each one cost, measured by Windows. Page file, restore point, component cleanup. Nothing changes without confirmation; every change is journalled and can be undone. |
 | **Cleanup** | Temporary files, error reports, thumbnail, browser and shader caches, old update downloads, Recycle Bin — **analysed and shown before deletion**. Spares freshly unpacked files and folders of running programs; never the registry, Prefetch, cookies, passwords or history. |
 
-**Automation**: rolling background recording that survives crashes as "Before the crash", almost to the last second, automatic recording when a game from Steam/Epic/GOG/Xbox/EA/Ubisoft/Battle.net/Riot starts, and `volt-cli` (record to CSV/JSON, Prometheus exporter, benchmarks, stress, drive speed, file recovery, DPC, SMART, minidumps).
+**Automation**: rolling background recording that survives crashes as "Before the crash", almost to the last second, automatic recording when a game starts: from Steam/Epic/GOG/Xbox/EA/Ubisoft/Battle.net/Riot, or from any folder when Windows knows it, and `volt-cli` (record to CSV/JSON, Prometheus exporter, benchmarks, stress, drive speed, file recovery, DPC, SMART, minidumps).
 
 Search everything with Ctrl+K, one-click PC report (HTML) for forums and support. Russian and English, light and dark theme, grouped navigation, keyboard friendly, 100–200 % scaling.
 

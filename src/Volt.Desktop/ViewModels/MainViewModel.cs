@@ -28,6 +28,9 @@ public abstract class PageViewModel : ObservableObject
     /// <summary>Called about once a second while the page is visible.</summary>
     public virtual void OnTick() { }
 
+    /// <summary>Whether <see cref="OnTick"/> is needed although nobody sees the page, because it watches over something that runs.</summary>
+    public virtual bool TicksHidden => false;
+
     /// <summary>Called after the language changed, to rebuild texts produced in code.</summary>
     public virtual void OnLanguageChanged() => RaiseAll();
 
@@ -451,7 +454,8 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(BackgroundText));
         Raise(nameof(BackgroundRunning));
         Tray?.Tick();
-        CurrentPage.OnTick();
+        bool seen = Application.Current?.MainWindow is { IsVisible: true, WindowState: not WindowState.Minimized };
+        if (seen || CurrentPage.TicksHidden) CurrentPage.OnTick();
     }
 
     private static void Ui(Action action)

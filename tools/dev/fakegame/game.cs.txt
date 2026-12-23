@@ -2,7 +2,7 @@ using System.Diagnostics; using System.Runtime.InteropServices; using Vortice.Di
 // args: seconds, log file, culprit exe, big file
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
 [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p); timeBeginPeriod(1);
-var hwnd = CreateWindowExW(0x08000080, "STATIC", "fake", 0x80000000, 0, 0, 320, 200, 0, 0, 0, 0); // never shown
+var hwnd = CreateWindowExW(0x08000080, "STATIC", "fake", 0x90000000, -9000, -9000, 800, 600, 0, 0, 0, 0); // far outside the screen, never active
 D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device dev, out ID3D11DeviceContext ctx).CheckError();
 using var f = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
 using var sc = f.CreateSwapChainForHwnd(dev, hwnd, new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });

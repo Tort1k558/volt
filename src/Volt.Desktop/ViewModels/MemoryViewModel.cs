@@ -42,6 +42,7 @@ public sealed class MemoryViewModel : PageViewModel
         if (!_loaded) _ = LoadAsync();
     }
 
+    public override bool TicksHidden => true;
     public override void OnTick()
     {
         if (_memTest is null) return;

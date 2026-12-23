@@ -69,6 +69,7 @@ public sealed class HubViewModel : PageViewModel
 
     public override void OnShown() => _selected.Page.OnShown();
     public override void OnTick() => _selected.Page.OnTick();
+    public override bool TicksHidden => _selected.Page.TicksHidden;
 
     public override void OnLanguageChanged()
     {
