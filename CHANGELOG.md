@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.94.0-alpha.1] — 2026-12-24
+
+### Added
+- **A warning when the system drive fills up while the PC is in use**: once, when less than 8 GB (a tenth on small drives) are left, and again only after space has been freed. If the page file has grown larger than the memory, Volt says so and names the program that takes most memory. A drive that is full already when Volt starts causes no message; Home shows it. Belongs to the existing switch for alerts.
+- Disk space explains a grown page file in the same way.
+
+### Tested
+- The rule with made-up courses of free space. Seen on the development PC: within hours the page file went from 19 to 34 GB because of an AI program, free space from 45 to 20 GB, and back to 22 GB without a restart. The notification itself was not seen; the drive was never that full.
+
+### По-русски
+- **Volt предупредит, если на системном диске кончается место**, и скажет, если его занял выросший файл подкачки и из-за какой программы.
+
 ## [0.93.0-alpha.1] — 2026-12-24
 
 ### Added

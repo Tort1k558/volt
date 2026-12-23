@@ -24,7 +24,8 @@ public sealed class TrayService : IDisposable
     private readonly Volt.Windows.Crashes.MemoryWatch _memory = new();
     /// <summary>NaN until it is known: without the answer every busy PC would raise an alarm.</summary>
     private double _growth = double.NaN;
-    private DateTime _growthAsked;
+    private DateTime _growthAsked, _spaceAsked;
+    private readonly Volt.Windows.Space.SpaceWatch _space = new();
     private readonly Dictionary<CustomAlert, int> _alertRuns = [];
 
     public TrayService(AppServices services, Action open, Action toggleRecording, Action addMarker, Action saveLast, Action exit)
@@ -100,6 +101,7 @@ public sealed class TrayService : IDisposable
         if (!_services.Settings.Alerts) { _services.MemoryLow = false; return; }
         CheckCustomAlerts(metrics, live);
         if (Value(MetricRole.CommitUsed) is { } promised && Value(MetricRole.CommitLimit) is { } limit) WatchMemory(promised, limit);
+        WatchSpace();
         if (cpuTemp >= _services.Settings.AlertCpuTemperature)
             Alert("cpu", Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0")));
         if (gpuTemp >= _services.Settings.AlertGpuTemperature)
@@ -146,6 +148,42 @@ public sealed class TrayService : IDisposable
             string text = Infrastructure.Loc.T("alert.memory") + (other is { GB: >= 1 } o ? " " + Infrastructure.Loc.F("alert.memory.close", ViewModels.FreezeReport.Friendly(o.Name), o.GB.ToString("0", Infrastructure.Loc.Instance.Localizer.Culture)) : "");
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Alert("memory", text));
         });
+    }
+
+    private void WatchSpace()
+    {
+        if (DateTime.UtcNow - _spaceAsked < TimeSpan.FromSeconds(30)) return;
+        _spaceAsked = DateTime.UtcNow;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var drive = new System.IO.DriveInfo(Environment.SystemDirectory[..3]);
+                long free = drive.AvailableFreeSpace;
+                if (!_space.Look(free, drive.TotalSize)) return;
+                var culture = Infrastructure.Loc.Instance.Localizer.Culture;
+                string text = Infrastructure.Loc.F("alert.space", drive.Name.TrimEnd('\\'), (free / (double)(1L << 30)).ToString("0.0", culture)) + PageFileNote();
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Alert("space", text));
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { /* next time */ }
+        });
+    }
+
+    /// <summary>" The page file has grown to 34 GB; most memory is used by python (16 GB)." or nothing.</summary>
+    internal static string PageFileNote()
+    {
+        try
+        {
+            var state = Volt.Windows.Optimization.PageFile.Read();
+            char system = Environment.SystemDirectory[0];
+            double size = state.Usage.Where(u => u.Path.Length > 0 && char.ToUpperInvariant(u.Path[0]) == char.ToUpperInvariant(system)).Sum(u => (double)u.AllocatedMB);
+            if (!Volt.Windows.Space.SpaceWatch.PageFileHasGrown(size, state.RamMB)) return "";
+            var culture = Infrastructure.Loc.Instance.Localizer.Culture;
+            string grown = (size / 1024).ToString("0", culture);
+            return " " + (Volt.Windows.Crashes.MemoryWatch.LargestBesides(-1) is { GB: >= 4 } o
+                ? Infrastructure.Loc.F("pagefile.grown.by", grown, ViewModels.FreezeReport.Friendly(o.Name), o.GB.ToString("0", culture)) : Infrastructure.Loc.F("pagefile.grown", grown));
+        }
+        catch (Exception) { return ""; }
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

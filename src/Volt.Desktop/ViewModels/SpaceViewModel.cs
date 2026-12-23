@@ -18,7 +18,7 @@ public sealed record TargetDrive(string Root, long Free, bool Rotational)
 
 /// <param name="MostMB">The most memory programs have asked for.</param>
 /// <param name="EnoughMB">A page file of this size would do.</param>
-internal sealed record PageFileAdvice(string Kind, double MostMB, int EnoughMB, int Shortages);
+internal sealed record PageFileAdvice(string Kind, double MostMB, int EnoughMB, int Shortages, string Grown);
 
 /// <summary>One recommendation of the disk space helper with its action.</summary>
 public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : ObservableObject
@@ -39,8 +39,8 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
     {
         "docker" when finding.Reclaimable is > 0 and var cache => Loc.F("space.text.docker.cache", Bytes(cache)),
         "docker" => Loc.T(VirtualDisk.DockerRunning() ? "space.text.docker.running" : "space.text.docker"),
-        "pagefile" when owner.PageAdvice is { Kind: "short" } a => Loc.F("space.text.pagefile.short", a.Shortages),
-        "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)),
+        "pagefile" when owner.PageAdvice is { Kind: "short" } a => Loc.F("space.text.pagefile.short", a.Shortages) + a.Grown,
+        "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)) + a.Grown,
         "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
         "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
         _ => Loc.T($"space.text.{finding.Kind}"),
@@ -166,7 +166,7 @@ public sealed class SpaceViewModel : PageViewModel
                     var state = PageFile.Read();
                     var shortage = Volt.Windows.Crashes.MemoryShortages.Report(Volt.Windows.Crashes.MemoryShortages.Read(), DateTime.UtcNow, 0);
                     double most = Volt.Windows.Crashes.MemoryShortages.MostPromisedMB(Services.Database.MaxValue("memory/commit/used"), Volt.Windows.Crashes.MemoryShortages.MostSinceStart(), shortage);
-                    peak = new(PageFile.Advice(state.Usage.Sum(u => (long)u.AllocatedMB), state.RamMB, most, shortage?.Count ?? 0), most, PageFile.Recommend(state.RamMB, most).InitialMB, shortage?.Count ?? 0);
+                    peak = new(PageFile.Advice(state.Usage.Sum(u => (long)u.AllocatedMB), state.RamMB, most, shortage?.Count ?? 0), most, PageFile.Recommend(state.RamMB, most).InitialMB, shortage?.Count ?? 0, TrayService.PageFileNote());
                 }
                 catch (Exception) { }
                 return (SpaceAdvisor.Find(default), ReadDrives(), peak, alive);

@@ -14,7 +14,7 @@
 | **Compare** | Two intervals of the same metrics, with warnings when runs are not comparable — including **changed, added or removed drivers**. |
 | **Overlay** | Ctrl+Alt+O: click-through over borderless and windowed games. Choose every value (FPS, 1 % low, frame time, latency, clocks, temperatures, power, fan, memory, time, any sensor), the order, one line or several, size, background and warning colours, with a live preview. |
 | **Panel** | Large tiles for a second monitor or a screen in the case; double-click for full screen. |
-| **Tray** | CPU temperature in the notification area, alerts for high temperatures, WHEA errors, driver resets, disk warnings and Windows running out of memory, plus **your own alerts on any sensor**; optional start with Windows (also elevated, without a UAC prompt). |
+| **Tray** | CPU temperature in the notification area, alerts for high temperatures, WHEA errors, driver resets, disk warnings and running out of memory or room on the system drive, plus **your own alerts on any sensor**; optional start with Windows (also elevated, without a UAC prompt). |
 
 **Tests**
 
