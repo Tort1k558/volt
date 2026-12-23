@@ -69,6 +69,7 @@ public sealed partial class StressViewModel
     private IReadOnlyList<int> _lastFailedCores = [];
     private (int Checked, int All) _lastCores;
     private double _lastShare = 1;
+    private bool _startedOnBattery;
 
     // ---- what was running when the PC went down ----
     private string MarkerFile => System.IO.Path.Combine(Services.DataDirectory, "stability.running");
@@ -194,6 +195,7 @@ public sealed partial class StressViewModel
         _hasVerdict = false;
         _profileActive = true;
         _lastFailedCores = []; _lastCores = default; _lastShare = 1;
+        _startedOnBattery = Volt.Windows.Inventory.InventoryService.OnBattery();
         Mark(p.Id, -1);
         ErrorLines.Clear();
         try
@@ -302,6 +304,7 @@ public sealed partial class StressViewModel
             }
             else if (all > 0) VerdictText += " " + Loc.F("stab.v.vram", ValueFormatter.Bytes(seen, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(all, Loc.Instance.Localizer.Culture));
         }
+        if (VerdictKind == "ok" && (_startedOnBattery || Volt.Windows.Inventory.InventoryService.OnBattery())) VerdictAdvice = Loc.T("stab.v.battery") + " " + VerdictAdvice;
         VerdictOk = VerdictKind == "ok";
         Raise(nameof(VerdictGlyph));
         Raise(nameof(VerdictBrush));

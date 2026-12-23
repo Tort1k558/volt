@@ -269,10 +269,11 @@ public sealed partial class StressViewModel : PageViewModel
         LoadChart = Chart(MetricRole.CpuLoadTotal, Loc.T("stress.chart.load"));
         // Live gauges at the top of the page.
         var live = hub.Live.Snapshot();
+        string? card = Volt.Core.Analysis.MainGpu.Now(hub.Metrics, k => k < live.Length && live[k].Status == Volt.Core.Model.SampleStatus.Ok ? live[k].Value : null);
         double? Now(MetricRole role)
         {
             for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
-                if (hub.Metrics[i].Role == role && live[i].Status == Volt.Core.Model.SampleStatus.Ok) return live[i].Value;
+                if (hub.Metrics[i].Role == role && (card is null || !Volt.Core.Analysis.MainGpu.IsGpuRole(role) || hub.Metrics[i].DeviceKey == card) && live[i].Status == Volt.Core.Model.SampleStatus.Ok) return live[i].Value;
             return null;
         }
         Gauges[0].Set(Now(MetricRole.CpuLoadTotal), "%", 100);

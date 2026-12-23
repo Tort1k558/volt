@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.69.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **PCs with two graphics cards, as most gaming laptops.** Volt took the first card in the list, often the one inside the processor. Overlay, tray, panel and gauges now show the card with the most memory of its own, or the other one when only that is working. A recording is judged by the card that had the most to do, and values of two cards are never mixed.
+- The temperature limit of the graphics card check could watch the wrong card when Windows and the sensors write its name differently. If it stays unclear, the hottest card counts.
+- The driver page names the card for games, not the first one.
+- Charger, power plan and screen were read once at the start. Health check, benchmark and report now read them afresh.
+
+### Added
+- The stability check says when it ran on battery: a laptop is slower then and hides problems.
+
+### Tested
+- Only with made-up laptops in the tests. No PC with two graphics cards or a battery was available.
+
+### По-русски
+- **Ноутбуки с двумя видеокартами**: Volt брал первую по списку, часто встроенную. Теперь оверлей, трей и разбор записей смотрят на ту, что работает в игре.
+- Проверка стабильности предупреждает, если шла от батареи.
+
 ## [0.68.0-alpha.1] — 2026-12-23
 
 ### Fixed

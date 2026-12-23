@@ -26,7 +26,7 @@ public static class PcReport
 
         // Health check.
         var health = new InfoSection(Loc.T("nav.health"), "");
-        var snapshot = services.Snapshot();
+        var snapshot = await Task.Run(services.SnapshotNow);
         var items = await Task.Run(() =>
         {
             List<DriverEntry>? drivers = null;

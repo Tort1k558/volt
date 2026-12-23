@@ -2151,5 +2151,6 @@
   "gpustress.stop.Failed": "The check could not run.",
   "stab.v.vram": "Video memory checked: {0} of {1}; the rest was in use.",
   "stab.v.noVram": "No errors, but the video memory was not checked",
-  "stab.v.noVram.advice": "There was no free video memory. Close games and other programs that use the graphics card and repeat it."
+  "stab.v.noVram.advice": "There was no free video memory. Close games and other programs that use the graphics card and repeat it.",
+  "stab.v.battery": "At least part of this was on battery, where a laptop runs slower and hides problems: repeat it with the charger connected."
 }

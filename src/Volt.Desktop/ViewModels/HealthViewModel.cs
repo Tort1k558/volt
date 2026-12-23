@@ -127,7 +127,7 @@ public sealed class HealthViewModel : PageViewModel
             }
             if (!Services.KernelDriverAvailable) extra.Add(new("temperature", "temp.unavailable", HealthLevel.NotChecked));
 
-            var snapshot = Services.Snapshot();
+            var snapshot = await Task.Run(Services.SnapshotNow);
             _items = await Task.Run(() =>
             {
                 List<DriverEntry>? drivers = null;

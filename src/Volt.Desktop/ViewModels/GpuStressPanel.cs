@@ -74,13 +74,17 @@ public sealed class GpuStressPanel : ObservableObject
     {
         var hub = _owner.Services.Hub;
         var live = hub.Live.Snapshot();
-        string? deviceKey = hub.Devices.FirstOrDefault(d => d.Kind == DeviceKind.Gpu && Adapter is not null && d.Name == Adapter.Name)?.Key
-                            ?? hub.Devices.FirstOrDefault(d => d.Kind == DeviceKind.Gpu)?.Key;
+        // Drivers and Windows may write the name a little differently. When it stays unclear, the hottest card counts: the limit
+        // must not watch over the wrong one.
+        var cards = hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).ToList();
+        string name = Adapter?.Name ?? "";
+        string? deviceKey = (cards.FirstOrDefault(d => d.Name == name) ?? cards.FirstOrDefault(d => name.Length > 0 && (d.Name.Contains(name, StringComparison.OrdinalIgnoreCase) || name.Contains(d.Name, StringComparison.OrdinalIgnoreCase))))?.Key;
+        var keys = cards.Where(d => deviceKey is null || d.Key == deviceKey).Select(d => d.Key).ToHashSet();
         double? best = null;
         for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
         {
             var m = hub.Metrics[i];
-            if (m.DeviceKey != deviceKey || m.Role is not (MetricRole.GpuHotspot or MetricRole.GpuTemperature) || live[i].Status != SampleStatus.Ok) continue;
+            if (!keys.Contains(m.DeviceKey) || m.Role is not (MetricRole.GpuHotspot or MetricRole.GpuTemperature) || live[i].Status != SampleStatus.Ok) continue;
             best = Math.Max(best ?? double.MinValue, live[i].Value);
         }
         return best;

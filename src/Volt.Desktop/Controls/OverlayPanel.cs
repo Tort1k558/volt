@@ -67,18 +67,19 @@ public sealed class OverlayPanel : Border
         if (!hub.IsOpen) return;
         var metrics = hub.Metrics;
         var live = hub.Live.Snapshot();
+        string? card = Volt.Core.Analysis.MainGpu.Now(metrics, k => k < live.Length && live[k].Status == SampleStatus.Ok ? live[k].Value : null);
         double now = PresentMonCapture.NowQpcMs();
         int? game = _services.Frames.CurrentTarget;
         double? Role(MetricRole role)
         {
             for (int i = 0; i < metrics.Count && i < live.Length; i++)
-                if (metrics[i].Role == role && live[i].Status == SampleStatus.Ok) return live[i].Value;
+                if (metrics[i].Role == role && (card is null || !Volt.Core.Analysis.MainGpu.IsGpuRole(role) || metrics[i].DeviceKey == card) && live[i].Status == SampleStatus.Ok) return live[i].Value;
             return null;
         }
         double? GpuFan()
         {
             for (int i = 0; i < metrics.Count && i < live.Length; i++)
-                if (metrics[i].Role == MetricRole.FanSpeed && live[i].Status == SampleStatus.Ok && hub.Devices.FirstOrDefault(d => d.Key == metrics[i].DeviceKey)?.Kind == DeviceKind.Gpu) return live[i].Value;
+                if (metrics[i].Role == MetricRole.FanSpeed && live[i].Status == SampleStatus.Ok && (card is null || metrics[i].DeviceKey == card) && hub.Devices.FirstOrDefault(d => d.Key == metrics[i].DeviceKey)?.Kind == DeviceKind.Gpu) return live[i].Value;
             return null;
         }
         bool sample = _preview && Role(MetricRole.Fps) is null;

@@ -248,6 +248,9 @@ public static class InventoryService
         return Native.GetPerformanceInfo(ref info, info.cb) ? (long)(info.PhysicalTotal * info.PageSize) : 0;
     }
 
+    /// <summary>Whether the PC runs on its battery at this moment. Takes no time.</summary>
+    public static bool OnBattery() => Native.GetSystemPowerStatus(out var status) && status.ACLineStatus == 0;
+
     public static RunConditions ReadConditions(bool kernelDriverAvailable)
     {
         var conditions = new RunConditions { Elevated = ProcessInfo.IsElevated(), KernelDriverAvailable = kernelDriverAvailable };

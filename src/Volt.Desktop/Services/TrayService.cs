@@ -72,10 +72,11 @@ public sealed class TrayService : IDisposable
         if (!_services.Hub.IsOpen) return;
         var metrics = _services.Hub.Metrics;
         var live = _services.Hub.Live.Snapshot();
+        string? card = Volt.Core.Analysis.MainGpu.Now(metrics, k => k < live.Length && live[k].Status == SampleStatus.Ok ? live[k].Value : null);
         double? Value(MetricRole role)
         {
             for (int i = 0; i < metrics.Count && i < live.Length; i++)
-                if (metrics[i].Role == role && live[i].Status == SampleStatus.Ok) return live[i].Value;
+                if (metrics[i].Role == role && (card is null || !Volt.Core.Analysis.MainGpu.IsGpuRole(role) || metrics[i].DeviceKey == card) && live[i].Status == SampleStatus.Ok) return live[i].Value;
             return null;
         }
         double? cpuTemp = Value(MetricRole.CpuTemperature), cpuLoad = Value(MetricRole.CpuLoadTotal);

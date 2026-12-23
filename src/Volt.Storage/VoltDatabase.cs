@@ -636,22 +636,25 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
-    /// <summary>Average of every metric that has a role; of several devices with the same role the highest.</summary>
+    /// <summary>
+    /// Average of every metric that has a role. Of several graphics cards only the busiest counts, for all its roles; of other
+    /// devices with the same role the highest value.
+    /// </summary>
     public Dictionary<MetricRole, double> RoleAverages(long sessionId)
     {
+        var rows = new List<(MetricRole Role, string Device, double Value)>();
         lock (_lock)
         {
-            var result = new Dictionary<MetricRole, double>();
             using var cmd = Command("""
-                SELECT m.role, AVG(r.value) FROM metrics m JOIN readings r ON r.session_id=m.session_id AND r.ordinal=m.ordinal
+                SELECT m.role, m.device_key, AVG(r.value) FROM metrics m JOIN readings r ON r.session_id=m.session_id AND r.ordinal=m.ordinal
                 WHERE m.session_id=$s AND m.role<>0 AND r.status=0 GROUP BY m.ordinal;
                 """);
             cmd.Parameters.AddWithValue("$s", sessionId);
             using var reader = cmd.ExecuteReader();
-            while (reader.Read())
-                if (!reader.IsDBNull(1) && (MetricRole)reader.GetInt32(0) is var role && (!result.TryGetValue(role, out double other) || reader.GetDouble(1) > other)) result[role] = reader.GetDouble(1);
-            return result;
+            while (reader.Read()) if (!reader.IsDBNull(2)) rows.Add(((MetricRole)reader.GetInt32(0), reader.GetString(1), reader.GetDouble(2)));
         }
+        string? card = rows.Where(r => r.Role == MetricRole.GpuLoad).OrderByDescending(r => r.Value).Select(r => r.Device).FirstOrDefault();
+        return rows.Where(r => card is null || !Volt.Core.Analysis.MainGpu.IsGpuRole(r.Role) || r.Device == card).GroupBy(r => r.Role).ToDictionary(g => g.Key, g => g.Max(r => r.Value));
     }
 
     /// <summary>The configuration of the PC when the recording was made.</summary>

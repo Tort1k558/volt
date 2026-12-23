@@ -223,7 +223,7 @@ public sealed class BenchmarkViewModel : PageViewModel
             });
             var report = await Task.Run(() => BenchRunner.Run(tests, context, progress));
             report.AppVersion = AppServices.AppVersion;
-            report.Snapshot = Services.Snapshot();
+            report.Snapshot = await Task.Run(Services.SnapshotNow);
             Show(report);
             if (report.Results.Count > 0)
             {

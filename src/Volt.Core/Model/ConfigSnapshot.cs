@@ -17,6 +17,15 @@ public sealed class ConfigSnapshot
     public RunConditions Conditions { get; set; } = new();
     /// <summary>Device drivers at the time of the snapshot ("device|provider|version"), for comparing two runs.</summary>
     public List<string> Drivers { get; set; } = [];
+
+    /// <summary>The graphics card for games; laptops list the one inside the processor as well.</summary>
+    public GpuInfo? LargestGpu() => Gpus.MaxBy(g => g.DedicatedMemoryBytes);
+
+    /// <summary>The same PC under the conditions of this moment.</summary>
+    public ConfigSnapshot With(RunConditions conditions) => new()
+    {
+        TakenUtc = TakenUtc, Os = Os, Cpu = Cpu, Board = Board, RamModules = RamModules, RamTotalBytes = RamTotalBytes, Gpus = Gpus, Disks = Disks, Drivers = Drivers, Conditions = conditions,
+    };
 }
 
 public sealed class OsInfo

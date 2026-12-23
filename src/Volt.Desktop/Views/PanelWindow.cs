@@ -83,8 +83,9 @@ public sealed class PanelWindow : Window
         var hub = _services.Hub;
         if (!hub.IsOpen) return null;
         var live = hub.Live.Snapshot();
+        string? card = Volt.Core.Analysis.MainGpu.Now(hub.Metrics, k => k < live.Length && live[k].Status == SampleStatus.Ok ? live[k].Value : null);
         for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
-            if (hub.Metrics[i].Role == role && live[i].Status == SampleStatus.Ok) return live[i].Value;
+            if (hub.Metrics[i].Role == role && (card is null || !Volt.Core.Analysis.MainGpu.IsGpuRole(role) || hub.Metrics[i].DeviceKey == card) && live[i].Status == SampleStatus.Ok) return live[i].Value;
         return null;
     }
 

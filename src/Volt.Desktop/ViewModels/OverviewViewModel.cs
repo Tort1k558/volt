@@ -106,7 +106,7 @@ public sealed class OverviewViewModel : PageViewModel
     {
         try
         {
-            var snapshot = Services.Snapshot();
+            var snapshot = await Task.Run(Services.SnapshotNow);
             var (items, crashes, gpuCrashes, slower) = await Task.Run(() =>
             {
                 List<Volt.Windows.Inventory.DriverEntry>? drivers = null;

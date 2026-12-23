@@ -54,8 +54,19 @@ public sealed class SessionData
     public List<SessionEvent> Events { get; init; } = [];
     public List<RuleCheck> Checks { get; init; } = [];
 
-    public Series? FindByRole(MetricRole role, string? deviceKey = null) =>
-        Series.FirstOrDefault(s => s.Metric.Role == role && (deviceKey is null || s.Metric.DeviceKey == deviceKey));
+    private string? _mainGpu;
+    private bool _mainGpuKnown;
+
+    /// <summary>Of several graphics cards the one that had the most to do, unless a device is named.</summary>
+    public Series? FindByRole(MetricRole role, string? deviceKey = null)
+    {
+        if (deviceKey is null && Volt.Core.Analysis.MainGpu.IsGpuRole(role))
+        {
+            if (!_mainGpuKnown) (_mainGpu, _mainGpuKnown) = (Volt.Core.Analysis.MainGpu.Of(Series), true);
+            deviceKey = _mainGpu;
+        }
+        return Series.FirstOrDefault(s => s.Metric.Role == role && (deviceKey is null || s.Metric.DeviceKey == deviceKey));
+    }
 
     public Series? FindByKey(string metricKey) => Series.FirstOrDefault(s => s.Metric.Key == metricKey);
 

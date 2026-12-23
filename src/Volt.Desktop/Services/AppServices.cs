@@ -149,6 +149,12 @@ public sealed class AppServices : IDisposable
         return _snapshot;
     }
 
+    /// <summary>
+    /// The parts stay the same for days; the charger, the power plan and the screen do not. Not for the thread of the window:
+    /// Windows takes 0.2 s to tell its power mode.
+    /// </summary>
+    public ConfigSnapshot SnapshotNow() => Snapshot().With(InventoryService.ReadConditions(KernelDriverAvailable));
+
     public CpuDetails Cpu(bool refresh = false)
     {
         if (_cpu is null || refresh) _cpu = ExtendedInventory.ReadCpu();
