@@ -37,7 +37,7 @@ public sealed class WindowsNativeSource : ISensorSource
         _devices.Add(new DeviceInfo(DeviceKeys.Cpu, DeviceKind.Cpu, cpuName));
         _devices.Add(new DeviceInfo(DeviceKeys.Memory, DeviceKind.Memory, "Memory"));
 
-        _processorCount = Math.Min(Environment.ProcessorCount, 1024);
+        _processorCount = ProcessorCount();
         _previous = new Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[_processorCount];
         _current = new Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[_processorCount];
 
@@ -160,14 +160,29 @@ public sealed class WindowsNativeSource : ISensorSource
         (_previous, _current) = (_current, _previous);
     }
 
-    private unsafe bool ReadProcessorTimes(Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[] target)
+    /// <summary>All logical processors; Environment.ProcessorCount may be limited to what this process is allowed to use.</summary>
+    internal static int ProcessorCount()
     {
+        int all = 0;
+        for (ushort g = 0; g < Native.GetActiveProcessorGroupCount(); g++) all += (int)Native.GetActiveProcessorCount(g);
+        return all > 0 ? all : Environment.ProcessorCount;
+    }
+
+    /// <summary>Windows gives the times by groups of up to 64 processors, one after another.</summary>
+    internal static unsafe bool ReadProcessorTimes(Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[] target)
+    {
+        int at = 0, one = sizeof(Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION);
         fixed (Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION* p = target)
-        {
-            uint size = (uint)(sizeof(Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION) * target.Length);
-            int status = Native.NtQuerySystemInformation(Native.SystemProcessorPerformanceInformation, p, size, out uint returned);
-            return status == 0 && returned == size;
-        }
+            for (ushort g = 0; g < Native.GetActiveProcessorGroupCount(); g++)
+            {
+                int count = (int)Native.GetActiveProcessorCount(g);
+                if (at + count > target.Length) return false;
+                uint size = (uint)(one * count);
+                ushort group = g;
+                if (Native.NtQuerySystemInformationEx(Native.SystemProcessorPerformanceInformation, &group, sizeof(ushort), p + at, size, out uint returned) != 0 || returned != size) return false;
+                at += count;
+            }
+        return at == target.Length;
     }
 
     private void PollMemory(ReadingSink sink)

@@ -35,6 +35,10 @@ public sealed class LhmSource : ISensorSource
     public IReadOnlyList<DeviceInfo> Devices => _devices;
     public IReadOnlyList<MetricInfo> Metrics => _metrics;
 
+    private readonly List<(string Module, string Name, double Nanoseconds)> _memoryTimings = [];
+    /// <summary>Rated timings from the memory modules. They never change, so they are read once and are no sensors.</summary>
+    public IReadOnlyList<(string Module, string Name, double Nanoseconds)> MemoryTimings => _memoryTimings;
+
     /// <summary>True when the kernel driver is installed and this process may use it.</summary>
     public bool DriverAvailable { get; private set; }
 
@@ -82,6 +86,14 @@ public sealed class LhmSource : ISensorSource
             !hardware.Identifier.ToString().StartsWith("/memory/dimm/", StringComparison.Ordinal)) return;
         (hardware.HardwareType == HardwareType.Storage ? _drives : _hardware).Add(hardware);
         try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) hardware.Update(); } catch (Exception) { /* sensors of this device stay without values */ }
+
+        if (hardware.HardwareType == HardwareType.Memory)
+        {
+            foreach (var s in hardware.Sensors.Where(s => s.SensorType == SensorType.Timing).OrderBy(s => s.Index))
+                if (s.Value is { } ns && float.IsFinite(ns) && ns > 0) _memoryTimings.Add((hardware.Name, s.Name, ns));
+            // Without a temperature there is no reason to ask the module every second.
+            if (!hardware.Sensors.Any(s => Accept(hardware, s, false))) { _hardware.Remove(hardware); return; }
+        }
 
         DeviceInfo device;
         if (parent is not null && hardware.HardwareType is HardwareType.SuperIO or HardwareType.EmbeddedController)
@@ -132,7 +144,7 @@ public sealed class LhmSource : ISensorSource
     private static bool Accept(IHardware hardware, ISensor sensor, bool vendorGpuMemory)
     {
         if (hardware.HardwareType == HardwareType.Memory)
-            return sensor.SensorType == SensorType.Timing || (sensor.SensorType == SensorType.Temperature && sensor.Index == 0);
+            return sensor.SensorType == SensorType.Temperature && sensor.Index == 0;
         switch (sensor.SensorType)
         {
             case SensorType.Factor or SensorType.TimeSpan or SensorType.Data:
@@ -182,7 +194,6 @@ public sealed class LhmSource : ISensorSource
         SensorType.Level or SensorType.Humidity => (MetricKind.Level, Units.Percent),
         SensorType.Fan => (MetricKind.FanSpeed, Units.Rpm),
         SensorType.SmallData => (MetricKind.Data, Units.Megabyte),
-        SensorType.Timing => (MetricKind.Other, "ns"),
         SensorType.Throughput => (MetricKind.Other, "B/s"),
         SensorType.Control => (MetricKind.Level, Units.Percent),
         SensorType.Current => (MetricKind.Other, "A"),

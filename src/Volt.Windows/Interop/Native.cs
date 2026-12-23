@@ -33,6 +33,11 @@ internal static class Native
 
     [DllImport("ntdll.dll")]
     internal static extern unsafe int NtQuerySystemInformation(int infoClass, void* buffer, uint length, out uint returnLength);
+    /// <summary>The same for one group of up to 64 logical processors.</summary>
+    [DllImport("ntdll.dll")]
+    internal static extern unsafe int NtQuerySystemInformationEx(int infoClass, ushort* group, uint groupLength, void* buffer, uint length, out uint returnLength);
+    [DllImport("kernel32.dll")] internal static extern ushort GetActiveProcessorGroupCount();
+    [DllImport("kernel32.dll")] internal static extern uint GetActiveProcessorCount(ushort group);
 
     // ---- power --------------------------------------------------------------------------------------------------
 

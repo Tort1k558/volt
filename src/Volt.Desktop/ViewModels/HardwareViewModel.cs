@@ -221,19 +221,16 @@ public sealed partial class SystemViewModel
                 var m = hub.Metrics[i];
                 if (values[i].Status != SampleStatus.Ok) continue;
                 string? device = hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name;
-                if (m.DeviceKey.StartsWith("memory/dimm/", StringComparison.Ordinal) && m.Unit == "ns")
-                {
-                    if (values[i].Value > 0)
-                    {
-                        ram.Add($"{device} · {m.Name}", $"{values[i].Value.ToString("0.###", loc.Culture)} ns", "hw.spdTitle");
-                        foundSpd = true;
-                    }
-                    continue;
-                }
                 if (m.Kind is not (MetricKind.Temperature or MetricKind.FanSpeed)) continue;
                 map["cooling"].Add($"{device} · {m.Name}", ValueFormatter.WithUnit(values[i].Value, m, loc.Culture));
             }
         }
+        if (Main.SensorsReady)
+            foreach (var (module, name, ns) in Services.Lhm.MemoryTimings)
+            {
+                ram.Add($"{module} · {name}", $"{ns.ToString("0.###", loc.Culture)} ns", "hw.spdTitle");
+                foundSpd = true;
+            }
         ram.Add("SPD", loc[foundSpd ? "hw.spdHint" : Services.KernelDriverAvailable ? "hw.spdNone" : "hw.spdOff"], "hw.spdTitle");
         if (map["cooling"].Rows.Count == 0) map["cooling"].Add(loc["hw.systemStatus"], loc["hw.noCooling"]);
 

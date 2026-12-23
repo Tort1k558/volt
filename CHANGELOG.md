@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.76.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Processor load on PCs with more than 64 logical processors.** Windows gives it in groups of up to 64; Volt asked for all at once, which cannot work there.
+
+### Changed
+- The rated timings of the memory modules are no longer sensors. They never change, but were read from the modules and recorded every second. On the development PC that was 34 of 150 values. My PC still shows them.
+
+### Tested
+- Sensors against other ways of asking Windows, over the same time: clock 4106 and 4092 MHz, free memory 4908 and 4905 MB, promised memory 47.0 and 46.9 GB, video memory 3268 and 3262 MB, graphics load 1.4 % both, drives equal within a degree. Temperatures of processor and graphics card have no second source here and were not compared. A PC with more than 64 logical processors was not available. New: `tools/dev/sensor-check.ps1`.
+
+### По-русски
+- **Загрузка процессора теперь читается и на ПК с более чем 64 потоками.**
+- Паспортные тайминги памяти больше не записываются каждую секунду: они никогда не меняются. В «Моём ПК» они остались.
+
 ## [0.75.0-alpha.1] — 2026-12-23
 
 ### Added
