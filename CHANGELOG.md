@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.86.0-alpha.1] — 2026-12-24
+
+### Changed
+- **Crashes is shorter.** The log of blue screens is one folded line instead of a long list, and everything said twice is gone: the most frequent codes, the counter and the switch for 30 days, "Source: Windows log" under every entry. The watch for freezes is at the end.
+- The button for the Minidump folder appears only when there are dumps.
+
+### Fixed
+- The page spoke of "a year", but the log of Windows overwrites its oldest entries and often reaches back less. It now says since when.
+
+### Tested
+- The page before and after with the real log of the development PC, which begins in June.
+
+### По-русски
+- **Страница «Сбои» стала короче**: журнал синих экранов свёрнут в одну строку, повторы убраны.
+- Вместо «за год» честно написано, с какого числа журнал Windows помнит события.
+
 ## [0.85.0-alpha.1] — 2026-12-24
 
 ### Fixed

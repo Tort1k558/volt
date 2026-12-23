@@ -25,12 +25,12 @@
     <DockPanel Margin="24,16,16,12">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                <Button Content="{i:T crash.openFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0"/>
+                <Button Content="{i:T crash.openFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0" Visibility="{Binding HasDumps, Converter={StaticResource Visible}}"/>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}"/>
             </WrapPanel>
             <StackPanel>
                 <TextBlock Text="{i:T nav.crashes}" Style="{StaticResource PageTitle}"/>
-                <TextBlock Text="{i:T crash.subtitle}" Style="{StaticResource Muted}"/>
+                <TextBlock Text="{Binding SinceText}" Style="{StaticResource Muted}" Visibility="{Binding SinceText, Converter={StaticResource Visible}}"/>
             </StackPanel>
         </DockPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -43,14 +43,10 @@
             </Border>
             <Border Style="{StaticResource Card}" Padding="20,14" Margin="0,0,10,12">
                 <DockPanel>
-                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                    <WrapPanel DockPanel.Dock="Top">
                         <StackPanel Margin="0,0,32,0">
                             <TextBlock Text="{Binding YearCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource CriticalBrush}"/>
                             <TextBlock Text="{i:T crash.stat.year}" Style="{StaticResource Muted}" FontSize="12"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,0,32,0">
-                            <TextBlock Text="{Binding RecentCount}" Style="{StaticResource StatValue}"/>
-                            <TextBlock Text="{i:T crash.stat.recent}" Style="{StaticResource Muted}" FontSize="12"/>
                         </StackPanel>
                         <StackPanel Margin="0,0,32,0">
                             <TextBlock Text="{Binding StopCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource WarningBrush}"/>
@@ -61,16 +57,7 @@
                             <TextBlock Text="{i:T crash.stat.apps}" Style="{StaticResource Muted}" FontSize="12"/>
                         </StackPanel>
                     </WrapPanel>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{i:T crash.stat.top}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,6" Visibility="{Binding CodesSummary, Converter={StaticResource Visible}}"/>
-                        <ItemsControl ItemsSource="{Binding TopCodes}" Focusable="False">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate><c:Pill Text="{Binding}" Kind="bad" Margin="0,0,6,6"/></DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <ProgressBar IsIndeterminate="True" Height="3" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
-                    </StackPanel>
+                    <ProgressBar IsIndeterminate="True" Height="3" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
                 </DockPanel>
             </Border>
             <!-- Investigation: suspects with evidence and an ordered plan -->
@@ -200,7 +187,6 @@
                     </ItemsControl>
                 </StackPanel>
             </Expander>
-            <ContentControl Content="{Binding Main.Freeze}" Focusable="False"/>
             <Expander Style="{StaticResource RowCard}" Tag="{i:T appcrash.title}">
                 <Expander.Header>
                     <TextBlock><Run Text="{i:T appcrash.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding AppCrashSummary, Mode=OneWay}"/></TextBlock>
@@ -219,51 +205,49 @@
                     <TextBlock Text="{i:T appcrash.note}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"/>
                 </StackPanel>
             </Expander>
-            <DockPanel Margin="0,10,10,12">
-                <ListBox DockPanel.Dock="Right" Style="{StaticResource Segmented}" SelectedIndex="{Binding Period}" AutomationProperties.Name="{i:T crash.logTitle}">
-                    <ListBoxItem Content="{i:T crash.period.recent}"/>
-                    <ListBoxItem Content="{i:T crash.period.year}"/>
-                </ListBox>
-                <TextBlock Text="{i:T crash.logTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-            </DockPanel>
-            <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" Visibility="{Binding EmptyText, Converter={StaticResource Visible}}"/>
-            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" VerticalAlignment="Top">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Expander Style="{StaticResource RowCard}" Tag="{Binding Name}">
-                            <Expander.Header>
-                                <DockPanel>
-                                    <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource BadBgBrush}" Margin="0,0,12,0">
-                                        <TextBlock Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource CriticalBrush}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                                    <c:Pill DockPanel.Dock="Right" Text="{i:T last.available}" Kind="info" Margin="12,0,0,0" Visibility="{Binding HasRecording, Converter={StaticResource Visible}}"/>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding Code, Mode=OneWay}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
-                                        </TextBlock>
-                                        <TextBlock FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis">
-                                            <Run Text="{Binding Driver, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/>
-                                        </TextBlock>
+            <Expander Style="{StaticResource RowCard}" Tag="{i:T crash.logTitle}" Visibility="{Binding HasCrashes, Converter={StaticResource Visible}}">
+                <Expander.Header>
+                    <TextBlock><Run Text="{i:T crash.logTitle}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding LogSummary, Mode=OneWay}"/></TextBlock>
+                </Expander.Header>
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" VerticalAlignment="Top">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Expander Style="{StaticResource RowCard}" Tag="{Binding Name}">
+                                    <Expander.Header>
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource BadBgBrush}" Margin="0,0,12,0">
+                                                <TextBlock Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource CriticalBrush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                            <c:Pill DockPanel.Dock="Right" Text="{i:T last.available}" Kind="info" Margin="12,0,0,0" Visibility="{Binding HasRecording, Converter={StaticResource Visible}}"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding Code, Mode=OneWay}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                                                </TextBlock>
+                                                <TextBlock FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" Visibility="{Binding Driver, Converter={StaticResource Visible}}">
+                                                    <Run Text="{Binding Driver, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Expander.Header>
+                                    <StackPanel>
+                                        <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="10,6" Visibility="{Binding HasHint, Converter={StaticResource Visible}}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Line0Brush}" Margin="0,2,8,0"/>
+                                                <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ContentControl Content="{Binding Recording}" ContentTemplate="{StaticResource LastMinute}" Focusable="False" Visibility="{Binding HasRecording, Converter={StaticResource Visible}}"/>
+                                        <TextBlock Text="{Binding Stack}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" Visibility="{Binding HasStack, Converter={StaticResource Visible}}"/>
+                                        <TextBox Text="{Binding Parameters, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="Consolas" FontSize="11" Opacity="0.7" Margin="0,8,0,0"/>
                                     </StackPanel>
-                                </DockPanel>
-                            </Expander.Header>
-                            <StackPanel>
-                                <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="10,6" Visibility="{Binding HasHint, Converter={StaticResource Visible}}">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Left" Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Line0Brush}" Margin="0,2,8,0"/>
-                                        <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
-                                    </DockPanel>
-                                </Border>
-                                <ContentControl Content="{Binding Recording}" ContentTemplate="{StaticResource LastMinute}" Focusable="False" Visibility="{Binding HasRecording, Converter={StaticResource Visible}}"/>
-                                <TextBlock Text="{Binding Stack}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" Visibility="{Binding HasStack, Converter={StaticResource Visible}}"/>
-                                <TextBox Text="{Binding Parameters, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="Consolas" FontSize="11" Opacity="0.7" Margin="0,8,0,0"/>
-                            </StackPanel>
-                        </Expander>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                                </Expander>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+            </Expander>
+            <ContentControl Content="{Binding Main.Freeze}" Focusable="False"/>
         </StackPanel>
         </ScrollViewer>
     </DockPanel>

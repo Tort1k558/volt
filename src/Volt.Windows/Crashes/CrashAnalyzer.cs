@@ -51,6 +51,24 @@ public static class CrashAnalyzer
     /// <summary>Minidumps mark some codes with 0x10000000 (0x1000007E is 0x7E).</summary>
     public static uint Normalize(uint code) => (code & 0xF0000000) == 0x10000000 ? code & 0x0FFFFFFF : code;
 
+    /// <summary>Time of the oldest entry of the system log.</summary>
+    public static DateTime? LogBegins()
+    {
+        try
+        {
+            using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName));
+            using var e = reader.ReadEvent();
+            return e?.TimeCreated?.ToUniversalTime();
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException) { return null; }
+    }
+
+    public static bool HasDumps()
+    {
+        try { return Directory.Exists(MinidumpFolder) && Directory.EnumerateFiles(MinidumpFolder, "*.dmp").Any(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     public static List<CrashInfo> Read(int days = 365)
     {
         var crashes = FromEventLog(days);
