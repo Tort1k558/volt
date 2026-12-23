@@ -46,6 +46,10 @@ internal abstract class LostVolume(IBlockSource source)
     /// <summary>While true, space that is marked as in use but belongs to nobody counts as free.</summary>
     public bool SearchUnclaimed { get; set; }
     public virtual void FindUnclaimed(CancellationToken token) { }
+    /// <summary>Lists of contents of folders found while everything was read.</summary>
+    public IReadOnlyList<long> StrayIndexes { get; set; } = [];
+    /// <summary>Gives files found by content their names back, where that is certain. Returns how many.</summary>
+    public virtual int NameFound(List<LostFile> found) => 0;
     public abstract List<LostFile> Deleted(Action<double> progress, CancellationToken token);
     /// <summary>Folders found in free space; those that no other folder leads to are searched as well.</summary>
     public IReadOnlyList<long> Stray { get; set; } = [];
@@ -317,6 +321,55 @@ internal sealed class NtfsVolume : LostVolume
         _claimed = claimed;
     }
 
+    private Dictionary<long, IndexEntry>? _missing;
+    private Func<long, string?>? _place;
+    public override int NameFound(List<LostFile> found) => _missing is { Count: > 0 } && _place is not null ? FolderIndex.Name(found, _missing.Values, _place) : 0;
+
+    /// <summary>What the folders say about the files and folders whose records are damaged, by record number.</summary>
+    private Dictionary<long, IndexEntry> Missing(CancellationToken token)
+    {
+        var missing = new Dictionary<long, IndexEntry>();
+        void Take(IEnumerable<IndexEntry> entries)
+        {
+            foreach (var e in entries)
+                // A list may keep an outdated entry behind its end; the later use of a record has the higher number.
+                if (IsBroken(e.Number) && (!missing.TryGetValue(e.Number, out var known) || known.Sequence < e.Sequence)) missing[e.Number] = e;
+        }
+        Walk((record, _) =>
+        {
+            if ((BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(22)) & 3) != 3) return;
+            int size = 4096;
+            for (int at = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(20)); at + 24 <= record.Length;)
+            {
+                var a = record.AsSpan(at);
+                uint type = BinaryPrimitives.ReadUInt32LittleEndian(a);
+                int length = BinaryPrimitives.ReadInt32LittleEndian(a[4..]);
+                if (type == uint.MaxValue || length < 24 || length > a.Length) return;
+                at += length;
+                if (type == 0x90 && a[8] == 0)
+                {
+                    int bytes = BinaryPrimitives.ReadInt32LittleEndian(a[16..]), from = BinaryPrimitives.ReadUInt16LittleEndian(a[20..]);
+                    if (bytes < 32 || from + (long)bytes > length) continue;
+                    var value = a.Slice(from, bytes);
+                    if (BinaryPrimitives.ReadInt32LittleEndian(value[8..]) is >= 512 and <= 65536 and var told) size = told;
+                    Take(FolderIndex.RootPart(value));
+                }
+                else if (type == 0xA0 && a[8] != 0 && length >= 64)
+                    foreach (var run in MftScanner.Runs(a[..length]))
+                        for (long offset = run.Lcn * Cluster, end = offset + run.Clusters * Cluster; run.Lcn >= 0 && offset + size <= end; offset += size) Blocks(offset, size);
+            }
+        }, static () => { }, token);
+        foreach (long offset in StrayIndexes) Blocks(offset, 4096);
+        return missing;
+
+        void Blocks(long offset, int size)
+        {
+            var block = new byte[size];
+            Source.Read(offset, block);
+            if (MftScanner.Repair(block, 512)) Take(FolderIndex.Block(block));
+        }
+    }
+
     private void Walk(Action<byte[], long> each, Action broken, CancellationToken token)
     {
         long total = Math.Min(TableBytes, _table.Sum(e => e.Length)) / _record;
@@ -464,6 +517,18 @@ internal sealed class NtfsVolume : LostVolume
         }
 
         if (_names is not null) foreach (var (number, folder) in _names) folders.TryAdd(number, folder);
+        if (damaged > 0)
+        {
+            // Folders whose own record is damaged are still named in the folder above them.
+            _missing = Missing(token);
+            foreach (var m in _missing.Values) if (m.Folder) folders.TryAdd(m.Number, new(m.Name, m.Parent, m.Sequence, true));
+            _place = parent =>
+            {
+                DateTime? emptied = null;
+                var (path, known) = PathOf(parent, folders, notes, ref emptied, former: false);
+                return known ? path : null;
+            };
+        }
         foreach (var (number, e) in waiting)
         {
             if (continued.TryGetValue(number, out var parts))

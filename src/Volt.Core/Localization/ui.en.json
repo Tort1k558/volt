@@ -2180,5 +2180,5 @@
   "alert.memory": "Windows has almost no memory left to give: games and programs may close.",
   "alert.memory.close": "Close {0} ({1} GB) if you do not need it.",
   "overlay.memoryLow": "⚠ memory is running out",
-  "rec.summary.broken": "{0} records of the file table are damaged; files from them have lost their names. The thorough search looks for them by content."
+  "rec.summary.broken": "{0} records of the file table are damaged; files from them are missing here. The thorough search looks for them by content and gives names back where that is certain."
 }

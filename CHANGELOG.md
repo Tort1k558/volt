@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.80.0-alpha.1] — 2026-12-24
+
+### Added
+- **Files from damaged records of the NTFS file table get their names back** in the thorough search. The folders still know name, size and date of each file, but not its place. A file found by content gets a name only when size and type fit exactly one candidate on either side; otherwise it stays without one.
+- Folders whose own record is damaged are named as well, so the files in them are listed in their place.
+
+### Tested
+- Ten different places of the table destroyed in an image: 69 files got their names, none a wrong one. Many files of the test image share the same size and stayed without a name; among 60 random personal files of the development PC, 91 % have a size of their own within their type, among 500 it is 58 %. No drive with real damage was available.
+
+### По-русски
+- **Файлам из повреждённой таблицы NTFS возвращаются имена и папки**, если размер и тип совпали однозначно. Если есть сомнение, файл остаётся без имени.
+
 ## [0.79.0-alpha.1] — 2026-12-23
 
 ### Added

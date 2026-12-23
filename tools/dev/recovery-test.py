@@ -68,6 +68,7 @@ def fill(root, megabytes, ntfs=False):
     while total < megabytes << 20:
         kind = kinds[i % len(kinds)]
         size = R.choice([120, 600, 3000, 9000, 60000, 300000, 1500000, 5000000 if kind in ('mp4', 'dat') else 700000])
+        size += R.randrange(size // 3 + 1)  # as in life: files are seldom of exactly the same size
         folder = R.choice(FOLDERS)
         name = R.choice(['снимок', 'Отчёт за год', 'file', 'IMG', 'Длинное имя файла номер']) + f' {i}.{kind}'
         data = KINDS[kind](size)

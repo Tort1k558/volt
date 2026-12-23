@@ -98,7 +98,7 @@ public sealed class FileRecovery : IDisposable
         var sweep = thorough || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token) : null;
         volume.SearchUnclaimed = false; // whether a deleted file has been written over is a different question
         if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
-        if (sweep is not null) volume.Stray = sweep.Folders;
+        if (sweep is not null) (volume.Stray, volume.StrayIndexes) = (sweep.Folders, sweep.Indexes);
         var table = volume.Deleted(p => progress?.Report(new("table", p, files.Count)), token);
         if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
         {
@@ -122,7 +122,12 @@ public sealed class FileRecovery : IDisposable
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
         volume.SearchUnclaimed = true;
-        if (sweep is not null) files.AddRange(Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token));
+        if (sweep is not null)
+        {
+            var content = Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token);
+            volume.NameFound(content);
+            files.AddRange(content);
+        }
         var drive = source as VolumeSource;
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords);
     }
