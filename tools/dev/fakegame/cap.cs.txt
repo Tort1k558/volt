@@ -1,0 +1,26 @@
+// How does PresentMon see a frame-rate cap inside the game? Used by cap-test.ps1. No window on the screen, one processor thread.
+// args: seconds, log file, mode: sleep = cap by sleeping, spin = cap by waiting in a loop, cpu = really limited by the processor
+using System.Diagnostics; using System.Runtime.InteropServices; using Vortice.Direct3D; using Vortice.Direct3D11; using Vortice.DXGI;
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+[DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p); timeBeginPeriod(1);
+var hwnd = CreateWindowExW(0x08000080, "STATIC", "fake", 0x90000000, -9000, -9000, 800, 600, 0, 0, 0, 0);
+D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device dev, out ID3D11DeviceContext ctx).CheckError();
+using var f = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
+using var sc = f.CreateSwapChainForHwnd(dev, hwnd, new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });
+using var rt = dev.CreateRenderTargetView(sc.GetBuffer<ID3D11Texture2D>(0));
+double seconds = double.Parse(args[0]); string mode = args[2]; var clock = Stopwatch.StartNew(); var random = new Random(1); double due = 0; int frames = 0;
+double Now() => clock.Elapsed.TotalMilliseconds;
+void Burn(double ms) { double end = Now() + ms; while (Now() < end) { } }
+while (clock.Elapsed.TotalSeconds < seconds)
+{
+    ctx.ClearRenderTargetView(rt, new Vortice.Mathematics.Color4(0.1f, 0.2f, 0.3f));
+    Burn(mode == "cpu" ? 14 + 5 * random.NextDouble() : 4 + 2 * random.NextDouble());
+    if (mode != "cpu")
+    {
+        due = Math.Max(due + 1000 / 60.0, Now() - 5);
+        if (mode == "sleep") while (due - Now() > 1.5) Thread.Sleep(1);
+        while (Now() < due) { }
+    }
+    sc.Present(0, PresentFlags.None); frames++;
+}
+File.WriteAllText(args[1], $"{frames / seconds:0.0} FPS, processor time {Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds / seconds * 100:0} % of one thread");

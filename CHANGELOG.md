@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.89.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **"Would an upgrade help?" could advise a new processor because of a frame-rate limit.** When a game holds its frame rate itself, PresentMon counts the waiting as processor work. Volt now looks at whether a thread of the game was really busy and whether the frames are suspiciously even, and then gives no estimate but says what to switch off first.
+- **"What limited the frame rate" blamed memory too easily.** Full video memory won over a graphics card at 99 %, although many games fill it just in case, and memory merely promised to programs counted as a brake, although it slows nothing down. Both now count only when neither processor nor graphics card is at its limit, and for RAM the free memory decides.
+- The single-thread limit goes by the threads of the game, not by any program that fills a processor.
+
+### Tested
+- With a real PresentMon and a small game without a window (new: `tools/dev/cap-test.ps1`): capped at 60 FPS by sleeping, it showed 16.4 of 16.7 ms of processor work with 35 % of one thread used. The rules themselves were tested on made-up recordings; no recording of a real game was available. A cap that waits in a loop on a busy PC may still be missed, so the advice to check the limit is always shown before buying a processor.
+
+### По-русски
+- **Volt больше не посоветует новый процессор из-за лимита FPS в игре**: он проверяет, была ли игра действительно занята.
+- **«Что ограничивало FPS» не винит зря видеопамять и оперативную память**, если на пределе видеокарта.
+
 ## [0.88.0-alpha.1] — 2026-12-24
 
 ### Fixed

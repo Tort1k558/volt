@@ -126,6 +126,7 @@ public sealed class SessionsViewModel : PageViewModel
     /// <summary>Tabs of a recording: the answer first, then events, then charts. Without frames there is no summary.</summary>
     public const int SummaryTab = 0, EventsTab = 1, ChartsTab = 2;
     private StutterReport _stutterReport = StutterReport.Empty;
+    private IReadOnlyList<ActivitySample> _activity = [];
     private List<VoltDatabase.FreezeRow> _freezes = [];
     private RelayCommand? _comparePrevious, _gameHistory;
     private long? PreviousRun => Services.Database.ListFrameSessions().Where(s => _framesApp.Length > 0 && s.App.Equals(_framesApp, StringComparison.OrdinalIgnoreCase)
@@ -351,14 +352,15 @@ public sealed class SessionsViewModel : PageViewModel
         Loading = true;
         try
         {
-            var (data, presents, app, why, freezes) = await Task.Run(() =>
+            var (data, presents, app, why, freezes, activity) = await Task.Run(() =>
             {
                 var session = Services.Database.LoadSession(item.Id);
                 var rows = Services.Database.LoadPresentFrames(item.Id);
                 // Computed on opening, not stored: better rules also explain older recordings.
+                var active = Services.Database.LoadActivity(item.Id);
                 var report = rows.Count == 0 ? StutterReport.Empty : StutterAnalyzer.Analyze(
-                    rows.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList(), Services.Database.LoadActivity(item.Id), session);
-                return (session, rows, Services.Database.FramesApp(item.Id), report, Services.Database.ListFreezes(item.Id));
+                    rows.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList(), active, session);
+                return (session, rows, Services.Database.FramesApp(item.Id), report, Services.Database.ListFreezes(item.Id), active);
             });
             if (_selected != item) return;
             _data = data;
@@ -366,6 +368,7 @@ public sealed class SessionsViewModel : PageViewModel
             _framesApp = app;
             _stutterReport = why;
             _freezes = freezes;
+            _activity = activity;
             DetailTab = presents.Count > 0 ? SummaryTab : EventsTab;
             if (data is null) { Clear(); return; }
             Name = data.Info.Name;
@@ -382,9 +385,10 @@ public sealed class SessionsViewModel : PageViewModel
     {
         var data = _data!;
         var loc = Loc.Instance.Localizer;
-        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data), _freezes);
+        var timings = _presents.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList();
+        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data, timings, _activity), _freezes);
         Raise(nameof(Why));
-        Upgrade = _presents.Count == 0 ? null : new UpgradePanel(UpgradeEstimator.Estimate(_presents.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList()));
+        Upgrade = _presents.Count == 0 ? null : new UpgradePanel(UpgradeEstimator.Estimate(timings, _activity));
         Raise(nameof(Upgrade));
         Events.Clear();
         // The advice and limits are the same for every event of one rule: show them on the first one only.

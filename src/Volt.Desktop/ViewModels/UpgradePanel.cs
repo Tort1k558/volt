@@ -19,6 +19,7 @@ public sealed class UpgradePanel(UpgradeResult result)
     public string Text => result.Verdict switch
     {
         UpgradeVerdict.Capped => Loc.F("upg.text.Capped", N(result.Fps), N(result.ModelFps)),
+        UpgradeVerdict.Held => Loc.F("upg.text.Held", N(result.Fps)),
         UpgradeVerdict.Cpu => Loc.F("upg.text.Cpu", N(result.CpuCeiling)),
         _ => Loc.F("upg.text." + result.Verdict, N(result.GpuCeiling)),
     };

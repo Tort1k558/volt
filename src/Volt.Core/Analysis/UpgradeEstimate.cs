@@ -6,6 +6,8 @@ public enum UpgradeVerdict
     NoData,
     /// <summary>The model does not reproduce the recorded frame rate: usually a frame cap or V-Sync.</summary>
     Capped,
+    /// <summary>The time looks like processor work, but the game itself seems to hold the frame rate.</summary>
+    Held,
     Gpu,
     Cpu,
     /// <summary>Both parts are close to each other: a faster part alone gives little.</summary>
@@ -30,7 +32,7 @@ public static class UpgradeEstimator
     public const double Tolerance = 0.1;
     private const int MinFrames = 1000;
 
-    public static UpgradeResult Estimate(IReadOnlyList<FrameTiming> frames)
+    public static UpgradeResult Estimate(IReadOnlyList<FrameTiming> frames, IReadOnlyList<ActivitySample>? activity = null)
     {
         var usable = frames.Where(f => f.FrameMs > 0 && double.IsFinite(f.CpuMs) && double.IsFinite(f.GpuMs) && f.CpuMs > 0 && f.GpuMs > 0).ToList();
         if (usable.Count < MinFrames || usable.Count < frames.Count * 0.9) return new(UpgradeVerdict.NoData, double.NaN, double.NaN, double.NaN, double.NaN, [], []);
@@ -40,6 +42,9 @@ public static class UpgradeEstimator
         double fps = Fps(f => f.FrameMs), model = With(1, 1);
         double gpuCeiling = Fps(f => f.CpuMs), cpuCeiling = Fps(f => f.GpuMs);
         if (Math.Abs(model / fps - 1) > Tolerance) return new(UpgradeVerdict.Capped, fps, model, gpuCeiling, cpuCeiling, [], []);
+
+        // Where the graphics card is the longer side, a wait inside the game plays no part.
+        if (usable.Count(f => f.CpuMs > f.GpuMs) * 2 >= usable.Count && FrameCap.Held(frames, activity ?? [])) return new(UpgradeVerdict.Held, fps, model, gpuCeiling, cpuCeiling, [], []);
 
         double gpuGain = With(1, 1.5) / model - 1, cpuGain = With(1.5, 1) / model - 1;
         var verdict = gpuGain >= 0.15 && gpuGain > cpuGain * 1.5 ? UpgradeVerdict.Gpu : cpuGain >= 0.15 && cpuGain > gpuGain * 1.5 ? UpgradeVerdict.Cpu : UpgradeVerdict.Balanced;

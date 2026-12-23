@@ -1,4 +1,4 @@
-﻿using Volt.Core.Analysis;
+using Volt.Core.Analysis;
 using Volt.Core.Model;
 using Volt.Core.Testing;
 
@@ -50,10 +50,29 @@ public class BottleneckTests
         Assert.Equal(40, r.Seconds);
     }
 
+    /// <summary>A graphics card at 99 % is the limit, whatever its memory does: many games fill it just in case.</summary>
     [Fact]
-    public void Full_video_memory_wins()
+    public void Full_video_memory_counts_only_when_nothing_else_is_at_its_limit()
     {
-        var r = BottleneckAnalyzer.Analyze(Make(_ => (99, 50, 60, 97, 50)));
-        Assert.Equal(Limiter.VideoMemory, r.Main);
+        Assert.Equal(Limiter.Gpu, BottleneckAnalyzer.Analyze(Make(_ => (99, 50, 60, 99, 50))).Main);
+        Assert.Equal(Limiter.VideoMemory, BottleneckAnalyzer.Analyze(Make(_ => (60, 50, 60, 99, 50))).Main);
+    }
+
+    /// <summary>The page file may still grow, and a promise costs no time: 91 % was an ordinary evening on the development PC.</summary>
+    [Fact]
+    public void Memory_promised_to_programs_does_not_limit_the_frame_rate()
+    {
+        Assert.Equal(Limiter.Gpu, BottleneckAnalyzer.Analyze(Make(_ => (99, 50, 60, 50, 97))).Main);
+        Assert.Equal(0, BottleneckAnalyzer.Analyze(Make(_ => (60, 50, 60, 50, 97))).Shares[Limiter.SystemMemory]);
+    }
+
+    private static List<ActivitySample> Game(double thread, int n = 60) => Enumerable.Range(0, n).Select(i => new ActivitySample(i * 1000, 1000, thread / 12, thread, 0, 0, 5, "x.exe", 2)).ToList();
+
+    [Fact]
+    public void The_games_own_thread_counts_and_not_that_of_another_program()
+    {
+        var data = Make(_ => (60, 35, 99, 50, 50)); // some processor is full
+        Assert.Equal(Limiter.CpuThread, BottleneckAnalyzer.Analyze(data, [], Game(96)).Main);
+        Assert.Equal(Limiter.Other, BottleneckAnalyzer.Analyze(data, [], Game(35)).Main);
     }
 }
