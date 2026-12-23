@@ -24,6 +24,34 @@ internal static class Shaders
         }
         """;
 
+    /// <summary>
+    /// Load of the stability test: the chaotic map x = 3.99 x (1 - x) in eight chains. An error doubles with every step
+    /// instead of being rounded away, and an exclusive-or over all intermediate values keeps the few that vanish at once.
+    /// </summary>
+    public const string Chaos = """
+        RWStructuredBuffer<uint> Out : register(u0);
+        cbuffer P : register(b0) { uint Iter; float Seed; uint Pad0; uint Pad1; };
+        [numthreads(256, 1, 1)]
+        void main(uint3 id : SV_DispatchThreadID)
+        {
+            float s = Seed * 0.5f + (id.x & 0xFFFF) * 1e-5f * 0.5f + (id.x >> 16) * 1e-3f;
+            precise float4 x = float4(s + 0.05f, s + 0.13f, s + 0.21f, s + 0.29f), y = float4(s + 0.07f, s + 0.17f, s + 0.23f, s + 0.31f);
+            uint4 trace = 0;
+            [loop] for (uint i = 0; i < Iter; i++)
+            {
+                precise float4 p = x * 3.99f, q = y * 3.99f;
+                x = mad(-p, x, p); y = mad(-q, y, q);
+                /*damage*/
+                trace ^= asuint(x) ^ (asuint(y) << 1 | asuint(y) >> 31);
+            }
+            trace ^= asuint(x) * 3 ^ asuint(y) * 5;
+            Out[id.x] = trace.x ^ (trace.y << 7 | trace.y >> 25) ^ (trace.z << 14 | trace.z >> 18) ^ (trace.w << 21 | trace.w >> 11);
+        }
+        """;
+
+    /// <summary>The lowest bit of one value flips once in the middle of the work, to prove that the test notices it.</summary>
+    public static readonly string ChaosDamaged = Chaos.Replace("/*damage*/", "if (i == 1000 && id.x == 77) x.y = asfloat(asuint(x.y) ^ 1);", StringComparison.Ordinal);
+
     /// <summary>Streams one buffer into another: every byte is read once and written once.</summary>
     public const string Copy = """
         RWStructuredBuffer<uint4> Src : register(u0);
@@ -41,16 +69,17 @@ internal static class Shaders
         void main(uint3 id : SV_DispatchThreadID) { uint i = id.x + Offset; Buf[i] = Hash(i ^ Seed); }
         """;
 
-    /// <summary>Checks the pattern written by <see cref="Fill"/> and counts mismatches.</summary>
+    /// <summary>Checks the pattern written by <see cref="Fill"/>: mismatches, the first of them, and the number of words looked at.</summary>
     public const string Verify = """
         RWStructuredBuffer<uint> Buf : register(u0);
         RWStructuredBuffer<uint> Err : register(u1);
         cbuffer P : register(b0) { uint Seed; uint Offset; uint Pad0; uint Pad1; };
         uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
         [numthreads(256, 1, 1)]
-        void main(uint3 id : SV_DispatchThreadID)
+        void main(uint3 id : SV_DispatchThreadID, uint inGroup : SV_GroupIndex)
         {
             uint i = id.x + Offset;
+            if (inGroup == 0) InterlockedAdd(Err[2], 256);
             if (Buf[i] != Hash(i ^ Seed)) { InterlockedAdd(Err[0], 1); InterlockedMin(Err[1], i); }
         }
         """;
@@ -62,12 +91,16 @@ internal static class Shaders
         void main() { Buf[2311] = Buf[2311] ^ 16; }
         """;
 
-    /// <summary>Compares two float buffers bit for bit and counts differences.</summary>
+    /// <summary>Compares two buffers bit for bit: differences and the number of words looked at.</summary>
     public const string Compare = """
-        RWStructuredBuffer<float> A : register(u0);
-        RWStructuredBuffer<float> B : register(u1);
+        RWStructuredBuffer<uint> A : register(u0);
+        RWStructuredBuffer<uint> B : register(u1);
         RWStructuredBuffer<uint> Err : register(u2);
         [numthreads(256, 1, 1)]
-        void main(uint3 id : SV_DispatchThreadID) { if (asuint(A[id.x]) != asuint(B[id.x])) InterlockedAdd(Err[0], 1); }
+        void main(uint3 id : SV_DispatchThreadID, uint inGroup : SV_GroupIndex)
+        {
+            if (inGroup == 0) InterlockedAdd(Err[2], 256);
+            if (A[id.x] != B[id.x]) InterlockedAdd(Err[0], 1);
+        }
         """;
 }

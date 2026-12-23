@@ -3,8 +3,8 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.67.0</Version>
-    <InformationalVersion>0.67.0-alpha.1</InformationalVersion>
+    <Version>0.68.0</Version>
+    <InformationalVersion>0.68.0-alpha.1</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>Volt</Product>
     <Authors>Volt contributors</Authors>

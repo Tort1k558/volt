@@ -32,7 +32,7 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
         if ((host && cpu == StressStopReason.Temperature) || (Gpu && gpu == GpuStressStop.Temperature)) return ("warn", "hot");
         if (host && cpu == StressStopReason.OutOfMemory) return ("warn", "memory");
         if ((host && cpu is StressStopReason.Error or StressStopReason.None)
-            || (Gpu && gpu is GpuStressStop.Error or GpuStressStop.None)) return ("warn", "partial");
+            || (Gpu && gpu is GpuStressStop.Error or GpuStressStop.None or GpuStressStop.Failed)) return ("warn", "partial");
         if ((host && cpu == StressStopReason.User) || (Gpu && gpu == GpuStressStop.User)) return ("info", "stopped");
         return (!host || cpu == StressStopReason.TimeLimit) && (!Gpu || gpu == GpuStressStop.TimeLimit)
             ? ("ok", "ok") : ("warn", "partial");
@@ -291,6 +291,17 @@ public sealed partial class StressViewModel
             VerdictAdvice = Loc.T("stab.v.someCores.advice");
         }
         else if (VerdictKind == "ok" && (p.Cpu || p.Memory) && _lastShare < 0.75) VerdictAdvice = Loc.F("stab.v.busy", Math.Round(_lastShare * 100)) + " " + VerdictAdvice;
+        if (VerdictKind == "ok" && p.Gpu)
+        {
+            var (seen, all) = Gpu.LastVram;
+            if (seen == 0)
+            {
+                VerdictKind = "warn";
+                VerdictTitle = Loc.T("stab.v.noVram");
+                VerdictAdvice = Loc.T("stab.v.noVram.advice");
+            }
+            else if (all > 0) VerdictText += " " + Loc.F("stab.v.vram", ValueFormatter.Bytes(seen, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(all, Loc.Instance.Localizer.Culture));
+        }
         VerdictOk = VerdictKind == "ok";
         Raise(nameof(VerdictGlyph));
         Raise(nameof(VerdictBrush));

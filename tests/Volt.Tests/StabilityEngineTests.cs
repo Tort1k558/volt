@@ -62,22 +62,24 @@ public class StabilityEngineTests
 
     [Theory]
     [InlineData("compute")]
+    [InlineData("step")]
     [InlineData("vram")]
+    [InlineData("alias")]
     [InlineData("")]
     public void The_graphics_test_notices_one_wrong_bit(string damage)
     {
         // The software adapter of Windows: no graphics card is needed or loaded.
         var adapter = GpuDevice.SoftwareAdapter();
         Assert.NotNull(adapter);
-        using var test = new GpuStressTest(adapter, new GpuStressOptions { Duration = TimeSpan.FromSeconds(damage.Length == 0 ? 1 : 120), Compute = damage != "vram", Vram = damage != "compute" }) { Damage = damage, WorkGroups = 16, VramBlocks = 1 };
+        using var test = new GpuStressTest(adapter, new GpuStressOptions { Duration = TimeSpan.FromSeconds(damage.Length == 0 ? 1 : 120), Compute = damage is not ("vram" or "alias"), Vram = damage is not ("compute" or "step") }) { Damage = damage, WorkGroups = 16, VramBlocks = damage == "alias" ? 2 : 1 };
         using var done = new ManualResetEventSlim();
         test.Stopped += _ => done.Set();
         test.Start();
         Assert.True(done.Wait(TimeSpan.FromMinutes(5)));
         var s = test.Status();
         Assert.True(s.StopReason == (damage.Length == 0 ? GpuStressStop.TimeLimit : GpuStressStop.Error), $"{s.StopReason}: {s.Detail}");
-        Assert.Equal(damage == "compute", s.ComputeErrors > 0);
-        Assert.Equal(damage == "vram", s.VramErrors > 0);
+        Assert.Equal(damage is "compute" or "step", s.ComputeErrors > 0);
+        Assert.Equal(damage is "vram" or "alias", s.VramErrors > 0);
         if (damage.Length == 0) Assert.True(s.ComputePasses > 0 && s.VramPasses > 0);
     }
 

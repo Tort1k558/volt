@@ -96,6 +96,8 @@ public sealed class GpuStressPanel : ObservableObject
     /// <summary>Errors and stop reason of the last finished run (for the verdict of a stability profile).</summary>
     public long LastErrors { get; private set; }
     public GpuStressStop LastReason { get; private set; }
+    /// <summary>Video memory that was checked at least once in the last run, and all the card has (0 = shares the memory of the PC).</summary>
+    public (long Checked, long All) LastVram { get; private set; }
     public bool HasAdapter => Adapter is not null;
 
     public bool HasErrors { get; private set; }
@@ -104,6 +106,7 @@ public sealed class GpuStressPanel : ObservableObject
     {
         LastReason = GpuStressStop.None;
         LastErrors = 0;
+        LastVram = default;
         HasErrors = false;
     }
 
@@ -153,11 +156,12 @@ public sealed class GpuStressPanel : ObservableObject
         long errors = s.ComputeErrors + s.VramErrors;
         LastErrors = errors;
         LastReason = reason;
+        LastVram = (s.VramPasses > 0 ? s.VramBytes : 0, Adapter is { Integrated: false } a ? a.DedicatedBytes : 0);
         State = Loc.T("gpustress.stop." + reason) + " " + (errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", errors))
                 + (reason switch
                 {
                     GpuStressStop.Error => " " + Loc.F("gpustress.errorDetail", s.ComputeErrors, s.VramErrors),
-                    GpuStressStop.DeviceLost when s.Detail is { Length: > 0 } d => $" ({d})",
+                    GpuStressStop.DeviceLost or GpuStressStop.Failed when s.Detail is { Length: > 0 } d => $" ({d})",
                     _ => "",
                 });
         try

@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.68.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Graphics card check: video memory was filled and verified with commands four times larger than Direct3D allows.** What a driver does with them is undefined; one that left them out would have made the test pass without checking anything. The work is split now, and every check counts how much it has looked at, so left-out work ends the test instead of passing. The Radeon driver of the development PC probably did carry them out: the bandwidth benchmark, which was over the limit by one group, gave plausible values there.
+- **Small calculation errors could heal.** The old load rounded them away again: in a simulation it hid 10 % of single flipped bits. The new one is chaotic, so errors grow, and it keeps a trace of all intermediate values.
+- **Video memory is verified only after all of it has been filled**, each block with a pattern of its own. Before, every block was read back at once, and two addresses leading to the same place would not have been noticed.
+- A check that could not run, for example for lack of video memory, is no longer blamed on the driver, and "no errors" is not said when no video memory was checked. The result names how much was checked.
+
+### Tested
+- Five kinds of damage, down to the lowest bit of one value in the middle of the work, are noticed on the software adapter of Windows. The new load has not run on a real graphics card yet.
+
+### По-русски
+- **Проверка видеокарты стала строже**: команды для видеопамяти были вчетверо больше разрешённых, и не каждый драйвер обязан их выполнять. Теперь Volt считает, сколько действительно проверено.
+- Мелкие ошибки вычислений больше не «зарастают», а в итоге написано, какая часть видеопамяти проверена.
+
 ## [0.67.0-alpha.1] — 2026-12-23
 
 ### Fixed

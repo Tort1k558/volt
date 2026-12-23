@@ -17,6 +17,7 @@ public class StabilityTests
     [Theory]
     [InlineData(StressStopReason.TimeLimit, GpuStressStop.TimeLimit, 0, 0, "ok")]
     [InlineData(StressStopReason.TimeLimit, GpuStressStop.None, 0, 0, "partial")]
+    [InlineData(StressStopReason.TimeLimit, GpuStressStop.Failed, 0, 0, "partial")]
     [InlineData(StressStopReason.Error, GpuStressStop.User, 0, 0, "partial")]
     [InlineData(StressStopReason.User, GpuStressStop.DeviceLost, 0, 0, "driver")]
     [InlineData(StressStopReason.Temperature, GpuStressStop.User, 0, 0, "hot")]

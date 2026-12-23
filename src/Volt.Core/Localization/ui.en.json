@@ -2147,5 +2147,9 @@
   "stab.crashed": "Volt itself crashed during the check \"{0}\". An unstable processor or memory can cause that. Repeat the check; if it happens again, remove overclock and undervolt first.",
   "stab.v.someCores": "No errors, but only {0} of {1} cores were checked",
   "stab.v.someCores.advice": "Choose a longer time, so that every core gets its turn.",
-  "stab.v.busy": "Other programs were busy, and the test got only {0} % of the time it wanted: close them and repeat it."
+  "stab.v.busy": "Other programs were busy, and the test got only {0} % of the time it wanted: close them and repeat it.",
+  "gpustress.stop.Failed": "The check could not run.",
+  "stab.v.vram": "Video memory checked: {0} of {1}; the rest was in use.",
+  "stab.v.noVram": "No errors, but the video memory was not checked",
+  "stab.v.noVram.advice": "There was no free video memory. Close games and other programs that use the graphics card and repeat it."
 }

@@ -17,7 +17,7 @@ public sealed class GpuStressOptions
     public bool Bursts { get; init; }
 }
 
-public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost }
+public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed }
 
 public sealed class GpuStressStatus
 {
@@ -34,14 +34,17 @@ public sealed class GpuStressStatus
 }
 
 /// <summary>
-/// GPU stability test. Compute: the same FMA workload runs every pass and its output is compared bit for bit with
+/// GPU stability test. Compute: the same workload runs every pass and its output is compared bit for bit with
 /// the first pass — a correctly working GPU is deterministic, so any difference is a computation error.
-/// Video memory: large blocks are filled with an index-derived pattern and verified on the GPU.
+/// Video memory: all blocks are filled with patterns of their own and only then verified on the GPU.
+/// Every check also counts how much it has looked at, so work the driver has left out is not taken for a pass.
 /// </summary>
 public sealed class GpuStressTest : IDisposable
 {
     private const uint ComputeGroups = 4096, Iterations = 4096;
     private const long VramBlock = 256L << 20;
+    /// <summary>Direct3D allows 65535 groups at once; a whole block would be 262144.</summary>
+    private const uint MostGroups = 32768;
 
     private readonly GpuAdapterInfo _adapter;
     private readonly GpuStressOptions _options;
@@ -96,9 +99,10 @@ public sealed class GpuStressTest : IDisposable
 
     private void Run()
     {
+        GpuDevice? device = null;
         try
         {
-            using var gpu = GpuDevice.Create(_adapter);
+            using var gpu = device = GpuDevice.Create(_adapter);
             var ctx = gpu.Context;
             using var cb = gpu.Constants(new FmaParams { Iter = Iterations, Seed = 0.25f });
             using var reference = gpu.StructuredBuffer(ComputeGroups * Shaders.Group * 4L, 4);
@@ -117,10 +121,11 @@ public sealed class GpuStressTest : IDisposable
                     for (long allocated = 0; (blocks.Count == 0 || allocated + VramBlock <= target) && blocks.Count < VramBlocks; allocated += VramBlock)
                     {
                         var b = gpu.StructuredBuffer(VramBlock, 4);
-                        blocks.Add((b, gpu.Uav(b)));
+                        try { blocks.Add((b, gpu.Uav(b))); }
+                        catch (Exception) { b.Dispose(); throw; }
                     }
                 }
-                catch (Exception)
+                catch (Exception) when (!Lost(gpu))
                 {
                     // Out of video memory: test what was allocated.
                 }
@@ -129,7 +134,7 @@ public sealed class GpuStressTest : IDisposable
 
             if (_options.Compute)
             {
-                RunFma(gpu, cb, refUav, WorkGroups);
+                RunLoad(gpu, cb, refUav, WorkGroups);
                 gpu.WaitIdle();
             }
 
@@ -144,7 +149,7 @@ public sealed class GpuStressTest : IDisposable
                     {
                         uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : WorkGroups;
                         if (_options.Bursts && random.Next(3) == 0) _cts.Token.WaitHandle.WaitOne(random.Next(1, 25));
-                        RunFma(gpu, cb, curUav, groups);
+                        RunLoad(gpu, cb, curUav, groups, Damage == "step");
                         if (Damage == "compute") Flip(gpu, curUav);
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, 0, 0, 0));
                         ctx.CSSetShader(gpu.Shader("compare", Shaders.Compare));
@@ -152,7 +157,9 @@ public sealed class GpuStressTest : IDisposable
                         ctx.CSSetUnorderedAccessView(1, curUav, 0);
                         ctx.CSSetUnorderedAccessView(2, errUav, 0);
                         ctx.Dispatch(groups, 1, 1);
-                        uint bad = gpu.Read(errors, 1)[0];
+                        var found = gpu.Read(errors, 3);
+                        uint bad = found[0];
+                        Complete(found[2], groups * Shaders.Group, gpu);
                         Interlocked.Increment(ref _computePasses);
                         if (bad > 0)
                         {
@@ -165,29 +172,42 @@ public sealed class GpuStressTest : IDisposable
                 if (blocks.Count > 0 && !_cts.IsCancellationRequested)
                 {
                     pass++;
-                    foreach (var (buffer, view) in blocks)
+                    const uint elements = (uint)(VramBlock / 4);
+                    // Each block has a pattern of its own: two addresses that end up in the same place are noticed. And nothing is
+                    // verified before everything is filled, so the data has to be kept and cannot come from a cache.
+                    void Each(string shader, string code, int block, uint seed)
                     {
-                        if (_cts.IsCancellationRequested) break;
-                        uint seed = pass * 2654435761u;
-                        uint elements = (uint)(VramBlock / 4);
-                        using var pcb = gpu.Constants(new PatternParams { Seed = seed, Offset = 0 });
-                        ctx.CSSetConstantBuffer(0, pcb);
-                        ctx.CSSetShader(gpu.Shader("fill", Shaders.Fill));
-                        ctx.CSSetUnorderedAccessView(0, view, 0);
-                        ctx.Dispatch(elements / Shaders.Group, 1, 1);
-                        if (Damage == "vram") Flip(gpu, view);
+                        ctx.CSSetShader(gpu.Shader(shader, code));
+                        ctx.CSSetUnorderedAccessView(0, blocks[block].View, 0);
+                        for (uint at = 0; at < elements; at += MostGroups * Shaders.Group)
+                        {
+                            using var part = gpu.Constants(new PatternParams { Seed = seed, Offset = at });
+                            ctx.CSSetConstantBuffer(0, part);
+                            ctx.Dispatch(MostGroups, 1, 1);
+                        }
+                    }
+                    uint Seed(int block) => pass * 2654435761u + (uint)block * 0x9E3779B1u;
+                    for (int k = 0; k < blocks.Count && !_cts.IsCancellationRequested; k++)
+                    {
+                        Each("fill", Shaders.Fill, k, Seed(k));
+                        if (Damage == "vram") Flip(gpu, blocks[k].View);
+                        gpu.WaitIdle();
+                    }
+                    if (Damage == "alias" && blocks.Count > 1) ctx.CopyResource(blocks[0].Buffer, blocks[1].Buffer);
+                    for (int k = 0; k < blocks.Count && !_cts.IsCancellationRequested; k++)
+                    {
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, -1, 0, 0));
-                        ctx.CSSetShader(gpu.Shader("verify", Shaders.Verify));
-                        ctx.CSSetUnorderedAccessView(0, view, 0);
                         ctx.CSSetUnorderedAccessView(1, errUav, 0);
-                        ctx.Dispatch(elements / Shaders.Group, 1, 1);
-                        var err = gpu.Read(errors, 2);
+                        Each("verify", Shaders.Verify, k, Seed(k));
+                        var err = gpu.Read(errors, 3);
+                        Complete(err[2], elements, gpu);
                         if (err[0] > 0)
                         {
                             Interlocked.Add(ref _vramErrors, err[0]);
-                            if (_options.StopOnError) Finish(GpuStressStop.Error, $"video memory: {err[0]} wrong words, first at offset {err[1] * 4L:N0} of a 256 MB block");
+                            if (_options.StopOnError) Finish(GpuStressStop.Error, $"video memory: {err[0]} wrong words, first at offset {err[1] * 4L:N0} of block {k}");
                         }
                     }
+                    if (_cts.IsCancellationRequested && _vramErrors == 0) break; // not a complete pass
                     Interlocked.Increment(ref _vramPasses);
                 }
 
@@ -208,7 +228,8 @@ public sealed class GpuStressTest : IDisposable
         }
         catch (Exception ex)
         {
-            Finish(GpuStressStop.DeviceLost, ex.Message);
+            // Only a card that stopped answering is blamed; a missing shader compiler or too little memory is not its fault.
+            Finish(ex is TimeoutException || device is not null && Lost(device) || ex is SharpGen.Runtime.SharpGenException { HResult: >= unchecked((int)0x887A0005) and <= unchecked((int)0x887A0007) } ? GpuStressStop.DeviceLost : GpuStressStop.Failed, ex.Message);
         }
         finally
         {
@@ -226,10 +247,21 @@ public sealed class GpuStressTest : IDisposable
         Stopped?.Invoke(_stop);
     }
 
-    private static void RunFma(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target, uint groups = ComputeGroups)
+    private static bool Lost(GpuDevice gpu)
+    {
+        try { return gpu.Device.DeviceRemovedReason.Failure; }
+        catch (Exception) { return true; }
+    }
+
+    private static void Complete(uint seen, uint expected, GpuDevice gpu)
+    {
+        if (seen != expected && !Lost(gpu)) throw new InvalidOperationException($"The driver carried out only {seen:N0} of {expected:N0} checks.");
+    }
+
+    private static void RunLoad(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target, uint groups, bool damaged = false)
     {
         var ctx = gpu.Context;
-        ctx.CSSetShader(gpu.Shader("fma", Shaders.Fma));
+        ctx.CSSetShader(damaged ? gpu.Shader("chaos-damaged", Shaders.ChaosDamaged) : gpu.Shader("chaos", Shaders.Chaos));
         ctx.CSSetConstantBuffer(0, cb);
         ctx.CSSetUnorderedAccessView(0, target, 0);
         ctx.Dispatch(groups, 1, 1);

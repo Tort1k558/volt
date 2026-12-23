@@ -121,11 +121,13 @@ internal sealed class GpuBandwidthTest(GpuBench.SharedDevice shared) : GpuTestBa
         ctx.CSSetShader(Gpu.Shader("copy", Shaders.Copy));
         ctx.CSSetUnorderedAccessView(0, _ua!, 0);
         ctx.CSSetUnorderedAccessView(1, _ub!, 0);
-        uint groups = (uint)(Bytes / 16 / Shaders.Group);
+        // The whole buffer would be 65536 groups, one more than Direct3D allows at once.
+        uint groups = Math.Min(65535, (uint)(Bytes / 16 / Shaders.Group));
+        double copied = groups * (double)Shaders.Group * 16;
         return Timed(Gpu, context.RunSeconds, () =>
         {
             for (int i = 0; i < 4; i++) ctx.Dispatch(groups, 1, 1);
-            return 4 * 2.0 * Bytes;
+            return 4 * 2.0 * copied;
         }, context.Cancellation) / 1e9;
     }
 
