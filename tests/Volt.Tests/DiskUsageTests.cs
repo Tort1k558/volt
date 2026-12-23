@@ -160,7 +160,10 @@ public sealed class FolderMoverTests : IDisposable
     private static Task Hold(string file, int ms)
     {
         var handle = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        return Task.Run(async () => { await Task.Delay(ms); handle.Dispose(); });
+        // A thread of its own: on a busy build server a pooled task may start seconds too late.
+        var released = new TaskCompletionSource();
+        new Thread(() => { Thread.Sleep(ms); handle.Dispose(); released.SetResult(); }) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start();
+        return released.Task;
     }
 
     [Fact]

@@ -158,7 +158,7 @@ public static class FolderMover
     {
         string probe = folder + OldSuffix;
         if (Directory.Exists(probe)) throw new MoveException("leftover", probe);
-        try { Rename(folder, probe, 3); }
+        try { Rename(folder, probe, 5); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new MoveException("busy", ex.Message); }
         Rename(probe, folder, 60); // the folder must never stay under the other name
     }
