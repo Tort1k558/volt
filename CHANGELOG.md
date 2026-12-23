@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.78.0-alpha.1] — 2026-12-23
+
+### Added
+- **A warning before memory runs out**, while the game is still open: a notification that names the largest program that is not in front, and a line in the overlay, because Windows holds notifications back in full-screen games. It goes by how far the page file can still grow, not by the share of the present limit: on the development PC 91 % was reached while 30 GB could still be added. It comes once, until there is clearly more room, and belongs to the existing switch for alerts.
+
+### Tested
+- The possible limit calculated for the development PC, between 83 and 84 GB, agrees with the 83.4 GB Windows itself had noted there. When to warn was tested on made-up sequences; memory was not really filled up for it.
+
+### По-русски
+- **Volt предупреждает, что память кончается, пока игра ещё не закрылась**: уведомлением и строкой в оверлее.
+- Ложных тревог из-за «90 %» нет: учитывается, насколько ещё может вырасти файл подкачки.
+
 ## [0.77.0-alpha.1] — 2026-12-23
 
 ### Added

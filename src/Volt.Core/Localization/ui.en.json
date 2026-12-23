@@ -2176,5 +2176,8 @@
   "health.memory.short.advice": "Close the largest programs before playing, or add memory.",
   "health.memory.shortSmall.title": "Windows ran out of memory {0} times in 30 days",
   "health.memory.shortSmall.detail": "Games and programs then close or crash. The largest was {1} with up to {2} GB; the limit is only {3} GB with {4} GB of memory.",
-  "health.memory.shortSmall.advice": "The page file is too small: let Windows manage its size under \"Windows settings → Advanced\"."
+  "health.memory.shortSmall.advice": "The page file is too small: let Windows manage its size under \"Windows settings → Advanced\".",
+  "alert.memory": "Windows has almost no memory left to give: games and programs may close.",
+  "alert.memory.close": "Close {0} ({1} GB) if you do not need it.",
+  "overlay.memoryLow": "⚠ memory is running out"
 }

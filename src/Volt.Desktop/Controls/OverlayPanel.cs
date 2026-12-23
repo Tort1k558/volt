@@ -136,6 +136,7 @@ public sealed class OverlayPanel : Border
 
         var lines = OverlayLayout.Build(Items, _services.Settings.OverlayOrder, Value, Label);
         if (!_preview && !_services.Capture.Running && Items.Contains("fps")) lines.Insert(0, new("other", "", [new(Loc.T("overlay.noFrames"))]));
+        if (_services.MemoryLow) lines.Insert(0, new("other", "", [new(Loc.T("overlay.memoryLow"), 2)]));
         bool oneLine = _services.Settings.OverlayOneLine;
         _text.Inlines.Clear();
         for (int i = 0; i < lines.Count; i++)

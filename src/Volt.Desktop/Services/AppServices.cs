@@ -31,6 +31,8 @@ public sealed class AppServices : IDisposable
         hub.FrameReady += Recorder.OnFrame;
     }
 
+    /// <summary>Windows can hardly promise any more memory; programs may close at any moment.</summary>
+    public bool MemoryLow { get; set; }
     public AppSettings Settings { get; }
     public VoltDatabase Database { get; }
     public SensorHub Hub { get; }

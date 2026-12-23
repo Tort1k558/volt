@@ -21,6 +21,10 @@ public sealed class TrayService : IDisposable
     private IntPtr _iconHandle;
     private string _lastText = "";
     private DateTime _lastEventCheck = DateTime.UtcNow;
+    private readonly Volt.Windows.Crashes.MemoryWatch _memory = new();
+    /// <summary>NaN until it is known: without the answer every busy PC would raise an alarm.</summary>
+    private double _growth = double.NaN;
+    private DateTime _growthAsked;
     private readonly Dictionary<CustomAlert, int> _alertRuns = [];
 
     public TrayService(AppServices services, Action open, Action toggleRecording, Action addMarker, Action saveLast, Action exit)
@@ -93,8 +97,9 @@ public sealed class TrayService : IDisposable
             _icon.Text = tip.Length > 127 ? tip[..127] : tip;
         }
 
-        if (!_services.Settings.Alerts) return;
+        if (!_services.Settings.Alerts) { _services.MemoryLow = false; return; }
         CheckCustomAlerts(metrics, live);
+        if (Value(MetricRole.CommitUsed) is { } promised && Value(MetricRole.CommitLimit) is { } limit) WatchMemory(promised, limit);
         if (cpuTemp >= _services.Settings.AlertCpuTemperature)
             Alert("cpu", Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0")));
         if (gpuTemp >= _services.Settings.AlertGpuTemperature)
@@ -119,6 +124,32 @@ public sealed class TrayService : IDisposable
             });
         }
     }
+
+    /// <summary>In a full-screen game Windows holds notifications back; there the overlay says it, if it is on.</summary>
+    private void WatchMemory(double promised, double limit)
+    {
+        // How far the page file can grow costs a question to WMI; far from the limit nobody needs to know.
+        if (promised > limit * 0.8 && DateTime.UtcNow - _growthAsked > TimeSpan.FromMinutes(1))
+        {
+            _growthAsked = DateTime.UtcNow;
+            _ = Task.Run(() => Volatile.Write(ref _growth, Volt.Windows.Crashes.MemoryWatch.GrowthMB()));
+        }
+        double growth = Volatile.Read(ref _growth);
+        if (double.IsNaN(growth)) return;
+        bool begins = _memory.Look(promised, limit, growth);
+        _services.MemoryLow = _memory.Warning;
+        if (!begins) return;
+        _ = Task.Run(() =>
+        {
+            _ = GetWindowThreadProcessId(GetForegroundWindow(), out int front);
+            var other = Volt.Windows.Crashes.MemoryWatch.LargestBesides(front);
+            string text = Infrastructure.Loc.T("alert.memory") + (other is { GB: >= 1 } o ? " " + Infrastructure.Loc.F("alert.memory.close", ViewModels.FreezeReport.Friendly(o.Name), o.GB.ToString("0", Infrastructure.Loc.Instance.Localizer.Culture)) : "");
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => Alert("memory", text));
+        });
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
 
     /// <summary>Counts consecutive polls in which the condition holds; a missing value resets the count.</summary>
     private void CheckCustomAlerts(IReadOnlyList<MetricInfo> metrics, LiveValue[] live)
