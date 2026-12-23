@@ -8,6 +8,7 @@ namespace Volt.Windows.Recovery;
 internal abstract class LostVolume(IBlockSource source)
 {
     protected IBlockSource Source { get; } = source;
+    internal IBlockSource Bytes => Source;
     /// <summary>Leave out files of Windows and programs (caches, temporary files, updates); they are counted in <see cref="Hidden"/>.</summary>
     public bool OnlyPersonal { get; set; }
     public int Hidden { get; protected set; }
@@ -427,7 +428,7 @@ internal sealed class NtfsVolume : LostVolume
             {
                 Name = e.Name, Size = e.Size, Source = deleted == false ? LostSource.ShadowCopy : LostSource.FileTable, Existing = AlsoExisting && e.Used,
                 ModifiedUtc = Time(e.Modified), Newest = Time(Math.Max(e.Changed, Math.Max(e.Created, e.Modified))) ?? default,
-                Blocks = Source, InRecord = e.Resident is null ? null : new(this, number, e.Resident.Length), Extents = extents.Count == 0 ? [] : Cut(extents, e.Size, packed).ToArray(), Valid = e.Valid,
+                Blocks = Source, InRecord = e.Resident is null ? null : new(this, number, e.Resident.Length) { Fits = FileCheck.HeaderFits(LostFile.ExtensionOf(e.Name), e.Resident.AsSpan(0, Math.Min(4096, e.Resident.Length))) == true }, Extents = extents.Count == 0 ? [] : Cut(extents, e.Size, packed).ToArray(), Valid = e.Valid,
                 CompressionUnit = packed && e.UnitShift > 0 ? Cluster << e.UnitShift : 0, Encrypted = (e.DataFlags & 0x4000) != 0,
                 // Pieces that could not be found any more.
                 Intact = e.Resident is null && covered < e.Size ? (double)covered / e.Size : 1,

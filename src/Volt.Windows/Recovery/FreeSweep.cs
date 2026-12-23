@@ -32,6 +32,21 @@ internal sealed class FreeSweep
     /// <summary>Sectors that begin like a file of a known type.</summary>
     public List<(long Offset, string Format)> Heads { get; } = [];
 
+    // Clusters that hold nothing but zeros, one bit each. An SSD that was told what is free returns zeros for nearly all of it.
+    private readonly byte[] _empty;
+    private readonly long _base, _clusters;
+    private readonly int _cluster;
+
+    private FreeSweep(LostVolume volume) => (_base, _clusters, _cluster, _empty) = (volume.ClusterBase, volume.Clusters, volume.Cluster, new byte[(volume.Clusters + 7) / 8]);
+
+    /// <summary>True when this place was read and held only zeros.</summary>
+    public bool IsEmpty(long offset, int bytes)
+    {
+        if (offset < _base) return false;
+        for (long c = (offset - _base) / _cluster, last = (offset + bytes - 1 - _base) / _cluster; c <= last; c++) if (c >= _clusters || (_empty[c >> 3] & 1 << (int)(c & 7)) == 0) return false;
+        return true;
+    }
+
     /// <param name="Letters">Cluster of the table of capital letters.</param>
     /// <param name="MapBytes">Size of the map of free space: one bit per cluster.</param>
     public readonly record struct ExFatRoot(long Offset, uint Letters, long MapBytes);
@@ -44,7 +59,7 @@ internal sealed class FreeSweep
 
     public static FreeSweep Run(LostVolume volume, IBlockSource source, Action<double, int> progress, CancellationToken token)
     {
-        var sweep = new FreeSweep();
+        var sweep = new FreeSweep(volume);
         int cluster = volume.Cluster, per = Math.Max(1, ChunkBytes / cluster);
         var buffer = new byte[Math.Max(per * cluster, ChunkBytes)];
         // The tables of the present file system lie in front of the clusters; between them may be older remains.
@@ -70,6 +85,11 @@ internal sealed class FreeSweep
             for (int i = 0; i < count; i++)
             {
                 bool free = volume.IsFree(first + i);
+                if ((free || front) && !chunk.Slice(i * cluster, cluster).ContainsAnyExcept((byte)0))
+                {
+                    sweep._empty[(first + i) >> 3] |= (byte)(1 << (int)((first + i) & 7));
+                    continue;
+                }
                 if (free || front) for (int s = 0; s + Sector <= cluster; s += Sector) sweep.Trace(chunk[(i * cluster + s)..], begin + (long)i * cluster + s);
                 if (!free) continue;
                 var data = chunk.Slice(i * cluster, cluster);

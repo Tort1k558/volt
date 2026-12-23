@@ -51,7 +51,7 @@ public class RecoveryTests
             var files = volume.Deleted(_ => { }, default);
             if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former) files.AddRange(former.All(_ => { }, default));
             if (sweep is not null) foreach (var earlier in FileRecovery.Former(source, sweep, volume)) files.AddRange(earlier.Deleted(_ => { }, default));
-            FileRecovery.Assess(volume, files, 1, _ => { }, default);
+            FileRecovery.Assess(volume, files, 1, _ => { }, default, sweep);
             if (sweep is not null) files.AddRange(FileRecovery.Content(volume, source, sweep, files, (_, _) => { }, default));
             return files;
         }
@@ -354,5 +354,44 @@ public class RecoveryTests
         var data = new byte[1 << 20];
         Encoding.ASCII.GetBytes("-FVE-FS-").CopyTo(data, 3);
         Assert.Throws<LockedVolumeException>(() => FileRecovery.Open(new MemorySource(data)));
+    }
+
+    /// <summary>Counts what is read from the drive.</summary>
+    private sealed class Counting(IBlockSource source) : IBlockSource
+    {
+        public int Reads;
+        public long Length => source.Length;
+        public long BadBytes => 0;
+        public void Read(long offset, Span<byte> buffer) { Interlocked.Increment(ref Reads); source.Read(offset, buffer); }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public void Many_neighbouring_files_are_judged_with_few_reads()
+    {
+        var fat = new Fat16();
+        for (int i = 0; i < 16; i++) { fat.Deleted($"A{i:00}     DAT", 100 + i * 4, 1800); if (i % 2 == 0) fat.Write(100 + i * 4 + 3, [7]); }
+        var source = new Counting(new MemorySource(fat.Data));
+        var volume = LostVolume.Open(source);
+        var files = volume.Deleted(_ => { }, default);
+        source.Reads = 0;
+        FileRecovery.Assess(volume, files, 4, _ => { }, default);
+        // Every second one has a single byte left, at its end; the others are nothing but zeros.
+        Assert.Equal(Enumerable.Range(0, 16).Select(i => i % 2 == 0 ? LostState.Likely : LostState.Lost), files.OrderBy(f => f.Extents[0].Offset).Select(f => f.State));
+        Assert.True(source.Reads <= 3, $"{source.Reads} reads");
+    }
+
+    [Fact]
+    public void Content_in_the_middle_of_a_large_file_is_noticed()
+    {
+        var fat = new Fat16();
+        fat.Deleted("AMIDDLE DAT", 100, 400_000);
+        fat.Write(100 + 400_000 / 512 * 2 / 3, Enumerable.Repeat((byte)9, 512).ToArray());
+        fat.Deleted("AEMPTY  DAT", 2000, 400_000);
+        foreach (bool content in new[] { false, true })
+        {
+            var files = fat.Scan(content);
+            Assert.Equal((LostState.Likely, LostState.Lost, true), (files.Single(f => f.Name == "_MIDDLE.DAT").State, files.Single(f => f.Name == "_EMPTY.DAT").State, files.Single(f => f.Name == "_EMPTY.DAT").Zeros));
+        }
     }
 }

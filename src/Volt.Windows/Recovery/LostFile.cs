@@ -18,6 +18,8 @@ public enum LostState
 /// <summary>A small file inside its record of the file table; read when it is needed.</summary>
 internal sealed record RecordContent(NtfsVolume Volume, int Number, int Length)
 {
+    /// <summary>Whether the content begins like its type; seen while the table was read.</summary>
+    public bool Fits { get; init; }
     public byte[]? Read() => Volume.InRecord(Number, Length);
 }
 

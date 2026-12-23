@@ -3,6 +3,25 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.59.0-alpha.1] — 2026-12-23
+
+### Changed
+- **File recovery is much faster on SSDs, with the same result.** To see whether a lost file still has content, Volt made 750,000 small requests on the development PC's SATA SSD. The places are now read in the order of the drive, near ones together and none twice, and the thorough search remembers which clusters it has already seen to be empty.
+
+  | SATA SSD, 28 GB free, 94,000 files listed | 0.58 | Now |
+  |---|---|---|
+  | Ordinary search | 82 s | 33 s |
+  | Thorough search | 176 s | 101 s |
+
+- **On hard disks the check now gets to its end.** On a 466 GB disk it was cut off after two minutes, because Volt went back for every tiny file that lies inside the file table. These are judged while the table is read; the check takes 93 s. Reading the table of that disk (6.5 GB) still takes two and a half to three minutes and depends on the drive alone.
+
+### Tested
+- The SSD gave exactly the same numbers of whole, likely, damaged and lost files in all runs. Eleven cases on virtual disks (deleted, formatted, RAW): nothing got worse, and every file called whole was identical.
+
+### По-русски
+- **Поиск удалённых файлов на SSD стал в 2,5 раза быстрее**, 33 секунды вместо 82, а тщательный — 101 вместо 176. Результат тот же.
+- На жёстком диске проверка найденного теперь доходит до конца, а не обрывается через две минуты.
+
 ## [0.58.0-alpha.1] — 2026-12-23
 
 ### Added

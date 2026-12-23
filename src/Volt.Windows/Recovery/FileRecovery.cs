@@ -111,7 +111,7 @@ public sealed class FileRecovery : IDisposable
         // A file that a shadow copy still has complete need not be shown a second time as a deleted record.
         var better = files.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         table.RemoveAll(f => better.Contains(Key(f)));
-        Assess(volume, table, (source as VolumeSource)?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token);
+        Assess(volume, table, (source as VolumeSource)?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep);
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
         if (sweep is not null) files.AddRange(Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token));
@@ -210,7 +210,7 @@ public sealed class FileRecovery : IDisposable
     }
 
     // ---- judgement ----
-    internal static void Assess(LostVolume volume, List<LostFile> files, int parallel, Action<double> progress, CancellationToken token)
+    internal static void Assess(LostVolume volume, List<LostFile> files, int parallel, Action<double> progress, CancellationToken token, FreeSweep? sweep = null)
     {
         // Two lost files can claim the same place: the one written last is what is there now.
         var claims = files.SelectMany(f => f.Extents.Where(e => e.Offset >= 0).Select(e => (e.Offset, End: e.Offset + e.Length, File: f))).OrderBy(c => c.Offset).ToList();
@@ -232,48 +232,7 @@ public sealed class FileRecovery : IDisposable
             active.Add(c);
         }
 
-        // Types that can be recognised first, then by place. A slow hard disk with very many files is not read for ever:
-        // what has not been looked at stays "likely" and is checked when it is saved.
-        var order = files.OrderBy(f => FileCheck.Knows(f.Extension) ? 0 : 1).ThenBy(f => f.Extents.Count > 0 ? f.Extents[0].Offset : 0).ToList();
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        int done = 0;
-        Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(order, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering),
-            new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = token }, () => new byte[4096], (f, _, sample) =>
-            {
-                int n = Interlocked.Increment(ref done);
-                if ((n & 255) == 0) progress((double)n / order.Count);
-                Judge(volume, f, covered.GetValueOrDefault(f), sample, read: clock.Elapsed < LongestCheck);
-                return sample;
-            }, _ => { });
-        progress(1);
-    }
-
-    private static readonly TimeSpan LongestCheck = TimeSpan.FromMinutes(2);
-
-    private static void Judge(LostVolume volume, LostFile f, long claimed, byte[] sample, bool read)
-    {
-        if (f.InRecord is not null) { f.State = FileCheck.Knows(f.Extension) && read && f.InRecord.Read() is { } small && FileCheck.HeaderFits(f.Extension, small) == true ? LostState.Whole : LostState.Likely; return; }
-        long stored = f.Extents.Where(e => e.Offset >= 0).Sum(e => e.Length);
-        long gone = Math.Min(stored, (f.Existing ? 0 : f.Extents.Sum(volume.Occupied)) + claimed);
-        if (stored > 0) f.Intact *= 1 - (double)gone / stored;
-        if (f.Intact <= 0.0001 || f.Extents.Count == 0) { (f.State, f.Intact, f.Extents) = (LostState.Lost, 0, f.Extents.Take(1).ToArray()); return; }
-        bool damaged = f.Encrypted || f.Intact < 0.9999;
-        if (!read) { f.State = damaged ? LostState.Damaged : LostState.Likely; return; }
-
-        using var stream = f.Open();
-        bool? header = null;
-        bool zeros = stored > 0;
-        for (int k = 0; k < 4 && zeros; k++)
-        {
-            stream.Position = Math.Max(0, (f.Size - sample.Length) * k / 3);
-            int n = stream.ReadAtLeast(sample, (int)Math.Min(sample.Length, f.Size), throwOnEndOfStream: false);
-            if (k == 0) header = FileCheck.HeaderFits(f.Extension, sample.AsSpan(0, n));
-            zeros &= !sample.AsSpan(0, n).ContainsAnyExcept((byte)0);
-            // A picture or an archive never begins with 4 KB of nothing; looking at more places would only cost time.
-            if (k == 0 && zeros && header == false) break;
-        }
-        f.Zeros = zeros;
-        f.State = zeros ? LostState.Lost : damaged || header == false ? LostState.Damaged : header == true && !f.Guessed ? LostState.Whole : LostState.Likely;
+        Judgement.Run(volume, files, covered, sweep, parallel, progress, token);
     }
 
     // ---- content of the free space ----
