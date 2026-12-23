@@ -10,9 +10,14 @@ namespace Volt.Windows.Crashes;
 /// <param name="TimeUtc">When Windows noticed it, a few seconds after the next start.</param>
 /// <param name="Kind">
 /// "button": switched off with the power button, as people do when nothing responds any more; "transition": it ended while
-/// shutting down or going to sleep; "power": no trace at all — power failure, reset button or power supply.
+/// shutting down or going to sleep; "restart": no trace, but it was starting again within a minute, which a power failure
+/// seldom looks like; "power": no trace at all and dark for longer.
 /// </param>
-public sealed record SuddenStop(DateTime TimeUtc, string Kind);
+/// <param name="Dark">Time from the last sign of life to the next start, at most; null when unknown.</param>
+public sealed record SuddenStop(DateTime TimeUtc, string Kind, TimeSpan? Dark = null);
+
+/// <summary>Several unexpected ends, blue screens included, each soon after the start before.</summary>
+public sealed record StopSeries(DateTime FirstUtc, DateTime LastUtc, int Count);
 
 /// <summary>Starts of Windows and what ended the time before them.</summary>
 public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList<SuddenStop> Stops)
@@ -20,13 +25,82 @@ public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList
     /// <summary>Every unexpected end, blue screens included, by the time Windows noted it.</summary>
     public IReadOnlyList<DateTime> UnexpectedUtc { get; init; } = [];
 
+    /// <summary>Newest first.</summary>
+    public IReadOnlyList<StopSeries> Series { get; init; } = [];
+
+    /// <summary>A PC that ends again within this time after an unexpected end is in a series.</summary>
+    public static readonly TimeSpan SoonAgain = TimeSpan.FromMinutes(30), AtOnce = TimeSpan.FromMinutes(1);
+
+    /// <param name="ends">Every unexpected end: start of Windows after it, and last sign of life before it.</param>
+    internal static List<StopSeries> FindSeries(IEnumerable<(DateTime BootUtc, DateTime? AliveUtc)> ends)
+    {
+        var list = new List<StopSeries>();
+        DateTime? first = null, last = null, boot = null;
+        int count = 0;
+        void Close() { if (count > 1) list.Add(new(first!.Value, last!.Value, count)); }
+        foreach (var e in ends.OrderBy(e => e.BootUtc))
+        {
+            // It ran only shortly since the start that followed the end before.
+            if (e.AliveUtc is { } alive && boot is { } from && alive >= from.AddMinutes(-1) && alive - from <= SoonAgain) { count++; last = alive; }
+            else { Close(); (first, last, count) = (e.AliveUtc ?? e.BootUtc, e.AliveUtc ?? e.BootUtc, 1); }
+            boot = e.BootUtc;
+        }
+        Close();
+        list.Reverse();
+        return list;
+    }
+
+    internal static SuddenStop WithDark(SuddenStop stop, DateTime bootUtc, DateTime? aliveUtc)
+    {
+        if (aliveUtc is not { } alive || alive > bootUtc) return stop;
+        var dark = bootUtc - alive;
+        return stop with { Dark = dark, Kind = stop.Kind == "power" && dark <= AtOnce ? "restart" : stop.Kind };
+    }
+
+    /// <summary>Windows writes down the time every minute; the event "the shutdown was unexpected" (6008) holds the last one, twice: local and UTC.</summary>
+    internal static DateTime? Heartbeat(byte[] data)
+    {
+        if (data.Length < 32) return null;
+        int W(int i) => BitConverter.ToUInt16(data, 16 + i * 2);
+        try { return new DateTime(W(0), W(1), W(3), W(4), W(5), W(6), DateTimeKind.Utc); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+
+    private static List<DateTime> Heartbeats(string recent)
+    {
+        var list = new List<DateTime>();
+        try
+        {
+            using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName, $"*[System[Provider[@Name='EventLog'] and EventID=6008 and {recent}]]"));
+            while (reader.ReadEvent() is { } e)
+                using (e)
+                    if (XDocument.Parse(e.ToXml()).Descendants().FirstOrDefault(x => x.Name.LocalName == "Binary")?.Value is { Length: >= 64 } hex && Heartbeat(Convert.FromHexString(hex)) is { } at) list.Add(at);
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or FormatException) { }
+        return list;
+    }
+
     public static StopHistory Read(int days = 365)
     {
         string recent = $"TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]";
         var boots = Events($"*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12 and {recent}]]").Select(e => e.TimeUtc).Order().ToList();
         var ends = Events($"*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41 and {recent}]]");
-        var stops = ends.Select(e => Classify(e.TimeUtc, e.Data)).OfType<SuddenStop>().OrderByDescending(s => s.TimeUtc).ToList();
-        return new(boots, stops) { UnexpectedUtc = ends.Select(e => e.TimeUtc).ToList() };
+        var beats = Heartbeats(recent);
+        var stops = new List<SuddenStop>();
+        var all = new List<(DateTime, DateTime?)>();
+        foreach (var e in ends)
+        {
+            int at = boots.FindLastIndex(b => b <= e.TimeUtc);
+            var stop = Classify(e.TimeUtc, e.Data);
+            // The log may not reach back to the start.
+            if (at < 0 || e.TimeUtc - boots[at] > TimeSpan.FromHours(1)) { if (stop is not null) stops.Add(stop); continue; }
+            DateTime boot = boots[at], before = at > 0 ? boots[at - 1] : DateTime.MinValue;
+            var signs = beats.Where(b => b > before && b <= boot).Cast<DateTime?>().Append(LastSignOfLife(boot) is { } s && s > before ? s : null).ToList();
+            var alive = signs.Max();
+            all.Add((boot, alive));
+            if (stop is not null) stops.Add(WithDark(stop, boot, alive));
+        }
+        return new(boots, stops.OrderByDescending(s => s.TimeUtc).ToList()) { UnexpectedUtc = ends.Select(e => e.TimeUtc).ToList(), Series = FindSeries(all) };
     }
 
     /// <summary>Kernel-Power 41 for one stop; null for a blue screen, which is reported elsewhere.</summary>

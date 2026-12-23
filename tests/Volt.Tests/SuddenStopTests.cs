@@ -41,6 +41,38 @@ public class SuddenStopTests
         Assert.Null(Find(30, 29, new Broken(1, At(28), At(29)))); // the last known start is far away
     }
 
+    [Theory]
+    [InlineData("power", 19, "restart")] // seen on the development PC: running again after 19 seconds
+    [InlineData("power", 624, "power")]
+    [InlineData("button", 19, "button")]
+    [InlineData("transition", 30, "transition")]
+    public void A_pc_that_is_back_at_once_had_no_power_failure(string kind, int seconds, string expected)
+    {
+        var s = StopHistory.WithDark(new(At(10), kind), At(10), At(10).AddSeconds(-seconds));
+        Assert.Equal((expected, TimeSpan.FromSeconds(seconds)), (s.Kind, s.Dark));
+        Assert.Equal(new SuddenStop(At(10), kind), StopHistory.WithDark(new(At(10), kind), At(10), null));
+    }
+
+    [Fact]
+    public void Ends_soon_after_each_other_are_a_series()
+    {
+        (DateTime, DateTime?) E(double boot, double alive) => (At(boot), At(alive));
+        // Three within an hour, a single one a day later, two more with a boot in between that ended properly.
+        var series = StopHistory.FindSeries([E(10, 9.9), E(10.3, 10.2), E(10.8, 10.7), E(34, 33.9), E(60, 59.9), E(63, 62.9)]);
+        Assert.Equal(new StopSeries(At(9.9), At(10.7), 3), Assert.Single(series));
+        Assert.Empty(StopHistory.FindSeries([(At(5), null), (At(5.1), null)]));
+    }
+
+    [Fact]
+    public void The_last_minute_mark_of_windows_is_read()
+    {
+        // Event 6008 of the development PC: 19:30:50 local, 15:30:50 UTC.
+        var data = Convert.FromHexString("EA070C000300170013001E0032005202EA070C00030017000F001E0032005202" + "3C000000");
+        Assert.Equal(new DateTime(2026, 12, 23, 15, 30, 50, DateTimeKind.Utc), StopHistory.Heartbeat(data));
+        Assert.Null(StopHistory.Heartbeat(new byte[64]));
+        Assert.Null(StopHistory.Heartbeat([]));
+    }
+
     [Fact]
     public void Real_log_can_be_read()
     {

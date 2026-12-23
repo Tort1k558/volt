@@ -107,7 +107,7 @@ public sealed class OverviewViewModel : PageViewModel
         try
         {
             var snapshot = await Task.Run(Services.SnapshotNow);
-            var (items, crashes, gpuCrashes, slower) = await Task.Run(() =>
+            var (items, crashes, gpuCrashes, slower, stops) = await Task.Run(() =>
             {
                 List<Volt.Windows.Inventory.DriverEntry>? drivers = null;
                 try { drivers = Volt.Windows.Inventory.DriverInventory.Read(); } catch (Exception) { }
@@ -129,7 +129,10 @@ public sealed class OverviewViewModel : PageViewModel
                     }
                 }
                 catch (Exception) { }
-                return (health, recent, gpuCrashes, slower);
+                int stops = 0;
+                // Off by the button or while shutting down has a reason of its own; these two have none.
+                try { stops = Volt.Windows.Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power"); } catch (Exception) { }
+                return (health, recent, gpuCrashes, slower, stops);
             });
             Attention.Clear();
             RelayCommand Go(PageViewModel page) => new(() => Main.Navigate(page));
@@ -149,6 +152,7 @@ public sealed class OverviewViewModel : PageViewModel
             }
             foreach (var (app, shift) in slower)
                 Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.slower", app, Math.Abs(shift.Change * 100).ToString("0", Loc.Instance.Localizer.Culture)), Main.Games, new(() => { Main.Games.Show(app); Main.Navigate(Main.Games); })));
+            if (stops > 0) Attention.Add(new AttentionItem("⛔", Loc.F("overview.attention.stops", stops), Main.Crashes, Go(Main.Crashes)));
             if (crashes > 0) Attention.Add(new AttentionItem("⛔", Loc.F("overview.attention.crashes", crashes), Main.Crashes, Go(Main.Crashes)));
             if (gpuCrashes > 0) Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.gpuCrashes", gpuCrashes), Main.Crashes, Go(Main.Crashes)));
             _checked = true;

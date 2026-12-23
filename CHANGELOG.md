@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.81.0-alpha.1] — 2026-12-24
+
+### Added
+- **Sudden ends without a blue screen are told apart.** A PC that is starting again within a minute did not simply lose its power for a while; that is now "Restarted without a trace", with advice of its own. For the others Volt says how long the PC was off.
+- **Series of failures**: several blue screens or sudden ends, each within half an hour of the start before, are named together. They point to a fault that lasts rather than to an accident.
+- Home says when the PC went off suddenly within the last 7 days.
+
+### Tested
+- With the real log of the development PC: 20 sudden ends in a year, two of them restarts within a minute, and several series, among them five blue screens in 43 minutes. What caused them is not known, so the advice could not be checked against a cause.
+
+### По-русски
+- **Volt различает внезапные выключения**: ПК перезапустился за секунды или долго не работал. Это разные причины, и советы теперь разные.
+- **«Сбои» показывают серии**: несколько падений подряд вскоре после включения. Главная сообщает о внезапных выключениях за последние 7 дней.
+
 ## [0.80.0-alpha.1] — 2026-12-24
 
 ### Added

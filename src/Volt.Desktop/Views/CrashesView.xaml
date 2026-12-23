@@ -173,6 +173,7 @@
                     <TextBlock><Run Text="{i:T stop.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding StopSummary, Mode=OneWay}"/></TextBlock>
                 </Expander.Header>
                 <StackPanel Margin="4,6,0,0">
+                    <TextBlock Text="{Binding StopSeriesText}" Style="{StaticResource Body}" Margin="0,0,0,12" Visibility="{Binding StopSeriesText, Converter={StaticResource Visible}}"/>
                     <ItemsControl ItemsSource="{Binding StopGroups}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>

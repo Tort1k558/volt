@@ -111,13 +111,24 @@ public sealed partial class CrashesViewModel : PageViewModel
         };
     }
 
+    /// <summary>Blue screens and sudden ends one soon after the other.</summary>
+    public string StopSeriesText { get; private set; } = "";
+    private static string Dark(SuddenStop s) => s.Kind is not ("power" or "restart") || s.Dark is not { } d ? ""
+        : " (" + (d.TotalMinutes < 1 ? Loc.F("stop.dark.seconds", Math.Max(1, (int)Math.Round(d.TotalSeconds))) : d.TotalHours < 2 ? Loc.F("stop.dark.minutes", (int)Math.Round(d.TotalMinutes)) : Loc.F("stop.dark.hours", (int)Math.Round(d.TotalHours))) + ")";
+
     private void ShowStops(StopHistory history, List<StopRow> withRecording)
     {
         var culture = Loc.Instance.Localizer.Culture;
         StopCount = history.Stops.Count;
         StopGroups.Clear();
         foreach (var g in history.Stops.GroupBy(s => s.Kind).OrderByDescending(g => g.Count()))
-            StopGroups.Add(new(g.Key, g.Count(), Loc.F("stop.last", string.Join(", ", g.Take(3).Select(s => s.TimeUtc.ToLocalTime().ToString("d", culture))))));
+        {
+            var dates = g.Take(3).Select(s => s.TimeUtc.ToLocalTime().ToString("d", culture) + Dark(s));
+            StopGroups.Add(new(g.Key, g.Count(), Loc.F("stop.last", string.Join(", ", dates))));
+        }
+        string One(StopSeries s) => Loc.F("stop.series.one", s.FirstUtc.ToLocalTime().ToString("g", culture), s.Count, Math.Max(1, (int)Math.Round((s.LastUtc - s.FirstUtc).TotalMinutes)));
+        StopSeriesText = history.Series.Count == 0 ? "" : Loc.F("stop.series", string.Join("; ", history.Series.Take(4).Select(One)));
+        Raise(nameof(StopSeriesText));
         StopRows.Clear();
         foreach (var row in withRecording) StopRows.Add(row);
         foreach (string p in new[] { nameof(StopCount), nameof(HasStops), nameof(StopSummary) }) Raise(p);
