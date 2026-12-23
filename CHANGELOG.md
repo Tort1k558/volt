@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.64.0-alpha.1] — 2026-12-23
+
+### Fixed
+- After opening Settings the entry chosen before stayed highlighted in the side bar as well.
+- "Performance limit 100 %" on Home looked like a processor held back completely, but means the opposite. It is now called "Performance ceiling" and says "no limit".
+- The most frequent stop codes on Crashes were cut off in a normal window.
+
+### Changed
+- Games says before the first recording that FPS and stutters need administrator rights, with a button to restart.
+- The welcome card is gone. It lay below the sensors, where hardly anybody would see it, and "What happened?" at the top does its job.
+
+### По-русски
+- В боковом меню больше не подсвечиваются сразу два раздела, коды синих экранов не обрезаются.
+- «Ограничение производительности 100 %» читалось наоборот. Теперь это «Потолок производительности: без ограничений».
+- «Игры» сразу предупреждают, что без прав администратора FPS в записи не будет.
+
 ## [0.63.0-alpha.1] — 2026-12-23
 
 ### Added

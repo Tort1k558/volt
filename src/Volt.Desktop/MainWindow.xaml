@@ -92,9 +92,9 @@
                     </StackPanel>
                 </DockPanel>
 
-                <ListBox x:Name="NavBottom" DockPanel.Dock="Bottom" ItemsSource="{Binding NavFooter}" SelectedItem="{Binding SelectedNav}" Background="Transparent" BorderThickness="0" Margin="8,0,8,10"
+                <ListBox x:Name="NavBottom" DockPanel.Dock="Bottom" ItemsSource="{Binding NavFooter}" SelectedItem="{Binding SelectedBelow}" Background="Transparent" BorderThickness="0" Margin="8,0,8,10"
                          ItemContainerStyle="{Binding ItemContainerStyle, ElementName=Nav}" ItemTemplate="{Binding ItemTemplate, ElementName=Nav}" AutomationProperties.Name="{i:T nav.settings}"/>
-                <ListBox x:Name="Nav" ItemsSource="{Binding NavView}" SelectedItem="{Binding SelectedNav}"
+                <ListBox x:Name="Nav" ItemsSource="{Binding NavView}" SelectedItem="{Binding SelectedAbove}"
                          Background="Transparent" BorderThickness="0" Margin="8,8,8,0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          AutomationProperties.Name="{i:T nav.label}">

@@ -192,29 +192,6 @@
                 </WrapPanel>
             </Border>
 
-            <!-- Welcome: compact, closes for good -->
-            <Border Style="{StaticResource Card}" Padding="18,14" Visibility="{Binding ShowWelcome, Converter={StaticResource Visible}}">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding DismissWelcomeCommand}" VerticalAlignment="Top"
-                            Padding="8,4" MinHeight="0" Background="Transparent" BorderThickness="0" AutomationProperties.Name="{i:T common.close}" ToolTip="{i:T welcome.hide}"/>
-                    <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource Badge3Brush}" VerticalAlignment="Top" Margin="0,0,14,0">
-                        <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{DynamicResource Line3Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <StackPanel>
-                        <TextBlock Text="{i:T welcome.title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Text="{i:T welcome.text}" Style="{StaticResource Muted}" Margin="0,2,0,10"/>
-                        <WrapPanel>
-                            <Button Content="{i:T welcome.step.health}" Command="{Binding WelcomeHealthCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T welcome.step.record}" Command="{Binding Main.ToggleRecordingCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T welcome.step.bench}" Command="{Binding WelcomeBenchCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T welcome.step.settings}" Command="{Binding WelcomeSettingsCommand}" Style="{StaticResource Chip}"/>
-                            <Button Content="{i:T help.guide}" Command="{Binding Main.OpenGuideCommand}" Style="{StaticResource Chip}"/>
-                        </WrapPanel>
-                        <TextBlock Text="{i:T welcome.tip}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-
             <Expander Header="{Binding SourcesHeader}" Margin="0,4,12,0" Foreground="{DynamicResource TextBrush}">
                 <ItemsControl ItemsSource="{Binding Sources}" Focusable="False" Margin="8,6,0,0">
                     <ItemsControl.ItemTemplate>

@@ -59,7 +59,7 @@
   "overview.temperature": "Temperature",
   "overview.hotspot": "Hot spot",
   "overview.power": "Power",
-  "overview.limit": "Performance limit",
+  "overview.limit": "Performance ceiling",
   "overview.vram": "Video memory",
   "overview.nosensors": "No sensors",
   "overview.ram.available": "Available",
@@ -1180,15 +1180,6 @@
   "compact.done": "Database compacted: {0} → {1}.",
   "compact.failed": "Could not compact the database: {0}",
   "bench.test.gpu.d3d12.fp32": "GPU FP32 compute, Direct3D 12",
-  "welcome.title": "Welcome to Volt",
-  "welcome.text": "A few good first steps. Nothing on your PC changes unless you choose it.",
-  "welcome.step.health": "1. Check the PC",
-  "welcome.step.record": "2. Record a game or task",
-  "welcome.step.bench": "3. Run the benchmark",
-  "welcome.step.admin": "All sensors (administrator)",
-  "welcome.step.settings": "Start with Windows, alerts…",
-  "welcome.tip": "Tip: Ctrl+K searches everything, F1 lists the shortcuts.",
-  "welcome.hide": "Hide for good",
   "sessions.filter": "Filter: name, note, date",
   "sessions.onlyEvents": "Only with events",
   "sessions.filterCount": "{0} of {1}",
@@ -2141,5 +2132,7 @@
   "run.end.shutdown": "Last time Windows shut down before Volt could close.",
   "run.end.crashed": "Last time Volt itself crashed ({0}). Please report it on GitHub.",
   "run.end.killed": "Last time something else ended Volt, for example Task Manager.",
-  "run.end.unknown": "Volt or Windows stopped unexpectedly last time."
+  "run.end.unknown": "Volt or Windows stopped unexpectedly last time.",
+  "overview.limit.none": "no limit",
+  "sessions.needsAdmin": "Without administrator rights a recording has no FPS and no stutters."
 }

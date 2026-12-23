@@ -43,7 +43,7 @@
             </Border>
             <Border Style="{StaticResource Card}" Padding="20,14" Margin="0,0,10,12">
                 <DockPanel>
-                    <WrapPanel DockPanel.Dock="Left" Margin="0,0,24,0">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                         <StackPanel Margin="0,0,32,0">
                             <TextBlock Text="{Binding YearCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource CriticalBrush}"/>
                             <TextBlock Text="{i:T crash.stat.year}" Style="{StaticResource Muted}" FontSize="12"/>

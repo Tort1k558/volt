@@ -59,7 +59,7 @@
   "overview.temperature": "Температура",
   "overview.hotspot": "Горячая точка",
   "overview.power": "Мощность",
-  "overview.limit": "Ограничение производительности",
+  "overview.limit": "Потолок производительности",
   "overview.vram": "Видеопамять",
   "overview.nosensors": "Нет датчиков",
   "overview.ram.available": "Доступно",
@@ -1180,15 +1180,6 @@
   "compact.done": "База сжата: {0} → {1}.",
   "compact.failed": "Не удалось сжать базу: {0}",
   "bench.test.gpu.d3d12.fp32": "GPU, вычисления FP32 через Direct3D 12",
-  "welcome.title": "Добро пожаловать в Volt",
-  "welcome.text": "Несколько полезных первых шагов. Без вашего выбора на ПК ничего не меняется.",
-  "welcome.step.health": "1. Проверить ПК",
-  "welcome.step.record": "2. Записать игру или задачу",
-  "welcome.step.bench": "3. Запустить бенчмарк",
-  "welcome.step.admin": "Все датчики (администратор)",
-  "welcome.step.settings": "Автозапуск, оповещения…",
-  "welcome.tip": "Совет: Ctrl+K — поиск по всему приложению, F1 — список горячих клавиш.",
-  "welcome.hide": "Скрыть навсегда",
   "sessions.filter": "Фильтр: название, заметка, дата",
   "sessions.onlyEvents": "Только с событиями",
   "sessions.filterCount": "{0} из {1}",
@@ -2141,5 +2132,7 @@
   "run.end.shutdown": "В прошлый раз Windows выключилась раньше, чем Volt успел закрыться.",
   "run.end.crashed": "В прошлый раз Volt сам завершился с ошибкой ({0}). Сообщите о ней, пожалуйста, на GitHub.",
   "run.end.killed": "В прошлый раз Volt остановили извне, например через Диспетчер задач.",
-  "run.end.unknown": "В прошлый раз Volt или Windows завершились нештатно."
+  "run.end.unknown": "В прошлый раз Volt или Windows завершились нештатно.",
+  "overview.limit.none": "без ограничений",
+  "sessions.needsAdmin": "Без прав администратора в записи не будет FPS и рывков."
 }

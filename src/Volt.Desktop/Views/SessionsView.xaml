@@ -29,6 +29,12 @@
             <StackPanel>
                 <TextBlock Text="{i:T sessions.empty.title}" Style="{StaticResource SectionTitle}"/>
                 <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Body}" Margin="0,0,0,12"/>
+                <Border Style="{StaticResource Banner}" Margin="0,0,0,12" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}">
+                    <StackPanel>
+                        <TextBlock Text="{i:T sessions.needsAdmin}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                        <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
                 <WrapPanel>
                     <Button Content="{i:T record.start}" Command="{Binding StartRecordingCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"/>
                     <Button Content="{i:T settings.demo}" Command="{Binding LoadDemoCommand}" Margin="0,0,8,4"/>

@@ -309,10 +309,17 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (value is null || !Set(ref _selected, value)) return;
+            Raise(nameof(SelectedAbove));
+            Raise(nameof(SelectedBelow));
             Raise(nameof(CurrentPage));
             value.Page.OnShown();
         }
     }
+
+    // The side bar consists of two lists. Each gets only what it holds: a list that is told to select something foreign keeps
+    // its old selection, and then two entries look selected.
+    public NavItem? SelectedAbove { get => _selected is { } s && !NavFooter.Contains(s) ? s : null; set { if (value is not null) SelectedNav = value; } }
+    public NavItem? SelectedBelow { get => _selected is { } s && NavFooter.Contains(s) ? s : null; set { if (value is not null) SelectedNav = value; } }
 
     public PageViewModel CurrentPage => _selected?.Page ?? Overview;
 

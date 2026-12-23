@@ -72,13 +72,6 @@ public sealed class OverviewViewModel : PageViewModel
         RestartElevatedCommand = new RelayCommand(RestartElevated, () => !Services.Elevated);
     }
 
-    public bool ShowWelcome => !Services.Settings.WelcomeDismissed;
-    public RelayCommand DismissWelcomeCommand => _dismissWelcome ??= new RelayCommand(() =>
-    {
-        Services.Settings.WelcomeDismissed = true;
-        Services.Settings.Save();
-        Raise(nameof(ShowWelcome));
-    });
     private RelayCommand? _openDevice;
     public RelayCommand OpenDeviceCommand => _openDevice ??= new RelayCommand(card =>
     {
@@ -90,7 +83,6 @@ public sealed class OverviewViewModel : PageViewModel
             Main.Navigate(Main.Sensors);
         }
     });
-    public RelayCommand WelcomeHealthCommand => _welcomeHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
     /// <summary>Null until the background check has ended; false when it failed. "No problems" needs a finished check.</summary>
     private bool? _checked;
     private string StatusKind => HasAttention || AccessLimited ? "attention" : _checked switch { true => "fine", null => "checking", false => "unknown" };
@@ -100,9 +92,6 @@ public sealed class OverviewViewModel : PageViewModel
     private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush) }) Raise(p); }
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
-    public RelayCommand WelcomeBenchCommand => _welcomeBench ??= new RelayCommand(() => Main.Navigate(Main.Benchmark));
-    public RelayCommand WelcomeSettingsCommand => _welcomeSettings ??= new RelayCommand(() => Main.Navigate(Main.Settings));
-    private RelayCommand? _dismissWelcome, _welcomeHealth, _welcomeBench, _welcomeSettings;
 
     public sealed record AttentionItem(string Symbol, string Text, PageViewModel Target, RelayCommand Open);
 
@@ -337,6 +326,7 @@ public sealed class OverviewViewModel : PageViewModel
                         ? $"{ValueFormatter.Megabytes(live[i].Value, culture)} / {ValueFormatter.Megabytes(live[total].Value, culture)}"
                         : Format(i);
                 }
+                else if (row.Role == MetricRole.CpuPerformanceLimit && i >= 0 && i < live.Length && live[i].Status == SampleStatus.Ok && live[i].Value >= 99.5) row.Value = Loc.T("overview.limit.none");
                 else row.Value = Format(i);
             }
         }
