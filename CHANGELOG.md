@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.50.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **The last seconds before a blue screen or a power cut survive.** Recordings were handed to Windows every two seconds, but Windows kept them in memory for a while, so the most interesting seconds were lost. They are now written through to the drive every second in a small log, from which the recording is completed at the next start.
+- **Volt writes far less to the drive.** The background recording, which is on by default, rewrote hundreds of database pages every two seconds: 543 KB/s with a full window of 30 minutes, almost 50 GB a day. Now it is 51 KB/s.
+- A second Volt started next to a running one no longer marks its recording as interrupted.
+
+### Tested
+- New bench `tools/dev/powerloss-test.ps1`: a recording runs on a virtual disk, and the disk is copied sector by sector in the middle of it, which is what a power cut leaves. Before: 3.8 to 7.6 seconds lost in four cuts. Now: 0.4 to 1.2 seconds in eight. A real blue screen was not tried.
+
+### По-русски
+- **Последние секунды перед синим экраном больше не пропадают**: раньше терялось 4–8 секунд, теперь около одной.
+- **Volt пишет на диск примерно в 10 раз меньше.** Фоновая запись расходовала почти 50 ГБ в сутки, теперь около 4,5 ГБ.
+
 ## [0.49.0-alpha.1] — 2026-12-23
 
 ### Fixed

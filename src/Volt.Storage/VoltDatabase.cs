@@ -440,6 +440,7 @@ public sealed class VoltDatabase : IDisposable
 
     public List<PresentRow> LoadPresentFrames(long sessionId)
     {
+        Newest(sessionId);
         lock (_lock)
         {
             var list = new List<PresentRow>();
@@ -518,6 +519,7 @@ public sealed class VoltDatabase : IDisposable
 
     public List<Volt.Core.Analysis.ActivitySample> LoadActivity(long sessionId)
     {
+        Newest(sessionId);
         lock (_lock)
         {
             var list = new List<Volt.Core.Analysis.ActivitySample>();
@@ -667,6 +669,59 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>Runs an action whose result must be on the drive when it returns; ordinary commits may wait in the caches of Windows.</summary>
+    internal void Durable(Action action)
+    {
+        lock (_lock)
+        {
+            Execute("PRAGMA synchronous=FULL;");
+            try { action(); }
+            finally { Execute("PRAGMA synchronous=NORMAL;"); }
+        }
+    }
+
+    // ---- recordings under way ----
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Action> _writers = new();
+    internal string DirectoryPath => Path.GetDirectoryName(FilePath)!;
+    /// <summary>A recording announces how to store what it still holds; readers then see it up to the present moment.</summary>
+    internal void Attach(long session, Action flush) => _writers[session] = flush;
+    internal void Detach(long session) => _writers.TryRemove(session, out _);
+    private void Newest(long session) { if (_writers.TryGetValue(session, out var flush)) flush(); }
+
+    private long Largest(string column, string table, long session)
+    {
+        using var cmd = Command($"SELECT COALESCE(MAX({column}), -1) FROM {table} WHERE session_id=$s;");
+        cmd.Parameters.AddWithValue("$s", session);
+        return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Adds what the crash log holds beyond the database. False when the recording belongs to a running Volt.</summary>
+    private bool Replay(long session)
+    {
+        string path = CrashLog.PathFor(DirectoryPath, session);
+        if (!File.Exists(path)) return true;
+        try
+        {
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                // The database may have stored a part, or everything, just before the end.
+                long seq = Largest("seq", "frames", session), present = Largest("offset_us", "present_frames", session);
+                long activity = Largest("CAST(offset_ms * 1000 AS INTEGER)", "activity", session);
+                foreach (var b in CrashLog.Read(file))
+                {
+                    int skip = (int)Math.Clamp(seq + 1 - b.FirstSeq, 0, b.Frames.Count);
+                    AppendPresentFrames(session, b.Presents.Where(p => (long)(p.OffsetMs * 1000) > present).ToList());
+                    AppendActivity(session, b.Activity.Where(a => (long)(a.OffsetMs * 1000) > activity).ToList());
+                    AppendFrames(session, b.FirstSeq + skip, b.Frames.Skip(skip).ToList(), b.OffsetBase);
+                }
+            }
+            File.Delete(path);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        return true;
+    }
+
     /// <summary>
     /// Sessions still marked as recording belong to a run that never finished. Their stored batches are kept
     /// and the session is marked interrupted.
@@ -675,14 +730,25 @@ public sealed class VoltDatabase : IDisposable
     {
         lock (_lock)
         {
-            using var cmd = Command("""
-                UPDATE sessions SET status=$interrupted,
-                    duration_ms=COALESCE((SELECT MAX(offset_ms) FROM frames WHERE frames.session_id=sessions.id), 0)
-                WHERE status=$recording;
-                """);
-            cmd.Parameters.AddWithValue("$interrupted", (int)SessionStatus.Interrupted);
-            cmd.Parameters.AddWithValue("$recording", (int)SessionStatus.Recording);
-            return cmd.ExecuteNonQuery();
+            var open = new List<long>();
+            using (var q = Command("SELECT id FROM sessions WHERE status=$recording;"))
+            {
+                q.Parameters.AddWithValue("$recording", (int)SessionStatus.Recording);
+                using var reader = q.ExecuteReader();
+                while (reader.Read()) open.Add(reader.GetInt64(0));
+            }
+            int interrupted = 0;
+            foreach (long id in open.Where(Replay))
+            {
+                using var cmd = Command("UPDATE sessions SET status=$interrupted, duration_ms=COALESCE((SELECT MAX(offset_ms) FROM frames WHERE frames.session_id=sessions.id), 0) WHERE id=$id;");
+                cmd.Parameters.AddWithValue("$interrupted", (int)SessionStatus.Interrupted);
+                cmd.Parameters.AddWithValue("$id", id);
+                interrupted += cmd.ExecuteNonQuery();
+            }
+            // Logs whose recording was finished or no longer exists; one in use cannot be deleted.
+            foreach (string rest in Directory.EnumerateFiles(DirectoryPath, "recording-*.log"))
+                try { File.Delete(rest); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return interrupted;
         }
     }
 
@@ -936,6 +1002,7 @@ public sealed class VoltDatabase : IDisposable
 
     public SessionData? LoadSession(long sessionId)
     {
+        Newest(sessionId);
         lock (_lock)
         {
             SessionInfo info;

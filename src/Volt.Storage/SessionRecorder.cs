@@ -6,14 +6,15 @@ using Volt.Core.Model;
 namespace Volt.Storage;
 
 /// <summary>
-/// Writes frames of one session to the database in batches. Frames arrive from the sampler thread and are
-/// queued; a dedicated writer thread flushes at least every <see cref="FlushIntervalMs"/>, so the sampler never
-/// waits for the disk.
+/// Writes frames of one session. They arrive from the sampler thread and are queued, so the sampler never waits for the
+/// disk. A writer thread secures them every second in a small <see cref="CrashLog"/> and moves them to the database once a
+/// minute: with a full window of 30 minutes, storing every two seconds wrote almost 50 GB a day.
 /// </summary>
 public sealed class SessionRecorder : IDisposable
 {
-    /// <summary>The acceptance requirement is a batch at least every 5 s; 2 s leaves a margin.</summary>
-    public const int FlushIntervalMs = 2000;
+    public const int SecureIntervalMs = 1000, StoreIntervalMs = 60_000;
+    /// <summary>Without a crash log (it could not be created) the database itself has to be kept up to date.</summary>
+    private const int StoreWithoutLogMs = 2000;
     public const long MinFreeBytes = 200L * 1024 * 1024;
 
     private readonly VoltDatabase _db;
@@ -22,6 +23,13 @@ public sealed class SessionRecorder : IDisposable
     private readonly ConcurrentQueue<VoltDatabase.PresentRow> _presents = new();
     private readonly ConcurrentQueue<Volt.Core.Analysis.ActivitySample> _activity = new();
     private readonly AutoResetEvent _wake = new(false);
+    private readonly object _writeLock = new();
+    private readonly System.Diagnostics.Stopwatch _sinceStored = new();
+    private CrashLog? _log;
+    private List<Frame> _frames = [];
+    private List<VoltDatabase.PresentRow> _framePresents = [];
+    private List<Volt.Core.Analysis.ActivitySample> _frameActivity = [];
+    private int _secured;
     private readonly object _stateLock = new();
     private Thread? _writer;
     private volatile bool _recording;
@@ -41,6 +49,8 @@ public sealed class SessionRecorder : IDisposable
 
     public bool IsRecording => _recording;
     public long SessionId => _sessionId;
+    /// <summary>Frames that would survive the end of everything at this moment.</summary>
+    internal int SecuredFrames => Volatile.Read(ref _secured);
     /// <summary>Start of the recording on the sampler's monotonic axis.</summary>
     public long OffsetBaseMs => Math.Max(0, _offsetBase);
     public DateTime StartedUtc { get; private set; }
@@ -73,7 +83,12 @@ public sealed class SessionRecorder : IDisposable
             info.Status = SessionStatus.Recording;
             info.DurationMs = 0;
             StartedUtc = info.StartedUtc;
-            _sessionId = _db.CreateSession(info, devices, metrics, kind);
+            _db.Durable(() => _sessionId = _db.CreateSession(info, devices, metrics, kind));
+            try { _log = new CrashLog(CrashLog.PathFor(_db.DirectoryPath, _sessionId)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log = null; }
+            (_frames, _framePresents, _frameActivity) = ([], [], []);
+            _secured = 0;
+            _sinceStored.Restart();
             _offsetBase = -1;
             _lastOffset = 0;
             _nextSeq = 0;
@@ -83,6 +98,7 @@ public sealed class SessionRecorder : IDisposable
             _presents.Clear();
             _activity.Clear();
             _recording = true;
+            _db.Attach(_sessionId, FlushNow);
             _writer = new Thread(WriterLoop) { IsBackground = true, Name = "Volt.Recorder" };
             _writer.Start();
             return _sessionId;
@@ -146,41 +162,62 @@ public sealed class SessionRecorder : IDisposable
     {
         while (!_stopRequested)
         {
-            _wake.WaitOne(FlushIntervalMs);
-            if (!Flush()) break;
+            _wake.WaitOne(SecureIntervalMs);
+            if (!Write(store: false)) break;
         }
-        Flush();
+        Write(store: true);
     }
 
-    /// <summary>Writes everything queued so far. Returns false when recording had to stop.</summary>
-    private bool Flush()
-    {
-        if (!_recording && _queue.IsEmpty) return false;
-        var batch = new List<Frame>();
-        while (_queue.TryDequeue(out var frame)) batch.Add(frame);
-        var presents = new List<VoltDatabase.PresentRow>();
-        while (_presents.TryDequeue(out var p)) presents.Add(p);
-        if (presents.Count > 0)
-        {
-            try { _db.AppendPresentFrames(_sessionId, presents); }
-            catch (SqliteException) { /* frame times are an addition; sensor data has priority */ }
-        }
-        var activity = new List<Volt.Core.Analysis.ActivitySample>();
-        while (_activity.TryDequeue(out var a)) activity.Add(a);
-        try { _db.AppendActivity(_sessionId, activity); }
-        catch (SqliteException) { /* an addition as well */ }
-        if (batch.Count == 0) return true;
+    /// <summary>Stores everything received so far in the database, for somebody who wants to read it.</summary>
+    public void FlushNow() => Write(store: true);
 
+    /// <summary>Secures everything queued so far and, when it is time, stores it. Returns false when recording had to stop.</summary>
+    private bool Write(bool store)
+    {
+        lock (_writeLock)
+        {
+            if (!_recording && _queue.IsEmpty && _frames.Count == 0) return false;
+            var frames = new List<Frame>();
+            while (_queue.TryDequeue(out var frame)) frames.Add(frame);
+            var presents = new List<VoltDatabase.PresentRow>();
+            while (_presents.TryDequeue(out var p)) presents.Add(p);
+            var activity = new List<Volt.Core.Analysis.ActivitySample>();
+            while (_activity.TryDequeue(out var a)) activity.Add(a);
+
+            // Earlier sessions are never deleted to make room: the current one just stops, with what it has.
+            bool full = frames.Count > 0 && _freeBytes() < MinFreeBytes;
+            if (_log is not null && !full && frames.Count + presents.Count + activity.Count > 0)
+            {
+                try { _log.Append(new(_nextSeq + _frames.Count, _offsetBase, frames, presents, activity)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log.Delete(); _log = null; }
+            }
+            _frames.AddRange(frames);
+            _framePresents.AddRange(presents);
+            _frameActivity.AddRange(activity);
+            if (_log is not null) Volatile.Write(ref _secured, _nextSeq + _frames.Count);
+
+            bool stored = !(store || full || _sinceStored.ElapsedMilliseconds >= (_log is null ? StoreWithoutLogMs : StoreIntervalMs)) || Store();
+            if (full) AutoStop(SessionStatus.StoppedLowDisk);
+            return stored && !full;
+        }
+    }
+
+    private bool Store()
+    {
+        _sinceStored.Restart();
+        if (_frames.Count + _framePresents.Count + _frameActivity.Count == 0) return true;
         try
         {
-            if (_freeBytes() < MinFreeBytes)
-            {
-                // Earlier sessions are never deleted to make room: the current one just stops.
-                AutoStop(SessionStatus.StoppedLowDisk);
-                return false;
-            }
-            _db.AppendFrames(_sessionId, _nextSeq, batch, _offsetBase);
-            _nextSeq += batch.Count;
+            try { _db.AppendPresentFrames(_sessionId, _framePresents); }
+            catch (SqliteException) { /* frame times are an addition; sensor data has priority */ }
+            try { _db.AppendActivity(_sessionId, _frameActivity); }
+            catch (SqliteException) { /* an addition as well */ }
+            // Only when this is really on the drive may the log be written over.
+            if (_frames.Count > 0) _db.Durable(() => _db.AppendFrames(_sessionId, _nextSeq, _frames, _offsetBase));
+            else if (_log is not null) return true; // nothing that would make the others durable: keep the log
+            _nextSeq += _frames.Count;
+            Volatile.Write(ref _secured, _nextSeq);
+            _log?.Reset();
             return true;
         }
         catch (SqliteException ex)
@@ -193,6 +230,18 @@ public sealed class SessionRecorder : IDisposable
             AutoStop(SessionStatus.StoppedError);
             return false;
         }
+        finally
+        {
+            _framePresents.Clear();
+            _frameActivity.Clear();
+            _frames.Clear();
+        }
+    }
+
+    private void CloseLog()
+    {
+        _db.Detach(_sessionId);
+        lock (_writeLock) { _log?.Delete(); _log = null; }
     }
 
     private void AutoStop(SessionStatus status)
@@ -201,7 +250,7 @@ public sealed class SessionRecorder : IDisposable
         _recording = false;
         _result = status;
         _stopRequested = true;
-        try { _db.FinishSession(_sessionId, status, ElapsedMs); }
+        try { _db.FinishSession(_sessionId, status, ElapsedMs); CloseLog(); }
         catch (Exception) { /* the session stays "recording" and is recovered as interrupted on next start */ }
         AutoStopped?.Invoke(status);
     }
@@ -222,8 +271,8 @@ public sealed class SessionRecorder : IDisposable
             if (wasRecording && _recording)
             {
                 _recording = false;
-                Flush();
-                try { _db.FinishSession(_sessionId, SessionStatus.Completed, ElapsedMs); }
+                Write(store: true);
+                try { _db.FinishSession(_sessionId, SessionStatus.Completed, ElapsedMs); CloseLog(); }
                 catch (SqliteException) { _result = SessionStatus.StoppedError; }
             }
             return _result;

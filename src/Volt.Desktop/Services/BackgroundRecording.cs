@@ -58,8 +58,6 @@ public sealed class BackgroundRecording : IDisposable
     {
         if (_recorder is null) return null;
         _recorder.TrimTo(WindowMs);
-        // Give the writer a moment to flush the latest batch.
-        Thread.Sleep(SessionRecorder.FlushIntervalMs + 200);
         var data = _services.Database.LoadSession(_recorder.SessionId);
         if (data is null || data.FrameOffsetsMs.Length < 2) return null;
         long end = data.FrameOffsetsMs[^1];

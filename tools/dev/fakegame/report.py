@@ -17,3 +17,5 @@ for at, ms, kind in made:
 own = sum(b >= 40 for _, b, _ in v)
 rec = [r[0] / 1000 for r in d.execute('select frame_us from present_frames where session_id=?', (s[0],))]
 print(f"frames of 40 ms and more: the game itself {own}, recorded by Volt {sum(x >= 40 for x in rec)}; of 500 ms and more: {sum(b >= 500 for _, b, _ in v)} and {sum(x >= 500 for x in rec)}; frames {len(v)} and {len(rec)}")
+own = [(round(a, 1), round(b)) for a, b, c in v if b >= 25 and not c]
+print(f"frames of 25 ms and more that nobody ordered: {len(own)}, together {sum(b for _, b in own)} ms, at {own[:25]}")
