@@ -6,7 +6,7 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record ModuleRow(string Slot, string Name, string Speed, string Note, bool Warn);
+public sealed record ModuleRow(string Slot, string Name, string Speed, string Note, bool Warn, bool Above);
 
 /// <summary>Installed memory modules with their rated speed and the RAM test inside Windows.</summary>
 public sealed class MemoryViewModel : PageViewModel
@@ -48,12 +48,48 @@ public sealed class MemoryViewModel : PageViewModel
         var s = _memTest.Status();
         MemProgress = s.Progress * 100;
         Raise(nameof(MemProgress));
-        MemStatus = Loc.F("oc.mem.running", s.Pass, MemPasses, Loc.T("oc.mem.test." + s.Test), ValueFormatter.Bytes(s.TestedBytes, Culture), s.Errors, s.Elapsed.ToString(@"h\:mm\:ss"));
+        // The first few seconds say nothing about the rest.
+        string left = s.Progress > 0.03 && s.Elapsed.TotalSeconds > 10 ? Loc.F("mem.left", Math.Max(1, (int)Math.Round(s.Elapsed.TotalMinutes * (1 - s.Progress) / s.Progress))) : Loc.T("mem.left.unknown");
+        MemStatus = (s.Errors > 0 ? Loc.F("mem.running.errors", s.Errors.ToString("N0", Culture)) : Loc.T("mem.running")) + " " + left;
+        RunDetail = Loc.F("oc.mem.running", s.Pass, MemPasses, Loc.T("oc.mem.test." + s.Test), ValueFormatter.Bytes(s.TestedBytes, Culture), s.Errors, s.Elapsed.ToString(@"h\:mm\:ss"));
     }
+
+    private string _runDetail = "";
+    public string RunDetail { get => _runDetail; private set => Set(ref _runDetail, value); }
+    public bool MemIdle => !MemRunning;
+
+    // ---- answer ----
+    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0);
+    private (DateTime At, Saved Run)? _last;
+    public bool HasAnswer => _last is not null && !MemRunning;
+    public string AnswerKind => _last?.Run.errors > 0 ? "bad" : "ok";
+    public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : "mem.badge.ok");
+    public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : Loc.T("mem.answer.ok");
+    public string AnswerText => _last is not { } l ? "" : (l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short"))
+        + " " + Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture)) + (l.Run.minutes >= 1 ? " " + Loc.F("mem.minutes", l.Run.minutes.ToString("0", Culture)) : "");
+    public IReadOnlyList<string> Steps => _last?.Run.errors > 0 ? (Modules.Any(m => m.Above) ? [Loc.T("mem.step.speed"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]
+        : [Loc.T("mem.step.xmp"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]) : [];
+    public bool HasErrors => MemErrors.Count > 0;
+
+    private void LoadLast()
+    {
+        try
+        {
+            var run = Services.Database.ListRuns(MemoryRunKind).OrderByDescending(r => r.StartedUtc).FirstOrDefault();
+            _last = run is not null && System.Text.Json.JsonSerializer.Deserialize<Saved>(run.Json) is { } s ? (run.StartedUtc, s) : null;
+        }
+        catch (Exception) { _last = null; }
+        RaiseAnswer();
+    }
+    private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(Steps), nameof(HasErrors) }) Raise(p); }
+
+    /// <summary>A made-up failure for design checks.</summary>
+    public void ShowExample() { _last = (DateTime.UtcNow, new(14, 61L << 30, 42)); MemErrors.Add("0x1A2B3C40  4711 → 4731  bit 5"); RaiseAnswer(); }
 
     private async Task LoadAsync()
     {
         _loaded = true;
+        LoadLast();
         var modules = await Task.Run(MemoryModules.Read);
         Modules.Clear();
         foreach (var m in modules)
@@ -63,8 +99,9 @@ public sealed class MemoryViewModel : PageViewModel
                 : m.BelowRating ? Loc.F("oc.mem.below", m.RatedMts)
                 : Loc.F("oc.mem.atRating", m.RatedMts);
             Modules.Add(new ModuleRow(m.Slot, $"{m.Manufacturer} {m.PartNumber} · {ValueFormatter.Bytes(m.CapacityBytes, Culture)} DDR{m.DdrGeneration}",
-                $"{m.ConfiguredMts} MT/s", note, m.AboveRating || m.BelowRating));
+                $"{m.ConfiguredMts} MT/s", note, m.AboveRating || m.BelowRating, m.AboveRating));
         }
+        RaiseAnswer();
     }
 
     public override void OnLanguageChanged()
@@ -99,6 +136,7 @@ public sealed class MemoryViewModel : PageViewModel
             MemStatus = Loc.F("oc.mem.failed", ex.Message);
         }
         Raise(nameof(MemRunning));
+        RaiseAnswer();
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 
@@ -117,14 +155,18 @@ public sealed class MemoryViewModel : PageViewModel
         if (s.Errors > 0 || reason == "done")
             try
             {
-                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes }));
+                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes }));
             }
             catch (Exception) { /* history is optional */ }
         _memTest.Dispose();
         _memTest = null;
         MemProgress = 0;
+        RunDetail = "";
+        // With a result the answer card says it; otherwise the line tells why there is none.
+        if (s.Errors > 0 || reason == "done") { MemStatus = ""; LoadLast(); }
         Raise(nameof(MemProgress));
         Raise(nameof(MemRunning));
+        RaiseAnswer();
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 

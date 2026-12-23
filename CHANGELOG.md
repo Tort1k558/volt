@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.39.0-alpha.1] — 2026-12-23
+
+### Changed
+- **Memory test** asks one question, "Is the memory sound?", and answers it: passed or not, what to do next in order (starting with the module that runs above its rating), and how long the test still takes. The last result stays visible; settings and error details are folded away.
+- The test writes and compares four words at a time and past the caches, so a pass loads the memory more densely and takes about a third less time.
+
+### Fixed
+- "Walking ones" only ever tested 8 of the 64 data lines; it now moves on with every pass and has covered all of them after eight.
+- The progress bar moves steadily instead of in 24 jumps.
+- New automatic check: a deliberately damaged cell must be found by every one of the six algorithms, with the right place and bit. Until now it was only checked that good memory passes.
+
+### По-русски
+- **Тест памяти** отвечает на один вопрос, «Исправна ли память?», говорит, что делать дальше по шагам, и показывает, сколько осталось.
+- Тест плотнее нагружает память и проходит примерно на треть быстрее, а «бегущие единицы» теперь проверяют все биты, а не каждый восьмой.
+- Доказано проверкой: испорченную ячейку находит каждый из шести алгоритмов.
+
 ## [0.38.0-alpha.1] — 2026-12-23
 
 ### Changed

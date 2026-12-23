@@ -7,6 +7,40 @@
         <TextBlock DockPanel.Dock="Top" Text="{i:T nav.memory}" Style="{StaticResource PageTitle}"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,8,8,0">
+                <Border Style="{StaticResource Card}" Padding="20,16">
+                    <StackPanel>
+                        <TextBlock Text="{i:T mem.question}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{i:T mem.intro}" Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                        <WrapPanel Margin="0,14,0,0">
+                            <Button Content="{i:T oc.mem.start}" Command="{Binding StartMemCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="180" Margin="0,0,8,0" AutomationProperties.AutomationId="StartMemTest" Visibility="{Binding MemIdle, Converter={StaticResource Visible}}"/>
+                            <Button Content="{i:T common.stop}" Command="{Binding StopMemCommand}" MinWidth="180" Margin="0,0,8,0" Visibility="{Binding MemRunning, Converter={StaticResource Visible}}"/>
+                        </WrapPanel>
+                        <ProgressBar Value="{Binding MemProgress, Mode=OneWay}" Maximum="100" Height="6" Margin="0,14,0,0" Visibility="{Binding MemRunning, Converter={StaticResource Visible}}"/>
+                        <TextBlock Text="{Binding MemStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0" Visibility="{Binding MemStatus, Converter={StaticResource Visible}}"/>
+                        <TextBlock Text="{Binding RunDetail}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0" Visibility="{Binding RunDetail, Converter={StaticResource Visible}}"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Padding="20,16" Visibility="{Binding HasAnswer, Converter={StaticResource Visible}}">
+                    <StackPanel>
+                        <c:Pill Text="{Binding AnswerBadge}" Kind="{Binding AnswerKind}" HorizontalAlignment="Left"/>
+                        <TextBlock Text="{Binding AnswerTitle}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,0"/>
+                        <TextBlock Text="{Binding AnswerText}" Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                        <ItemsControl ItemsSource="{Binding Steps}" Focusable="False" Margin="0,10,0,0" AlternationCount="9">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="12,9" Margin="0,0,0,6"><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/></Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Expander Header="{i:T mem.errors}" Visibility="{Binding HasErrors, Converter={StaticResource Visible}}">
+                        <ItemsControl ItemsSource="{Binding MemErrors}" Focusable="False" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource ErrorBrush}"/></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        </Expander>
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource Card}" Padding="14,10">
                     <StackPanel>
                         <TextBlock Text="{i:T oc.mem.modules}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,6"/>
@@ -32,13 +66,10 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="{i:T oc.mem.chipsNote}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Card}" Padding="14,10">
-                    <StackPanel>
-                        <TextBlock Text="{i:T oc.mem.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Text="{i:T oc.mem.subtitle}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <Expander Header="{i:T mem.options}" Margin="0,0,10,12">
+                    <StackPanel Margin="4">
                         <WrapPanel>
                             <TextBlock Text="{i:T oc.mem.passes}" VerticalAlignment="Center" Margin="0,0,8,4" Foreground="{DynamicResource TextBrush}"/>
                             <ComboBox SelectedValue="{Binding MemPasses}" SelectedValuePath="Tag" Width="90" Margin="0,0,16,4" AutomationProperties.Name="{i:T oc.mem.passes}" IsEnabled="{Binding MemRunning, Converter={StaticResource Not}}">
@@ -50,19 +81,10 @@
                             <Slider Minimum="0.1" Maximum="0.9" Value="{Binding MemShare}" Width="180" Margin="0,0,8,4" VerticalAlignment="Center" AutomationProperties.Name="{i:T oc.mem.passes}"
                                     IsEnabled="{Binding MemRunning, Converter={StaticResource Not}}"/>
                             <TextBlock Text="{Binding MemShareText}" VerticalAlignment="Center" Margin="0,0,16,4" Foreground="{DynamicResource TextBrush}"/>
-                            <Button Content="{i:T oc.mem.start}" Command="{Binding StartMemCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4" AutomationProperties.AutomationId="StartMemTest"/>
-                            <Button Content="{i:T common.stop}" Command="{Binding StopMemCommand}" Margin="0,0,8,4"/>
                         </WrapPanel>
-                        <ProgressBar Value="{Binding MemProgress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,6,0,6" Visibility="{Binding MemRunning, Converter={StaticResource Visible}}"/>
-                        <TextBlock Text="{Binding MemStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
-                        <ItemsControl ItemsSource="{Binding MemErrors}" Focusable="False" Margin="0,6,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate><TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource ErrorBrush}"/></DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
                         <TextBlock Text="{i:T oc.mem.note}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     </StackPanel>
-                </Border>
+                </Expander>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

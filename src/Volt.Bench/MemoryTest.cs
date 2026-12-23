@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Volt.Bench;
 
@@ -43,6 +45,7 @@ public sealed class MemoryTest : IDisposable
     private volatile int _pass;
     private volatile string _test = "";
     private double _progress;
+    private int _step, _steps, _blocksDone;
     private long _tested;
     private string? _stop;
 
@@ -51,6 +54,8 @@ public sealed class MemoryTest : IDisposable
     public event Action<string>? Stopped;
 
     public long AllocatedBytes => _blocks.Sum(b => b.Bytes);
+    /// <summary>Tested memory, so that a test can damage it on purpose.</summary>
+    internal IReadOnlyList<(IntPtr Ptr, long Bytes)> Blocks => _blocks.Select(b => (b.Ptr, b.Bytes)).ToList();
 
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool VirtualLock(IntPtr address, nuint size);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool VirtualUnlock(IntPtr address, nuint size);
@@ -102,7 +107,10 @@ public sealed class MemoryTest : IDisposable
                 {
                     _cts.Token.ThrowIfCancellationRequested();
                     _test = Tests[t];
-                    _progress = (t + (pass - 1) * Tests.Length) / (double)(Tests.Length * Math.Max(1, _options.Passes));
+                    _steps = Tests.Length * Math.Max(1, _options.Passes);
+                    _step = t + (pass - 1) * Tests.Length;
+                    _blocksDone = 0;
+                    _progress = (double)_step / _steps;
                     RunTest(Tests[t], pass, (ulong)pass * 0x9E3779B97F4A7C15UL + (ulong)t);
                 }
             }
@@ -126,6 +134,7 @@ public sealed class MemoryTest : IDisposable
             long offset = _blocks.Take(i).Sum(b => b.Bytes);
             unsafe { TestBlock((ulong*)ptr, bytes / 8, test, pass, seed + (ulong)i, offset); }
             Interlocked.Add(ref _tested, bytes);
+            _progress = (_step + (double)Interlocked.Increment(ref _blocksDone) / _blocks.Count) / _steps;
         });
     }
 
@@ -143,24 +152,25 @@ public sealed class MemoryTest : IDisposable
         {
             case "address":
                 for (long w = 0; w < words; w++) p[w] = (ulong)(p + w);
-                for (long w = 0; w < words; w++) Check(w, (ulong)(p + w));
+                for (long w = 0; w < words; w++) if (p[w] != (ulong)(p + w)) Check(w, (ulong)(p + w));
                 break;
             case "walking":
-                for (int bit = 0; bit < 64 && !token.IsCancellationRequested; bit += 8)
+                // Every pass moves on by one bit, so eight passes have walked over all 64 lines.
+                for (int bit = (pass - 1) % 8; bit < 64 && !token.IsCancellationRequested; bit += 8)
                 {
                     ulong ones = 1UL << bit, zeros = ~ones;
-                    for (long w = 0; w < words; w++) p[w] = (w & 1) == 0 ? ones : zeros;
-                    for (long w = 0; w < words; w++) Check(w, (w & 1) == 0 ? ones : zeros);
+                    Fill(p, words, ones, zeros);
+                    Verify(p, words, ones, zeros, Check);
                 }
                 break;
             case "inversions":
             {
                 // Moving inversions: fill, then up: verify p / write ~p, then down: verify ~p / write p.
                 ulong pattern = seed | 1;
-                for (long w = 0; w < words; w++) p[w] = pattern;
-                for (long w = 0; w < words; w++) { Check(w, pattern); p[w] = ~pattern; }
-                for (long w = words - 1; w >= 0; w--) { Check(w, ~pattern); p[w] = pattern; }
-                for (long w = 0; w < words; w++) Check(w, pattern);
+                Fill(p, words, pattern, pattern);
+                Invert(p, words, pattern, up: true, Check);
+                Invert(p, words, ~pattern, up: false, Check);
+                Verify(p, words, pattern, pattern, Check);
                 break;
             }
             case "random":
@@ -168,7 +178,7 @@ public sealed class MemoryTest : IDisposable
                 ulong x = seed | 1;
                 for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; p[w] = x; }
                 x = seed | 1;
-                for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; Check(w, x); }
+                for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; if (p[w] != x) Check(w, x); }
                 break;
             }
             case "blockmove":
@@ -177,17 +187,59 @@ public sealed class MemoryTest : IDisposable
                 ulong x = seed | 3;
                 for (long w = 0; w < half; w++) { x = x * 6364136223846793005UL + 1442695040888963407UL; p[w] = x; }
                 Buffer.MemoryCopy(p, p + half, half * 8, half * 8);
-                for (long w = 0; w < half; w++) Check(half + w, p[w]);
+                for (long w = 0; w < half; w++) if (p[half + w] != p[w]) Check(half + w, p[w]);
                 break;
             }
             default: // checkerboard: alternating 0x5555…/0xAAAA…, then swapped
                 for (int round = 0; round < 2; round++)
                 {
-                    for (long w = 0; w < words; w++) p[w] = ((w + round) & 1) == 0 ? 0x5555555555555555UL : 0xAAAAAAAAAAAAAAAAUL;
-                    for (long w = 0; w < words; w++) Check(w, ((w + round) & 1) == 0 ? 0x5555555555555555UL : 0xAAAAAAAAAAAAAAAAUL);
+                    ulong even = round == 0 ? 0x5555555555555555UL : 0xAAAAAAAAAAAAAAAAUL;
+                    Fill(p, words, even, ~even);
+                    Verify(p, words, even, ~even, Check);
                 }
                 break;
         }
+    }
+
+    // Four words at a time, written past the caches where the processor can: instability of overclocked memory shows under
+    // a dense stream of requests, not when single words trickle in.
+    private static unsafe void Fill(ulong* p, long words, ulong even, ulong odd)
+    {
+        long w = 0;
+        var v = Vector256.Create(even, odd, even, odd);
+        if (Avx.IsSupported && ((nuint)p & 31) == 0)
+        {
+            for (; w + 4 <= words; w += 4) Avx.StoreAlignedNonTemporal(p + w, v);
+            Sse.StoreFence();
+        }
+        else for (; w + 4 <= words; w += 4) v.Store(p + w);
+        for (; w < words; w++) p[w] = (w & 1) == 0 ? even : odd;
+    }
+
+    private static unsafe void Verify(ulong* p, long words, ulong even, ulong odd, Action<long, ulong> check)
+    {
+        long w = 0;
+        var v = Vector256.Create(even, odd, even, odd);
+        for (; w + 4 <= words; w += 4)
+            if (Vector256.Load(p + w) != v)
+                for (int k = 0; k < 4; k++) check(w + k, (k & 1) == 0 ? even : odd);
+        for (; w < words; w++) check(w, (w & 1) == 0 ? even : odd);
+    }
+
+    /// <summary>Verifies the pattern and replaces it by its opposite in the same step, upwards or downwards.</summary>
+    private static unsafe void Invert(ulong* p, long words, ulong pattern, bool up, Action<long, ulong> check)
+    {
+        var v = Vector256.Create(pattern);
+        var opposite = Vector256.Create(~pattern);
+        long whole = words / 4 * 4;
+        void Step(long w)
+        {
+            if (Vector256.Load(p + w) != v) for (int k = 0; k < 4; k++) check(w + k, pattern);
+            opposite.Store(p + w);
+        }
+        if (up) for (long w = 0; w < whole; w += 4) Step(w);
+        for (long w = whole; w < words; w++) { check(w, pattern); p[w] = ~pattern; }
+        if (!up) for (long w = whole - 4; w >= 0; w -= 4) Step(w);
     }
 
     public void Dispose()
