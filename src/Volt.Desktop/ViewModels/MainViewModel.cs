@@ -558,17 +558,39 @@ public sealed class MainViewModel : ObservableObject
         // A recording started by hand has not found its game yet: this is it.
         if (IsRecording && !_autoRecording && Services.Frames.TargetOpen) Services.Frames.FixedTarget = pid;
         if (!record && !overlay) return;
+        var hog = Task.Run(() => VideoMemoryHog(pid));
         if (overlay && _overlay is null)
         {
             Services.Frames.FixedTarget = pid;
             ToggleOverlay();
             _autoOverlay = true;
         }
+        if (overlay) _ = hog.ContinueWith(h => { if (h.Result is { } u) Services.Notice = (Loc.F("overlay.gpuHeld", u.Name, Gb(u)), DateTime.UtcNow.AddSeconds(30)); }, TaskScheduler.Default);
         if (!record || IsRecording || _busyRecording) return;
         Services.Frames.FixedTarget = pid;
         await StartRecordingAsync(Loc.F("session.gameName", game, DateTime.Now.ToString("g", Loc.Instance.Localizer.Culture)));
         _autoRecording = IsRecording;
-        if (_autoRecording) Tray?.Notify(Loc.F("game.started", game));
+        if (!_autoRecording) return;
+        string text = Loc.F("game.started", game);
+        if (await hog is { } held) text += "\n" + Loc.F("game.started.gpuHeld", held.Name, Gb(held));
+        Tray?.Notify(text);
+    }
+
+    private static string Gb(GpuUser u) => (u.MemoryMB / 1024).ToString("0.0", Loc.Instance.Localizer.Culture);
+
+    /// <summary>Said when the game starts: afterwards it is too late to close the program.</summary>
+    private GpuUser? VideoMemoryHog(int game)
+    {
+        try
+        {
+            var metrics = Services.Hub.Metrics;
+            var live = Services.Hub.Live.Snapshot();
+            double total = 0;
+            for (int i = 0; i < metrics.Count && i < live.Length; i++)
+                if (metrics[i].Role == MetricRole.GpuMemoryTotal && live[i].Status == SampleStatus.Ok) total = Math.Max(total, live[i].Value);
+            return GpuUse.Hog(Volt.Windows.Frames.GpuUsers.MemoryNow(game), total);
+        }
+        catch (Exception) { return null; }
     }
 
     private void OnGameStopped(string game)

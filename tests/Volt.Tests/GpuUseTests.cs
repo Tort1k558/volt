@@ -37,4 +37,15 @@ public class GpuUseTests
         db.DeleteSession(id);
         Assert.Empty(db.LoadGpuUsers(id));
     }
+
+    [Fact]
+    public void Only_a_large_program_that_can_be_closed_is_worth_a_word_at_the_start_of_a_game()
+    {
+        const double card = 12272;
+        Assert.Equal("python", GpuUse.Hog([new("dwm", 1, 9000), new("python", 0, 8130), new("chrome", 5, 900)], card)?.Name);
+        Assert.Null(GpuUse.Hog([new("chrome", 5, 2900)], card)); // less than a quarter
+        Assert.Null(GpuUse.Hog([new("chrome", 5, 1500)], 4096)); // a small card: more than a quarter, but an ordinary browser
+        Assert.Null(GpuUse.Hog([new("python", 90, 8000)], 0));
+        Assert.Null(GpuUse.Hog([], card));
+    }
 }

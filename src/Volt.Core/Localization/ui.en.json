@@ -2205,5 +2205,7 @@
   "oc.weak.limit.elsewhere.title": "Another program was using the graphics card",
   "oc.weak.limit.elsewhere.detail": "It was almost fully loaded, but the game accounts for only a small part of that. Close AI programs, video exports and other programs that calculate on it before playing. Lower settings will hardly help.",
   "limits.gpuUsers": "Also on the graphics card: {0}.",
-  "limits.gpuUser": "{0} ({1} % on average, {2} GB of video memory)"
+  "limits.gpuUser": "{0} ({1} % on average, {2} GB of video memory)",
+  "game.started.gpuHeld": "{0} holds {1} GB of video memory. Close it if you do not need it.",
+  "overlay.gpuHeld": "⚠ {0} holds {1} GB of VRAM"
 }

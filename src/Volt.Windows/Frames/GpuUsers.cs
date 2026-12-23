@@ -53,6 +53,18 @@ public sealed class GpuUsers(Func<int?> game) : IDisposable
         catch (Exception) { /* an addition: the recording goes on without it */ }
     }
 
+    /// <summary>Video memory of every program at this moment, without the game itself.</summary>
+    public static IReadOnlyList<GpuUser> MemoryNow(int game)
+    {
+        using var query = new PdhQuery();
+        IntPtr memory = query.Add(@"\GPU Process Memory(*)\Dedicated Usage");
+        if (memory == IntPtr.Zero || !query.Collect()) return [];
+        var use = new GpuUse();
+        var names = new Dictionary<int, string>();
+        use.Add([], PdhQuery.ReadArray(memory), game, id => NameOf(id, names));
+        return use.Top();
+    }
+
     private static string? NameOf(int id, Dictionary<int, string> known)
     {
         if (id == Environment.ProcessId) return null;

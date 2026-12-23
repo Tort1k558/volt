@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.93.0-alpha.1] — 2026-12-24
+
+### Added
+- **When a game starts, Volt says if another program holds much of the video memory**: at least 2 GB and a quarter of the card. It is one more line in the message that recording has begun, not a message of its own, and a line in the overlay for half a minute, if the overlay is on. After the game it would be too late to close that program.
+
+### Tested
+- The rule with made-up programs and cards, the question to Windows on the development PC (about 10 ms, half a second the first time) while no program held much, and the overlay line as a picture. Not seen with a real game and a real program at the same time.
+
+### По-русски
+- **При запуске игры Volt предупредит, если другая программа держит много видеопамяти**, например нейросеть: пока её ещё можно закрыть.
+
 ## [0.92.0-alpha.1] — 2026-12-24
 
 ### Added

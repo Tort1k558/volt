@@ -212,7 +212,7 @@ if (!reportOnly)
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(); }
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }
-                        if (e.Args.Contains("--snapshot-memorylow")) { _services.MemoryLow = true; await Task.Delay(700); }
+                        if (e.Args.Contains("--snapshot-memorylow")) { _services.MemoryLow = true; _services.Notice = (Infrastructure.Loc.F("overlay.gpuHeld", "python", "7.9"), DateTime.UtcNow.AddMinutes(5)); await Task.Delay(700); }
                         // "--snapshot-overlay": the overlay in every corner, fully transparent; its places go into overlay.txt.
                         if (e.Args.Contains("--snapshot-overlay"))
                         {

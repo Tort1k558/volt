@@ -34,6 +34,8 @@ public sealed class AppServices : IDisposable
 
     /// <summary>Windows can hardly promise any more memory; programs may close at any moment.</summary>
     public bool MemoryLow { get; set; }
+    /// <summary>A line for the overlay that goes away by itself.</summary>
+    public (string Text, DateTime UntilUtc) Notice { get; set; }
     public AppSettings Settings { get; }
     public VoltDatabase Database { get; }
     public SensorHub Hub { get; }

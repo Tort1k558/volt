@@ -49,6 +49,13 @@ public sealed class GpuUse
                 .OrderByDescending(u => Math.Max(u.Load, u.MemoryMB / 100)).Take(count).ToList();
     }
 
+    /// <summary>
+    /// The program that leaves a game too little video memory: it alone holds a quarter of it and at least 2 GB. Null when there
+    /// is none or the size of the card is unknown. Windows itself is left out, nobody can close it.
+    /// </summary>
+    public static GpuUser? Hog(IEnumerable<GpuUser> users, double totalMB) => !(totalMB > 0) ? null
+        : users.Where(u => u.MemoryMB >= Math.Max(2048, totalMB / 4) && u.Name.ToLowerInvariant() is not ("dwm" or "system" or "csrss" or "explorer")).MaxBy(u => u.MemoryMB);
+
     private static int Process(string instance)
     {
         if (!instance.StartsWith("pid_", StringComparison.OrdinalIgnoreCase)) return 0;
