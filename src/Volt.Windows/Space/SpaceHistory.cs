@@ -22,8 +22,11 @@ public sealed class SpaceHistory(string directory)
     public const int Keep = 14;
     private const string Stamp = "yyyyMMdd-HHmmss";
 
-    /// <summary>Scans made in different ways count linked files differently and are never compared with each other.</summary>
-    private static string Drive(string root, bool fromTable) => char.ToUpperInvariant(root[0]) + (fromTable ? "t" : "f");
+    /// <summary>
+    /// Scans made in different ways are never compared with each other: from the file table (u) and folder by folder (g). Until
+    /// 0.53 they were called t and f and held lengths instead of the space taken; those are removed.
+    /// </summary>
+    private static string Drive(string root, bool fromTable) => char.ToUpperInvariant(root[0]) + (fromTable ? "u" : "g");
 
     /// <summary>Newest first.</summary>
     public List<SpaceSnapshot> List(string root, bool fromTable)
@@ -43,6 +46,7 @@ public sealed class SpaceHistory(string directory)
     public void Save(SpaceReport report)
     {
         Directory.CreateDirectory(directory);
+        foreach (string outdated in Directory.EnumerateFiles(directory, "space-??-*.gz").Where(f => System.IO.Path.GetFileName(f)[7] is 't' or 'f')) File.Delete(outdated);
         var old = List(report.Root.Name, report.FromTable);
         string file = System.IO.Path.Combine(directory, $"space-{Drive(report.Root.Name, report.FromTable)}-{report.ScannedUtc.ToString(Stamp, CultureInfo.InvariantCulture)}.gz"), partial = file + ".tmp";
         using (var writer = new StreamWriter(new GZipStream(File.Create(partial), CompressionLevel.Fastest), new UTF8Encoding(false)))

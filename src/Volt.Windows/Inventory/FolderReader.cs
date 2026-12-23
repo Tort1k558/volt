@@ -1,0 +1,77 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Volt.Windows.Inventory;
+
+/// <param name="Name">Null for small files, whose names nobody needs.</param>
+/// <param name="Allocated">Space on the drive; the length for file systems that do not tell it.</param>
+/// <param name="Id">Number of the file on its volume, the same for all names of a file; 0 when unknown.</param>
+internal readonly record struct FolderEntry(string? Name, bool Folder, bool Link, long Length, long Allocated, long Id, long Activity);
+
+/// <summary>
+/// Lists a folder with the space every file really takes and with file numbers. Windows delivers both together with the
+/// names, so no file has to be opened.
+/// </summary>
+internal static unsafe class FolderReader
+{
+    private const int BufferBytes = 64 << 10, NameAt = 104;
+    [ThreadStatic] private static byte[]? _buffer;
+
+    /// <exception cref="UnauthorizedAccessException">The folder may not be read.</exception>
+    /// <exception cref="IOException">Another error of Windows.</exception>
+    public static List<FolderEntry> Read(string path)
+    {
+        string full = path.Length < 248 ? path : @"\\?\" + path;
+        using var handle = CreateFile(full, 1, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        if (handle.IsInvalid) throw Error(Marshal.GetLastWin32Error(), path);
+        var list = new List<FolderEntry>();
+        var buffer = _buffer ??= new byte[BufferBytes];
+        fixed (byte* data = buffer)
+            for (int kind = 11; ; kind = 10) // 11 = from the beginning, 10 = continue
+            {
+                if (!GetFileInformationByHandleEx(handle, kind, data, BufferBytes))
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == 18) return list; // no more files
+                    if (kind == 11 && error is 1 or 50 or 87 or 124) return Plain(path); // the file system does not know this question
+                    throw Error(error, path);
+                }
+                for (int at = 0; ;)
+                {
+                    var e = buffer.AsSpan(at);
+                    Add(list, e);
+                    int next = BinaryPrimitives.ReadInt32LittleEndian(e);
+                    if (next == 0) break;
+                    at += next;
+                }
+            }
+    }
+
+    private static void Add(List<FolderEntry> list, ReadOnlySpan<byte> e)
+    {
+        var name = MemoryMarshal.Cast<byte, char>(e.Slice(NameAt, BinaryPrimitives.ReadInt32LittleEndian(e[60..])));
+        if (name is "." or "..") return;
+        var attributes = (FileAttributes)BinaryPrimitives.ReadInt32LittleEndian(e[56..]);
+        bool folder = (attributes & FileAttributes.Directory) != 0;
+        long Time(ReadOnlySpan<byte> d, int at) => BinaryPrimitives.ReadInt64LittleEndian(d[at..]);
+        long length = Time(e, 40), allocated = Time(e, 48);
+        list.Add(new(folder || allocated >= DiskUsage.MiB ? name.ToString() : null, folder, (attributes & FileAttributes.ReparsePoint) != 0, length, allocated, Time(e, 96), Math.Max(Time(e, 8), Math.Max(Time(e, 16), Time(e, 24)))));
+    }
+
+    private static List<FolderEntry> Plain(string path) => new DirectoryInfo(path)
+        .EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false, ReturnSpecialDirectories = false })
+        .Select(i =>
+        {
+            long length = i is FileInfo f ? f.Length : 0;
+            var times = new[] { i.CreationTimeUtc, i.LastWriteTimeUtc, i.LastAccessTimeUtc }.Max();
+            return new FolderEntry(i.Name, i is DirectoryInfo, (i.Attributes & FileAttributes.ReparsePoint) != 0, length, length, 0, times.Year > 1601 ? times.ToFileTimeUtc() : 0);
+        }).ToList();
+
+    private static Exception Error(int code, string path) => code is 5 or 1314 ? new UnauthorizedAccessException(path) : new IOException($"{path}: error {code}", unchecked((int)0x80070000 | code));
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, byte* data, int size);
+}

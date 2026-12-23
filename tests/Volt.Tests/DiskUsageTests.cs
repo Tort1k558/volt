@@ -32,7 +32,7 @@ public sealed class DiskUsageTests
         Assert.Equal(["big", "d.bin"], report.Root.Children.Select(c => c.Name));
         var big = report.Root.Children[0];
         Assert.Equal(["inner", "b.bin"], big.Children.Select(c => c.Name));
-        Assert.Equal(40 * DiskUsage.MiB + 512, big.Bytes);
+        Assert.InRange(big.Bytes, 40 * DiskUsage.MiB, 40 * DiskUsage.MiB + 8192); // the small file takes a part of the table or one cluster
         Assert.Equal(Path.Combine(temp.Path, "big", "inner", "a.bin"), big.Children[0].Children[0].Path);
         foreach (var node in report.Root.Descendants().Append(report.Root).Where(n => n.Folder))
             Assert.Equal(node.Bytes, node.Children.Sum(c => c.Bytes) + node.SmallBytes);
@@ -63,6 +63,40 @@ public sealed class DiskUsageTests
         var report = DiskUsage.Scan(temp.Path, default);
         Assert.Equal(0, report.Totals.Bytes);
         Assert.Equal(1, report.Totals.Skipped);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLink(string link, string file, IntPtr security);
+
+    [Fact]
+    public void A_file_with_several_names_is_counted_once()
+    {
+        using var temp = new TempDir();
+        string file = Path.Combine(temp.Path, "a", "one.bin");
+        FileOfSize(file, 3 * DiskUsage.MiB, DateTime.UtcNow);
+        FileOfSize(Path.Combine(temp.Path, "b", "own.bin"), 2 * DiskUsage.MiB, DateTime.UtcNow);
+        Assert.True(CreateHardLink(Path.Combine(temp.Path, "b", "two.bin"), file, 0) && CreateHardLink(Path.Combine(temp.Path, "three.bin"), file, 0));
+        var report = DiskUsage.Scan(temp.Path, default);
+        Assert.Equal((2L, 5 * DiskUsage.MiB), (report.Totals.Files, report.Totals.Bytes));
+    }
+
+    [Fact]
+    public void Small_files_take_whole_clusters()
+    {
+        using var temp = new TempDir();
+        for (int i = 0; i < 300; i++) File.WriteAllBytes(Path.Combine(temp.Path, $"{i}.txt"), new byte[1500]);
+        long bytes = DiskUsage.Scan(temp.Path, default).Totals.Bytes;
+        Assert.True(bytes >= 300 * 4096, $"{bytes}");
+    }
+
+    [Fact]
+    public void A_folder_name_longer_than_usual_is_read()
+    {
+        using var temp = new TempDir();
+        string deep = temp.Path;
+        for (int i = 0; i < 6; i++) deep = Path.Combine(deep, new string((char)('a' + i), 60));
+        FileOfSize(Path.Combine(deep, "x.bin"), 2 * DiskUsage.MiB, DateTime.UtcNow);
+        Assert.Equal((1L, 0), (DiskUsage.Scan(temp.Path, default).Totals.Files, DiskUsage.Scan(temp.Path, default).Totals.Skipped));
     }
 
     [Fact]
@@ -224,4 +258,14 @@ public sealed class FolderMoverTests : IDisposable
         Assert.Equal([@"C:\Program Files (x86)\Steam", @"D:\Games"], SpaceAdvisor.ParseLibraries("""
             "libraryfolders" { "0" { "path"  "C:\\Program Files (x86)\\Steam" "label" "" } "1" { "path" "D:\\Games" } }
             """));
+
+    [Fact]
+    public void Earlier_scans_that_held_lengths_are_removed_and_nothing_else()
+    {
+        using var temp = new TempDir();
+        foreach (string name in new[] { "space-Ct-20261201-100000.gz", "space-Cf-20261201-100000.gz", "space-Dg-20261201-100000.gz", "other.gz" }) File.WriteAllText(Path.Combine(temp.Path, name), "");
+        var history = new Volt.Windows.Space.SpaceHistory(temp.Path);
+        history.Save(new SpaceReport(new(0, 0, 0), new SpaceNode { Name = @"C:\", Folder = true }, new DateTime(2026, 12, 23, 6, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(["other.gz", "space-Cg-20261223-060000.gz", "space-Dg-20261201-100000.gz"], Directory.GetFiles(temp.Path).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
+    }
 }

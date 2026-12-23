@@ -15,7 +15,7 @@ namespace Volt.Windows.Inventory;
 public static unsafe class MftScanner
 {
     private const int RootRecord = 5, BadClusters = 8, ChunkBytes = 4 << 20;
-    private const uint AttrStandard = 0x10, AttrList = 0x20, AttrName = 0x30, AttrData = 0x80, AttrBitmap = 0xB0;
+    private const uint AttrStandard = 0x10, AttrList = 0x20, AttrName = 0x30, AttrData = 0x80, AttrIndex = 0xA0, AttrBitmap = 0xB0;
 
     internal readonly record struct Run(long Lcn, long Clusters);
     private readonly record struct Extra(int Base, long Size, int Parent, string? Name);
@@ -175,7 +175,8 @@ public static unsafe class MftScanner
         {
             if ((i & 0xFFFF) == 0) token.ThrowIfCancellationRequested();
             int f = order[i];
-            long sum = 0, files = 0, small = 0, newest = 0;
+            // The list of contents of the folder itself is part of what lies in it.
+            long sum = size[f], files = 0, small = size[f], newest = 0;
             bool complete = true;
             var children = new List<SpaceNode>();
             for (int c = head[f]; c >= 0; c = next[c])
@@ -224,7 +225,7 @@ public static unsafe class MftScanner
         return true;
     }
 
-    /// <summary>Size of all data streams, the first long name with its folder, and the newest date.</summary>
+    /// <summary>Space taken by all data streams or by the list of contents of a folder, the first long name with its folder, and the newest date.</summary>
     internal static (long Size, int Parent, string? Name, long Activity) Parse(ReadOnlySpan<byte> record, bool folder)
     {
         long size = 0, activity = 0;
@@ -257,15 +258,11 @@ public static unsafe class MftScanner
                     name = v.Slice(66, v[64] * 2);
                 }
             }
-            else if (type == AttrData)
+            // What is resident lies in the table itself. Only the first piece of a stream carries its sizes.
+            else if (type is AttrData or AttrIndex && !resident && length >= 64 && BinaryPrimitives.ReadInt64LittleEndian(a[16..]) == 0)
             {
-                if (resident) size += BinaryPrimitives.ReadUInt32LittleEndian(a[16..]);
-                // Only the first piece of a stream carries its sizes.
-                else if (length >= 64 && BinaryPrimitives.ReadInt64LittleEndian(a[16..]) == 0)
-                {
-                    bool partial = (BinaryPrimitives.ReadUInt16LittleEndian(a[12..]) & 0x80FF) != 0; // compressed or sparse
-                    size += BinaryPrimitives.ReadInt64LittleEndian(a[(partial && length >= 72 ? 64 : 48)..]);
-                }
+                bool partial = (BinaryPrimitives.ReadUInt16LittleEndian(a[12..]) & 0x80FF) != 0; // compressed or sparse
+                size += BinaryPrimitives.ReadInt64LittleEndian(a[(partial && length >= 72 ? 64 : 40)..]);
             }
             at += length;
         }

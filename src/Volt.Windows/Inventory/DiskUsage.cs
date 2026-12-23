@@ -1,12 +1,10 @@
 using System.Diagnostics;
-using System.IO.Enumeration;
-using System.Runtime.InteropServices;
 
 namespace Volt.Windows.Inventory;
 
 /// <summary>
 /// A folder or a file in the scanned tree. A folder's size includes everything inside it, so a child is always a part
-/// of its parent: <c>Bytes = sum of Children + SmallBytes</c>.
+/// of its parent: <c>Bytes = sum of Children + SmallBytes</c>. Sizes are the space taken on the drive, not the lengths.
 /// </summary>
 public sealed class SpaceNode
 {
@@ -40,7 +38,7 @@ public sealed record SpaceProgress(long Files, long Bytes, int Skipped);
 
 public sealed record SpaceReport(SpaceProgress Totals, SpaceNode Root, DateTime ScannedUtc)
 {
-    /// <summary>Read from the file table: linked files are counted once, so the sums differ from a folder walk.</summary>
+    /// <summary>Read from the file table, which also shows NTFS's own files and folders that may not be read, so the sums differ from a folder walk.</summary>
     public bool FromTable { get; init; }
 
     public List<SpaceNode> LargestFiles(long minimumBytes) =>
@@ -75,12 +73,27 @@ public static class DiskUsage
     /// <summary>Folders down to this depth are read in parallel; deeper ones belong to one of those branches.</summary>
     private const int ParallelDepth = 5;
 
-    private readonly record struct Entry(string? Name, bool Folder, FileAttributes Attributes, long Length, DateTime Activity);
+    /// <summary>Only files of at least this size are checked for further names; the many small ones would cost much memory.</summary>
+    private const long LinkCheckBytes = 16 << 10;
 
-    private static readonly EnumerationOptions Options = new()
+    /// <summary>The files seen so far on an NTFS volume. Its numbers are reliable; other file systems may repeat theirs.</summary>
+    private sealed class Seen(bool enabled)
     {
-        AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false, ReturnSpecialDirectories = false, BufferSize = 64 * 1024,
-    };
+        private readonly HashSet<long>[] _parts = Enumerable.Range(0, 64).Select(_ => new HashSet<long>()).ToArray();
+        /// <summary>False when the file was already counted under another name.</summary>
+        public bool First(in FolderEntry e)
+        {
+            if (!enabled || e.Id == 0 || e.Allocated < LinkCheckBytes) return true;
+            var part = _parts[(int)((ulong)e.Id % 64)];
+            lock (part) return part.Add(e.Id);
+        }
+    }
+
+    private static bool Ntfs(string path)
+    {
+        try { return new DriveInfo(System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(path))!).DriveFormat == "NTFS"; }
+        catch (Exception) { return false; } // network folders and the like
+    }
 
     /// <summary>Whole NTFS drives are read from their file table when Volt runs as administrator; everything else folder by folder.</summary>
     public static SpaceReport ScanFast(string root, CancellationToken token, IProgress<SpaceProgress>? progress = null)
@@ -100,6 +113,7 @@ public static class DiskUsage
 
         long files = 0, bytes = 0, lastReport = Stopwatch.GetTimestamp();
         int skipped = 0;
+        var seen = new Seen(Ntfs(directory.FullName));
         var parallel = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 8) };
 
         void Report()
@@ -119,22 +133,15 @@ public static class DiskUsage
             bool complete = true;
             try
             {
-                var entries = new FileSystemEnumerable<Entry>(path, static (ref FileSystemEntry e) =>
+                foreach (var e in FolderReader.Read(path))
                 {
-                    long length = e.IsDirectory ? 0 : e.Length;
-                    var time = e.LastWriteTimeUtc;
-                    if (e.LastAccessTimeUtc > time) time = e.LastAccessTimeUtc;
-                    if (e.CreationTimeUtc > time) time = e.CreationTimeUtc;
-                    return new Entry(e.IsDirectory || length >= MiB ? e.FileName.ToString() : null, e.IsDirectory, e.Attributes, length, time.UtcDateTime);
-                }, Options);
-                foreach (var e in entries)
-                {
-                    if ((e.Attributes & FileAttributes.ReparsePoint) != 0 && (e.Folder || e.Length == 0)) { Interlocked.Increment(ref skipped); continue; }
+                    if (e.Link && (e.Folder || e.Length == 0)) { Interlocked.Increment(ref skipped); continue; }
                     if (e.Folder) { folders.Add(e.Name!); continue; }
-                    long size = e.Name is null ? e.Length : SizeOnDisk(System.IO.Path.Combine(path, e.Name), e.Attributes, e.Length);
+                    if (!seen.First(e)) continue; // the same file under another name takes no further space
+                    long size = e.Allocated;
                     own += size;
                     count++;
-                    DateTime? activity = e.Activity.Year > 1601 ? e.Activity : null;
+                    DateTime? activity = e.Activity > 0 && e.Activity < DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(e.Activity) : null;
                     if (activity is null) complete = false;
                     else if (activity > newest) newest = activity.Value;
                     if (size >= MiB) children.Add(new SpaceNode { Name = e.Name!, Bytes = size, Files = 1, ActivityUtc = activity });
@@ -199,17 +206,4 @@ public static class DiskUsage
         try { return Directory.Exists(path) ? Scan(path, token).Totals.Bytes : 0; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
-
-    /// <summary>Compressed, sparse and cloud-only files take less space than their length says.</summary>
-    private static long SizeOnDisk(string path, FileAttributes attributes, long length)
-    {
-        const FileAttributes recall = (FileAttributes)0x400000;
-        if ((attributes & (FileAttributes.Compressed | FileAttributes.SparseFile | FileAttributes.Offline | recall)) == 0) return length;
-        uint low = GetCompressedFileSize(path.Length < 248 ? path : @"\\?\" + path, out uint high);
-        if (low == uint.MaxValue && Marshal.GetLastWin32Error() != 0) return length;
-        return ((long)high << 32) | low;
-    }
-
-    [DllImport("kernel32.dll", EntryPoint = "GetCompressedFileSizeW", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern uint GetCompressedFileSize(string fileName, out uint high);
 }

@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.54.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **The folder map shows the space really taken.** It used to add up file lengths. Small files take whole clusters, and the lists of contents of folders take space too; both are counted now. On the system drive of the development PC the scan as administrator was 5.1 GB too low.
+- **Without administrator rights a file with several names is counted once** (from 16 KB). Windows uses many of them: the Windows folder looked 9.5 GB larger than it is.
+
+### Changed
+- "What grew" starts afresh, because earlier scans held lengths and cannot be compared with the new ones.
+
+### Tested
+- Scan of the file table against the numbers of Windows: C: 423.87 GB, Windows 423.9 GB; E: 195.35 GB, Windows 195.35 GB. Explorer shows 5.3 GB more for C:, which Windows keeps in reserve and which are not files.
+- Three alternating runs of the folder walk over 2.7 million files: 13.7 s before, 14.6 s now, with about 30 MB more memory. The hard disk D: and files that exist only in OneDrive were not measured.
+
+### По-русски
+- **Карта папок показывает место, которое файлы занимают на самом деле.** Раньше складывались длины файлов, и на диске C: не хватало 5 ГБ.
+- Без прав администратора файл с несколькими именами больше не считается по нескольку раз: папка Windows казалась на 9,5 ГБ больше.
+
 ## [0.53.0-alpha.1] — 2026-12-23
 
 ### Fixed
