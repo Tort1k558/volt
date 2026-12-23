@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.70.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **A power cut could cost all settings.** The file was not forced onto the drive before it replaced the old one, so it could end up empty; Volt then started with the standard settings, saved them over it and said nothing. With a data folder of your own even the recordings seemed gone. Settings are now written safely, the version before is kept as a copy and used when the file is damaged, and Volt says so.
+- A settings file held by another program for a moment is waited for instead of being taken for missing.
+
+### Tested
+- Zeroed, empty, cut-off and "null" files in the tests, and a zeroed file with a real start. No real power cut.
+- **Update from 0.45 straight to this line of versions**: a folder with recordings, frames, freezes, game rules and changed settings lost nothing, compared row by row, and 0.45 could still open the data afterwards. The files were replaced by hand; the download inside Volt was not part of it.
+
+### По-русски
+- **Отключение питания больше не сбрасывает настройки.** Раньше файл мог оказаться пустым, и Volt молча начинал со стандартных. Теперь хранится копия.
+- Проверено обновление сразу с 0.45: записи, правила игр и настройки на месте.
+
 ## [0.69.0-alpha.1] — 2026-12-23
 
 ### Fixed

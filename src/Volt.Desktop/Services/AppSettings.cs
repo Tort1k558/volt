@@ -104,28 +104,64 @@ public sealed class AppSettings
 
     public string EffectiveDataDirectory => string.IsNullOrWhiteSpace(DataDirectory) ? DefaultDirectory : DataDirectory;
 
-    public static AppSettings Load()
+    /// <summary>What happened to a damaged file at the start: "" nothing, "backup" the copy was used, "lost" there was none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Damage { get; private set; } = "";
+
+    public static AppSettings Load() => Load(SettingsPath);
+
+    internal static AppSettings Load(string path)
     {
-        try
+        if (!File.Exists(path) && !File.Exists(path + ".bak")) return new AppSettings();
+        if (Read(path, out bool damaged) is { } settings)
         {
-            if (File.Exists(SettingsPath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Options) ?? new AppSettings();
+            // The first start after an update from a version that made no copy.
+            if (!File.Exists(path + ".bak")) try { File.Copy(path, path + ".bak"); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return settings;
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            // A damaged settings file falls back to defaults instead of blocking the start.
-        }
-        return new AppSettings();
+        // Set aside, so that the next save neither writes over it nor makes it the copy.
+        if (damaged) try { File.Move(path, path + ".damaged", overwrite: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (Read(path + ".bak", out _) is { } copy) { copy.Damage = "backup"; return copy; }
+        return new AppSettings { Damage = "lost" };
     }
 
-    public void Save()
+    private static AppSettings? Read(string path, out bool damaged)
+    {
+        damaged = false;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options);
+                damaged = settings is null;
+                return settings;
+            }
+            catch (JsonException) { damaged = true; return null; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); } // a virus scanner holds it for a moment
+        }
+        return null;
+    }
+
+    public void Save() => Save(SettingsPath);
+
+    internal void Save(string path)
     {
         try
         {
-            Directory.CreateDirectory(DefaultDirectory);
-            string temp = SettingsPath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
-            File.Move(temp, SettingsPath, overwrite: true);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string temp = path + ".tmp";
+            // On the drive before it takes the place of the old file: otherwise a power cut leaves an empty one.
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+            {
+                file.Write(JsonSerializer.SerializeToUtf8Bytes(this, Options));
+                file.Flush(flushToDisk: true);
+            }
+            if (File.Exists(path))
+            {
+                try { File.Replace(temp, path, path + ".bak", ignoreMetadataErrors: true); return; }
+                catch (IOException) { /* some file systems cannot; without a copy then */ }
+            }
+            File.Move(temp, path, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

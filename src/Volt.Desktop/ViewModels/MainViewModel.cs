@@ -424,6 +424,7 @@ public sealed class MainViewModel : ObservableObject
             if (kept.Count > 0 || end is { Kind: "crashed" })
                 ShowBanner(Loc.F("run.end." + (end?.Kind ?? "unknown"), end?.Detail ?? "") + (kept.Count > 0 ? " " + Loc.T("background.recovered") : ""), error: end is { Kind: "crashed" });
             if (memory is not null) ShowBanner(memory, error: true);
+            if (Services.Settings.Damage is { Length: > 0 } damage) ShowBanner(Loc.T("settings.damaged." + damage), error: damage == "lost");
             if (Stress.Interrupted(end is { Kind: "crashed" }) is { } interrupted) ShowBanner(interrupted, error: true);
         }
         catch (Exception ex)
