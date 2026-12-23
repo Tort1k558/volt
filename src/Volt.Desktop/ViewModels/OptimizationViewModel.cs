@@ -31,6 +31,10 @@ public sealed class TweakRow : ObservableObject
     public string CategoryTitle => Loc.T("opt.cat." + Tweak.Category);
     public string RiskText => Loc.T("opt.risk." + Tweak.Risk);
     public bool IsRisky => Tweak.Risk != TweakRisk.Safe;
+    /// <summary>"Can be applied" is what the button next to it says already.</summary>
+    public bool ShowState => Selected || !CanSelect;
+    /// <summary>Nothing to do here: in place without Volt, or not possible on this PC.</summary>
+    public bool Settled => State is TweakState.Applied or TweakState.NotApplicable && !CanUndo;
     public string StateKind => Selected ? "info" : State == TweakState.Applied ? "ok" : "none";
     public string StateShort => Selected ? Loc.T("opt.queued")
         : Blocked && State == TweakState.NotApplied ? Loc.T("opt.adminOnly") : StateText;
@@ -40,7 +44,7 @@ public sealed class TweakRow : ObservableObject
     public string Badges => string.Join(" · ", new[]
     {
         Tweak.Recommended ? Loc.T("opt.badge.recommended") : null,
-        Tweak.NeedsAdmin ? Loc.T("opt.badge.admin") : null,
+        Blocked ? Loc.T("opt.badge.admin") : null,
         Tweak.Effect == TweakEffect.Restart ? Loc.T("opt.badge.restart") : Tweak.Effect == TweakEffect.SignOut ? Loc.T("opt.badge.signout") : null,
     }.Where(s => s is not null));
 
@@ -93,7 +97,7 @@ public sealed class TweakRow : ObservableObject
 
     public void RaiseState()
     {
-        foreach (string p in new[] { nameof(StateText), nameof(StateKind), nameof(StateShort), nameof(SelectionAction), nameof(Current), nameof(HasCurrent), nameof(CanSelect), nameof(Selected), nameof(CanUndo), nameof(Blocked) }) Raise(p);
+        foreach (string p in new[] { nameof(StateText), nameof(ShowState), nameof(Badges), nameof(StateKind), nameof(StateShort), nameof(SelectionAction), nameof(Current), nameof(HasCurrent), nameof(CanSelect), nameof(Selected), nameof(CanUndo), nameof(Blocked) }) Raise(p);
     }
 
     public void RefreshTexts()
@@ -173,6 +177,7 @@ public sealed class OptimizationViewModel : PageViewModel
         // Settings that need the most care come last.
         foreach (var t in TweakCatalog.Create().OrderBy(t => t.Category switch { "services" => 1, "security" => 2, _ => 0 })) Rows.Add(new TweakRow(t, this));
         RowsView = CollectionViewSource.GetDefaultView(Rows);
+        RowsView.Filter = o => ShowSettled || o is TweakRow { Settled: false };
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(TweakRow.CategoryTitle)));
         ApplyCommand = new RelayCommand(() => _ = ApplyAsync(Rows), () => !Busy && Rows.Any(r => r.Selected));
         UndoAllCommand = new RelayCommand(() => _ = UndoAllAsync(), () => !Busy && Journal.Entries.Count > 0);
@@ -195,6 +200,10 @@ public sealed class OptimizationViewModel : PageViewModel
     public bool NotElevated => !Elevated;
     public ObservableCollection<TweakRow> Rows { get; } = [];
     public ICollectionView RowsView { get; }
+    private bool _showSettled;
+    public bool ShowSettled { get => _showSettled; set { if (Set(ref _showSettled, value)) RowsView.Refresh(); } }
+    public string SettledText => Loc.F("opt.showSettled", Rows.Count(r => r.Settled));
+    private void ShowRows() { RowsView.Refresh(); Raise(nameof(SettledText)); }
     public ObservableCollection<StartupRow> StartupRows { get; } = [];
     public RelayCommand ApplyCommand { get; }
     public RelayCommand UndoAllCommand { get; }
@@ -211,7 +220,7 @@ public sealed class OptimizationViewModel : PageViewModel
     public bool Idle => !Busy;
     public string Status { get => _status; private set => Set(ref _status, value); }
     public bool CreateRestorePoint { get => _createRestorePoint && Elevated; set => Set(ref _createRestorePoint, value); }
-    public string SelectionSummary => Loc.F("opt.selected", Rows.Count(r => r.Selected), Rows.Count(r => r.State == TweakState.Applied), Rows.Count(r => r.State != TweakState.NotApplicable));
+    public string SelectionSummary => Loc.F("opt.selected", Rows.Count(r => r.Selected));
     public string StartupSummary { get => _startupSummary; private set => Set(ref _startupSummary, value); }
 
     public string PageFileText { get => _pageFileText; private set => Set(ref _pageFileText, value); }
@@ -245,6 +254,7 @@ public sealed class OptimizationViewModel : PageViewModel
             var all = Rows.ToList();
             var states = await Task.Run(() => all.Select(r => r.ReadNow()).ToList());
             for (int i = 0; i < all.Count; i++) all[i].Publish(states[i], keepSelection);
+            ShowRows();
             await LoadStartupAsync();
             await LoadPageFileAsync();
             _loaded = true;
@@ -303,7 +313,9 @@ public sealed class OptimizationViewModel : PageViewModel
         try
         {
             _pageFile = await Task.Run(PageFile.Read);
-            double peak = Services.Database.MaxValue("memory/commit/used");
+            double recorded = Services.Database.MaxValue("memory/commit/used");
+            double peak = await Task.Run(() => Volt.Windows.Crashes.MemoryShortages.MostPromisedMB(recorded, Volt.Windows.Crashes.MemoryShortages.MostSinceStart(),
+                Volt.Windows.Crashes.MemoryShortages.Report(Volt.Windows.Crashes.MemoryShortages.Read(), DateTime.UtcNow, 0)));
             _recommended = PageFile.Recommend(_pageFile.RamMB, peak);
             var c = Loc.Instance.Localizer.Culture;
             string Gb(double mb) => (mb / 1024).ToString("0.#", c) + " GB";
@@ -329,6 +341,7 @@ public sealed class OptimizationViewModel : PageViewModel
     {
         var row = Rows.First(r => r.Tweak.Id == id);
         row.Publish(await Task.Run(row.ReadNow), keepSelection: true);
+        ShowRows();
         if (!row.CanSelect || Busy) return;
         bool restorePoint = _createRestorePoint;
         _createRestorePoint = false;
@@ -500,6 +513,7 @@ public sealed class OptimizationViewModel : PageViewModel
     public override void OnLanguageChanged()
     {
         foreach (var r in Rows) r.RefreshTexts();
+        Raise(nameof(SettledText));
         foreach (var row in StartupRows) row.RefreshTexts();
         RowsView.Refresh();
         if (_loaded) { _ = LoadPageFileAsync(); StartupChanged(); }

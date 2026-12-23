@@ -66,6 +66,24 @@ public static class MemoryShortages
         return new(all.Count, all.Count(s => s.TimeUtc > nowUtc.AddDays(-RecentDays)), sorted[0].TimeUtc, limit, ram, limitNow, programs, advice);
     }
 
+    /// <summary>
+    /// The most memory programs are known to have asked for, in MB: in recordings, since the start of Windows, and at the
+    /// moments when there was none left. How much of the page file is filled says nothing about that: promised memory needs
+    /// room there even if it is never written. NaN when nothing is known.
+    /// </summary>
+    public static double MostPromisedMB(double recordedMB, long sinceStartBytes, ShortageReport? shortage)
+    {
+        double most = Math.Max(double.IsFinite(recordedMB) ? recordedMB : 0, Math.Max(sinceStartBytes, shortage?.LimitBytes ?? 0) / (double)(1 << 20));
+        return most > 0 ? most : double.NaN;
+    }
+
+    /// <summary>The most memory promised to programs since Windows started, in bytes; 0 when unknown.</summary>
+    public static long MostSinceStart()
+    {
+        var info = new Native.PERFORMANCE_INFORMATION { cb = (uint)Marshal.SizeOf<Native.PERFORMANCE_INFORMATION>() };
+        return Native.GetPerformanceInfo(ref info, info.cb) ? (long)(info.CommitPeak * info.PageSize) : 0;
+    }
+
     /// <summary>Memory that Windows can promise to programs at this moment, in bytes; 0 when unknown.</summary>
     public static long LimitNow()
     {

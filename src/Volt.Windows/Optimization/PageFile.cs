@@ -68,6 +68,13 @@ public static class PageFile
         return (initialMB, maximumMB);
     }
 
+    /// <summary>
+    /// Whether the page file may become smaller: "short" when Windows has run out of memory before, "spare" when it is much
+    /// larger than <see cref="Recommend"/> asks for, otherwise "needed".
+    /// </summary>
+    public static string Advice(long allocatedMB, long ramMB, double mostPromisedMB, int shortages) =>
+        shortages >= 2 ? "short" : double.IsFinite(mostPromisedMB) && allocatedMB >= Recommend(ramMB, mostPromisedMB).InitialMB * 1.5 + 2048 ? "spare" : "needed";
+
     public static string Capture() => JsonSerializer.Serialize(Read());
 
     /// <summary>"System managed by Windows" — Microsoft's default and recommendation.</summary>

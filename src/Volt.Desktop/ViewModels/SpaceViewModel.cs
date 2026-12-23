@@ -16,6 +16,10 @@ public sealed record TargetDrive(string Root, long Free, bool Rotational)
     public override string ToString() => Loc.F(Rotational ? "space.target.hdd" : "space.target.ssd", Root.TrimEnd('\\'), ValueFormatter.Bytes(Free, Loc.Instance.Localizer.Culture));
 }
 
+/// <param name="MostMB">The most memory programs have asked for.</param>
+/// <param name="EnoughMB">A page file of this size would do.</param>
+internal sealed record PageFileAdvice(string Kind, double MostMB, int EnoughMB, int Shortages);
+
 /// <summary>One recommendation of the disk space helper with its action.</summary>
 public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : ObservableObject
 {
@@ -35,7 +39,8 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
     {
         "docker" when finding.Reclaimable is > 0 and var cache => Loc.F("space.text.docker.cache", Bytes(cache)),
         "docker" => Loc.T(VirtualDisk.DockerRunning() ? "space.text.docker.running" : "space.text.docker"),
-        "pagefile" when owner.PagePeakMB > 0 => Loc.F(owner.PagePeakMB << 20 > finding.Bytes / 2 ? "space.text.pagefile.needed" : "space.text.pagefile.spare", Bytes(owner.PagePeakMB << 20)),
+        "pagefile" when owner.PageAdvice is { Kind: "short" } a => Loc.F("space.text.pagefile.short", a.Shortages),
+        "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)),
         "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
         "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
         _ => Loc.T($"space.text.{finding.Kind}"),
@@ -57,7 +62,7 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
         "docker" => VirtualDisk.DockerRunning() ? "" : "compact",
         "wsl" => "compact",
         "hibernation" => owner.Elevated ? "hibernation" : "",
-        "pagefile" => "pagefile",
+        "pagefile" when owner.PageAdvice is { Kind: "spare" } => "pagefile",
         "cache" when finding.Command.Length > 0 => "copy",
         _ => "",
     };
@@ -99,6 +104,10 @@ public sealed class SpaceViewModel : PageViewModel
 
     public SpaceMapPanel Map { get; } = new();
     public ObservableCollection<SpaceAdvice> Advice { get; } = [];
+    /// <summary>Package caches of developers: many small ones, shown as one card.</summary>
+    public ObservableCollection<SpaceAdvice> Caches { get; } = [];
+    public bool HasCaches => Caches.Count > 0;
+    public string CachesSummary => Loc.F("space.caches", ValueFormatter.Bytes(Caches.Sum(c => c.Finding.Bytes), Loc.Instance.Localizer.Culture), string.Join(", ", Caches.Select(c => c.Finding.Name)));
     public ObservableCollection<MovedRow> Moved { get; } = [];
     public bool HasMoved => Moved.Count > 0;
     public RelayCommand RefreshCommand { get; }
@@ -115,14 +124,14 @@ public sealed class SpaceViewModel : PageViewModel
     public bool Elevated => Services.Elevated;
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
     public bool Working => _work is not null;
-    public bool NothingFound => _loaded && !Busy && Advice.Count == 0;
+    public bool NothingFound => _loaded && !Busy && Advice.Count == 0 && Caches.Count == 0;
     public string Status { get => _status; private set => Set(ref _status, value); }
     public string Phase { get => _phase; private set => Set(ref _phase, value); }
     public double Progress { get => _progress; private set { if (Set(ref _progress, value)) Raise(nameof(Indeterminate)); } }
     public bool Indeterminate => double.IsNaN(_progress);
 
     public IReadOnlyList<TargetDrive> Drives { get; private set; } = [];
-    public long PagePeakMB { get; private set; }
+    internal PageFileAdvice? PageAdvice { get; private set; }
     public long UsedBytes => _used;
     public string DriveName => Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\');
     public double UsedPercent => _total > 0 ? 100d * _used / _total : 0;
@@ -151,18 +160,26 @@ public sealed class SpaceViewModel : PageViewModel
                 foreach (var m in pending)
                     try { if (FolderMover.Recover(m.Source, m.Target)) alive.Add(m); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { alive.Add(m); }
-                long peak = 0;
-                try { peak = PageFile.Read().Usage.Sum(u => (long)u.PeakMB); } catch (Exception) { }
+                PageFileAdvice? peak = null;
+                try
+                {
+                    var state = PageFile.Read();
+                    var shortage = Volt.Windows.Crashes.MemoryShortages.Report(Volt.Windows.Crashes.MemoryShortages.Read(), DateTime.UtcNow, 0);
+                    double most = Volt.Windows.Crashes.MemoryShortages.MostPromisedMB(Services.Database.MaxValue("memory/commit/used"), Volt.Windows.Crashes.MemoryShortages.MostSinceStart(), shortage);
+                    peak = new(PageFile.Advice(state.Usage.Sum(u => (long)u.AllocatedMB), state.RamMB, most, shortage?.Count ?? 0), most, PageFile.Recommend(state.RamMB, most).InitialMB, shortage?.Count ?? 0);
+                }
+                catch (Exception) { }
                 return (SpaceAdvisor.Find(default), ReadDrives(), peak, alive);
             });
             if (moved.Count != pending.Count) { Services.Settings.MovedFolders = moved; Services.Settings.Save(); }
             Drives = drives;
-            PagePeakMB = page;
+            PageAdvice = page;
             var system = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
             (_free, _total) = (system.AvailableFreeSpace, system.TotalSize);
             _used = _total - _free;
             Advice.Clear();
-            foreach (var f in findings) Advice.Add(new SpaceAdvice(f, this));
+            Caches.Clear();
+            foreach (var f in findings) (f.Kind == "cache" ? Caches : Advice).Add(new SpaceAdvice(f, this));
             Moved.Clear();
             foreach (var m in moved) Moved.Add(new MovedRow(m));
             _loaded = true;
@@ -172,7 +189,7 @@ public sealed class SpaceViewModel : PageViewModel
         finally
         {
             Busy = false;
-            foreach (string p in new[] { nameof(HasMoved), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
+            foreach (string p in new[] { nameof(HasMoved), nameof(HasCaches), nameof(CachesSummary), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
         }
     }
 

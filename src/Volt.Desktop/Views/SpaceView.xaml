@@ -116,6 +116,30 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
+                        <Expander Style="{StaticResource RowCard}" Tag="{i:T space.caches.title}" Margin="0,0,10,8" Visibility="{Binding HasCaches, Converter={StaticResource Visible}}">
+                            <Expander.Header>
+                                <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{i:T space.caches.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding CachesSummary, Mode=OneWay}"/></TextBlock>
+                            </Expander.Header>
+                            <StackPanel>
+                                <TextBlock Text="{i:T space.caches.text}" Style="{StaticResource Body}" Margin="0,0,0,8"/>
+                                <ItemsControl ItemsSource="{Binding Caches}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,2">
+                                                <Button DockPanel.Dock="Right" Content="{i:T space.onMap}" Margin="8,0,0,0"
+                                                        Command="{Binding DataContext.MapCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Margin="8,0,0,0" ToolTip="{Binding Command}"
+                                                        Command="{Binding DataContext.ActCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                        Visibility="{Binding HasAction, Converter={StaticResource Visible}}"/>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="12,0,4,0"/>
+                                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}" Foreground="{DynamicResource TextBrush}"><Run Text="{Binding Finding.Name, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Location, Mode=OneWay}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/></TextBlock>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+
                         <StackPanel Visibility="{Binding HasMoved, Converter={StaticResource Visible}}" Margin="0,8,10,0">
                             <TextBlock Text="{i:T space.moved}" Style="{StaticResource Caption}"/>
                             <ItemsControl ItemsSource="{Binding Moved}" Focusable="False">

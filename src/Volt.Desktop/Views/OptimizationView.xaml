@@ -14,7 +14,7 @@
                                       VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.AutomationId="QueueTweak" AutomationProperties.Name="{Binding Title}"/>
                         <Button DockPanel.Dock="Right" Content="{i:T opt.undo}" Command="{Binding UndoCommand}" Margin="10,0,0,0"
                                 Visibility="{Binding CanUndo, Converter={StaticResource Visible}}"/>
-                        <c:Pill DockPanel.Dock="Right" Text="{Binding StateShort}" Kind="{Binding StateKind}" Margin="8,0,0,0"/>
+                        <c:Pill DockPanel.Dock="Right" Text="{Binding StateShort}" Kind="{Binding StateKind}" Margin="8,0,0,0" Visibility="{Binding ShowState, Converter={StaticResource Visible}}"/>
                         <c:Pill DockPanel.Dock="Right" Text="{Binding RiskShort}" Kind="{Binding RiskKind}" Margin="8,0,0,0" Visibility="{Binding IsRisky, Converter={StaticResource Visible}}"/>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
@@ -68,7 +68,8 @@
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
                         <Button DockPanel.Dock="Right" Content="{i:T opt.apply}" Command="{Binding ApplyCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="170"/>
                         <CheckBox DockPanel.Dock="Right" Content="{i:T opt.restorePointFirst}" IsChecked="{Binding CreateRestorePoint}" Visibility="{Binding Elevated, Converter={StaticResource Visible}}" Margin="0,0,16,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <ToggleButton DockPanel.Dock="Left" Content="{Binding SettledText}" IsChecked="{Binding ShowSettled}" Style="{StaticResource ToggleChip}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                     </DockPanel>
                     <Expander DockPanel.Dock="Bottom" Header="{i:T opt.tab.about}" Margin="0,8,8,0">
                         <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"><TextBlock Text="{i:T opt.about}" Style="{StaticResource Body}" MaxWidth="900" HorizontalAlignment="Left" Margin="4"/></ScrollViewer>

@@ -59,4 +59,24 @@ public class MemoryShortageTests
         Assert.Empty(Items(S(40, 30, "a.exe", 9), S(41, 30, "a.exe", 9)));
         Assert.Empty(Items());
     }
+
+    /// <summary>The advice that would have brought the crashes back: 3 GB of the page file were filled, so "it can be smaller".</summary>
+    [Fact]
+    public void The_page_file_is_judged_by_what_was_promised_and_not_by_what_is_filled()
+    {
+        var past = MemoryShortages.Report([S(90, 30, "GTA5.exe", 17), S(95, 30, "GTA5.exe", 15)], Now, 43 * Gb);
+        double most = MemoryShortages.MostPromisedMB(double.NaN, 43 * Gb, past);
+        Assert.Equal(43 * 1024, most);
+        Assert.Equal("short", Volt.Windows.Optimization.PageFile.Advice(19456, 24488, most, past!.Count));
+        // The size Volt sets by its button covers it as well: before, it was half of the memory.
+        Assert.True(24488 + Volt.Windows.Optimization.PageFile.Recommend(24488, most).InitialMB >= most * 1.2);
+    }
+
+    [Theory]
+    [InlineData(40960, 32768, 20000, 0, "spare")] // 40 GB of page file, never more than 20 GB asked for
+    [InlineData(19456, 32768, 45000, 0, "needed")]
+    [InlineData(40960, 32768, 20000, 5, "short")]
+    [InlineData(40960, 32768, double.NaN, 0, "needed")] // nothing known: no advice to make it smaller
+    public void Making_it_smaller_is_suggested_only_with_reason(long allocated, long ram, double most, int shortages, string advice) =>
+        Assert.Equal(advice, Volt.Windows.Optimization.PageFile.Advice(allocated, ram, most, shortages));
 }

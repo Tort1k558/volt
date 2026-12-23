@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.87.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Disk space gave harmful advice about the page file.** It went by how much of the file was filled and said it could be made smaller, even on a PC where Windows had run out of memory more than a hundred times. Memory that has been promised to programs needs room there even if it is never written. Volt now goes by the most memory programs have asked for, and says not to touch the file when Windows has run out before.
+- The size recommended for the page file covers those moments as well. Without recordings it was simply half of the memory.
+
+### Changed
+- **Windows settings shows only what can still be done.** Settings that are in place already, or do not apply to this PC, are behind one button; what Volt has changed stays visible with "Undo". Labels that repeated the button are gone.
+- **Disk space**: package caches of developers are one folded card instead of one large card each.
+
+### Tested
+- Both pages before and after with the real data of the development PC, and the advice on made-up sizes and on the case found there.
+
+### По-русски
+- **Исправлен вредный совет про файл подкачки**: «Место на диске» предлагало уменьшить его даже там, где Windows не хватало памяти.
+- **«Настройка Windows» показывает только то, что ещё можно сделать**, готовое спрятано за кнопкой. Кеши пакетов собраны в одну карточку.
+
 ## [0.86.0-alpha.1] — 2026-12-24
 
 ### Changed
