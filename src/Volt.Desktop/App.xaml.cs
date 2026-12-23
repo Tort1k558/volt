@@ -25,6 +25,16 @@ public partial class App : Application
         }
     }
 
+    private static IEnumerable<T> Parts<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is T found) yield return found;
+            foreach (var deeper in Parts<T>(child)) yield return deeper;
+        }
+    }
+
     private static readonly List<string> Marks = [];
     /// <summary>Notes how long after the start of the process a step was finished; written out by snapshots ("timing.txt").</summary>
     private static void Mark(string step) => Marks.Add($"{(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds,6:0} ms  {step}");
@@ -190,6 +200,7 @@ if (!reportOnly)
                         // "--snapshot-example": a made-up freeze on its page.
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
                         if (p == "memory" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); _main.Memory.ShowExample(); }
+                        if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(); }
                         if (p == "dpc" && e.Args.Contains("--snapshot-example")) _main.DriverDelay.ShowExample();
                         if (p == "dpc" && e.Args.Contains("--snapshot-measure")) await _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(20));
                         if (p == "diskspeed" && e.Args.Contains("--snapshot-example")) { await Task.Delay(2500); _main.DiskSpeed.ShowExample(); }
@@ -234,6 +245,9 @@ if (!reportOnly)
                                     _main.Space.Map.Toggle(row);
                             _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
                         }
+                        // "--snapshot-expand": open what is folded and fold what is open; "--snapshot-scroll=<px>": look further down.
+                        if (e.Args.Contains("--snapshot-expand")) { await Task.Delay(800); foreach (var x in Parts<System.Windows.Controls.Expander>(window).ToList()) x.IsExpanded = !x.IsExpanded; }
+                        if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-scroll=", StringComparison.Ordinal))?[18..], out int down)) { await Task.Delay(600); foreach (var x in Parts<System.Windows.Controls.ScrollViewer>(window).ToList()) x.ScrollToVerticalOffset(down); }
                         await Task.Delay(int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-wait=", StringComparison.Ordinal))?[16..], out int wait) ? wait : 5000);
                         // "--snapshot-update": finds and really installs the newest release, to test the whole way from the button.
                         bool update = p == "overview" && e.Args.Contains("--snapshot-update");

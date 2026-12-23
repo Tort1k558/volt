@@ -3,6 +3,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <UserControl.Resources>
+        <!-- The last minute of the recording that broke off with a crash -->
+        <DataTemplate x:Key="LastMinute">
+            <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="12,10" Margin="0,8,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{i:T last.open}" VerticalAlignment="Center" Margin="14,0,0,0"
+                            Command="{Binding DataContext.OpenRecordingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                    <StackPanel>
+                        <WrapPanel>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                            <c:Pill Text="{Binding Badge}" Kind="{Binding Kind}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Body}" Margin="0,6,0,0"><Run Text="{Binding Cpu, Mode=OneWay}"/><LineBreak/><Run Text="{Binding Gpu, Mode=OneWay}"/><LineBreak/><Run Text="{Binding Memory, Mode=OneWay}"/></TextBlock>
+                        <TextBlock Text="{Binding Text}" Style="{StaticResource Muted}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
     <DockPanel Margin="24,16,16,12">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
@@ -32,6 +51,10 @@
                         <StackPanel Margin="0,0,32,0">
                             <TextBlock Text="{Binding RecentCount}" Style="{StaticResource StatValue}"/>
                             <TextBlock Text="{i:T crash.stat.recent}" Style="{StaticResource Muted}" FontSize="12"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,32,0">
+                            <TextBlock Text="{Binding StopCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource WarningBrush}"/>
+                            <TextBlock Text="{i:T stop.stat}" Style="{StaticResource Muted}" FontSize="12"/>
                         </StackPanel>
                         <StackPanel>
                             <TextBlock Text="{Binding AppCrashCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource WarningBrush}"/>
@@ -133,6 +156,36 @@
                     <TextBlock Text="{i:T crash.topDriversNote}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
+            <Expander Style="{StaticResource RowCard}" Tag="{i:T stop.title}" Visibility="{Binding HasStops, Converter={StaticResource Visible}}">
+                <Expander.Header>
+                    <TextBlock><Run Text="{i:T stop.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding StopSummary, Mode=OneWay}"/></TextBlock>
+                </Expander.Header>
+                <StackPanel Margin="4,6,0,0">
+                    <ItemsControl ItemsSource="{Binding StopGroups}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,0,0,10">
+                                    <c:Pill DockPanel.Dock="Left" Text="{Binding CountText}" Kind="warn" Margin="0,1,12,0" VerticalAlignment="Top"/>
+                                    <StackPanel>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"><Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding Dates, Mode=OneWay}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/></TextBlock>
+                                        <TextBlock Text="{Binding Advice}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding StopRows}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,4,0,4">
+                                    <TextBlock Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"><Run Text="{Binding Time, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding What, Mode=OneWay}"/></TextBlock>
+                                    <ContentControl Content="{Binding Recording}" ContentTemplate="{StaticResource LastMinute}" Focusable="False"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Expander>
             <ContentControl Content="{Binding Main.Freeze}" Focusable="False"/>
             <Expander Style="{StaticResource RowCard}" Tag="{i:T appcrash.title}">
                 <Expander.Header>
@@ -171,6 +224,7 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                    <c:Pill DockPanel.Dock="Right" Text="{i:T last.available}" Kind="info" Margin="12,0,0,0" Visibility="{Binding HasRecording, Converter={StaticResource Visible}}"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis">
                                             <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding Code, Mode=OneWay}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
@@ -188,6 +242,7 @@
                                         <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     </DockPanel>
                                 </Border>
+                                <ContentControl Content="{Binding Recording}" ContentTemplate="{StaticResource LastMinute}" Focusable="False" Visibility="{Binding HasRecording, Converter={StaticResource Visible}}"/>
                                 <TextBlock Text="{Binding Stack}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0" Visibility="{Binding HasStack, Converter={StaticResource Visible}}"/>
                                 <TextBox Text="{Binding Parameters, Mode=OneWay}" Style="{StaticResource ValueText}" FontFamily="Consolas" FontSize="11" Opacity="0.7" Margin="0,8,0,0"/>
                             </StackPanel>

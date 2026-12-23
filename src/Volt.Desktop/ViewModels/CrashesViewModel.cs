@@ -4,8 +4,34 @@ using Volt.Windows.Crashes;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class CrashRow(CrashInfo c)
+/// <summary>The recording that broke off with a crash, and what it shows at the end.</summary>
+public sealed class CrashRecording(long id, Volt.Core.Analysis.LastMoments m)
 {
+    private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
+    private static string N(double v) => double.IsFinite(v) ? v.ToString("0", C) : "—";
+    public long Id => id;
+    public string Kind => m.Verdict switch { "hot" or "memory" => "bad", "calm" => "ok", _ => "none" };
+    public string Badge => Loc.T("last.badge." + m.Verdict);
+    public string Text => Loc.T("last." + m.Verdict);
+    public string Title => Loc.F("last.title", m.EndUtc.ToLocalTime().ToString("G", C));
+    public string Cpu => Loc.F("last.cpu", N(m.CpuTemp), N(m.CpuLoad));
+    public string Gpu => Loc.F("last.gpu", N(m.GpuTemp), N(m.GpuHotspot), N(m.GpuLoad));
+    public string Memory => Loc.F("last.ram", N(m.Memory), N(m.Commit));
+}
+
+public sealed record StopGroup(string Kind, int Count, string Dates)
+{
+    public string Title => Loc.T("stop." + Kind);
+    public string Advice => Loc.T($"stop.{Kind}.advice");
+    public string CountText => $"{Count} ×";
+}
+
+public sealed record StopRow(string Time, string What, CrashRecording Recording);
+
+public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
+{
+    public CrashRecording? Recording => recording;
+    public bool HasRecording => recording is not null;
     public CrashInfo Info => c;
     public string Time => c.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture);
     public string Code => c.Code;
@@ -55,6 +81,56 @@ public sealed partial class CrashesViewModel : PageViewModel
     }
 
     public ObservableCollection<CrashRow> Rows { get; } = [];
+
+    // ---- the PC went off without a blue screen ----
+    public ObservableCollection<StopGroup> StopGroups { get; } = [];
+    public ObservableCollection<StopRow> StopRows { get; } = [];
+    public int StopCount { get; private set; }
+    public bool HasStops => StopCount > 0;
+    public string StopSummary => Loc.F("stop.summary", StopCount);
+    private RelayCommand? _openRecording;
+    public RelayCommand OpenRecordingCommand => _openRecording ??= new RelayCommand(p =>
+    {
+        if (p is not CrashRecording r) return;
+        Main.Sessions.SelectSession(r.Id);
+        Main.Navigate(Main.Sessions);
+    });
+
+    /// <summary>Finds the recordings that broke off with a crash. Only those are loaded: half an hour of data is a lot.</summary>
+    private Func<DateTime, CrashRecording?> Recordings(StopHistory history)
+    {
+        var broken = Services.Database.ListSessions().Where(s => s.Status == Volt.Core.Model.SessionStatus.Interrupted && s.DurationMs > 0)
+            .Select(s => new StopHistory.Broken(s.Id, s.StartedUtc, s.StartedUtc.AddMilliseconds(s.DurationMs))).ToList();
+        var known = new Dictionary<long, CrashRecording?>();
+        return noted =>
+        {
+            if (broken.Count == 0 || history.RecordingBefore(noted, broken, StopHistory.LastSignOfLife) is not { } r) return null;
+            if (!known.TryGetValue(r.Id, out var made))
+                known[r.Id] = made = Services.Database.LoadSession(r.Id) is { } data && Volt.Core.Analysis.LastMoments.Of(data) is { } m ? new(r.Id, m) : null;
+            return made;
+        };
+    }
+
+    private void ShowStops(StopHistory history, List<StopRow> withRecording)
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        StopCount = history.Stops.Count;
+        StopGroups.Clear();
+        foreach (var g in history.Stops.GroupBy(s => s.Kind).OrderByDescending(g => g.Count()))
+            StopGroups.Add(new(g.Key, g.Count(), Loc.F("stop.last", string.Join(", ", g.Take(3).Select(s => s.TimeUtc.ToLocalTime().ToString("d", culture))))));
+        StopRows.Clear();
+        foreach (var row in withRecording) StopRows.Add(row);
+        foreach (string p in new[] { nameof(StopCount), nameof(HasStops), nameof(StopSummary) }) Raise(p);
+    }
+
+    /// <summary>Made-up last moments for design checks.</summary>
+    public void ShowExample()
+    {
+        CrashRecording Make(double temp) => new(0, new(DateTime.UtcNow.AddHours(-2), temp, 41, 68, 84, 97, 71, 78));
+        if (_all.Count > 0) _all[0] = new CrashRow(_all[0].Info, Make(63));
+        FilterRows();
+        StopRows.Add(new(DateTime.Now.AddDays(-19).ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop.button"), Make(97)));
+    }
     public ObservableCollection<DriverCount> TopDrivers { get; } = [];
 
     public sealed record AppCrashRow(string Title, string Detail, bool IsGpu);
@@ -96,7 +172,16 @@ public sealed partial class CrashesViewModel : PageViewModel
                     Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind), g.ModuleKind == "gpu"));
             AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
             NeedsAdmin = needsAdmin;
-            _all = crashes.OrderByDescending(c => c.TimeUtc).Select(c => new CrashRow(c)).ToList();
+            var (rows, history, stopRows) = await Task.Run(() =>
+            {
+                var h = StopHistory.Read();
+                var find = Recordings(h);
+                return (crashes.OrderByDescending(c => c.TimeUtc).Select(c => new CrashRow(c, find(c.TimeUtc))).ToList(), h,
+                    h.Stops.Select(s => (Stop: s, Recording: find(s.TimeUtc))).Where(x => x.Recording is not null).Take(5)
+                        .Select(x => new StopRow(x.Stop.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop." + x.Stop.Kind), x.Recording!)).ToList());
+            });
+            _all = rows;
+            ShowStops(history, stopRows);
             _cutoff = DateTime.UtcNow.AddDays(-30);
             TopDrivers.Clear();
             foreach (var g in crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()))

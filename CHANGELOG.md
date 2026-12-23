@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.51.0-alpha.1] — 2026-12-23
+
+### Added
+- **Crashes: sudden stops without a blue screen.** Windows notes them, but Volt did not show them. They are sorted by what Windows knows: switched off with the power button (usually a frozen PC), ended while shutting down or going to sleep, or went off without a trace, each with what to do. On the development PC there were 18 in a year next to 11 blue screens.
+- **The last minute before a crash is shown with the crash**: temperatures, load and memory from the background recording, whether heat or lack of memory explains it, and a button that opens the recording. A recording is used only when it broke off together with the PC, not when just Volt had been ended.
+
+### Tested
+- Assigning recordings to crashes was tested with made-up times and the judgement with made-up data; a real crash with a recording has not happened yet.
+
+### По-русски
+- **«Сбои» показывают внезапные выключения без синего экрана**: кнопкой при зависании, при выключении или без следов, с советом для каждого случая.
+- **У сбоя сразу видна последняя минута перед ним**: температуры, загрузка, память и ответ, был ли перегрев.
+
 ## [0.50.1-alpha.1] — 2026-12-23
 
 ### Fixed
