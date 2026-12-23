@@ -31,29 +31,39 @@ public sealed class LatencyViewModel : PageViewModel
 
     public LatencyViewModel(MainViewModel main) : base(main)
     {
-        RunCurveCommand = new RelayCommand(() => _ = RunAsync(curve: true, matrix: false), () => !Running);
-        RunMatrixCommand = new RelayCommand(() => _ = RunAsync(curve: false, matrix: true), () => !Running);
-        RunAllCommand = new RelayCommand(() => _ = RunAsync(curve: true, matrix: true), () => !Running);
+        RunAllCommand = new RelayCommand(() => _ = RunAsync(), () => !Running);
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => Running);
         ExportCommand = new RelayCommand(Export, () => _curve is not null || _matrix is not null);
         LoadLast();
     }
 
-    public RelayCommand RunCurveCommand { get; }
-    public RelayCommand RunMatrixCommand { get; }
     public RelayCommand RunAllCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand ExportCommand { get; }
     public ObservableCollection<LatencySummaryRow> Summary { get; } = [];
 
-    public bool Running { get => _running; private set { if (Set(ref _running, value)) Raise(nameof(NotRunning)); } }
+    public bool Running { get => _running; private set { if (Set(ref _running, value)) { Raise(nameof(NotRunning)); Raise(nameof(CanRepeat)); } } }
     public bool NotRunning => !Running;
     public string Progress { get => _progress; private set => Set(ref _progress, value); }
-    public IReadOnlyList<LatencyPoint>? Curve { get => _curve; private set { Set(ref _curve, value); Raise(nameof(HasCurve)); } }
-    public double[,]? Matrix { get => _matrix; private set { Set(ref _matrix, value); Raise(nameof(HasMatrix)); } }
+    public IReadOnlyList<LatencyPoint>? Curve { get => _curve; private set { Set(ref _curve, value); Raise(nameof(HasCurve)); Raise(nameof(HasData)); Raise(nameof(CanRepeat)); } }
+    public double[,]? Matrix { get => _matrix; private set { Set(ref _matrix, value); Raise(nameof(HasMatrix)); Raise(nameof(HasData)); Raise(nameof(CanRepeat)); } }
     public IReadOnlyList<(long Bytes, string Label)>? Markers { get => _markers; private set => Set(ref _markers, value); }
     public bool HasCurve => _curve is not null;
     public bool HasMatrix => _matrix is not null;
+    public bool HasData => HasCurve || HasMatrix;
+    /// <summary>Before the first measurement the button stands in the middle of the page.</summary>
+    public bool CanRepeat => HasCurve && !Running;
+
+    /// <summary>Made-up results for design checks.</summary>
+    public void ShowExample()
+    {
+        Curve = LatencyProbe.CurveSizes().Select(s => new LatencyPoint(s, s < 32 << 10 ? 1 : s < 512 << 10 ? 3 : s < 16 << 20 ? 11 : 85)).ToList();
+        var m = new double[12, 12];
+        for (int i = 0; i < 12; i++) for (int j = 0; j < 12; j++) m[i, j] = i == j ? double.NaN : i / 2 == j / 2 ? 9 : i / 6 == j / 6 ? 28 : 74;
+        Matrix = m;
+        _measuredUtc = DateTime.UtcNow;
+        BuildSummary();
+    }
 
     private sealed class Saved
     {
@@ -90,7 +100,7 @@ public sealed class LatencyViewModel : PageViewModel
         Ui(() => { Markers = markers; BuildSummary(); });
     }
 
-    private async Task RunAsync(bool curve, bool matrix)
+    private async Task RunAsync()
     {
         if (Main.IsRecording) Main.ShowBanner(Loc.T("latency.recordingNote"));
         Running = true;
@@ -98,17 +108,11 @@ public sealed class LatencyViewModel : PageViewModel
         var token = _cts.Token;
         try
         {
-            if (curve)
-            {
-                var sizes = LatencyProbe.CurveSizes();
-                var progress = new Progress<(int Index, int Count)>(p => Progress = Loc.F("latency.progress.curve", p.Index, p.Count));
-                Curve = await Task.Run(() => LatencyProbe.MeasureCurve(sizes, 0.15, progress, token), token);
-            }
-            if (matrix)
-            {
-                var progress = new Progress<(int Done, int Total)>(p => Progress = Loc.F("latency.progress.matrix", p.Done, p.Total));
-                Matrix = await Task.Run(() => LatencyProbe.MeasureCoreToCore(Environment.ProcessorCount, 4000, progress, token), token);
-            }
+            var sizes = LatencyProbe.CurveSizes();
+            var curve = new Progress<(int Index, int Count)>(p => Progress = Loc.F("latency.progress.curve", p.Index, p.Count));
+            Curve = await Task.Run(() => LatencyProbe.MeasureCurve(sizes, 0.15, curve, token), token);
+            var matrix = new Progress<(int Done, int Total)>(p => Progress = Loc.F("latency.progress.matrix", p.Done, p.Total));
+            Matrix = await Task.Run(() => LatencyProbe.MeasureCoreToCore(Environment.ProcessorCount, 4000, matrix, token), token);
             _measuredUtc = DateTime.UtcNow;
             Progress = Loc.T("bench.done");
             Save();

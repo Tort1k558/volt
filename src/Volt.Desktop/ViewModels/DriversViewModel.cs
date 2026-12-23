@@ -13,10 +13,20 @@ public sealed class DriverRow(DriverEntry entry)
     public string Provider => Entry.Provider;
     public string Version => Entry.Version;
     public string Date => Entry.Date;
-    public string Signed => Entry.Signed ? Loc.T("common.yes") : "⚠ " + Loc.T("common.no");
-    public string State => Entry.ProblemCode == 0
-        ? "✓ " + Loc.T("drivers.ok")
-        : (Entry.Disabled ? "○ " : "⚠ ") + (Loc.Instance.Localizer.Has($"drivers.code.{Entry.ProblemCode}") ? Loc.T($"drivers.code.{Entry.ProblemCode}") : Loc.F("drivers.code", Entry.ProblemCode));
+    public string Symbol => !Attention ? "✓" : Entry.Disabled ? "○" : "⚠";
+    /// <summary>What is wrong, under the name of the device; empty when it works.</summary>
+    public string Problem
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Entry.ProblemCode != 0) parts.Add(Loc.Instance.Localizer.Has($"drivers.code.{Entry.ProblemCode}") ? Loc.T($"drivers.code.{Entry.ProblemCode}") : Loc.F("drivers.code", Entry.ProblemCode));
+            if (!Entry.Signed) parts.Add(Loc.T("drivers.unsigned"));
+            return string.Join(" · ", parts);
+        }
+    }
+    public bool HasNote => Problem.Length > 0;
+    public string State => HasNote ? Problem : Loc.T("drivers.ok");
     public bool Attention => Entry.NeedsAttention;
 }
 

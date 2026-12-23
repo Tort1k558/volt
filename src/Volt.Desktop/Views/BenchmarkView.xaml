@@ -8,9 +8,9 @@
         <StackPanel DockPanel.Dock="Top">
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Button AutomationProperties.AutomationId="RunBenchmark" Content="{i:T bench.run}" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" MinWidth="150"/>
-                    <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0"/>
-                    <Button Content="{i:T bench.export}" Command="{Binding ExportCommand}" Margin="0,0,8,0"/>
+                    <Button AutomationProperties.AutomationId="RunBenchmark" Content="{i:T bench.run}" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" MinWidth="150" Visibility="{Binding CanRepeat, Converter={StaticResource Visible}}"/>
+                    <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
+                    <Button Content="{i:T bench.export}" Command="{Binding ExportCommand}" Margin="0,0,8,0" Visibility="{Binding HasReport, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T latency.open}" Command="{Binding LatencyCommand}"/>
                 </WrapPanel>
                 <StackPanel>
@@ -48,7 +48,6 @@
                                 <StackPanel Margin="0,0,12,0"><TextBlock Text="{i:T bench.cat.memory}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreMemory}" Style="{StaticResource StatValue}"/></StackPanel>
                                 <StackPanel Margin="0,0,12,0"><TextBlock Text="{i:T bench.cat.cache}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreCache}" Style="{StaticResource StatValue}"/></StackPanel>
                                 <StackPanel Margin="0,0,12,0"><TextBlock Text="{i:T bench.cat.gpu}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreGpu}" Style="{StaticResource StatValue}"/></StackPanel>
-                                <StackPanel><TextBlock Text="{i:T bench.cat.disk}" Style="{StaticResource Muted}" FontSize="12"/><TextBlock Text="{Binding ScoreDisk}" Style="{StaticResource StatValue}"/></StackPanel>
                             </UniformGrid>
                         </DockPanel>
                     </Border>
@@ -61,7 +60,7 @@
                             <StackPanel>
                                 <TextBlock Text="{i:T bench.empty.title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                 <TextBlock Text="{i:T bench.hint}" Style="{StaticResource Muted}" Margin="0,4,0,14"/>
-                                <Button Content="{i:T bench.run}" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180"/>
+                                <Button Content="{i:T bench.run}" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180" Visibility="{Binding NotRunning, Converter={StaticResource Visible}}"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -69,22 +68,26 @@
                     <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                               CanUserAddRows="False" Visibility="{Binding HasReport, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T nav.benchmark}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{i:T bench.col.test}" Binding="{Binding Name}" Width="260"/>
-                            <DataGridTextColumn Header="{i:T bench.col.result}" Binding="{Binding Value}" Width="90">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="HorizontalAlignment" Value="Right"/></Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
-                            <DataGridTextColumn Header="{i:T report.col.unit}" Binding="{Binding Unit}" Width="80"/>
-                            <DataGridTextColumn Header="" Binding="{Binding Direction}" Width="24"/>
-                            <DataGridTextColumn Header="{i:T bench.col.range}" Binding="{Binding Range}" Width="120"/>
-                            <DataGridTextColumn Header="{i:T bench.col.spread}" Binding="{Binding Spread}" Width="80"/>
-                            <DataGridTextColumn Header="{i:T bench.col.threads}" Binding="{Binding Threads}" Width="70"/>
-                            <DataGridTextColumn Header="{i:T bench.col.reference}" Binding="{Binding ReferenceText}" Width="90"/>
-                            <DataGridTemplateColumn Header="{i:T bench.col.relative}" Width="230">
+                            <DataGridTemplateColumn Header="{i:T bench.col.test}" SortMemberPath="Name" Width="*" MinWidth="220">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Error}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding Failed, Converter={StaticResource Visible}}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="{i:T bench.col.result}" Binding="{Binding ValueText}" Width="150">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="ToolTip" Value="{Binding RangeTip}"/></Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{i:T bench.col.spread}" Binding="{Binding Spread}" Width="100"/>
+                            <DataGridTemplateColumn Header="{i:T bench.col.relative}" SortMemberPath="Relative" Width="260">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding ReferenceTip}">
                                             <Grid Width="160" Height="8" VerticalAlignment="Center">
                                                 <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="4"/>
                                                 <c:PercentBar Value="{Binding Relative}" Maximum="200" Fill="{DynamicResource BarBrush}"/>
@@ -95,7 +98,6 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{i:T bench.col.error}" Binding="{Binding Error}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

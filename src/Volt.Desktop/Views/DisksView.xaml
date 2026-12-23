@@ -57,7 +57,19 @@
                             <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12">
                                 <DockPanel>
                                     <c:RingGauge DockPanel.Dock="Left" Width="92" Height="92" Thickness="8" Value="{Binding LifeLeft}" Text="{Binding LifeText}" Caption="{Binding LifeCaption}"
-                                                 Stroke="{DynamicResource OkBrush}" Track="{DynamicResource BarTrackBrush}" Foreground="{DynamicResource TextBrush}" CaptionBrush="{DynamicResource MutedTextBrush}" Margin="0,0,20,0"/>
+                                                 Track="{DynamicResource BarTrackBrush}" Foreground="{DynamicResource TextBrush}" CaptionBrush="{DynamicResource MutedTextBrush}" Margin="0,0,20,0">
+                                        <c:RingGauge.Style>
+                                            <Style TargetType="c:RingGauge">
+                                                <Setter Property="Stroke" Value="{DynamicResource OkBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HealthKind}" Value="warn"><Setter Property="Stroke" Value="{DynamicResource WarningBrush}"/></DataTrigger>
+                                                    <DataTrigger Binding="{Binding HealthKind}" Value="bad"><Setter Property="Stroke" Value="{DynamicResource CriticalBrush}"/></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </c:RingGauge.Style>
+                                    </c:RingGauge>
+                                    <Button DockPanel.Dock="Right" Content="{i:T ds.measure}" VerticalAlignment="Bottom" Margin="12,0,0,0" CommandParameter="{Binding}"
+                                            Command="{Binding DataContext.SpeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <DockPanel>
                                             <c:Pill DockPanel.Dock="Right" Text="{Binding Health}" Kind="{Binding HealthKind}" Margin="10,0,0,0"/>
@@ -84,13 +96,11 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Text="{Binding NoDetails}" Style="{StaticResource Muted}" Visibility="{Binding NoDetails, Converter={StaticResource Visible}}"/>
-                            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12,8">
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12,8" Visibility="{Binding CanSelfTest, Converter={StaticResource Visible}}">
                                 <StackPanel>
                                     <DockPanel>
                                         <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                                             <Button Content="{i:T selftest.short}" Command="{Binding ShortTestCommand}" Margin="0,0,8,4" ToolTip="{i:T selftest.shortHint}"/>
-                                            <Button Content="{i:T ds.measure}" Margin="0,0,8,4" CommandParameter="{Binding}"
-                                                    Command="{Binding DataContext.SpeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                             <Button Content="{i:T selftest.extended}" Command="{Binding ExtendedTestCommand}" Margin="0,0,8,4" ToolTip="{i:T selftest.extendedHint}"/>
                                         </WrapPanel>
                                         <StackPanel>

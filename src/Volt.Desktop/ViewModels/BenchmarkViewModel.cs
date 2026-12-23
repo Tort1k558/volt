@@ -21,7 +21,10 @@ public sealed class BenchRow(BenchResult r, System.Globalization.CultureInfo cul
     public string Unit => r.Unit;
     public string Range => r.Ok ? $"{Fmt(r.Min)} – {Fmt(r.Max)}" : "";
     public string Spread => r.Ok ? $"±{(r.Spread * 50).ToString("0.0", culture)} %" : "";
-    public string Threads => r.Threads.ToString(culture);
+    public string ValueText => r.Ok ? $"{Value} {Unit}" : "—";
+    /// <summary>Shown on pointing at the result.</summary>
+    public string? RangeTip => r.Ok ? Loc.F("bench.rangeTip", Range) : null;
+    public string? ReferenceTip => ReferenceText.Length > 0 ? Loc.F("bench.referenceTip", ReferenceText, Unit) : null;
     public string Error => r.Error ?? "";
     public bool Failed => !r.Ok;
     public double Reference => BenchScore.Reference.TryGetValue(r.Id, out double v) ? v : double.NaN;
@@ -30,7 +33,6 @@ public sealed class BenchRow(BenchResult r, System.Globalization.CultureInfo cul
     public double Relative => !r.Ok || double.IsNaN(Reference) ? 0 : r.HigherIsBetter ? r.Median / Reference * 100 : Reference / r.Median * 100;
     public string RelativeText => Relative > 0 ? $"{Relative.ToString("0", culture)} %" : "";
     public double BarWidth => Math.Min(200, Relative);
-    public string Direction => r.HigherIsBetter ? "↑" : "↓";
 
     private string Fmt(double v) => v.ToString(v >= 100 ? "0" : v >= 10 ? "0.0" : "0.00", culture);
 }
@@ -90,13 +92,21 @@ public sealed class BenchmarkViewModel : PageViewModel
     public bool Running
     {
         get => _running;
-        private set { if (Set(ref _running, value)) Raise(nameof(NotRunning)); }
+        private set { if (Set(ref _running, value)) { Raise(nameof(NotRunning)); Raise(nameof(CanRepeat)); } }
     }
     public bool NotRunning => !Running;
     public string Progress { get => _progress; private set => Set(ref _progress, value); }
     public double ProgressValue { get => _progressValue; private set => Set(ref _progressValue, value); }
 
     public bool HasReport => _report is not null;
+    /// <summary>Before the first result the button stands in the middle of the page.</summary>
+    public bool CanRepeat => HasReport && !Running;
+    /// <summary>Made-up results for design checks.</summary>
+    public void ShowExample() => Show(new BenchReport
+    {
+        StartedUtc = DateTime.UtcNow, DurationSeconds = 151,
+        Results = BenchScore.Reference.Select((x, i) => new BenchResult { Id = x.Key, Unit = "MB/s", Median = x.Value * (0.7 + i % 7 * 0.1), Min = x.Value * 0.7, Max = x.Value * 1.3, Spread = 0.02 + i % 3 * 0.01, Samples = [1], Error = i == 3 ? "Example error" : null }).ToList(),
+    });
     public BenchReport? Report => _report;
     private CommunityPanel? _community;
     public CommunityPanel Community => _community ??= new CommunityPanel(this);
@@ -249,7 +259,7 @@ public sealed class BenchmarkViewModel : PageViewModel
 
     private void RaiseReport()
     {
-        foreach (string p in new[] { nameof(HasReport), nameof(ScoreOverall), nameof(ScoreCpu), nameof(ScoreMemory), nameof(ScoreCache), nameof(ScoreDisk), nameof(ScoreGpu), nameof(ScoreCpuExtended), nameof(ReportInfo) })
+        foreach (string p in new[] { nameof(HasReport), nameof(CanRepeat), nameof(ScoreOverall), nameof(ScoreCpu), nameof(ScoreMemory), nameof(ScoreCache), nameof(ScoreDisk), nameof(ScoreGpu), nameof(ScoreCpuExtended), nameof(ReportInfo) })
             Raise(p);
     }
 

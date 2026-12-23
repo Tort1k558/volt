@@ -201,6 +201,9 @@ if (!reportOnly)
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
                         if (p == "memory" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); _main.Memory.ShowExample(); }
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(); }
+                        if (p == "benchmark" && e.Args.Contains("--snapshot-example")) _main.Benchmark.ShowExample();
+                        if (p == "latency" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1000); _main.Latency.ShowExample(); }
+                        if (p == "disks" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Disks.ShowExample(); }
                         if (p == "dpc" && e.Args.Contains("--snapshot-example")) _main.DriverDelay.ShowExample();
                         if (p == "dpc" && e.Args.Contains("--snapshot-measure")) await _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(20));
                         if (p == "diskspeed" && e.Args.Contains("--snapshot-example")) { await Task.Delay(2500); _main.DiskSpeed.ShowExample(); }

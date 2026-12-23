@@ -7,11 +7,9 @@
         <StackPanel DockPanel.Dock="Top">
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Button AutomationProperties.AutomationId="RunLatency" Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0"/>
-                    <Button Content="{i:T latency.runCurve}" Command="{Binding RunCurveCommand}" Margin="0,0,8,0"/>
-                    <Button Content="{i:T latency.runMatrix}" Command="{Binding RunMatrixCommand}" Margin="0,0,8,0"/>
-                    <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0"/>
-                    <Button Content="CSV…" Command="{Binding ExportCommand}"/>
+                    <Button AutomationProperties.AutomationId="RunLatency" Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" Visibility="{Binding CanRepeat, Converter={StaticResource Visible}}"/>
+                    <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
+                    <Button Content="CSV…" Command="{Binding ExportCommand}" Visibility="{Binding HasData, Converter={StaticResource Visible}}"/>
                 </WrapPanel>
                 <StackPanel>
                     <TextBlock Text="{i:T nav.latency}" Style="{StaticResource PageTitle}"/>
@@ -22,7 +20,7 @@
         </StackPanel>
 
         <!-- Summary on the right, charts on the left -->
-        <Border DockPanel.Dock="Right" Style="{StaticResource Card}" Width="270" Margin="12,0,0,0" VerticalAlignment="Top">
+        <Border DockPanel.Dock="Right" Style="{StaticResource Card}" Width="270" Margin="12,0,0,0" VerticalAlignment="Top" Visibility="{Binding HasData, Converter={StaticResource Visible}}">
             <StackPanel>
                 <TextBlock Text="{i:T latency.summary}" Style="{StaticResource SectionTitle}"/>
                 <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
@@ -53,7 +51,7 @@
                         <StackPanel>
                             <TextBlock Text="{i:T latency.empty.title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                             <TextBlock Text="{i:T latency.empty}" Style="{StaticResource Muted}" Margin="0,4,0,14"/>
-                            <Button Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180"/>
+                            <Button Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180" Visibility="{Binding NotRunning, Converter={StaticResource Visible}}"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>

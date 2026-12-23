@@ -73,13 +73,32 @@
                   GridLinesVisibility="Horizontal" SelectionMode="Single" CanUserAddRows="False"
                   AutomationProperties.Name="{i:T nav.drivers}">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="{i:T drivers.col.state}" Binding="{Binding State}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T drivers.col.device}" Binding="{Binding Device}" Width="2*" MinWidth="200"/>
-                <DataGridTextColumn Header="{i:T drivers.col.class}" Binding="{Binding Class}" Width="0.7*" MinWidth="90"/>
-                <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="1.2*" MinWidth="150"/>
+                <DataGridTextColumn Binding="{Binding Symbol}" Width="36">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="HorizontalAlignment" Value="Center"/>
+                            <Setter Property="Foreground" Value="{DynamicResource OkBrush}"/>
+                            <Setter Property="ToolTip" Value="{Binding State}"/>
+                            <Setter Property="AutomationProperties.Name" Value="{Binding State}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Attention}" Value="True"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTemplateColumn Header="{i:T drivers.col.device}" SortMemberPath="Device" Width="2*" MinWidth="200">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Device}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Device}"/>
+                                <TextBlock Text="{Binding Problem}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding HasNote, Converter={StaticResource Visible}}"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="1.2*" MinWidth="130"/>
                 <DataGridTextColumn Header="{i:T drivers.col.version}" Binding="{Binding Version}" Width="Auto"/>
                 <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T drivers.col.signed}" Binding="{Binding Signed}" Width="Auto"/>
             </DataGrid.Columns>
         </DataGrid>
     </DockPanel>

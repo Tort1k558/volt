@@ -23,7 +23,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
 
     public async Task RefreshSelfTestAsync()
     {
-        if (!CanSelfTest) { SelfTestText = elevated ? Loc.T("selftest.unsupported") : Loc.T("selftest.needsAdmin"); return; }
+        if (!CanSelfTest) return;
         try
         {
             var s = await Task.Run(() => DriveSelfTest.Read(d));
@@ -77,8 +77,9 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public DiskDetail Detail => d;
     public string Title => d.Model;
     public string Subtitle => string.Join(" · ", new[] { d.Interface, d.MediaType, ValueFormatter.Bytes(d.SizeBytes, C), d.Volumes.Count > 0 ? string.Join(" ", d.Volumes) : null, d.Firmware.Length > 0 ? "FW " + d.Firmware : null }.Where(s => !string.IsNullOrEmpty(s)));
-    public string Health => Loc.T("disk.health." + d.Health);
-    public string HealthSymbol => d.Health switch { "healthy" => "✓", "warning" => "⚠", "critical" => "⛔", _ => "?" } + (Problems.Count > 0 && d.Health == "healthy" ? " ⚠" : "");
+    /// <summary>Volt's own judgement in words. Windows alone calls a drive healthy that has already lost data.</summary>
+    public string Health => Loc.T("disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
+    public string HealthSymbol => Verdict.Level switch { HealthLevel.Problem => "⛔", HealthLevel.Warning => "⚠", HealthLevel.Ok => "✓", _ => "?" };
     public List<InfoRow> Rows
     {
         get
@@ -90,24 +91,21 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             Add("disk.hours", d.PowerOnHours is { } h ? Loc.F("disk.hoursValue", h.ToString("N0", C), (h / 24.0 / 365).ToString("0.0", C)) : null);
             if (d.Nvme is { } n)
             {
-                Add("disk.written", $"{n.DataWrittenTB.ToString("0.00", C)} TB");
                 Add("disk.read", $"{n.DataReadTB.ToString("0.00", C)} TB");
                 Add("disk.spare", $"{n.AvailableSpare} % ({Loc.F("disk.limit", n.SpareThreshold + " %")})");
-                Add("disk.unsafe", n.UnsafeShutdowns.ToString("N0", C));
                 Add("disk.mediaErrors", n.MediaErrors.ToString("N0", C));
                 Add("disk.powerCycles", n.PowerCycles.ToString("N0", C));
                 if (n.WarningTempMinutes + n.CriticalTempMinutes > 0) Add("disk.hotMinutes", Loc.F("disk.hotValue", n.WarningTempMinutes, n.CriticalTempMinutes));
             }
-            Add("disk.readErrors", d.ReadErrorsUncorrected?.ToString("N0", C));
+            if (d.Nvme is not null) Add("disk.readErrors", d.ReadErrorsUncorrected?.ToString("N0", C)); // otherwise among the large numbers
             Add("disk.writeErrors", d.WriteErrorsUncorrected?.ToString("N0", C));
-            Add("disk.latency", d.ReadLatencyMaxMs is { } r ? Loc.F("disk.latencyValue", r, d.WriteLatencyMaxMs ?? 0) : null);
             return rows;
         }
     }
     public sealed record Stat(string Label, string Value);
-    /// <summary>Remaining life in percent when the drive reports wear; otherwise 100 for healthy drives (ring stays full).</summary>
-    public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : d.Health == "healthy" ? 100 : d.Health == "warning" ? 50 : 10;
-    public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol.Trim();
+    /// <summary>Remaining life in percent when the drive reports wear; otherwise the ring is full and only its colour speaks.</summary>
+    public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : Verdict.Level is HealthLevel.NotChecked ? 0 : 100;
+    public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol;
     public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Health;
     public string HealthKind => Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
     /// <summary>The four numbers people look for first.</summary>
@@ -136,7 +134,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
         }
     }
     public bool HasProblems => Problems.Count > 0;
-    public string NoDetails => d.ReliabilityAvailable || d.Nvme is not null || d.Smart.Count > 0 ? "" : Loc.T("disk.needsAdmin");
+    public string NoDetails => d.ReliabilityAvailable || d.Nvme is not null || d.Smart.Count > 0 || !elevated ? "" : Loc.T("disk.noDetails");
 }
 
 /// <summary>Disks: health, wear, temperatures, NVMe health log and SATA SMART attributes.</summary>
@@ -158,6 +156,14 @@ public sealed class DisksViewModel : PageViewModel
     }
 
     public ObservableCollection<DiskCard> Disks { get; } = [];
+
+    /// <summary>Two made-up drives in trouble for design checks.</summary>
+    public void ShowExample()
+    {
+        Disks.Clear();
+        Disks.Add(new DiskCard(new DiskDetail { Model = "Example HDD 2TB", Interface = "SATA", MediaType = "HDD", SizeBytes = 2000398934016, Health = "healthy", Temperature = 38, PowerOnHours = 31000, PredictFailure = true, ReadErrorsUncorrected = 14, ReliabilityAvailable = true }, elevated: true));
+        Disks.Add(new DiskCard(new DiskDetail { Model = "Example SSD 1TB", Interface = "NVMe", MediaType = "SSD", SizeBytes = 1000204886016, Health = "healthy", Temperature = 47, WearPercent = 93, PowerOnHours = 21000, ReliabilityAvailable = true }, elevated: true));
+    }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand RestartAdminCommand { get; }
     public RelayCommand SpeedCommand { get; }

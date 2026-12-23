@@ -27,8 +27,6 @@ public sealed class DiskDetail
     public long? ReadErrorsUncorrected { get; set; }
     public long? WriteErrorsUncorrected { get; set; }
     public long? ReadErrorsTotal { get; set; }
-    public long? ReadLatencyMaxMs { get; set; }
-    public long? WriteLatencyMaxMs { get; set; }
     public bool? PredictFailure { get; set; }
     public List<SmartAttribute> Smart { get; set; } = [];
     public List<string> Volumes { get; set; } = [];
@@ -90,8 +88,6 @@ public static class DiskDetails
                             d.ReadErrorsUncorrected = Long(r["ReadErrorsUncorrected"]);
                             d.WriteErrorsUncorrected = Long(r["WriteErrorsUncorrected"]);
                             d.ReadErrorsTotal = Long(r["ReadErrorsTotal"]);
-                            d.ReadLatencyMaxMs = Long(r["ReadLatencyMax"]);
-                            d.WriteLatencyMaxMs = Long(r["WriteLatencyMax"]);
                         }
                     }
                 }

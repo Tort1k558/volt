@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.55.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Drives: word, symbol and colour now agree.** The word came from Windows and the colour from Volt's own judgement, so a drive that predicts its failure could be called "Healthy" in red, inside a ring that was always green.
+- An administrator is no longer told that administrator rights are missing when a drive simply reports no details.
+
+### Changed
+- Speed and Memory latency: one start button instead of two or four, and Cancel, Export and CSV appear only when there is something to cancel or save.
+- Speed: the results have four columns instead of ten; range and reference value appear on pointing. The empty "Disk" score is gone, drives have their own page.
+- Drivers: the table fits its page. What is wrong stands under the name of the device, unsigned drivers carry a warning sign like other problems.
+- Drives: the worst delay in milliseconds since the start of Windows is gone; it says nothing about the drive. Numbers are no longer shown twice.
+
+### По-русски
+- **«Накопители» больше не противоречат себе**: диск, который сам предсказывает отказ, мог называться «Исправен», а кольцо вокруг него всегда было зелёным.
+- «Скорость», «Задержки памяти» и «Драйверы» стали проще: без повторяющихся и неработающих кнопок и обрезанных столбцов.
+
 ## [0.54.0-alpha.1] — 2026-12-23
 
 ### Fixed
