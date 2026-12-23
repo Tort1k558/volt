@@ -2159,5 +2159,7 @@
   "background.noRoom": "Off: the drive is almost full",
   "db.noRoom": "The drive with the data of Volt is full, so recordings and history are not available and nothing is saved. Make room under \"Disk space\" and restart Volt; nothing has been lost.",
   "db.folderMissing": "Your data folder {0} is not available, so Volt uses its standard folder this time. Connect the drive and restart Volt.",
-  "overlay.exclusive": "{0} has asked for the exclusive full-screen mode. If you do not see the overlay in it, choose \"borderless\" in its graphics settings."
+  "overlay.exclusive": "{0} has asked for the exclusive full-screen mode. If you do not see the overlay in it, choose \"borderless\" in its graphics settings.",
+  "frames.others": "The same frames as \"1 % low\" elsewhere: CapFrameX (low average) {0}, MSI Afterburner about {1}",
+  "frames.others.text": "Volt shows the limit that 99 % of the frames stay within; CapFrameX calls it P1. \"Low average\" is the mean of the slowest frames. Afterburner counts time instead of frames, so one long loading pause pulls it down."
 }

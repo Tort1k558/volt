@@ -218,6 +218,8 @@ public sealed class SessionsViewModel : PageViewModel
     public string FpsAverage => Num(_frameStats.AverageFps, "0");
     public string FpsLow1 => Num(_frameStats.Low1Fps, "0");
     public string FpsLow01 => Num(_frameStats.Low01Fps, "0");
+    /// <summary>What other programs call "1 % low" for the same frames.</summary>
+    public string OtherLows { get; private set; } = "";
     public string FrameMedian => Num(_frameStats.MedianMs, "0.0") + " ms";
     public string FrameP99 => Num(_frameStats.P99Ms, "0.0") + " ms";
     public string FrameMax => Num(_frameStats.MaxMs, "0") + " ms";
@@ -228,6 +230,9 @@ public sealed class SessionsViewModel : PageViewModel
     private void BuildFrames()
     {
         _frameStats = FrameStats.Compute(_presents.Select(p => p.FrameMs).ToList());
+        var other = FrameStats.OtherLows(_presents.Select(p => p.FrameMs).ToList(), 1);
+        OtherLows = _frameStats.HasData ? Loc.F("frames.others", Num(other.CapFrameXAverage, "0"), Num(other.Afterburner, other.Afterburner < 10 ? "0.0" : "0")) : "";
+        Raise(nameof(OtherLows));
         RenderFrameChart();
         foreach (string p in new[] { nameof(HasFrames), nameof(FramesApp), nameof(FpsAverage), nameof(FpsLow1), nameof(FpsLow01), nameof(FrameMedian), nameof(FrameP99), nameof(FrameMax), nameof(Stutters), nameof(FramesCount) })
             Raise(p);

@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.75.0-alpha.1] — 2026-12-23
+
+### Added
+- **"1 % low" explained against other programs.** The name stands for three different calculations: for the same frames with a few hitches they gave 111, 37 and 14 FPS. A recording now also shows what CapFrameX (low average) and MSI Afterburner would call it. Volt's own number stays the limit that 99 % of the frames keep, "P1" in CapFrameX, because one loading pause of 8 seconds is enough to pull the Afterburner way down to 0.1 FPS.
+
+### Fixed
+- "0.1 % low" took the slowest frame of all instead of the right one for a few lengths of recordings, for example exactly 1000 frames.
+
+### Tested
+- Average and P1 agree with a separate version of the formulas from the source of CapFrameX. The Afterburner way follows the description there and was not compared with Afterburner itself.
+
+### По-русски
+- **В записи видно, что показали бы как «1 % low» CapFrameX и MSI Afterburner**: под одним названием они считают разное.
+- Исправлено редкое округление в «0,1 % low».
+
 ## [0.74.0-alpha.1] — 2026-12-23
 
 ### Fixed

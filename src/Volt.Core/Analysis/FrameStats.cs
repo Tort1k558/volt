@@ -45,8 +45,32 @@ public static class FrameStats
     public static double Percentile(double[] sorted, double percent)
     {
         if (sorted.Length == 0) return double.NaN;
-        int rank = (int)Math.Ceiling(percent / 100 * sorted.Length);
+        // 99.9 % of 1000 is 999, but a little more in binary; without the correction the slowest frame of all would be taken.
+        int rank = (int)Math.Ceiling(percent / 100 * sorted.Length - 1e-7);
         return sorted[Math.Clamp(rank - 1, 0, sorted.Length - 1)];
+    }
+
+    /// <summary>
+    /// "x % low" as other programs define it, for comparing numbers. CapFrameX "low average": 1000 / mean of the frame times at
+    /// or above the percentile. MSI Afterburner, as the source of CapFrameX describes it: the frame time at which the slowest
+    /// frames together make up x % of the time; a single long loading pause fills that share alone.
+    /// </summary>
+    public static (double CapFrameXAverage, double Afterburner) OtherLows(IReadOnlyList<double> frameTimesMs, double percent)
+    {
+        var sorted = frameTimesMs.Where(t => t > 0 && double.IsFinite(t)).Order().ToArray();
+        if (sorted.Length == 0) return (double.NaN, double.NaN);
+        double limit = Quantile(sorted, 1 - percent / 100), share = sorted.Sum() * percent / 100, sum = 0;
+        int at = sorted.Length - 1;
+        for (; at > 0; at--) if ((sum += sorted[at]) >= share) break;
+        return (1000 / sorted.Where(t => t >= limit).Average(), 1000 / sorted[at]);
+    }
+
+    /// <summary>The estimate CapFrameX uses (MathNet, "R8"): between two values where the rank is not whole.</summary>
+    private static double Quantile(double[] sorted, double p)
+    {
+        double h = (sorted.Length + 1 / 3.0) * p + 1 / 3.0;
+        int k = (int)Math.Floor(h);
+        return k < 1 ? sorted[0] : k >= sorted.Length ? sorted[^1] : sorted[k - 1] + (h - k) * (sorted[k] - sorted[k - 1]);
     }
 
     /// <summary>
