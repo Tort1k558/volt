@@ -19,7 +19,9 @@ public sealed record DiskPattern(string Id, int Block, bool Random, int Queue, i
 /// <param name="LatencyUs">Mean time of one request in microseconds.</param>
 /// <param name="P99Us">99 of 100 requests were at least this fast.</param>
 /// <param name="Uneven">The slowest run reached less than half of the best one.</param>
-public sealed record DiskSpeedValue(double MBps, double Iops, double LatencyUs, double P99Us, bool Uneven = false);
+/// <param name="OthersMBps">What other programs read and wrote on the drive meanwhile.</param>
+/// <param name="Disturbed">Others had a noticeable share of the drive even in the best run.</param>
+public sealed record DiskSpeedValue(double MBps, double Iops, double LatencyUs, double P99Us, bool Uneven = false, double OthersMBps = 0, bool Disturbed = false);
 
 public sealed record DiskSpeedLine(DiskPattern Pattern, DiskSpeedValue? Read, DiskSpeedValue? Write);
 
@@ -65,6 +67,7 @@ public static unsafe class DiskSpeed
         int parts = patterns.Count * (options.Write ? 2 : 1) * options.Runs + 2, done = 0; // the file counts as two parts
         void Report(DiskPattern? p, bool write) => report?.Invoke(new(p, write, Math.Min(1, done / (double)parts), lines.ToList()));
 
+        using var counters = DriveCounters.For(directory);
         Report(null, true);
         Fill(path, size, token);
         written += size;
@@ -79,7 +82,11 @@ public static unsafe class DiskSpeed
                 {
                     token.ThrowIfCancellationRequested();
                     Report(patterns[i], write);
+                    var before = counters?.Read();
+                    long began = Stopwatch.GetTimestamp();
                     var (value, bytes) = Measure(path, size, patterns[i], write, options.RunTime, token);
+                    if (before is { } b && counters!.Read() is { } a)
+                        value = WithOthers(value, patterns[i], bytes, a.Bytes - b.Bytes, unchecked(a.Requests - b.Requests), Stopwatch.GetElapsedTime(began).TotalSeconds);
                     if (write) written += bytes;
                     if (best is null || value.MBps > best.MBps) best = value;
                     slowest = Math.Min(slowest, value.MBps);
@@ -93,11 +100,29 @@ public static unsafe class DiskSpeed
     }
 
     /// <summary>
+    /// Everything on the drive minus the test itself. A tenth is the limit: below it the best run is hardly affected. Small
+    /// requests are compared by number, because a few megabytes of them can keep a drive as busy as the test does. The number of
+    /// large ones says nothing, since Windows splits them.
+    /// </summary>
+    internal static DiskSpeedValue WithOthers(DiskSpeedValue value, DiskPattern pattern, long own, long allBytes, long allRequests, double seconds)
+    {
+        long others = Math.Max(0, allBytes - own), requests = pattern.Block <= 4096 ? Math.Max(0, allRequests - own / pattern.Block) : 0;
+        return value with { OthersMBps = others / 1e6 / Math.Max(0.001, seconds), Disturbed = others > allBytes * 0.1 && others > 1 << 20 || requests > allRequests * 0.1 && requests > 100 };
+    }
+
+    /// <summary>
     /// Compares with what drives of the same kind usually reach. The limits are deliberately low: only a drive that is
     /// clearly slower than its kind is called slow. Drives of unknown kind (USB, RAID) are not judged.
     /// </summary>
-    /// <returns>ok, slow, slowSmall, uneven or unknown.</returns>
+    /// <returns>ok, slow, slowSmall, uneven, busy or unknown.</returns>
     public static string Judge(string bus, string media, DiskSpeedResult result)
+    {
+        string verdict = JudgeDrive(bus, media, result);
+        // A bad result proves nothing about the drive when others were using it; a good one is good all the same.
+        return verdict is "slow" or "slowSmall" or "uneven" && result.Lines.Any(l => l.Read?.Disturbed == true) ? "busy" : verdict;
+    }
+
+    private static string JudgeDrive(string bus, string media, DiskSpeedResult result)
     {
         if (result.Lines.Any(l => l.Read?.Uneven == true)) return "uneven";
         double large = result.Lines.Where(l => !l.Pattern.Random).Max(l => l.Read?.MBps ?? 0), small = result.Lines.Where(l => l.Pattern.Random).Max(l => l.Read?.MBps ?? 0);

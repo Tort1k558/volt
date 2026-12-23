@@ -72,4 +72,51 @@ public class DiskSpeedTests
 
     [Fact]
     public void Large_differences_between_runs_are_said_first() => Assert.Equal("uneven", DiskSpeed.Judge("SATA", "SSD", Result(550, 122, uneven: true)));
+
+    [Theory]
+    [InlineData("SATA", "SSD", 260, 90, "busy")]
+    [InlineData("SATA", "SSD", 550, 3, "busy")]
+    [InlineData("SATA", "SSD", 550, 122, "ok")] // fast in spite of the others
+    [InlineData("USB", "", 40, 2, "unknown")]
+    public void A_drive_in_use_by_others_is_not_called_slow(string bus, string media, double large, double small, string expected)
+    {
+        var r = Result(large, small);
+        Assert.Equal(expected, DiskSpeed.Judge(bus, media, r with { Lines = [r.Lines[0] with { Read = r.Lines[0].Read! with { Disturbed = true } }, r.Lines[1]] }));
+    }
+
+    [Theory]
+    [InlineData(1000, 1050, 0, false)] // five percent
+    [InlineData(1000, 1500, 0, true)]
+    [InlineData(1000, 900, 0, false)] // a cache answered: never negative
+    public void Large_requests_are_compared_by_bytes(long ownMB, long allMB, long requests, bool disturbed)
+    {
+        var v = DiskSpeed.WithOthers(new(1, 1, 1, 1), DiskPattern.Standard[0], ownMB << 20, allMB << 20, requests, 2);
+        Assert.Equal(disturbed, v.Disturbed);
+        Assert.True(v.OthersMBps >= 0);
+    }
+
+    [Fact]
+    public void Many_small_requests_of_others_disturb_even_with_few_bytes() =>
+        Assert.True(DiskSpeed.WithOthers(new(1, 1, 1, 1), DiskPattern.Standard[3], 10_000 * 4096, 10_000 * 4096 + 2000 * 512, 12_000, 2).Disturbed);
+
+    [Fact]
+    public void Another_reader_on_the_drive_is_noticed()
+    {
+        using var temp = new TempDir();
+        using (var counters = DriveCounters.For(temp.Path)) if (counters is null) return; // a drive without counters
+        string path = Path.Combine(temp.Path, "other.bin");
+        File.WriteAllBytes(path, new byte[16 << 20]);
+        using var stop = new CancellationTokenSource();
+        var other = new Thread(() =>
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1, (FileOptions)0x20000000);
+            using var buffer = new NativeBuffer(1 << 20);
+            while (!stop.IsCancellationRequested) for (int i = 0; i < 16; i++) RandomAccess.Read(file.SafeFileHandle, buffer.AsSpan(0, 1 << 20), (long)i << 20);
+        }) { IsBackground = true };
+        other.Start();
+        var r = DiskSpeed.Run(temp.Path, Short with { Write = false, RunTime = TimeSpan.FromSeconds(1) }, [DiskPattern.Standard[1]]);
+        stop.Cancel();
+        other.Join();
+        Assert.True(r.Lines[0].Read!.Disturbed, $"others {r.Lines[0].Read!.OthersMBps:0} MB/s, own {r.Lines[0].Read!.MBps:0} MB/s");
+    }
 }

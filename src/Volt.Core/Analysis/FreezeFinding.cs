@@ -57,7 +57,7 @@ public static class FreezeExplainer
 public sealed class StutterTrigger
 {
     public const int MaxPerGame = 30;
-    public const double MinMs = 50, GapMs = 20_000, ShortGapMs = 3_000;
+    public const double MinMs = 50, GapMs = 20_000, ShortGapMs = 1_000;
     private readonly double[] _recent = new double[240];
     private int _count, _taken;
     private double _median = double.NaN, _last = double.NegativeInfinity, _lastMs;
@@ -65,7 +65,8 @@ public sealed class StutterTrigger
     public int Taken => _taken;
 
     /// <param name="offsetMs">Start of the frame on any steady time axis.</param>
-    public bool Offer(double offsetMs, double frameMs)
+    /// <param name="busy">The previous stutter is still being saved; this one is let go without using up a turn.</param>
+    public bool Offer(double offsetMs, double frameMs, bool busy = false)
     {
         if (!(frameMs > 0)) return false;
         _recent[_count++ % _recent.Length] = frameMs;
@@ -75,7 +76,7 @@ public sealed class StutterTrigger
             var sorted = _recent.Take(Math.Min(_count, _recent.Length)).Order().ToArray();
             _median = sorted[sorted.Length / 2];
         }
-        if (frameMs < Math.Max(MinMs, _median * FrameStats.StutterFactor) || _taken >= MaxPerGame) return false;
+        if (frameMs < Math.Max(MinMs, _median * FrameStats.StutterFactor) || _taken >= MaxPerGame || busy) return false;
         // A small stutter must not use up the turn of a big one right behind it.
         if (offsetMs - _last < (frameMs >= _lastMs * 2 ? ShortGapMs : GapMs)) return false;
         (_last, _lastMs) = (offsetMs, frameMs);

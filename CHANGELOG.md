@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.48.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Drive speed no longer blames a sound drive.** When another program read or wrote all the time, every run was equally slow, and Volt advised to check the slot or cable. It now measures how much others used the drive during the test, says so, and does not judge or compare such a result.
+
+### Changed
+- The black box can examine a big stutter one second after a small one instead of three, and one that falls into the saving of another no longer uses up a turn.
+
+### По-русски
+- **«Скорость дисков» больше не обвиняет исправный диск**, если во время теста им пользовалась другая программа. Volt показывает, сколько читали и писали другие, и предлагает повторить.
+- Крупный рывок сразу после мелкого реже остаётся без разбора.
+
 ## [0.47.0-alpha.1] — 2026-12-23
 
 ### Fixed

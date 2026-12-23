@@ -85,12 +85,13 @@ public sealed class DiskSpeedViewModel : PageViewModel
     private string Verdict => _result is null || _measured is null ? "" : DiskSpeed.Judge(_measured.Interface, _measured.Media, _result);
     public string VerdictKind => Verdict switch { "ok" => "ok", "unknown" => "info", _ => "warn" };
     public string VerdictTitle => Verdict.Length == 0 ? "" : Loc.T($"ds.verdict.{Verdict}");
-    public string VerdictText => Verdict.Length == 0 ? "" : Loc.T($"ds.verdict.{Verdict}.text");
+    public string VerdictText => Verdict.Length == 0 ? "" : Verdict == "busy" ? Loc.F("ds.verdict.busy.text", _result!.Lines.Max(l => l.Read?.OthersMBps ?? 0).ToString("N0", C)) : Loc.T($"ds.verdict.{Verdict}.text");
     public string Compared
     {
         get
         {
             if (_result is null || _previous is not { } p || _result.Lines[0].Read is not { } now || p.Result.Lines[0].Read is not { } then) return "";
+            if (now.Disturbed || then.Disturbed) return ""; // the difference would be about the other programs
             double change = (now.MBps / then.MBps - 1) * 100;
             string date = p.At.ToLocalTime().ToString("d", C);
             return Math.Abs(change) < 10 ? Loc.F("ds.same", date) : Loc.F(change < 0 ? "ds.slower" : "ds.faster", date, Math.Abs(change).ToString("0", C));

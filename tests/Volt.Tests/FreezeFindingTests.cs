@@ -107,4 +107,14 @@ public class FreezeFindingTests
         Assert.True(trigger.Offer(6200, 253));
         Assert.False(trigger.Offer(7000, 900)); // the previous one is still being saved
     }
+
+    [Fact]
+    public void A_stutter_during_saving_does_not_use_up_a_turn()
+    {
+        var trigger = new StutterTrigger();
+        for (int i = 0; i < 200; i++) trigger.Offer(i * 10, 10);
+        Assert.False(trigger.Offer(2000, 200, busy: true));
+        Assert.Equal(0, trigger.Taken);
+        Assert.True(trigger.Offer(2300, 200));
+    }
 }
