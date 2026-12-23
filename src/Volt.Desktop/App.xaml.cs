@@ -212,6 +212,23 @@ if (!reportOnly)
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(); }
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }
+                        // "--snapshot-overlay": the overlay in every corner, fully transparent; its places go into overlay.txt.
+                        if (e.Args.Contains("--snapshot-overlay"))
+                        {
+                            _main.OverlayOpacity = 0;
+                            _main.ToggleOverlay();
+                            var lines = new List<string>();
+                            for (int corner = 0; corner < 4; corner++)
+                            {
+                                settings.OverlayCorner = corner;
+                                _main.ApplyOverlaySettings();
+                                await Task.Delay(700);
+                                var w = _main.OverlayWindow!;
+                                lines.Add($"corner {corner}: {w.Left:0},{w.Top:0} size {w.ActualWidth:0}x{w.ActualHeight:0} active {w.IsActive}");
+                            }
+                            File.WriteAllLines(Path.Combine(snapshotDir, "overlay.txt"), lines);
+                            _main.ToggleOverlay();
+                        }
                         // "--snapshot-close[=tray]": the cross of the window, and the answer to the question.
                         if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-close", StringComparison.Ordinal)) is { } close)
                         {

@@ -3,6 +3,27 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.73.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **The overlay appears on the monitor the game is on**, and moves along when the game changes it. It always used the main monitor. Its margin follows the scaling of that monitor.
+- **The overlay no longer stays behind a game** that lays itself on top of all windows later than the overlay did.
+- In a game that fills the screen the lower corners are really the corners, not the place above the hidden task bar.
+
+### Added
+- When a game asks for the exclusive full-screen mode, in which it may cover the overlay, Volt says so and what to choose instead.
+
+### Changed
+- The frame graph draws at most one bar per pixel, always the slowest frame, so stutters stay visible at high frame rates.
+
+### Tested
+- The four corners on one monitor with a fully transparent overlay; it never became the active window. A second monitor, other scaling and full-screen games were only calculated in tests or not tried at all.
+
+### По-русски
+- **Оверлей появляется на том мониторе, где идёт игра**, а не всегда на основном.
+- **Оверлей больше не остаётся позади игры**, которая сама ложится поверх всех окон.
+- Если игра включила исключительный полноэкранный режим, Volt подскажет, что выбрать, чтобы оверлей был виден.
+
 ## [0.72.0-alpha.1] — 2026-12-23
 
 ### Fixed

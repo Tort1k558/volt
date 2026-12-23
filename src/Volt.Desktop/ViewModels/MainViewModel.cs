@@ -279,11 +279,16 @@ public sealed class MainViewModel : ObservableObject
     public bool OverlayVisible => _overlay is not null;
     public void ApplyOverlaySettings() => _overlay?.ApplySettings();
 
+    /// <summary>0 for checks that must not show anything on the desktop.</summary>
+    internal double OverlayOpacity { get; set; } = 1;
+    internal Views.OverlayWindow? OverlayWindow => _overlay;
+
     public void ToggleOverlay()
     {
         if (_overlay is null)
         {
-            _overlay = new Views.OverlayWindow(Services);
+            _overlay = new Views.OverlayWindow(Services) { Opacity = OverlayOpacity };
+            _overlay.ExclusiveSeen += () => ShowBanner(Loc.F("overlay.exclusive", Services.Frames.CurrentTargetName ?? Loc.T("games.unknownApp")));
             _overlay.Show();
             if (!Services.AcquireCapture() && Services.Settings.CaptureFrames) ShowBanner(Loc.T("overlay.noPresentMon"));
         }
