@@ -1,59 +1,58 @@
-# Volt: task guide
+# Volt: what to do when…
 
-Short step-by-step scenarios for common questions. Volt changes nothing on the PC without your confirmation; all
-recordings and results stay on this computer.
+Start on Home: **"What happened?"** leads from the problem to the right page. Volt changes nothing without your confirmation, and all recordings and results stay on this computer.
 
-> Tip: for all sensors (CPU temperature and power, fans) run Volt as administrator — the button on Home, or
-> Settings → Start with Windows → with all sensors.
+> **Run Volt as administrator.** Without it there are no processor temperatures, no frame times in games and no examination of stutters.
 
-## 1. A game stutters or runs slower than before
+## 1. A game is slow or stutters
 
-1. Turn on Settings → "Record games automatically" (or press **Ctrl+R** before starting the game).
-2. Play for 10–15 minutes as usual. Press **Ctrl+Alt+M** when a hitch happens — the recording gets a marker.
-3. Open **Games** → the recording (games are recorded automatically):
-   - Events: stutters, temperature, CPU held below maximum, GPU power limit, WHEA errors;
-   - Frames: average FPS, 1 % / 0.1 % low, frame-time chart;
-   - Charts: click an event and the charts show its interval.
-4. The **Games** page shows whether the game runs better or worse than in earlier recordings.
+1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself.
+2. Open **Games**. The **Summary** begins with the answer: average FPS, 1 % low, how many stutters there were and why. Stutters that could be examined are named together with their culprit.
+3. **Game history…** shows whether the game runs better or worse than before.
 
-What to look for: hitches together with rising temperature → cooling; with "CPU below maximum" → power limits; with
-disk activity or high memory commit → background work, page file, too little RAM.
+Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with the game minimised does not count.
 
-## 2. Did a change help (new cooler, driver, setting)?
+## 2. Did a change help: cooler, driver, setting?
 
-1. Record a session **before** the change (a game or a stress test, same length).
-2. Make the change and record **after** under the same conditions.
-3. **Compare**: choose A and B. Volt shows the difference of every metric and of frames ("B better / worse"; changes
-   under 3 % are treated as noise) and warns when conditions differ (power plan, driver, display mode).
-4. "Save HTML…" gives one file for a forum.
+1. Record the game **before** and **after** the change, in the same place and for about the same time.
+2. Tick both recordings in Games and press **Compare selected**. Differences under 3 % are treated as noise. Volt warns when the conditions differed.
 
-## 3. The PC shuts down, restarts or freezes
+## 3. Blue screens, freezes, sudden shutdowns
 
-1. **Blue screens**: stop code, probable driver and a hint for every crash.
-2. **Stability → Full check** (15 minutes): CPU, memory and GPU together with a recording. A wrong result
-   means instability (overclock, XMP, voltage); a shutdown under load points to the power supply or overheating.
-3. If the PC turned off during the test, the background recording keeps the minutes before it — see Games.
+1. Open **Crashes**: the main suspect, the evidence and steps in order. Sudden stops without a blue screen are listed separately.
+2. Follow the steps, change one thing at a time and mark it as done: Volt tracks whether the crashes stopped.
+3. **Keep Volt running.** It remembers the last minutes, so after a crash you see temperatures, load and memory right before it.
 
-## 4. General check after building or buying a PC
+The first step is usually the **Memory test**: close other programs and choose at least 4 passes. A single error settles the question.
 
-1. **Home → All checks**: memory speed (XMP) and channels, GPU PCIe mode, Resizable BAR, monitor refresh rate, power plan,
-   disk space, page file, problem devices.
-2. **Disks**: health, wear, errors; "Short test" runs the drive's own self-test (administrator).
-3. **Benchmark**: save the result — the History tab shows if the PC gets slower over time.
-4. **Latency**: memory and cache latency, driver latency (DPC) — matters for audio and games.
+## 4. Check a PC after building, buying or overclocking
 
-## 5. Free space and speed up Windows start
+1. **Home → All checks**: memory speed, channels, graphics card link, monitor, drives, devices with errors.
+2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors.
+3. **Drive speed** tells whether the result is normal for that kind of drive.
 
-1. **Cleanup**: the analysis shows how much each category frees; only what you select is deleted.
-2. **Optimization**: every setting has a description and a risk label, and every change can be undone. The Startup tab
-   switches programs off the same way Task Manager does.
-3. The "What Volt does not do" tab explains why there is no registry cleaning and no disabling of protection.
+## 5. Sound crackles, the mouse hitches
 
-## 6. Ask for help on a forum
+**Crackling and hitches**: press Start and do what usually causes it. Volt names the driver that holds up the PC again and again, and says what to do about it.
 
-- **PC report…** (Home → All checks and My PC) — one HTML file with configuration, checks, disks, blue screens and recent
-  recordings. No serial numbers, user or computer names.
-- Recording report: Games → "…" → HTML; a chart: right-click → "Save as PNG…".
+## 6. Files are gone
+
+1. **Write nothing to that drive** and install nothing on it.
+2. **File recovery** → choose the drive → Search. Every file is judged; pictures and text can be seen before saving.
+3. Save to **another** drive.
+
+On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good. Volt does not recover formatted drives yet.
+
+## 7. No space left, slow start
+
+1. **Disk space → Helper** recognises the big things and offers a fitting action. The **Folder map** shows where the rest went.
+2. **Cleanup** first shows what it would delete and how much.
+3. **Windows settings → Startup**: how long the start takes and which program delays it.
+
+## 8. Ask for help on a forum
+
+- **Home → All checks → PC report…** is one HTML file with configuration, checks, drives and blue screens. It contains no serial numbers, user name or computer name.
+- Report about a game: recording → "…" → HTML. A chart: right-click → "Save as PNG…".
 
 ## Keyboard shortcuts
 
@@ -61,15 +60,15 @@ disk activity or high memory commit → background work, page file, too little R
 |---|---|
 | Ctrl+K / Ctrl+F | Search pages, sensors, settings and actions |
 | Ctrl+1 … Ctrl+9 | Go to a section of the side bar |
-| Alt+← | Back from a page such as "All checks" or "Compare" |
+| Alt+← | Back |
 | Ctrl+Alt+F | Explain why a program just froze |
 | Ctrl+R | Start / stop recording |
-| Ctrl+M, Ctrl+Alt+M | Marker in the recording (the second works from any program, even a game) |
+| Ctrl+M, Ctrl+Alt+M | Marker in the recording (the second also works from a game) |
 | Ctrl+Alt+O | Overlay over the game |
 | F1 | Shortcut list |
 
 ## What Volt does not prove
 
-Every event and check in Volt comes with a "what this does not prove" note. A coincidence in time is a hint, not a
-cause; a sensor value is what the device reports, not a reference measurement. When data is missing, Volt says
-"not checked", not "all fine".
+A coincidence in time is a hint, not a cause. A sensor value is what the device reports, not a reference measurement. When data is missing, Volt says "not checked", not "all fine".
+
+[← Back to README](../README.md)

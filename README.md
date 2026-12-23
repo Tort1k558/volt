@@ -28,7 +28,7 @@ Most hardware tools show numbers and leave the conclusions to you. Volt records 
 ## What it does
 
 ### Investigates blue screens
-Not a list of codes but a plan: the main suspect, the evidence, and what to check first. Mark a step as done and Volt tracks whether the crashes really stopped.
+Not a list of codes but a plan: the main suspect, the evidence, and what to check first. Mark a step as done and Volt tracks whether the crashes really stopped. Sudden stops without a blue screen are listed too, and next to a crash you see temperatures, load and memory in the last minute before it.
 
 ![Blue screen investigation with a main suspect and steps](docs/screenshots/crashes-en.png)
 
@@ -50,18 +50,23 @@ A real folder tree with nested tiles. The helper recognises AI models, Docker di
 
 ![Folder map](docs/screenshots/space-en.png)
 
+### Brings back deleted files
+Searches NTFS, exFAT and FAT32, judges every file and shows pictures and text before saving. The drive is only read. On SSDs deleted files are usually erased at once, and Volt says so beforehand instead of promising miracles.
+
+![Recovery of deleted files](docs/screenshots/recovery-en.png)
+
 ### Checks stability with a clear verdict
-One button loads the processor, memory and graphics card and verifies every result. You get "stable" or the reason it is not, plus the next step.
+One button loads the processor, memory and graphics card and verifies every result. You get "no errors found" or the reason, plus the next step. For undervolting there is a check of the cores one by one that names the ones making errors.
 
 ![Stability checks](docs/screenshots/stress-en.png)
 
-**Also inside:** recovery of deleted files, 160+ sensors, an FPS overlay, a PC health check, a MemTest-style RAM test, benchmarks and latency tests, drive self-tests, driver updates, AMD graphics tuning, reversible Windows settings and `volt-cli` with a Prometheus exporter. → [All features](docs/FEATURES.md)
+**Also inside:** finding the driver behind crackling sound, drive speed with the same tests as CrystalDiskMark, a RAM test, 160+ sensors, an FPS overlay, a PC health check, benchmarks, drive self-tests, driver updates, AMD graphics tuning, reversible Windows settings and `volt-cli` with a Prometheus exporter. → [All features](docs/FEATURES.md)
 
 ## Get started
 
 1. Download `Volt-<version>-win-x64.zip` from [Releases](../../releases).
 2. Unzip it anywhere and run `Volt.exe`. There is no installer, and .NET is not required. From then on Volt updates itself with one click.
-3. Just looking? *Settings → Load demo sessions* adds two sample recordings.
+3. Just looking? *Settings → Load demo recordings* adds two sample recordings.
 
 **Windows may warn about an unknown publisher:** releases are not code-signed yet. Every release is built by [public GitHub Actions](../../actions) from this source and comes with a SHA-256 checksum.
 

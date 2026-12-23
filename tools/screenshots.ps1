@@ -1,74 +1,68 @@
-﻿# Captures README screenshots from a portable copy of Volt (its data stays in .\data next to the exe).
-# Usage: screenshots.ps1 -Exe <path to portable Volt.exe> -OutDir docs\screenshots [-Lang en]
-param([Parameter(Mandatory)] [string]$Exe, [string]$OutDir = "docs\screenshots", [string]$Lang = "en", [switch]$Benchmark, [string[]]$Only = @())
-$env:VOLT_NO_ELEVATE = "1"  # tests drive the window of the process they start
-$ErrorActionPreference = 'Stop'
-$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-$shot = Join-Path $PSScriptRoot 'shot.ps1'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-New-Item -ItemType Directory -Force $OutDir | Out-Null
-
-# Closing the window normally keeps the rolling background recording from being kept as a "crash" session.
-function Close-Volt($proc) { $proc.CloseMainWindow() | Out-Null; if (-not $proc.WaitForExit(15000)) { Stop-Process -Id $proc.Id -Force } }
-
-function Capture([string]$page, [string]$name, [int]$wait = 9, [int]$selectItem = -1) {
-    if ($Only.Count -gt 0 -and $page -notin $Only) { return }
-    $p = Start-Process $Exe -ArgumentList "--lang=$Lang --page=$page" -PassThru
-    Start-Sleep -Seconds $wait
-    if ($selectItem -ge 0) {
-        # Selects a list item through UI Automation, e.g. the session that has events.
-        $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-        $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::ListItem)
-        $items = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
-        $sessionItems = @($items | Where-Object { $_.Current.Name -match 'Demo|Демо' })
-        if ($sessionItems.Count -gt $selectItem) {
-            $sessionItems[$selectItem].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-            Start-Sleep -Seconds 3
-        }
-    }
-    & powershell -ExecutionPolicy Bypass -File $shot -Out (Join-Path $OutDir "$name.png") -ProcessId $p.Id -Width 1400 -Height 900
-    Close-Volt $p
-    Start-Sleep -Seconds 1
+# Makes the pictures of the README without showing a window. Needs administrator rights (temperatures, virtual disk).
+# The folders on the disk map and the deleted files are made up; hardware names, sensor values and the crash history are real.
+# Usage: screenshots.ps1 -Volt <folder of a published Volt> -Python <python.exe> [-OutDir docs\screenshots]
+param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [string]$OutDir = "$PSScriptRoot\..\docs\screenshots", [string]$Log = "$env:TEMP\volt-screenshots.log")
+$work = "$env:TEMP\volt-screenshots"; $env:VOLT_NO_ELEVATE = '1'; $env:PYTHONIOENCODING = 'utf-8'; Remove-Item $Log -ErrorAction SilentlyContinue
+function Say($t) { "$t" | Add-Content $Log -Encoding utf8 }
+Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$work\lost", "$work\volt-rec-mount" -Force | Out-Null
+Copy-Item $Volt "$work\volt" -Recurse; Set-Content "$work\volt\portable.txt" ''; New-Item -ItemType Directory "$work\volt\data" -Force | Out-Null
+[IO.File]::WriteAllText("$work\volt\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true}')
+function Shot([string]$lang, [string]$pages, [string[]]$more = @()) {
+    $a = @("--snapshot=$work\out-$lang", "--snapshot-pages=$pages", '--theme=dark', "--lang=$lang", '--size=1400x900') + $more
+    if (-not ($more -like '--snapshot-wait=*')) { $a += '--snapshot-wait=12000' }
+    $p = Start-Process "$work\volt\Volt.exe" -ArgumentList $a -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; Say "timeout: $pages" }
+    if (Test-Path "$work\out-$lang\error.txt") { Say (Get-Content "$work\out-$lang\error.txt" -Raw); Remove-Item "$work\out-$lang\error.txt" }
 }
 
-Capture 'overview' "overview-$Lang" 14
-Capture 'sessions' "sessions-$Lang" 9 1
-Capture 'compare' "compare-$Lang"
-Capture 'sensors' "sensors-$Lang" 12
-Capture 'system' "system-$Lang" 12
-Capture 'drivers' "drivers-$Lang" 12
-Capture 'stress' "stress-$Lang"
-Capture 'health' "health-$Lang" 14
-Capture 'games' "games-$Lang" 12
-Capture 'optimization' "optimization-$Lang" 14
-Capture 'cleaner' "cleaner-$Lang" 14
-Capture 'crashes' "crashes-$Lang" 12
-Capture 'disks' "disks-$Lang" 12
+# A games drive. The files get their space without being written, on the drive with the most room, and are removed at the end.
+$room = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Sort-Object FreeSpace -Descending | Select-Object -First 1
+$disk = "$($room.DeviceID)\volt-screenshots"; $withMap = $room.FreeSpace -gt 100GB
+if (-not $withMap) { Say 'not enough room for the folder map; its pictures stay as they are' }
+$sizes = [ordered]@{ 'Steam\steamapps\common\Space Explorer\world.pak' = 9.8; 'Steam\steamapps\common\Space Explorer\textures.pak' = 5.7; 'Steam\steamapps\common\Night Racer\tracks.bin' = 5.2; 'Steam\steamapps\common\Night Racer\cars.bin' = 2.9; 'Steam\steamapps\workshop\maps.zip' = 1.8
+    'Epic\Island Builder\assets\main.ucas' = 6.7; 'Epic\Island Builder\assets\sound.ucas' = 1.2; 'Recordings\2026-11\race.mp4' = 2.4; 'Recordings\2026-10\boss.mp4' = 1.5; 'Emulators\images\collection.iso' = 3.6; 'Backups\saves.7z' = 0.7 }
+if ($withMap) { New-Item -ItemType Directory "$disk\Games" -Force | Out-Null; foreach ($f in $sizes.Keys) { $path = "$disk\Games\$f"; New-Item -ItemType Directory (Split-Path $path) -Force | Out-Null; $s = [IO.File]::Create($path); $s.SetLength([long]($sizes[$f] * 1GB)); $s.Close() } }
+$letter = 'V', 'W', 'X', 'Y' | Where-Object { -not (Test-Path "$($_):\") } | Select-Object -First 1; if ($withMap) { & subst "$($letter):" $disk }
 
-function RunAndCapture([string]$page, [string]$automationId, [int]$seconds, [string]$name) {
-    if ($Only.Count -gt 0 -and $page -notin $Only) { return }
-    $p = Start-Process $Exe -ArgumentList "--lang=$Lang --page=$page" -PassThru
-    Start-Sleep -Seconds 8
-    $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-    $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), $automationId
-    $button = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
-    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Start-Sleep -Seconds $seconds
-    & powershell -ExecutionPolicy Bypass -File $shot -Out (Join-Path $OutDir "$name.png") -ProcessId $p.Id -Width 1400 -Height 900
-    Close-Volt $p
-    Start-Sleep -Seconds 1
+# Deleted holiday pictures on a small virtual flash drive.
+$vhd = "$work\flash.vhd"; $dp = "$work\dp.txt"
+function DiskPartRun([string[]]$c) { $c | Set-Content $dp -Encoding ascii; & diskpart.exe /s $dp | Out-Null }
+@'
+import os, sys, random
+from PIL import Image, ImageDraw
+random.seed(4); root = sys.argv[1]
+def picture(path, sky, land, sun):
+    im = Image.new('RGB', (1200, 800)); d = ImageDraw.Draw(im)
+    for y in range(800): d.line([(0, y), (1200, y)], fill=tuple(int(a + (b - a) * y / 800) for a, b in zip(sky[0], sky[1])))
+    d.ellipse([sun[0] - 60, sun[1] - 60, sun[0] + 60, sun[1] + 60], fill=(255, 236, 170))
+    for k in range(3):
+        pts = [(0, 800)]; h = 470 + k * 90
+        for x in range(0, 1201, 100): pts.append((x, h + random.randint(-70, 70)))
+        d.polygon(pts + [(1200, 800)], fill=tuple(int(c * (1 - k * 0.25)) for c in land))
+    im.save(path, quality=90)
+os.makedirs(root + '/Holiday'); os.makedirs(root + '/Documents')
+looks = [(((40, 90, 170), (250, 190, 140)), (60, 90, 110), (820, 300)), (((90, 160, 230), (220, 240, 250)), (60, 130, 80), (300, 180)), (((30, 20, 70), (240, 120, 90)), (50, 40, 70), (600, 380))]
+for i in range(18): picture(f'{root}/Holiday/IMG_{2041 + i}.jpg', *looks[i % 3])
+for n, t in (('Budget.csv', 'Month;Rent;Food\n' * 400), ('Recipes.txt', 'Pancakes: 2 eggs, milk, flour\n' * 90), ('Notes.md', '# To do\n- call the bank\n' * 60)): open(f'{root}/Documents/{n}', 'w').write(t)
+'@ | Set-Content "$work\lost.py" -Encoding utf8
+DiskPartRun "create vdisk file=`"$vhd`" maximum=120 type=fixed", "select vdisk file=`"$vhd`"", 'attach vdisk', 'create partition primary', 'format fs=exfat quick label=voltshot', "assign mount=`"$work\volt-rec-mount`""
+& $Python "$work\lost.py" "$work\volt-rec-mount" 2>&1 | ForEach-Object { Say $_ }
+# Windows keeps new files in memory for a while; what is deleted before it has reached the drive cannot be recovered by anybody.
+$volume = (Get-Volume | Where-Object FileSystemLabel -eq 'voltshot').Path; Write-VolumeCache -Path $volume
+Remove-Item "$work\volt-rec-mount\Holiday", "$work\volt-rec-mount\Documents" -Recurse -Force; Write-VolumeCache -Path $volume; & $Python "$PSScriptRoot\dev\recovery-test.py" image "$work\volt-rec-mount" "$work\volt-rec-flash.img" 2>&1 | ForEach-Object { Say $_ }
+DiskPartRun "select vdisk file=`"$vhd`"", 'detach vdisk'
+
+foreach ($lang in 'ru', 'en') {
+    Remove-Item "$work\volt\data\volt.db*" -Force -ErrorAction SilentlyContinue
+    Shot $lang 'settings' '--demo', '--snapshot-wait=500'   # loads the two sample recordings in this language
+    Shot $lang 'overview,crashes,stress,overlay,compare'
+    Shot $lang 'sessions' '--snapshot-tab=0'
+    Rename-Item "$work\out-$lang\sessions.png" 'stutters.png' -ErrorAction SilentlyContinue
+    if ($withMap) { Shot $lang 'space' "--snapshot-map=$($letter):\Games", '--snapshot-wait=3000' }
+    Shot $lang 'diskspeed' '--snapshot-example', '--snapshot-wait=1500'
+    Shot $lang 'recovery' "--snapshot-recover=$work\volt-rec-flash.img|$work\lost\$lang", '--snapshot-folder=Holiday', '--snapshot-wait=2500'
+    foreach ($f in Get-ChildItem "$work\out-$lang" -Filter *.png) { if ($f.BaseName -ne 'settings') { Copy-Item $f.FullName (Join-Path $OutDir "$($f.BaseName)-$lang.png") -Force; Say "$($f.BaseName)-$lang" } }
 }
-
-if ($Benchmark) { RunAndCapture 'latency' 'RunLatency' 25 "latency-$Lang" }
-
-if ($Benchmark -and ($Only.Count -eq 0 -or 'benchmark' -in $Only)) {
-    $p = Start-Process $Exe -ArgumentList "--lang=$Lang --page=benchmark" -PassThru
-    Start-Sleep -Seconds 8
-    $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-    $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), 'RunBenchmark'
-    $button = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
-    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Start-Sleep -Seconds 260
-    & powershell -ExecutionPolicy Bypass -File $shot -Out (Join-Path $OutDir "benchmark-$Lang.png") -ProcessId $p.Id -Width 1400 -Height 900
-    Close-Volt $p
-}
+if ($withMap) { & subst "$($letter):" /d; Remove-Item $disk -Recurse -Force -ErrorAction SilentlyContinue }
+Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+Say "left: virtual disks $(@(Get-Disk | Where-Object BusType -eq 'File Backed Virtual').Count), folder $(Test-Path $disk)"

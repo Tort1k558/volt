@@ -19,9 +19,9 @@
 
 | | |
 |---|---|
-| **Benchmark** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute), disks. Median of five runs, history, Volt Score, **community comparison**. |
+| **Speed** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute). Median of five runs, history, Volt Score, **community comparison**. |
 | **File recovery** | Deleted files on NTFS, exFAT and FAT: recycle bin, existing shadow copies, records of the file system (names, folders, fragmented and compressed files, emptied recycle bin) and search by content. Judges every file, previews pictures and text, only reads the searched drive. On SSDs deleted files are usually gone. Administrator rights. |
-| **Drive speed** | The four tests of CrystalDiskMark's standard profile (SEQ1M Q8T1 and Q1T1, RND4K Q32T1 and Q1T1), reading and writing, as MB/s, IOPS or response time; verdict for the kind of drive, comparison with the previous measurement, warning when repeats differ a lot. |
+| **Drive speed** | The four tests of CrystalDiskMark's standard profile (SEQ1M Q8T1 and Q1T1, RND4K Q32T1 and Q1T1), reading and writing, as MB/s, IOPS or response time; verdict for the kind of drive, comparison with the previous measurement. Notices when other programs used the drive during the test and does not blame the drive then. |
 | **Crackling and hitches** | Measures how long every driver keeps the processor (DPC/ISR, the method of LatencyMon) and names the one that does it again and again, with advice for its kind. Administrator rights. |
 | **Memory latency** | In Speed: latency curve from L1 to RAM and between cores. |
 | **Stability** | CPU (including AVX2/FMA) + RAM stress test that verifies every result and names the faulty core; **cores one by one** for undervolting and Curve Optimizer; says after a crash what was being tested; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Six ready-made checks with one start button and a verdict with the next step. Time and temperature limits, stop on first error. |
@@ -30,25 +30,22 @@
 
 | | |
 |---|---|
-| **Memory and overclocking** | **MemTest-style RAM test** inside Windows (6 algorithms, all cores, flipped-bit statistics) with the rated speed of every module; **AMD graphics card tuning** through the driver's own ADLX: power limit, clock, voltage, video memory clock, reset to factory. |
+| **Memory test** | Answers "Is the memory sound?": 6 algorithms on all cores, remaining time, the rated speed of every module, and steps when errors were found. |
+| **Graphics card** | AMD tuning through the driver's own ADLX: power limit, clock, voltage, video memory clock, reset to factory. |
 | **Black box** | Keeps thread switches, wake-ups, drive operations and frames of the last seconds in memory. It catches stutters by itself while a game is recorded and follows who waited for whom after the game: the program, file or lack of processor time behind it becomes part of the recording. For ordinary programs it is optional; Ctrl+Alt+F examines the last seconds of any program. Administrator rights. |
 | **Automatic undervolt** (experimental, hidden) | AMD Radeon: lowers the voltage in 15 mV steps, checks every step under steady and bursty load with bit-exact results, stops at the first failure, steps back 30 mV and verifies for five minutes. "Cooler and quieter" then lowers the power limit while the speed stays within 1 %; "Faster" keeps the power limit. Shows power, temperatures, fan and speed before and after. On any problem, on cancelling and after a freeze the card returns to factory settings. |
 | **Disk space** | **Helper** for a full system drive: recognises AI models, Docker and WSL disks, the page and hibernation files, Steam and developer caches, and offers a fitting action (verified move to another drive with a link and a way back, compacting, turning off). **Folder map**: a real tree with nested tiles, largest files, long untouched folders. |
 | **Blue screen investigation** | Suspects with evidence from stop codes, their documented parameters and the PC's configuration, an ordered plan, and whether a change helped. |
-| **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits; GPU PCIe link and **Resizable BAR (SAM)**, HAGS, Game Mode; monitor refresh rate; power plan; **Windows start time and the programs that slow it**; pending restart; free space, page file; device problems, old GPU driver, temperatures. Masonry cards, one-file HTML PC report. |
+| **Health check** | Memory below its rated speed (XMP/EXPO off), single channel or modules in one channel, mixed kits; GPU PCIe link and **Resizable BAR (SAM)**, HAGS, Game Mode; monitor refresh rate; power plan; **state of the drives**, free space, page file; Windows start time; pending restart; device problems, old GPU driver, temperatures. One-file HTML PC report. |
 | **System** | **Change history** (BIOS, memory, GPU driver, disks, Windows, drivers and installed updates over time) and inventory in tabs: CPU with caches and instructions, board/BIOS, RAM modules, GPUs, disks, Windows, security, battery wear, devices, hardware events. |
 | **Disks** | Start the drive's own short/extended self-test and read the result; NVMe health log (wear, TB written, media errors, unsafe shutdowns), SATA SMART table with thresholds, Windows reliability counters. |
 | **Drivers** | **Driver updates** from the Microsoft catalog (search, install the selected ones after a restore point; a policy block of Windows Update is lifted only for the operation); link to the graphics vendor drivers; All drivers with provider, version, date and signature; devices with problem codes. |
-| **Blue screens** | Stop codes from the Windows log and minidumps with the **probable driver** (faulting address / crashing stack), the most frequent codes and an honest hint; **program and game crashes** by faulting module with a hint when the graphics driver is at fault. |
+| **Crashes** | Blue screens from the Windows log and minidumps with the **probable driver**; **sudden stops without a blue screen** by kind: power button, while shutting down, without a trace; **the last minute before a crash** — temperatures, load and memory from the background recording; crashes of programs and games by faulting module. |
 | **Windows settings** | Reversible settings in groups (games, power, interface, privacy, a short list of services that are safe to switch off) and a separate "Security — at your own risk" group that is never recommended or preselected. Startup programs with the time each one cost, measured by Windows. Page file, restore point, component cleanup. Nothing changes without confirmation; every change is journalled and can be undone. |
-| **Cleanup** | Temporary files, error reports, thumbnail, browser and shader caches, old update downloads, Recycle Bin — **analysed and shown before deletion**; never the registry, Prefetch, cookies, passwords or history. |
+| **Cleanup** | Temporary files, error reports, thumbnail, browser and shader caches, old update downloads, Recycle Bin — **analysed and shown before deletion**. Spares freshly unpacked files and folders of running programs; never the registry, Prefetch, cookies, passwords or history. |
 
-**Automation**: rolling background recording that survives crashes as a "Before the crash" session, automatic recording when a game from Steam/Epic/GOG/Xbox/EA/Ubisoft/Battle.net/Riot starts, and `volt-cli` (record to CSV/JSON, Prometheus exporter, benchmarks, stress, latency, DPC, SMART, minidumps).
+**Automation**: rolling background recording that survives crashes as "Before the crash", almost to the last second, automatic recording when a game from Steam/Epic/GOG/Xbox/EA/Ubisoft/Battle.net/Riot starts, and `volt-cli` (record to CSV/JSON, Prometheus exporter, benchmarks, stress, drive speed, file recovery, DPC, SMART, minidumps).
 
 Search everything with Ctrl+K, one-click PC report (HTML) for forums and support. Russian and English, light and dark theme, grouped navigation, keyboard friendly, 100–200 % scaling.
-
-
-
-
 
 [← Back to README](../README.md)
