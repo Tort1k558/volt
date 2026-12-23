@@ -77,9 +77,12 @@ public partial class App : Application
         try { UpdateFiles.Recover(Updater.AppFolder); } catch (Exception) { /* the next start tries again */ }
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandled;
+        // On other threads an error ends the program; it can only be written down.
+        AppDomain.CurrentDomain.UnhandledException += (_, x) => LogError(x.ExceptionObject);
         Mark("program code runs");
 
         var settings = AppSettings.Load();
+        _dataDirectory = settings.EffectiveDataDirectory;
 
         // "--snapshot=<dir>" renders pages to PNG off-screen without activating a window (design checks), then exits.
         string? snapshotDir = e.Args.FirstOrDefault(a => a.StartsWith("--snapshot=", StringComparison.Ordinal))?["--snapshot=".Length..].Trim('"');
@@ -140,7 +143,13 @@ if (!reportOnly)
         }
 
         Mark("services and database");
-        _main = new MainViewModel(_services);
+        if (!reportOnly)
+        {
+            _runLog = new RunLog(settings.EffectiveDataDirectory);
+            _runLog.Begin(AppServices.AppVersion.Split('+')[0], _services.Elevated);
+            SessionEnding += (_, _) => _endReason = "windows";
+        }
+        _main = new MainViewModel(_services) { RunLog = _runLog };
         Mark("pages");
         var window = new MainWindow { DataContext = _main };
         Mark("window created");
@@ -312,15 +321,26 @@ if (!reportOnly)
         }
     }
 
-    private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+    private RunLog? _runLog;
+    private string _endReason = "closed";
+    private static string _dataDirectory = AppSettings.DefaultDirectory;
+
+    private static void LogError(object error)
     {
         try
         {
-            string log = Path.Combine(AppSettings.DefaultDirectory, "error.log");
-            Directory.CreateDirectory(AppSettings.DefaultDirectory);
-            File.AppendAllText(log, $"{DateTime.UtcNow:O} {e.Exception}\n\n");
+            string log = Path.Combine(_dataDirectory, "error.log");
+            Directory.CreateDirectory(_dataDirectory);
+            // The same error again and again must not fill the drive.
+            if (File.Exists(log) && new FileInfo(log).Length > 512 << 10) File.Delete(log);
+            File.AppendAllText(log, $"{DateTime.UtcNow:O} {AppServices.AppVersion} {error}\n\n");
         }
         catch (Exception) { /* nothing else to do */ }
+    }
+
+    private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        LogError(e.Exception);
         _main?.ShowBanner(Loc.F("app.error", e.Exception.Message), error: true);
         e.Handled = true;
     }
@@ -330,6 +350,7 @@ if (!reportOnly)
         _main?.Tray?.Dispose();
         _main?.Shutdown();
         _services?.Dispose();
+        _runLog?.End(_endReason);
         base.OnExit(e);
     }
 }

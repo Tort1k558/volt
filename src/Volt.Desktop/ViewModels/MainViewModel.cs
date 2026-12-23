@@ -189,6 +189,8 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public AppServices Services { get; }
+    /// <summary>Null in runs that only make pictures or a report.</summary>
+    public RunLog? RunLog { get; init; }
     public OverviewViewModel Overview { get; }
     public SystemViewModel SystemPage { get; }
     public DriversViewModel Drivers { get; }
@@ -387,12 +389,14 @@ public sealed class MainViewModel : ObservableObject
                 ShowBanner(Loc.T(await Task.Run(() => Volt.Gpu.GpuTuneGuard.Recover(tuning, TimeSpan.FromSeconds(20))) ? "tune.recovered" : "tune.notRecovered"));
             if (Stress.Interrupted() is { } interrupted) ShowBanner(interrupted, error: true);
             // The rolling recording of the previous run survived only if the app or Windows stopped unexpectedly.
-            var kept = await Task.Run(() => BackgroundRecording.RecoverAfterCrash(Services, Loc.T("background.crashName")));
-            if (kept.Count > 0)
-            {
-                Services.NotifySessionsChanged();
-                ShowBanner(Loc.T("background.recovered"));
-            }
+            var end = RunLog?.Unfinished is { } alive ? await Task.Run(() => Volt.Desktop.Services.RunLog.Judge(alive)) : null;
+            if (end is not null) RunLog!.Note(end);
+            // Only when the PC itself went down, or nobody knows, are these the minutes before a crash of the PC.
+            string name = Loc.T(end is null or { Kind: "pc" or "unknown" } ? "background.crashName" : "background.stopName");
+            var kept = await Task.Run(() => BackgroundRecording.RecoverAfterCrash(Services, name));
+            if (kept.Count > 0) Services.NotifySessionsChanged();
+            if (kept.Count > 0 || end is { Kind: "crashed" })
+                ShowBanner(Loc.F("run.end." + (end?.Kind ?? "unknown"), end?.Detail ?? "") + (kept.Count > 0 ? " " + Loc.T("background.recovered") : ""), error: end is { Kind: "crashed" });
         }
         catch (Exception ex)
         {

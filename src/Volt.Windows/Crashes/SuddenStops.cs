@@ -17,12 +17,16 @@ public sealed record SuddenStop(DateTime TimeUtc, string Kind);
 /// <summary>Starts of Windows and what ended the time before them.</summary>
 public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList<SuddenStop> Stops)
 {
+    /// <summary>Every unexpected end, blue screens included, by the time Windows noted it.</summary>
+    public IReadOnlyList<DateTime> UnexpectedUtc { get; init; } = [];
+
     public static StopHistory Read(int days = 365)
     {
         string recent = $"TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]";
         var boots = Events($"*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12 and {recent}]]").Select(e => e.TimeUtc).Order().ToList();
-        var stops = Events($"*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41 and {recent}]]").Select(e => Classify(e.TimeUtc, e.Data)).OfType<SuddenStop>().OrderByDescending(s => s.TimeUtc).ToList();
-        return new(boots, stops);
+        var ends = Events($"*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41 and {recent}]]");
+        var stops = ends.Select(e => Classify(e.TimeUtc, e.Data)).OfType<SuddenStop>().OrderByDescending(s => s.TimeUtc).ToList();
+        return new(boots, stops) { UnexpectedUtc = ends.Select(e => e.TimeUtc).ToList() };
     }
 
     /// <summary>Kernel-Power 41 for one stop; null for a blue screen, which is reported elsewhere.</summary>

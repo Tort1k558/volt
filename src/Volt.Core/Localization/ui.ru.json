@@ -717,7 +717,7 @@
   "background.on": "Фоновая запись: хранится {0} из {1} мин",
   "background.off": "Фоновая запись выключена",
   "background.crashName": "Перед сбоем, {0:g}",
-  "background.recovered": "В прошлый раз Volt или Windows завершились нештатно. Минуты перед этим сохранены как запись, она в разделе «Игры».",
+  "background.recovered": "Минуты перед этим сохранены как запись, она в разделе «Игры».",
   "background.saving": "Сохранение последних минут…",
   "background.savedName": "Последние {0} мин, {1}",
   "background.saved": "Последние {0} мин сохранены как запись.",
@@ -2135,5 +2135,11 @@
   "games.shift.role.CpuTemperature": "Температура процессора: {0} → {1} °C",
   "games.shift.role.RamUsed": "Занято памяти: {0} → {1} ГБ",
   "games.shift.role.CommitPercent": "Выдано памяти программам: {0} → {1} % от предела",
-  "overview.attention.slower": "{0}: стала медленнее на {1} %"
+  "overview.attention.slower": "{0}: стала медленнее на {1} %",
+  "background.stopName": "До остановки Volt, {0:g}",
+  "run.end.pc": "В прошлый раз ПК выключился аварийно, пока Volt работал.",
+  "run.end.shutdown": "В прошлый раз Windows выключилась раньше, чем Volt успел закрыться.",
+  "run.end.crashed": "В прошлый раз Volt сам завершился с ошибкой ({0}). Сообщите о ней, пожалуйста, на GitHub.",
+  "run.end.killed": "В прошлый раз Volt остановили извне, например через Диспетчер задач.",
+  "run.end.unknown": "В прошлый раз Volt или Windows завершились нештатно."
 }

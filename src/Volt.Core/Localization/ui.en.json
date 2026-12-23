@@ -717,7 +717,7 @@
   "background.on": "Background recording: last {0} of {1} min kept",
   "background.off": "Background recording is off",
   "background.crashName": "Before the crash, {0:g}",
-  "background.recovered": "Volt or Windows stopped unexpectedly last time. The minutes before it were kept as a recording in Games.",
+  "background.recovered": "The minutes before it were kept as a recording in Games.",
   "background.saving": "Saving the last minutes…",
   "background.savedName": "Last {0} min, {1}",
   "background.saved": "The last {0} minutes were saved as a recording.",
@@ -2135,5 +2135,11 @@
   "games.shift.role.CpuTemperature": "Processor temperature: {0} → {1} °C",
   "games.shift.role.RamUsed": "Memory in use: {0} → {1} GB",
   "games.shift.role.CommitPercent": "Memory promised to programs: {0} → {1} % of the limit",
-  "overview.attention.slower": "{0}: {1} % slower than before"
+  "overview.attention.slower": "{0}: {1} % slower than before",
+  "background.stopName": "Before Volt stopped, {0:g}",
+  "run.end.pc": "Last time the PC went down while Volt was running.",
+  "run.end.shutdown": "Last time Windows shut down before Volt could close.",
+  "run.end.crashed": "Last time Volt itself crashed ({0}). Please report it on GitHub.",
+  "run.end.killed": "Last time something else ended Volt, for example Task Manager.",
+  "run.end.unknown": "Volt or Windows stopped unexpectedly last time."
 }

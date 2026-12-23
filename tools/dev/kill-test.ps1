@@ -7,7 +7,7 @@ Copy-Item $Volt $work -Recurse; Set-Content "$work\portable.txt" ''; New-Item -I
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'; $env:PYTHONIOENCODING = 'utf-8'
 $p = Start-Process "$work\Volt.exe" -PassThru -WindowStyle Hidden; Start-Sleep $Seconds
 Stop-Process -Id $p.Id -Force; $killed = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); Start-Sleep 2
-$q = Start-Process "$work\Volt.exe" -ArgumentList "--snapshot=$work\shot", '--snapshot-pages=sessions', '--snapshot-wait=4000', '--lang=ru', '--size=1200x700' -PassThru -WindowStyle Hidden; $null = $q.WaitForExit(120000)
+$q = Start-Process "$work\Volt.exe" -ArgumentList '--lang=ru' -PassThru -WindowStyle Hidden; Start-Sleep 25; Stop-Process -Id $q.Id -Force; Start-Sleep 1
 @'
 import sqlite3, sys
 d = sqlite3.connect(sys.argv[1]); killed = int(sys.argv[2])
@@ -16,5 +16,6 @@ if not rows: print('NOTHING LEFT')
 for r in rows: print(f"{r[2]}: {r[3]} frames of {r[6]}, {(r[5] - r[4]) / 1000:.0f} s long, lost before the end: {(killed - r[5]) / 1000:.1f} s")
 '@ | Set-Content "$work\read.py" -Encoding utf8
 & $Python "$work\read.py" "$work\data\volt.db" $killed
+Get-Content "$work\data\volt.log" -Encoding UTF8 -ErrorAction SilentlyContinue
 "logs left: $(@(Get-ChildItem "$work\data" -Filter 'recording-*.log').Count)"
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

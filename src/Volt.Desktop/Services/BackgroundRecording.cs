@@ -72,7 +72,7 @@ public sealed class BackgroundRecording : IDisposable
 
     /// <summary>
     /// Called at start-up: an interrupted background session means the app or Windows stopped unexpectedly.
-    /// It is kept as "before the crash" and analysed; anything else left over is removed. Returns the kept ids.
+    /// It is kept under the given name (with the time of its end) and analysed; anything else left over is removed. Returns the kept ids.
     /// </summary>
     public static List<long> RecoverAfterCrash(AppServices services, string nameFormat)
     {

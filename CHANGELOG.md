@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.63.0-alpha.1] — 2026-12-23
+
+### Added
+- **Volt knows how it ended last time**: the PC went down, Windows shut down first, Volt itself crashed, or something else ended it. It notes starts and ends in `volt.log` in its data folder and compares with the logs of Windows.
+
+### Fixed
+- A recording was called "Before the crash" also when only Volt had been ended, for example in Task Manager. That is now "Before Volt stopped".
+- Errors on background threads are written to `error.log` as well. A portable copy writes it to its own data folder and no longer to the user profile; the file cannot grow without limit.
+
+### Tested
+- A real Volt was killed and called it that at the next start. Another one got the messages Windows sends at shutdown and closed within 0.2 s without leaving anything behind. A crash of the PC and of Volt itself were tested on the rules only.
+
+### По-русски
+- **Volt понимает, как завершился в прошлый раз**: упал ПК, упал сам Volt, его остановили извне или Windows выключилась раньше.
+- Запись «Перед сбоем» больше не появляется, если остановили только Volt.
+
 ## [0.62.0-alpha.1] — 2026-12-23
 
 ### Fixed
