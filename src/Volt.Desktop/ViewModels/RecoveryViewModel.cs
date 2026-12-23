@@ -160,8 +160,9 @@ public sealed class RecoveryViewModel : PageViewModel
         var progress = new Progress<RecoveryProgress>(p =>
         {
             if (!Running || _saving) return;
-            double most = options.ByContent ? 40 : 100;
-            Percent = p.Step switch { "table" => p.Done * most * 0.3, "shadow" => most * (0.3 + p.Done * 0.2), "check" => most * (0.5 + p.Done * 0.5), "content" => 40 + p.Done * 60, _ => 0 };
+            // The thorough search spends nearly all its time reading the free space.
+            double from = options.ByContent ? 70 : 0, most = options.ByContent ? 15 : 100;
+            Percent = p.Step switch { "sweep" => p.Done * from, "table" => from + p.Done * most * 0.3, "shadow" => from + most * (0.3 + p.Done * 0.2), "check" => from + most * (0.5 + p.Done * 0.5), "content" => 85 + p.Done * 15, _ => 0 };
             Status = Loc.F("rec.step." + p.Step, p.Found.ToString("N0", C));
         });
         var work = Task.Run(() => recovery.Scan(options, progress, source.Token));

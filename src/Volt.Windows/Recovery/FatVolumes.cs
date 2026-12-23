@@ -15,7 +15,7 @@ internal sealed class FatVolume : LostVolume
     private readonly int _rootBytes;
     private readonly uint _rootCluster;
 
-    private sealed record Item(string Name, bool Folder, uint Start, long Size, DateTime? Modified, DateTime? Created, bool Deleted);
+    private sealed record Item(string Name, bool Folder, uint Start, long Size, DateTime? Modified, DateTime? Created, bool Deleted, bool Marked);
 
     public override int Cluster { get; }
     public override long ClusterBase { get; }
@@ -58,6 +58,18 @@ internal sealed class FatVolume : LostVolume
         return stream.ToArray();
     }
 
+    public override bool IsFolder(ReadOnlySpan<byte> d, long cluster) =>
+        d[0] == '.' && d[1] == ' ' && d[32] == '.' && d[33] == '.' && ((uint)U16(d, 20) << 16 | U16(d, 26)) == cluster + 2;
+
+    /// <summary>Stray folders, first those that no other stray folder contains.</summary>
+    private Queue<uint> Seeds()
+    {
+        var all = Stray.Select(c => (uint)(c + 2)).ToHashSet();
+        var head = new byte[64];
+        var inner = all.Where(c => { Source.Read(Offset(c), head); return all.Contains((uint)U16(head, 52) << 16 | U16(head, 58)); }).ToHashSet();
+        return new(all.Where(c => !inner.Contains(c)).Order().Concat(inner.Order()));
+    }
+
     /// <summary>A deleted folder begins with ".", which still holds its own complete start cluster.</summary>
     private bool IsFolderAt(uint cluster)
     {
@@ -92,7 +104,8 @@ internal sealed class FatVolume : LostVolume
     {
         if (!Exists(c) || _fat[c] != 0 || taken.Contains(c)) return false;
         Source.Read(Offset(c), buffer);
-        return Entries(buffer);
+        // "." begins a folder of its own and never continues another one.
+        return buffer[0] != '.' && Entries(buffer);
     }
 
     /// <summary>
@@ -167,9 +180,17 @@ internal sealed class FatVolume : LostVolume
         var visited = new HashSet<uint>();
         var pending = new List<(Item Item, string Path, uint Near)>();
         var anchors = new List<(DateTime Time, uint Start)>();
-        for (int done = 0; queue.TryDequeue(out var folder); done++)
+        var seeds = Seeds();
+        int nameless = 0;
+        for (int done = 0; ; done++)
         {
             token.ThrowIfCancellationRequested();
+            if (!queue.TryDequeue(out var folder))
+            {
+                if (!seeds.TryDequeue(out uint seed)) break;
+                if (!visited.Add(seed)) continue;
+                folder = (Nameless(++nameless), DeletedFolder(seed, visited), true, seed);
+            }
             foreach (var item in Items(folder.Data, folder.Deleted))
             {
                 uint start = item.Start;
@@ -185,7 +206,7 @@ internal sealed class FatVolume : LostVolume
                 if (!item.Deleted || item.Size <= 0 || start == 0) continue;
                 pending.Add((item, folder.Path, folder.Near));
             }
-            progress(Math.Min(0.8, done / (done + 1.0 + queue.Count)));
+            progress(Math.Min(0.8, done / (done + 1.0 + queue.Count + seeds.Count)));
         }
 
         foreach (var ((item, path, _), start) in Locate(pending, anchors, token))
@@ -235,7 +256,8 @@ internal sealed class FatVolume : LostVolume
         {
             token.ThrowIfCancellationRequested();
             uint start = file.Item.Start;
-            if (!_fat32 || start >> 16 != 0 || _fat.Length <= 65536) { Place(file, start); continue; }
+            // Only marking an entry as deleted costs it the upper half; in a folder that was dropped whole it is still there.
+            if (!_fat32 || start >> 16 != 0 || !file.Item.Marked || _fat.Length <= 65536) { Place(file, start); continue; }
             var free = Candidates(start).Where(c => _fat[c] == 0).ToList();
             if (free.Count == 0) { Place(file, start); continue; }
             if (free.Count == 1) { Place(file, free[0]); continue; }
@@ -339,7 +361,7 @@ internal sealed class FatVolume : LostVolume
             if (stem.Any(char.IsControl) || ext.Any(char.IsControl)) return null;
             name = ext.Length > 0 ? stem + "." + ext : stem;
         }
-        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Created(e), deleted || parentDeleted);
+        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Created(e), deleted || parentDeleted, deleted);
     }
 
     /// <summary>FAT keeps local time.</summary>
@@ -414,28 +436,74 @@ internal sealed class ExFatVolume : LostVolume
         return data;
     }
 
+    /// <summary>The entries of one file, with the mark "in use" set; null when they do not belong together.</summary>
+    private static byte[]? Set(ReadOnlySpan<byte> d, int at)
+    {
+        if (at + 96 > d.Length || (d[at] & 0x7F) != 0x05) return null;
+        int more = d[at + 1];
+        if (more is < 2 or > 18 || at + (more + 1) * 32 > d.Length || (d[at + 32] & 0x7F) != 0x40) return null;
+        var set = d.Slice(at, (more + 1) * 32).ToArray();
+        for (int i = 0; i < set.Length; i += 32) set[i] |= 0x80;
+        ushort sum = 0;
+        for (int i = 0; i < set.Length; i++) if (i is not (2 or 3)) sum = (ushort)((sum << 15 | sum >> 1) + set[i]);
+        return sum == U16(set, 2) ? set : null; // otherwise partly overwritten by a newer entry
+    }
+
+    /// <summary>The first complete entry may lie a little further on when the folder continues from another cluster.</summary>
+    public override bool IsFolder(ReadOnlySpan<byte> d, long cluster)
+    {
+        if ((d[0] & 0x7F) is not (0x05 or 0x40 or 0x41)) return false;
+        for (int at = 0; at < 20 * 32 && at + 96 <= d.Length; at += 32) if (Set(d, at) is not null) return true;
+        return false;
+    }
+
+    /// <summary>Stray folders, first those that no other stray folder names.</summary>
+    private Queue<uint> Seeds(HashSet<uint> stray)
+    {
+        var inner = new HashSet<uint>();
+        var part = new byte[Cluster];
+        foreach (uint c in stray)
+        {
+            Source.Read(ClusterBase + (c - 2L) * Cluster, part);
+            for (int at = 0; at + 96 <= part.Length && part[at] != 0; at += 32) if (Set(part, at) is { } set && (set[4] & 0x10) != 0) inner.Add(U32(set, 52));
+        }
+        return new(stray.Where(c => !inner.Contains(c)).Order().Concat(stray.Where(inner.Contains).Order()));
+    }
+
     public override List<LostFile> Deleted(Action<double> progress, CancellationToken token)
     {
         var result = new List<LostFile>();
         var queue = new Queue<(string Path, byte[] Data, bool Deleted)>();
         queue.Enqueue(("", Data(_root, long.MaxValue, false, false), false));
         var visited = new HashSet<uint> { _root };
-        for (int done = 0; queue.TryDequeue(out var folder); done++)
+        var stray = Stray.Select(c => (uint)(c + 2)).ToHashSet();
+        var seeds = Seeds(stray);
+        int nameless = 0;
+        for (int done = 0; ; done++)
         {
             token.ThrowIfCancellationRequested();
+            if (!queue.TryDequeue(out var folder))
+            {
+                if (!seeds.TryDequeue(out uint seed)) break;
+                if (!visited.Add(seed)) continue;
+                using var joined = new MemoryStream();
+                var part = new byte[Cluster];
+                // A folder that has filled its cluster usually goes on in the next one.
+                for (uint c = seed; ;)
+                {
+                    Source.Read(ClusterBase + (c - 2L) * Cluster, part);
+                    joined.Write(part);
+                    if (part[Cluster - 32] == 0 || !stray.Contains(++c) || !visited.Add(c)) break;
+                }
+                folder = (Nameless(++nameless), joined.ToArray(), true);
+            }
             var d = folder.Data;
             for (int at = 0; at + 96 <= d.Length; at += 32)
             {
                 if (d[at] == 0) break;
-                if ((d[at] & 0x7F) != 0x05) continue;
+                if (Set(d, at) is not { } set) continue;
                 int more = d[at + 1];
-                if (more is < 2 or > 18 || at + (more + 1) * 32 > d.Length || (d[at + 32] & 0x7F) != 0x40) continue;
                 bool deleted = (d[at] & 0x80) == 0 || folder.Deleted;
-                var set = d.AsSpan(at, (more + 1) * 32).ToArray();
-                for (int i = 0; i < set.Length; i += 32) set[i] |= 0x80;
-                ushort sum = 0;
-                for (int i = 0; i < set.Length; i++) if (i is not (2 or 3)) sum = (ushort)((sum << 15 | sum >> 1) + set[i]);
-                if (sum != U16(set, 2)) continue; // partly overwritten by a newer entry
                 var text = new StringBuilder();
                 for (int i = 64; i < set.Length; i += 32) if (set[i] == 0xC1) text.Append(Encoding.Unicode.GetString(set, i + 2, 30));
                 string name = text.ToString(0, Math.Min(text.Length, set[35]));
@@ -446,6 +514,7 @@ internal sealed class ExFatVolume : LostVolume
                 if ((set[4] & 0x10) != 0)
                 {
                     if (!Exists(start) || !visited.Add(start) || deleted && !IsFree(start - 2)) continue;
+                    if (stray.Count > 0) foreach (var e in Follow(start, Math.Min(size, 64 << 20), contiguous).Extents) for (long o = e.Offset; o < e.Offset + e.Length; o += Cluster) visited.Add((uint)((o - ClusterBase) / Cluster + 2));
                     queue.Enqueue((folder.Path.Length == 0 ? name : folder.Path + "\\" + name, Data(start, size, contiguous, deleted), deleted));
                     continue;
                 }
@@ -460,7 +529,7 @@ internal sealed class ExFatVolume : LostVolume
                     Blocks = Source, Extents = extents, Guessed = guessed, Intact = covered < size ? (double)covered / size : 1,
                 });
             }
-            progress(Math.Min(0.99, done / (done + 1.0 + queue.Count)));
+            progress(Math.Min(0.99, done / (done + 1.0 + queue.Count + seeds.Count)));
         }
         return result;
     }

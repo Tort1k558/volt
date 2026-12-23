@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | **Speed** | CPU (integer, floating point, SIMD), applications (zlib, AES-256-GCM, SHA-256, sorting, ray tracing), memory, L1/L2/L3, **GPU** (FP32, VRAM bandwidth, PCIe transfers via Direct3D 11 compute). Median of five runs, history, Volt Score, **community comparison**. |
-| **File recovery** | Deleted files on NTFS, exFAT and FAT: recycle bin, existing shadow copies, records of the file system (names, folders, fragmented and compressed files, emptied recycle bin) and search by content. Judges every file, previews pictures and text, only reads the searched drive. On SSDs deleted files are usually gone. Administrator rights. |
+| **File recovery** | Deleted files on NTFS, exFAT and FAT: recycle bin, existing shadow copies, records of the file system (names, folders, fragmented and compressed files, emptied recycle bin) and search by content. After quick formatting it finds the earlier file tables with their names. Judges every file, previews pictures and text, only reads the searched drive. On SSDs deleted files are usually gone. Administrator rights. |
 | **Drive speed** | The four tests of CrystalDiskMark's standard profile (SEQ1M Q8T1 and Q1T1, RND4K Q32T1 and Q1T1), reading and writing, as MB/s, IOPS or response time; verdict for the kind of drive, comparison with the previous measurement. Notices when other programs used the drive during the test and does not blame the drive then. |
 | **Crackling and hitches** | Measures how long every driver keeps the processor (DPC/ISR, the method of LatencyMon) and names the one that does it again and again, with advice for its kind. Administrator rights. |
 | **Memory latency** | In Speed: latency curve from L1 to RAM and between cores. |

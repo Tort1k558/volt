@@ -32,6 +32,12 @@ internal abstract class LostVolume(IBlockSource source)
     public abstract long Clusters { get; }
     public abstract bool IsFree(long cluster);
     public abstract List<LostFile> Deleted(Action<double> progress, CancellationToken token);
+    /// <summary>Folders found in free space; those that no other folder leads to are searched as well.</summary>
+    public IReadOnlyList<long> Stray { get; set; } = [];
+    /// <summary>Whether a free cluster holds entries of a folder of this file system.</summary>
+    public virtual bool IsFolder(ReadOnlySpan<byte> data, long cluster) => false;
+    /// <summary>The name of a folder stood in the main folder, which formatting has emptied.</summary>
+    protected static string Nameless(int number) => $"Folder {number:000}";
 
     /// <summary>Bytes of an extent that belong to existing files now.</summary>
     public long Occupied(Extent e)
@@ -121,6 +127,106 @@ internal sealed class NtfsVolume : LostVolume
         new ExtentStream(source, Extents(map.Pieces), Math.Max(map.Size, _bitmap.Length)).ReadExactly(_bitmap);
     }
 
+    /// <summary>
+    /// The file table from before the drive was formatted, put together from its records in free space. Null when there is
+    /// none, or when its files do not lie where it says (then it belonged to something else, for example a virtual disk).
+    /// </summary>
+    internal static NtfsVolume? Former(IBlockSource source, IReadOnlyList<(long Offset, uint Number)> records, IReadOnlyList<long> indexes)
+    {
+        // Within a piece of a table the numbers count up with the place. Single matches are data that looks similar.
+        var pieces = records.GroupBy(r => r.Offset - (long)r.Number * FreeSweep.Record).ToDictionary(g => g.Key, g => g.Count());
+        var best = new Dictionary<uint, (long Offset, int Weight)>();
+        foreach (var (offset, number) in records)
+        {
+            int weight = pieces[offset - (long)number * FreeSweep.Record];
+            if (weight >= 4 && number < 200_000_000 && (!best.TryGetValue(number, out var other) || other.Weight < weight)) best[number] = (offset, weight);
+        }
+        if (best.Count == 0) return null;
+
+        var table = new List<Extent>();
+        long next = 0;
+        foreach (var (number, place) in best.OrderBy(b => b.Key))
+        {
+            if (number > next) table.Add(new(-1, (number - next) * FreeSweep.Record));
+            if (table.Count > 0 && table[^1] is { Offset: >= 0 } last && last.Offset + last.Length == place.Offset) table[^1] = last with { Length = last.Length + FreeSweep.Record };
+            else table.Add(new(place.Offset, FreeSweep.Record));
+            next = number + 1L;
+        }
+
+        // Every file tells its space in bytes and in clusters, which gives the size of a cluster at that time.
+        var votes = new Dictionary<int, int>();
+        var record = new byte[FreeSweep.Record];
+        foreach (var place in best.Values.Where((_, i) => i % Math.Max(1, best.Count / 2000) == 0))
+        {
+            source.Read(place.Offset, record);
+            if (Valid(record) && ClusterOf(record) is { } size) votes[size] = votes.GetValueOrDefault(size) + 1;
+        }
+        var former = new NtfsVolume(source, table, votes.Count > 0 ? votes.MaxBy(v => v.Value).Key : 4096);
+
+        // The new table lies where the old one began and has overwritten the oldest records, often the main folders. Their
+        // names are still in the lists of contents of the folders above them.
+        former._names = [];
+        var block = new byte[4096];
+        foreach (long at in indexes)
+        {
+            source.Read(at, block);
+            if (MftScanner.Repair(block, 512)) FolderNames(block, former._names);
+        }
+
+        int known = 0, fits = 0;
+        var head = new byte[16];
+        foreach (var file in former.All(_ => { }, default).Where(x => FileCheck.Knows(x.Extension) && x.Extents.Count > 0 && x.Extents[0].Offset >= 0).Take(200))
+        {
+            source.Read(file.Extents[0].Offset, head);
+            known++;
+            if (FileCheck.HeaderFits(file.Extension, head) == true) fits++;
+        }
+        return known >= 10 && fits * 20 < known ? null : former;
+    }
+
+    private NtfsVolume(IBlockSource source, List<Extent> table, int cluster) : base(source) =>
+        (_table, Cluster, _record, _bitmap, TableBytes) = (table, cluster, FreeSweep.Record, [], table.Sum(e => e.Length));
+
+    /// <summary>Only in a table that is no longer in use: folders by number, from lists of contents.</summary>
+    private Dictionary<int, Folder>? _names;
+
+    private static void FolderNames(ReadOnlySpan<byte> block, Dictionary<int, Folder> names)
+    {
+        int from = 24 + (int)Math.Min(4096u, BinaryPrimitives.ReadUInt32LittleEndian(block[24..])), end = 24 + (int)Math.Min(4072u, BinaryPrimitives.ReadUInt32LittleEndian(block[28..]));
+        for (int at = from; at + 16 + 66 <= end;)
+        {
+            var e = block[at..end];
+            int length = BinaryPrimitives.ReadUInt16LittleEndian(e[8..]), key = BinaryPrimitives.ReadUInt16LittleEndian(e[10..]);
+            if (length < 16 || length > e.Length || (BinaryPrimitives.ReadUInt16LittleEndian(e[12..]) & 2) != 0) return;
+            at += length;
+            var n = e[16..];
+            if (key < 66 || key > length - 16 || n[64] * 2 + 66 > key || n[65] == 2 || (BinaryPrimitives.ReadUInt32LittleEndian(n[56..]) & 0x10000000) == 0) continue;
+            long reference = Long(e);
+            names[(int)(reference & RecordMask)] = new(Encoding.Unicode.GetString(n.Slice(66, n[64] * 2)), Long(n), (ushort)(reference >> 48), true);
+        }
+    }
+
+    private static int? ClusterOf(ReadOnlySpan<byte> record)
+    {
+        for (int at = BinaryPrimitives.ReadUInt16LittleEndian(record[20..]); at + 64 <= record.Length;)
+        {
+            var a = record[at..];
+            int length = BinaryPrimitives.ReadInt32LittleEndian(a[4..]);
+            uint type = BinaryPrimitives.ReadUInt32LittleEndian(a);
+            if (type == uint.MaxValue || length < 24 || length > a.Length) return null;
+            if (type == 0x80 && a[8] != 0 && length >= 64 && BinaryPrimitives.ReadUInt16LittleEndian(a[12..]) == 0 && Long(a[16..]) == 0)
+            {
+                long clusters = Long(a[24..]) + 1, bytes = Long(a[40..]);
+                return clusters > 0 && bytes % clusters == 0 && bytes / clusters is >= 512 and <= 2 << 20 and var size && (size & (size - 1)) == 0 ? (int)size : null;
+            }
+            at += length;
+        }
+        return null;
+    }
+
+    /// <summary>Every file of the table, existing or deleted; for a table that is no longer in use.</summary>
+    internal List<LostFile> All(Action<double> progress, CancellationToken token) => Files(null, (_, _) => true, progress, token);
+
     private long TableBytes { get; }
     public override bool IsFree(long c) => c >= 0 && c < Clusters && (_bitmap[c >> 3] & (1 << (int)(c & 7))) == 0;
 
@@ -200,7 +306,8 @@ internal sealed class NtfsVolume : LostVolume
     public List<LostFile> MissingIn(Dictionary<int, ushort> live, Action<double> progress, CancellationToken token) =>
         Files(deleted: false, (record, sequence) => !live.TryGetValue(record, out ushort now) || now != sequence, progress, token);
 
-    private List<LostFile> Files(bool deleted, Func<int, ushort, bool> wanted, Action<double> progress, CancellationToken token)
+    /// <param name="deleted">Which files: deleted, existing, or null for both.</param>
+    private List<LostFile> Files(bool? deleted, Func<int, ushort, bool> wanted, Action<double> progress, CancellationToken token)
     {
         var folders = new Dictionary<int, Folder>();
         // Millions of records are normal on an old drive: a finished file is kept instead of its record, and only those
@@ -248,6 +355,7 @@ internal sealed class NtfsVolume : LostVolume
             if (result.Count >= nextSweep) { Sweep(final: false); nextSweep = result.Count + 200_000; }
         }
 
+        if (_names is not null) foreach (var (number, folder) in _names) folders.TryAdd(number, folder);
         foreach (var (number, e) in waiting)
         {
             if (continued.TryGetValue(number, out var parts))
@@ -278,7 +386,7 @@ internal sealed class NtfsVolume : LostVolume
                 if (!places.TryGetValue(parent, out var place))
                 {
                     DateTime? emptied = null;
-                    var (path, known) = PathOf(parent, folders, notes, ref emptied);
+                    var (path, known) = PathOf(parent, folders, notes, ref emptied, _names is not null);
                     places[parent] = place = (path, known, emptied);
                 }
                 if (final && file.Name.StartsWith("$R", StringComparison.OrdinalIgnoreCase) && notes.TryGetValue((parent & RecordMask, file.Name[2..].ToUpperInvariant()), out var o))
@@ -313,7 +421,7 @@ internal sealed class NtfsVolume : LostVolume
             parents.Add(e.Parent);
             result.Add(new LostFile
             {
-                Name = e.Name, Size = e.Size, Source = deleted ? LostSource.FileTable : LostSource.ShadowCopy,
+                Name = e.Name, Size = e.Size, Source = deleted == false ? LostSource.ShadowCopy : LostSource.FileTable,
                 ModifiedUtc = Time(e.Modified), Newest = Time(Math.Max(e.Changed, Math.Max(e.Created, e.Modified))) ?? default,
                 Blocks = Source, InRecord = e.Resident is null ? null : new(this, number, e.Resident.Length), Extents = extents.Count == 0 ? [] : Cut(extents, e.Size, packed).ToArray(), Valid = e.Valid,
                 CompressionUnit = packed && e.UnitShift > 0 ? Cluster << e.UnitShift : 0, Encrypted = (e.DataFlags & 0x4000) != 0,
@@ -348,7 +456,7 @@ internal sealed class NtfsVolume : LostVolume
 
     private static string Relative(string path) => path.Length >= 2 && path[1] == ':' ? path[2..].Trim('\\') : path.Trim('\\');
 
-    private static (string Path, bool Known) PathOf(long parent, Dictionary<int, Folder> folders, Dictionary<(long, string), (string Path, DateTime? Deleted)> original, ref DateTime? removed)
+    private static (string Path, bool Known) PathOf(long parent, Dictionary<int, Folder> folders, Dictionary<(long, string), (string Path, DateTime? Deleted)> original, ref DateTime? removed, bool former)
     {
         var parts = new List<string>();
         for (int depth = 0; depth < 128; depth++)
@@ -356,7 +464,14 @@ internal sealed class NtfsVolume : LostVolume
             int number = (int)(parent & RecordMask);
             if (number == Root) { parts.Reverse(); return (string.Join('\\', parts), true); }
             // The sequence number grows by one when a record is given back; anything else is a different folder.
-            if (!folders.TryGetValue(number, out var f) || (ushort)(parent >> 48) is var s && f.Sequence != s && (f.Used || f.Sequence != (ushort)(s + 1))) break;
+            if (!folders.TryGetValue(number, out var f) || (ushort)(parent >> 48) is var s && f.Sequence != s && (f.Used || f.Sequence != (ushort)(s + 1)))
+            {
+                if (!former) break;
+                // The files of a folder without a name still belong together.
+                parts.Add(Nameless(number));
+                parts.Reverse();
+                return (string.Join('\\', parts), true);
+            }
             if (f.Name.StartsWith("$R", StringComparison.OrdinalIgnoreCase) && original.TryGetValue((f.Parent & RecordMask, f.Name[2..].ToUpperInvariant()), out var o))
             {
                 removed = o.Deleted;

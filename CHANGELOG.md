@@ -3,6 +3,31 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.52.0-alpha.1] — 2026-12-23
+
+### Added
+- **File recovery after quick formatting, with names.** Formatting writes new, empty tables but leaves the old ones lying in free space. The thorough search now finds records of an earlier NTFS file table, also under exFAT or FAT32, and earlier folders of FAT32 and exFAT. On virtual disks with about 530 files:
+
+  | Formatted | Came back before | Now | with their own name |
+  |---|---|---|---|
+  | NTFS → exFAT | 46 | 535 of 535 | 535 |
+  | NTFS → FAT32 | 333 | 535 of 535 | 535 |
+  | NTFS → NTFS | 333 | 495 of 535 | 320 |
+  | exFAT → exFAT | 365 | 515 of 527 | 445 |
+  | FAT32 → FAT32 | 365 | 503 of 527 | 463 |
+
+  Before, none had a name. The names of the main folders are lost on exFAT and FAT32 ("Folder 001"). Cards that were FAT32 or exFAT and got another file system are still searched only by content, and so are lost partitions.
+
+### Changed
+- "Also search by content" is now called "Search thoroughly, also after formatting"; it reads the free space once, as before.
+- Deleted files on NTFS: after new files had been written, 298 of 324 test files came back instead of 277.
+
+### Tested
+- The list of a real, unformatted SSD with 94,000 deleted files is exactly the same as before, in about the same time. A real formatted memory card was not available.
+
+### По-русски
+- **Восстановление после быстрого форматирования, с именами.** Если NTFS отформатировали в exFAT или FAT32, на пробном диске вернулись все 535 файлов с именами и папками, а раньше имён не было совсем. В «Восстановлении» включите «Искать тщательно».
+
 ## [0.51.0-alpha.1] — 2026-12-23
 
 ### Added

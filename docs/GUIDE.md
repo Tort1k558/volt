@@ -41,7 +41,9 @@ The first step is usually the **Memory test**: close other programs and choose a
 2. **File recovery** → choose the drive → Search. Every file is judged; pictures and text can be seen before saving.
 3. Save to **another** drive.
 
-On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good. Volt does not recover formatted drives yet.
+On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good.
+
+**Formatted by mistake?** Turn on "Search thoroughly": quick formatting does not erase the files themselves. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
 
 ## 7. No space left, slow start
 

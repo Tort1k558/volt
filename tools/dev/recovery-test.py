@@ -143,6 +143,12 @@ def main():
         state.write_text(json.dumps({'files': files, 'deleted': []}), encoding='utf-8')
         print('written', len(files))
         return
+    if mode == 'all':
+        # Before formatting: everything will be lost.
+        state = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding='utf-8'))
+        state['deleted'] = [n for n in state['files'] if (pathlib.Path(folder) / n).exists()]
+        pathlib.Path(sys.argv[3]).write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+        print('all', len(state['deleted'])); return
     if mode == 'image': return image(folder, check_place(sys.argv[3]))
     s = json.loads(state.read_text(encoding='utf-8'))
     if mode == 'delete':
@@ -166,7 +172,7 @@ def main():
         by_hash = {}
         for p in (folder / 'files').rglob('*') if (folder / 'files').exists() else []:
             if p.is_file(): by_hash.setdefault(hashlib.sha256(p.read_bytes()).hexdigest(), []).append(p.relative_to(folder / 'files').as_posix())
-        named = content = 0
+        named = content = own = 0
         missing, table = [], {}
         for n in s['deleted']:
             h = s['files'][n][0]
@@ -174,10 +180,11 @@ def main():
             exact = n in got
             named += exact
             content += bool(got)
+            own += any(g.split('/')[-1] == n.split('/')[-1] for g in got)
             states = promise.get(n, [('-', 'not listed')])
             table.setdefault(states[0][1], [0, 0])[0 if got else 1] += 1
             if not got: missing.append((n, s['files'][n][1], states[0][1]))
-        print(f'deleted {len(s["deleted"])}: content identical {content}, also name and folder {named}')
+        print(f'deleted {len(s["deleted"])}: content identical {content}, own name {own}, also folder {named}')
         print('promise -> [identical, not]:', table)
         groups = {}
         for n in s['deleted']:

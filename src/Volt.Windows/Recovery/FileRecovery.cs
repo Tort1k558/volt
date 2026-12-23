@@ -24,7 +24,7 @@ public static class RecycleInfo
 
 public sealed record RecoveryOptions
 {
-    /// <summary>Also look through the free space for files that no table knows; reads the whole free space.</summary>
+    /// <summary>Also look through the free space for tables from before formatting and for files that no table knows; reads all of it.</summary>
     public bool ByContent { get; init; }
     public bool ShadowCopies { get; init; } = true;
     /// <summary>Also list files of Windows and programs.</summary>
@@ -73,7 +73,15 @@ public sealed class FileRecovery : IDisposable
         _open.Add(source);
         var volume = LostVolume.Open(source);
         volume.OnlyPersonal = !options.SystemFiles;
+        var sweep = options.ByContent ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token) : null;
+        if (sweep is not null) volume.Stray = sweep.Folders;
         var table = volume.Deleted(p => progress?.Report(new("table", p, files.Count)), token);
+        if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
+        {
+            former.OnlyPersonal = volume.OnlyPersonal;
+            var present = table.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            table.AddRange(former.All(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
+        }
         int copies = 0;
         if (options.ShadowCopies && !_image && volume is NtfsVolume live) copies = Shadows(live, files, progress, token);
 
@@ -83,7 +91,7 @@ public sealed class FileRecovery : IDisposable
         Assess(volume, table, (source as VolumeSource)?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token);
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
-        if (options.ByContent) files.AddRange(Content(volume, source, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token));
+        if (sweep is not null) files.AddRange(Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token));
         var drive = source as VolumeSource;
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted);
     }
@@ -231,46 +239,34 @@ public sealed class FileRecovery : IDisposable
     }
 
     // ---- content of the free space ----
-    internal static List<LostFile> Content(LostVolume volume, IBlockSource source, List<LostFile> known, Action<double, int> progress, CancellationToken token)
+    internal static List<LostFile> Content(LostVolume volume, IBlockSource source, FreeSweep sweep, List<LostFile> known, Action<double, int> progress, CancellationToken token)
     {
         var result = new List<LostFile>();
         var starts = known.Where(f => f.State is LostState.Whole or LostState.Likely && f.Extents.Count > 0).Select(f => f.Extents[0].Offset).ToHashSet();
-        int cluster = volume.Cluster, per = Math.Max(1, (4 << 20) / cluster);
-        var buffer = new byte[per * cluster];
+        int cluster = volume.Cluster, done = 0;
         long skip = 0;
         var numbers = new Dictionary<string, int>();
-        for (long first = 0; first < volume.Clusters; first += per)
+        foreach (var (at, format) in sweep.Starts)
         {
             token.ThrowIfCancellationRequested();
-            progress((double)first / volume.Clusters, result.Count);
-            int count = (int)Math.Min(per, volume.Clusters - first);
-            bool any = false;
-            for (int i = 0; i < count && !any; i++) any = volume.IsFree(first + i);
-            if (!any || first + count <= skip) continue;
-            source.Read(volume.ClusterBase + first * cluster, buffer.AsSpan(0, count * cluster));
-            for (int i = 0; i < count; i++)
+            if ((done++ & 63) == 0) progress((double)done / sweep.Starts.Count, result.Count);
+            if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
+            var extents = Free(volume, at, 8L << 30);
+            long room = extents.Sum(e => e.Length);
+            if (FileCheck.Measure(format, new ExtentStream(source, extents, room)) is not { } size) continue;
+            var own = new List<Extent>();
+            long left = size;
+            foreach (var e in extents) { if (left <= 0) break; own.Add(e with { Length = Math.Min(e.Length, left) }); left -= e.Length; }
+            using var stream = new ExtentStream(source, own, size);
+            string extension = format == "zip" ? FileCheck.ZipKind(stream) : format;
+            bool? complete = FileCheck.Complete(extension, stream);
+            int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
+            result.Add(new LostFile
             {
-                long at = first + i;
-                if (at < skip || !volume.IsFree(at)) continue;
-                string? format = FileCheck.Detect(buffer.AsSpan(i * cluster, 16));
-                if (format is null || !FileCheck.Searchable.Contains(format) || starts.Contains(volume.ClusterBase + at * cluster)) continue;
-                var extents = Free(volume, at, 8L << 30);
-                long room = extents.Sum(e => e.Length);
-                if (FileCheck.Measure(format, new ExtentStream(source, extents, room)) is not { } size) continue;
-                var own = new List<Extent>();
-                long left = size;
-                foreach (var e in extents) { if (left <= 0) break; own.Add(e with { Length = Math.Min(e.Length, left) }); left -= e.Length; }
-                using var stream = new ExtentStream(source, own, size);
-                string extension = format == "zip" ? FileCheck.ZipKind(stream) : format;
-                bool? complete = FileCheck.Complete(extension, stream);
-                int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
-                result.Add(new LostFile
-                {
-                    Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true,
-                    State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
-                });
-                skip = (own[^1].Offset + own[^1].Length - volume.ClusterBase + cluster - 1) / cluster;
-            }
+                Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true,
+                State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
+            });
+            skip = (own[^1].Offset + own[^1].Length - volume.ClusterBase + cluster - 1) / cluster;
         }
         return result;
     }

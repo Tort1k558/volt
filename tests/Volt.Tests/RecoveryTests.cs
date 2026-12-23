@@ -45,9 +45,12 @@ public class RecoveryTests
         {
             var source = new MemorySource(Data);
             var volume = LostVolume.Open(source);
+            var sweep = content ? FreeSweep.Run(volume, source, (_, _) => { }, default) : null;
+            if (sweep is not null) volume.Stray = sweep.Folders;
             var files = volume.Deleted(_ => { }, default);
+            if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former) files.AddRange(former.All(_ => { }, default));
             FileRecovery.Assess(volume, files, 1, _ => { }, default);
-            if (content) files.AddRange(FileRecovery.Content(volume, source, files, (_, _) => { }, default));
+            if (sweep is not null) files.AddRange(FileRecovery.Content(volume, source, sweep, files, (_, _) => { }, default));
             return files;
         }
     }
@@ -169,4 +172,81 @@ public class RecoveryTests
 
     [Fact]
     public void The_searched_drive_is_refused_as_target() => Assert.True(FileRecovery.SameVolume(Path.GetTempPath(), Path.Combine(Path.GetTempPath(), "x", "y")));
+
+    /// <summary>Entry of a folder; attribute 0x10 = folder.</summary>
+    private static byte[] Entry(string name, byte attribute, int cluster, int size)
+    {
+        var e = new byte[32];
+        Encoding.ASCII.GetBytes(name).CopyTo(e, 0);
+        e[11] = attribute;
+        BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(24), 46 << 9 | 12 << 5 | 3);
+        BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(26), (ushort)cluster);
+        BinaryPrimitives.WriteInt32LittleEndian(e.AsSpan(28), size);
+        return e;
+    }
+
+    [Fact]
+    public void Folders_from_before_formatting_give_names_back()
+    {
+        var fat = new Fat16(); // empty tables and an empty main folder, as after quick formatting
+        byte[] zip = Zip();
+        fat.Write(200, [.. Entry(".          ", 0x10, 200, 0), .. Entry("..         ", 0x10, 0, 0), .. Entry("SUMMER     ", 0x10, 300, 0)]);
+        fat.Write(300, [.. Entry(".          ", 0x10, 300, 0), .. Entry("..         ", 0x10, 200, 0), .. Entry("LETTER  ZIP", 0x20, 400, zip.Length)]);
+        fat.Write(400, zip);
+        Assert.Empty(fat.Scan());
+        var f = Assert.Single(fat.Scan(content: true)); // once, and not a second time by content
+        Assert.Equal(("LETTER.ZIP", "Folder 001\\SUMMER", LostSource.FileTable), (f.Name, f.Folder, f.Source));
+        using var s = f.Open();
+        var got = new byte[zip.Length];
+        s.ReadExactly(got);
+        Assert.Equal(zip, got);
+    }
+
+    /// <summary>A record of an NTFS file table; <paramref name="runs"/> = places in clusters, null for a folder.</summary>
+    private static byte[] FileRecord(uint number, string name, uint parent, long size, params (long Lcn, int Count)[] runs)
+    {
+        var d = new byte[1024];
+        Encoding.ASCII.GetBytes("FILE").CopyTo(d, 0);
+        void W16(int at, int v) => BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(at), (ushort)v);
+        void W32(int at, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(at), v);
+        void W64(int at, long v) => BinaryPrimitives.WriteInt64LittleEndian(d.AsSpan(at), v);
+        W16(4, 48); W16(6, 3); W16(16, 1); W16(20, 56); W16(22, runs.Length == 0 ? 3 : 1); W32(28, 1024); W32(44, number);
+        int at = 56, value = 66 + name.Length * 2, length = (24 + value + 7) / 8 * 8;
+        W32(at, 0x30); W32(at + 4, (uint)length); W32(at + 16, (uint)value); W16(at + 20, 24);
+        W64(at + 24, parent | 1L << 48); d[at + 24 + 64] = (byte)name.Length; d[at + 24 + 65] = 1;
+        Encoding.Unicode.GetBytes(name).CopyTo(d, at + 24 + 66);
+        at += length;
+        if (runs.Length > 0)
+        {
+            int clusters = runs.Sum(r => r.Count);
+            W32(at, 0x80); W32(at + 4, 96); d[at + 8] = 1; W64(at + 24, clusters - 1); W16(at + 32, 64);
+            W64(at + 40, clusters * 4096L); W64(at + 48, size); W64(at + 56, size);
+            int p = at + 64; long last = 0;
+            foreach (var (lcn, count) in runs) { d[p++] = 0x21; d[p++] = (byte)count; W16(p, (short)(lcn - last)); p += 2; last = lcn; }
+            at += 96;
+        }
+        W32(at, uint.MaxValue);
+        W16(48, 1);
+        foreach (int k in new[] { 1, 2 }) { W16(48 + k * 2, d[k * 512 - 2] | d[k * 512 - 1] << 8); W16(k * 512 - 2, 1); }
+        return d;
+    }
+
+    [Fact]
+    public void An_ntfs_table_survives_formatting_with_another_file_system()
+    {
+        var fat = new Fat16();
+        var content = new byte[7000];
+        new Random(3).NextBytes(content);
+        // The drive was NTFS with clusters of 4096 bytes; the file lies in two pieces.
+        content[..4096].CopyTo(fat.Data, 100 * 4096);
+        content[4096..].CopyTo(fat.Data, 150 * 4096);
+        byte[][] table = [FileRecord(40, "Holiday", 5, 0), FileRecord(41, "Lake", 40, 0), FileRecord(42, "boat.dat", 41, 7000, (100, 1), (150, 1)), FileRecord(43, "empty", 5, 0)];
+        for (int i = 0; i < table.Length; i++) table[i].CopyTo(fat.Data, 300 * 4096 + i * 1024);
+        var f = Assert.Single(fat.Scan(content: true));
+        Assert.Equal(("boat.dat", "Holiday\\Lake", false, LostState.Likely), (f.Name, f.Folder, f.FolderUnknown, f.State));
+        using var s = f.Open();
+        var got = new byte[content.Length];
+        s.ReadExactly(got);
+        Assert.Equal(content, got);
+    }
 }

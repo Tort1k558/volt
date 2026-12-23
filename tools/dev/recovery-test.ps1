@@ -8,12 +8,14 @@ function Say($t) { $t | ForEach-Object { "$_" } | Add-Content $Log -Encoding utf
 function Run-DiskScript([string[]]$lines) { $f = "$base\dp.txt"; $lines | Set-Content $f -Encoding ascii; $o = diskpart.exe /s $f; if ($LASTEXITCODE) { Say "diskpart failed: $($o -join ' ')" } }
 Set-Content $Log '' -Encoding utf8
 New-Item -ItemType Directory -Force $base | Out-Null
+# "format-ntfs-exfat": filled as NTFS, then quickly formatted as exFAT.
 foreach ($case in $Cases) {
-    $fs = if ($case -in 'ntfs', 'trim', 'shadow') { 'ntfs' } elseif ($case -eq 'fat32full') { 'fat32' } else { $case }
+    $formatted = if ($case -match '^format-(\w+)-(\w+)$') { $Matches[2] } else { '' }; $before = if ($formatted) { $Matches[1] } else { '' }
+    $fs = if ($formatted) { $before } elseif ($case -in 'ntfs', 'trim', 'shadow') { 'ntfs' } elseif ($case -eq 'fat32full') { 'fat32' } else { $case }
     # Virtual disks keep deleted data like a hard disk; what an SSD does can only be seen on a real one.
     $file = if ($case -eq 'trim') { "$base\$case.vhdx" } else { "$base\$case.vhd" }
     $kind = if ($case -eq 'trim') { 'expandable' } else { 'fixed' }
-    $size = if ($case -eq 'fat32') { 700 } elseif ($case -eq 'fat32full') { 1300 } elseif ($case -eq 'shadow') { 2000 } else { 450 }
+    $size = if ($case -eq 'fat32' -or $case -match 'fat32') { if ($case -eq 'fat32full') { 1300 } else { 700 } } elseif ($case -eq 'fat32full') { 1300 } elseif ($case -eq 'shadow') { 2000 } else { 450 }
     $fill = if ($case -eq 'fat32full') { 1100 } else { 200 }   # nearly full: files lie everywhere on the volume
     $unit = if ($fs -eq 'fat32') { ' unit=4096' } else { '' }
     $m = "$base\m-$case"; $out = "$base\out-$case"; $state = "$base\$case.json"
@@ -34,6 +36,16 @@ foreach ($case in $Cases) {
             $volume = (mountvol $m /L | Select-Object -First 1).Trim()
             $made = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = $volume; Context = 'ClientAccessible' }
             Say "shadow copy: result $($made.ReturnValue)"
+        }
+        if ($formatted) {
+            Say (& $Python "$here\recovery-test.py" all $m $state 2>&1)
+            $unit = if ($formatted -eq 'fat32') { ' unit=4096' } else { '' }
+            Run-DiskScript @("select vdisk file=`"$file`"", 'select partition 1', "format fs=$formatted quick label=voltrec$unit")
+            Flush
+            Say (& $Python "$here\recovery-test.py" image $m $img 2>&1)
+            Try-Recover 'formatted, search in the tables only' $img @()
+            Try-Recover 'formatted, thorough search' $img @('content')
+            continue
         }
         Say (& $Python "$here\recovery-test.py" delete $m $state 2>&1)
         Flush

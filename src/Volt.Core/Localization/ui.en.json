@@ -1929,8 +1929,8 @@
   "rec.chance.ssd.text": "An SSD erases deleted files itself, usually within seconds, and no program can bring them back. The recycle bin and shadow copies of Windows can still help; Volt looks there first.",
   "rec.chance.unknown": "Chances unknown",
   "rec.chance.unknown.text": "Windows does not say what kind of drive this is. On an SSD deleted files are usually gone.",
-  "rec.byContent": "Also search by content",
-  "rec.byContent.text": "Finds photos, videos, documents and archives that no list mentions any more, but without names. Reads all free space, so it takes long.",
+  "rec.byContent": "Search thoroughly, also after formatting",
+  "rec.byContent.text": "Reads all free space and finds earlier file tables with their names, and photos, videos, documents and archives by content. Takes long. Helps after quick formatting and when the ordinary search finds too little.",
   "rec.step.bin": "Looking into the recycle bin… found: {0}",
   "rec.step.table": "Reading the list of deleted files…",
   "rec.step.shadow": "Looking through shadow copies… found: {0}",
@@ -2096,5 +2096,6 @@
   "stop.transition.advice": "Often a driver that does not let go, or power that was cut at the wall too early. If it repeats, switch off Fast Startup and update chipset and network drivers.",
   "stop.power": "Went off without a trace",
   "stop.power.advice": "Power failure, reset button or a power supply that switches itself off. If it happens under load in games, suspect the power supply and overheating.",
-  "last.ram": "Memory: {0} % in use, {1} % of the limit promised to programs"
+  "last.ram": "Memory: {0} % in use, {1} % of the limit promised to programs",
+  "rec.step.sweep": "Reading the free space… traces found: {0}"
 }
