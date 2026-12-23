@@ -3,6 +3,26 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.43.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Blue screens could be blamed on the wrong part.**
+  - Faulty memory makes the dumps name a different driver every time; that counted as evidence against "the driver". It now counts against the memory.
+  - A hanging graphics driver named by a dump was listed under "Driver" instead of the graphics card.
+  - Parts of Windows that merely were on the stack (win32k, tcpip, intelppm and others) and whatever ran during a hardware error are no longer named as culprits.
+  - DPC_WATCHDOG_VIOLATION, BAD_POOL_CALLER and several other common codes had no suspect at all, and the 0x1000007E form used in minidumps was not recognised.
+- Wrong results of a processor core were counted as memory errors.
+- "The memory test passed" is said only after at least ten minutes of testing memory. Errors from before a change you marked as done no longer count.
+
+### Tested
+- Histories of PCs with a known fault. They are made up from documented codes; dumps of really faulty PCs were not available.
+
+### По-русски
+- **Исправлено: виновником синего экрана могла быть названа не та деталь.** Например, при плохой памяти подозрение падало на драйверы, а при зависании видеодрайвера — не на видеокарту.
+- Части самой Windows больше не называются виновниками.
+- Для частых кодов вроде DPC_WATCHDOG_VIOLATION теперь тоже есть подозреваемый и план.
+- Тест памяти на несколько секунд больше не считается доказательством.
+
 ## [0.42.0-alpha.1] — 2026-12-23
 
 ### Fixed

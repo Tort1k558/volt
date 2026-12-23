@@ -35,6 +35,22 @@ public static class CrashAnalyzer
         "clipsp.sys", "ci.dll", "msrpc.sys", "Ntfs.sys", "werkernel.sys", "tm.sys", "CLFS.SYS", "PSHED.dll", "BOOTVID.dll", "kdcom.dll",
     };
 
+    /// <summary>Drivers that belong to Windows. They are on the stack because others called them, or because their data was damaged.</summary>
+    private static readonly HashSet<string> WindowsParts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "win32k", "win32kbase", "win32kfull", "win32ksgd", "cdd", "dxgkrnl", "dxgmms1", "dxgmms2", "watchdog", "BasicDisplay", "BasicRender", "monitor",
+        "tcpip", "ndis", "netio", "afd", "tdx", "http", "fwpkclnt", "wfplwfs", "nwifi", "vwififlt", "vwifibus", "ndisuio", "ndu", "pacer", "netbt", "msquic", "mrxsmb", "mrxsmb20", "rdbss", "srv2", "srvnet",
+        "storport", "stornvme", "storahci", "classpnp", "disk", "partmgr", "volmgr", "volmgrx", "volsnap", "volume", "mountmgr", "spaceport", "fvevol", "rdyboost", "iorate", "crashdmp", "dumpfve", "dump_diskdump", "dump_stornvme", "dump_storahci",
+        "fastfat", "exfat", "refs", "npfs", "msfs", "mup", "wof", "wcifs", "cldflt", "bindflt", "luafv", "filecrypt", "fileinfo", "applockerfltr", "storqosflt",
+        "acpi", "pci", "intelppm", "amdppm", "processr", "mssmbios", "hdaudbus", "ks", "portcls", "drmk", "usbport", "usbhub", "usbhub3", "usbxhci", "ucx01000", "usbccgp", "usbstor", "hidclass", "hidparse", "hidusb", "mouclass", "kbdclass", "mouhid", "kbdhid", "bthport", "bthusb",
+        "wdfldr", "wdfilter", "mssecflt", "bam", "ahcache", "condrv", "vmbus", "vmbkmcl", "hvservice", "winhvr", "vid", "mcupdate_GenuineIntel", "mcupdate_AuthenticAMD", "pcw", "wmilib", "umbus", "swenum", "compositebus", "vdrvroot", "null", "beep", "tbs", "tpm",
+    };
+
+    public static bool IsWindowsPart(string module) => CoreModules.Contains(module) || WindowsParts.Contains(Path.GetFileNameWithoutExtension(module));
+
+    /// <summary>Minidumps mark some codes with 0x10000000 (0x1000007E is 0x7E).</summary>
+    public static uint Normalize(uint code) => (code & 0xF0000000) == 0x10000000 ? code & 0x0FFFFFFF : code;
+
     public static List<CrashInfo> Read(int days = 365)
     {
         var crashes = FromEventLog(days);
@@ -99,7 +115,7 @@ public static class CrashAnalyzer
         var parts = text.Replace("(", " ").Replace(")", " ").Replace(",", " ").Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || !TryHex(parts[0], out ulong code)) return null;
         var parameters = parts.Skip(1).Take(4).Select(p => TryHex(p, out ulong v) ? v : 0).ToArray();
-        return new CrashInfo { BugCheck = (uint)code, Parameters = parameters };
+        return new CrashInfo { BugCheck = Normalize((uint)code), Parameters = parameters };
     }
 
     private static bool TryHex(string s, out ulong value) =>
@@ -121,7 +137,7 @@ public static class CrashAnalyzer
         if (b.Length < 0x2100 || Encoding.ASCII.GetString(b, 0, 8) != "PAGEDU64") return null;
         var info = new CrashInfo
         {
-            BugCheck = BitConverter.ToUInt32(b, 0x38),
+            BugCheck = Normalize(BitConverter.ToUInt32(b, 0x38)),
             Parameters = [BitConverter.ToUInt64(b, 0x40), BitConverter.ToUInt64(b, 0x48), BitConverter.ToUInt64(b, 0x50), BitConverter.ToUInt64(b, 0x58)],
             DumpFile = Path.GetFileName(name),
             TimeUtc = timeUtc,
@@ -156,7 +172,7 @@ public static class CrashAnalyzer
         {
             if (p < 0xFFFF800000000000) continue;
             string? m = Find(p);
-            if (m is not null && !CoreModules.Contains(m)) { info.ProbableDriver = m; break; }
+            if (m is not null && !IsWindowsPart(m)) { info.ProbableDriver = m; break; }
         }
         // 2. Return addresses on the crashing thread's stack.
         if (callStackOffset > 0 && callStackSize > 0 && callStackOffset + callStackSize <= b.Length)
@@ -168,10 +184,11 @@ public static class CrashAnalyzer
                 string? m = Find(v);
                 if (m is null || CoreModules.Contains(m) || info.StackDrivers.Contains(m, StringComparer.OrdinalIgnoreCase)) continue;
                 info.StackDrivers.Add(m);
-                if (info.StackDrivers.Count >= 5) break;
+                if (info.StackDrivers.Count >= 8) break;
             }
         }
-        info.ProbableDriver ??= info.StackDrivers.FirstOrDefault();
+        // Parts of Windows stay in the list for the curious, but are not named as the culprit.
+        info.ProbableDriver ??= info.StackDrivers.FirstOrDefault(m => !IsWindowsPart(m));
         return info;
     }
 

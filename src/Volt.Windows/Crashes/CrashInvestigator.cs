@@ -12,8 +12,10 @@ public sealed record CrashFacts
     public bool HibernationEnabled { get; init; }
     /// <summary>Minidumps on disk; null when the folder cannot be read without administrator rights.</summary>
     public int? Dumps { get; init; }
-    /// <summary>Errors found by Volt's memory and stability tests, and when they last ran.</summary>
+    /// <summary>Memory errors found by Volt's tests, and when one of them last passed.</summary>
     public long TestErrors { get; init; }
+    /// <summary>Wrong results of processor cores.</summary>
+    public long CpuTestErrors { get; init; }
     public DateTime? LastTestUtc { get; init; }
     public long GpuTestErrors { get; init; }
 }
@@ -40,7 +42,11 @@ public static class CrashInvestigator
 {
     /// <summary>Memory contents or kernel structures were found damaged.</summary>
     private static readonly HashSet<uint> Corruption = [0x1A, 0x4E, 0x50, 0xC5, 0x109, 0x12B, 0x139, 0x13A];
-    private static readonly HashSet<uint> DriverFaults = [0x0A, 0x1E, 0x3B, 0x7E, 0xD1];
+    private static readonly HashSet<uint> DriverFaults = [0x0A, 0x1E, 0x3B, 0x3D, 0x7E, 0x7F, 0xC2, 0xC4, 0xC9, 0xD1, 0x10D, 0x133, 0x1A8];
+    /// <summary>The hardware itself reported the error, or a processor stopped; what ran at that moment is a bystander.</summary>
+    private static readonly HashSet<uint> Hardware = [0x124, 0x101];
+    private static readonly HashSet<uint> GraphicsResets = [0x116, 0x117, 0x119, 0x141];
+    private static bool GraphicsDriver(string? driver) => driver is not null && Volt.Core.Analysis.DriverDelays.KindOf(driver) == "graphics";
 
     /// <summary>0xA0 parameters documented as a checksum mismatch in the hibernation data.</summary>
     private static bool HibernationCorruption(CrashInfo c) => c.BugCheck == 0xA0 && c.Parameters is [0x3 or 0x4 or 0x109 or 0x10E, ..];
@@ -54,13 +60,21 @@ public static class CrashInvestigator
             if (score > 0) suspects.Add(new(id, score, evidence, steps));
         }
 
+        // Drivers named by dumps, without bystanders and without graphics drivers, which have their own suspect.
+        var named = crashes.Where(c => c.ProbableDriver is not null && !Hardware.Contains(c.BugCheck) && !GraphicsResets.Contains(c.BugCheck) && !GraphicsDriver(c.ProbableDriver))
+            .GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).ToList();
+        int namedCrashes = named.Sum(g => g.Count());
+        // A faulty driver is named again and again. A different one every time means that their data gets damaged.
+        bool scattered = named.Count >= 3 && named[0].Count() * 2 < namedCrashes;
+
         // Memory: damaged data in unrelated places.
         {
             var damaged = crashes.Where(c => Corruption.Contains(c.BugCheck)).ToList();
             int hibernation = crashes.Count(HibernationCorruption), store = Count(0x154);
-            int score = damaged.Count * 2 + hibernation * 2 + store + (facts.TestErrors > 0 ? 6 : 0);
+            int score = damaged.Count * 2 + hibernation * 2 + store + (facts.TestErrors > 0 ? 6 : 0) + (scattered ? namedCrashes * 2 : 0);
             var evidence = new List<CrashEvidence>();
             if (damaged.Count > 0) evidence.Add(new("corruption", damaged.Count, string.Join(", ", damaged.Select(c => CrashAnalyzer.Name(c.BugCheck)).Distinct())));
+            if (scattered) evidence.Add(new("scattered", named.Count, string.Join(", ", named.Take(4).Select(g => g.Key))));
             if (hibernation > 0) evidence.Add(new("hiberChecksum", hibernation));
             if (store > 0) evidence.Add(new("store", store));
             if (facts.TestErrors > 0) evidence.Add(new("testErrors", facts.TestErrors));
@@ -80,10 +94,9 @@ public static class CrashInvestigator
 
         // Drivers named by minidumps, then faults without a dump.
         {
-            var named = crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).ToList();
             var faults = crashes.Where(c => DriverFaults.Contains(c.BugCheck) && c.ProbableDriver is null).ToList();
             var sameSpot = faults.Select(FaultAddress).Where(a => a != 0).GroupBy(a => a & 0xFFF).Where(g => g.Count() > 1).MaxBy(g => g.Count());
-            int score = named.Sum(g => g.Count() * 4) + faults.Count + (sameSpot is null ? 0 : 2);
+            int score = namedCrashes * (scattered ? 1 : 4) + faults.Count + (sameSpot is null ? 0 : 2);
             var evidence = named.Take(3).Select(g => new CrashEvidence("named", g.Key, g.Count())).ToList();
             if (faults.Count > 0) evidence.Add(new("faults", faults.Count));
             if (sameSpot is not null) evidence.Add(new("sameSpot", sameSpot.Count(), $"{sameSpot.Key:X3}"));
@@ -113,15 +126,20 @@ public static class CrashInvestigator
         }
 
         {
-            int resets = Count(0x116, 0x117, 0x119, 0x141);
+            int resets = crashes.Count(c => GraphicsResets.Contains(c.BugCheck));
+            var drivers = crashes.Where(c => GraphicsDriver(c.ProbableDriver) && !GraphicsResets.Contains(c.BugCheck) && !Hardware.Contains(c.BugCheck)).ToList();
             var evidence = new List<CrashEvidence>();
             if (resets > 0) evidence.Add(new("gpu", resets));
+            if (drivers.Count > 0) evidence.Add(new("named", drivers[0].ProbableDriver!, drivers.Count));
             if (facts.GpuTestErrors > 0) evidence.Add(new("testErrors", facts.GpuTestErrors));
-            Add("gpu", resets * 4 + (facts.GpuTestErrors > 0 ? 6 : 0), evidence, [new("gpu.reset", "nav.overclock", true), new("gpu.driver", "nav.drivers", true), new("gpu.test", "nav.stress", false)]);
+            Add("gpu", (resets + drivers.Count) * 4 + (facts.GpuTestErrors > 0 ? 6 : 0), evidence, [new("gpu.reset", "nav.overclock", true), new("gpu.driver", "nav.drivers", true), new("gpu.test", "nav.stress", false)]);
         }
         {
-            int hardware = Count(0x124, 0x101);
-            Add("cpu", hardware * 4, [new("cpu", hardware)], [new("cpu.defaults", "", true), new("cpu.test", "nav.stress", false)]);
+            int hardware = crashes.Count(c => Hardware.Contains(c.BugCheck));
+            var evidence = new List<CrashEvidence>();
+            if (hardware > 0) evidence.Add(new("cpu", hardware));
+            if (facts.CpuTestErrors > 0) evidence.Add(new("testErrors", facts.CpuTestErrors));
+            Add("cpu", hardware * 4 + (facts.CpuTestErrors > 0 ? 6 : 0), evidence, [new("cpu.defaults", "", true), new("cpu.test", "nav.stress", false)]);
         }
         {
             int power = Count(0x9F) + crashes.Count(c => c.BugCheck == 0xA0 && !HibernationCorruption(c));

@@ -794,7 +794,7 @@
   "crash.hint.whea": "The CPU or another device reported an uncorrectable hardware error: often unstable overclock or undervolt, sometimes hardware.",
   "crash.hint.gpu": "The graphics driver stopped responding: update or reinstall the GPU driver, check GPU temperatures and any overclock.",
   "crash.hint.power": "A driver did not handle sleep or power state changes: update chipset and device drivers.",
-  "crash.hint.dpc": "A driver or the CPU stopped responding for too long: check drivers on the DPC page and CPU stability.",
+  "crash.hint.dpc": "A driver or the processor did not answer for too long: measure the drivers under “Crackling and hitches” and check the stability of the processor.",
   "crash.hint.driver": "Usually a driver bug: update or remove the driver named above (and any monitoring or tuning tools that install kernel drivers).",
   "crash.hint.storage": "A critical system process or the storage stack failed: check disk health and the SATA/NVMe drivers.",
   "nav.disks": "Disks",
@@ -1543,7 +1543,7 @@
   "inv.ev.hiberDisk": "The hibernation file was read back damaged, times: {0}. Windows blames the disk subsystem for this code, but memory errors look the same.",
   "inv.ev.store": "Failures in the compressed memory store (UNEXPECTED_STORE_EXCEPTION), times: {0}. Points to memory or the drive.",
   "inv.ev.testErrors": "Volt's own tests found errors: {0}.",
-  "inv.ev.testPassed": "The last Volt memory or stability test ({0}) found no errors. That lowers the suspicion but does not clear it.",
+  "inv.ev.testPassed": "The last thorough memory test in Volt ({0}) found no errors. That weakens this suspicion but does not remove it.",
   "inv.ev.aboveRating": "{0}: {1} runs at {2} MT/s but is rated for {3}.",
   "inv.ev.mixedKits": "Modules of different models are installed together.",
   "inv.ev.named": "Dumps name {0}, times: {1}.",
@@ -2068,5 +2068,6 @@
   "health.disk.errors.advice": "Make a backup and look at it again in a week. If the numbers grow, replace the drive.",
   "health.failed.title": "This check could not run",
   "disk.problem.windows": "Windows considers the drive broken.",
-  "disk.problem.windowsWarning": "Windows reports a warning for the drive."
+  "disk.problem.windowsWarning": "Windows reports a warning for the drive.",
+  "inv.ev.scattered": "The dumps name a different driver almost every time ({0}: {1}). Drivers rarely all break at once; this is typical of faulty memory."
 }

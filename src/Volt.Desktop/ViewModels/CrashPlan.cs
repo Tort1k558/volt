@@ -62,28 +62,23 @@ public sealed partial class CrashesViewModel
 
     private CrashFacts ReadFacts()
     {
-        (long errors, DateTime? last) Errors(params string[] kinds)
-        {
-            long errors = 0;
-            DateTime? last = null;
-            foreach (var run in kinds.SelectMany(k => Services.Database.ListRuns(k)))
+        IEnumerable<TestRun> Runs(string kind) => Services.Database.ListRuns(kind).Select(r => new TestRun(r.StartedUtc, r.Json));
+        DateTime? Changed(string prefix) => Services.Settings.CrashSteps.Where(s => s.Key.StartsWith(prefix, StringComparison.Ordinal) && s.Key != "mem.test" && s.Key != "cpu.test" && s.Key != "gpu.test").Select(s => (DateTime?)s.Value).Max();
+        var changed = new[] { Changed("mem."), Changed("cpu.") }.Max();
+        var tests = TestHistory.Read(Runs(StressViewModel.RunKind), Runs(MemoryViewModel.MemoryRunKind), changed);
+        long gpuErrors = 0;
+        foreach (var run in Runs(GpuStressPanel.RunKind).Where(r => Changed("gpu.") is not { } at || r.StartedUtc >= at))
+            try
             {
-                if (last is null || run.StartedUtc > last) last = run.StartedUtc;
-                try
-                {
-                    using var json = JsonDocument.Parse(run.Json);
-                    foreach (string name in new[] { "errors", "ComputeErrors", "VramErrors" })
-                        if (json.RootElement.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number) errors += e.GetInt64();
-                }
-                catch (JsonException) { }
+                using var json = JsonDocument.Parse(run.Json);
+                foreach (string name in new[] { "ComputeErrors", "VramErrors" })
+                    if (json.RootElement.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number) gpuErrors += e.GetInt64();
             }
-            return (errors, last);
-        }
-        var system = Errors(StressViewModel.RunKind, MemoryViewModel.MemoryRunKind);
+            catch (JsonException) { }
         return new CrashFacts
         {
             Memory = MemoryModules.Read(), ToolDrivers = CrashInvestigator.RunningToolDrivers(), HibernationEnabled = HibernationTweak.Enabled(),
-            Dumps = CrashInvestigator.DumpCount(), TestErrors = system.errors, LastTestUtc = system.last, GpuTestErrors = Errors(GpuStressPanel.RunKind).errors,
+            Dumps = CrashInvestigator.DumpCount(), TestErrors = tests.MemoryErrors, CpuTestErrors = tests.CpuErrors, LastTestUtc = tests.LastPassUtc, GpuTestErrors = gpuErrors,
         };
     }
 
