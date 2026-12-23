@@ -7,8 +7,8 @@ public sealed record SmartAttribute(int Id, string Name, int Value, int Worst, i
 {
     /// <summary>Normalised value at or below the vendor threshold means the drive itself considers the attribute failed.</summary>
     public bool Failing => Threshold > 0 && Value > 0 && Value <= Threshold;
-    /// <summary>Raw counters that should stay zero on a healthy drive.</summary>
-    public bool Concerning => Raw > 0 && Id is 5 or 196 or 197 or 198 or 187 or 188;
+    /// <summary>Raw counters that should stay zero on a healthy drive. Not 188 (command timeouts): cables cause it, and some makers pack several numbers into it.</summary>
+    public bool Concerning => Raw > 0 && Id is 5 or 196 or 197 or 198 or 187;
 }
 
 public sealed class DiskDetail

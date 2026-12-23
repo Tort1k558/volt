@@ -109,7 +109,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : d.Health == "healthy" ? 100 : d.Health == "warning" ? 50 : 10;
     public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol.Trim();
     public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Health;
-    public string HealthKind => HasProblems || d.Health == "warning" ? "warn" : d.Health == "critical" ? "bad" : d.Health == "healthy" ? "ok" : "none";
+    public string HealthKind => Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
     /// <summary>The four numbers people look for first.</summary>
     public List<Stat> Stats
     {
@@ -126,20 +126,13 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     }
     public List<SmartAttribute> Smart => d.Smart;
     public bool HasSmart => d.Smart.Count > 0;
+    private DiskVerdict Verdict => DiskVerdict.Of(d);
+    public static string Explain(DiskReason r) => Loc.F("disk.problem." + r.Key, r.Args);
     public List<string> Problems
     {
         get
         {
-            var list = new List<string>();
-            if (d.Nvme is { HasCriticalWarning: true } n) list.Add(Loc.F("disk.problem.nvmeWarning", $"0x{n.CriticalWarning:X2}"));
-            if (d.Nvme is { } nv && nv.MediaErrors > 0) list.Add(Loc.F("disk.problem.mediaErrors", nv.MediaErrors));
-            if (d.Nvme is { } ns && ns.AvailableSpare <= ns.SpareThreshold) list.Add(Loc.T("disk.problem.spare"));
-            if (d.WearPercent >= 90) list.Add(Loc.F("disk.problem.wear", d.WearPercent));
-            if (d.PredictFailure == true) list.Add(Loc.T("disk.problem.predict"));
-            foreach (var a in d.Smart.Where(a => a.Failing)) list.Add(Loc.F("disk.problem.failing", a.Id, a.Name));
-            foreach (var a in d.Smart.Where(a => a.Concerning)) list.Add(Loc.F("disk.problem.counter", a.Name, a.Raw));
-            if (d.ReadErrorsUncorrected > 0) list.Add(Loc.F("disk.problem.readErrors", d.ReadErrorsUncorrected));
-            return list;
+            return Verdict.Reasons.Select(Explain).ToList();
         }
     }
     public bool HasProblems => Problems.Count > 0;

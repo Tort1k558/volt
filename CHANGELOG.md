@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.42.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **The start page said "No problems found" even with a failing drive**: it never received the state of the drives. What a drive reports about itself (SMART, NVMe log, wear, unreadable data) was visible only on the Drives page. There is now one judgement for the start page, the check, the report and the Drives page, with the reasons and what to do.
+- A check that could not run is listed as "not checked" instead of silently disappearing.
+
+### Changed
+- Low disk space is measured by what Windows needs, not by a share alone: 180 free GB on a large drive are no longer "low".
+- Fewer false alarms about drives: high temperatures in the past and command timeouts, which cables cause, no longer count as a fault.
+- New tests with PCs that have exactly one thing wrong.
+
+### По-русски
+- **Исправлено: «Главная» писала «Проблем не найдено» даже при умирающем диске.** Теперь все страницы оценивают диск одинаково, объясняют почему и говорят, что делать.
+- Проверка, которая не смогла выполниться, больше не пропадает молча.
+- «Мало места» больше не пишется про большой диск, где свободно 180 ГБ.
+
 ## [0.41.0-alpha.1] — 2026-12-23
 
 ### Fixed

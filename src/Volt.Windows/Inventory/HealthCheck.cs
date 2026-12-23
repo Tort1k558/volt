@@ -9,7 +9,11 @@ namespace Volt.Windows.Inventory;
 public enum HealthLevel { Ok = 0, Info = 1, Warning = 2, Problem = 3, NotChecked = 4 }
 
 /// <summary>One finding. Texts are produced by the UI from <see cref="Key"/> ("health.&lt;key&gt;.*") and <see cref="Args"/>.</summary>
-public sealed record HealthItem(string Area, string Key, HealthLevel Level, params string[] Args);
+public sealed record HealthItem(string Area, string Key, HealthLevel Level, params string[] Args)
+{
+    /// <summary>Why a drive is judged this way.</summary>
+    public IReadOnlyList<DiskReason> Reasons { get; init; } = [];
+}
 
 /// <summary>
 /// Configuration checks that need no load: memory speed versus the module rating, channel population, GPU PCIe
@@ -18,24 +22,30 @@ public sealed record HealthItem(string Area, string Key, HealthLevel Level, para
 /// </summary>
 public static class HealthCheck
 {
-    public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<(string Disk, int Health)>? diskHealth = null)
+    public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null)
     {
         var items = new List<HealthItem>();
-        void Try(Action a) { try { a(); } catch (Exception) { /* a check that cannot run is simply not shown */ } }
-        Try(() => Memory(snapshot, items));
-        Try(() => GpuLink(items));
-        Try(() => Graphics(items));
-        Try(() => Power(snapshot, items));
-        Try(() => Storage(items, diskHealth));
-        Try(() => PageFile(items));
-        Try(() => Devices(items, drivers));
+        // A check that cannot run is said so: "no problems found" must not mean "not looked at".
+        void Try(Action a, string area = "system") { try { a(); } catch (Exception) { items.Add(new(area, "failed", HealthLevel.NotChecked)); } }
+        Try(() => Memory(snapshot, items), "memory");
+        Try(() => GpuLink(items), "graphics");
+        Try(() => Graphics(items), "graphics");
+        Try(() => Power(snapshot, items), "power");
+        Try(() =>
+        {
+            string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+            var drive = new DriveInfo(system);
+            Storage(items, disks ?? DiskDetails.Read(), system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
+        }, "storage");
+        Try(() => PageFile(items), "memory");
+        Try(() => Devices(items, drivers), "devices");
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
         Try(() => Boot(items, BootPerformance.Read()));
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
         foreach (var extra in ExtraChecks) Try(() => items.AddRange(extra()));
-        Try(() => GpuDriverAge(snapshot, items));
-        Try(() => DisplayRefresh(Displays.Read(), items));
+        Try(() => GpuDriverAge(snapshot, items), "graphics");
+        Try(() => DisplayRefresh(Displays.Read(), items), "graphics");
         return items;
     }
 
@@ -120,7 +130,7 @@ public static class HealthCheck
         }
     }
 
-    private static void Power(ConfigSnapshot s, List<HealthItem> items)
+    internal static void Power(ConfigSnapshot s, List<HealthItem> items)
     {
         string plan = s.Conditions.PowerPlan;
         if (plan.Length == 0) return;
@@ -134,23 +144,26 @@ public static class HealthCheck
         if (s.Conditions.OnAcPower == false) items.Add(new("power", "power.battery", HealthLevel.Info));
     }
 
-    private static void Storage(List<HealthItem> items, IReadOnlyList<(string Disk, int Health)>? diskHealth)
+    /// <summary>
+    /// Windows needs room for updates and temporary files, about 20 GB; a share alone would call 180 free GB of a large
+    /// drive too little.
+    /// </summary>
+    public static bool LowSpace(long free, long total) => free < 8L << 30 || free < 25L << 30 && free < total * 0.1;
+
+    internal static void Storage(List<HealthItem> items, IReadOnlyList<DiskDetail> disks, string system, long freeBytes, long totalBytes)
     {
-        string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-        var drive = new DriveInfo(system);
-        double freeShare = (double)drive.AvailableFreeSpace / drive.TotalSize;
-        string free = $"{drive.AvailableFreeSpace / (1024.0 * 1024 * 1024):0.#} GB";
-        items.Add(freeShare < 0.10
-            ? new("storage", "disk.lowSpace", HealthLevel.Warning, system.TrimEnd('\\'), free, $"{freeShare * 100:0}")
-            : new("storage", "disk.space", HealthLevel.Ok, system.TrimEnd('\\'), free));
-        if (diskHealth is null) return;
-        foreach (var (disk, health) in diskHealth)
+        string free = $"{freeBytes / (1024.0 * 1024 * 1024):0.#} GB";
+        items.Add(LowSpace(freeBytes, totalBytes)
+            ? new("storage", "disk.lowSpace", HealthLevel.Warning, system, free, $"{100.0 * freeBytes / totalBytes:0}")
+            : new("storage", "disk.space", HealthLevel.Ok, system, free));
+        int fine = 0;
+        foreach (var d in disks)
         {
-            if (health == 1) items.Add(new("storage", "disk.warning", HealthLevel.Warning, disk));
-            else if (health == 2) items.Add(new("storage", "disk.unhealthy", HealthLevel.Problem, disk));
+            var verdict = DiskVerdict.Of(d);
+            if (verdict.Level == HealthLevel.Ok) fine++;
+            else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : "disk.errors", verdict.Level, d.Model) { Reasons = verdict.Reasons });
         }
-        if (diskHealth.Count > 0 && diskHealth.All(d => d.Health == 0))
-            items.Add(new("storage", "disk.healthy", HealthLevel.Ok, diskHealth.Count.ToString(CultureInfo.InvariantCulture)));
+        if (fine > 0 && fine == disks.Count) items.Add(new("storage", "disk.healthy", HealthLevel.Ok, fine.ToString(CultureInfo.InvariantCulture)));
     }
 
     private static void PageFile(List<HealthItem> items)
@@ -165,13 +178,15 @@ public static class HealthCheck
         using var settings = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT InitialSize, MaximumSize FROM Win32_PageFileSetting");
         using var settingResults = settings.Get();
         bool systemSized = settingResults.Cast<ManagementBaseObject>().All(o => Convert.ToUInt32(o["InitialSize"] ?? 0u) == 0 && Convert.ToUInt32(o["MaximumSize"] ?? 0u) == 0);
-        if (count == 0 && !automatic) items.Add(new("memory", "pagefile.off", HealthLevel.Warning));
-        else items.Add(new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok));
+        items.Add(PageFileItem(automatic, count, systemSized));
     }
+
+    internal static HealthItem PageFileItem(bool automatic, int files, bool systemSized) => files == 0 && !automatic
+        ? new("memory", "pagefile.off", HealthLevel.Warning) : new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok);
 
     private static void Devices(List<HealthItem> items, IReadOnlyList<DriverEntry>? drivers)
     {
-        if (drivers is null) return;
+        if (drivers is null) { items.Add(new("devices", "failed", HealthLevel.NotChecked)); return; }
         int problems = drivers.Count(d => d.HasProblem);
         int disabled = drivers.Count(d => d.ProblemCode == 22);
         if (problems > 0) items.Add(new("devices", "devices.problems", HealthLevel.Warning, problems.ToString(CultureInfo.InvariantCulture)));

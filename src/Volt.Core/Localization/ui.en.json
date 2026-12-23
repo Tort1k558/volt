@@ -697,10 +697,6 @@
   "health.disk.lowSpace.title": "Low free space on {0} — {1} ({2} %)",
   "health.disk.lowSpace.advice": "Free up space for temporary files and Windows updates.",
   "health.disk.space.title": "Free space on {0} — {1}",
-  "health.disk.warning.title": "{0}: Windows reports a disk warning",
-  "health.disk.warning.advice": "Back up this disk now and check it with the manufacturer's tool.",
-  "health.disk.unhealthy.title": "{0}: Windows reports the disk as unhealthy",
-  "health.disk.unhealthy.advice": "Copy important data off this disk as soon as possible.",
   "health.disk.healthy.title": "All {0} disks report a healthy state",
   "health.pagefile.off.title": "The page file is disabled",
   "health.pagefile.off.detail": "Without a page file the commit limit equals RAM; some games and programs crash with \"out of memory\" even when RAM looks free.",
@@ -2065,5 +2061,12 @@
   "stab.interrupted.core": "Core {0} (counted from 0) was being tested. If you have lowered the voltage, give this core more.",
   "stab.interrupted.text": "That is a result: under load it is not stable. Undo overclocking and undervolting first, then check temperatures and the power supply.",
   "frz.title.disk.noFile": "{0}: waited for the drive",
-  "frz.title.diskOther.noFile": "{0}: held up by {1}, which was busy with the drive"
+  "frz.title.diskOther.noFile": "{0}: held up by {1}, which was busy with the drive",
+  "health.disk.failing.title": "{0}: this drive may fail",
+  "health.disk.failing.advice": "Copy important data off it now, then replace it.",
+  "health.disk.errors.title": "{0}: the drive reports errors or wear",
+  "health.disk.errors.advice": "Make a backup and look at it again in a week. If the numbers grow, replace the drive.",
+  "health.failed.title": "This check could not run",
+  "disk.problem.windows": "Windows considers the drive broken.",
+  "disk.problem.windowsWarning": "Windows reports a warning for the drive."
 }

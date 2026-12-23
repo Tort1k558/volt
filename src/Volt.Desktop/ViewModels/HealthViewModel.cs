@@ -25,7 +25,7 @@ public sealed class HealthRow(HealthItem item)
     public string LevelText => Loc.T("health.level." + Item.Level);
     public string Area => Loc.T("health.area." + Item.Area);
     public string Title => Loc.F($"health.{Item.Key}.title", Item.Args);
-    public string Detail => Text("detail");
+    public string Detail => Item.Reasons.Count > 0 ? string.Join("\n", Item.Reasons.Select(DiskCard.Explain)) : Text("detail");
     public string Advice => Text("advice");
     public bool HasAdvice => Advice.Length > 0;
     public bool IsWarning => Item.Level is HealthLevel.Warning or HealthLevel.Problem;
@@ -113,14 +113,12 @@ public sealed class HealthViewModel : PageViewModel
         {
             var hub = Services.Hub;
             var live = hub.Live.Snapshot();
-            var diskHealth = new List<(string, int)>();
             var extra = new List<HealthItem>();
             for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
             {
                 var m = hub.Metrics[i];
                 var v = live[i];
                 string device = hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey;
-                if (m.Role == MetricRole.DiskHealth && v.Status == SampleStatus.Ok) diskHealth.Add((device, (int)v.Value));
                 if (v.Status != SampleStatus.Ok) continue;
                 string t = v.Value.ToString("0", CultureInfo.InvariantCulture);
                 if (m.Role == MetricRole.CpuTemperature && v.Value >= 85) extra.Add(new("temperature", "temp.cpuHigh", HealthLevel.Warning, t));
@@ -134,7 +132,7 @@ public sealed class HealthViewModel : PageViewModel
             {
                 List<DriverEntry>? drivers = null;
                 try { drivers = DriverInventory.Read(); } catch (Exception) { }
-                var list = HealthCheck.Run(snapshot, drivers, diskHealth);
+                var list = HealthCheck.Run(snapshot, drivers);
                 list.AddRange(extra);
                 return list;
             });

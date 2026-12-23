@@ -26,17 +26,12 @@ public static class PcReport
 
         // Health check.
         var health = new InfoSection(Loc.T("nav.health"), "");
-        var diskHealth = new List<(string, int)>();
-        var live = services.Hub.IsOpen ? services.Hub.Live.Snapshot() : [];
-        for (int i = 0; i < services.Hub.Metrics.Count && i < live.Length; i++)
-            if (services.Hub.Metrics[i].Role == MetricRole.DiskHealth && live[i].Status == SampleStatus.Ok)
-                diskHealth.Add((services.Hub.Devices.FirstOrDefault(d => d.Key == services.Hub.Metrics[i].DeviceKey)?.Name ?? "", (int)live[i].Value));
         var snapshot = services.Snapshot();
         var items = await Task.Run(() =>
         {
             List<DriverEntry>? drivers = null;
             try { drivers = DriverInventory.Read(); } catch (Exception) { }
-            return HealthCheck.Run(snapshot, drivers, diskHealth);
+            return HealthCheck.Run(snapshot, drivers);
         });
         foreach (var row in items.OrderByDescending(i => i.Level).Select(i => new HealthRow(i)))
             health.Add($"{row.Symbol} {row.Title}", string.Join(" ", new[] { row.Detail, row.Advice }.Where(s => s.Length > 0)) is { Length: > 0 } d ? d : row.LevelText);

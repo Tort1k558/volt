@@ -138,7 +138,7 @@ public sealed class OverviewViewModel : PageViewModel
                 {
                     "disk.lowSpace" => Main.Space,
                     "devices.problems" => Main.Drivers,
-                    "disk.warning" or "disk.unhealthy" => Main.Disks,
+                    _ when i.Area == "storage" => Main.Disks,
                     "ram.slow" or "ram.single" or "ram.sameChannel" or "pagefile.off" => Main.Health,
                     "power.saver" => Main.Optimization,
                     _ => Main.Health,
