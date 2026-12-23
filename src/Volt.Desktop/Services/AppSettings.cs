@@ -31,6 +31,8 @@ public sealed class AppSettings
     public List<string> ExtraGames { get; set; } = [];
     public bool TrayIcon { get; set; } = true;
     public bool CloseToTray { get; set; }
+    /// <summary>The question what closing the window should do has been answered.</summary>
+    public bool CloseAsked { get; set; }
     public bool Alerts { get; set; } = true;
     public double AlertCpuTemperature { get; set; } = 95;
     public double AlertGpuTemperature { get; set; } = 100;

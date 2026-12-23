@@ -40,13 +40,13 @@ public partial class MainWindow : Window
         };
         Closing += (_, e) =>
         {
-            // "Close to tray": the window hides and recording/background capture continue until Exit is chosen.
-            if (!ExitRequested && Vm is { } vm && vm.Services.Settings.CloseToTray && vm.Services.Settings.TrayIcon)
-            {
-                e.Cancel = true;
-                Hide();
-                vm.Tray?.Notify(Infrastructure.Loc.T("tray.hidden"));
-            }
+            if (Vm is not { } vm) return;
+            var action = Services.Closing.Decide(vm.Services.Settings, ExitRequested, vm.AskClose);
+            if (action == Services.CloseAction.Close) return;
+            e.Cancel = true;
+            if (action == Services.CloseAction.Hide) { Hide(); return; }
+            vm.AskClose = true;
+            Dispatcher.BeginInvoke(() => KeepButton.Focus(), System.Windows.Threading.DispatcherPriority.Input);
         };
     }
 
@@ -64,6 +64,13 @@ public partial class MainWindow : Window
 
     private void OnSearchDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => Vm?.Search.RunCommand.Execute(null);
     private void OnSearchBackdrop(object sender, System.Windows.Input.MouseButtonEventArgs e) { if (Vm is { } vm) vm.Search.IsOpen = false; }
+    private void OnCloseBackdrop(object sender, System.Windows.Input.MouseButtonEventArgs e) => Vm?.CloseAnswerCommand.Execute("");
+    private void OnCloseKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Escape) return;
+        Vm?.CloseAnswerCommand.Execute("");
+        e.Handled = true;
+    }
     private void OnSearchPanelClick(object sender, System.Windows.Input.MouseButtonEventArgs e) => e.Handled = true;
 
     /// <summary>Set by the tray menu so that closing really exits.</summary>

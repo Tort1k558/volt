@@ -321,6 +321,25 @@ public sealed class MainViewModel : ObservableObject
     public NavItem? SelectedAbove { get => _selected is { } s && !NavFooter.Contains(s) ? s : null; set { if (value is not null) SelectedNav = value; } }
     public NavItem? SelectedBelow { get => _selected is { } s && NavFooter.Contains(s) ? s : null; set { if (value is not null) SelectedNav = value; } }
 
+    // ---- closing the window for the first time ----
+    private bool _askClose;
+    public bool AskClose { get => _askClose; set => Set(ref _askClose, value); }
+    private RelayCommand? _closeAnswer;
+    /// <summary>"tray", "exit" or anything else for staying.</summary>
+    public RelayCommand CloseAnswerCommand => _closeAnswer ??= new RelayCommand(p =>
+    {
+        string answer = p as string ?? "";
+        if (answer is "tray" or "exit")
+        {
+            Services.Settings.CloseToTray = answer == "tray";
+            Services.Settings.CloseAsked = true;
+            Services.Settings.Save();
+            Settings.RaiseCloseToTray();
+        }
+        AskClose = false;
+        if (answer is "tray" or "exit") Application.Current?.MainWindow?.Close();
+    });
+
     public PageViewModel CurrentPage => _selected?.Page ?? Overview;
 
     public bool CompactNav { get => _compactNav; set => Set(ref _compactNav, value); }

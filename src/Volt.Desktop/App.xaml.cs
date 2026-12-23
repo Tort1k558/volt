@@ -147,7 +147,7 @@ if (!reportOnly)
         {
             _runLog = new RunLog(settings.EffectiveDataDirectory);
             _runLog.Begin(AppServices.AppVersion.Split('+')[0], _services.Elevated);
-            SessionEnding += (_, _) => _endReason = "windows";
+            SessionEnding += (_, _) => { _endReason = "windows"; if (MainWindow is MainWindow w) w.ExitRequested = true; };
         }
         _main = new MainViewModel(_services) { RunLog = _runLog };
         Mark("pages");
@@ -212,6 +212,23 @@ if (!reportOnly)
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(); }
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }
+                        // "--snapshot-close[=tray]": the cross of the window, and the answer to the question.
+                        if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-close", StringComparison.Ordinal)) is { } close)
+                        {
+                            window.Close();
+                            await Task.Delay(300);
+                            if (close.EndsWith("=tray", StringComparison.Ordinal))
+                            {
+                                bool asked = _main.AskClose;
+                                _main.CloseAnswerCommand.Execute("tray");
+                                await Task.Delay(300);
+                                File.WriteAllText(Path.Combine(snapshotDir, "close.txt"), $"asked {asked}, then visible {window.IsVisible}, to tray {settings.CloseToTray}, answered {settings.CloseAsked}");
+                                window.Show();
+                                window.Close();
+                                File.AppendAllText(Path.Combine(snapshotDir, "close.txt"), $"; second time asked {_main.AskClose}, visible {window.IsVisible}");
+                                window.Show();
+                            }
+                        }
                         if (p == "games" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); _main.Games.ShowExample(); }
                         if (p == "recovery" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Recovery.ShowExample(e.Args.Contains("--snapshot-locked")); }
                         if (p == "benchmark" && e.Args.Contains("--snapshot-example")) _main.Benchmark.ShowExample();

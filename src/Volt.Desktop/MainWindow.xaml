@@ -246,5 +246,23 @@
                 </DockPanel>
             </Border>
         </Grid>
+
+        <!-- Closing for the first time: keep running or not -->
+        <Grid Grid.ColumnSpan="2" Visibility="{Binding AskClose, Converter={StaticResource Visible}}" Background="#66000000"
+              MouseLeftButtonDown="OnCloseBackdrop" PreviewKeyDown="OnCloseKey" FocusManager.IsFocusScope="True" KeyboardNavigation.TabNavigation="Cycle">
+            <Border MaxWidth="480" VerticalAlignment="Center" Margin="16" CornerRadius="12" Padding="22,18"
+                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" MouseLeftButtonDown="OnSearchPanelClick">
+                <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.4"/></Border.Effect>
+                <StackPanel>
+                    <TextBlock Text="{i:T close.title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{i:T close.text}" Style="{StaticResource Body}" Margin="0,8,0,16"/>
+                    <WrapPanel>
+                        <Button x:Name="KeepButton" Content="{i:T close.keep}" Command="{Binding CloseAnswerCommand}" CommandParameter="tray" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"/>
+                        <Button Content="{i:T close.exit}" Command="{Binding CloseAnswerCommand}" CommandParameter="exit" Margin="0,0,8,4"/>
+                    </WrapPanel>
+                    <TextBlock Text="{i:T close.note}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

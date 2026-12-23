@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.65.0-alpha.1] — 2026-12-23
+
+### Changed
+- **Closing the window for the first time asks whether Volt should keep running** next to the clock. Until now the cross ended it without a word, and with it the recording of games and of the last minutes before a crash. The question comes once and can be changed in Settings; pressing the cross again simply closes.
+- The notification that appeared every time the window was hidden is gone.
+
+### По-русски
+- **При первом закрытии Volt спрашивает, оставить ли его работать возле часов.** Раньше крестик молча завершал его, и игры переставали записываться. Вопрос задаётся один раз.
+
 ## [0.64.0-alpha.1] — 2026-12-23
 
 ### Fixed

@@ -732,7 +732,6 @@
   "alert.cpuTemp": "CPU temperature is {0} °C",
   "alert.gpuTemp": "GPU temperature is {0} °C",
   "alert.disk": "{0}: Windows reports a disk health warning",
-  "tray.hidden": "Volt keeps running in the notification area. Right-click the icon to exit.",
   "settings.recording": "Recording",
   "settings.background": "Background recording of the last minutes",
   "settings.backgroundKeep": "Keep",
@@ -2134,5 +2133,10 @@
   "run.end.killed": "Last time something else ended Volt, for example Task Manager.",
   "run.end.unknown": "Volt or Windows stopped unexpectedly last time.",
   "overview.limit.none": "no limit",
-  "sessions.needsAdmin": "Without administrator rights a recording has no FPS and no stutters."
+  "sessions.needsAdmin": "Without administrator rights a recording has no FPS and no stutters.",
+  "close.title": "Keep Volt running?",
+  "close.text": "Only while it runs can it record games and keep the last minutes before a crash. It then waits as an icon next to the clock.",
+  "close.keep": "Keep next to the clock",
+  "close.exit": "Close completely",
+  "close.note": "Asked only once. You can change it in Settings."
 }
