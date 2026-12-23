@@ -46,6 +46,10 @@ public sealed class StressStatus
     /// <summary>Core under test and number of cores when they are tested one by one.</summary>
     public int Core { get; init; } = -1;
     public int Cores { get; init; }
+    /// <summary>Cores that have had at least one check when they are tested one by one.</summary>
+    public int CoresChecked { get; init; }
+    /// <summary>Part of the processor time the test asked for and really got, 0..1. Other programs take the rest.</summary>
+    public double Share { get; init; } = 1;
 }
 
 /// <summary>
@@ -79,7 +83,10 @@ public sealed class StressTest : IDisposable
     private const int VectorSteps = 600_000;
     private readonly IReadOnlyList<int[]> _cores = CoreMap.Read();
     private readonly SortedSet<int> _failedCores = [];
+    private readonly SortedSet<int> _checkedCores = [];
     private volatile int _core = -1;
+    private TimeSpan _processorTime, _processorUsed;
+    private readonly List<StressError> _early = [];
 
     /// <param name="temperature">Current CPU temperature in °C, or null when no sensor is available.</param>
     public StressTest(StressOptions options, Func<double?>? temperature = null)
@@ -94,28 +101,28 @@ public sealed class StressTest : IDisposable
     public event Action<int>? CoreChanged;
     /// <summary>Test hook: results of this core are falsified.</summary>
     internal int DamageCore { get; set; } = -1;
+    /// <summary>Test hook: the second pass over the reference of this seed is falsified.</summary>
+    internal int DamageReference { get; set; } = -1;
+    /// <summary>Test hook: called before every check.</summary>
+    internal Action? BeforeCheck { get; set; }
 
     /// <param name="availableMemoryBytes">Free physical memory right now, as reported by the OS.</param>
     public void Start(long availableMemoryBytes)
     {
         if (IsRunning) throw new InvalidOperationException("Already running.");
 
-        // References are computed on one thread before the load starts and must agree on two passes.
+        // References are computed on one thread before the load starts. Two passes that differ are an error already: a single
+        // busy core runs at its highest clock, where too low a voltage shows first.
         const int seeds = 16;
         _intReference = new ulong[seeds];
         _floatReference = new ulong[seeds];
         _vectorReference = new ulong[seeds];
         for (int i = 0; i < seeds; i++)
         {
-            ulong a = Kernels.Integer((ulong)i * 104729 + 1, Kernels.IntChunk / 4);
-            ulong b = Kernels.Integer((ulong)i * 104729 + 1, Kernels.IntChunk / 4);
-            var fa = Kernels.Mandelbrot(i).Checksum;
-            var fb = Kernels.Mandelbrot(i).Checksum;
-            ulong va = Vector(i), vb = Vector(i);
-            if (a != b || fa != fb || va != vb) throw new InvalidOperationException("Reference results differ between two passes before the load started.");
-            _intReference[i] = a;
-            _floatReference[i] = fa;
-            _vectorReference[i] = va;
+            int seed = i;
+            _intReference[i] = Reference("integer", seed, () => Kernels.Integer((ulong)seed * 104729 + 1, Kernels.IntChunk / 4));
+            _floatReference[i] = Reference("floating-point", seed, () => Kernels.Mandelbrot(seed).Checksum);
+            _vectorReference[i] = Reference("AVX2/FMA", seed, () => Vector(seed));
         }
 
         if (_options.Memory)
@@ -134,6 +141,7 @@ public sealed class StressTest : IDisposable
             if (_blocks.Count == 0) throw new OutOfMemoryException("Not enough available RAM for a memory test.");
         }
 
+        _processorTime = ProcessorTime();
         _clock.Start();
         var token = _cts.Token;
         int threads = Math.Max(1, _options.Threads);
@@ -156,7 +164,21 @@ public sealed class StressTest : IDisposable
 
         _watchdog = new Thread(() => Watchdog(token)) { IsBackground = true, Name = "Volt.Stress.Watchdog", Priority = ThreadPriority.Highest };
         _watchdog.Start();
+        foreach (var e in _early) Report(e.Worker, e.Kind, e.Detail);
     }
+
+    private ulong Reference(string kind, int seed, Func<ulong> compute)
+    {
+        ulong a = compute(), b = compute();
+        if (seed == DamageReference) b ^= 1;
+        if (a == b) return a;
+        _early.Add(new(DateTime.UtcNow, "CPU", kind, $"seed {seed}: {a:X16} and {b:X16} before the load started"));
+        // The value that comes again is the right one.
+        for (int k = 0; k < 10; k++) if (compute() is var c && (c == a || c == b)) return c;
+        throw new InvalidOperationException("The processor gives a different result every time.");
+    }
+
+    private static TimeSpan ProcessorTime() { using var me = Process.GetCurrentProcess(); return me.TotalProcessorTime; }
 
     private static ulong Vector(int seed)
     {
@@ -171,7 +193,7 @@ public sealed class StressTest : IDisposable
 
     private void CpuWorker(int index, CancellationToken token)
     {
-        int i = index, core = -1;
+        int i = index, core = -1, failures = 0;
         long turn = -1, checks = 0;
         var turnClock = Stopwatch.StartNew();
         var slice = Slice;
@@ -189,22 +211,33 @@ public sealed class StressTest : IDisposable
                     checks = 0;
                     turnClock.Restart();
                     pin?.Dispose();
-                    int processor = _options.OneCoreAtATime ? _cores[(int)(now % _cores.Count)][0] : (int)((index + now) % Math.Min(64, Environment.ProcessorCount));
+                    int processor = _options.OneCoreAtATime ? _cores[(int)(now % _cores.Count)][0] : (int)((index + now) % Environment.ProcessorCount); // beyond 64 a thread cannot be pinned and Windows places it
                     pin = ThreadPin.ToProcessor(processor);
                     core = pin.Pinned ? Enumerable.Range(0, _cores.Count).FirstOrDefault(c => _cores[c].Contains(processor), -1) : -1;
-                    if (_options.OneCoreAtATime) { _core = core; CoreChanged?.Invoke(core); }
+                    if (_options.OneCoreAtATime) { _core = core; try { CoreChanged?.Invoke(core); } catch (Exception) { /* not the fault of the processor */ } }
                 }
                 // From rest to full load: the jump is what a voltage that is just too low does not survive.
                 if (_options.OneCoreAtATime && i % 200 == 199) token.WaitHandle.WaitOne(30);
 
-                int seed = i % _intReference.Length;
-                ulong value = Kernels.Integer((ulong)seed * 104729 + 1, Kernels.IntChunk / 4);
-                if (value != _intReference[seed]) Report($"CPU #{index}", "integer", $"seed {seed}: expected {_intReference[seed]:X16}, got {value:X16}", core);
-                ulong fp = Kernels.Mandelbrot(seed).Checksum;
-                if (fp != _floatReference[seed]) Report($"CPU #{index}", "floating-point", $"tile {seed}: expected {_floatReference[seed]:X16}, got {fp:X16}", core);
-                ulong vector = Vector(seed);
-                if (core >= 0 && core == DamageCore) vector ^= 1;
-                if (vector != _vectorReference[seed]) Report($"CPU #{index}", "AVX2/FMA", $"seed {seed}: expected {_vectorReference[seed]:X16}, got {vector:X16}", core);
+                try
+                {
+                    BeforeCheck?.Invoke();
+                    int seed = i % _intReference.Length;
+                    ulong value = Kernels.Integer((ulong)seed * 104729 + 1, Kernels.IntChunk / 4);
+                    if (value != _intReference[seed]) Report($"CPU #{index}", "integer", $"seed {seed}: expected {_intReference[seed]:X16}, got {value:X16}", core);
+                    ulong fp = Kernels.Mandelbrot(seed).Checksum;
+                    if (fp != _floatReference[seed]) Report($"CPU #{index}", "floating-point", $"tile {seed}: expected {_floatReference[seed]:X16}, got {fp:X16}", core);
+                    ulong vector = Vector(seed);
+                    if (core >= 0 && core == DamageCore) vector ^= 1;
+                    if (vector != _vectorReference[seed]) Report($"CPU #{index}", "AVX2/FMA", $"seed {seed}: expected {_vectorReference[seed]:X16}, got {vector:X16}", core);
+                }
+                catch (Exception ex)
+                {
+                    // Nothing in here can fail on a sound processor. A wrong address or a wrong jump ends up here.
+                    Report($"CPU #{index}", "exception", ex.GetType().Name, core);
+                    if (++failures >= 100) return;
+                }
+                if (checks == 0 && core >= 0) lock (_errorLock) _checkedCores.Add(core);
                 Interlocked.Increment(ref _cpuChunks);
                 checks++;
                 i++;
@@ -224,15 +257,17 @@ public sealed class StressTest : IDisposable
                 ulong* p = (ulong*)block.Pointer;
                 long words = block.Length / 8;
                 int pattern = pass % 4;
-                ulong seed = (ulong)(pass * 7919 + b);
+                // The last pattern is the opposite of the one before: every bit has to change.
+                ulong seed = (ulong)((pattern == 3 ? pass - 1 : pass) * 7919 + b);
 
                 for (long w = 0; w < words; w++) p[w] = Pattern(pattern, seed, w, (ulong)p);
                 for (long w = 0; w < words; w++)
                 {
                     ulong expected = Pattern(pattern, seed, w, (ulong)p);
-                    if (p[w] != expected)
+                    ulong now = p[w];
+                    if (now != expected)
                     {
-                        Report($"RAM #{index}", PatternName(pattern), $"block {b}, word {w}: expected {expected:X16}, got {p[w]:X16}");
+                        Report($"RAM #{index}", PatternName(pattern), $"block {b}, word {w}: expected {expected:X16}, got {now:X16}");
                         break;
                     }
                 }
@@ -314,6 +349,7 @@ public sealed class StressTest : IDisposable
     private void Finish()
     {
         foreach (var t in _threads) t.Join();
+        _processorUsed = ProcessorTime() - _processorTime;
         _clock.Stop();
         foreach (var b in _blocks) b.Dispose();
         _blocks.Clear();
@@ -324,7 +360,9 @@ public sealed class StressTest : IDisposable
     {
         List<StressError> recent;
         List<int> failed;
-        lock (_errorLock) { recent = _errors.TakeLast(20).ToList(); failed = [.. _failedCores]; }
+        int covered;
+        lock (_errorLock) { recent = _errors.TakeLast(20).ToList(); failed = [.. _failedCores]; covered = _checkedCores.Count; }
+        double asked = _clock.Elapsed.TotalSeconds * Math.Max(1, _threads.Count), got = (_clock.IsRunning ? ProcessorTime() - _processorTime : _processorUsed).TotalSeconds;
         return new StressStatus
         {
             Elapsed = _clock.Elapsed,
@@ -340,6 +378,8 @@ public sealed class StressTest : IDisposable
             FailedCores = failed,
             Core = _core,
             Cores = _cores.Count,
+            CoresChecked = covered,
+            Share = asked < 1 ? 1 : Math.Clamp(got / asked, 0, 1),
         };
     }
 

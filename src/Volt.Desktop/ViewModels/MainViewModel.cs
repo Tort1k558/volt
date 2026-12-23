@@ -413,7 +413,6 @@ public sealed class MainViewModel : ObservableObject
             string tuning = GpuTunePanel.MarkerPath(Services);
             if (Volt.Gpu.GpuTuneGuard.Interrupted(tuning))
                 ShowBanner(Loc.T(await Task.Run(() => Volt.Gpu.GpuTuneGuard.Recover(tuning, TimeSpan.FromSeconds(20))) ? "tune.recovered" : "tune.notRecovered"));
-            if (Stress.Interrupted() is { } interrupted) ShowBanner(interrupted, error: true);
             // The rolling recording of the previous run survived only if the app or Windows stopped unexpectedly.
             var end = RunLog?.Unfinished is { } alive ? await Task.Run(() => Volt.Desktop.Services.RunLog.Judge(alive)) : null;
             if (end is not null) RunLog!.Note(end);
@@ -425,6 +424,7 @@ public sealed class MainViewModel : ObservableObject
             if (kept.Count > 0 || end is { Kind: "crashed" })
                 ShowBanner(Loc.F("run.end." + (end?.Kind ?? "unknown"), end?.Detail ?? "") + (kept.Count > 0 ? " " + Loc.T("background.recovered") : ""), error: end is { Kind: "crashed" });
             if (memory is not null) ShowBanner(memory, error: true);
+            if (Stress.Interrupted(end is { Kind: "crashed" }) is { } interrupted) ShowBanner(interrupted, error: true);
         }
         catch (Exception ex)
         {

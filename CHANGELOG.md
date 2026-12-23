@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.67.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Stability check: errors that were not reported as errors.**
+  - A wrong result while the reference was being computed, on a single core at its highest clock, ended as "could not start". It is an error of the processor now.
+  - An exception in the middle of a calculation took Volt down. It is counted as an error, with the core.
+  - When Volt itself crashed during a check, nothing was said at the next start.
+- **"No errors" no longer hides what was not tested.** Cores one by one says how many cores had their turn when the time was too short. When other programs left the test less than three quarters of the processor time, the result says so.
+- Processors with more than 64 threads: the threads beyond the 64th were never loaded.
+- The last memory pattern of the check was not the opposite of the one before, as intended.
+
+### Tested
+- Wrong references, exceptions and a check that was too short were produced on purpose. No unstable processor and no PC with more than 64 threads was available.
+
+### По-русски
+- **Проверка стабильности больше не прячет ошибки процессора**: сбой до начала нагрузки выглядел как «не удалось запустить», а исключение посреди вычислений роняло Volt.
+- «Ядра по одному» говорит, если до части ядер очередь не дошла, а обычная проверка — если процессор был занят другими программами.
+
 ## [0.66.0-alpha.1] — 2026-12-23
 
 ### Fixed

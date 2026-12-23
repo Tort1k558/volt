@@ -90,4 +90,50 @@ public class StabilityEngineTests
         Assert.Null(Volt.Desktop.ViewModels.StressViewModel.ParseMarker(note, written.AddHours(-9)));
         Assert.Null(Volt.Desktop.ViewModels.StressViewModel.ParseMarker("cor", written.AddMinutes(5)));
     }
+
+    private static StressStatus Run(Action<StressTest> prepare, StressOptions? options = null)
+    {
+        using var test = new StressTest(options ?? new StressOptions { Threads = 1, Memory = false, Duration = TimeSpan.FromMinutes(1) });
+        prepare(test);
+        using var done = new ManualResetEventSlim();
+        test.Stopped += _ => done.Set();
+        test.Start(0);
+        Assert.True(done.Wait(TimeSpan.FromMinutes(2)));
+        return test.Status();
+    }
+
+    [Fact]
+    public void A_wrong_result_before_the_load_is_an_error_and_not_a_failed_start()
+    {
+        var s = Run(t => t.DamageReference = 5);
+        Assert.Equal(StressStopReason.Error, s.StopReason);
+        // Only the glitches themselves, one for each kind of calculation: the references that were kept are the right ones.
+        Assert.Equal(["integer", "floating-point", "AVX2/FMA"], s.RecentErrors.Select(e => e.Kind));
+        Assert.All(s.RecentErrors, e => Assert.Contains("before the load", e.Detail));
+    }
+
+    [Fact]
+    public void An_exception_inside_a_calculation_is_an_error_of_the_processor()
+    {
+        int n = 0;
+        var s = Run(t => t.BeforeCheck = () => { if (++n == 3) throw new NullReferenceException(); });
+        Assert.Equal((StressStopReason.Error, "exception", "NullReferenceException"), (s.StopReason, s.RecentErrors[0].Kind, s.RecentErrors[0].Detail));
+    }
+
+    [Fact]
+    public void Trouble_in_the_window_is_not_blamed_on_the_processor()
+    {
+        var s = Run(t => t.CoreChanged += _ => throw new InvalidOperationException(), new StressOptions { OneCoreAtATime = true, Memory = false, CoreTime = TimeSpan.FromMilliseconds(20), Duration = TimeSpan.FromSeconds(2) });
+        Assert.Equal((StressStopReason.TimeLimit, 0), (s.StopReason, s.Errors));
+    }
+
+    [Fact]
+    public void A_short_check_admits_that_it_did_not_reach_every_core()
+    {
+        int cores = CoreMap.Read().Count;
+        if (cores < 2) return;
+        var s = Run(_ => { }, new StressOptions { OneCoreAtATime = true, Memory = false, CoreTime = TimeSpan.FromMinutes(1), Duration = TimeSpan.FromSeconds(2) });
+        Assert.Equal((1, cores), (s.CoresChecked, s.Cores));
+        Assert.InRange(s.Share, 0.01, 1);
+    }
 }

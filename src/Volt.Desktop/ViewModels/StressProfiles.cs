@@ -67,6 +67,8 @@ public sealed partial class StressViewModel
     private bool _profileActive, _hasVerdict, _verdictOk;
     private long _lastCpuErrors;
     private IReadOnlyList<int> _lastFailedCores = [];
+    private (int Checked, int All) _lastCores;
+    private double _lastShare = 1;
 
     // ---- what was running when the PC went down ----
     private string MarkerFile => System.IO.Path.Combine(Services.DataDirectory, "stability.running");
@@ -93,14 +95,16 @@ public sealed partial class StressViewModel
     }
 
     /// <summary>After a restart in the middle of a check: which check, and which core was being tested. Null when nothing happened.</summary>
-    public string? Interrupted()
+    /// <param name="voltCrashed">Not the PC but Volt itself went down; an unstable processor does that as well.</param>
+    public string? Interrupted(bool voltCrashed = false)
     {
         try
         {
             if (!System.IO.File.Exists(MarkerFile)) return null;
             string text = System.IO.File.ReadAllText(MarkerFile);
             Unmark();
-            if (ParseMarker(text, DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } m) return null;
+            if (ParseMarker(text, DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } m)
+                return voltCrashed && text.Split('|') is [var profile, ..] && Loc.Instance.Localizer.Has("stab.profile." + profile) ? Loc.F("stab.crashed", Loc.T("stab.profile." + profile)) : null;
             return Loc.F("stab.interrupted", Loc.T("stab.profile." + m.Profile)) + " " + (m.Core >= 0 ? Loc.F("stab.interrupted.core", m.Core) : Loc.T("stab.interrupted.text"));
         }
         catch (Exception) { return null; }
@@ -189,7 +193,7 @@ public sealed partial class StressViewModel
         _lastCpuReason = StressStopReason.None;
         _hasVerdict = false;
         _profileActive = true;
-        _lastFailedCores = [];
+        _lastFailedCores = []; _lastCores = default; _lastShare = 1;
         Mark(p.Id, -1);
         ErrorLines.Clear();
         try
@@ -280,6 +284,13 @@ public sealed partial class StressViewModel
             VerdictTitle = Loc.F(_lastFailedCores.Count == 1 ? "stab.v.core" : "stab.v.cores", string.Join(", ", _lastFailedCores));
             VerdictAdvice = Loc.T("stab.v.cores.advice");
         }
+        if (VerdictKind == "ok" && p.OneCore && _lastCores.Checked < _lastCores.All)
+        {
+            VerdictKind = "warn";
+            VerdictTitle = Loc.F("stab.v.someCores", _lastCores.Checked, _lastCores.All);
+            VerdictAdvice = Loc.T("stab.v.someCores.advice");
+        }
+        else if (VerdictKind == "ok" && (p.Cpu || p.Memory) && _lastShare < 0.75) VerdictAdvice = Loc.F("stab.v.busy", Math.Round(_lastShare * 100)) + " " + VerdictAdvice;
         VerdictOk = VerdictKind == "ok";
         Raise(nameof(VerdictGlyph));
         Raise(nameof(VerdictBrush));

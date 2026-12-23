@@ -123,13 +123,15 @@ public sealed partial class StressViewModel : PageViewModel
         _lastCpuErrors = status.Errors;
         _lastCpuReason = reason;
         _lastFailedCores = status.FailedCores;
+        _lastCores = (status.CoresChecked, status.Cores);
+        _lastShare = status.Share;
         State = Loc.T("stress.stop." + reason) + " " + (status.Errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", status.Errors));
         var record = new
         {
             format = "volt-stress", schema = 1, startedUtc = _startedUtc, durationSeconds = status.Elapsed.TotalSeconds,
             stopReason = reason.ToString(), errors = status.Errors, cpuChunks = status.CpuChunks, memoryPasses = status.MemoryPasses,
             memoryBytesTested = status.MemoryBytesTested, cpu = _activeOptions!.Cpu, memory = _activeOptions.Memory, memoryShare = _activeOptions.MemoryShare * 100,
-            temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, appVersion = Volt.Desktop.Services.AppServices.AppVersion,
+            temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, share = status.Share, appVersion = Volt.Desktop.Services.AppServices.AppVersion,
         };
         try
         {

@@ -2143,5 +2143,9 @@
   "mem.answer.cut": "The PC went down during the memory test, pass {0} of {1}",
   "mem.answer.cut.text": "No wrong data had been seen until then, but a sound PC gets through this test. Set the memory to its rated speed in the BIOS and repeat it. If the PC goes down again, suspect processor, power supply and cooling as well.",
   "mem.answer.bad.cut": "The PC went down during this test.",
-  "mem.notLocked": "Windows did not let {0} of it be fixed in memory; run Volt as administrator."
+  "mem.notLocked": "Windows did not let {0} of it be fixed in memory; run Volt as administrator.",
+  "stab.crashed": "Volt itself crashed during the check \"{0}\". An unstable processor or memory can cause that. Repeat the check; if it happens again, remove overclock and undervolt first.",
+  "stab.v.someCores": "No errors, but only {0} of {1} cores were checked",
+  "stab.v.someCores.advice": "Choose a longer time, so that every core gets its turn.",
+  "stab.v.busy": "Other programs were busy, and the test got only {0} % of the time it wanted: close them and repeat it."
 }
