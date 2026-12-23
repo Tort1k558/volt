@@ -1,0 +1,31 @@
+// One long frame about every two seconds with a known cause. Used by spike-test.ps1. No window on the screen.
+// args: seconds, log file, mode: gpu = heavy work for the graphics card, cpu = calculation, sleep = the game waits
+using System.Diagnostics; using System.Globalization; using System.Runtime.InteropServices; using Vortice.Direct3D; using Vortice.Direct3D11; using Vortice.DXGI;
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+[DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p); timeBeginPeriod(1);
+var hwnd = CreateWindowExW(0x08000080, "STATIC", "fake", 0x90000000, -9000, -9000, 800, 600, 0, 0, 0, 0);
+D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device dev, out ID3D11DeviceContext ctx).CheckError();
+using var f = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
+using var sc = f.CreateSwapChainForHwnd(dev, hwnd, new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });
+using var rt = dev.CreateRenderTargetView(sc.GetBuffer<ID3D11Texture2D>(0));
+var big = new Texture2DDescription { Width = 4096, Height = 4096, MipLevels = 1, ArraySize = 1, Format = Format.R8G8B8A8_UNorm, SampleDescription = new(1, 0), Usage = ResourceUsage.Default, BindFlags = BindFlags.ShaderResource };
+using var a = dev.CreateTexture2D(big); using var b = dev.CreateTexture2D(big);
+double seconds = double.Parse(args[0], CultureInfo.InvariantCulture); string mode = args[2]; var clock = Stopwatch.StartNew(); double next = 3000; var log = new List<string>();
+double Now() => clock.Elapsed.TotalMilliseconds;
+void Burn(double ms) { double end = Now() + ms; while (Now() < end) { } }
+while (clock.Elapsed.TotalSeconds < seconds)
+{
+    double start = Now();
+    ctx.ClearRenderTargetView(rt, new Vortice.Mathematics.Color4(0.1f, 0.2f, 0.3f));
+    if (start > next)
+    {
+        next = start + 1700 + 97 * (log.Count % 7);
+        log.Add((Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency).ToString("0.000", CultureInfo.InvariantCulture));
+        if (mode == "gpu") for (int i = 0; i < 160; i++) { ctx.CopyResource(a, b); ctx.CopyResource(b, a); }
+        else if (mode == "cpu") Burn(110);
+        else Thread.Sleep(110);
+    }
+    Burn(4); sc.Present(0, PresentFlags.None);
+    while (Now() - start < 10) Thread.Sleep(1);
+}
+File.WriteAllLines(args[1], log);

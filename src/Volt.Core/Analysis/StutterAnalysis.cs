@@ -62,13 +62,20 @@ public static class StutterAnalyzer
 {
     public const double DominantShare = 0.7;
     public const double MinLift = 2;
+    /// <summary>
+    /// Games prepare up to three frames ahead while the graphics card is still busy with an earlier one. A heavy frame
+    /// therefore holds up not itself but a later one, whose own graphics time is next to nothing (tools/dev/spike-test.ps1:
+    /// 150 ms of work, and three frames later a wait of 133 ms with 0.09 ms of work).
+    /// </summary>
+    public const int FramesAhead = 4;
     private const double SensorGapMs = 2500;
 
     private sealed record Condition(StutterCause Cause, Func<double, double, (bool Hit, double Value, double Usual, string Program)?> Test);
 
     public static StutterReport Analyze(IReadOnlyList<FrameTiming> frames, IReadOnlyList<ActivitySample> activity, SessionData? sensors)
     {
-        var groups = Group(frames);
+        var indexes = Group(frames);
+        var groups = indexes.Select(i => frames[i]).ToList();
         bool hasCpu = frames.Any(f => double.IsFinite(f.CpuMs));
         if (groups.Count == 0) return StutterReport.Empty with { HasActivity = activity.Count > 0, HasCpuTimes = hasCpu };
 
@@ -93,7 +100,8 @@ public static class StutterAnalyzer
             if (calm.Count >= 10 && stutterShare > 0 && stutterShare >= share * MinLift) usable.Add(c.Cause);
         }
 
-        var findings = groups.Select(g => Explain(g, conditions, usable)).ToList();
+        double usualFrame = Median(frames.Select(x => x.FrameMs)), usualGpu = Median(frames.Select(x => x.GpuMs));
+        var findings = indexes.Select(i => Explain(frames[i], HeldUpByGpu(frames, i, usualFrame, usualGpu), conditions, usable)).ToList();
         var causes = findings.GroupBy(f => f.Cause).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
             .Select(g => new StutterCauseShare(g.Key, g.Count(), normalShare.GetValueOrDefault(g.Key, double.NaN))).ToList();
         bool alwaysFull = normalShare.TryGetValue(StutterCause.VideoMemory, out double vram) && vram >= 0.8;
@@ -121,7 +129,17 @@ public static class StutterAnalyzer
         };
     }
 
-    private static StutterFinding Explain(FrameTiming frame, List<Condition> conditions, HashSet<StutterCause> usable)
+    /// <summary>Whether the long frame waited for unusually heavy graphics work of the frames before it.</summary>
+    private static bool HeldUpByGpu(IReadOnlyList<FrameTiming> frames, int index, double usualFrame, double usualGpu)
+    {
+        var frame = frames[index];
+        if (!(frame.CpuMs < frame.FrameMs * DominantShare)) return false; // it was the game itself, or nobody knows
+        double extra = 0;
+        for (int i = Math.Max(0, index - FramesAhead); i <= index; i++) if (double.IsFinite(frames[i].GpuMs)) extra += Math.Max(0, frames[i].GpuMs - usualGpu);
+        return extra >= (frame.FrameMs - usualFrame) * DominantShare;
+    }
+
+    private static StutterFinding Explain(FrameTiming frame, bool heldUpByGpu, List<Condition> conditions, HashSet<StutterCause> usable)
     {
         StutterFinding? Try(params StutterCause[] order)
         {
@@ -131,8 +149,8 @@ public static class StutterAnalyzer
             return null;
         }
         // An unmeasured GPU time is not evidence for the processor side either.
-        if (frame.GpuMs >= frame.FrameMs * DominantShare)
-            return Try(StutterCause.VideoMemory, StutterCause.GpuClock) ?? new(frame.OffsetMs, frame.FrameMs, StutterCause.Gpu, frame.GpuMs, double.NaN, "");
+        if (heldUpByGpu || frame.GpuMs >= frame.FrameMs * DominantShare)
+            return Try(StutterCause.VideoMemory, StutterCause.GpuClock) ?? new(frame.OffsetMs, frame.FrameMs, StutterCause.Gpu, heldUpByGpu ? Math.Max(frame.GpuMs, frame.FrameMs - frame.CpuMs) : frame.GpuMs, double.NaN, "");
         if (Try(StutterCause.Paging, StutterCause.Loading, StutterCause.Background, StutterCause.CpuClock, StutterCause.CpuFull) is { } found) return found;
         if (!double.IsFinite(frame.CpuMs)) return new(frame.OffsetMs, frame.FrameMs, StutterCause.Unknown, double.NaN, double.NaN, "");
         return frame.CpuMs >= frame.FrameMs * DominantShare
@@ -188,15 +206,15 @@ public static class StutterAnalyzer
     }
 
     /// <summary>The worst frame of every group of stutters less than a second apart — the same groups as the "frame-stutter" events.</summary>
-    private static List<FrameTiming> Group(IReadOnlyList<FrameTiming> frames)
+    private static List<int> Group(IReadOnlyList<FrameTiming> frames)
     {
-        var result = new List<FrameTiming>();
+        var result = new List<int>();
         if (frames.Count < 30) return result;
         double previous = double.NegativeInfinity;
         foreach (int i in FrameStats.StutterIndexes(frames.Select(f => f.FrameMs).ToList()))
         {
-            if ((long)frames[i].OffsetMs - (long)previous > 1000 || result.Count == 0) result.Add(frames[i]);
-            else if (frames[i].FrameMs > result[^1].FrameMs) result[^1] = frames[i];
+            if ((long)frames[i].OffsetMs - (long)previous > 1000 || result.Count == 0) result.Add(i);
+            else if (frames[i].FrameMs > frames[result[^1]].FrameMs) result[^1] = i;
             previous = frames[i].OffsetMs;
         }
         return result;

@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.90.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Stutters caused by the graphics card were blamed on "the game was waiting".** A game prepares frames ahead, so a frame that is heavy for the graphics card holds up a later one, whose own graphics time is next to nothing. Volt now looks at the four frames before a long wait as well and names the graphics card, with advice that fits.
+
+### Tested
+- With a real PresentMon and a small game without a window whose long frames have a known cause (new: `tools/dev/spike-test.ps1`): the graphics card worked 127 to 152 ms on one frame, and the stutter came three frames later, six times out of six. Those rows are a test now; the old code got all of them wrong. Long calculations and pauses of the game itself were named correctly before and still are.
+- The frame-rate cap of 0.89 measured again without interference: 97 to 99 % of the frames of capped games are alike, 25 % with a real processor limit.
+- No recording of a real game was available.
+
+### По-русски
+- **Рывки из-за видеокарты больше не называются «Игра чего-то ждала»**: тяжёлый кадр задерживает не себя, а один из следующих, и теперь Volt это учитывает.
+
 ## [0.89.0-alpha.1] — 2026-12-24
 
 ### Fixed

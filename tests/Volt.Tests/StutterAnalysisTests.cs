@@ -159,4 +159,34 @@ public class StutterAnalysisTests
         }
         finally { File.Delete(file); }
     }
+
+    /// <summary>A quiet recording in which every 200th frame is followed by the given rows.</summary>
+    private static List<FrameTiming> Around(params (double Frame, double Cpu, double Gpu)[] rows)
+    {
+        var list = new List<FrameTiming>();
+        double t = 0;
+        void Add(double frame, double cpu, double gpu) { list.Add(new(t, frame, cpu, gpu)); t += frame; }
+        for (int k = 0; k < 8; k++) { for (int i = 0; i < 200; i++) Add(10.2, 9.9, 0.2); foreach (var x in rows) Add(x.Frame, x.Cpu, x.Gpu); }
+        for (int i = 0; i < 200; i++) Add(10.2, 9.9, 0.2);
+        return list;
+    }
+
+    /// <summary>Rows of a real PresentMon: the graphics card worked 150 ms on one frame, the game stood still three frames later.</summary>
+    [Fact]
+    public void Heavy_graphics_work_is_found_in_an_earlier_frame()
+    {
+        var r = StutterAnalyzer.Analyze(Around((11.1, 10.6, 150.4), (10.2, 9.9, 0), (10.1, 9.8, 0.1), (143.1, 9.8, 0.09), (4.3, 4, 0.1)), [], null);
+        Assert.Equal(8, r.Stutters.Count);
+        Assert.All(r.Stutters, s => { Assert.Equal(StutterCause.Gpu, s.Cause); Assert.Equal(143.1, s.FrameMs, 0.01); Assert.InRange(s.Value, 100, s.FrameMs); });
+    }
+
+    [Fact]
+    public void A_wait_without_heavy_graphics_work_stays_a_wait_and_calculation_stays_the_game()
+    {
+        Assert.All(StutterAnalyzer.Analyze(Around((143.1, 9.8, 0.09)), [], null).Stutters, s => Assert.Equal(StutterCause.Wait, s.Cause));
+        // Heavy work long before has nothing to do with it any more.
+        var quiet = (10.2, 9.9, 0.2);
+        Assert.All(StutterAnalyzer.Analyze(Around((11.1, 10.6, 150), quiet, quiet, quiet, quiet, quiet, quiet, (143.1, 9.8, 0.09)), [], null).Stutters, s => Assert.Equal(StutterCause.Wait, s.Cause));
+        Assert.All(StutterAnalyzer.Analyze(Around((120.5, 120.2, 1.6)), [], null).Stutters, s => Assert.Equal(StutterCause.Game, s.Cause));
+    }
 }
