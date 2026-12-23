@@ -3,6 +3,26 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.57.0-alpha.1] — 2026-12-23
+
+### Added
+- **File recovery with names also when FAT32 or exFAT was formatted with another file system.** The old folders are still there, but their cluster numbers mean nothing to the new file system. Volt now works out where the old clusters began and how large they were: a FAT folder knows its own number, and the numbers in exFAT folders are matched with the beginnings of known files. Where the old table has survived, files in several pieces come back exactly. On virtual disks with 527 files:
+
+  | Formatted | Came back before | Now | with their own name |
+  |---|---|---|---|
+  | FAT32 → exFAT | 40 | 527 | 527 |
+  | FAT32 → NTFS | 361 | 483 | 358 |
+  | exFAT → NTFS | 341 | 446 | 212 |
+  | exFAT → FAT32 | 355 | 435 | 91 |
+
+  What is missing has been overwritten by the new file system, which writes its tables where the old folders lay.
+
+### Tested
+- Identical images were searched with 0.56 and this version: ordinary deletion and NTFS → NTFS give exactly the same. So does a real SSD with 94,000 deleted files, in the same time. Images hold fewer than 550 files on at most 1.3 GB; a real memory card was not available.
+
+### По-русски
+- **Имена возвращаются и тогда, когда флешку FAT32 или exFAT отформатировали в другую систему.** На пробном диске FAT32 → exFAT вернулись все 527 файлов с именами, раньше было 40 и без имён.
+
 ## [0.56.0-alpha.1] — 2026-12-23
 
 ### Fixed
@@ -82,7 +102,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - "Also search by content" is now called "Search thoroughly, also after formatting"; it reads the free space once, as before.
-- Deleted files on NTFS: after new files had been written, 298 of 324 test files came back instead of 277.
+- *Corrected on 2026-12-23:* this entry claimed that more deleted files come back on NTFS after new files were written (298 instead of 277). That was only a different layout of the test disk; on the same image nothing had changed.
 
 ### Tested
 - The list of a real, unformatted SSD with 94,000 deleted files is exactly the same as before, in about the same time. A real formatted memory card was not available.

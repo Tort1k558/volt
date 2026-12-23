@@ -45,6 +45,113 @@ internal sealed class FatVolume : LostVolume
             _fat[i] = _fat32 ? U32(raw, i * 4) & 0x0FFFFFFF : Clusters >= 4085 ? U16(raw, i * 2) : (uint)(U16(raw, i * 3 / 2) >> (i % 2 * 4) & 0xFFF);
     }
 
+    /// <summary>Links between clusters from the table of a file system that no longer exists; may be partly overwritten.</summary>
+    private readonly uint[]? _links;
+    private readonly bool _former;
+
+    private FatVolume(IBlockSource source, int cluster, long clusterBase, IReadOnlyList<long> tables) : base(source)
+    {
+        (Cluster, ClusterBase, Clusters, _fat32, _rootCluster, _former) = (cluster, clusterBase, (source.Length - clusterBase) / cluster, true, 2, true);
+        _fat = new uint[Clusters + 2]; // nothing is in use any more
+        // Usually there are two copies of the table directly in front of the clusters.
+        long expected = (Clusters + 2) * 4;
+        foreach (long at in tables.Where(x => x < clusterBase).OrderDescending())
+            for (int copies = 1; copies <= 2; copies++)
+                if ((clusterBase - at) / copies is var length && length > expected * 0.95 && length < expected * 1.2 + (1 << 20))
+                {
+                    _links = ReadTable(source, at, Clusters + 2, 0x0FFFFFFF);
+                    return;
+                }
+    }
+
+    internal static uint[] ReadTable(IBlockSource source, long at, long count, uint mask)
+    {
+        var table = new uint[count];
+        var raw = new byte[1 << 20];
+        for (long i = 0; i < count; i += raw.Length / 4)
+        {
+            source.Read(at + i * 4, raw);
+            for (int k = 0; k < raw.Length / 4 && i + k < count; k++) table[i + k] = BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(k * 4)) & mask;
+        }
+        return table;
+    }
+
+    /// <summary>The number a FAT folder has written into its first entry; null when this is no beginning of a folder.</summary>
+    internal static uint? OwnCluster(ReadOnlySpan<byte> d)
+    {
+        if (!d[..11].SequenceEqual(".          "u8) || !d.Slice(32, 11).SequenceEqual("..         "u8) || (d[11] & 0x10) == 0 || (d[43] & 0x10) == 0) return null;
+        uint own = (uint)U16(d, 20) << 16 | U16(d, 26);
+        return own >= 2 && own < 0x0FFFFFF0 ? own : null;
+    }
+
+    /// <summary>
+    /// A FAT file system that was here before the drive was formatted. Where its clusters began and how large they were
+    /// follows from its folders: each knows its own number, and with the right size all lead to the same beginning. Files
+    /// of known types at the places the folders name confirm it.
+    /// </summary>
+    internal static FatVolume? Former(IBlockSource source, FreeSweep sweep, LostVolume present)
+    {
+        // Deleted folders of the present file system are searched with it.
+        var folders = sweep.FatFolders.Where(x => present is not FatVolume || x.Offset != present.ClusterBase + (x.Own - 2L) * present.Cluster).ToList();
+        (int Size, long Base, int Agree, int Fits, int Known)? best = null;
+        for (int size = 512; size <= 256 << 10; size *= 2)
+        {
+            var groups = folders.Select(x => (x.Own, x.Offset, Base: x.Offset - (x.Own - 2L) * size)).Where(x => x.Base > 0).GroupBy(x => x.Base).OrderByDescending(g => g.Select(x => x.Own).Distinct().Count()).Take(3);
+            foreach (var g in groups)
+            {
+                int known = 0, fits = 0;
+                var data = new byte[Math.Min(size, 32 << 10)];
+                var head = new byte[16];
+                foreach (long place in g.Select(x => x.Offset).Take(100).Append(g.Key))
+                {
+                    source.Read(place, data);
+                    if (place == g.Key && !Entries(data)) continue;
+                    foreach (var item in Items(data, true))
+                    {
+                        string extension = LostFile.ExtensionOf(item.Name);
+                        if (item.Folder || item.Size < 16 || item.Marked || item.Start < 2 || known >= 400 || !FileCheck.Knows(extension)) continue;
+                        source.Read(g.Key + (item.Start - 2L) * size, head);
+                        known++;
+                        if (FileCheck.HeaderFits(extension, head) == true) fits++;
+                    }
+                }
+                int agree = g.Select(x => x.Own).Distinct().Count();
+                if (best is not { } b || fits > b.Fits || fits == b.Fits && agree > b.Agree) best = (size, g.Key, agree, fits, known);
+            }
+        }
+        if (best is not { } found || (source.Length - found.Base) / found.Size is <= 0 or > 200_000_000) return null;
+        bool sure = found.Fits >= 2 && found.Fits * 10 >= found.Known || found.Agree >= 2 && (found.Fits > 0 || found.Known < 10);
+        if (!sure) return null;
+        return new(source, found.Size, found.Base, sweep.FatTables) { Stray = folders.Where(x => x.Offset == found.Base + (x.Own - 2L) * found.Size).Select(x => x.Own - 2L).ToList() };
+    }
+
+    /// <summary>The clusters of a file by the earlier table; null unless they are exactly as many as the file needs.</summary>
+    private List<uint>? Linked(uint start, long size)
+    {
+        if (_links is null) return null;
+        var list = new List<uint>();
+        long need = size == long.MaxValue ? 65536 : (size + Cluster - 1) / Cluster;
+        for (uint c = start; Exists(c) && list.Count < need; c = _links[c])
+        {
+            list.Add(c);
+            if (_links[c] >= 0x0FFFFFF8) return size == long.MaxValue || list.Count == need ? list : null;
+        }
+        return null;
+    }
+
+    private List<Extent> Join(List<uint> clusters, long size)
+    {
+        var list = new List<Extent>();
+        foreach (uint c in clusters)
+        {
+            long n = Math.Min(size, Cluster);
+            if (list.Count > 0 && list[^1] is var last && last.Offset + last.Length == Offset(c)) list[^1] = last with { Length = last.Length + n };
+            else list.Add(new(Offset(c), n));
+            size -= n;
+        }
+        return list;
+    }
+
     private static ushort U16(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt16LittleEndian(b[at..]);
     private static uint U32(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt32LittleEndian(b[at..]);
     private long Offset(uint cluster) => ClusterBase + (cluster - 2L) * Cluster;
@@ -87,6 +194,11 @@ internal sealed class FatVolume : LostVolume
     {
         using var stream = new MemoryStream();
         var part = new byte[Cluster];
+        if (Linked(start, long.MaxValue) is { } linked)
+        {
+            foreach (uint c in linked) { taken.Add(c); Source.Read(Offset(c), part); stream.Write(part); }
+            return stream.ToArray();
+        }
         Source.Read(Offset(start), part);
         stream.Write(part);
         for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, taken) ?? NextEntries(c, taken)) is { } next;)
@@ -174,10 +286,14 @@ internal sealed class FatVolume : LostVolume
     {
         var result = new List<LostFile>();
         var queue = new Queue<(string Path, byte[] Data, bool Deleted, uint Near)>();
-        var root = _fat32 ? Chain(_rootCluster) : new byte[_rootBytes];
-        if (!_fat32) Source.Read(_rootOffset, root);
-        queue.Enqueue(("", root, false, 2));
         var visited = new HashSet<uint>();
+        if (_former) { if (EntriesAt(_rootCluster, visited, new byte[Cluster])) { visited.Add(_rootCluster); queue.Enqueue(("", DeletedFolder(_rootCluster, visited), true, _rootCluster)); } }
+        else
+        {
+            var root = _fat32 ? Chain(_rootCluster) : new byte[_rootBytes];
+            if (!_fat32) Source.Read(_rootOffset, root);
+            queue.Enqueue(("", root, false, 2));
+        }
         var pending = new List<(Item Item, string Path, uint Near)>();
         var anchors = new List<(DateTime Time, uint Start)>();
         var seeds = Seeds();
@@ -212,11 +328,12 @@ internal sealed class FatVolume : LostVolume
         foreach (var ((item, path, _), start) in Locate(pending, anchors, token))
         {
             bool gone = !Exists(start) || _fat[start] != 0;
+            var linked = Linked(start, item.Size);
             result.Add(new LostFile
             {
                 Name = item.Name, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
-                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = true,
-                Extents = Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
+                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = linked is null,
+                Extents = linked is not null ? Join(linked, item.Size) : Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
                 // The start belongs to another file now: where the rest was is unknown.
                 Intact = gone ? 0 : 1,
             });
@@ -409,10 +526,133 @@ internal sealed class ExFatVolume : LostVolume
     private static uint U32(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt32LittleEndian(b[at..]);
     private bool Exists(uint c) => c >= 2 && c < _fat.Length;
 
+    private readonly bool _former;
+
+    private ExFatVolume(IBlockSource source, int cluster, long clusterBase, uint root, IReadOnlyList<long> tables) : base(source)
+    {
+        (Cluster, ClusterBase, Clusters, _root, _former) = (cluster, clusterBase, (source.Length - clusterBase) / cluster, root, true);
+        _bitmap = new byte[(Clusters + 7) / 8]; // nothing is in use any more
+        long table = tables.Where(x => x < clusterBase && clusterBase - x >= (Clusters + 2) * 4 * 0.95).DefaultIfEmpty(-1).Max();
+        _fat = table < 0 ? new uint[Clusters + 2] : FatVolume.ReadTable(source, table, Clusters + 2, uint.MaxValue);
+    }
+
+    internal static bool HoldsEntries(ReadOnlySpan<byte> d)
+    {
+        if ((d[0] & 0x7F) is not (0x05 or 0x40 or 0x41)) return false;
+        for (int at = 0; at < 20 * 32 && at + 96 <= d.Length; at += 32) if (Set(d, at) is not null) return true;
+        return false;
+    }
+
+    /// <summary>The main folder begins with the name of the drive, the map of free space and the table of capital letters.</summary>
+    internal static FreeSweep.ExFatRoot? RootAt(ReadOnlySpan<byte> d, long offset)
+    {
+        uint letters = 0;
+        long map = 0;
+        for (int at = 0; at < 5 * 32; at += 32)
+        {
+            if (d[at] == 0x81) map = BinaryPrimitives.ReadInt64LittleEndian(d[(at + 24)..]);
+            else if (d[at] == 0x82) letters = U32(d, at + 20);
+        }
+        return letters >= 2 && letters < 0xFFFFFFF0 && map is > 0 and < 1L << 32 ? new(offset, letters, map) : null;
+    }
+
+    /// <summary>
+    /// An exFAT file system that was here before the drive was formatted. Its main folder tells the size of the map of free
+    /// space, hence that of a cluster, and where the table of capital letters lies, hence the beginning. Without the main
+    /// folder every pair of a cluster named by a folder and a beginning of a file votes for one; the right one collects the
+    /// most. Files of known types at the places the folders name must confirm it.
+    /// </summary>
+    internal static ExFatVolume? Former(IBlockSource source, FreeSweep sweep, LostVolume present)
+    {
+        if (sweep.ExFatFolders.Count + sweep.ExFatRoots.Count == 0) return null;
+        var files = new List<(uint Start, string Extension)>();
+        var data = new byte[4096];
+        foreach (long place in sweep.ExFatFolders.Concat(sweep.ExFatRoots.Select(x => x.Offset)))
+        {
+            if (files.Count >= 400) break;
+            source.Read(place, data);
+            for (int at = 0; at + 96 <= data.Length; at += 32)
+            {
+                if (Set(data, at) is not { } set) continue;
+                var text = new StringBuilder();
+                for (int i = 64; i < set.Length; i += 32) if (set[i] == 0xC1) text.Append(Encoding.Unicode.GetString(set, i + 2, 30));
+                string extension = LostFile.ExtensionOf(text.ToString(0, Math.Min(text.Length, set[35])));
+                if ((set[4] & 0x10) == 0 && U32(set, 52) >= 2 && BinaryPrimitives.ReadInt64LittleEndian(set.AsSpan(56)) >= 16 && FileCheck.Knows(extension)) files.Add((U32(set, 52), extension));
+                at += (set.Length / 32 - 1) * 32;
+            }
+        }
+        files = files.Distinct().ToList();
+
+        var head = new byte[16];
+        int Fits(int size, long start)
+        {
+            int n = 0;
+            foreach (var (cluster, extension) in files) { source.Read(start + (cluster - 2L) * size, head); if (FileCheck.HeaderFits(extension, head) == true) n++; }
+            return n;
+        }
+        (int Size, long Base, int Fits)? best = null;
+        void Try(int size, long start)
+        {
+            if (start <= 0 || (source.Length - start) / size is <= 0 or > 200_000_000) return;
+            int fits = Fits(size, start);
+            if (best is not { } b || fits > b.Fits) best = (size, start, fits);
+        }
+        bool named = false;
+        foreach (var root in sweep.ExFatRoots.Take(20))
+            foreach (long letters in sweep.ExFatLetters.Take(20))
+                for (int size = 512; size <= 32 << 20; size *= 2)
+                {
+                    long start = letters - (root.Letters - 2L) * size;
+                    double clusters = (double)(source.Length - start) / size;
+                    if (start <= 0 || Math.Abs(clusters / (root.MapBytes * 8.0) - 1) > 0.05 || (root.Offset - start) % size != 0) continue;
+                    named = true;
+                    Try(size, start);
+                }
+        bool Sure() => best is { } b && (b.Fits >= 3 && b.Fits * 10 >= files.Count || named && files.Count < 10);
+        if (!Sure() && files.Count >= 3)
+        {
+            // Evenly chosen samples keep this short on large drives.
+            var some = files.Where((_, i) => i % (files.Count / 100 + 1) == 0).Select(x => x.Start).Distinct().ToList();
+            var heads = sweep.Heads.Where((_, i) => i % (sweep.Heads.Count / 3000 + 1) == 0).ToList();
+            for (int size = 512; size <= 32 << 20; size *= 2)
+            {
+                var votes = new Dictionary<long, int>();
+                foreach (uint c in some)
+                    foreach (long h in heads)
+                        if (h - (c - 2L) * size is > 0 and var start) System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(votes, start, out _)++;
+                foreach (var v in votes.Where(v => v.Value >= 2).OrderByDescending(v => v.Value).Take(3)) Try(size, v.Key);
+            }
+        }
+        if (!Sure() || best is not { } found) return null;
+        // Remains of deleted folders of the present file system: it searches them itself.
+        if (present is ExFatVolume && present.Cluster == found.Size && present.ClusterBase == found.Base) return null;
+        bool OnGrid(long x) => x >= found.Base && (x - found.Base) % found.Size == 0;
+        long main = sweep.ExFatRoots.Select(x => x.Offset).Where(OnGrid).DefaultIfEmpty(-1).First();
+        return new(source, found.Size, found.Base, main < 0 ? 0 : (uint)((main - found.Base) / found.Size + 2), sweep.ExFatTables)
+        { Stray = sweep.ExFatFolders.Where(OnGrid).Select(x => (x - found.Base) / found.Size).ToList() };
+    }
+
+    /// <summary>Whether the table links exactly the clusters the file needs. The new file system may have written over it.</summary>
+    private bool Linked(uint start, long size)
+    {
+        long need = size == long.MaxValue ? (64 << 20) / Cluster + 1 : (size + Cluster - 1) / Cluster, n = 0;
+        for (uint c = start; Exists(c) && n < need; c = _fat[c])
+        {
+            n++;
+            if (_fat[c] >= 0xFFFFFFF8) return size == long.MaxValue || n == need;
+        }
+        return false;
+    }
+
     private (List<Extent> Extents, bool Guessed) Follow(uint start, long size, bool contiguous)
     {
         var list = new List<Extent>();
         bool guessed = false;
+        if (_former && !contiguous && !Linked(start, size))
+        {
+            if (size == long.MaxValue) size = Cluster;
+            contiguous = guessed = true;
+        }
         for (uint c = start; size > 0 && Exists(c);)
         {
             long offset = ClusterBase + (c - 2L) * Cluster, n = Math.Min(size, Cluster);
@@ -450,12 +690,7 @@ internal sealed class ExFatVolume : LostVolume
     }
 
     /// <summary>The first complete entry may lie a little further on when the folder continues from another cluster.</summary>
-    public override bool IsFolder(ReadOnlySpan<byte> d, long cluster)
-    {
-        if ((d[0] & 0x7F) is not (0x05 or 0x40 or 0x41)) return false;
-        for (int at = 0; at < 20 * 32 && at + 96 <= d.Length; at += 32) if (Set(d, at) is not null) return true;
-        return false;
-    }
+    public override bool IsFolder(ReadOnlySpan<byte> d, long cluster) => HoldsEntries(d);
 
     /// <summary>Stray folders, first those that no other stray folder names.</summary>
     private Queue<uint> Seeds(HashSet<uint> stray)
@@ -474,7 +709,7 @@ internal sealed class ExFatVolume : LostVolume
     {
         var result = new List<LostFile>();
         var queue = new Queue<(string Path, byte[] Data, bool Deleted)>();
-        queue.Enqueue(("", Data(_root, long.MaxValue, false, false), false));
+        if (!_former || _root != 0) queue.Enqueue(("", Data(_root, long.MaxValue, false, false), _former));
         var visited = new HashSet<uint> { _root };
         var stray = Stray.Select(c => (uint)(c + 2)).ToHashSet();
         var seeds = Seeds(stray);

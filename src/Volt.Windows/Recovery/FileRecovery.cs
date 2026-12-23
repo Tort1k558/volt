@@ -82,6 +82,12 @@ public sealed class FileRecovery : IDisposable
             var present = table.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             table.AddRange(former.All(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
         }
+        if (sweep is not null)
+            foreach (var earlier in Former(source, sweep, volume))
+            {
+                var present = table.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                table.AddRange(earlier.Deleted(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
+            }
         int copies = 0;
         if (options.ShadowCopies && !_image && volume is NtfsVolume live) copies = Shadows(live, files, progress, token);
 
@@ -94,6 +100,13 @@ public sealed class FileRecovery : IDisposable
         if (sweep is not null) files.AddRange(Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token));
         var drive = source as VolumeSource;
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted);
+    }
+
+    /// <summary>FAT and exFAT from before formatting, also below another kind of file system.</summary>
+    internal static IEnumerable<LostVolume> Former(IBlockSource source, FreeSweep sweep, LostVolume present)
+    {
+        if (FatVolume.Former(source, sweep, present) is { } fat) yield return fat;
+        if (ExFatVolume.Former(source, sweep, present) is { } exfat) yield return exfat;
     }
 
     private static string Key(LostFile f) => $"{f.Folder}\\{f.Name}|{f.Size}|{f.ModifiedUtc?.Ticks}";

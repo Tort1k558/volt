@@ -17,30 +17,62 @@ internal sealed class FreeSweep
     public List<(long Offset, uint Number)> Records { get; } = [];
     /// <summary>Places that look like lists of contents of NTFS folders, which name the folders inside.</summary>
     public List<long> Indexes { get; } = [];
-    public int Found => Starts.Count + Folders.Count + Records.Count;
+
+    // Traces whose clusters need not agree with the present ones. They are looked for in every sector.
+    /// <summary>First clusters of FAT folders; a folder knows its own number.</summary>
+    public List<(long Offset, uint Own)> FatFolders { get; } = [];
+    /// <summary>Beginnings of FAT32 tables.</summary>
+    public List<long> FatTables { get; } = [];
+    /// <summary>Sectors that begin with entries of an exFAT folder.</summary>
+    public List<long> ExFatFolders { get; } = [];
+    public List<ExFatRoot> ExFatRoots { get; } = [];
+    public List<long> ExFatTables { get; } = [];
+    /// <summary>Beginnings of the table of capital letters, whose cluster the main folder of exFAT names.</summary>
+    public List<long> ExFatLetters { get; } = [];
+    /// <summary>Sectors that begin like a file of a known type.</summary>
+    public List<long> Heads { get; } = [];
+
+    /// <param name="Letters">Cluster of the table of capital letters.</param>
+    /// <param name="MapBytes">Size of the map of free space: one bit per cluster.</param>
+    public readonly record struct ExFatRoot(long Offset, uint Letters, long MapBytes);
+
+    public int Found => Starts.Count + Folders.Count + Records.Count + FatFolders.Count + ExFatFolders.Count;
 
     /// <summary>The usual size of an NTFS record; drives with sectors of 4096 bytes use larger ones and are not covered.</summary>
     public const int Record = 1024;
+    private const int Sector = 512, ChunkBytes = 4 << 20, FrontBytes = 64 << 20;
 
     public static FreeSweep Run(LostVolume volume, IBlockSource source, Action<double, int> progress, CancellationToken token)
     {
         var sweep = new FreeSweep();
-        int cluster = volume.Cluster, per = Math.Max(1, (4 << 20) / cluster);
-        var buffer = new byte[per * cluster];
+        int cluster = volume.Cluster, per = Math.Max(1, ChunkBytes / cluster);
+        var buffer = new byte[Math.Max(per * cluster, ChunkBytes)];
+        // The tables of the present file system lie in front of the clusters; between them may be older remains.
+        for (long at = 0; at < volume.ClusterBase; at += ChunkBytes)
+        {
+            token.ThrowIfCancellationRequested();
+            var part = buffer.AsSpan(0, (int)Math.Min(ChunkBytes, volume.ClusterBase - at));
+            source.Read(at, part);
+            for (int s = 0; s + Sector <= part.Length; s += Sector) sweep.Trace(part[s..], at + s);
+        }
         for (long first = 0; first < volume.Clusters; first += per)
         {
             token.ThrowIfCancellationRequested();
             progress((double)first / volume.Clusters, sweep.Found);
             int count = (int)Math.Min(per, volume.Clusters - first);
-            bool any = false;
+            long begin = volume.ClusterBase + first * cluster;
+            // A new file system reserves the front for itself but does not write to all of it, and the older folders lie there.
+            bool front = begin < FrontBytes, any = front;
             for (int i = 0; i < count && !any; i++) any = volume.IsFree(first + i);
             if (!any) continue;
-            long begin = volume.ClusterBase + first * cluster;
-            source.Read(begin, buffer.AsSpan(0, count * cluster));
+            var chunk = buffer.AsSpan(0, count * cluster);
+            source.Read(begin, chunk);
             for (int i = 0; i < count; i++)
             {
-                if (!volume.IsFree(first + i)) continue;
-                var data = buffer.AsSpan(i * cluster, cluster);
+                bool free = volume.IsFree(first + i);
+                if (free || front) for (int s = 0; s + Sector <= cluster; s += Sector) sweep.Trace(chunk[(i * cluster + s)..], begin + (long)i * cluster + s);
+                if (!free) continue;
+                var data = chunk.Slice(i * cluster, cluster);
                 if (FileCheck.Detect(data[..16]) is { } format && FileCheck.Searchable.Contains(format)) sweep.Starts.Add((first + i, format));
                 else if (volume.IsFolder(data, first + i)) sweep.Folders.Add(first + i);
             }
@@ -54,5 +86,28 @@ internal sealed class FreeSweep
             }
         }
         return sweep;
+    }
+
+    /// <param name="d">From the sector on, up to the end of what was read.</param>
+    private void Trace(ReadOnlySpan<byte> d, long offset)
+    {
+        ulong first = BinaryPrimitives.ReadUInt64LittleEndian(d);
+        if (first == 0) return;
+        if (first == 0x0003_0002_0001_0000 && BinaryPrimitives.ReadUInt64LittleEndian(d[8..]) == 0x0007_0006_0005_0004) { ExFatLetters.Add(offset); return; }
+        if (first == 0xFFFFFFFF_FFFFFFF8) { ExFatTables.Add(offset); return; }
+        if ((uint)first == 0x0FFFFFF8 && (first >> 32 & 0x03FFFFFF) == 0x03FFFFFF) { FatTables.Add(offset); return; }
+        switch (d[0])
+        {
+            case (byte)'.':
+                if (FatVolume.OwnCluster(d) is { } own) FatFolders.Add((offset, own));
+                return;
+            case 0x85 or 0x05 or 0xC0 or 0x40 or 0xC1 or 0x41:
+                if (ExFatVolume.HoldsEntries(d)) { ExFatFolders.Add(offset); return; }
+                break;
+            case 0x83 or 0x03 or 0x81:
+                if (ExFatVolume.RootAt(d, offset) is { } root) { ExFatRoots.Add(root); return; }
+                break;
+        }
+        if (FileCheck.Detect(d[..16]) is { } format && FileCheck.Searchable.Contains(format)) Heads.Add(offset);
     }
 }

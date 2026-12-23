@@ -49,6 +49,7 @@ public class RecoveryTests
             if (sweep is not null) volume.Stray = sweep.Folders;
             var files = volume.Deleted(_ => { }, default);
             if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former) files.AddRange(former.All(_ => { }, default));
+            if (sweep is not null) foreach (var earlier in FileRecovery.Former(source, sweep, volume)) files.AddRange(earlier.Deleted(_ => { }, default));
             FileRecovery.Assess(volume, files, 1, _ => { }, default);
             if (sweep is not null) files.AddRange(FileRecovery.Content(volume, source, sweep, files, (_, _) => { }, default));
             return files;
@@ -248,5 +249,62 @@ public class RecoveryTests
         var got = new byte[content.Length];
         s.ReadExactly(got);
         Assert.Equal(content, got);
+    }
+
+    private static byte[] Got(LostFile f) { using var s = f.Open(); var got = new byte[f.Size]; s.ReadExactly(got); return got; }
+
+    [Fact]
+    public void A_fat_with_other_clusters_is_worked_out_from_its_folders()
+    {
+        // Earlier: clusters of 2048 bytes beginning at sector 101, which agrees with nothing of the present file system.
+        var fat = new Fat16();
+        void Put(int cluster, byte[] data) => data.CopyTo(fat.Data, 101 * 512 + (cluster - 2) * 2048);
+        byte[] zip = Zip();
+        Put(50, [.. Entry(".          ", 0x10, 50, 0), .. Entry("..         ", 0x10, 0, 0), .. Entry("LAKE       ", 0x10, 60, 0), .. Entry("LETTER  ZIP", 0x20, 70, zip.Length)]);
+        Put(60, [.. Entry(".          ", 0x10, 60, 0), .. Entry("..         ", 0x10, 50, 0), .. Entry("SECOND  ZIP", 0x20, 90, zip.Length)]);
+        Put(70, zip);
+        Put(90, zip);
+        var files = fat.Scan(content: true).Where(f => f.Source == LostSource.FileTable).OrderBy(f => f.Name).ToList();
+        Assert.Equal([("LETTER.ZIP", "Folder 001"), ("SECOND.ZIP", "Folder 001\\LAKE")], files.Select(f => (f.Name, f.Folder)));
+        Assert.All(files, f => Assert.Equal(zip, Got(f)));
+    }
+
+    [Fact]
+    public void A_single_folder_without_known_files_is_not_enough_to_guess_from()
+    {
+        var fat = new Fat16();
+        byte[] folder = [.. Entry(".          ", 0x10, 50, 0), .. Entry("..         ", 0x10, 0, 0), .. Entry("NOTES   DAT", 0x20, 70, 900)];
+        folder.CopyTo(fat.Data, 101 * 512 + 48 * 2048);
+        Assert.Empty(fat.Scan(content: true));
+    }
+
+    /// <summary>Entries of one file in an exFAT folder, with their checksum.</summary>
+    private static byte[] ExFatEntries(string name, uint start, long size)
+    {
+        var d = new byte[96];
+        d[0] = 0x85; d[1] = 2; d[4] = 0x20; d[32] = 0xC0; d[33] = 3; d[35] = (byte)name.Length; d[64] = 0xC1;
+        BinaryPrimitives.WriteInt64LittleEndian(d.AsSpan(40), size);
+        BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(52), start);
+        BinaryPrimitives.WriteInt64LittleEndian(d.AsSpan(56), size);
+        Encoding.Unicode.GetBytes(name).CopyTo(d, 66);
+        ushort sum = 0;
+        for (int i = 0; i < d.Length; i++) if (i is not (2 or 3)) sum = (ushort)((sum << 15 | sum >> 1) + d[i]);
+        BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(2), sum);
+        return d;
+    }
+
+    [Fact]
+    public void An_exfat_without_its_main_folder_is_worked_out_from_the_files()
+    {
+        var fat = new Fat16();
+        const int size = 4096, begin = 77 * 512;
+        void Put(uint cluster, byte[] data) => data.CopyTo(fat.Data, begin + (cluster - 2) * size);
+        byte[] zip = Zip();
+        uint[] places = [31, 40, 58, 77, 103];
+        Put(12, places.SelectMany((c, i) => ExFatEntries($"photo {i}.zip", c, zip.Length)).ToArray());
+        foreach (uint c in places) Put(c, zip);
+        var files = fat.Scan(content: true).Where(f => f.Source == LostSource.FileTable).OrderBy(f => f.Name).ToList();
+        Assert.Equal(Enumerable.Range(0, 5).Select(i => $"photo {i}.zip"), files.Select(f => f.Name));
+        Assert.All(files, f => Assert.Equal(zip, Got(f)));
     }
 }
