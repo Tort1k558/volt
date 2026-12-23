@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.38.0-alpha.1] — 2026-12-23
+
+### Changed
+- **Windows settings** has three tabs instead of seven: Settings (now including services), Startup and More (page file and maintenance).
+- **Startup answers why the PC takes long to start**: how long Windows itself measured, and next to every program how much and how often it slowed the start. Programs that cost much, or do it repeatedly, are named.
+
+### Removed
+- The list of scheduled tasks: nothing could be changed there, and Windows has its own tool for it.
+- "Run TRIM now": Windows does this by itself every week.
+
+### По-русски
+- В «Настройке Windows» три вкладки вместо семи.
+- **«Автозагрузка» отвечает, почему ПК долго включается**: сколько это длится по замерам самой Windows и какая программа на сколько секунд это задержала.
+- Убраны список задач планировщика (в нём ничего нельзя было изменить) и ручной TRIM (Windows делает его сама каждую неделю).
+
 ## [0.37.0-alpha.1] — 2026-12-23
 
 ### Changed

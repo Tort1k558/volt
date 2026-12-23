@@ -114,7 +114,7 @@ public sealed class SearchViewModel : ObservableObject
         Act("settings.demo", "\uE8F1", () => _ = _main.Settings.LoadDemoAsync());
         if (!_main.Services.Elevated) Act("overview.restartAdmin", "\uE7EF", () => _main.Overview.RestartElevatedCommand.Execute(null));
 
-        foreach (var row in _main.Optimization.Rows.Concat(_main.Optimization.ServiceRows))
+        foreach (var row in _main.Optimization.Rows)
             list.Add(new SearchItem(row.Title, Loc.T("nav.optimization") + " · " + row.CategoryTitle, "\uE9E9", setting, () => _main.Navigate(_main.Optimization)));
 
         var hub = _main.Services.Hub;

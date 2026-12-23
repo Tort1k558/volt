@@ -8,7 +8,25 @@ namespace Volt.Windows.Inventory;
 public sealed record BootRecord(DateTime TimeUtc, double TotalSeconds, double MainPathSeconds, double PostBootSeconds);
 
 /// <summary>A program, driver or service that Windows reported as slowing the start (events 101–110), summed.</summary>
-public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, double TotalSeconds);
+public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, double TotalSeconds, string Path = "")
+{
+    /// <summary>
+    /// Whether this is the program a start-up entry launches: the same file, or a file in the folder of the program the
+    /// entry starts (Steam starts "steamwebhelper", Discord starts through "Update.exe").
+    /// </summary>
+    public bool BelongsTo(string entryName, string command)
+    {
+        string file = System.IO.Path.GetFileName(Path);
+        if (file.Length > 4 && command.Contains("\\" + file, StringComparison.OrdinalIgnoreCase)) return true;
+        if (System.IO.Path.GetFileNameWithoutExtension(file) is { Length: > 2 } stem && stem.Equals(entryName, StringComparison.OrdinalIgnoreCase)) return true;
+        string start = command.TrimStart('"', ' ');
+        int end = start.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        if (end < 0 || System.IO.Path.GetDirectoryName(start[..end]) is not { Length: > 3 } folder) return false;
+        // Folders shared by many programs say nothing.
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        return !folder.StartsWith(windows, StringComparison.OrdinalIgnoreCase) && Path.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+}
 
 /// <summary>
 /// Boot times and the programs that delayed them, from the Microsoft-Windows-Diagnostics-Performance log. The log is
@@ -23,7 +41,7 @@ public static class BootPerformance
         try
         {
             var boots = new List<BootRecord>();
-            var raw = new List<(string Name, double Seconds, DateTime Time)>();
+            var raw = new List<(string Name, double Seconds, DateTime Time, string Path)>();
             long ms = days * 86_400_000L;
             var query = new EventLogQuery(Log, PathType.LogName,
                 $"*[System[(EventID=100 or (EventID>=101 and EventID<=110)) and TimeCreated[timediff(@SystemTime) <= {ms}]]]");
@@ -44,7 +62,7 @@ public static class BootPerformance
                         string name = data.GetValueOrDefault("FriendlyName") is { Length: > 0 } f ? f : data.GetValueOrDefault("Name") ?? "";
                         if (name.Length == 0) continue;
                         double degr = double.TryParse(data.GetValueOrDefault("DegradationTime"), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d / 1000 : 0;
-                        raw.Add((name, degr, time));
+                        raw.Add((name, degr, time, data.GetValueOrDefault("Path") ?? ""));
                     }
                 }
             }
@@ -54,9 +72,9 @@ public static class BootPerformance
         catch (EventLogException) { return null; }
     }
 
-    internal static List<BootDegrader> Summarize(IEnumerable<(string Name, double Seconds, DateTime Time)> raw) =>
+    internal static List<BootDegrader> Summarize(IEnumerable<(string Name, double Seconds, DateTime Time, string Path)> raw) =>
         raw.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new BootDegrader(g.First().Name, g.Select(x => x.Time).Distinct().Count(), g.Max(x => x.Seconds), g.Sum(x => x.Seconds)))
+            .Select(g => new BootDegrader(g.First().Name, g.Select(x => x.Time).Distinct().Count(), g.Max(x => x.Seconds), g.Sum(x => x.Seconds), g.MaxBy(x => x.Time).Path))
             .OrderByDescending(d => d.TotalSeconds).ToList();
 
     private static Dictionary<string, string> Data(string xml)

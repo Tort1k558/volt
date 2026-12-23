@@ -105,7 +105,7 @@ public static class PcReport
         if (journal.Count == 0) changes.Add(Loc.T("nav.optimization"), Loc.T("report.noChanges"));
         foreach (var e in journal)
         {
-            var row = main.Optimization.Rows.Concat(main.Optimization.ServiceRows).FirstOrDefault(r => r.Tweak.Id == e.Id);
+            var row = main.Optimization.Rows.FirstOrDefault(r => r.Tweak.Id == e.Id);
             changes.Add(e.AppliedUtc.ToLocalTime().ToString("g", culture), row?.Title ?? (e.Id == "pagefile" ? Loc.T("opt.tab.pagefile") : e.Id));
         }
         sections.Add(changes);

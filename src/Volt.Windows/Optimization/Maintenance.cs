@@ -32,19 +32,6 @@ public static class Maintenance
         }
     }
 
-    /// <summary>Sends TRIM for the free space of every SSD volume (defrag /L), as Windows' weekly optimisation does.</summary>
-    public static string TrimSsds()
-    {
-        var results = new List<string>();
-        foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
-        {
-            string letter = drive.Name.TrimEnd('\\');
-            string output = Shell.Run("defrag.exe", $"{letter} /L /U", throwOnError: false, timeoutMs: 600_000);
-            results.Add($"{letter} " + (output.Contains("0x8900002A", StringComparison.OrdinalIgnoreCase) ? "—" : "✓"));
-        }
-        return string.Join("  ", results);
-    }
-
     /// <summary>Removes superseded Windows component versions (DISM /StartComponentCleanup). Can take several minutes.</summary>
     public static string ComponentCleanup() =>
         LastLine(Shell.Run("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup /NoRestart", throwOnError: false, timeoutMs: 3_600_000));

@@ -8,7 +8,7 @@ public class BootPerformanceTests
     public void Degraders_are_summed_per_program_and_boot()
     {
         var t1 = new DateTime(2026, 12, 1); var t2 = new DateTime(2026, 12, 5);
-        var d = BootPerformance.Summarize([("Discord.exe", 14.1, t1), ("discord.exe", 2.5, t2), ("Steam", 11.2, t2)]);
+        var d = BootPerformance.Summarize([("Discord.exe", 14.1, t1, ""), ("discord.exe", 2.5, t2, ""), ("Steam", 11.2, t2, "")]);
         Assert.Equal("Discord.exe", d[0].Name);
         Assert.Equal(2, d[0].Boots);
         Assert.Equal(14.1, d[0].WorstSeconds);
@@ -28,4 +28,12 @@ public class BootPerformanceTests
         HealthCheck.Boot(items, null);
         Assert.Equal("boot.needsAdmin", items[2].Key);
     }
+
+    [Theory]
+    [InlineData("Steam", "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent", @"C:\Program Files (x86)\Steam\bin\cef\steamwebhelper.exe", true)]
+    [InlineData("Discord", "\"C:\\Users\\x\\AppData\\Local\\Discord\\Update.exe\" --processStart Discord.exe", @"C:\Users\x\AppData\Local\Discord\app-1.0\Discord.exe", true)]
+    [InlineData("Tool", @"C:\Windows\system32\rundll32.exe x", @"C:\Windows\system32\other.exe", false)]
+    [InlineData("Steam", "\"C:\\Program Files (x86)\\Steam\\steam.exe\"", @"E:\Games\cs2.exe", false)]
+    public void A_slow_program_is_matched_to_its_start_up_entry(string entry, string command, string path, bool expected) =>
+        Assert.Equal(expected, new BootDegrader("", 1, 5, 5, path).BelongsTo(entry, command));
 }

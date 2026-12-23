@@ -107,8 +107,16 @@ public sealed class StartupRow : ObservableObject
 {
     private readonly OptimizationViewModel _owner;
 
-    public StartupRow(StartupItem item, OptimizationViewModel owner)
+    private readonly IReadOnlyList<Volt.Windows.Inventory.BootDegrader> _slow;
+    /// <summary>Longest delay of the start in seconds; 0 when Windows has never blamed the program.</summary>
+    public double Worst => _slow.Select(d => d.WorstSeconds).DefaultIfEmpty(0).Max();
+    /// <summary>Two seconds once are nothing; named are programs that cost much or do it repeatedly.</summary>
+    public bool Blamed => Worst >= 5 || Worst >= 2 && _slow.Max(d => d.Boots) >= 2;
+    public string Delay => Worst < 1 ? "—" : Loc.F("boot.delay", Worst.ToString("0", Loc.Instance.Localizer.Culture), _slow.Max(d => d.Boots));
+
+    public StartupRow(StartupItem item, OptimizationViewModel owner, IReadOnlyList<Volt.Windows.Inventory.BootDegrader> slow)
     {
+        _slow = slow;
         Item = item;
         ChangeCommand = new RelayCommand(() => Enabled = !Enabled, () => CanChange);
         _owner = owner;
@@ -162,45 +170,39 @@ public sealed class OptimizationViewModel : PageViewModel
     public OptimizationViewModel(MainViewModel main) : base(main)
     {
         Journal = new OptimizationJournal(Path.Combine(Services.DataDirectory, "optimization-journal.json"));
-        foreach (var t in TweakCatalog.Create()) (t.Category == "services" ? ServiceRows : Rows).Add(new TweakRow(t, this));
+        // Settings that need the most care come last.
+        foreach (var t in TweakCatalog.Create().OrderBy(t => t.Category switch { "services" => 1, "security" => 2, _ => 0 })) Rows.Add(new TweakRow(t, this));
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(TweakRow.CategoryTitle)));
         ApplyCommand = new RelayCommand(() => _ = ApplyAsync(Rows), () => !Busy && Rows.Any(r => r.Selected));
-        ApplyServicesCommand = new RelayCommand(() => _ = ApplyAsync(ServiceRows), () => !Busy && ServiceRows.Any(r => r.Selected));
         UndoAllCommand = new RelayCommand(() => _ = UndoAllAsync(), () => !Busy && Journal.Entries.Count > 0);
         RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Busy);
         RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Elevated);
         ApplyPageFileCommand = new RelayCommand(() => _ = ApplyPageFileAsync(), () => !Busy && Elevated && _pageFile is not null);
         UndoPageFileCommand = new RelayCommand(() => _ = UndoPageFileAsync(), () => !Busy && Elevated && Journal.Find("pagefile") is not null);
         RestorePointCommand = new RelayCommand(() => _ = RunMaintenance(() => Maintenance.CreateRestorePoint(Loc.T("opt.restorePointName"), out string m) ? Loc.T("opt.restorePoint.ok") : Loc.F("opt.restorePoint.failed", m)), () => !Busy && Elevated);
-        TrimCommand = new RelayCommand(() => _ = RunMaintenance(() => Loc.F("opt.trim.done", Maintenance.TrimSsds())), () => !Busy && Elevated);
         ComponentCleanupCommand = new RelayCommand(() => _ = RunMaintenance(() => Loc.F("opt.dism.done", Maintenance.ComponentCleanup())), () => !Busy && Elevated);
         FlushDnsCommand = new RelayCommand(() => _ = RunMaintenance(() => Maintenance.FlushDns()), () => !Busy);
         RestartExplorerCommand = new RelayCommand(() => _ = RunMaintenance(() => { Maintenance.RestartExplorer(); return Loc.T("opt.explorer.done"); }), () => !Busy);
     }
 
-    /// <summary>Index of the "Page file" tab in OptimizationView.</summary>
-    public const int PageFileTab = 4;
-    public const int StartupTab = 2;
+    /// <summary>Tabs of OptimizationView.</summary>
+    public const int StartupTab = 1, PageFileTab = 2;
     private int _selectedTab;
     public int SelectedTab { get => _selectedTab; set => Set(ref _selectedTab, value); }
-    public SchedulerPanel Scheduler { get; } = new();
     public OptimizationJournal Journal { get; }
     public bool Elevated => Services.Elevated;
     public bool NotElevated => !Elevated;
     public ObservableCollection<TweakRow> Rows { get; } = [];
     public ICollectionView RowsView { get; }
-    public ObservableCollection<TweakRow> ServiceRows { get; } = [];
     public ObservableCollection<StartupRow> StartupRows { get; } = [];
     public RelayCommand ApplyCommand { get; }
-    public RelayCommand ApplyServicesCommand { get; }
     public RelayCommand UndoAllCommand { get; }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand RestartAdminCommand { get; }
     public RelayCommand ApplyPageFileCommand { get; }
     public RelayCommand UndoPageFileCommand { get; }
     public RelayCommand RestorePointCommand { get; }
-    public RelayCommand TrimCommand { get; }
     public RelayCommand ComponentCleanupCommand { get; }
     public RelayCommand FlushDnsCommand { get; }
     public RelayCommand RestartExplorerCommand { get; }
@@ -210,7 +212,6 @@ public sealed class OptimizationViewModel : PageViewModel
     public string Status { get => _status; private set => Set(ref _status, value); }
     public bool CreateRestorePoint { get => _createRestorePoint && Elevated; set => Set(ref _createRestorePoint, value); }
     public string SelectionSummary => Loc.F("opt.selected", Rows.Count(r => r.Selected), Rows.Count(r => r.State == TweakState.Applied), Rows.Count(r => r.State != TweakState.NotApplicable));
-    public string ServiceSummary => Loc.F("opt.selected", ServiceRows.Count(r => r.Selected), ServiceRows.Count(r => r.State == TweakState.Applied), ServiceRows.Count(r => r.State != TweakState.NotApplicable));
     public string StartupSummary { get => _startupSummary; private set => Set(ref _startupSummary, value); }
 
     public string PageFileText { get => _pageFileText; private set => Set(ref _pageFileText, value); }
@@ -227,7 +228,6 @@ public sealed class OptimizationViewModel : PageViewModel
     public void OnSelectionChanged()
     {
         Raise(nameof(SelectionSummary));
-        Raise(nameof(ServiceSummary));
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 
@@ -242,7 +242,7 @@ public sealed class OptimizationViewModel : PageViewModel
         Status = Loc.T("opt.reading");
         try
         {
-            var all = Rows.Concat(ServiceRows).ToList();
+            var all = Rows.ToList();
             var states = await Task.Run(() => all.Select(r => r.ReadNow()).ToList());
             for (int i = 0; i < all.Count; i++) all[i].Publish(states[i], keepSelection);
             await LoadStartupAsync();
@@ -263,13 +263,40 @@ public sealed class OptimizationViewModel : PageViewModel
 
     private async Task LoadStartupAsync()
     {
-        var items = await Task.Run(StartupManager.Read);
+        var (items, boot) = await Task.Run(() => (StartupManager.Read(), Volt.Windows.Inventory.BootPerformance.Read()));
         StartupRows.Clear();
-        foreach (var i in items) StartupRows.Add(new StartupRow(i, this));
+        // What slows the start comes first, then what starts at all.
+        foreach (var row in items.Select(i => new StartupRow(i, this, boot?.Degraders.Where(d => d.BelongsTo(i.DisplayName, i.Command)).ToList() ?? []))
+                     .OrderByDescending(r => r.Enabled).ThenByDescending(r => r.Worst)) StartupRows.Add(row);
+        _boot = boot;
+        foreach (string p in new[] { nameof(BootTitle), nameof(BootText) }) Raise(p);
         StartupChanged();
     }
 
-    public void StartupChanged() => StartupSummary = Loc.F("opt.startup.summary", StartupRows.Count(r => r.Enabled), StartupRows.Count);
+    private (List<Volt.Windows.Inventory.BootRecord> Boots, List<Volt.Windows.Inventory.BootDegrader> Degraders)? _boot;
+    private List<Volt.Windows.Inventory.BootRecord> LastBoots => _boot?.Boots.Where(b => double.IsFinite(b.MainPathSeconds) && double.IsFinite(b.PostBootSeconds)).Take(5).ToList() ?? [];
+    private static double Median(IEnumerable<double> values) { var s = values.Order().ToArray(); return s[s.Length / 2]; }
+    /// <summary>How long the PC takes to start, as Windows measured it.</summary>
+    public string BootTitle => _boot is null ? Loc.T(_loaded || Elevated ? "boot.noData" : "boot.needsAdmin") : LastBoots is not { Count: > 0 } b ? Loc.T("boot.noData")
+        : Loc.F("boot.title", Median(b.Select(x => x.MainPathSeconds)).ToString("0", Loc.Instance.Localizer.Culture), Median(b.Select(x => x.PostBootSeconds)).ToString("0", Loc.Instance.Localizer.Culture));
+    public string BootText
+    {
+        get
+        {
+            if (LastBoots is not { Count: > 0 } b) return "";
+            var slow = StartupRows.Where(r => r.Enabled && r.Blamed).Take(3).Select(r => r.Name).ToList();
+            string date = b[0].TimeUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
+            return (slow.Count > 0 ? Loc.F("boot.slow", string.Join(", ", slow)) : Loc.T("boot.fine")) + " " + Loc.F("boot.measured", b.Count, date);
+        }
+    }
+
+    public void StartupChanged()
+    {
+        Raise(nameof(BootText));
+        UpdateStartupSummary();
+    }
+
+    private void UpdateStartupSummary() => StartupSummary = Loc.F("opt.startup.summary", StartupRows.Count(r => r.Enabled), StartupRows.Count);
 
     private async Task LoadPageFileAsync()
     {
@@ -372,7 +399,7 @@ public sealed class OptimizationViewModel : PageViewModel
     private async Task UndoAllAsync()
     {
         if (MessageBox.Show(Loc.F("opt.undoAllConfirm", Journal.Entries.Count), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        var rows = Rows.Concat(ServiceRows).Where(r => Journal.Find(r.Tweak.Id) is not null).ToList();
+        var rows = Rows.Where(r => Journal.Find(r.Tweak.Id) is not null).ToList();
         await UndoAsync(rows);
         if (Journal.Find("pagefile") is not null) await UndoPageFileAsync();
     }
@@ -479,9 +506,8 @@ public sealed class OptimizationViewModel : PageViewModel
 
     public override void OnLanguageChanged()
     {
-        foreach (var r in Rows.Concat(ServiceRows)) r.RefreshTexts();
+        foreach (var r in Rows) r.RefreshTexts();
         foreach (var row in StartupRows) row.RefreshTexts();
-        Scheduler.RefreshTexts();
         RowsView.Refresh();
         if (_loaded) { _ = LoadPageFileAsync(); StartupChanged(); }
         OnSelectionChanged();
