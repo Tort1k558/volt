@@ -7,7 +7,7 @@ namespace Volt.Windows.Cleanup;
 /// <param name="Id">Stable id; also the localisation key suffix ("clean.cat.&lt;id&gt;").</param>
 /// <param name="Roots">Folders whose contents are cleaned; the folders themselves are kept.</param>
 /// <param name="Pattern">File name pattern inside the roots.</param>
-/// <param name="MinAgeHours">Only files not modified for at least this long are deleted (0 = any age).</param>
+/// <param name="MinAgeHours">Only files neither created nor modified for at least this long are deleted (0 = any age); a folder below the root is cleaned only when this holds for everything in it.</param>
 /// <param name="DefaultOn">Selected by default; categories with side effects (shader caches, dumps) are off.</param>
 /// <param name="BlockingProcesses">Process names that must not be running (a browser holding its cache open).</param>
 public sealed record CleanCategory(
@@ -81,7 +81,7 @@ public static class SystemCleaner
 
         return
         [
-            new("usertemp", [Path.GetTempPath()], MinAgeHours: 24),
+            new("usertemp", TempRoot(Path.GetTempPath()) is { } temp ? [temp] : [], MinAgeHours: 24),
             new("wintemp", [Path.Combine(windows, "Temp")], MinAgeHours: 24, NeedsAdmin: true),
             new("wer", [Path.Combine(local, "Microsoft", "Windows", "WER"), Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"),
                 Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue")]),
@@ -95,6 +95,19 @@ public static class SystemCleaner
             new("winupdate", [Path.Combine(windows, "SoftwareDistribution", "Download")], DefaultOn: false, NeedsAdmin: true, MinAgeHours: 72),
             new("recyclebin", [], DefaultOn: false, IsRecycleBin: true),
         ];
+    }
+
+    /// <summary>
+    /// The temporary folder, or null when the variable points to a place that also holds other things, such as a whole
+    /// drive or the user's profile: there "old files" are not rubbish.
+    /// </summary>
+    internal static string? TempRoot(string path)
+    {
+        if (!Path.IsPathFullyQualified(path)) return null;
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        // "Temp" itself or a session folder in it ("Temp\2" with remote desktop).
+        static bool Named(string? p) => Path.GetFileName(p ?? "").ToUpperInvariant() is "TEMP" or "TMP";
+        return Named(full) || int.TryParse(Path.GetFileName(full), out _) && Named(Path.GetDirectoryName(full)) ? full : null;
     }
 
     public static List<CleanEstimate> Analyze(IEnumerable<CleanCategory> categories, bool elevated, CancellationToken cancellation = default)
@@ -142,27 +155,34 @@ public static class SystemCleaner
                 if (SHEmptyRecycleBin(IntPtr.Zero, null, 0x7) == 0) { result.FreedBytes += bytes; result.Deleted += files; }
                 continue;
             }
-            foreach (var f in EnumerateTargets(c, cancellation).ToList())
+            var folders = c.Recursive ? c.Roots.SelectMany(root => OldFolders(root, c.MinAgeHours)).ToList() : [];
+            var units = EnumerateTargets(c, cancellation).ToList().GroupBy(f => c.MinAgeHours > 0 && TopFolder(c.Roots, f.FullName) is { Length: > 0 } top ? top : f.FullName, StringComparer.OrdinalIgnoreCase);
+            foreach (var unit in units)
             {
-                try
+                cancellation.ThrowIfCancellationRequested();
+                // One file in use means that the program is running, and it needs the files next to it as well.
+                if (unit.Count() > 1 && unit.Any(InUse)) { result.Skipped += unit.Count(); continue; }
+                foreach (var f in unit)
                 {
-                    long length = f.Length;
-                    if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes &= ~FileAttributes.ReadOnly;
-                    f.Delete();
-                    result.FreedBytes += length;
-                    result.Deleted++;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    result.Skipped++;
+                    try
+                    {
+                        long length = f.Length;
+                        if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes &= ~FileAttributes.ReadOnly;
+                        f.Delete();
+                        result.FreedBytes += length;
+                        result.Deleted++;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        result.Skipped++;
+                    }
                 }
             }
-            foreach (string root in c.Roots) RemoveEmptySubfolders(root);
+            RemoveEmpty(folders);
         }
         return result;
     }
 
-    /// <summary>Files of a category. Links and junctions are never followed, so cleaning cannot escape the root.</summary>
     /// <summary>First folder below the category root that contains the file; files directly in the root form one group ("").</summary>
     internal static string TopFolder(IEnumerable<string> roots, string file)
     {
@@ -189,6 +209,7 @@ public static class SystemCleaner
         return parts.Length > 2 ? $"{parts[0]}{Path.DirectorySeparatorChar}{parts[1]}" : parts[0];
     }
 
+    /// <summary>Files of a category. Links and junctions are never followed, so cleaning cannot escape the root.</summary>
     internal static IEnumerable<FileInfo> EnumerateTargets(CleanCategory c, CancellationToken cancellation)
     {
         var now = DateTime.UtcNow;
@@ -207,28 +228,56 @@ public static class SystemCleaner
             IEnumerable<FileInfo> files;
             try { files = rootInfo.EnumerateFiles(c.Pattern, options); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
-            foreach (var f in files)
+            if (c.MinAgeHours <= 0)
+            {
+                foreach (var f in files) { cancellation.ThrowIfCancellationRequested(); yield return f; }
+                continue;
+            }
+            foreach (var group in files.GroupBy(f => TopFolder([root], f.FullName), StringComparer.OrdinalIgnoreCase))
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (c.MinAgeHours > 0 && (now - f.LastWriteTimeUtc).TotalHours < c.MinAgeHours) continue;
-                yield return f;
+                // Files directly in the folder stand alone; what lies in a folder belongs together.
+                if (group.Key.Length > 0 && group.Any(f => !Old(f, now, c.MinAgeHours))) continue;
+                foreach (var f in group) if (Old(f, now, c.MinAgeHours)) yield return f;
             }
         }
     }
 
-    private static void RemoveEmptySubfolders(string root)
+    /// <summary>Unpacking an archive keeps the old date of change; only the date of creation tells that the file is new here.</summary>
+    private static bool Old(FileSystemInfo f, DateTime now, double hours) => (now - f.LastWriteTimeUtc).TotalHours >= hours && (now - f.CreationTimeUtc).TotalHours >= hours;
+
+    /// <summary>Whether a program has the file open or runs from it.</summary>
+    private static bool InUse(FileInfo f)
     {
-        if (!Directory.Exists(root)) return;
         try
         {
-            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-            foreach (string dir in Directory.EnumerateDirectories(root, "*", options).OrderByDescending(d => d.Length))
-            {
-                try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            }
+            // Write access is what Windows refuses for a running program; a read-only file can only be asked for reading.
+            using var h = new FileStream(f.FullName, FileMode.Open, (f.Attributes & FileAttributes.ReadOnly) != 0 ? FileAccess.Read : FileAccess.ReadWrite, FileShare.None, 1);
+            return false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return false; } // protected, not in use: deleting decides
+    }
+
+    /// <summary>Folders that may go once they are empty; a new one is probably waiting for its files.</summary>
+    private static List<string> OldFolders(string root, double hours)
+    {
+        if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return [];
+        var now = DateTime.UtcNow;
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        try { return new DirectoryInfo(root).EnumerateDirectories("*", options).Where(d => (now - d.CreationTimeUtc).TotalHours >= hours).Select(d => d.FullName).ToList(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static void RemoveEmpty(IEnumerable<string> folders)
+    {
+        foreach (string dir in folders.OrderByDescending(d => d.Length))
+        {
+            try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private static IEnumerable<string> SafeDirectories(string root)

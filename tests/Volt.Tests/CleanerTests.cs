@@ -10,7 +10,7 @@ public class CleanerTests
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, name);
         File.WriteAllBytes(path, new byte[bytes]);
-        if (modified is { } m) File.SetLastWriteTimeUtc(path, m);
+        if (modified is { } m) { File.SetCreationTimeUtc(path, m); File.SetLastWriteTimeUtc(path, m); }
         return path;
     }
 
@@ -31,6 +31,7 @@ public class CleanerTests
         Assert.Equal(3, estimate.Files);
         Assert.Equal(3300, estimate.Bytes);
 
+        Directory.SetCreationTimeUtc(Path.Combine(root, "sub"), old);
         CleanResult result;
         using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
             result = SystemCleaner.Clean([category]);

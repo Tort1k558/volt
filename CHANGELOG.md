@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.44.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Cleaning temporary files could delete files that were still needed:**
+  - Unpacked files keep their old date of change, so what an installer had unpacked a minute ago counted as days old. The date of creation now counts too.
+  - A program running from the temporary folder lost the files next to its open ones. A folder is now cleaned as a whole or not at all: not when anything in it is new, open or running.
+  - If the TEMP variable points to a whole drive or another ordinary folder, nothing there is treated as rubbish.
+  - New empty folders, and folders next to the thumbnail cache, stay.
+
+### Tested
+- All of these except the TEMP variable were reproduced with the old code first. On the development PC the estimate for temporary files fell from 7012 to 6401 MB.
+
+### По-русски
+- **Исправлено: очистка временных файлов могла удалить нужное**: только что распакованные файлы установщика или часть файлов работающей программы. Теперь папка очищается целиком или не трогается совсем.
+- Если переменная TEMP указывает на целый диск или обычную папку, Volt там ничего не удаляет.
+
 ## [0.43.0-alpha.1] — 2026-12-23
 
 ### Fixed
