@@ -1,0 +1,46 @@
+// In which order do the changes of a recovery reach the drive? Windows itself reports flushes and deletions of files.
+// Run by flush-order.ps1; the assembly is called Volt.Tests to see the internals.
+using Microsoft.Diagnostics.Tracing;
+using Microsoft.Diagnostics.Tracing.Parsers;
+using Microsoft.Diagnostics.Tracing.Session;
+using Volt.Core.Model;
+using Volt.Storage;
+
+string root = args[0], log = args[1], live = Path.Combine(root, "live"), cut = Path.Combine(root, "cut"), etl = Path.Combine(root, "t.etl");
+Directory.CreateDirectory(live); Directory.CreateDirectory(cut);
+var o = new StreamWriter(log) { AutoFlush = true };
+var start = DateTime.UtcNow;
+using (var db = VoltDatabase.Open(live))
+{
+    using var recorder = new SessionRecorder(db);
+    recorder.Start(new SessionInfo { Name = "r", StartedUtc = start, PeriodMs = 1000 }, [new("d", DeviceKind.Other, "D")], [new("a", "d", "A", MetricKind.Other, "", "T")]);
+    for (int i = 0; i < 40; i++) recorder.OnFrame(new Frame { Utc = start.AddSeconds(i), OffsetMs = i * 1000, Readings = [new(0, i, SampleStatus.Ok)] });
+    SpinWait.SpinUntil(() => recorder.SecuredFrames >= 40, 20_000);
+    foreach (string f in Directory.GetFiles(live))
+        using (var a = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var b = File.Create(Path.Combine(cut, Path.GetFileName(f)))) a.CopyTo(b);
+    recorder.Stop();
+}
+int frames;
+using (var session = new TraceEventSession("VoltFlushOrder", etl))
+{
+    session.EnableKernelProvider(KernelTraceEventParser.Keywords.FileIOInit | KernelTraceEventParser.Keywords.FileIO | KernelTraceEventParser.Keywords.DiskFileIO | KernelTraceEventParser.Keywords.Process);
+    using var db = VoltDatabase.Open(cut);
+    db.RecoverInterrupted();
+    frames = db.LoadSession(1)!.FrameOffsetsMs.Length;
+}
+o.WriteLine($"frames recovered: {frames}");
+var list = new List<(double T, string What)>();
+using (var source = new ETWTraceEventSource(etl))
+{
+    void Note(double t, string what, string file) { if (file.Contains("\\cut\\", StringComparison.OrdinalIgnoreCase)) list.Add((t, $"{what} {Path.GetFileName(file)}")); }
+    source.Kernel.FileIOFlush += e => Note(e.TimeStampRelativeMSec, "flush ", e.FileName);
+    source.Kernel.FileIOWrite += e => Note(e.TimeStampRelativeMSec, "write ", e.FileName);
+    source.Kernel.FileIODelete += e => Note(e.TimeStampRelativeMSec, "DELETE", e.FileName);
+    source.Process();
+}
+string last = ""; int n = 0; double at = 0;
+void Line() { if (n > 0) o.WriteLine($"{at,9:0.0} ms  {last}{(n > 1 ? $" x{n}" : "")}"); }
+foreach (var (t, what) in list.OrderBy(x => x.T)) { if (what == last) { n++; continue; } Line(); (last, n, at) = (what, 1, t); }
+Line();
+int gone = list.OrderBy(x => x.T).ToList().FindLastIndex(x => x.What.StartsWith("DELETE recording")), written = list.OrderBy(x => x.T).Take(Math.Max(0, gone)).ToList().FindLastIndex(x => x.What == "write  volt.db-wal"), flushed = list.OrderBy(x => x.T).Take(Math.Max(0, gone)).ToList().FindLastIndex(x => x.What == "flush  volt.db-wal");
+o.WriteLine(gone < 0 ? "the log was not deleted" : flushed > written ? "RIGHT: the database was forced onto the drive before the log was deleted" : "WRONG: the log was deleted while the database was only in the cache");

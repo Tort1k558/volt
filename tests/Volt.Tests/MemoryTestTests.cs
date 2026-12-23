@@ -104,6 +104,11 @@ public class MemoryTestTests
         var cut = note.Take(bootUtc: DateTime.UtcNow.AddMinutes(1))!.Value;
         Assert.Equal((true, 3, 10, 0L), (cut.PcWentDown, cut.Entry.Pass, cut.Entry.Passes, cut.Entry.Errors));
         Assert.Null(note.Take(DateTime.UtcNow.AddMinutes(1)));
+        note.Write(Start, State(0), 10, 1);
+        Assert.NotNull(note.Take(DateTime.UtcNow.AddMinutes(1), keep: true));
+        Assert.NotNull(note.Take(DateTime.UtcNow.AddMinutes(1), keep: true)); // until it has been filed
+        note.Clear();
+        Assert.Null(note.Take(DateTime.UtcNow.AddMinutes(1)));
     }
 
     [Fact]

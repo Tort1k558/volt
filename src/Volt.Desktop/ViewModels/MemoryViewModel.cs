@@ -151,11 +151,12 @@ public sealed class MemoryViewModel : PageViewModel
     public string? TakeOver()
     {
         if (Services.Database.InMemory) return null; // it could not be filed; the next start will do it
-        if (_note.Take(DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } cut) return null;
+        if (_note.Take(DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64), keep: true) is not { } cut) return null;
         var e = cut.Entry;
         string text = e.Errors > 0 ? Loc.F("mem.answer.bad", e.Errors.ToString("N0", Culture)) : Loc.F("mem.answer.cut", e.Pass, e.Passes);
-        try { Services.Database.SaveRun(MemoryRunKind, e.StartedUtc, text, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = e.Errors, bytesTested = e.Tested, minutes = e.Minutes, memory = e.Memory, interrupted = cut.PcWentDown, pass = e.Pass, passes = e.Passes })); }
+        try { Services.Database.SaveRunDurable(MemoryRunKind, e.StartedUtc, text, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = e.Errors, bytesTested = e.Tested, minutes = e.Minutes, memory = e.Memory, interrupted = cut.PcWentDown, pass = e.Pass, passes = e.Passes })); }
         catch (Exception) { /* history is optional */ }
+        _note.Clear(); // only now: the PC may go down again at any moment
         return text + ". " + Loc.T(e.Errors > 0 ? "mem.answer.bad.text" : "mem.answer.cut.text");
     }
 

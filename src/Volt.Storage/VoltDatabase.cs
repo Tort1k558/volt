@@ -186,6 +186,9 @@ public sealed class VoltDatabase : IDisposable
         File.Move(path, movedTo);
         foreach (string suffix in new[] { "-wal", "-shm" })
             if (File.Exists(path + suffix)) File.Move(path + suffix, movedTo + suffix);
+        // The last minute of its recordings belongs to it; the new database would take the files for leftovers and delete them.
+        foreach (string log in Directory.GetFiles(directory, "recording-*.log"))
+            try { File.Move(log, $"{movedTo}.{Path.GetFileName(log)}"); } catch (IOException) { /* in use by another Volt */ } catch (UnauthorizedAccessException) { }
         var fresh = Open(directory);
         fresh.MarkRunning();
         return fresh;
@@ -782,6 +785,9 @@ public sealed class VoltDatabase : IDisposable
                     AppendFrames(session, b.FirstSeq + skip, b.Frames.Skip(skip).ToList(), b.OffsetBase);
                 }
             }
+            // A PC that went down once often does so again soon: only when this is really on the drive may the other copy go.
+            // Not by "Durable" with some small change: SQLite notices that a value stays the same and writes nothing at all.
+            Execute("PRAGMA wal_checkpoint(FULL);");
             File.Delete(path);
         }
         catch (IOException) { return false; }
@@ -1195,6 +1201,9 @@ public sealed class VoltDatabase : IDisposable
     // ---- benchmark and stress results ---------------------------------------------------------------------------
 
     public sealed record TestRun(long Id, string Kind, DateTime StartedUtc, string Summary, string Json);
+
+    /// <summary>The same, and on the drive when it returns.</summary>
+    public void SaveRunDurable(string kind, DateTime startedUtc, string summary, string json) => Durable(() => SaveRun(kind, startedUtc, summary, json));
 
     public long SaveRun(string kind, DateTime startedUtc, string summary, string json)
     {

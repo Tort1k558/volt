@@ -37,16 +37,17 @@ public sealed class MemoryNote(string directory)
     /// The test that never ended, once. Null when there is none, or when only Volt had been closed and nothing was found:
     /// that says nothing about the memory.
     /// </summary>
-    public (MemoryNoteEntry Entry, bool PcWentDown)? Take(DateTime bootUtc)
+    /// <param name="keep">Leaves the note where it is until the caller has filed it and calls <see cref="Clear"/>.</param>
+    public (MemoryNoteEntry Entry, bool PcWentDown)? Take(DateTime bootUtc, bool keep = false)
     {
         try
         {
             if (!File.Exists(_file)) return null;
             var entry = JsonSerializer.Deserialize<MemoryNoteEntry>(File.ReadAllText(_file));
-            Clear();
-            if (entry is null) return null;
-            bool down = bootUtc > entry.SeenUtc.AddSeconds(-5);
-            return down || entry.Errors > 0 ? (entry, down) : null;
+            bool down = entry is not null && bootUtc > entry.SeenUtc.AddSeconds(-5);
+            if (entry is null || !down && entry.Errors == 0) { Clear(); return null; }
+            if (!keep) Clear();
+            return (entry, down);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }

@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.82.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **The minutes before a crash could be lost when the PC went down a second time soon afterwards.** At the next start they are moved from the safety file into the database. The file was deleted while the database was still in the cache of Windows, so for a moment the drive held neither for certain. The database is now forced onto the drive first.
+- The same order now applies to the note about a memory test that the PC did not survive.
+- When the database itself is damaged and set aside, the last minute of its recordings is kept with it instead of being deleted.
+
+### Tested
+- With the trace of Windows: before, the deletion came first; now the flush does, three times out of three (new: `tools/dev/flush-order.ps1`). That trace also showed that a first version of this fix did nothing, although all tests passed. No real power cut.
+
+### По-русски
+- **Запись последних минут переживает и два отключения подряд**: раньше страховочный файл удалялся чуть раньше, чем данные точно оказывались на диске.
+- Если повреждена сама база, последняя минута сохраняется рядом с ней.
+
 ## [0.81.0-alpha.1] — 2026-12-24
 
 ### Added

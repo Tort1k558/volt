@@ -177,4 +177,48 @@ public class CrashLogTests
         Assert.Equal((id, SessionStatus.Recording), Assert.Single(after.BackgroundSessions()));
         Assert.Equal(15, after.LoadSession(id)!.FrameOffsetsMs.Length);
     }
+
+    /// <summary>The PC goes down, starts, and goes down again while the first recording is being taken over.</summary>
+    [Fact]
+    public void A_second_cut_during_the_recovery_costs_nothing()
+    {
+        using var live = new TempDir();
+        using var first = new TempDir();
+        using var db = VoltDatabase.Open(live.Path);
+        var (recorder, id) = Record(db, 20);
+        WaitForLog(recorder, 20);
+        Copy(live.Path, first.Path);
+        recorder.Stop();
+        using var second = new TempDir();
+        using (var again = VoltDatabase.Open(first.Path))
+        {
+            Copy(first.Path, second.Path, IsLog);
+            again.RecoverInterrupted();
+            Copy(first.Path, second.Path, f => !IsLog(f)); // taken over already, but the log is still there
+        }
+        using var after = VoltDatabase.Open(second.Path);
+        after.RecoverInterrupted();
+        Assert.Equal(20, after.LoadSession(id)!.FrameOffsetsMs.Length);
+        Assert.Equal(80, after.LoadPresentFrames(id).Count);
+        Assert.DoesNotContain(Directory.GetFiles(second.Path), IsLog);
+    }
+
+    [Fact]
+    public void A_damaged_database_takes_its_last_minute_along()
+    {
+        using var live = new TempDir();
+        using var cut = new TempDir();
+        using var db = VoltDatabase.Open(live.Path);
+        var (recorder, id) = Record(db, 5);
+        WaitForLog(recorder, 5);
+        Copy(live.Path, cut.Path);
+        recorder.Stop();
+        byte[] log = File.ReadAllBytes(CrashLog.PathFor(cut.Path, id));
+        foreach (string f in Directory.GetFiles(cut.Path, "volt.db*")) File.WriteAllBytes(f, new byte[8192]); // zeros, as after a power cut
+        using var fresh = VoltDatabase.OpenOrRecover(cut.Path, out string? moved);
+        fresh.RecoverInterrupted();
+        Assert.NotNull(moved);
+        Assert.Equal(log, File.ReadAllBytes($"{moved}.recording-{id}.log"));
+        Assert.Empty(fresh.ListSessions());
+    }
 }
