@@ -44,8 +44,9 @@ public class RecoveryTests
         public List<LostFile> Scan(bool content = false)
         {
             var source = new MemorySource(Data);
-            var volume = LostVolume.Open(source);
-            var sweep = content ? FreeSweep.Run(volume, source, (_, _) => { }, default) : null;
+            var volume = FileRecovery.Open(source);
+            var sweep = content || volume is UnknownVolume ? FreeSweep.Run(volume, source, (_, _) => { }, default) : null;
+            if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
             if (sweep is not null) volume.Stray = sweep.Folders;
             var files = volume.Deleted(_ => { }, default);
             if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former) files.AddRange(former.All(_ => { }, default));
@@ -306,5 +307,52 @@ public class RecoveryTests
         var files = fat.Scan(content: true).Where(f => f.Source == LostSource.FileTable).OrderBy(f => f.Name).ToList();
         Assert.Equal(Enumerable.Range(0, 5).Select(i => $"photo {i}.zip"), files.Select(f => f.Name));
         Assert.All(files, f => Assert.Equal(zip, Got(f)));
+    }
+
+    [Fact]
+    public void A_volume_without_any_header_is_searched_as_a_whole()
+    {
+        var fat = new Fat16();
+        fat.Data.AsSpan(0, 512).Clear();
+        void Put(int cluster, byte[] data) => data.CopyTo(fat.Data, 101 * 512 + (cluster - 2) * 4096);
+        byte[] zip = Zip();
+        Put(50, [.. Entry(".          ", 0x10, 50, 0), .. Entry("..         ", 0x10, 0, 0), .. Entry("LAKE       ", 0x10, 60, 0), .. Entry("LETTER  ZIP", 0x20, 70, zip.Length)]);
+        Put(60, [.. Entry(".          ", 0x10, 60, 0), .. Entry("..         ", 0x10, 50, 0), .. Entry("SECOND  ZIP", 0x20, 90, zip.Length)]);
+        Put(70, zip);
+        Put(90, zip);
+        Put(120, zip); // no folder names this one
+        var files = fat.Scan();
+        Assert.Equal(["LETTER.ZIP", "SECOND.ZIP"], files.Where(f => f.Source == LostSource.FileTable).Select(f => f.Name).Order());
+        Assert.Equal(zip, Got(Assert.Single(files, f => f.Source == LostSource.Content)));
+    }
+
+    [Fact]
+    public void The_spare_header_opens_the_volume_with_all_its_files()
+    {
+        var fat = new Fat16();
+        fat.Data[14] = 7; // room for a spare header, so everything lies six sectors further on
+        var moved = new byte[fat.Data.Length + 6 * 512];
+        fat.Data.AsSpan(0, 512).CopyTo(moved.AsSpan(6 * 512));
+        int root = (7 + 20) * 512, clusters = root + 512;
+        byte[] zip = Zip();
+        Entry("LETTER  ZIP", 0x20, 10, zip.Length).CopyTo(moved, root);
+        for (int c = 10, left = zip.Length; left > 0; c++, left -= 512) BinaryPrimitives.WriteUInt16LittleEndian(moved.AsSpan(7 * 512 + c * 2), (ushort)(left > 512 ? c + 1 : 0xFFFF));
+        zip.CopyTo(moved, clusters + 8 * 512);
+        var source = new MemorySource(moved);
+        var volume = FileRecovery.Open(source);
+        Assert.IsType<FatVolume>(volume);
+        var files = volume.Deleted(_ => { }, default);
+        FileRecovery.Assess(volume, files, 1, _ => { }, default);
+        var f = Assert.Single(files);
+        Assert.Equal(("LETTER.ZIP", LostState.Whole), (f.Name, f.State));
+        Assert.Equal(zip, Got(f));
+    }
+
+    [Fact]
+    public void An_encrypted_drive_is_not_taken_for_a_damaged_one()
+    {
+        var data = new byte[1 << 20];
+        Encoding.ASCII.GetBytes("-FVE-FS-").CopyTo(data, 3);
+        Assert.Throws<LockedVolumeException>(() => FileRecovery.Open(new MemorySource(data)));
     }
 }

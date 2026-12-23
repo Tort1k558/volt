@@ -32,6 +32,8 @@ public sealed class LostFile
     public DateTime? ModifiedUtc { get; init; }
     public DateTime? DeletedUtc { get; set; }
     public required LostSource Source { get; init; }
+    /// <summary>Not deleted: the file system as a whole cannot be opened.</summary>
+    public bool Existing { get; init; }
     public LostState State { get; set; } = LostState.Likely;
     /// <summary>Share of the space that still belongs to nobody else, 0..1.</summary>
     public double Intact { get; set; } = 1;

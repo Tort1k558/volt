@@ -20,6 +20,7 @@ internal static class RecoverCli
         var paths = args.Where(a => !flags.Contains(a)).ToArray();
         try
         {
+            if (!File.Exists(paths[0]) && !Directory.Exists(paths[0]) && FileRecovery.Unopened(paths[0]) is { } state) Console.WriteLine($"Windows cannot open this drive: {state}");
             using var recovery = new FileRecovery(paths[0]);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, new Steps(clock), default);

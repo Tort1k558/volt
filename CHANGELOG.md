@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.58.0-alpha.1] — 2026-12-23
+
+### Added
+- **File recovery from drives that Windows cannot open** ("RAW", "You need to format the disk"). They were missing from the list. Volt first uses the spare header every NTFS, FAT32 and exFAT volume has; if that is gone as well, it reads the whole drive and works out the tables, as after formatting. All files are listed, not only deleted ones.
+- A drive locked by BitLocker is called that, with the advice to unlock it, instead of being taken for a damaged one.
+
+### Tested
+- Virtual disks with 527 to 535 files, NTFS, FAT32 and exFAT, once with the header wiped and once with the spare one wiped too: every file came back with its name and folder, from a copy and from the attached disk that Windows no longer recognised. Only the headers were damaged; the file tables were intact. Drives that fail mechanically or have damaged tables were not tested, and neither was the drive list with a real RAW drive that has a letter.
+
+### По-русски
+- **Восстановление с дисков, которые Windows не открывает** (RAW, «Диск нужно отформатировать»). На пробных дисках с затёртым заголовком вернулись все файлы с именами и папками.
+- Диск под BitLocker Volt называет заблокированным, а не повреждённым.
+
 ## [0.57.0-alpha.1] — 2026-12-23
 
 ### Added

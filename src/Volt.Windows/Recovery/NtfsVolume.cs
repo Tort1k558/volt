@@ -11,6 +11,8 @@ internal abstract class LostVolume(IBlockSource source)
     /// <summary>Leave out files of Windows and programs (caches, temporary files, updates); they are counted in <see cref="Hidden"/>.</summary>
     public bool OnlyPersonal { get; set; }
     public int Hidden { get; protected set; }
+    /// <summary>List existing files as well: Windows cannot open this volume.</summary>
+    public bool AlsoExisting { get; set; }
 
     private static readonly string[] SystemRoots = ["Windows", "Windows.old", "ProgramData", "Program Files", "Program Files (x86)", "System Volume Information", "$Extend", "$WinREAgent", "$WINDOWS.~BT", "Recovery", "PerfLogs"];
     private static readonly string[] SystemParts = ["\\AppData\\", "\\node_modules\\", "\\.git\\", "\\__pycache__\\", "\\.vs\\", "\\.cache\\", "\\.nuget\\", "\\obj\\", "\\Temp\\", "\\shadercache\\"];
@@ -56,6 +58,7 @@ internal abstract class LostVolume(IBlockSource source)
         if (name == "NTFS    ") return new NtfsVolume(source, boot);
         if (name == "EXFAT   ") return new ExFatVolume(source, boot);
         if (boot[510] == 0x55 && boot[511] == 0xAA && FatVolume.Looks(boot)) return new FatVolume(source, boot);
+        if (name == "-FVE-FS-") throw new LockedVolumeException();
         throw new NotSupportedException("This file system is not supported.");
     }
 }
@@ -76,6 +79,7 @@ internal sealed class NtfsVolume : LostVolume
     private sealed class Piece { public long Vcn; public List<MftScanner.Run> Runs = []; }
     private sealed class Entry
     {
+        public bool Used;
         public string? Name; public long Parent, Created, Modified, Changed;
         public byte[]? Resident; public long Size = -1, Valid; public ushort DataFlags; public int UnitShift;
         public List<Piece> Pieces = []; public bool HasList; public int NameSpace = 9;
@@ -300,7 +304,7 @@ internal sealed class NtfsVolume : LostVolume
     private static long Long(ReadOnlySpan<byte> s) => BinaryPrimitives.ReadInt64LittleEndian(s);
     private static DateTime? Time(long t) => t > 0 && t < DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(t) : null;
 
-    public override List<LostFile> Deleted(Action<double> progress, CancellationToken token) => Files(deleted: true, (_, _) => true, progress, token);
+    public override List<LostFile> Deleted(Action<double> progress, CancellationToken token) => Files(AlsoExisting ? null : true, (_, _) => true, progress, token);
 
     /// <summary>Files of a shadow copy that the live drive no longer has, compared by record and sequence number.</summary>
     public List<LostFile> MissingIn(Dictionary<int, ushort> live, Action<double> progress, CancellationToken token) =>
@@ -345,7 +349,7 @@ internal sealed class NtfsVolume : LostVolume
                     continue;
                 }
                 if (!folder && (used == deleted || number < 24 || !wanted((int)number, sequence))) continue;
-                var e = new Entry();
+                var e = new Entry { Used = used };
                 Parse(record, e);
                 if (folder) { if (e.Name is not null) folders[(int)number] = new(e.Name, e.Parent, sequence, used); }
                 else if (e.HasList) waiting.Add(((int)number, e));
@@ -421,7 +425,7 @@ internal sealed class NtfsVolume : LostVolume
             parents.Add(e.Parent);
             result.Add(new LostFile
             {
-                Name = e.Name, Size = e.Size, Source = deleted == false ? LostSource.ShadowCopy : LostSource.FileTable,
+                Name = e.Name, Size = e.Size, Source = deleted == false ? LostSource.ShadowCopy : LostSource.FileTable, Existing = AlsoExisting && e.Used,
                 ModifiedUtc = Time(e.Modified), Newest = Time(Math.Max(e.Changed, Math.Max(e.Created, e.Modified))) ?? default,
                 Blocks = Source, InRecord = e.Resident is null ? null : new(this, number, e.Resident.Length), Extents = extents.Count == 0 ? [] : Cut(extents, e.Size, packed).ToArray(), Valid = e.Valid,
                 CompressionUnit = packed && e.UnitShift > 0 ? Cluster << e.UnitShift : 0, Encrypted = (e.DataFlags & 0x4000) != 0,

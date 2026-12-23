@@ -319,6 +319,14 @@ internal sealed class FatVolume : LostVolume
                     if (place is { } p && visited.Add(p)) queue.Enqueue((path, DeletedFolder(p, visited), true, p));
                     continue;
                 }
+                if (AlsoExisting && !item.Deleted && item.Size > 0 && start != 0)
+                {
+                    var used = new List<uint>();
+                    for (uint c = start; Exists(c) && used.Count < (item.Size + Cluster - 1) / Cluster; c = _fat[c]) used.Add(c);
+                    var pieces = Join(used, item.Size);
+                    long covered = pieces.Sum(e => e.Length);
+                    result.Add(new LostFile { Name = item.Name, Folder = folder.Path, Size = item.Size, Source = LostSource.FileTable, Existing = true, ModifiedUtc = item.Modified, Newest = item.Modified ?? default, Blocks = Source, Extents = pieces, Intact = covered < item.Size ? (double)covered / item.Size : 1 });
+                }
                 if (!item.Deleted || item.Size <= 0 || start == 0) continue;
                 pending.Add((item, folder.Path, folder.Near));
             }
@@ -613,7 +621,7 @@ internal sealed class ExFatVolume : LostVolume
         {
             // Evenly chosen samples keep this short on large drives.
             var some = files.Where((_, i) => i % (files.Count / 100 + 1) == 0).Select(x => x.Start).Distinct().ToList();
-            var heads = sweep.Heads.Where((_, i) => i % (sweep.Heads.Count / 3000 + 1) == 0).ToList();
+            var heads = sweep.Heads.Where((_, i) => i % (sweep.Heads.Count / 3000 + 1) == 0).Select(h => h.Offset).ToList();
             for (int size = 512; size <= 32 << 20; size *= 2)
             {
                 var votes = new Dictionary<long, int>();
@@ -753,14 +761,14 @@ internal sealed class ExFatVolume : LostVolume
                     queue.Enqueue((folder.Path.Length == 0 ? name : folder.Path + "\\" + name, Data(start, size, contiguous, deleted), deleted));
                     continue;
                 }
-                if (!deleted || size <= 0 || !Exists(start)) continue;
+                if (!deleted && !AlsoExisting || size <= 0 || !Exists(start)) continue;
                 var (extents, guessed) = Follow(start, size, contiguous);
                 var modified = FatVolume.Date(U16(set, 14), U16(set, 12));
                 var created = FatVolume.Date(U16(set, 10), U16(set, 8));
                 long covered = extents.Sum(e => e.Length);
                 result.Add(new LostFile
                 {
-                    Name = name, Folder = folder.Path, Size = size, Valid = valid, Source = LostSource.FileTable, ModifiedUtc = modified, Newest = created > modified ? created ?? default : modified ?? default,
+                    Name = name, Folder = folder.Path, Size = size, Valid = valid, Source = LostSource.FileTable, Existing = !deleted, ModifiedUtc = modified, Newest = created > modified ? created ?? default : modified ?? default,
                     Blocks = Source, Extents = extents, Guessed = guessed, Intact = covered < size ? (double)covered / size : 1,
                 });
             }

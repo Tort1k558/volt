@@ -2100,5 +2100,9 @@
   "trouble.heat.partly.cpu": "The processor temperature needs administrator rights and the PawnIO driver.",
   "trouble.heat.partly.gpu": "The graphics card reports no temperature.",
   "dpc.empty": "Windows passed on no driver calls at all, so there is no answer. Close similar tools and try again.",
-  "trouble.heat.fine.noGpu": "The graphics card had little to do, though: ask again after a game."
+  "trouble.heat.fine.noGpu": "The graphics card had little to do, though: ask again after a game.",
+  "rec.chance.raw": "Windows cannot open this drive",
+  "rec.chance.raw.text": "Do not format it, even if Windows asks. Volt first tries the spare header of the file system and otherwise reads the whole drive, which can take hours.",
+  "rec.chance.locked": "Locked by BitLocker",
+  "rec.chance.locked.text": "Unlock the drive in Explorer with its password or recovery key and open this page again. Without the key nobody can read it."
 }

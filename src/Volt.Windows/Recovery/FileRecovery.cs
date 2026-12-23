@@ -65,15 +65,32 @@ public sealed class FileRecovery : IDisposable
         return name.ToString().TrimEnd('\\');
     }
 
+    /// <summary>"raw" or "locked" for a drive that is there but cannot be opened by Windows; null for an empty card reader.</summary>
+    public static string? Unopened(string root)
+    {
+        try
+        {
+            using var source = new VolumeSource(DeviceOf(root));
+            LostVolume.Open(source);
+            return "raw"; // the header is fine, but Windows does not get along with the rest
+        }
+        catch (LockedVolumeException) { return "locked"; }
+        catch (NotSupportedException) { return "raw"; }
+        catch (IOException ex) { return ex.Message.StartsWith("The drive", StringComparison.Ordinal) ? null : "raw"; }
+    }
+
     public RecoveryResult Scan(RecoveryOptions options, IProgress<RecoveryProgress>? progress, CancellationToken token)
     {
         var files = _image ? [] : Bin(_root);
         progress?.Report(new("bin", 1, files.Count));
         IBlockSource source = _image ? new ImageSource(_root) : new VolumeSource(DeviceOf(_root));
         _open.Add(source);
-        var volume = LostVolume.Open(source);
+        var volume = Open(source);
         volume.OnlyPersonal = !options.SystemFiles;
-        var sweep = options.ByContent ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token) : null;
+        bool unknown = volume is UnknownVolume;
+        // Without any header there is no other way than reading everything.
+        var sweep = options.ByContent || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token) : null;
+        if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
         if (sweep is not null) volume.Stray = sweep.Folders;
         var table = volume.Deleted(p => progress?.Report(new("table", p, files.Count)), token);
         if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
@@ -100,6 +117,13 @@ public sealed class FileRecovery : IDisposable
         if (sweep is not null) files.AddRange(Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token));
         var drive = source as VolumeSource;
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted);
+    }
+
+    /// <summary>The volume as it is, by its spare header, or as an unknown one.</summary>
+    internal static LostVolume Open(IBlockSource source)
+    {
+        try { return LostVolume.Open(source); }
+        catch (Exception ex) when (ex is IOException and not LockedVolumeException or NotSupportedException) { return DamagedVolume.BySpareHeader(source) ?? new UnknownVolume(source); }
     }
 
     /// <summary>FAT and exFAT from before formatting, also below another kind of file system.</summary>
@@ -198,6 +222,7 @@ public sealed class FileRecovery : IDisposable
             foreach (var a in active)
             {
                 if (a.File == c.File) continue;
+                if (a.File.Existing || c.File.Existing) continue; // the map of free space says it better
                 var older = a.File.Newest <= c.File.Newest ? a.File : c.File;
                 // Both pieces only guessed and written at the same time: where one file begins the other cannot go on, so the
                 // guess that runs over the beginning is the wrong one.
@@ -229,7 +254,7 @@ public sealed class FileRecovery : IDisposable
     {
         if (f.InRecord is not null) { f.State = FileCheck.Knows(f.Extension) && read && f.InRecord.Read() is { } small && FileCheck.HeaderFits(f.Extension, small) == true ? LostState.Whole : LostState.Likely; return; }
         long stored = f.Extents.Where(e => e.Offset >= 0).Sum(e => e.Length);
-        long gone = Math.Min(stored, f.Extents.Sum(volume.Occupied) + claimed);
+        long gone = Math.Min(stored, (f.Existing ? 0 : f.Extents.Sum(volume.Occupied)) + claimed);
         if (stored > 0) f.Intact *= 1 - (double)gone / stored;
         if (f.Intact <= 0.0001 || f.Extents.Count == 0) { (f.State, f.Intact, f.Extents) = (LostState.Lost, 0, f.Extents.Take(1).ToArray()); return; }
         bool damaged = f.Encrypted || f.Intact < 0.9999;

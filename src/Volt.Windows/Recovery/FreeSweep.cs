@@ -30,7 +30,7 @@ internal sealed class FreeSweep
     /// <summary>Beginnings of the table of capital letters, whose cluster the main folder of exFAT names.</summary>
     public List<long> ExFatLetters { get; } = [];
     /// <summary>Sectors that begin like a file of a known type.</summary>
-    public List<long> Heads { get; } = [];
+    public List<(long Offset, string Format)> Heads { get; } = [];
 
     /// <param name="Letters">Cluster of the table of capital letters.</param>
     /// <param name="MapBytes">Size of the map of free space: one bit per cluster.</param>
@@ -108,6 +108,6 @@ internal sealed class FreeSweep
                 if (ExFatVolume.RootAt(d, offset) is { } root) { ExFatRoots.Add(root); return; }
                 break;
         }
-        if (FileCheck.Detect(d[..16]) is { } format && FileCheck.Searchable.Contains(format)) Heads.Add(offset);
+        if (FileCheck.Detect(d[..16]) is { } format && FileCheck.Searchable.Contains(format)) Heads.Add((offset, format));
     }
 }

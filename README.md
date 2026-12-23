@@ -51,7 +51,7 @@ A real folder tree with nested tiles. The helper recognises AI models, Docker di
 ![Folder map](docs/screenshots/space-en.png)
 
 ### Brings back deleted files
-Searches NTFS, exFAT and FAT32, also after quick formatting, judges every file and shows pictures and text before saving. The drive is only read. On SSDs deleted files are usually erased at once, and Volt says so beforehand instead of promising miracles.
+Searches NTFS, exFAT and FAT32, also after quick formatting and on drives Windows no longer opens (RAW), judges every file and shows pictures and text before saving. The drive is only read. On SSDs deleted files are usually erased at once, and Volt says so beforehand instead of promising miracles.
 
 ![Recovery of deleted files](docs/screenshots/recovery-en.png)
 

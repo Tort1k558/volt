@@ -9,7 +9,7 @@ using Volt.Windows.Recovery;
 
 namespace Volt.Desktop.ViewModels;
 
-/// <param name="Chance">hdd, flash, ssd or unknown.</param>
+/// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it) or locked (BitLocker).</param>
 public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance)
 {
     public override string ToString() => string.Join("  ·  ", new[] { Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
@@ -71,7 +71,7 @@ public sealed class RecoveryViewModel : PageViewModel
 
     public RecoveryViewModel(MainViewModel main) : base(main)
     {
-        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Elevated);
+        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Drive.Chance != "locked" && Elevated);
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
         SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); Select(Shown, all); foreach (var row in _rows) row.Refresh(); }, () => _rows.Count > 0 && !Running);
         EnterCommand = new RelayCommand(p => { if ((p as LostRow ?? Current)?.Folder is { } folder) Go(folder.Path); });
@@ -112,7 +112,7 @@ public sealed class RecoveryViewModel : PageViewModel
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
     public string ChanceText => Drive is null ? "" : Loc.T($"rec.chance.{Drive.Chance}.text");
-    public string ChanceKind => Drive?.Chance switch { "hdd" or "flash" => "ok", "ssd" => "warn", _ => "info" };
+    public string ChanceKind => Drive?.Chance switch { "hdd" or "flash" => "ok", "ssd" or "raw" => "warn", "locked" => "bad", _ => "info" };
     public bool ByContent { get => _content; set => Set(ref _content, value); }
 
     public override void OnShown() { if (!Running && !HasResult) _ = LoadAsync(); }
@@ -127,7 +127,13 @@ public sealed class RecoveryViewModel : PageViewModel
             foreach (var d in DriveInfo.GetDrives())
                 try
                 {
-                    if (d.DriveType is not (DriveType.Fixed or DriveType.Removable) || !d.IsReady || d.DriveFormat is not ("NTFS" or "exFAT" or "FAT32" or "FAT")) continue;
+                    if (d.DriveType is not (DriveType.Fixed or DriveType.Removable)) continue;
+                    if (!d.IsReady)
+                    {
+                        if (FileRecovery.Unopened(d.Name) is { } state) list.Add(new(d.Name, disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(d.Name[..2], StringComparison.OrdinalIgnoreCase)))?.Model ?? "", state == "locked" ? "BitLocker" : "RAW", state));
+                        continue;
+                    }
+                    if (d.DriveFormat is not ("NTFS" or "exFAT" or "FAT32" or "FAT")) continue;
                     var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(d.Name[..2], StringComparison.OrdinalIgnoreCase)));
                     string chance = d.DriveType == DriveType.Removable || disk?.Interface == "USB" && disk.MediaType != "HDD" ? "flash" : disk?.MediaType switch { "HDD" => "hdd", "SSD" => "ssd", _ => "unknown" };
                     list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance));
@@ -141,7 +147,15 @@ public sealed class RecoveryViewModel : PageViewModel
         Drives = drives;
         Raise(nameof(Drives));
         _drive = null;
-        Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
+        Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance == "raw") ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
+    }
+
+    /// <summary>Made-up drives that Windows cannot open, for design checks.</summary>
+    internal void ShowExample(bool locked)
+    {
+        Drives = [.. Drives, new("X:\\", "Example Flash 64GB", "RAW", "raw"), new("Y:\\", "Example SSD 1TB", "BitLocker", "locked")];
+        Raise(nameof(Drives));
+        Drive = Drives[locked ? ^1 : ^2];
     }
 
     /// <param name="image">Image file of a volume instead of the chosen drive (tests).</param>
@@ -157,11 +171,13 @@ public sealed class RecoveryViewModel : PageViewModel
         var recovery = new FileRecovery(image ?? Drive!.Root);
         var options = new RecoveryOptions { ByContent = ByContent };
         // Handled on this thread in order; steps are weighted by how long they usually take.
+        bool deep = options.ByContent;
         var progress = new Progress<RecoveryProgress>(p =>
         {
             if (!Running || _saving) return;
             // The thorough search spends nearly all its time reading the free space.
-            double from = options.ByContent ? 70 : 0, most = options.ByContent ? 15 : 100;
+            deep |= p.Step == "sweep";
+            double from = deep ? 70 : 0, most = deep ? 15 : 100;
             Percent = p.Step switch { "sweep" => p.Done * from, "table" => from + p.Done * most * 0.3, "shadow" => from + most * (0.3 + p.Done * 0.2), "check" => from + most * (0.5 + p.Done * 0.5), "content" => 85 + p.Done * 15, _ => 0 };
             Status = Loc.F("rec.step." + p.Step, p.Found.ToString("N0", C));
         });
@@ -179,6 +195,7 @@ public sealed class RecoveryViewModel : PageViewModel
             await FilterAsync();
         }
         catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
+        catch (LockedVolumeException) { recovery.Dispose(); Status = Loc.T("rec.chance.locked.text"); }
         catch (Exception ex) { recovery.Dispose(); Status = Loc.F("rec.failed", ex.Message); }
         finally { _run = null; Changed(); }
     }

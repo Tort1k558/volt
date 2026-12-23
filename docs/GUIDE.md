@@ -45,6 +45,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **Formatted by mistake?** Turn on "Search thoroughly": quick formatting does not erase the files themselves. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
 
+**Windows wants to format the drive or calls it RAW?** Do not agree. Choose the drive in File recovery: Volt tries to read it by itself. If the drive clicks, disappears or reads very slowly, every minute may be its last: take important data to a professional at once.
+
 ## 7. No space left, slow start
 
 1. **Disk space → Helper** recognises the big things and offers a fitting action. The **Folder map** shows where the rest went.
