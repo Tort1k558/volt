@@ -8,7 +8,7 @@ using Volt.Gpu;
 namespace Volt.Desktop.ViewModels;
 
 /// <summary>A ready-made stability check: what is loaded and for how long.</summary>
-public sealed class StabilityProfile(string id, string glyph, TimeSpan duration, bool cpu, bool memory, bool gpu, bool recommended = false) : ObservableObject
+public sealed class StabilityProfile(string id, string glyph, TimeSpan duration, bool cpu, bool memory, bool gpu, bool recommended = false, bool oneCore = false) : ObservableObject
 {
     private bool _selected;
     public string Id { get; } = id;
@@ -18,6 +18,7 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
     public bool Memory { get; } = memory;
     public bool Gpu { get; } = gpu;
     public bool Recommended { get; } = recommended;
+    public bool OneCore { get; } = oneCore;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
     public string Title => Loc.T($"stab.profile.{Id}");
     public string Description => Loc.T($"stab.profile.{Id}.desc");
@@ -65,6 +66,45 @@ public sealed partial class StressViewModel
     private DateTime _runStartedUtc;
     private bool _profileActive, _hasVerdict, _verdictOk;
     private long _lastCpuErrors;
+    private IReadOnlyList<int> _lastFailedCores = [];
+
+    // ---- what was running when the PC went down ----
+    private string MarkerFile => System.IO.Path.Combine(Services.DataDirectory, "stability.running");
+    private void Mark(string profile, int core)
+    {
+        try
+        {
+            // On disk at once: a PC with too little voltage gives no second chance to write.
+            using var file = new System.IO.FileStream(MarkerFile, System.IO.FileMode.Create);
+            file.Write(System.Text.Encoding.UTF8.GetBytes($"{profile}|{core}|{DateTime.UtcNow.Ticks}"));
+            file.Flush(flushToDisk: true);
+        }
+        catch (Exception) { /* only the hint after a crash is missing */ }
+    }
+    private void Unmark() { try { System.IO.File.Delete(MarkerFile); } catch (Exception) { } }
+
+    /// <summary>
+    /// Only a restart of Windows since the note was written means that the PC gave up; Volt itself may simply have been closed.
+    /// </summary>
+    public static (string Profile, int Core)? ParseMarker(string text, DateTime bootUtc)
+    {
+        var p = text.Split('|');
+        return p.Length == 3 && int.TryParse(p[1], out int core) && long.TryParse(p[2], out long ticks) && bootUtc.Ticks > ticks ? (p[0], core) : null;
+    }
+
+    /// <summary>After a restart in the middle of a check: which check, and which core was being tested. Null when nothing happened.</summary>
+    public string? Interrupted()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(MarkerFile)) return null;
+            string text = System.IO.File.ReadAllText(MarkerFile);
+            Unmark();
+            if (ParseMarker(text, DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } m) return null;
+            return Loc.F("stab.interrupted", Loc.T("stab.profile." + m.Profile)) + " " + (m.Core >= 0 ? Loc.F("stab.interrupted.core", m.Core) : Loc.T("stab.interrupted.text"));
+        }
+        catch (Exception) { return null; }
+    }
     private StressStopReason _lastCpuReason;
     private string _verdictTitle = "", _verdictText = "", _verdictAdvice = "", _verdictKind = "ok";
     private RelayCommand? _startProfile, _stopAll, _select, _again, _openSession;
@@ -82,6 +122,7 @@ public sealed partial class StressViewModel
         new("full", "\uE9F5", TimeSpan.FromMinutes(15), true, true, true, recommended: true),
         new("long", "\uE823", TimeSpan.FromHours(1), true, true, true),
         new("cpu", "\uE950", TimeSpan.FromMinutes(15), true, false, false),
+        new("cores", "\uE9D9", TimeSpan.FromMinutes(20), true, false, false, oneCore: true),
         new("gpu", "\uE7F4", TimeSpan.FromMinutes(15), false, false, true),
     ];
 
@@ -148,6 +189,8 @@ public sealed partial class StressViewModel
         _lastCpuReason = StressStopReason.None;
         _hasVerdict = false;
         _profileActive = true;
+        _lastFailedCores = [];
+        Mark(p.Id, -1);
         ErrorLines.Clear();
         try
         {
@@ -221,6 +264,7 @@ public sealed partial class StressViewModel
 
     private void BuildVerdict()
     {
+        Unmark();
         var p = _runProfile!;
         var elapsed = DateTime.UtcNow - _runStartedUtc;
         long cpuErrors = p.Cpu || p.Memory ? _lastCpuErrors : 0, gpuErrors = p.Gpu ? Gpu.LastErrors : 0;
@@ -231,6 +275,11 @@ public sealed partial class StressViewModel
         VerdictTitle = Loc.T("stab.v." + result.Key);
         VerdictAdvice = Loc.T("stab.v." + result.Key + ".advice");
         VerdictText = Loc.F("stab.v.summary", p.Title, time, cpuErrors + gpuErrors);
+        if (_lastFailedCores.Count > 0)
+        {
+            VerdictTitle = Loc.F(_lastFailedCores.Count == 1 ? "stab.v.core" : "stab.v.cores", string.Join(", ", _lastFailedCores));
+            VerdictAdvice = Loc.T("stab.v.cores.advice");
+        }
         VerdictOk = VerdictKind == "ok";
         Raise(nameof(VerdictGlyph));
         Raise(nameof(VerdictBrush));

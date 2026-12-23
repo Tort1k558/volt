@@ -17,6 +17,8 @@ public sealed class ThreadPin : IDisposable
         if (!_pinned) Thread.EndThreadAffinity();
     }
 
+    public bool Pinned => _pinned;
+
     public static ThreadPin ToProcessor(int processor) => new(processor);
 
     public void Dispose()

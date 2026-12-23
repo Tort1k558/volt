@@ -24,7 +24,7 @@
 | **Drive speed** | The four tests of CrystalDiskMark's standard profile (SEQ1M Q8T1 and Q1T1, RND4K Q32T1 and Q1T1), reading and writing, as MB/s, IOPS or response time; verdict for the kind of drive, comparison with the previous measurement, warning when repeats differ a lot. |
 | **Crackling and hitches** | Measures how long every driver keeps the processor (DPC/ISR, the method of LatencyMon) and names the one that does it again and again, with advice for its kind. Administrator rights. |
 | **Memory latency** | In Speed: latency curve from L1 to RAM and between cores. |
-| **Stability** | CPU + RAM stress test that verifies every result; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Six ready-made checks with one start button and a verdict with the next step. Time and temperature limits, stop on first error. |
+| **Stability** | CPU (including AVX2/FMA) + RAM stress test that verifies every result and names the faulty core; **cores one by one** for undervolting and Curve Optimizer; says after a crash what was being tested; **GPU compute + video memory test** that compares every pass bit for bit; **everything at once** with a recording to check the power supply and cooling. Six ready-made checks with one start button and a verdict with the next step. Time and temperature limits, stop on first error. |
 
 **System**
 

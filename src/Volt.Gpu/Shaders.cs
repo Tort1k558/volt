@@ -55,6 +55,13 @@ internal static class Shaders
         }
         """;
 
+    /// <summary>Flips one bit, to prove that the tests notice it.</summary>
+    public const string Damage = """
+        RWStructuredBuffer<uint> Buf : register(u0);
+        [numthreads(1, 1, 1)]
+        void main() { Buf[2311] = Buf[2311] ^ 16; }
+        """;
+
     /// <summary>Compares two float buffers bit for bit and counts differences.</summary>
     public const string Compare = """
         RWStructuredBuffer<float> A : register(u0);

@@ -2054,5 +2054,14 @@
   "mem.step.slot": "3. If every module fails in the same slot, the slot or the processor’s memory controller is the cause.",
   "mem.step.replace": "4. Replace the faulty module; most makers give a long warranty.",
   "mem.errors": "Error details",
-  "mem.options": "Test settings"
+  "mem.options": "Test settings",
+  "stab.profile.cores": "Cores one by one",
+  "stab.profile.cores.desc": "For undervolting and Curve Optimizer: every core at its highest clock.",
+  "stab.coreWork": "Core {0} (of {1}, counted from 0) · with errors: {2}",
+  "stab.v.core": "Core {0} makes errors",
+  "stab.v.cores": "These cores make errors: {0}",
+  "stab.v.cores.advice": "Cores are counted from 0, as in most BIOSes. If you have lowered the voltage or set Curve Optimizer, give these cores more: for example −15 instead of −20. Without any tuning, reset the BIOS and repeat; if it stays, the processor or its power supply is at fault.",
+  "stab.interrupted": "The PC went down during the check “{0}”.",
+  "stab.interrupted.core": "Core {0} (counted from 0) was being tested. If you have lowered the voltage, give this core more.",
+  "stab.interrupted.text": "That is a result: under load it is not stable. Undo overclocking and undervolting first, then check temperatures and the power supply."
 }

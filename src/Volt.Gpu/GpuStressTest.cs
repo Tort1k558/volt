@@ -62,6 +62,19 @@ public sealed class GpuStressTest : IDisposable
     }
 
     public event Action<GpuStressStop>? Stopped;
+
+    // Test hooks: a small amount of work on the software adapter with one flipped bit.
+    internal string Damage { get; init; } = "";
+    internal uint WorkGroups { get; init; } = ComputeGroups;
+    internal int VramBlocks { get; init; } = int.MaxValue;
+
+    private static void Flip(GpuDevice gpu, ID3D11UnorderedAccessView view)
+    {
+        gpu.Context.CSSetShader(gpu.Shader("damage", Shaders.Damage));
+        gpu.Context.CSSetUnorderedAccessView(0, view, 0);
+        gpu.Context.Dispatch(1, 1, 1);
+    }
+
     public bool IsRunning => _clock.IsRunning;
 
     public void Start()
@@ -101,7 +114,7 @@ public sealed class GpuStressTest : IDisposable
                 long target = (long)(gpu.AvailableVideoMemory() * Math.Clamp(_options.VramShare, 0.1, 0.9));
                 try
                 {
-                    for (long allocated = 0; allocated + VramBlock <= target; allocated += VramBlock)
+                    for (long allocated = 0; (blocks.Count == 0 || allocated + VramBlock <= target) && blocks.Count < VramBlocks; allocated += VramBlock)
                     {
                         var b = gpu.StructuredBuffer(VramBlock, 4);
                         blocks.Add((b, gpu.Uav(b)));
@@ -116,7 +129,7 @@ public sealed class GpuStressTest : IDisposable
 
             if (_options.Compute)
             {
-                RunFma(gpu, cb, refUav);
+                RunFma(gpu, cb, refUav, WorkGroups);
                 gpu.WaitIdle();
             }
 
@@ -129,9 +142,10 @@ public sealed class GpuStressTest : IDisposable
                 {
                     for (int r = 0; r < 4 && !_cts.IsCancellationRequested; r++)
                     {
-                        uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : ComputeGroups;
+                        uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : WorkGroups;
                         if (_options.Bursts && random.Next(3) == 0) _cts.Token.WaitHandle.WaitOne(random.Next(1, 25));
                         RunFma(gpu, cb, curUav, groups);
+                        if (Damage == "compute") Flip(gpu, curUav);
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, 0, 0, 0));
                         ctx.CSSetShader(gpu.Shader("compare", Shaders.Compare));
                         ctx.CSSetUnorderedAccessView(0, refUav, 0);
@@ -161,6 +175,7 @@ public sealed class GpuStressTest : IDisposable
                         ctx.CSSetShader(gpu.Shader("fill", Shaders.Fill));
                         ctx.CSSetUnorderedAccessView(0, view, 0);
                         ctx.Dispatch(elements / Shaders.Group, 1, 1);
+                        if (Damage == "vram") Flip(gpu, view);
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, -1, 0, 0));
                         ctx.CSSetShader(gpu.Shader("verify", Shaders.Verify));
                         ctx.CSSetUnorderedAccessView(0, view, 0);

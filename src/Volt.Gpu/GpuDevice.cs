@@ -32,6 +32,16 @@ public sealed class GpuDevice : IDisposable
     public ID3D11DeviceContext Context { get; }
     public GpuAdapterInfo Info { get; }
 
+    /// <summary>The adapter that computes on the processor; only for tests.</summary>
+    internal static GpuAdapterInfo? SoftwareAdapter()
+    {
+        using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+        for (uint i = 0; factory.EnumAdapters1(i, out var adapter).Success; i++)
+            using (adapter)
+                if ((adapter.Description1.Flags & AdapterFlags.Software) != 0) return new((int)i, adapter.Description1.Description, 0, 0, adapter.Description1.VendorId, true);
+        return null;
+    }
+
     /// <summary>Hardware adapters, discrete first. The Microsoft Basic Render Driver is skipped.</summary>
     public static List<GpuAdapterInfo> Enumerate()
     {
@@ -119,7 +129,8 @@ public sealed class GpuDevice : IDisposable
     /// <summary>Reads back a small buffer of uints.</summary>
     public uint[] Read(ID3D11Buffer buffer, int count)
     {
-        using var staging = Staging(count * 4, read: true);
+        // Both buffers must have the same size: Direct3D silently ignores CopyResource otherwise and the result stays zero.
+        using var staging = Staging(buffer.Description.ByteWidth, read: true);
         Context.CopyResource(staging, buffer);
         var map = Context.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
         var result = new uint[count];

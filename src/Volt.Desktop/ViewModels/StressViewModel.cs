@@ -84,15 +84,17 @@ public sealed partial class StressViewModel : PageViewModel
             _durationOverride = null;
         }
 
+        bool oneCore = _profileActive && _runProfile!.OneCore;
         var options = new StressOptions
         {
             Cpu = _profileActive ? _runProfile!.Cpu : Cpu, Memory = _profileActive ? _runProfile!.Memory : Memory,
             MemoryShare = (CombinedRunning ? Math.Min(50, MemoryShare) : MemoryShare) / 100, Duration = Duration,
-            StopOnError = StopOnError, TemperatureLimit = TemperatureLimit,
+            StopOnError = StopOnError && !oneCore, TemperatureLimit = TemperatureLimit, OneCoreAtATime = oneCore,
         };
         _activeOptions = options;
         _test = new StressTest(options, () => Services.CpuTemperature());
         _test.Stopped += reason => Ui(() => OnStopped(reason));
+        if (oneCore) _test.CoreChanged += core => Mark("cores", core);
         ErrorLines.Clear();
         _startedUtc = DateTime.UtcNow;
         try
@@ -120,6 +122,7 @@ public sealed partial class StressViewModel : PageViewModel
         Update(status);
         _lastCpuErrors = status.Errors;
         _lastCpuReason = reason;
+        _lastFailedCores = status.FailedCores;
         State = Loc.T("stress.stop." + reason) + " " + (status.Errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", status.Errors));
         var record = new
         {
@@ -293,7 +296,7 @@ public sealed partial class StressViewModel : PageViewModel
     {
         var culture = Loc.Instance.Localizer.Culture;
         Elapsed = $"{ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds)} / {ValueFormatter.Duration((long)Duration.TotalMilliseconds)}";
-        CpuWork = _activeOptions!.Cpu ? Loc.F("stress.cpuWork", s.CpuChunks.ToString("N0", culture)) : "—";
+        CpuWork = _activeOptions!.OneCoreAtATime ? Loc.F("stab.coreWork", s.Core, s.Cores, s.FailedCores.Count == 0 ? "—" : string.Join(", ", s.FailedCores)) : _activeOptions.Cpu ? Loc.F("stress.cpuWork", s.CpuChunks.ToString("N0", culture)) : "—";
         MemoryWork = _activeOptions.Memory ? Loc.F("stress.memoryWork", ValueFormatter.Bytes(s.MemoryBytesAllocated, culture), ValueFormatter.Bytes(s.MemoryBytesTested, culture), s.MemoryPasses) : "—";
         Errors = s.Errors == 0 ? "✓ 0" : $"⚠ {s.Errors}";
         HasErrors = s.Errors > 0;
@@ -301,7 +304,7 @@ public sealed partial class StressViewModel : PageViewModel
         if (s.RecentErrors.Count != ErrorLines.Count)
         {
             ErrorLines.Clear();
-            foreach (var e in s.RecentErrors) ErrorLines.Add($"{e.Utc.ToLocalTime():T} {e.Worker} [{e.Kind}] {e.Detail}");
+            foreach (var e in s.RecentErrors) ErrorLines.Add($"{e.Utc.ToLocalTime():T} {(e.Core >= 0 ? $"Core {e.Core}" : e.Worker)} [{e.Kind}] {e.Detail}");
         }
     }
 

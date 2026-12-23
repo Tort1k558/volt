@@ -3,6 +3,26 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.40.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **The graphics card stability test could not find wrong results.** The error counter was copied between buffers of different size, which Direct3D silently ignores, so it always read zero. Only a driver reset was noticed. Earlier "no errors" results for the graphics card in all versions before this one prove nothing; please repeat the check.
+- Cards for which Windows reports little free video memory were passed without testing any of it.
+
+### Added
+- **Cores one by one**: tests every core alone at its highest clock, for undervolting and Curve Optimizer, and names the cores that make errors.
+- If the PC goes down during a check, Volt says so after the restart, with the core that was being tested.
+
+### Changed
+- The processor check now also verifies AVX2/FMA calculations, where unstable processors usually fail first, and names the faulty core.
+- Automatic checks break one bit on purpose in the processor, graphics and video memory tests and require that it is found.
+
+### По-русски
+- **Исправлена серьёзная ошибка: проверка видеокарты не могла найти неверные вычисления и ошибки видеопамяти.** Прежние результаты «ошибок нет» для видеокарты ничего не доказывают, повторите проверку.
+- **Новая проверка «Ядра по одному»** для андервольта и Curve Optimizer: называет ядра, которые ошибаются.
+- Если ПК выключится во время проверки, Volt после включения скажет, что именно проверялось.
+- Процессор теперь проверяется и на вычислениях AVX2/FMA, где нестабильность видна раньше всего.
+
 ## [0.39.0-alpha.1] — 2026-12-23
 
 ### Changed

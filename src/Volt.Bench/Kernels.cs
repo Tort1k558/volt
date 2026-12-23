@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Volt.Bench;
 
@@ -64,6 +65,63 @@ public static class Kernels
             }
         }
         return (checksum, total);
+    }
+
+    /// <summary>Values that <see cref="Chaos"/> works on: ten registers of four doubles; two registers with the traces follow.</summary>
+    public const int ChaosLanes = 40, ChaosState = 48;
+
+    public static double[] ChaosStart(int seed) => Enumerable.Range(0, ChaosState).Select(i => i >= ChaosLanes ? 0 : 0.15 + 0.7 * ((seed * 40 + i) * 0.6180339887498949 % 1)).ToArray();
+
+    /// <summary>
+    /// The logistic map x → r·x·(1−x) with 256-bit multiply and fused multiply-add, the instructions on which unstable
+    /// processors fail first. The map is chaotic: errors double at every step instead of being rounded away. The few that
+    /// vanish in the very next step are kept in a trace, an exclusive-or over all intermediate values.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static void Chaos(double[] state, int iterations)
+    {
+        ref double s = ref MemoryMarshal.GetArrayDataReference(state);
+        var r = Vector256.Create(3.99);
+        Vector256<double> a = Vector256.LoadUnsafe(ref s, 0), b = Vector256.LoadUnsafe(ref s, 4), c = Vector256.LoadUnsafe(ref s, 8), d = Vector256.LoadUnsafe(ref s, 12), e = Vector256.LoadUnsafe(ref s, 16),
+            f = Vector256.LoadUnsafe(ref s, 20), g = Vector256.LoadUnsafe(ref s, 24), h = Vector256.LoadUnsafe(ref s, 28), i = Vector256.LoadUnsafe(ref s, 32), j = Vector256.LoadUnsafe(ref s, 36), y = Vector256.LoadUnsafe(ref s, 40), z = Vector256.LoadUnsafe(ref s, 44);
+        if (Fma.IsSupported)
+            for (int n = 0; n < iterations; n++)
+            {
+                // t = r·x, then t − t·x
+                y ^= a; var t = r * a; a = Fma.MultiplyAddNegated(t, a, t);
+                z ^= b; t = r * b; b = Fma.MultiplyAddNegated(t, b, t);
+                y ^= c; t = r * c; c = Fma.MultiplyAddNegated(t, c, t);
+                z ^= d; t = r * d; d = Fma.MultiplyAddNegated(t, d, t);
+                y ^= e; t = r * e; e = Fma.MultiplyAddNegated(t, e, t);
+                z ^= f; t = r * f; f = Fma.MultiplyAddNegated(t, f, t);
+                y ^= g; t = r * g; g = Fma.MultiplyAddNegated(t, g, t);
+                z ^= h; t = r * h; h = Fma.MultiplyAddNegated(t, h, t);
+                y ^= i; t = r * i; i = Fma.MultiplyAddNegated(t, i, t);
+                z ^= j; t = r * j; j = Fma.MultiplyAddNegated(t, j, t);
+            }
+        else
+            for (int n = 0; n < iterations; n++)
+            {
+                y ^= a; var t = r * a; a = t - t * a;
+                z ^= b; t = r * b; b = t - t * b;
+                y ^= c; t = r * c; c = t - t * c;
+                z ^= d; t = r * d; d = t - t * d;
+                y ^= e; t = r * e; e = t - t * e;
+                z ^= f; t = r * f; f = t - t * f;
+                y ^= g; t = r * g; g = t - t * g;
+                z ^= h; t = r * h; h = t - t * h;
+                y ^= i; t = r * i; i = t - t * i;
+                z ^= j; t = r * j; j = t - t * j;
+            }
+        a.StoreUnsafe(ref s, 0); b.StoreUnsafe(ref s, 4); c.StoreUnsafe(ref s, 8); d.StoreUnsafe(ref s, 12); e.StoreUnsafe(ref s, 16);
+        f.StoreUnsafe(ref s, 20); g.StoreUnsafe(ref s, 24); h.StoreUnsafe(ref s, 28); i.StoreUnsafe(ref s, 32); j.StoreUnsafe(ref s, 36); y.StoreUnsafe(ref s, 40); z.StoreUnsafe(ref s, 44);
+    }
+
+    public static ulong Checksum(double[] state)
+    {
+        ulong sum = 1469598103934665603UL;
+        foreach (double v in state) sum = (sum ^ (ulong)BitConverter.DoubleToInt64Bits(v)) * 1099511628211UL;
+        return sum;
     }
 
     /// <summary>Floats in the SIMD working set: 16 KB, stays in L1 data cache.</summary>
