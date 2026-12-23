@@ -31,6 +31,8 @@ public sealed record TestHistory(long MemoryErrors, long CpuErrors, DateTime? La
                 long errors = (long)Number("errors");
                 bool covered = memoryTest || r.TryGetProperty("memory", out var m) && m.ValueKind == JsonValueKind.True;
                 double seconds = memoryTest ? Number("minutes") * 60 : Number("durationSeconds");
+                // The PC went down in the middle: certainly not a pass.
+                if (errors == 0 && r.TryGetProperty("interrupted", out var cut) && cut.ValueKind == JsonValueKind.True) return;
                 if (errors == 0) { if (covered && seconds >= MinPassSeconds && (pass is null || run.StartedUtc > pass)) pass = run.StartedUtc; }
                 else if (!covered || OnlyProcessor(r)) cpu += errors;
                 else ram += errors;

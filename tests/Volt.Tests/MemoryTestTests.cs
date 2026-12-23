@@ -66,4 +66,61 @@ public class MemoryTestTests
         while (!done.IsSet) { double p = t.Status().Progress; Assert.True(p >= last - 1e-9, $"{p} after {last}"); last = p; }
         Assert.Equal(1, t.Status().Progress, 6);
     }
+
+    [Fact]
+    public unsafe void Data_damaged_before_the_copy_is_noticed()
+    {
+        var data = new ulong[4096];
+        var found = new List<(long At, ulong Flipped)>();
+        fixed (ulong* p = data) { ulong* q = p; MemoryTest.MoveBlock(p, data.Length, 77, (w, expected, actual) => found.Add((w, expected ^ actual)), written: () => q[7] ^= 1UL << 20); }
+        // Both halves are equal, and both are wrong.
+        Assert.Equal([(2048 + 7, 1UL << 20), (7, 1UL << 20)], found);
+    }
+
+    /// <summary>Memory at its limit gives a wrong value once and the right one when asked again.</summary>
+    [Fact]
+    public unsafe void An_error_that_is_gone_at_the_second_look_is_still_reported()
+    {
+        var data = new ulong[64];
+        var found = new List<long>();
+        fixed (ulong* p = data)
+        {
+            ulong* q = p;
+            (q[20], q[22]) = (1, 4);
+            MemoryTest.Verify(p, data.Length, 0, 0, (w, expected, actual) => { (q[20], q[22]) = (0, 0); if (actual != expected) found.Add(w); });
+        }
+        Assert.Equal([20L, 22L], found);
+    }
+
+    private static readonly DateTime Start = new(2026, 12, 23, 20, 0, 0, DateTimeKind.Utc);
+    private static MemoryTestStatus State(long errors) => new(true, 3, "random", 0.25, 61L << 30, 0, errors, [], new Dictionary<int, long>(), TimeSpan.FromMinutes(24), null);
+
+    [Fact]
+    public void A_test_the_pc_did_not_survive_is_remembered_once()
+    {
+        using var dir = new TempDir();
+        var note = new Volt.Desktop.Services.MemoryNote(dir.Path);
+        note.Write(Start, State(0), 10, 1);
+        var cut = note.Take(bootUtc: DateTime.UtcNow.AddMinutes(1))!.Value;
+        Assert.Equal((true, 3, 10, 0L), (cut.PcWentDown, cut.Entry.Pass, cut.Entry.Passes, cut.Entry.Errors));
+        Assert.Null(note.Take(DateTime.UtcNow.AddMinutes(1)));
+    }
+
+    [Fact]
+    public void Closing_volt_alone_proves_nothing_but_errors_count()
+    {
+        using var dir = new TempDir();
+        var note = new Volt.Desktop.Services.MemoryNote(dir.Path);
+        note.Write(Start, State(0), 10, 1);
+        Assert.Null(note.Take(DateTime.UtcNow.AddHours(-9)));
+        note.Write(Start, State(6), 10, 1);
+        var found = note.Take(DateTime.UtcNow.AddHours(-9))!.Value;
+        Assert.Equal((false, 6L), (found.PcWentDown, found.Entry.Errors));
+        File.WriteAllText(Path.Combine(dir.Path, Volt.Desktop.Services.MemoryNote.FileName), "{ broken");
+        Assert.Null(note.Take(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void An_interrupted_test_is_no_pass() =>
+        Assert.Null(Volt.Windows.Crashes.TestHistory.Read([], [new(Start, """{"errors":0,"minutes":40,"interrupted":true}""")], null).LastPassUtc);
 }

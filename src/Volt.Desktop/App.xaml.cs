@@ -208,7 +208,7 @@ if (!reportOnly)
                         }
                         // "--snapshot-example": a made-up freeze on its page.
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
-                        if (p == "memory" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); _main.Memory.ShowExample(); }
+                        if (p == "memory" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); if (e.Args.Contains("--snapshot-cut")) _main.Memory.ShowInterrupted(); else _main.Memory.ShowExample(); }
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(); }
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }

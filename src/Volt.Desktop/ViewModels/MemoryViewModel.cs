@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Volt.Bench;
 using Volt.Core.Localization;
 using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Services;
 using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
@@ -60,14 +61,17 @@ public sealed class MemoryViewModel : PageViewModel
     public bool MemIdle => !MemRunning;
 
     // ---- answer ----
-    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0);
+    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0);
     private (DateTime At, Saved Run)? _last;
     public bool HasAnswer => _last is not null && !MemRunning;
-    public string AnswerKind => _last?.Run.errors > 0 ? "bad" : "ok";
-    public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : "mem.badge.ok");
-    public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : Loc.T("mem.answer.ok");
-    public string AnswerText => _last is not { } l ? "" : (l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short"))
-        + " " + Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture)) + (l.Run.minutes >= 1 ? " " + Loc.F("mem.minutes", l.Run.minutes.ToString("0", Culture)) : "");
+    public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted ? "warn" : "ok";
+    public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : l.Run.interrupted ? "mem.badge.cut" : "mem.badge.ok");
+    public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T("mem.answer.ok");
+    public string AnswerText => _last is not { } l ? "" : (l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short"))
+        + " " + Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
+        + (l.Run.minutes >= 1 ? " " + Loc.F("mem.minutes", l.Run.minutes.ToString("0", Culture)) : "")
+        // What Windows may have moved to the drive was not necessarily tested as memory.
+        + (l.Run.locked >= 0 && l.Run.memory > 0 && l.Run.locked < l.Run.memory * 0.9 ? " " + Loc.F("mem.notLocked", ValueFormatter.Bytes(l.Run.memory - l.Run.locked, Culture)) : "");
     public IReadOnlyList<string> Steps => _last?.Run.errors > 0 ? (Modules.Any(m => m.Above) ? [Loc.T("mem.step.speed"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]
         : [Loc.T("mem.step.xmp"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]) : [];
     public bool HasErrors => MemErrors.Count > 0;
@@ -85,6 +89,7 @@ public sealed class MemoryViewModel : PageViewModel
     private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(Steps), nameof(HasErrors) }) Raise(p); }
 
     /// <summary>A made-up failure for design checks.</summary>
+    public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); RaiseAnswer(); }
     public void ShowExample() { _last = (DateTime.UtcNow, new(14, 61L << 30, 42)); MemErrors.Add("0x1A2B3C40  4711 → 4731  bit 5"); RaiseAnswer(); }
 
     private async Task LoadAsync()
@@ -112,7 +117,46 @@ public sealed class MemoryViewModel : PageViewModel
     }
 
     /// <summary>A test must not outlive the window: it holds most of the memory.</summary>
-    public void Shutdown() => _memTest?.Dispose();
+    public void Shutdown()
+    {
+        _noteTimer?.Dispose();
+        if (_memTest is null) return;
+        _memTest.Dispose();
+        _note.Clear(); // closed on purpose
+    }
+
+    // ---- when the PC goes down in the middle ----
+    private MemoryNote? _noteFile;
+    private MemoryNote _note => _noteFile ??= new(Services.DataDirectory);
+    private System.Threading.Timer? _noteTimer;
+    private long _notedErrors;
+    private int _noteTurn;
+
+    private void StartNotes()
+    {
+        (_notedErrors, _noteTurn) = (0, 0);
+        _noteTimer?.Dispose();
+        // A new error at once, everything else every ten seconds.
+        _noteTimer = new(_ =>
+        {
+            if (_memTest is not { } test) return;
+            var s = test.Status();
+            if (!s.Running || s.Errors == _notedErrors && _noteTurn++ % 10 != 0) return;
+            _notedErrors = s.Errors;
+            _note.Write(_memStartedUtc, s, MemPasses, test.AllocatedBytes);
+        }, null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>At the start of Volt: files a test that the PC did not survive. Returns what to tell the user.</summary>
+    public string? TakeOver()
+    {
+        if (_note.Take(DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } cut) return null;
+        var e = cut.Entry;
+        string text = e.Errors > 0 ? Loc.F("mem.answer.bad", e.Errors.ToString("N0", Culture)) : Loc.F("mem.answer.cut", e.Pass, e.Passes);
+        try { Services.Database.SaveRun(MemoryRunKind, e.StartedUtc, text, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = e.Errors, bytesTested = e.Tested, minutes = e.Minutes, memory = e.Memory, interrupted = cut.PcWentDown, pass = e.Pass, passes = e.Passes })); }
+        catch (Exception) { /* history is optional */ }
+        return text + ". " + Loc.T(e.Errors > 0 ? "mem.answer.bad.text" : "mem.answer.cut.text");
+    }
 
     public const string MemoryRunKind = "memtest";
     private DateTime _memStartedUtc;
@@ -128,6 +172,7 @@ public sealed class MemoryViewModel : PageViewModel
             _memTest.Stopped += reason => Ui(() => OnMemStopped(reason));
             _memStartedUtc = DateTime.UtcNow;
             _memTest.Start(free);
+            StartNotes();
             MemStatus = Loc.F("oc.mem.allocated", ValueFormatter.Bytes(_memTest.AllocatedBytes, Culture), ValueFormatter.Bytes(_memTest.Status().LockedBytes, Culture));
         }
         catch (Exception ex)
@@ -144,6 +189,7 @@ public sealed class MemoryViewModel : PageViewModel
     private void OnMemStopped(string reason)
     {
         if (_memTest is null) return;
+        _noteTimer?.Dispose();
         var s = _memTest.Status();
         foreach (var e in s.Recent.Take(20))
             MemErrors.Add(Loc.F("oc.mem.error", Loc.T("oc.mem.test." + e.Test), e.Offset, e.Expected, e.Actual, string.Join(",", BitsOf(e.Flipped))));
@@ -156,11 +202,12 @@ public sealed class MemoryViewModel : PageViewModel
         if (s.Errors > 0 || reason == "done")
             try
             {
-                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes }));
+                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes }));
             }
             catch (Exception) { /* history is optional */ }
         _memTest.Dispose();
         _memTest = null;
+        _note.Clear();
         MemProgress = 0;
         RunDetail = "";
         // With a result the answer card says it; otherwise the line tells why there is none.

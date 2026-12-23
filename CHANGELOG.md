@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.66.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Memory test: errors that come and go were dropped.** When a value was wrong, the test read it again for the report, and if it was right the second time, nothing was reported. Memory at its limit behaves exactly like that. The value that was read first now counts.
+- **Memory test: "block move" compared the copy with its source** instead of with what had been written. Data damaged before the copy was wrong in both halves and passed.
+- **A memory test during which the PC goes down is no longer lost.** Its state is kept on the drive every ten seconds and at every new error. At the next start Volt says how far it came and what it had found; such a run never counts as passed.
+
+### Changed
+- The result says when Windows did not let a part of the tested memory be fixed in place.
+
+### Tested
+- Both kinds of errors were produced on purpose and are reported now. The crash was tested with a note left behind as by a PC that went down, not with a real crash. The test was not run on a PC known to have faulty memory.
+
+### По-русски
+- **Тест памяти больше не пропускает мимолётные ошибки**: раньше он перечитывал неверное значение и, если во второй раз оно было верным, молчал.
+- Исправлена проверка «перемещение блоков»: порчу до копирования она не замечала.
+- **Если ПК упадёт посреди теста памяти, Volt скажет об этом при следующем запуске** и сохранит найденные ошибки.
+
 ## [0.65.0-alpha.1] — 2026-12-23
 
 ### Changed

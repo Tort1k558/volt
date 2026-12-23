@@ -140,9 +140,10 @@ public sealed class MemoryTest : IDisposable
 
     private unsafe void TestBlock(ulong* p, long words, string test, int pass, ulong seed, long offset)
     {
-        void Check(long w, ulong expected)
+        // The value is the one that was read first. Reading again could give the right one: memory at its limit fails now and
+        // then, not always, and exactly that is what the test is for.
+        void Check(long w, ulong expected, ulong actual)
         {
-            ulong actual = p[w];
             if (actual == expected) return;
             _errors.Add(new MemoryError(pass, test, offset + w * 8, expected, actual));
             if (_options.StopOnError) Finish("error");
@@ -152,7 +153,7 @@ public sealed class MemoryTest : IDisposable
         {
             case "address":
                 for (long w = 0; w < words; w++) p[w] = (ulong)(p + w);
-                for (long w = 0; w < words; w++) if (p[w] != (ulong)(p + w)) Check(w, (ulong)(p + w));
+                for (long w = 0; w < words; w++) { ulong now = p[w]; if (now != (ulong)(p + w)) Check(w, (ulong)(p + w), now); }
                 break;
             case "walking":
                 // Every pass moves on by one bit, so eight passes have walked over all 64 lines.
@@ -178,18 +179,12 @@ public sealed class MemoryTest : IDisposable
                 ulong x = seed | 1;
                 for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; p[w] = x; }
                 x = seed | 1;
-                for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; if (p[w] != x) Check(w, x); }
+                for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; ulong now = p[w]; if (now != x) Check(w, x, now); }
                 break;
             }
             case "blockmove":
-            {
-                long half = words / 2;
-                ulong x = seed | 3;
-                for (long w = 0; w < half; w++) { x = x * 6364136223846793005UL + 1442695040888963407UL; p[w] = x; }
-                Buffer.MemoryCopy(p, p + half, half * 8, half * 8);
-                for (long w = 0; w < half; w++) if (p[half + w] != p[w]) Check(half + w, p[w]);
+                MoveBlock(p, words, seed, Check);
                 break;
-            }
             default: // checkerboard: alternating 0x5555…/0xAAAA…, then swapped
                 for (int round = 0; round < 2; round++)
                 {
@@ -198,6 +193,26 @@ public sealed class MemoryTest : IDisposable
                     Verify(p, words, even, ~even, Check);
                 }
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Fills one half, copies it and compares both with what was written. Comparing the halves with each other would miss
+    /// everything that went wrong before the copy.
+    /// </summary>
+    internal static unsafe void MoveBlock(ulong* p, long words, ulong seed, Action<long, ulong, ulong> check, Action? written = null)
+    {
+        const ulong factor = 6364136223846793005UL, step = 1442695040888963407UL;
+        long half = words / 2;
+        ulong x = seed | 3;
+        for (long w = 0; w < half; w++) { x = x * factor + step; p[w] = x; }
+        written?.Invoke();
+        Buffer.MemoryCopy(p, p + half, half * 8, half * 8);
+        for (int part = 1; part >= 0; part--)
+        {
+            x = seed | 3;
+            ulong* q = p + part * half;
+            for (long w = 0; w < half; w++) { x = x * factor + step; ulong now = q[w]; if (now != x) check(part * half + w, x, now); }
         }
     }
 
@@ -216,29 +231,30 @@ public sealed class MemoryTest : IDisposable
         for (; w < words; w++) p[w] = (w & 1) == 0 ? even : odd;
     }
 
-    private static unsafe void Verify(ulong* p, long words, ulong even, ulong odd, Action<long, ulong> check)
+    internal static unsafe void Verify(ulong* p, long words, ulong even, ulong odd, Action<long, ulong, ulong> check)
     {
         long w = 0;
         var v = Vector256.Create(even, odd, even, odd);
         for (; w + 4 <= words; w += 4)
-            if (Vector256.Load(p + w) != v)
-                for (int k = 0; k < 4; k++) check(w + k, (k & 1) == 0 ? even : odd);
-        for (; w < words; w++) check(w, (w & 1) == 0 ? even : odd);
+            if (Vector256.Load(p + w) is var now && now != v)
+                for (int k = 0; k < 4; k++) check(w + k, (k & 1) == 0 ? even : odd, now[k]);
+        for (; w < words; w++) check(w, (w & 1) == 0 ? even : odd, p[w]);
     }
 
     /// <summary>Verifies the pattern and replaces it by its opposite in the same step, upwards or downwards.</summary>
-    private static unsafe void Invert(ulong* p, long words, ulong pattern, bool up, Action<long, ulong> check)
+    private static unsafe void Invert(ulong* p, long words, ulong pattern, bool up, Action<long, ulong, ulong> check)
     {
         var v = Vector256.Create(pattern);
         var opposite = Vector256.Create(~pattern);
         long whole = words / 4 * 4;
         void Step(long w)
         {
-            if (Vector256.Load(p + w) != v) for (int k = 0; k < 4; k++) check(w + k, pattern);
+            var now = Vector256.Load(p + w);
+            if (now != v) for (int k = 0; k < 4; k++) check(w + k, pattern, now[k]);
             opposite.Store(p + w);
         }
         if (up) for (long w = 0; w < whole; w += 4) Step(w);
-        for (long w = whole; w < words; w++) { check(w, pattern); p[w] = ~pattern; }
+        for (long w = whole; w < words; w++) { check(w, pattern, p[w]); p[w] = ~pattern; }
         if (!up) for (long w = whole - 4; w >= 0; w -= 4) Step(w);
     }
 

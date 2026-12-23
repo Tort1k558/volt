@@ -2138,5 +2138,10 @@
   "close.text": "Only while it runs can it record games and keep the last minutes before a crash. It then waits as an icon next to the clock.",
   "close.keep": "Keep next to the clock",
   "close.exit": "Close completely",
-  "close.note": "Asked only once. You can change it in Settings."
+  "close.note": "Asked only once. You can change it in Settings.",
+  "mem.badge.cut": "PC went down",
+  "mem.answer.cut": "The PC went down during the memory test, pass {0} of {1}",
+  "mem.answer.cut.text": "No wrong data had been seen until then, but a sound PC gets through this test. Set the memory to its rated speed in the BIOS and repeat it. If the PC goes down again, suspect processor, power supply and cooling as well.",
+  "mem.answer.bad.cut": "The PC went down during this test.",
+  "mem.notLocked": "Windows did not let {0} of it be fixed in memory; run Volt as administrator."
 }
