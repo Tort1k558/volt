@@ -127,10 +127,16 @@ public sealed class AppServices : IDisposable
 
         var lhm = new LhmSource();
         var capture = new Volt.Windows.Frames.PresentMonCapture();
-        var frames = new Volt.Windows.Frames.FrameSource(capture);
+        var frames = new Volt.Windows.Frames.FrameSource(capture) { Ordinary = GameRules.IsOrdinary };
         var network = new NetworkSource(() => settings.PingHost);
         var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource(), frames, network], settings.PeriodMs);
         var services = new AppServices(settings, db, hub, lhm, capture, frames);
+        frames.TargetReplaced += qpcMs => _ = Task.Run(() =>
+        {
+            if (!services.Recorder.IsRecording) return;
+            services.Recorder.ForgetFramesBefore(qpcMs - hub.ClockOriginQpcMs);
+            services.BlackBox.Forget();
+        });
         // Frames of the reported application go into the current recording with their exact times.
         capture.FrameReceived += f =>
         {

@@ -26,8 +26,13 @@ public static class GameRules
         "UbisoftConnect", "Battle.net", "Agent", "RiotClientServices", "RiotClientUx", "CrashReportClient", "UnityCrashHandler64",
         "XboxPcApp", "GameBar", "gamingservices", "EasyAntiCheat", "BEService", "vgtray",
         // Not games, although Windows sometimes lists them.
-        "explorer", "chrome", "msedge", "firefox", "opera", "browser", "Discord", "obs64", "vlc", "Volt",
+        "explorer", "chrome", "msedge", "msedgewebview2", "firefox", "opera", "brave", "vivaldi", "browser", "Discord", "Telegram", "WhatsApp", "Spotify",
+        "obs64", "vlc", "mpc-hc64", "PotPlayerMini64", "Code", "Volt", "wallpaper32", "wallpaper64", "NVIDIA Overlay", "RadeonSoftware", "AMDRSServ",
+        "ApplicationFrameHost", "TextInputHost", "SearchHost", "ShellExperienceHost", "StartMenuExperienceHost", "Taskmgr",
     };
+
+    /// <summary>Draws all the time or often, but is no game.</summary>
+    public static bool IsOrdinary(string name) => Launchers.Contains(name);
 
     public static string NameOf(string path) => Path.GetFileNameWithoutExtension(path);
 

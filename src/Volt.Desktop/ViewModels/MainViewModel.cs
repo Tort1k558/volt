@@ -553,6 +553,8 @@ public sealed class MainViewModel : ObservableObject
     private async void OnGameStarted(string game, int pid)
     {
         bool record = Services.Settings.ShouldRecord(game), overlay = Services.Settings.ShouldShowOverlay(game);
+        // A recording started by hand has not found its game yet: this is it.
+        if (IsRecording && !_autoRecording && Services.Frames.TargetOpen) Services.Frames.FixedTarget = pid;
         if (!record && !overlay) return;
         if (overlay && _overlay is null)
         {
@@ -574,6 +576,7 @@ public sealed class MainViewModel : ObservableObject
             ToggleOverlay();
             _autoOverlay = false;
         }
+        if (!IsRecording) Services.Frames.FixedTarget = null; // otherwise the next program would be compared with a process that is gone
         if (!_autoRecording || !IsRecording) return;
         _autoRecording = false;
         _ = FinishGameAsync(game);
@@ -625,6 +628,7 @@ public sealed class MainViewModel : ObservableObject
                     AppVersion = AppServices.AppVersion,
                     Snapshot = snapshot,
                 };
+                Services.Frames.Recording = true;
                 Services.Recorder.Start(info, hub.Devices, hub.Metrics);
                 hub.RefreshSlowSources();
                 _recordingCapture = Services.AcquireCapture();
@@ -643,6 +647,7 @@ public sealed class MainViewModel : ObservableObject
         finally
         {
             _busyRecording = false;
+            if (!IsRecording) Services.Frames.Recording = false;
             OnRecordingStateChanged();
         }
     }
@@ -660,6 +665,7 @@ public sealed class MainViewModel : ObservableObject
             long offsetBase = Services.Recorder.OffsetBaseMs;
             await Task.Run(() => { ReleaseRecordingCapture(); Services.BlackBox.EndGame(id, offsetBase); });
             Services.Frames.FixedTarget = null;
+            Services.Frames.Recording = false;
             if (app is not null) Services.Database.SetFramesApp(id, app);
             OnRecordingStateChanged();
             await AnalyzeAndOpenAsync(id, openSession);
@@ -696,6 +702,8 @@ public sealed class MainViewModel : ObservableObject
 
     private void OnAutoStopped(SessionStatus status)
     {
+        if (Services.Frames.CurrentTargetName is { } app) try { Services.Database.SetFramesApp(Services.Recorder.SessionId, app); } catch (Exception) { }
+        Services.Frames.Recording = false;
         ReleaseRecordingCapture();
         long stopped = Services.Recorder.SessionId, start = Services.Recorder.OffsetBaseMs;
         _ = Task.Run(() => Services.BlackBox.EndGame(stopped, start));

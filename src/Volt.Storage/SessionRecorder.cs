@@ -138,6 +138,18 @@ public sealed class SessionRecorder : IDisposable
         _presents.Enqueue(new VoltDatabase.PresentRow(relative, frameMs, gpuMs, latencyMs, cpuMs));
     }
 
+    /// <summary>Drops the frames so far; the time is on the sampler's monotonic axis. The sensors stay.</summary>
+    public void ForgetFramesBefore(double offsetMs)
+    {
+        if (!_recording || _offsetBase < 0) return;
+        lock (_writeLock)
+        {
+            if (!Write(store: true)) return;
+            try { _db.DeleteFramesBefore(_sessionId, offsetMs - _offsetBase); }
+            catch (SqliteException) { /* then they stay */ }
+        }
+    }
+
     /// <summary>Queues an activity sample whose offset is on the sampler's monotonic axis.</summary>
     public void OnActivity(Volt.Core.Analysis.ActivitySample sample)
     {

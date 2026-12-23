@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.74.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **A recording started by hand could contain the frames of another program.** Every second the program with the most frames was taken, so a video on the second monitor beat a game in its menu, and minimising the game to press "Stop" named the whole recording after whatever drew last. Volt now goes by what is in front and keeps drawing, and a recording keeps its game. If it began with another program, those frames are removed once the game is found. Recordings Volt starts by itself were not affected.
+- When only the overlay was shown for a game, Volt kept waiting for the frames of that game after it had been closed.
+- Wallpaper Engine, which lies in a Steam folder, is no longer taken for a game.
+
+### Changed
+- Without a game the overlay no longer shows the frame rate of a browser.
+
+### Tested
+- The choice with made-up sequences: video beside a game, minimising, starting too early, two games. A made-up game recorded automatically kept 5688 of 5690 frames. A recording by hand with a real game was not tried.
+
+### По-русски
+- **В ручную запись больше не попадают кадры чужих программ**, например видео из браузера, и она не подписывается чужим именем.
+- Оверлей без игры больше не показывает FPS браузера, а Wallpaper Engine не считается игрой.
+
 ## [0.73.0-alpha.1] — 2026-12-23
 
 ### Fixed

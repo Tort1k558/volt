@@ -688,6 +688,21 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>Removes frames and activity from before a moment: they belonged to another program than the recorded game.</summary>
+    internal void DeleteFramesBefore(long sessionId, double offsetMs)
+    {
+        lock (_lock)
+        {
+            foreach (string sql in new[] { "DELETE FROM present_frames WHERE session_id=$s AND offset_us < $t * 1000;", "DELETE FROM activity WHERE session_id=$s AND offset_ms < $t;" })
+            {
+                using var cmd = Command(sql);
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.Parameters.AddWithValue("$t", offsetMs);
+                cmd.ExecuteNonQuery();
+            }
+        }
+    }
+
     public void SetFramesApp(long sessionId, string app)
     {
         lock (_lock)

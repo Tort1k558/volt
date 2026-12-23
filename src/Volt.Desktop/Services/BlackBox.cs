@@ -112,6 +112,14 @@ public sealed class BlackBox : IDisposable
         return found;
     }
 
+    /// <summary>Drops the stutters so far: they belonged to another program than the recorded game.</summary>
+    public void Forget()
+    {
+        List<Pending> list;
+        lock (_lock) { list = [.. _pending]; _pending.Clear(); }
+        foreach (var p in list) Delete(p.Trace.File);
+    }
+
     private static void Delete(string file) { try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
     // ---- ordinary programs ----
