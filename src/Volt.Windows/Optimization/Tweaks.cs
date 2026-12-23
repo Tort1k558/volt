@@ -38,7 +38,8 @@ public sealed class RegistryTweak : Tweak
 {
     public sealed record Value(RegistryHive Hive, string Path, string Name, object Data, RegistryValueKind Kind = RegistryValueKind.DWord);
 
-    private sealed record Saved(RegistryHive Hive, string Path, string Name, bool Existed, RegistryValueKind Kind, string? Data);
+    /// <param name="NewKey">Topmost key that did not exist before; it goes again if nothing else has moved in.</param>
+    private sealed record Saved(RegistryHive Hive, string Path, string Name, bool Existed, RegistryValueKind Kind, string? Data, string? NewKey = null);
 
     public required IReadOnlyList<Value> Values { get; init; }
     /// <summary>Applied after writing (for example SystemParametersInfo or a settings broadcast).</summary>
@@ -49,6 +50,30 @@ public sealed class RegistryTweak : Tweak
     public Func<bool>? AlreadyInEffect { get; init; }
 
     internal static RegistryKey Root(RegistryHive hive) => RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+
+    /// <summary>The topmost part of the path that does not exist, or null when all of it does.</summary>
+    internal static string? FirstMissing(RegistryHive hive, string path)
+    {
+        using var root = Root(hive);
+        for (int end = path.IndexOf('\\'); ; end = path.IndexOf('\\', end + 1))
+        {
+            string part = end < 0 ? path : path[..end];
+            using (var key = root.OpenSubKey(part)) if (key is null) return part;
+            if (end < 0) return null;
+        }
+    }
+
+    /// <summary>Removes the key and its parents up to <paramref name="top"/> as far as they are empty.</summary>
+    internal static void RemoveNewKeys(RegistryHive hive, string path, string? top)
+    {
+        if (top is null) return;
+        using var root = Root(hive);
+        for (string p = path; p.Length >= top.Length; p = p[..Math.Max(0, p.LastIndexOf('\\'))])
+        {
+            using (var key = root.OpenSubKey(p)) if (key is null || key.ValueCount > 0 || key.SubKeyCount > 0) { if (key is null) continue; return; }
+            root.DeleteSubKey(p, throwOnMissingSubKey: false);
+        }
+    }
 
     public override TweakState Read()
     {
@@ -87,7 +112,7 @@ public sealed class RegistryTweak : Tweak
                 string[] a => string.Join("\0", a),
                 _ => Convert.ToString(current, CultureInfo.InvariantCulture),
             };
-            saved.Add(new Saved(v.Hive, v.Path, v.Name, current is not null, kind, data));
+            saved.Add(new Saved(v.Hive, v.Path, v.Name, current is not null, kind, data, FirstMissing(v.Hive, v.Path)));
         }
         return JsonSerializer.Serialize(saved);
     }
@@ -104,10 +129,16 @@ public sealed class RegistryTweak : Tweak
 
     public override void Restore(string backup)
     {
-        foreach (var s in JsonSerializer.Deserialize<List<Saved>>(backup) ?? [])
+        var all = JsonSerializer.Deserialize<List<Saved>>(backup) ?? [];
+        foreach (var s in all)
         {
+            if (!s.Existed)
+            {
+                using var present = Root(s.Hive).OpenSubKey(s.Path, writable: true);
+                present?.DeleteValue(s.Name, throwOnMissingValue: false);
+                continue;
+            }
             using var key = Root(s.Hive).CreateSubKey(s.Path, writable: true);
-            if (!s.Existed) { key.DeleteValue(s.Name, throwOnMissingValue: false); continue; }
             object data = s.Kind switch
             {
                 RegistryValueKind.DWord => unchecked((int)long.Parse(s.Data!, CultureInfo.InvariantCulture)),
@@ -118,6 +149,7 @@ public sealed class RegistryTweak : Tweak
             };
             key.SetValue(s.Name, data, s.Kind);
         }
+        foreach (var s in all) RemoveNewKeys(s.Hive, s.Path, s.NewKey);
         AfterChange?.Invoke();
     }
 }
@@ -163,7 +195,14 @@ public sealed class DirectXSettingTweak : Tweak
 
     public override void Restore(string backup)
     {
-        string old = JsonSerializer.Deserialize<string[]>(backup)?.FirstOrDefault() ?? "";
+        string old = JsonSerializer.Deserialize<string[]>(backup)?.FirstOrDefault() ?? "", now = Current();
+        if (now != WithPair(old, Setting, Desired))
+        {
+            // Something else was changed in Windows since: only this setting goes back.
+            var pairs = ParsePairs(now);
+            if (ParsePairs(old).TryGetValue(Setting, out var before)) pairs[Setting] = before; else pairs.Remove(Setting);
+            old = string.Concat(pairs.Select(p => $"{p.Key}={p.Value};"));
+        }
         using var key = Registry.CurrentUser.CreateSubKey(RootPath, writable: true);
         if (old.Length == 0) key.DeleteValue(ValueName, throwOnMissingValue: false);
         else key.SetValue(ValueName, old, RegistryValueKind.String);
@@ -178,10 +217,27 @@ public sealed class ServiceTweak : Tweak
     public required int DesiredStart { get; init; }
     public Func<bool>? Applicable { get; init; }
 
-    private sealed record Saved(int Start, int Delayed);
+    private sealed record Saved(int Start, int Delayed, bool Running = false);
+
+    /// <summary>Tests use a pretended service.</summary>
+    internal Func<(int Start, int Delayed, bool Running)?>? Source { get; init; }
+    internal Action<string, bool> Sc { get; init; } = (args, mustWork) => Shell.Run("sc.exe", args, mustWork);
+
+    private bool Running()
+    {
+        if (Source is not null) return Source()?.Running == true;
+        try
+        {
+            using var search = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", $"SELECT State FROM Win32_Service WHERE Name='{Service}'");
+            using var found = search.Get();
+            return found.Cast<System.Management.ManagementBaseObject>().Any(o => o["State"] as string == "Running");
+        }
+        catch (Exception) { return false; }
+    }
 
     private (int Start, int Delayed)? ReadStart()
     {
+        if (Source is not null) return Source() is { } fake ? (fake.Start, fake.Delayed) : null;
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{Service}");
         if (key?.GetValue("Start") is not int start) return null;
         return (start, key.GetValue("DelayedAutostart") is int d ? d : 0);
@@ -206,27 +262,27 @@ public sealed class ServiceTweak : Tweak
     public override string Capture()
     {
         var s = ReadStart() ?? throw new InvalidOperationException($"Service {Service} not found");
-        return JsonSerializer.Serialize(new Saved(s.Start, s.Delayed));
+        return JsonSerializer.Serialize(new Saved(s.Start, s.Delayed, Running()));
     }
 
     public override void Apply()
     {
-        Sc($"config \"{Service}\" start= {ScStart(DesiredStart, 0)}");
-        if (DesiredStart == 4) Shell.Run("sc.exe", $"stop \"{Service}\"", throwOnError: false);
+        Sc($"config \"{Service}\" start= {ScStart(DesiredStart, 0)}", true);
+        if (DesiredStart == 4) Sc($"stop \"{Service}\"", false);
     }
 
     public override void Restore(string backup)
     {
         var s = JsonSerializer.Deserialize<Saved>(backup)!;
-        Sc($"config \"{Service}\" start= {ScStart(s.Start, s.Delayed)}");
+        Sc($"config \"{Service}\" start= {ScStart(s.Start, s.Delayed)}", true);
+        // It was stopped by Volt, so Volt starts it again.
+        if (DesiredStart == 4 && s.Running && s.Start != 4) Sc($"start \"{Service}\"", false);
     }
 
     private static string ScStart(int start, int delayed) => start switch
     {
         2 => delayed == 1 ? "delayed-auto" : "auto", 3 => "demand", 4 => "disabled", 1 => "system", 0 => "boot", _ => "demand",
     };
-
-    private static void Sc(string args) => Shell.Run("sc.exe", args);
 }
 
 /// <summary>Activates the High performance plan (creating it from the built-in template if hidden).</summary>
@@ -279,31 +335,40 @@ public sealed class PowerPlanTweak : Tweak
     {
         var (guid, name) = Active();
         if (guid.Length == 0) return TweakState.Unknown;
-        bool high = guid == HighPerformance || guid == "e9a42b02-d5df-448d-aa00-03f14749eb61"
-                    || name.Contains("High Performance", StringComparison.OrdinalIgnoreCase) || name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase)
-                    || name.Contains("Высокая производительность", StringComparison.OrdinalIgnoreCase) || name.Contains("Максимальная производительность", StringComparison.OrdinalIgnoreCase);
+        bool high = IsHigh(guid, name);
         return high ? TweakState.Applied : TweakState.NotApplied;
     }
 
+    private static bool IsHigh(string guid, string name) => guid is HighPerformance or "e9a42b02-d5df-448d-aa00-03f14749eb61"
+        || new[] { "High Performance", "Ultimate", "Высокая производительность", "Максимальная производительность" }.Any(n => name.Contains(n, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Tests use a pretended powercfg.</summary>
+    internal Func<string, bool, string> PowerCfg { get; init; } = (args, mustWork) => Shell.Run("powercfg.exe", args, mustWork);
+    internal Func<string> ActiveGuid { get; init; } = () => Active().Guid ?? "";
+
     public override string? CurrentText() => Active().Name;
-    public override string Capture() => JsonSerializer.Serialize(new[] { Active().Guid });
+    /// <summary>The active plan, and "new" when there is no high performance plan yet and Volt has to create it.</summary>
+    public override string Capture() => JsonSerializer.Serialize(new[] { ActiveGuid(), Parse(PowerCfg("/list", true)).Any(p => IsHigh(p.Guid, p.Name)) ? "" : "new" });
 
     public override void Apply()
     {
-        var plans = Parse(Shell.Run("powercfg.exe", "/list"));
-        string target = HighPerformance;
-        if (!plans.Any(p => p.Guid == HighPerformance))
+        var plans = Parse(PowerCfg("/list", true));
+        string? target = plans.Any(p => p.Guid == HighPerformance) ? HighPerformance : plans.Where(p => IsHigh(p.Guid, p.Name)).Select(p => p.Guid).FirstOrDefault();
+        if (target is null)
         {
-            var created = Parse(Shell.Run("powercfg.exe", $"-duplicatescheme {HighPerformance}"));
-            if (created.Count > 0) target = created[0].Guid;
+            // Under its original number, so that it is found again instead of being copied anew every time.
+            PowerCfg($"-duplicatescheme {HighPerformance} {HighPerformance}", true);
+            target = HighPerformance;
         }
-        Shell.Run("powercfg.exe", $"/setactive {target}");
+        PowerCfg($"/setactive {target}", true);
     }
 
     public override void Restore(string backup)
     {
-        string guid = JsonSerializer.Deserialize<string[]>(backup)?.FirstOrDefault() ?? "";
-        if (guid.Length > 0) Shell.Run("powercfg.exe", $"/setactive {guid}");
+        var saved = JsonSerializer.Deserialize<string[]>(backup) ?? [];
+        if (saved.Length == 0 || saved[0].Length == 0) return;
+        PowerCfg($"/setactive {saved[0]}", true);
+        if (saved.Length > 1 && saved[1] == "new" && saved[0] != HighPerformance) PowerCfg($"/delete {HighPerformance}", false);
     }
 }
 

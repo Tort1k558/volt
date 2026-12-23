@@ -63,6 +63,12 @@ public sealed class OptimizationJournal
     {
         _path = path;
         try { _entries = File.Exists(path) ? JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) ?? [] : []; }
+        catch (JsonException)
+        {
+            // Never write over the only record of the previous state.
+            _entries = [];
+            try { File.Copy(path, path + ".damaged", overwrite: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
         catch (Exception) { _entries = []; }
     }
 
@@ -87,7 +93,12 @@ public sealed class OptimizationJournal
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         string temp = _path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(_entries, new JsonSerializerOptions { WriteIndented = true }));
+        // On disk before the setting is changed: a crash in between must not cost the way back.
+        using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+        {
+            file.Write(JsonSerializer.SerializeToUtf8Bytes(_entries, new JsonSerializerOptions { WriteIndented = true }));
+            file.Flush(flushToDisk: true);
+        }
         File.Move(temp, _path, overwrite: true);
     }
 }

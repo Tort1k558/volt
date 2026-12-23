@@ -70,6 +70,8 @@ public static class TweakCatalog
             Id = "menudelay", Category = "interface", Recommended = true, Effect = TweakEffect.Immediate,
             Values = [new(CurrentUser, @"Control Panel\Desktop", "MenuShowDelay", "100", RegistryValueKind.String)],
             AfterChange = NativeSettings.ReloadMenuDelay,
+            // Somebody who has set it lower must not get a slower menu.
+            AlreadyInEffect = () => LowEnough(CurrentUser, @"Control Panel\Desktop", "MenuShowDelay", 100),
         },
         new RegistryTweak
         {
@@ -116,6 +118,8 @@ public static class TweakCatalog
         {
             Id = "telemetry", Category = "privacy", Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart,
             Values = [new(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1)],
+            // 0 sends even less.
+            AlreadyInEffect = () => LowEnough(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1),
         },
         new RegistryTweak
         {
@@ -167,6 +171,13 @@ public static class TweakCatalog
         new ServiceTweak { Id = "svc.wsearch", Category = "services", Service = "WSearch", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
         new ServiceTweak { Id = "svc.xbox", Category = "services", Service = "XblGameSave", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
     ];
+
+    /// <summary>Whether the present value already goes at least as far as Volt would.</summary>
+    internal static bool LowEnough(RegistryHive hive, string path, string name, int wanted)
+    {
+        using var key = RegistryTweak.Root(hive).OpenSubKey(path);
+        return key?.GetValue(name) is { } v && int.TryParse(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), out int now) && now >= 0 && now <= wanted;
+    }
 
     public static bool HasBattery()
     {

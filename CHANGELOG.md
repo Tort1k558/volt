@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.45.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Undoing a Windows setting now brings back the state from before in these cases too:**
+  - "Optimisations for windowed games": graphics settings changed later in Windows, such as Auto HDR, were lost.
+  - Services: one that Volt had stopped stayed stopped until the next restart.
+  - Page file: only the first of several came back, and one that had been switched off stayed on although Volt reported success.
+  - Power plan: every new use added another copy of the plan. A plan that Volt created is removed again.
+- Settings that already go further than Volt would (telemetry off, a menu without delay) are no longer made worse.
+- The record of previous states is written to disk before anything is changed, and a damaged one is kept instead of being overwritten.
+
+### Tested
+- Every registry setting with seven different previous states, comparing the whole branch before and after, on a separate branch of the registry. Services and power plans were tested with stand-ins. Undoing the page file could not be tested, because that would change the PC.
+
+### По-русски
+- **Исправлено: отмена настроек Windows возвращала не всё.** Терялись настройки графики, изменённые позже, остановленная служба не запускалась снова, из нескольких файлов подкачки возвращался только один, копились копии плана питания.
+- Volt больше не ухудшает то, что у вас уже настроено строже: например, полностью выключенную телеметрию.
+
 ## [0.44.0-alpha.1] — 2026-12-23
 
 ### Fixed

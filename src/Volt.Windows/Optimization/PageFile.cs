@@ -77,10 +77,15 @@ public static class PageFile
     public static void SetSingle(string drive, int initialMB, int maximumMB)
     {
         if (initialMB < 0 || maximumMB < initialMB) throw new ArgumentException("Invalid page file size.");
+        SetAll([new($"{drive.TrimEnd('\\').ToUpperInvariant()}\\pagefile.sys", initialMB, maximumMB)]);
+    }
+
+    /// <summary>Exactly these page files; an empty list means none.</summary>
+    private static void SetAll(IReadOnlyList<PageFileEntry> wanted)
+    {
         SetAutomaticFlag(false);
         var scope = Scope();
-        string target = $"{drive.TrimEnd('\\').ToUpperInvariant()}\\pagefile.sys";
-        bool found = false;
+        var missing = wanted.ToList();
         using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM Win32_PageFileSetting")))
         using (var c = s.Get())
         {
@@ -88,12 +93,12 @@ public static class PageFile
             {
                 using (o)
                 {
-                    if (string.Equals(o["Name"]?.ToString(), target, StringComparison.OrdinalIgnoreCase))
+                    if (missing.Find(w => string.Equals(o["Name"]?.ToString(), w.Path, StringComparison.OrdinalIgnoreCase)) is { } same)
                     {
-                        o["InitialSize"] = (uint)initialMB;
-                        o["MaximumSize"] = (uint)maximumMB;
+                        o["InitialSize"] = (uint)same.InitialMB;
+                        o["MaximumSize"] = (uint)same.MaximumMB;
                         o.Put();
-                        found = true;
+                        missing.Remove(same);
                     }
                     else
                     {
@@ -102,13 +107,13 @@ public static class PageFile
                 }
             }
         }
-        if (!found)
+        foreach (var w in missing)
         {
             using var cls = new ManagementClass(scope, new ManagementPath("Win32_PageFileSetting"), null);
             using var instance = cls.CreateInstance();
-            instance["Name"] = target;
-            instance["InitialSize"] = (uint)initialMB;
-            instance["MaximumSize"] = (uint)maximumMB;
+            instance["Name"] = w.Path;
+            instance["InitialSize"] = (uint)w.InitialMB;
+            instance["MaximumSize"] = (uint)w.MaximumMB;
             instance.Put(new PutOptions { Type = PutType.CreateOnly });
         }
     }
@@ -116,10 +121,8 @@ public static class PageFile
     public static void Restore(string backup)
     {
         var state = JsonSerializer.Deserialize<PageFileState>(backup)!;
-        if (state.AutomaticAllDrives) { SetAutomatic(); return; }
-        if (state.Settings.Count == 0) return; // was disabled: Volt never disables the page file, leave the user's choice
-        var first = state.Settings[0];
-        SetSingle(first.Path[..2], first.InitialMB, first.MaximumMB);
+        // Volt never offers to switch the page file off, but undoing brings back even that choice of the user.
+        if (state.AutomaticAllDrives) SetAutomatic(); else SetAll(state.Settings);
     }
 
     private static void SetAutomaticFlag(bool value)
