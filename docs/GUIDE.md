@@ -8,7 +8,7 @@ Start on Home: **"What happened?"** leads from the problem to the right page. Vo
 
 1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself.
 2. Open **Games**. The **Summary** begins with the answer: average FPS, 1 % low, how many stutters there were and why. Stutters that could be examined are named together with their culprit.
-3. **Game history…** shows whether the game runs better or worse than before.
+3. **Game history…** tells whether the game has become lastingly better or worse, and what changed on the PC at that time. It needs at least 7 recordings longer than 3 minutes; bad news also appears on Home.
 
 Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with the game minimised does not count.
 

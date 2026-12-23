@@ -636,6 +636,35 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>Average of every metric that has a role; of several devices with the same role the highest.</summary>
+    public Dictionary<MetricRole, double> RoleAverages(long sessionId)
+    {
+        lock (_lock)
+        {
+            var result = new Dictionary<MetricRole, double>();
+            using var cmd = Command("""
+                SELECT m.role, AVG(r.value) FROM metrics m JOIN readings r ON r.session_id=m.session_id AND r.ordinal=m.ordinal
+                WHERE m.session_id=$s AND m.role<>0 AND r.status=0 GROUP BY m.ordinal;
+                """);
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                if (!reader.IsDBNull(1) && (MetricRole)reader.GetInt32(0) is var role && (!result.TryGetValue(role, out double other) || reader.GetDouble(1) > other)) result[role] = reader.GetDouble(1);
+            return result;
+        }
+    }
+
+    /// <summary>The configuration of the PC when the recording was made.</summary>
+    public ConfigSnapshot? SnapshotOf(long sessionId)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("SELECT c.json FROM sessions s JOIN config_snapshots c ON c.id=s.snapshot_id WHERE s.id=$s;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            return cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<ConfigSnapshot>(json) : null;
+        }
+    }
+
     public void SetFramesApp(long sessionId, string app)
     {
         lock (_lock)

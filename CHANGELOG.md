@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.61.0-alpha.1] — 2026-12-23
+
+### Added
+- **Volt notices when a game has become slower, and shows what changed then.** History by game names the day, the frame rate before and after, what the measurements point to (graphics card at a lower clock, card waiting for something else, heavier picture, …), and what changed on the PC in the same days: graphics driver, memory speed, screen, power plan, Windows and other drivers. A game that became slower within the last 30 days also appears on Home.
+- It needs at least four recordings before and three after, each longer than 3 minutes, and stays silent when the difference is within the usual scatter of the game.
+
+### Changed
+- The change from the previous recording to the last one is gone: between two runs of the same game it is mostly chance.
+- The rules for a game are folded.
+
+### Tested
+- Threshold chosen by simulation: over 20 recordings of an unchanged game the average FPS raises a false alarm in 1 to 4 of 100 cases, depending on the scatter; the simple rule tried first did so in up to 39. A drop of 30 % is usually noticed after three recordings, one of 20 % in a game with much scatter often only later or not at all. Real games were not available for a test, only stored made-up recordings.
+
+### По-русски
+- **Volt замечает, что игра стала работать хуже, и показывает, что изменилось в те же дни**: видеодрайвер, частота памяти, экран, план питания, Windows. Нужно хотя бы 7 записей длиннее 3 минут.
+
 ## [0.60.0-alpha.1] — 2026-12-23
 
 ### Changed

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Volt.Core.Analysis;
+using Volt.Core.Model;
 using Volt.Desktop.Infrastructure;
 using Volt.Storage;
 
@@ -26,6 +27,44 @@ public sealed class GameSummary
     public List<GameRun> Runs { get; init; } = [];
     public string Subtitle => Loc.F("games.summary", Runs.Count, Runs.Max(r => r.StartedUtc).ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture));
     public string Avg => Runs[0].Stats.AverageFps.ToString("0", Loc.Instance.Localizer.Culture) + " FPS";
+}
+
+/// <summary>A lasting change of a game, with what was different on the PC and in the measurements.</summary>
+public sealed class GameShiftCard(GameShift shift, List<ConfigChange> changes, Dictionary<MetricRole, double> before, Dictionary<MetricRole, double> after, bool knownPc)
+{
+    private static CultureInfo C => Loc.Instance.Localizer.Culture;
+    private const int MostChanges = 5;
+    public GameShift Shift => shift;
+    private string Measure => Loc.T(shift.Measure == "avg" ? "games.shift.avg" : "games.shift.low1");
+    public string Percent => Math.Abs(shift.Change * 100).ToString("0", C);
+    public string Badge => Loc.F(shift.Worse ? "games.shift.worse" : "games.shift.better", Percent);
+    public string Kind => shift.Worse ? "warn" : "ok";
+    public string Title => Loc.F("games.shift.title", shift.SinceUtc.ToLocalTime().ToString("d MMMM", C), Measure, shift.Before.ToString("0", C), shift.After.ToString("0", C));
+    public string Basis => Loc.F("games.shift.basis", shift.RunsBefore.Count, shift.RunsAfter.Count);
+    /// <summary>Only for a game that became slower: where the measurements point to.</summary>
+    public string Points => shift.Worse ? Loc.T("games.shift.points." + GameShifts.Points(before, after)) : "";
+    public bool HasPoints => Points.Length > 0;
+    public string ChangesTitle => Loc.T(!knownPc ? "games.shift.changes.unknown" : changes.Count == 0 ? "games.shift.changes.none" : "games.shift.changes");
+    public IReadOnlyList<string> Changes => [.. changes.Take(MostChanges).Select(Text), .. changes.Count > MostChanges ? new[] { Loc.F("games.shift.more", changes.Count - MostChanges) } : []];
+    public IReadOnlyList<string> Differences => GameShifts.Differences(before, after).Select(d => Loc.F("games.shift.role." + d.Role, Show(d.Role, d.Before), Show(d.Role, d.After))).ToList();
+    public bool HasDifferences => Differences.Count > 0;
+
+    private static string Show(MetricRole role, double v) => role is MetricRole.GpuMemoryUsed or MetricRole.RamUsed ? (v / 1024).ToString("0.0", C) : v.ToString("0", C);
+    private static string Text(ConfigChange c)
+    {
+        if (c.Category is "mains" or "battery") return Loc.T("games.shift." + c.Category);
+        string what = c.Category is "display" or "power" ? Loc.T("games.shift." + c.Category) : Loc.T("history.cat." + c.Category) + (c.Category is "driver" or "gpu" or "disk" ? " " + c.Item : "");
+        return what + ": " + (c.Before.Length == 0 ? Loc.F("history.added", c.After) : c.After.Length == 0 ? Loc.F("history.removed", c.Before) : $"{c.Before} → {c.After}");
+    }
+
+    /// <summary>Reads what is needed about the runs; takes a moment.</summary>
+    public static GameShiftCard Read(VoltDatabase db, GameShift shift)
+    {
+        var before = db.SnapshotOf(shift.RunsBefore[^1].Id);
+        var after = db.SnapshotOf(shift.RunsAfter[0].Id);
+        Dictionary<MetricRole, double> Typical(IReadOnlyList<GameRunPoint> runs) => GameShifts.Typical(runs.Select(r => db.RoleAverages(r.Id)).ToList());
+        return new(shift, GameShifts.Changes(before, after), Typical(shift.RunsBefore), Typical(shift.RunsAfter), before is not null && after is not null);
+    }
 }
 
 /// <summary>History per game: every recording with frame times, grouped by the presenting application.</summary>
@@ -76,9 +115,7 @@ public sealed class GamesViewModel : PageViewModel
             var ordered = value?.Runs.AsEnumerable().Reverse().ToList() ?? [];
             TrendAvg = ordered.Count > 0 ? ordered.Select(r => r.Stats.AverageFps).ToArray() : null;
             TrendLow = ordered.Count > 0 ? ordered.Select(r => r.Stats.Low1Fps).ToArray() : null;
-            TrendText = ordered.Count >= 2
-                ? Loc.F("games.trend", ChangeText(ordered[^2].Stats.AverageFps, ordered[^1].Stats.AverageFps), ChangeText(ordered[^2].Stats.Low1Fps, ordered[^1].Stats.Low1Fps))
-                : Loc.T("games.trendSingle");
+            _ = FindShiftAsync(value);
         }
     }
 
@@ -119,13 +156,55 @@ public sealed class GamesViewModel : PageViewModel
         Main.ApplyGameWatcher();
     }
 
-    public GameRun? SelectedRun { get => _selectedRun; set { if (Set(ref _selectedRun, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } }
-
-    private static string ChangeText(double before, double after)
+    // ---- a lasting change ----
+    private GameShiftCard? _shift;
+    private int _shiftNumber;
+    public GameShiftCard? Shift { get => _shift; private set { if (Set(ref _shift, value)) Raise(nameof(HasShift)); } }
+    public bool HasShift => Shift is not null;
+    private RelayCommand? _compareShift;
+    public RelayCommand CompareShiftCommand => _compareShift ??= new RelayCommand(() =>
     {
-        double change = before > 0 ? (after - before) / before * 100 : 0;
-        return change.ToString("+0.0;−0.0;0", CultureInfo.CurrentCulture) + " %";
+        if (Shift is not { Shift: var s }) return;
+        Main.Compare.Select(s.RunsBefore[^1].Id, s.RunsAfter[^1].Id);
+        Main.Navigate(Main.Compare);
+    });
+
+    internal static List<GameRunPoint> Points(IEnumerable<GameRun> runs) => runs.Select(r => new GameRunPoint(r.Id, r.StartedUtc, r.Stats.DurationSeconds, r.Stats.AverageFps, r.Stats.Low1Fps)).ToList();
+
+    private async Task FindShiftAsync(GameSummary? game)
+    {
+        int number = ++_shiftNumber;
+        Shift = null;
+        if (game is null) { TrendText = ""; return; }
+        var points = Points(game.Runs);
+        int usable = GameShifts.Usable(points).Count, needed = GameShifts.FewestBefore + GameShifts.FewestAfter;
+        var found = GameShifts.Find(points);
+        TrendText = found is not null ? "" : usable < needed ? Loc.F("games.shift.few", usable, needed) : Loc.T("games.shift.none");
+        if (found is null) return;
+        try
+        {
+            var card = await Task.Run(() => GameShiftCard.Read(Services.Database, found));
+            if (number == _shiftNumber) Shift = card;
+        }
+        catch (Exception) { /* the chart still shows it */ }
     }
+
+    /// <summary>A made-up game that became slower, for design checks.</summary>
+    internal void ShowExample()
+    {
+        double[] fps = [143, 149, 139, 146, 151, 144, 112, 117, 109];
+        var runs = fps.Select((f, i) => new GameRun { Id = -1 - i, Name = "Night Racer", StartedUtc = DateTime.UtcNow.AddDays(i - 14), Stats = new((int)(f * 1200), 1200, f, f * 0.68, f * 0.5, 1000 / f, 1470 / f, 60, 12) }).Reverse().ToList();
+        var game = new GameSummary { Name = "Night Racer", Runs = runs };
+        Games.Insert(0, game);
+        _loaded = true;
+        Selected = game;
+        _shiftNumber++;
+        Dictionary<MetricRole, double> M(double load, double clock, double temp) => new() { [MetricRole.GpuLoad] = load, [MetricRole.GpuFrequency] = clock, [MetricRole.GpuTemperature] = temp, [MetricRole.CpuFrequency] = 4150, [MetricRole.CommitPercent] = 60 };
+        Shift = new(GameShifts.Find(Points(runs))!, [new("gpudriver", "Card", "32.0.21013.9004 (2026-09-30)", "32.0.21045.29003 (2026-11-17)"), new("memory", "RAM A2", "16 GB 3200 MT/s", "16 GB 2133 MT/s")], M(97, 2480, 71), M(98, 1960, 84), true);
+        Raise(nameof(IsEmpty));
+    }
+
+    public GameRun? SelectedRun { get => _selectedRun; set { if (Set(ref _selectedRun, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } }
 
     public override void OnShown()
     {

@@ -118,7 +118,7 @@ public sealed class OverviewViewModel : PageViewModel
         try
         {
             var snapshot = Services.Snapshot();
-            var (items, crashes, gpuCrashes) = await Task.Run(() =>
+            var (items, crashes, gpuCrashes, slower) = await Task.Run(() =>
             {
                 List<Volt.Windows.Inventory.DriverEntry>? drivers = null;
                 try { drivers = Volt.Windows.Inventory.DriverInventory.Read(); } catch (Exception) { }
@@ -127,7 +127,20 @@ public sealed class OverviewViewModel : PageViewModel
                 try { recent = Volt.Windows.Crashes.CrashAnalyzer.Read(30).Count; } catch (Exception) { }
                 int gpuCrashes = 0;
                 try { gpuCrashes = Volt.Windows.Crashes.AppCrashes.Read(30).Count(c => Volt.Windows.Crashes.AppCrashes.KindOf(c.Module) == "gpu"); } catch (Exception) { }
-                return (health, recent, gpuCrashes);
+                var slower = new List<(string App, Volt.Core.Analysis.GameShift Shift)>();
+                try
+                {
+                    var db = Services.Database;
+                    foreach (var game in db.ListFrameSessions().Where(s => s.App.Length > 0).GroupBy(s => s.App, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() >= Volt.Core.Analysis.GameShifts.FewestBefore + Volt.Core.Analysis.GameShifts.FewestAfter))
+                    {
+                        var runs = game.Take(40).Select(s => (Session: s, Stats: db.FrameStatsCached(s.Id))).Where(x => x.Stats is { HasData: true })
+                            .Select(x => new Volt.Core.Analysis.GameRunPoint(x.Session.Id, x.Session.StartedUtc, x.Stats!.Value.DurationSeconds, x.Stats.Value.AverageFps, x.Stats.Value.Low1Fps));
+                        // Something from long ago is no news any more.
+                        if (Volt.Core.Analysis.GameShifts.Find(runs) is { Worse: true } shift && shift.SinceUtc > DateTime.UtcNow.AddDays(-30)) slower.Add((game.Key, shift));
+                    }
+                }
+                catch (Exception) { }
+                return (health, recent, gpuCrashes, slower);
             });
             Attention.Clear();
             RelayCommand Go(PageViewModel page) => new(() => Main.Navigate(page));
@@ -145,6 +158,8 @@ public sealed class OverviewViewModel : PageViewModel
                 };
                 Attention.Add(new AttentionItem(row.Symbol, row.Title, target, Go(target)));
             }
+            foreach (var (app, shift) in slower)
+                Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.slower", app, Math.Abs(shift.Change * 100).ToString("0", Loc.Instance.Localizer.Culture)), Main.Games, new(() => { Main.Games.Show(app); Main.Navigate(Main.Games); })));
             if (crashes > 0) Attention.Add(new AttentionItem("⛔", Loc.F("overview.attention.crashes", crashes), Main.Crashes, Go(Main.Crashes)));
             if (gpuCrashes > 0) Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.gpuCrashes", gpuCrashes), Main.Crashes, Go(Main.Crashes)));
             _checked = true;

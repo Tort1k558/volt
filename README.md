@@ -89,7 +89,6 @@ One button loads the processor, memory and graphics card and verifies every resu
 
 ## Roadmap
 
-- **Next** — notice when a game runs worse than before and show what changed on the PC in between.
 - **Later** — CPU power limits (PPT/TDC/EDC), AGESA version, SSD endurance (TBW), Vulkan/D3D12 GPU tests.
 - **1.0** — signed releases and a compatibility list built from user reports.
 
