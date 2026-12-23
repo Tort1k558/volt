@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.49.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **An update survives a power loss at any moment.** For an instant there was no Volt.exe at all, and then nothing could have been started to repair it. Every file is now replaced in one step, Volt.exe last, and the new files are written through to the drive first.
+- A broken connection no longer starts the download from the beginning: Volt goes on where it stopped.
+- A full drive is called that instead of a network problem.
+
+### Tested
+- The replacement is cut off before every single step, and the repair as well; each time there is a program to start and it ends up whole, old or new. The power cut is simulated, a real one was not tried.
+
+### По-русски
+- **Обновление переживёт отключение света в любой момент**: раньше был миг, когда Volt.exe не было совсем.
+- Если связь оборвалась, загрузка продолжается с того же места, а не с начала.
+- Если на диске кончилось место, Volt так и скажет.
+
 ## [0.48.0-alpha.1] — 2026-12-23
 
 ### Fixed

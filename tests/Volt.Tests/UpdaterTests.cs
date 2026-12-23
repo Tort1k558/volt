@@ -45,7 +45,7 @@ public sealed class UpdaterTests : IDisposable
         string sum = checksum ?? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(zip)).ToLowerInvariant();
         var http = new HttpClient(new Server(new() { [name] = zip, [name + ".sha256"] = System.Text.Encoding.ASCII.GetBytes($"{sum}  {name}\r\n") }));
         var release = new OnlineService.ReleaseInfo("v" + Version, "", true, DateTime.UtcNow, "", [new(name, prefix + name, size ?? zip.Length, digest), new(name + ".sha256", prefix + name + ".sha256", 0, null)]);
-        await new Updater(App, http, Prefix).PrepareAsync(release, report ?? ((_, _) => { }), token, _ => found + "+abc", trial: false);
+        await new Updater(App, http, Prefix) { RetryPause = TimeSpan.Zero }.PrepareAsync(release, report ?? ((_, _) => { }), token, _ => found + "+abc", trial: false);
         AssertProgram(before); // preparing alone must not touch the running program
         UpdateFiles.Swap(App);
     }
@@ -155,4 +155,134 @@ public sealed class UpdaterTests : IDisposable
         Assert.Equal("•  Drive speed: new.", Volt.Desktop.ViewModels.UpdateViewModel.ShortNotes(notes, "en"));
         Assert.Equal("•  Only English", Volt.Desktop.ViewModels.UpdateViewModel.ShortNotes("- Only English", "ru"));
     }
+
+    private (string, string, bool) Program() => (Read("Volt.exe"), Read(@"Catalog\cpu.jsonl"), File.Exists(Path.Combine(App, @"Catalog\extra.txt")));
+    private static readonly (string, string, bool) OldProgram = ("old program", "old list", false), NewProgram = ("new program", "new list", true);
+
+    /// <summary>Ends the work before step n; false when there are not so many steps.</summary>
+    private static bool Cut(int n, Action work)
+    {
+        int step = 0;
+        UpdateFiles.CutHere = () => step++ == n;
+        try { work(); return false; }
+        catch (UpdateFiles.PowerCut) { return true; }
+        finally { UpdateFiles.CutHere = null; }
+    }
+
+    [Fact]
+    public void Whenever_the_power_goes_there_is_a_program_to_start_and_it_ends_up_whole()
+    {
+        int cuts = 0;
+        for (int n = 0; ; n++)
+        {
+            using var fresh = new UpdaterTests();
+            UpdateFiles.Begin(fresh.App);
+            string zip = Path.Combine(UpdateFiles.Work(fresh.App), "p.zip");
+            File.WriteAllBytes(zip, Good);
+            UpdateFiles.Unpack(fresh.App, zip, Version, _ => Version);
+            bool cut = Cut(n, () => UpdateFiles.Swap(fresh.App));
+            Assert.Contains(fresh.Read("Volt.exe"), new[] { "old program", "new program" });
+            // The power may go again during the repair itself.
+            for (int m = 0; m < 2; m++) { Cut(m, () => UpdateFiles.Recover(fresh.App)); Assert.True(File.Exists(Path.Combine(fresh.App, "Volt.exe"))); }
+            UpdateFiles.Recover(fresh.App);
+            var end = fresh.Program();
+            Assert.True(end == OldProgram || end == NewProgram, $"step {n}: {end}");
+            Assert.Equal("recordings", fresh.Read(@"data\volt.db"));
+            if (!cut) { Assert.Equal(NewProgram, end); break; }
+            cuts++;
+        }
+        Assert.True(cuts >= 6, $"only {cuts} steps");
+    }
+
+    [Fact]
+    public async Task Going_back_can_be_repeated_after_a_power_loss()
+    {
+        for (int n = 0; ; n++)
+        {
+            using var fresh = new UpdaterTests();
+            await fresh.Install(Good);
+            UpdateFiles.Confirm(fresh.App);
+            bool cut = Cut(n, () => UpdateFiles.RollBack(fresh.App));
+            Assert.True(File.Exists(Path.Combine(fresh.App, "Volt.exe")));
+            UpdateFiles.Recover(fresh.App);
+            UpdateFiles.RollBack(fresh.App);
+            Assert.Equal(OldProgram, fresh.Program());
+            if (!cut) break;
+        }
+    }
+
+    [Fact]
+    public void An_update_cut_off_by_an_earlier_version_is_repaired()
+    {
+        // Up to 0.48 the old file was moved away before the new one came.
+        UpdateFiles.Begin(App);
+        string work = UpdateFiles.Work(App);
+        Write(@".volt-update\new\Volt.exe", "new program");
+        Write(@".volt-update\old\Catalog\cpu.jsonl", "old list");
+        Write(@"Catalog\cpu.jsonl", "new list");
+        Directory.CreateDirectory(Path.Combine(work, "old"));
+        File.Move(Path.Combine(App, "Volt.exe"), Path.Combine(work, "old", "Volt.exe"));
+        File.WriteAllText(Path.Combine(work, "state.txt"), "swapping\n=Catalog\\cpu.jsonl\n=Volt.exe");
+        UpdateFiles.Recover(App);
+        Assert.Equal(OldProgram, Program());
+    }
+
+    /// <summary>Breaks the connection after every few bytes, and knows how to continue, or not.</summary>
+    private sealed class Shaky(byte[] zip, string checksum, int piece, bool resumes, int silent = 0) : HttpMessageHandler
+    {
+        public readonly List<long> Starts = [];
+        private int _silent = silent;
+        private sealed class Breaking(byte[] rest, int limit) : MemoryStream(rest)
+        {
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+            {
+                int left = limit - (int)Position;
+                if (left <= 0 && Position < Length) throw new HttpIOException(HttpRequestError.ResponseEnded, "broken");
+                return base.ReadAsync(buffer[..Math.Min(buffer.Length, Math.Max(left, 0))], token);
+            }
+        }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith(".sha256", StringComparison.Ordinal)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(checksum) });
+            int from = (int)(request.Headers.Range?.Ranges.First().From ?? 0);
+            Starts.Add(from);
+            if (Starts.Count > 1 && _silent-- > 0) throw new HttpRequestException("no route");
+            int start = resumes ? from : 0;
+            return Task.FromResult(new HttpResponseMessage(start > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = new StreamContent(new Breaking(zip[start..], piece)) });
+        }
+    }
+
+    private async Task<Shaky> Download(Shaky server, byte[] zip)
+    {
+        string name = $"Volt-{Version}-win-x64.zip";
+        var release = new OnlineService.ReleaseInfo("v" + Version, "", true, DateTime.UtcNow, "", [new(name, Prefix + name, zip.Length, null), new(name + ".sha256", Prefix + name + ".sha256", 0, null)]);
+        await new Updater(App, new HttpClient(server), Prefix) { RetryPause = TimeSpan.Zero }.PrepareAsync(release, (_, _) => { }, default, _ => Version, trial: false);
+        return server;
+    }
+    private static string Sum(byte[] zip) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(zip));
+
+    [Fact]
+    public async Task A_broken_download_goes_on_where_it_stopped()
+    {
+        var zip = Good;
+        var server = await Download(new(zip, Sum(zip), piece: 100, resumes: true, silent: 2), zip);
+        Assert.True(server.Starts.Count > 4);
+        Assert.Equal(server.Starts.Order(), server.Starts); // never from the beginning again
+        UpdateFiles.Swap(App);
+        Assert.Equal(NewProgram, Program());
+    }
+
+    [Fact]
+    public async Task A_connection_that_never_gets_through_ends_with_a_clear_error()
+    {
+        var zip = Good;
+        Assert.Equal("network", (await Assert.ThrowsAsync<UpdateException>(() => Download(new(zip, Sum(zip), piece: 0, resumes: true), zip))).Key);
+        AssertUntouched();
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070070), true)]
+    [InlineData(unchecked((int)0x80070027), true)]
+    [InlineData(unchecked((int)0x80070020), false)]
+    public void A_full_drive_is_called_by_its_name(int code, bool full) => Assert.Equal(full, Updater.Full(new IOException("x", code)));
 }

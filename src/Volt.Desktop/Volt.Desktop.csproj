@@ -47,4 +47,7 @@
       <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('amd64'))" ExcludeFromSingleFile="true" />
     </ItemGroup>
   </Target>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Volt.Tests" />
+  </ItemGroup>
 </Project>

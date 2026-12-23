@@ -55,6 +55,8 @@ public static class UpdateFiles
                     || name.Equals("portable.txt", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"unexpected file {name}");
             }
         ZipFile.ExtractToDirectory(zip, target);
+        // Really on the drive before anything is replaced: otherwise a power loss soon after could leave an empty Volt.exe.
+        foreach (string file in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories)) Flush(file);
         string exe = Path.Combine(target, Executable);
         if (!File.Exists(exe)) throw new InvalidDataException($"{Executable} is missing");
         string found = ((versionOf ?? ProductVersion)(exe) ?? "").Split('+')[0];
@@ -85,50 +87,96 @@ public static class UpdateFiles
         catch (UnauthorizedAccessException) { return ("", []); }
     }
 
-    /// <summary>Moves the old files aside and the new ones into place; Volt.exe last. Volt must not be running.</summary>
+    /// <summary>Tests end the work before a step the way a power loss does.</summary>
+    internal sealed class PowerCut : Exception;
+    [ThreadStatic] internal static Func<bool>? CutHere;
+    private static void Step() { if (CutHere?.Invoke() == true) throw new PowerCut(); }
+
+    private static void Flush(string file)
+    {
+        var attributes = File.GetAttributes(file);
+        if ((attributes & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, attributes & ~FileAttributes.ReadOnly);
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        stream.Flush(flushToDisk: true);
+    }
+
+    /// <summary>
+    /// Keeps a copy of every old file and puts the new one over it in a single step, Volt.exe last. So there is a complete
+    /// Volt.exe at every moment, and it is the new one only when everything else is in place. Volt must not be running.
+    /// </summary>
     public static void Swap(string app)
     {
         var plan = Files(New(app)).Select(f => (File.Exists(Path.Combine(app, f)) ? "=" : "+") + f).ToList();
-        // On disk before the first move: after a power loss the next start knows what to put back.
+        // On disk before the first change: after a power loss the next start knows what to put back.
         WriteState(app, Swapping, plan);
         try
         {
             foreach (string line in plan)
             {
-                string f = line[1..], target = Path.Combine(app, f);
-                if (line[0] == '=') Move(target, Path.Combine(Old(app), f));
-                Move(Path.Combine(New(app), f), target);
+                string f = line[1..], target = Path.Combine(app, f), old = Path.Combine(Old(app), f);
+                if (line[0] == '=')
+                {
+                    Step();
+                    Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+                    File.Copy(target, old, overwrite: true);
+                    Flush(old);
+                }
+                Step();
+                Replace(Path.Combine(New(app), f), target);
             }
+            Step();
             WriteState(app, Swapped, plan);
         }
-        catch
+        catch (Exception ex) when (ex is not PowerCut)
         {
             PutBack(app, plan);
             throw;
         }
     }
 
-    private static void Move(string from, string to)
+    /// <summary>Puts a file in the place of another in one step.</summary>
+    private static void Replace(string from, string to)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         // Virus scanners like to hold new files for a moment.
         for (int i = 0; ; i++)
-            try { File.Move(from, to); return; }
-            catch (IOException) when (i < 20 && File.Exists(from) && !File.Exists(to)) { Thread.Sleep(150); }
+            try { File.Move(from, to, overwrite: true); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(from))
+            {
+                if (i >= 20) throw new IOException(ex.Message, ex);
+                Thread.Sleep(150);
+            }
     }
 
     private static void PutBack(string app, IEnumerable<string> plan)
     {
         string aside = Path.Combine(Work(app), "removed-" + Guid.NewGuid().ToString("N")[..8]);
+        void Aside(string f)
+        {
+            string to = Path.Combine(aside, f);
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Move(Path.Combine(app, f), to);
+        }
         foreach (string line in plan)
         {
             string f = line[1..], target = Path.Combine(app, f), old = Path.Combine(Old(app), f);
-            if (line[0] == '=' ? !File.Exists(old) : File.Exists(Path.Combine(New(app), f))) continue; // was not moved yet
-            if (File.Exists(target)) Move(target, Path.Combine(aside, f));
-            if (line[0] == '=') Move(old, target);
+            bool replaced = !File.Exists(Path.Combine(New(app), f));
+            // Versions up to 0.48 moved the old file away first; they may have been cut off in between.
+            if (!replaced && File.Exists(target)) continue;
+            Step();
+            if (line[0] == '+') { if (File.Exists(target)) Aside(f); continue; }
+            if (!File.Exists(old)) continue; // already back
+            try { Replace(old, target); }
+            // A program that is running can be renamed, but not replaced.
+            catch (IOException) when (File.Exists(target)) { Aside(f); File.Move(old, target); }
         }
+        Step();
         File.Delete(State(app));
     }
+
+    /// <summary>All new files are in place and all old ones are kept; only the note about it is missing.</summary>
+    private static bool Complete(string app, List<string> plan) => plan.Count > 0 && plan.All(l =>
+        !File.Exists(Path.Combine(New(app), l[1..])) && File.Exists(Path.Combine(app, l[1..])) && (l[0] == '+' || File.Exists(Path.Combine(Old(app), l[1..]))));
 
     /// <summary>A replaced version is waiting and can be restored.</summary>
     public static bool CanRollBack(string app) => ReadState(app).Phase is Swapped or Confirmed && File.Exists(Path.Combine(Old(app), Executable));
@@ -144,7 +192,7 @@ public static class UpdateFiles
     public static void Recover(string app)
     {
         var (phase, files) = ReadState(app);
-        if (phase == Swapping) PutBack(app, files);
+        if (phase == Swapping) { if (Complete(app, files)) WriteState(app, Swapped, files); else PutBack(app, files); }
         // The guard of the last update has ended by now; 70 MB that nobody needs.
         else if (phase == Confirmed) try { Directory.Delete(Path.Combine(Work(app), "guard"), true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }

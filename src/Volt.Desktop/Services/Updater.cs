@@ -23,6 +23,12 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
     public const string SelfCheckArgument = "--self-check=", WatchArgument = "--update-watch=", FailedArgument = "--update-failed";
     private const long NeededBytes = 400L << 20;
     private static readonly TimeSpan Stall = TimeSpan.FromSeconds(30);
+    /// <summary>So many times in a row nothing may arrive before Volt gives up; then the pause doubles as a chance to reconnect.</summary>
+    private const int Attempts = 4;
+    internal TimeSpan RetryPause { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>"The disk is full" in its two forms.</summary>
+    internal static bool Full(IOException ex) => (ex.HResult & 0xFFFF) is 0x70 or 0x27;
 
     public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
 
@@ -63,6 +69,7 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new UpdateException("network", "timeout"); }
         catch (HttpRequestException ex) { throw new UpdateException("network", ex.Message); }
+        catch (IOException ex) when (Full(ex)) { throw new UpdateException("space"); }
         catch (IOException ex) { throw new UpdateException("network", ex.Message); }
 
         report(UpdateStep.Verify, 0);
@@ -73,6 +80,7 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
         string exe;
         try { exe = await Task.Run(() => UpdateFiles.Unpack(app, zip, version, versionOf), token); }
         catch (InvalidDataException ex) { throw new UpdateException("package", ex.Message); }
+        catch (IOException ex) when (Full(ex)) { throw new UpdateException("space"); }
 
         report(UpdateStep.Trial, 0);
         if (trial && !await TryOutAsync(exe, token)) throw new UpdateException("trial");
@@ -81,25 +89,48 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
         report(UpdateStep.Ready, 0);
     }
 
+    /// <summary>Downloads the file and goes on where it stopped when the connection breaks.</summary>
     private async Task DownloadAsync(string url, string file, long size, Action<double> report, CancellationToken token)
+    {
+        await using var to = File.Create(file);
+        for (int failures = 0; ;)
+        {
+            long before = to.Position;
+            string problem;
+            try
+            {
+                await ReceiveAsync(url, to, size, report, token);
+                if (size <= 0 || to.Position == size) return;
+                problem = $"{to.Position} / {size}";
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode is null or >= System.Net.HttpStatusCode.InternalServerError) { problem = ex.Message; }
+            catch (HttpIOException ex) { problem = ex.Message; }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { problem = "timeout"; }
+            failures = to.Position > before ? 1 : failures + 1;
+            if (failures >= Attempts) throw new UpdateException("network", problem);
+            await Task.Delay(RetryPause * failures, token);
+        }
+    }
+
+    private async Task ReceiveAsync(string url, FileStream to, long size, Action<double> report, CancellationToken token)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(Stall);
-        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (to.Position > 0) request.Headers.Range = new(to.Position, null);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
         response.EnsureSuccessStatusCode();
+        // A server that does not know how to continue sends everything again.
+        if (to.Position > 0 && response.StatusCode != System.Net.HttpStatusCode.PartialContent) { to.Position = 0; to.SetLength(0); }
         await using var from = await response.Content.ReadAsStreamAsync(limit.Token);
-        await using var to = File.Create(file);
         var buffer = new byte[128 << 10];
-        long done = 0;
         for (int n; (n = await from.ReadAsync(buffer, limit.Token)) > 0;)
         {
             await to.WriteAsync(buffer.AsMemory(0, n), limit.Token);
-            done += n;
-            if (size > 0 && done > size) throw new UpdateException("checksum");
+            if (size > 0 && to.Position > size) throw new UpdateException("checksum");
             limit.CancelAfter(Stall); // slow is fine, silence is not
-            if (size > 0) report(100.0 * done / size);
+            if (size > 0) report(100.0 * to.Position / size);
         }
-        if (size > 0 && done != size) throw new UpdateException("network", $"{done} / {size}");
     }
 
     /// <summary>The new version proves that it starts on this PC, in a process of its own and without touching any data.</summary>
