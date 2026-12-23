@@ -23,8 +23,8 @@ public class MemoryTestTests
     public void Flipped_bits_are_the_xor() => Assert.Equal(0b1010UL, new MemoryError(1, "random", 0, 0b1100, 0b0110).Flipped);
 
     /// <summary>
-    /// A test that never finds anything would pass every PC. Here another thread flips one bit again and again, the way a
-    /// bad cell does; every algorithm has to notice it, and the place and the bit have to be right.
+    /// A test that never finds anything would pass every PC. Here another thread flips two bits again and again, whatever they
+    /// hold (a bit stuck at the value that is written there anyway cannot be noticed by anyone); every algorithm has to notice it, and the place and the bit have to be right.
     /// </summary>
     [Theory]
     [InlineData("address")]
@@ -41,7 +41,7 @@ public class MemoryTestTests
         var (ptr, bytes) = t.Blocks[0];
         long word = bytes / 8 / 4 * 3 + 5;
         var cell = (long*)ptr + word;
-        var damage = new Thread(() => { while (!stop.IsCancellationRequested) { Interlocked.Or(ref *cell, 1L << 37); Interlocked.And(ref *cell, ~(1L << 12)); Thread.SpinWait(50); } }) { IsBackground = true };
+        var damage = new Thread(() => { while (!stop.IsCancellationRequested) { long now = Volatile.Read(ref *cell); Interlocked.CompareExchange(ref *cell, now ^ (1L << 37 | 1L << 12), now); Thread.SpinWait(50); } }) { IsBackground = true };
         damage.Start();
         var found = new List<MemoryError>();
         var limit = System.Diagnostics.Stopwatch.StartNew();
