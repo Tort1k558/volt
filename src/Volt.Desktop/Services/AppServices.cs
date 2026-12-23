@@ -26,6 +26,7 @@ public sealed class AppServices : IDisposable
         Lhm = lhm;
         Recorder = new SessionRecorder(database);
         Activity = new Volt.Windows.Frames.ActivitySampler(() => frames.CurrentTarget);
+        GpuUsers = new Volt.Windows.Frames.GpuUsers(() => frames.CurrentTarget);
         BlackBox = new BlackBox(this);
         Activity.Sampled += a => Recorder.OnActivity(a with { OffsetMs = a.OffsetMs - hub.ClockOriginQpcMs });
         hub.FrameReady += Recorder.OnFrame;
@@ -40,6 +41,8 @@ public sealed class AppServices : IDisposable
     public SessionRecorder Recorder { get; }
     /// <summary>What the game and other programs do; runs only while frames are recorded.</summary>
     public Volt.Windows.Frames.ActivitySampler Activity { get; }
+    /// <summary>Who else uses the graphics card; runs together with <see cref="Activity"/>.</summary>
+    public Volt.Windows.Frames.GpuUsers GpuUsers { get; }
     public BlackBox BlackBox { get; }
     public Volt.Windows.Frames.PresentMonCapture Capture { get; }
     public Volt.Windows.Frames.FrameSource Frames { get; }

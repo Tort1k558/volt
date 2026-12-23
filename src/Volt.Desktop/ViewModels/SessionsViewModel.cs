@@ -127,6 +127,7 @@ public sealed class SessionsViewModel : PageViewModel
     public const int SummaryTab = 0, EventsTab = 1, ChartsTab = 2;
     private StutterReport _stutterReport = StutterReport.Empty;
     private IReadOnlyList<ActivitySample> _activity = [];
+    private IReadOnlyList<GpuUser> _gpuUsers = [];
     private List<VoltDatabase.FreezeRow> _freezes = [];
     private RelayCommand? _comparePrevious, _gameHistory;
     private long? PreviousRun => Services.Database.ListFrameSessions().Where(s => _framesApp.Length > 0 && s.App.Equals(_framesApp, StringComparison.OrdinalIgnoreCase)
@@ -352,7 +353,7 @@ public sealed class SessionsViewModel : PageViewModel
         Loading = true;
         try
         {
-            var (data, presents, app, why, freezes, activity) = await Task.Run(() =>
+            var (data, presents, app, why, freezes, activity, gpuUsers) = await Task.Run(() =>
             {
                 var session = Services.Database.LoadSession(item.Id);
                 var rows = Services.Database.LoadPresentFrames(item.Id);
@@ -360,7 +361,7 @@ public sealed class SessionsViewModel : PageViewModel
                 var active = Services.Database.LoadActivity(item.Id);
                 var report = rows.Count == 0 ? StutterReport.Empty : StutterAnalyzer.Analyze(
                     rows.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList(), active, session);
-                return (session, rows, Services.Database.FramesApp(item.Id), report, Services.Database.ListFreezes(item.Id), active);
+                return (session, rows, Services.Database.FramesApp(item.Id), report, Services.Database.ListFreezes(item.Id), active, Services.Database.LoadGpuUsers(item.Id));
             });
             if (_selected != item) return;
             _data = data;
@@ -369,6 +370,7 @@ public sealed class SessionsViewModel : PageViewModel
             _stutterReport = why;
             _freezes = freezes;
             _activity = activity;
+            _gpuUsers = gpuUsers;
             DetailTab = presents.Count > 0 ? SummaryTab : EventsTab;
             if (data is null) { Clear(); return; }
             Name = data.Info.Name;
@@ -386,7 +388,7 @@ public sealed class SessionsViewModel : PageViewModel
         var data = _data!;
         var loc = Loc.Instance.Localizer;
         var timings = _presents.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList();
-        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data, timings, _activity), _freezes);
+        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data, timings, _activity), _freezes, _gpuUsers);
         Raise(nameof(Why));
         Upgrade = _presents.Count == 0 ? null : new UpgradePanel(UpgradeEstimator.Estimate(timings, _activity));
         Raise(nameof(Upgrade));

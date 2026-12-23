@@ -20,7 +20,7 @@ public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
 /// <summary>"Why did it stutter": the answer for a whole recording, in words.</summary>
 public sealed record CaughtRow(string Count, string Text, string Kind);
 
-public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes)
+public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes, IReadOnlyList<GpuUser>? gpuUsers = null)
 {
     private readonly StutterReport report = Refined(averages, freezes);
     private static StutterReport Refined(StutterReport r, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> f) => StutterAnalyzer.Refine(r, f.Select(x => (x.OffsetMs, x.Finding)).ToList());
@@ -42,6 +42,10 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     };
     public string LimitTitle => Loc.T($"oc.weak.limit.{LimitKey}.title");
     public string LimitAdvice => Loc.T($"oc.weak.limit.{LimitKey}.detail");
+    /// <summary>Other programs with a noticeable share of the graphics card or its memory.</summary>
+    public string GpuUsersText { get; } = string.Join(", ", (gpuUsers ?? []).Where(u => u.Matters).Take(3).Select(u =>
+        Loc.F("limits.gpuUser", FreezeReport.Friendly(u.Name.Contains('.') || u.Name is "System" or "vmmem" or "vmmemWSL" ? u.Name : u.Name + ".exe"), u.Load.ToString("0", Loc.Instance.Localizer.Culture), (u.MemoryMB / 1024).ToString("0.0", Loc.Instance.Localizer.Culture)))) is { Length: > 0 } list
+        ? Loc.F("limits.gpuUsers", list) : "";
     public List<ShareSegment> LimitSegments { get; } = limits.Shares.Where(kv => kv.Value >= 0.01).OrderByDescending(kv => kv.Value)
         .Select(kv => new ShareSegment($"{Loc.T("oc.limiter." + kv.Key)} — {kv.Value * 100:0} %", kv.Value, kv.Key switch
         {

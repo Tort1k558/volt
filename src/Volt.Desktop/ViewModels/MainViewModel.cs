@@ -634,7 +634,7 @@ public sealed class MainViewModel : ObservableObject
                 Services.Recorder.Start(info, hub.Devices, hub.Metrics);
                 hub.RefreshSlowSources();
                 _recordingCapture = Services.AcquireCapture();
-                if (_recordingCapture) { Services.Activity.Start(); Services.BlackBox.BeginGame(); }
+                if (_recordingCapture) { Services.Activity.Start(); Services.GpuUsers.Start(); Services.BlackBox.BeginGame(); }
             });
             Banner = "";
         }
@@ -697,6 +697,7 @@ public sealed class MainViewModel : ObservableObject
     private void ReleaseRecordingCapture()
     {
         Services.Activity.Stop();
+        try { Services.Database.SaveGpuUsers(Services.Recorder.SessionId, Services.GpuUsers.Stop()); } catch (Exception) { /* an addition to the recording */ }
         if (!_recordingCapture) return;
         _recordingCapture = false;
         Services.ReleaseCapture();

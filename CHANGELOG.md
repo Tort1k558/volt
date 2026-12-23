@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.92.0-alpha.1] — 2026-12-24
+
+### Added
+- **"What limited the frame rate" names the other programs on the graphics card**, with their average load and video memory, when they take a noticeable part: at least 10 % or 1 GB. Volt asks the counters behind Task Manager every five seconds while a game is recorded. Older recordings do not have this.
+
+### Changed
+- The database gets a new table. Versions before 0.92 cannot open it any more.
+
+### Tested
+- With a small program of known graphics load next to it: 7.8 % measured with about 6.5 % expected, 133 MB of video memory with 128 MB allocated. The watch costs about 0.5 % of one processor thread. A real recording by the packaged program stored the list and named a Python program that held 9.9 GB of video memory at that time; its load of 11 % was not compared with another source.
+
+### По-русски
+- **Volt называет программы, которые вместе с игрой занимали видеокарту**, и показывает, сколько видеопамяти они держали.
+- База данных обновлена: версии старше 0.92 её больше не откроют.
+
 ## [0.91.0-alpha.1] — 2026-12-24
 
 ### Fixed

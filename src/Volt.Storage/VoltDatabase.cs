@@ -136,6 +136,14 @@ public sealed class VoltDatabase : IDisposable
                 json TEXT NOT NULL);
             CREATE INDEX ix_freezes ON freezes(session_id, offset_ms);
             """),
+        (9, """
+            CREATE TABLE gpu_users(
+                session_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                load REAL NOT NULL,
+                memory_mb REAL NOT NULL);
+            CREATE INDEX ix_gpu_users ON gpu_users(session_id);
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -510,6 +518,40 @@ public sealed class VoltDatabase : IDisposable
             while (r.Read())
                 if (System.Text.Json.JsonSerializer.Deserialize<Volt.Core.Analysis.FreezeFinding>(r.GetString(3)) is { } f)
                     list.Add(new(r.GetInt64(0), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(1)).UtcDateTime, r.GetDouble(2), f));
+            return list;
+        }
+    }
+
+    /// <summary>Other programs that used the graphics card during a recording; replaces what was there.</summary>
+    public void SaveGpuUsers(long sessionId, IReadOnlyList<Volt.Core.Analysis.GpuUser> users)
+    {
+        if (users.Count == 0) return;
+        lock (_lock)
+        {
+            using var tx = _connection.BeginTransaction();
+            using (var old = Command("DELETE FROM gpu_users WHERE session_id=$s;", tx)) { old.Parameters.AddWithValue("$s", sessionId); old.ExecuteNonQuery(); }
+            foreach (var u in users)
+            {
+                using var cmd = Command("INSERT INTO gpu_users VALUES($s, $n, $l, $m);", tx);
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.Parameters.AddWithValue("$n", u.Name);
+                cmd.Parameters.AddWithValue("$l", u.Load);
+                cmd.Parameters.AddWithValue("$m", u.MemoryMB);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    public List<Volt.Core.Analysis.GpuUser> LoadGpuUsers(long sessionId)
+    {
+        lock (_lock)
+        {
+            var list = new List<Volt.Core.Analysis.GpuUser>();
+            using var cmd = Command("SELECT name, load, memory_mb FROM gpu_users WHERE session_id=$s;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(new(r.GetString(0), r.GetDouble(1), r.GetDouble(2)));
             return list;
         }
     }
@@ -987,7 +1029,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats", "activity", "freezes" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats", "activity", "freezes", "gpu_users" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);

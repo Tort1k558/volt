@@ -2203,5 +2203,7 @@
   "upg.text.Held": "It stays at about {0} FPS although the processor is not visibly the reason. Turn off the frame-rate limit and V-Sync in the game and record again; until then do not buy anything because of this.",
   "oc.limiter.GpuElsewhere": "graphics card busy with another program",
   "oc.weak.limit.elsewhere.title": "Another program was using the graphics card",
-  "oc.weak.limit.elsewhere.detail": "It was almost fully loaded, but the game accounts for only a small part of that. Close AI programs, video exports and other programs that calculate on it before playing. Lower settings will hardly help."
+  "oc.weak.limit.elsewhere.detail": "It was almost fully loaded, but the game accounts for only a small part of that. Close AI programs, video exports and other programs that calculate on it before playing. Lower settings will hardly help.",
+  "limits.gpuUsers": "Also on the graphics card: {0}.",
+  "limits.gpuUser": "{0} ({1} % on average, {2} GB of video memory)"
 }

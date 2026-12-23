@@ -203,6 +203,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <TextBlock Text="{Binding GpuUsersText}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0" Visibility="{Binding GpuUsersText, Converter={StaticResource Visible}}"/>
                                     <TextBlock Text="{Binding LimitAdvice}" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
