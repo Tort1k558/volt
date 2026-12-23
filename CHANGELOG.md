@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.60.0-alpha.1] — 2026-12-23
+
+### Changed
+- **File recovery needs much less memory on large drives.** On a 466 GB hard disk with 6.8 million file records the peak fell from 778 MB to between 426 and 473 MB in runs directly after one another. Lists that grow to millions of entries are kept in pages instead of being copied when they grow, folder names that repeat are kept once, and files of programs (`node_modules`, `AppData`, …) are dropped as soon as their folder is known, not at the end.
+
+### Tested
+- A SATA SSD gave exactly the same numbers of files in every state, in the same time. On the hard disk other programs were writing during the runs, so its times cannot be compared, and its file counts differ slightly between runs, with the previous version as well.
+
+### По-русски
+- **Поиск удалённых файлов на больших дисках занимает почти вдвое меньше памяти**: на жёстком диске с 6,8 млн записей 426–473 МБ вместо 778.
+
 ## [0.59.0-alpha.1] — 2026-12-23
 
 ### Changed

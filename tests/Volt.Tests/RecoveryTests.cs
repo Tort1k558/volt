@@ -394,4 +394,34 @@ public class RecoveryTests
             Assert.Equal((LostState.Likely, LostState.Lost, true), (files.Single(f => f.Name == "_MIDDLE.DAT").State, files.Single(f => f.Name == "_EMPTY.DAT").State, files.Single(f => f.Name == "_EMPTY.DAT").Zeros));
         }
     }
+
+    [Fact]
+    public void Records_far_apart_are_kept_without_mixing_them_up()
+    {
+        var map = new PagedMap<ushort>();
+        var folders = new FolderMap();
+        long[] numbers = [0, 5, 16383, 16384, 70_000, 6_800_000];
+        foreach (long n in numbers) { map[n] = (ushort)(n % 1000 + 1); folders.Set(n, new("src", n + 1, 3, true)); }
+        for (int i = 0; i < 9000; i++) folders.Set(100_000 + i, new($"folder {i}", i, 1, false));
+        foreach (long n in numbers) Assert.Equal((ushort)(n % 1000 + 1), map[n]);
+        Assert.Equal((0, 0, 0), (map[1], map[-1], map[long.MaxValue]));
+        Assert.True(folders.TryGetValue(16384, out var f) && f == new LostFolderRecord("src", 16385, 3, true));
+        Assert.True(folders.TryGetValue(108_999, out var last) && last.Name == "folder 8999");
+        Assert.False(folders.TryGetValue(1, out _) || folders.TryGetValue(-1, out _) || folders.TryGetValue(200_000_000_000, out _));
+        folders.TryAdd(5, new("other", 0, 0, false));
+        folders.Set(16384, new("renamed", 7, 4, false));
+        Assert.True(folders.TryGetValue(5, out var kept) && kept.Name == "src" && folders.TryGetValue(16384, out var changed) && changed.Name == "renamed");
+        Assert.Equal(numbers.Length + 9000, folders.Count);
+    }
+
+    [Theory]
+    [InlineData("project\\node_modules\\left-pad", "index.js", true)]
+    [InlineData("Windows\\System32", "a.dll", false)] // a folder "Windows" counts only at the root, and that is not known yet
+    [InlineData("photos", "x.TMP", true)]
+    [InlineData("photos", "x.jpg", false)]
+    public void Some_folders_belong_to_programs_wherever_they_are(string folder, string name, bool system)
+    {
+        Assert.Equal(system, LostVolume.IsSystemAnywhere(folder, name));
+        if (system) Assert.True(LostVolume.IsSystem("some\\beginning\\" + folder, name)); // decided early, it is never regretted
+    }
 }
