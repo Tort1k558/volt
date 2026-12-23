@@ -1,7 +1,8 @@
 # Makes the pictures of the README without showing a window. Needs administrator rights (temperatures, virtual disk).
 # The folders on the disk map and the deleted files are made up; hardware names, sensor values and the crash history are real.
+# -WithoutDisks: only the pages that need neither a virtual disk nor made-up folders.
 # Usage: screenshots.ps1 -Volt <folder of a published Volt> -Python <python.exe> [-OutDir docs\screenshots]
-param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [string]$OutDir = "$PSScriptRoot\..\docs\screenshots", [string]$Log = "$env:TEMP\volt-screenshots.log")
+param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [string]$OutDir = "$PSScriptRoot\..\docs\screenshots", [string]$Log = "$env:TEMP\volt-screenshots.log", [switch]$WithoutDisks)
 $work = "$env:TEMP\volt-screenshots"; $env:VOLT_NO_ELEVATE = '1'; $env:PYTHONIOENCODING = 'utf-8'; Remove-Item $Log -ErrorAction SilentlyContinue
 function Say($t) { "$t" | Add-Content $Log -Encoding utf8 }
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$work\lost", "$work\volt-rec-mount" -Force | Out-Null
@@ -13,6 +14,19 @@ function Shot([string]$lang, [string]$pages, [string[]]$more = @()) {
     $p = Start-Process "$work\volt\Volt.exe" -ArgumentList $a -PassThru -WindowStyle Hidden
     if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; Say "timeout: $pages" }
     if (Test-Path "$work\out-$lang\error.txt") { Say (Get-Content "$work\out-$lang\error.txt" -Raw); Remove-Item "$work\out-$lang\error.txt" }
+}
+
+if ($WithoutDisks) {
+    foreach ($lang in 'ru', 'en') {
+        Remove-Item "$work\volt\data\volt.db*" -Force -ErrorAction SilentlyContinue
+        Shot $lang 'settings' '--demo', '--snapshot-wait=500'
+        Shot $lang 'overview,crashes,stress,overlay,compare'
+        Shot $lang 'sessions' '--snapshot-tab=0'
+        Rename-Item "$work\out-$lang\sessions.png" 'stutters.png' -ErrorAction SilentlyContinue
+        foreach ($f in Get-ChildItem "$work\out-$lang" -Filter *.png) { if ($f.BaseName -ne 'settings') { Copy-Item $f.FullName (Join-Path $OutDir "$($f.BaseName)-$lang.png") -Force; Say "$($f.BaseName)-$lang" } }
+    }
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+    exit
 }
 
 # A games drive. The files get their space without being written, on the drive with the most room, and are removed at the end.

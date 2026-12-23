@@ -28,12 +28,12 @@ Most hardware tools show numbers and leave the conclusions to you. Volt records 
 ## What it does
 
 ### Investigates blue screens
-Not a list of codes but a plan: the main suspect, the evidence, and what to check first. Mark a step as done and Volt tracks whether the crashes really stopped. Sudden stops without a blue screen are listed too, and next to a crash you see temperatures, load and memory in the last minute before it.
+Not a list of codes but a plan: the main suspect, the evidence, and what to check first. Mark a step as done and Volt tracks whether the crashes really stopped. Sudden stops without a blue screen are listed too, and next to a crash you see temperatures, load, memory and power drawn in the last minute before it.
 
 ![Blue screen investigation with a main suspect and steps](docs/screenshots/crashes-en.png)
 
 ### Explains stutters in games
-Not just "there was a spike", but why: the game was loading data, another program got in the way, video memory ran out, a clock dropped. A cause counts only if it is clearly more common during stutters than in the rest of the recording.
+Not just "there was a spike", but why: the game was loading data, another program got in the way, video memory ran out, a clock dropped. And what limited the frame rate: the graphics card, the processor or, say, an AI model that occupied the graphics card. A cause counts only if it is clearly more common during stutters than in the rest of the recording.
 
 ![Causes of stutters in a recording](docs/screenshots/stutters-en.png)
 

@@ -17,4 +17,19 @@
 
 Missing samples break continuous conditions and are never replaced with zero; chart lines break at gaps. Windows events (WHEA hardware errors, firmware CPU speed limit, display driver reset, disk errors, low virtual memory, sleep/resume) are placed on the same timeline. Coinciding in time is never presented as proof of cause. FPS formulas: average = 1000 / mean frame time, 1 % low = 1000 / 99th percentile, 0.1 % low = 1000 / 99.9th percentile (nearest rank).
 
+## What limited the frame rate
+
+Every second of a recording under load (graphics card or processor ≥ 30 %) gets one answer, in this order:
+
+1. **Graphics card** — ≥ 95 % busy, and ≥ 80 % of that time goes into frames of the game itself.
+2. **Processor** — ≥ 90 % busy as a whole.
+3. **One thread** — a thread of the game is ≥ 90 % busy while the graphics card waits (< 85 %). Not counted when the game holds the frame rate itself.
+4. **Another program on the graphics card** — ≥ 90 % busy, but less than half of it for the game.
+5. **Video memory** ≥ 97 % full or less than 5 % of the **RAM** free — only when none of the above is at its limit.
+6. Otherwise **something else**: a frame cap, V-Sync, the engine, the drive.
+
+**The game holds the frame rate itself** when its busiest thread is usually below 60 %, or when ≥ 70 % of the frames are within 4 % of the median. "Would an upgrade help?" then gives no estimate: the frame counter takes a wait inside the game for processor work.
+
+The limits were chosen from measurements with a small test game (`tools/dev/cap-test.ps1`, `spike-test.ps1`, `fakegame-test.ps1`). They have not been checked with many real games yet.
+
 [← Back to README](../README.md)

@@ -9,6 +9,9 @@ Start on Home: **"What happened?"** leads from the problem to the right page. Vo
 1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself.
 2. Open **Games**. The **Summary** begins with the answer: average FPS, 1 % low, how many stutters there were and why. Stutters that could be examined are named together with their culprit.
 3. **Game history…** tells whether the game has become lastingly better or worse, and what changed on the PC at that time. It needs at least 7 recordings longer than 3 minutes; bad news also appears on Home.
+4. Before playing, close what calculates on the graphics card: AI programs, video exports. If such a program holds much video memory, Volt says so when the game starts.
+
+**Before you buy a new part**, turn off the frame-rate limit and V-Sync in the game and record again. With a limit Volt cannot tell what would help.
 
 Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with the game minimised does not count.
 
@@ -21,7 +24,11 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 1. Open **Crashes**: the main suspect, the evidence and steps in order. Sudden stops without a blue screen are listed separately.
 2. Follow the steps, change one thing at a time and mark it as done: Volt tracks whether the crashes stopped.
-3. **Keep Volt running.** It remembers the last minutes, so after a crash you see temperatures, load and memory right before it.
+3. **Keep Volt running.** It remembers the last minutes, so after a crash you see temperatures, load, memory and power drawn right before it.
+
+**The PC goes off or restarts without a blue screen?** Compare the recordings of several such cases. If it goes off at peak power, the power supply is the first suspect; if at idle, the mains, the socket and the cables.
+
+**Games simply close?** Look for "Windows ran out of memory" on Crashes: the modules may be fine while the page file is too small.
 
 The first step is usually the **Memory test**: close other programs and choose at least 4 passes. A single error settles the question.
 
