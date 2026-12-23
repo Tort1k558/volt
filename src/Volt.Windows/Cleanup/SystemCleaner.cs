@@ -141,7 +141,10 @@ public static class SystemCleaner
         return list;
     }
 
-    public static CleanResult Clean(IEnumerable<CleanCategory> categories, CancellationToken cancellation = default)
+    public static CleanResult Clean(IEnumerable<CleanCategory> categories, CancellationToken cancellation = default) => Clean(categories, null, cancellation);
+
+    /// <param name="listed">For tests: called when the list is made and nothing has been deleted yet.</param>
+    internal static CleanResult Clean(IEnumerable<CleanCategory> categories, Action? listed, CancellationToken cancellation = default)
     {
         var result = new CleanResult();
         foreach (var c in categories)
@@ -157,6 +160,8 @@ public static class SystemCleaner
             }
             var folders = c.Recursive ? c.Roots.SelectMany(root => OldFolders(root, c.MinAgeHours)).ToList() : [];
             var units = EnumerateTargets(c, cancellation).ToList().GroupBy(f => c.MinAgeHours > 0 && TopFolder(c.Roots, f.FullName) is { Length: > 0 } top ? top : f.FullName, StringComparer.OrdinalIgnoreCase);
+            listed?.Invoke();
+            var real = c.Roots.Select(SafeDelete.RealPath).OfType<string>().ToList();
             foreach (var unit in units)
             {
                 cancellation.ThrowIfCancellationRequested();
@@ -164,18 +169,8 @@ public static class SystemCleaner
                 if (unit.Count() > 1 && unit.Any(InUse)) { result.Skipped += unit.Count(); continue; }
                 foreach (var f in unit)
                 {
-                    try
-                    {
-                        long length = f.Length;
-                        if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes &= ~FileAttributes.ReadOnly;
-                        f.Delete();
-                        result.FreedBytes += length;
-                        result.Deleted++;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        result.Skipped++;
-                    }
+                    if (SafeDelete.File(f.FullName, real)) { result.FreedBytes += f.Length; result.Deleted++; }
+                    else result.Skipped++;
                 }
             }
             RemoveEmpty(folders);

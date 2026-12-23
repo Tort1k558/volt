@@ -60,6 +60,62 @@ public class CleanerSafetyTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Root, "_MEI1234")));
     }
 
+    private static void Junction(string link, string target)
+    {
+        using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        p.WaitForExit();
+        Assert.True(Directory.Exists(link));
+    }
+
+    /// <summary>The list is made first and worked off later; until then a name may lead somewhere else.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(24)]
+    public void A_folder_exchanged_for_a_link_after_the_listing_leads_nowhere(double hours)
+    {
+        Make(@"app\data.bin", 30, 30);
+        string elsewhere = Path.Combine(_temp.Path, "Documents"), precious = Path.Combine(elsewhere, "data.bin");
+        Directory.CreateDirectory(elsewhere);
+        File.WriteAllText(precious, "precious");
+        var result = SystemCleaner.Clean([Category with { MinAgeHours = hours }], () =>
+        {
+            Directory.Move(Path.Combine(Root, "app"), Path.Combine(_temp.Path, "moved"));
+            Junction(Path.Combine(Root, "app"), elsewhere);
+        });
+        Assert.True(File.Exists(precious), "a file outside the folder was deleted");
+        Assert.Equal((0, 1), (result.Deleted, result.Skipped));
+    }
+
+    [Fact]
+    public void A_temporary_folder_moved_to_another_place_by_a_link_above_it_is_still_cleaned()
+    {
+        string old = Make("old.tmp", 5, 5), link = Path.Combine(_temp.Path, "link");
+        Junction(link, _temp.Path);
+        SystemCleaner.Clean([Category with { Roots = [Path.Combine(link, "Temp")] }]);
+        Assert.False(File.Exists(old));
+    }
+
+    [Fact]
+    public void A_single_file_a_program_has_open_stays_even_if_the_program_would_allow_it()
+    {
+        string open = Make("open.tmp", 5, 5), readOnly = Make("readonly.tmp", 5, 5);
+        File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+        using (new FileStream(open, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) SystemCleaner.Clean([Category]);
+        Assert.True(File.Exists(open));
+        Assert.False(File.Exists(readOnly));
+        SystemCleaner.Clean([Category]);
+        Assert.False(File.Exists(open));
+    }
+
+    [Fact]
+    public void Very_long_paths_are_cleaned_as_well()
+    {
+        string file = Make(Path.Combine([.. Enumerable.Repeat(new string('d', 60), 6), "deep.tmp"]), 5, 5);
+        Assert.True(file.Length > 300);
+        Assert.Equal(1, SystemCleaner.Clean([Category]).Deleted);
+        Assert.False(File.Exists(file));
+    }
+
     [Fact]
     public void New_empty_folders_wait_for_their_files()
     {

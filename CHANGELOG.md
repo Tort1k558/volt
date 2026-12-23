@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.84.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Cleanup deletes a file only when it really lies in the folder being cleaned.** The list is made first and worked off afterwards, by name. If a folder was exchanged for a link in between, the name led out of the temporary folder, and Volt usually runs as administrator. Now each file is opened, Windows says where it really is, and that very file is deleted. Links that already existed were never followed.
+- **A single temporary file that a program has open stays**, even if the program would allow it to be deleted. Until now this was checked only for files in folders.
+
+### Tested
+- Both cases were reproduced with the old code in a temporary folder: it deleted a file outside and an open one. 6000 files take about 0.05 ms longer each. The way for FAT32 and exFAT, which know only the older kind of deletion, was not tried.
+- Moving folders to another drive was reviewed as well: every copied file is forced onto the drive and compared before the original goes. Nothing had to be changed.
+
+### По-русски
+- **Очистка удаляет файл, только убедившись, что он действительно лежит в очищаемой папке.** Раньше подмена папки ссылкой во время очистки могла увести её в чужое место.
+- Временный файл, открытый программой, больше не удаляется.
+
 ## [0.83.0-alpha.1] — 2026-12-24
 
 ### Added
