@@ -38,6 +38,7 @@ public static class HealthCheck
             Storage(items, disks ?? DiskDetails.Read(), system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
         }, "storage");
         Try(() => PageFile(items), "memory");
+        Try(() => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
         Try(() => Devices(items, drivers), "devices");
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
@@ -170,6 +171,15 @@ public static class HealthCheck
         var mute = disks.Except(unknown).Where(d => !d.ReliabilityAvailable && d.Nvme is null && d.Smart.Count == 0).ToList();
         if (mute.Count > 0) items.Add(new("storage", "disk.noCounters", HealthLevel.NotChecked, string.Join(", ", mute.Select(d => d.Model))));
         if (fine > 0 && fine == disks.Count) items.Add(new("storage", "disk.healthy", HealthLevel.Ok, fine.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Once may have been an experiment; twice in a month is a habit.</summary>
+    internal static void Shortage(List<HealthItem> items, Crashes.ShortageReport? s)
+    {
+        if (s is not { RecentCount: >= 2 } || s.Advice == "grown") return;
+        static string Gb(long b) => (b / (double)(1L << 30)).ToString("0", CultureInfo.InvariantCulture);
+        items.Add(new("memory", s.Advice == "small" ? "memory.shortSmall" : "memory.short", HealthLevel.Warning, s.RecentCount.ToString(CultureInfo.InvariantCulture),
+            s.Programs.Count > 0 ? s.Programs[0].Name : "?", s.Programs.Count > 0 ? Gb(s.Programs[0].MostBytes) : "?", Gb(s.LimitBytes), Gb(s.RamBytes)));
     }
 
     private static void PageFile(List<HealthItem> items)

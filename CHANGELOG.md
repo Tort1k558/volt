@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.77.0-alpha.1] — 2026-12-23
+
+### Added
+- **"Windows ran out of memory" on Crashes.** Games that close "for no reason" often got no more memory although the modules are fine. Windows notes every such moment with the largest programs, but tells nobody. Volt shows how often it happened, which games and programs were the largest, and whether the page file is too small, the programs are too large, or the limit has grown since. The health check warns when it happened at least twice in the last 30 days.
+
+### Tested
+- With the real log of the development PC: 148 such moments in a year, 147 of them while the limit was 30 GB with 24 GB of memory, mostly with GTA 5, Cyberpunk 2077 and CS2 among the largest. Whether a game closed at those moments is not in the log. The warning of the health check was tested on made-up events.
+
+### По-русски
+- **«Сбои» показывают, когда Windows не хватало памяти** и какие игры в это время занимали больше всего. Из-за этого игры вылетают, даже если планки исправны.
+- Volt подскажет, мал ли файл подкачки, а «Проверка ПК» предупредит, если это повторяется.
+
 ## [0.76.0-alpha.1] — 2026-12-23
 
 ### Fixed

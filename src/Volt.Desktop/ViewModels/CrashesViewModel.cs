@@ -133,6 +133,17 @@ public sealed partial class CrashesViewModel : PageViewModel
     }
     public ObservableCollection<DriverCount> TopDrivers { get; } = [];
 
+    // ---- not enough memory ----
+    private ShortageReport? _shortage;
+    public bool HasShortage => _shortage is not null;
+    public string ShortageSummary => _shortage is { } s ? Loc.F("short.summary", s.Count, s.LastUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture)) : "";
+    public string ShortagePrograms => _shortage is { Programs.Count: > 0 } s ? Loc.F("short.who", string.Join(", ", s.Programs.Select(p => Loc.F("short.program", FreezeReport.Friendly(p.Name), Gb(p.MostBytes), p.Times)))) : "";
+    public string ShortageAdvice => _shortage is { } s ? Loc.F("short.advice." + s.Advice, Gb(s.LimitBytes), Gb(s.RamBytes), Gb(s.LimitNowBytes)) : "";
+    public bool ShortagePageFile => _shortage is { Advice: "small" };
+    private RelayCommand? _openPageFile;
+    public RelayCommand OpenPageFileCommand => _openPageFile ??= new RelayCommand(() => Main.Navigate(Main.Optimization));
+    private static string Gb(long bytes) => (bytes / (double)(1L << 30)).ToString("0", Loc.Instance.Localizer.Culture);
+
     public sealed record AppCrashRow(string Title, string Detail, bool IsGpu);
     public ObservableCollection<AppCrashRow> AppCrashRows { get; } = [];
     private string _appSummary = "";
@@ -171,6 +182,8 @@ public sealed partial class CrashesViewModel : PageViewModel
                 AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.App, g.Module.Length > 0 ? g.Module : "?", g.Count),
                     Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind), g.ModuleKind == "gpu"));
             AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
+            _shortage = await Task.Run(() => MemoryShortages.Report(MemoryShortages.Read(), DateTime.UtcNow, MemoryShortages.LimitNow()));
+            foreach (string p in new[] { nameof(HasShortage), nameof(ShortageSummary), nameof(ShortagePrograms), nameof(ShortageAdvice), nameof(ShortagePageFile) }) Raise(p);
             NeedsAdmin = needsAdmin;
             var (rows, history, stopRows) = await Task.Run(() =>
             {

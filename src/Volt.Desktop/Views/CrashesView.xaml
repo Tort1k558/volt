@@ -156,6 +156,18 @@
                     <TextBlock Text="{i:T crash.topDriversNote}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
+            <!-- Programs that close because Windows has no memory left to promise -->
+            <Expander Style="{StaticResource RowCard}" Tag="{i:T short.title}" Visibility="{Binding HasShortage, Converter={StaticResource Visible}}">
+                <Expander.Header>
+                    <TextBlock><Run Text="{i:T short.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding ShortageSummary, Mode=OneWay}"/></TextBlock>
+                </Expander.Header>
+                <StackPanel Margin="4,6,0,0">
+                    <TextBlock Text="{i:T short.what}" Style="{StaticResource Body}"/>
+                    <TextBlock Text="{Binding ShortagePrograms}" Style="{StaticResource Body}" Margin="0,8,0,0"/>
+                    <TextBlock Text="{Binding ShortageAdvice}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                    <Button Content="{i:T short.open}" Command="{Binding OpenPageFileCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding ShortagePageFile, Converter={StaticResource Visible}}"/>
+                </StackPanel>
+            </Expander>
             <Expander Style="{StaticResource RowCard}" Tag="{i:T stop.title}" Visibility="{Binding HasStops, Converter={StaticResource Visible}}">
                 <Expander.Header>
                     <TextBlock><Run Text="{i:T stop.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding StopSummary, Mode=OneWay}"/></TextBlock>
