@@ -193,6 +193,7 @@
                                 <StackPanel Margin="0,4,0,4">
                                     <TextBlock Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"><Run Text="{Binding Time, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding What, Mode=OneWay}"/></TextBlock>
                                     <ContentControl Content="{Binding Recording}" ContentTemplate="{StaticResource LastMinute}" Focusable="False"/>
+                                    <TextBlock Text="{Binding PowerAdvice}" Style="{StaticResource Body}" Margin="2,6,0,0" Visibility="{Binding PowerAdvice, Converter={StaticResource Visible}}"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

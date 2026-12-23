@@ -16,7 +16,9 @@ public sealed class CrashRecording(long id, Volt.Core.Analysis.LastMoments m)
     public string Title => Loc.F("last.title", m.EndUtc.ToLocalTime().ToString("G", C));
     public string Cpu => Loc.F("last.cpu", N(m.CpuTemp), N(m.CpuLoad));
     public string Gpu => Loc.F("last.gpu", N(m.GpuTemp), N(m.GpuHotspot), N(m.GpuLoad));
-    public string Memory => Loc.F("last.ram", N(m.Memory), N(m.Commit));
+    public string Memory => Loc.F("last.ram", N(m.Memory), N(m.Commit)) + (double.IsFinite(m.PowerEnd) ? "\n" + Loc.F("last.power", N(m.PowerEnd), N(m.PowerPeak)) : "");
+    /// <summary>What the power drawn at the end says about a PC that went off without a trace.</summary>
+    public string PowerAdvice => m.PowerVerdict is { Length: > 0 } p ? Loc.T("last.power." + p) : "";
 }
 
 public sealed record StopGroup(string Kind, int Count, string Dates)
@@ -26,7 +28,11 @@ public sealed record StopGroup(string Kind, int Count, string Dates)
     public string CountText => $"{Count} ×";
 }
 
-public sealed record StopRow(string Time, string What, CrashRecording Recording);
+/// <param name="Traceless">Neither the button nor a shutdown: here the power supply is a suspect.</param>
+public sealed record StopRow(string Time, string What, CrashRecording Recording, bool Traceless)
+{
+    public string PowerAdvice => Traceless ? Recording.PowerAdvice : "";
+}
 
 public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
 {
@@ -140,7 +146,7 @@ public sealed partial class CrashesViewModel : PageViewModel
         CrashRecording Make(double temp) => new(0, new(DateTime.UtcNow.AddHours(-2), temp, 41, 68, 84, 97, 71, 78));
         if (_all.Count > 0) _all[0] = new CrashRow(_all[0].Info, Make(63));
         FilterRows();
-        StopRows.Add(new(DateTime.Now.AddDays(-19).ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop.button"), Make(97)));
+        StopRows.Add(new(DateTime.Now.AddDays(-19).ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop.restart"), new(0, new(DateTime.UtcNow.AddDays(-19), 74, 62, 71, 84, 98, 61, 58) { PowerEnd = 298, PowerPeak = 312 }), Traceless: true));
     }
     public ObservableCollection<DriverCount> TopDrivers { get; } = [];
 
@@ -202,7 +208,7 @@ public sealed partial class CrashesViewModel : PageViewModel
                 var find = Recordings(h);
                 return (crashes.OrderByDescending(c => c.TimeUtc).Select(c => new CrashRow(c, find(c.TimeUtc))).ToList(), h,
                     h.Stops.Select(s => (Stop: s, Recording: find(s.TimeUtc))).Where(x => x.Recording is not null).Take(5)
-                        .Select(x => new StopRow(x.Stop.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop." + x.Stop.Kind), x.Recording!)).ToList());
+                        .Select(x => new StopRow(x.Stop.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop." + x.Stop.Kind), x.Recording!, x.Stop.Kind is "power" or "restart")).ToList());
             });
             _all = rows;
             ShowStops(history, stopRows);

@@ -2188,5 +2188,9 @@
   "stop.dark.hours": "off for {0} h",
   "stop.series": "In series, blue screens included: {0}. A PC that goes down again soon after the start usually has a fault that lasts, in hardware or a driver, not a single accident.",
   "stop.series.one": "{0}, {1} times in {2} min",
-  "overview.attention.stops": "Went off suddenly in the last 7 days: {0}"
+  "overview.attention.stops": "Went off suddenly in the last 7 days: {0}",
+  "last.power": "Power: processor and graphics card took {0} W at the end, at most {1} W",
+  "last.power.load": "It went off while drawing close to the most of this recording. That fits a power supply that is too weak or worn, or its cables. Limit the power of the graphics card for a test: if it stops, the power supply is the first suspect.",
+  "last.power.calm": "It went off while drawing little, so overload of the power supply is unlikely. Look at the mains, the socket, loose cables and the Reset button first, then at the power supply itself and the board.",
+  "last.power.middle": "It went off under a medium load. That alone points nowhere; compare several such stops."
 }

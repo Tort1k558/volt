@@ -106,4 +106,34 @@ public class SuddenStopTests
         Assert.True(double.IsNaN(m.CpuTemp));
         Assert.Equal(75, m.Memory);
     }
+
+    private static SessionData Drawing(IReadOnlyList<double> cpu, IReadOnlyList<double> gpu, int silentAtEnd = 0)
+    {
+        long[] at = Enumerable.Range(0, cpu.Count).Select(i => i * 1000L).ToArray();
+        Series S(MetricRole role, IReadOnlyList<double> v) => new()
+        {
+            Metric = new(role.ToString(), "d", role.ToString(), MetricKind.Power, "W", "T", role), T = at, V = v.ToArray(),
+            S = v.Select((_, i) => i < v.Count - silentAtEnd ? SampleStatus.Ok : SampleStatus.ReadError).ToArray(),
+        };
+        return new() { Info = new(), Devices = [], FrameOffsetsMs = at, FrameUtcMs = at, Series = [S(MetricRole.CpuPower, cpu), S(MetricRole.GpuPower, gpu)] };
+    }
+
+    [Fact]
+    public void The_power_at_the_end_tells_a_peak_from_an_idle_desktop()
+    {
+        var peak = LastMoments.Of(Drawing([.. R(60, 300), .. R(90, 30)], [.. R(20, 300), .. R(200, 30)]))!;
+        Assert.Equal((290d, 290d, "load"), (peak.PowerEnd, peak.PowerPeak, peak.PowerVerdict));
+        var idle = LastMoments.Of(Drawing([.. R(90, 300), .. R(60, 30)], [.. R(200, 300), .. R(10, 30)]))!;
+        Assert.Equal((70d, 290d, "calm"), (idle.PowerEnd, idle.PowerPeak, idle.PowerVerdict));
+        Assert.Equal("middle", LastMoments.Of(Drawing([.. R(90, 300), .. R(80, 30)], [.. R(300, 300), .. R(110, 30)]))!.PowerVerdict);
+    }
+
+    [Fact]
+    public void Power_that_was_not_measured_at_the_end_is_not_judged()
+    {
+        Assert.Equal("", LastMoments.Of(Drawing(R(90, 100), R(200, 100), silentAtEnd: 30))!.PowerVerdict);
+        Assert.Equal("", LastMoments.Of(Data(R(60, 100), R(50, 100)))!.PowerVerdict);
+        // One jumping value is no peak.
+        Assert.Equal(116, LastMoments.Of(Drawing([.. R(60, 50), 340, .. R(60, 50)], R(0, 101)))!.PowerPeak);
+    }
 }

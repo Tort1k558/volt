@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.83.0-alpha.1] — 2026-12-24
+
+### Added
+- **The last minute before a crash shows the power drawn**: what processor and graphics card took together at the end, and the most of the recording. For a PC that went off without a trace Volt says what that means: close to the peak points to the power supply or its cables, little makes an overload unlikely. Volt does not claim to see the power supply itself: many boards do not report its voltages, and a drop of milliseconds falls between two readings.
+
+### Tested
+- With made-up recordings: off at the peak, off at idle, one jumping value, power not measured at the end. No recording of a real sudden stop exists yet. The limits (180 W and 75 % of the peak, 120 W) are a judgement, not a measurement.
+
+### По-русски
+- **В последней минуте перед сбоем видно потребление** процессора и видеокарты. Если ПК погас на пике, Volt укажет на блок питания, если в покое — на сеть и кабели.
+
 ## [0.82.0-alpha.1] — 2026-12-24
 
 ### Fixed
