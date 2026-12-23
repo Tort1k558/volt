@@ -301,7 +301,20 @@ public sealed class MainViewModel : ObservableObject
     public bool BackgroundRunning => Background.Running;
     public string BackgroundText => Background.Running
         ? Loc.F("background.on", Math.Min(Services.Settings.BackgroundMinutes, (int)(Background.ElapsedMs / 60_000)), Services.Settings.BackgroundMinutes)
-        : Loc.T("background.off");
+        : Loc.T(_noRoom ? "background.noRoom" : "background.off");
+    private bool _noRoom, _lookingForRoom;
+    private int _ticks;
+
+    /// <summary>Once a minute: the rolling recording comes back when there is room again.</summary>
+    private async Task LookForRoomAsync()
+    {
+        if (_lookingForRoom || !_started || Background.Running || !Services.Settings.BackgroundRecording) return;
+        _lookingForRoom = true;
+        try { _noRoom = await Task.Run(() => { if (!Background.HasRoom) return true; Background.Start(); return false; }); }
+        catch (Exception) { /* next minute */ }
+        finally { _lookingForRoom = false; }
+    }
+    private bool _started;
 
     public NavItem? SelectedNav
     {
@@ -465,15 +478,17 @@ public sealed class MainViewModel : ObservableObject
         });
 
         try { await ApplyRetentionAsync(ask: false); } catch (Exception) { }
+        if (Services.Settings.FolderMissing) ShowBanner(Loc.F("db.folderMissing", Services.Settings.DataDirectory), error: true);
+        if (Services.Database.InMemory) ShowBanner(Loc.T("db.noRoom"), error: true);
         if (AppServices.BrokenDatabase is { } broken) ShowBanner(Loc.F("db.recovered", System.IO.Path.GetFileName(broken)), error: true);
 
         // Only now, after recovery, start the rolling recording and the game watcher.
         try
         {
-            if (SensorsReady) await Task.Run(Background.Start);
+            ApplyGameWatcher();
+            if (SensorsReady) { _started = true; await LookForRoomAsync(); }
             Raise(nameof(BackgroundRunning));
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-            ApplyGameWatcher();
         }
         catch (Exception)
         {
@@ -487,6 +502,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(BackgroundText));
         Raise(nameof(BackgroundRunning));
         Tray?.Tick();
+        if (++_ticks % 60 == 0) _ = LookForRoomAsync();
         bool seen = Application.Current?.MainWindow is { IsVisible: true, WindowState: not WindowState.Minimized };
         if (seen || CurrentPage.TicksHidden) CurrentPage.OnTick();
     }

@@ -21,9 +21,14 @@ public sealed class BackgroundRecording : IDisposable
     public long ElapsedMs => _recorder?.ElapsedMs ?? 0;
     public long WindowMs => _services.Settings.BackgroundMinutes * 60_000L;
 
+    /// <summary>False when the drive is too full; then nothing is kept until there is room again.</summary>
+    public bool HasRoom => !_services.Database.InMemory && SessionRecorder.FreeSpace(_services.Database.FilePath) > SessionRecorder.MinFreeBytes * 3 / 2;
+
     public void Start()
     {
         if (Running || !_services.Settings.BackgroundRecording || !_services.Hub.IsOpen) return;
+        if (!HasRoom) return;
+        Stop(); // what is left of one that stopped by itself
         var hub = _services.Hub;
         _recorder = new SessionRecorder(_services.Database);
         var info = new SessionInfo

@@ -26,6 +26,8 @@ public sealed class SessionRecorder : IDisposable
     private readonly object _writeLock = new();
     private readonly System.Diagnostics.Stopwatch _sinceStored = new();
     private CrashLog? _log;
+    /// <summary>A log that takes no more, but still holds what the database does not have yet.</summary>
+    private CrashLog? _closedLog;
     private List<Frame> _frames = [];
     private List<VoltDatabase.PresentRow> _framePresents = [];
     private List<Volt.Core.Analysis.ActivitySample> _frameActivity = [];
@@ -60,25 +62,28 @@ public sealed class SessionRecorder : IDisposable
     /// <summary>Raised on the writer thread when recording stops by itself: a full disk or a write error.</summary>
     public event Action<SessionStatus>? AutoStopped;
 
+    /// <summary>Free space where the file lies; a drive may be mounted in a folder. long.MaxValue when unknown.</summary>
     public static long FreeSpace(string path)
     {
         try
         {
-            string? root = Path.GetPathRoot(Path.GetFullPath(path));
-            return root is null ? long.MaxValue : new DriveInfo(root).AvailableFreeSpace;
+            for (string? folder = Path.GetDirectoryName(Path.GetFullPath(path)); folder is not null; folder = Path.GetDirectoryName(folder))
+                if (Directory.Exists(folder)) return OperatingSystem.IsWindows() && GetDiskFreeSpaceEx(folder, out long free, out _, out _) ? free : new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace;
         }
-        catch (Exception)
-        {
-            return long.MaxValue;
-        }
+        catch (Exception) { /* unknown */ }
+        return long.MaxValue;
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetDiskFreeSpaceEx(string folder, out long available, out long total, out long free);
 
     public long Start(SessionInfo info, IReadOnlyList<DeviceInfo> devices, IReadOnlyList<MetricInfo> metrics, string kind = VoltDatabase.KindManual)
     {
         lock (_stateLock)
         {
             if (_recording) throw new InvalidOperationException("A session is already being recorded.");
-            if (_freeBytes() < MinFreeBytes) throw new IOException("Not enough free disk space to start recording.");
+            if (_db.InMemory || _freeBytes() < MinFreeBytes) throw new IOException("Not enough free disk space to start recording.");
 
             info.Status = SessionStatus.Recording;
             info.DurationMs = 0;
@@ -189,7 +194,13 @@ public sealed class SessionRecorder : IDisposable
             if (_log is not null && !full && frames.Count + presents.Count + activity.Count > 0)
             {
                 try { _log.Append(new(_nextSeq + _frames.Count, _offsetBase, frames, presents, activity)); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log.Delete(); _log = null; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // It stays until the database has everything: what it already holds is safe there.
+                    _log.Dispose();
+                    (_closedLog, _log) = (_log, null);
+                    store = true;
+                }
             }
             _frames.AddRange(frames);
             _framePresents.AddRange(presents);
@@ -218,16 +229,15 @@ public sealed class SessionRecorder : IDisposable
             _nextSeq += _frames.Count;
             Volatile.Write(ref _secured, _nextSeq);
             _log?.Reset();
+            _closedLog?.Delete();
+            _closedLog = null;
             return true;
         }
-        catch (SqliteException ex)
+        catch (Exception ex) when (ex is SqliteException or IOException)
         {
-            AutoStop(ex.SqliteErrorCode == 13 ? SessionStatus.StoppedLowDisk : SessionStatus.StoppedError);
-            return false;
-        }
-        catch (IOException)
-        {
-            AutoStop(SessionStatus.StoppedError);
+            // The log now holds the only copy of the last minute; the next start adds it to the recording.
+            bool noRoom = ex is SqliteException { SqliteErrorCode: 13 } || _freeBytes() < MinFreeBytes || FreeSpace(_db.FilePath) < 1 << 20;
+            AutoStop(noRoom ? SessionStatus.StoppedLowDisk : SessionStatus.StoppedError, keepLog: true);
             return false;
         }
         finally
@@ -238,20 +248,26 @@ public sealed class SessionRecorder : IDisposable
         }
     }
 
-    private void CloseLog()
+    private void CloseLog(bool keep = false)
     {
         _db.Detach(_sessionId);
-        lock (_writeLock) { _log?.Delete(); _log = null; }
+        lock (_writeLock)
+        {
+            if (keep) _log?.Dispose();
+            else { _log?.Delete(); _closedLog?.Delete(); }
+            (_log, _closedLog) = (null, null);
+        }
     }
 
-    private void AutoStop(SessionStatus status)
+    private void AutoStop(SessionStatus status, bool keepLog = false)
     {
         if (!_recording) return;
         _recording = false;
         _result = status;
         _stopRequested = true;
-        try { _db.FinishSession(_sessionId, status, ElapsedMs); CloseLog(); }
-        catch (Exception) { /* the session stays "recording" and is recovered as interrupted on next start */ }
+        try { _db.FinishSession(_sessionId, status, ElapsedMs); }
+        catch (Exception) { keepLog = true; /* the session stays "recording" and is recovered as interrupted on next start */ }
+        CloseLog(keepLog);
         AutoStopped?.Invoke(status);
     }
 

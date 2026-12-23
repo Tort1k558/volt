@@ -150,6 +150,7 @@ public sealed class MemoryViewModel : PageViewModel
     /// <summary>At the start of Volt: files a test that the PC did not survive. Returns what to tell the user.</summary>
     public string? TakeOver()
     {
+        if (Services.Database.InMemory) return null; // it could not be filed; the next start will do it
         if (_note.Take(DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } cut) return null;
         var e = cut.Entry;
         string text = e.Errors > 0 ? Loc.F("mem.answer.bad", e.Errors.ToString("N0", Culture)) : Loc.F("mem.answer.cut", e.Pass, e.Passes);

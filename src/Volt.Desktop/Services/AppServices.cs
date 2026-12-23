@@ -118,8 +118,8 @@ public sealed class AppServices : IDisposable
         }
         catch (Exception) when (dir != AppSettings.DefaultDirectory)
         {
-            // A custom directory that is no longer available: fall back to the default one instead of failing.
-            settings.DataDirectory = "";
+            // A custom directory that is not available: the default one for this time.
+            settings.FolderMissing = true;
             db = VoltDatabase.OpenOrRecover(AppSettings.DefaultDirectory, out broken);
         }
         BrokenDatabase = broken;

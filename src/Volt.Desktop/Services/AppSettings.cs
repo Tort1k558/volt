@@ -102,7 +102,9 @@ public sealed class AppSettings
 
     public static string SettingsPath => Path.Combine(DefaultDirectory, "settings.json");
 
-    public string EffectiveDataDirectory => string.IsNullOrWhiteSpace(DataDirectory) ? DefaultDirectory : DataDirectory;
+    public string EffectiveDataDirectory => FolderMissing || string.IsNullOrWhiteSpace(DataDirectory) ? DefaultDirectory : DataDirectory;
+    /// <summary>The chosen folder cannot be used this time, for example because its drive is not connected. The choice is kept.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool FolderMissing { get; set; }
 
     /// <summary>What happened to a damaged file at the start: "" nothing, "backup" the copy was used, "lost" there was none, "held" it is sound but could not be read.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Damage { get; private set; } = "";

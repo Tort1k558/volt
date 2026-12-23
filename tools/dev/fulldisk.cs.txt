@@ -1,0 +1,54 @@
+using Volt.Core.Model;
+using Volt.Storage;
+
+string root = args[0], filler = Path.Combine(root, "filler.bin");
+long Free() => new DriveInfo(root) is var _ && GetFree(root, out long f, out _, out _) ? f : -1;
+void Fill(long leave)
+{
+    using var s = new FileStream(filler, FileMode.OpenOrCreate, FileAccess.Write);
+    var block = new byte[1 << 20];
+    new Random(1).NextBytes(block);
+    s.Seek(0, SeekOrigin.End);
+    foreach (int size in new[] { 1 << 20, 64 << 10, 4096 })
+        try { while (Free() > leave + size) { s.Write(block, 0, size); s.Flush(true); } } catch (IOException) { try { s.SetLength(s.Length / 4096 * 4096); } catch (IOException) { } }
+}
+void Try(string what, Action a) { try { a(); Console.WriteLine($"{what}: ok"); } catch (Exception ex) { Console.WriteLine($"{what}: {ex.GetType().Name} {ex.Message}"); } }
+string Dir(string n) => Path.Combine(root, n);
+DeviceInfo[] devices = [new("g", DeviceKind.Other, "G")];
+MetricInfo[] metrics = Enumerable.Range(0, 60).Select(i => new MetricInfo("m" + i, "g", "M" + i, MetricKind.Other, "", "T")).ToArray();
+Frame At(int i) => new() { Utc = DateTime.UtcNow, OffsetMs = i * 1000, Readings = Enumerable.Range(0, 60).Select(k => new Reading(k, i + k, SampleStatus.Ok)).ToArray() };
+
+// An older database, closed properly and one left behind by a crash.
+using (var db = VoltDatabase.Open(Dir("old"))) db.SaveRun("x", DateTime.UtcNow, "s", "{}");
+Fill(0);
+Console.WriteLine($"free {Free()} bytes");
+Try("open a new database on a full drive", () => { using var db = VoltDatabase.OpenOrRecover(Dir("new"), out string? moved); Console.WriteLine("  moved " + moved); });
+Try("open the old database on a full drive", () => { using var db = VoltDatabase.OpenOrRecover(Dir("old"), out string? moved); Console.WriteLine($"  moved {moved}, runs {db.ListRuns("x").Count}"); });
+File.WriteAllText(Path.Combine(Dir("old"), VoltDatabase.RunningMarker), "");
+Try("the same after a crash", () => { using var db = VoltDatabase.OpenOrRecover(Dir("old"), out string? moved); Console.WriteLine($"  moved {moved}"); });
+File.Delete(filler);
+Try("the old database with room again", () => { using var db = VoltDatabase.OpenOrRecover(Dir("old"), out string? moved); Console.WriteLine($"  moved {moved}, runs {db.ListRuns("x").Count}"); });
+
+// The drive fills up in the middle of a recording. The recorder believes that there is room, as when another program is faster.
+SessionStatus? stopped = null;
+long id;
+using (var db = VoltDatabase.Open(Dir("rec")))
+{
+    using var recorder = new SessionRecorder(db, () => long.MaxValue);
+    recorder.AutoStopped += s => stopped = s;
+    id = recorder.Start(new SessionInfo { Name = "r", StartedUtc = DateTime.UtcNow, PeriodMs = 1000 }, devices, metrics);
+    int n = 0;
+    for (; n < 300; n++) recorder.OnFrame(At(n));
+    Thread.Sleep(2500); recorder.FlushNow();
+    for (; n < 340; n++) recorder.OnFrame(At(n));
+    Thread.Sleep(2500); // these forty are only in the log
+    Fill(0);
+    for (; n < 2340 && stopped is null; n += 100) { for (int k = 0; k < 100; k++) recorder.OnFrame(At(n + k)); Thread.Sleep(1200); recorder.FlushNow(); }
+    Console.WriteLine($"full while recording: sent {n}, stopped by itself: {stopped?.ToString() ?? "no"}, result {recorder.Stop()}, logs left {Directory.GetFiles(Dir("rec"), "*.log").Length}");
+}
+Try("reading it while the drive is full", () => { using var db = VoltDatabase.OpenOrRecover(Dir("rec"), out string? moved); Console.WriteLine($"  moved {moved}, recovered {db.RecoverInterrupted()}, frames {db.LoadSession(id)?.FrameOffsetsMs.Length}, status {db.LoadSession(id)?.Info.Status}"); });
+File.Delete(filler);
+Try("reading it with room again", () => { using var db = VoltDatabase.OpenOrRecover(Dir("rec"), out string? moved); Console.WriteLine($"  moved {moved}, recovered {db.RecoverInterrupted()}, frames {db.LoadSession(id)?.FrameOffsetsMs.Length}, status {db.LoadSession(id)?.Info.Status}, sound {db.QuickCheck()}"); });
+
+[System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+static extern bool GetFree(string directory, out long free, out long total, out long all);

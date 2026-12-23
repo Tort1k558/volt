@@ -161,13 +161,19 @@ public sealed class VoltDatabase : IDisposable
     public static VoltDatabase OpenOrRecover(string directory, out string? movedTo)
     {
         movedTo = null;
+        // Without any room SQLite cannot open even a sound database, or the first change fails. Volt has to start all the
+        // same: it is what finds the large files. Nothing is touched, and nothing is kept.
+        if (NoRoom(directory)) return OpenInMemory(directory);
         string marker = Path.Combine(directory, RunningMarker);
         // The marker survives only an abnormal end (crash, power loss): only then the slower page check runs.
         bool uncleanExit = MarkerIsStale(marker);
         try
         {
             var db = Open(directory);
-            if (!uncleanExit || db.QuickCheck()) { db.MarkRunning(); return db; }
+            bool sound;
+            try { sound = !uncleanExit || db.QuickCheck(); }
+            catch (SqliteException) { db.Dispose(); throw; }
+            if (sound) { db.MarkRunning(); return db; }
             db.Dispose();
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 11 or 26)
@@ -183,6 +189,20 @@ public sealed class VoltDatabase : IDisposable
         var fresh = Open(directory);
         fresh.MarkRunning();
         return fresh;
+    }
+
+    private static bool NoRoom(string directory) => SessionRecorder.FreeSpace(Path.Combine(directory, FileName)) < 4 << 20;
+
+    /// <summary>True when the drive was full at the start: the database is empty and vanishes at the end.</summary>
+    public bool InMemory { get; private init; }
+
+    internal static VoltDatabase OpenInMemory(string directory)
+    {
+        var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var db = new VoltDatabase(connection, Path.Combine(directory, FileName)) { InMemory = true };
+        db.Migrate();
+        return db;
     }
 
     public const string RunningMarker = "volt.running";
@@ -227,7 +247,7 @@ public sealed class VoltDatabase : IDisposable
                 return cmd.ExecuteScalar() as string == "ok";
             }
         }
-        catch (SqliteException) { return false; }
+        catch (SqliteException) when (!NoRoom(DirectoryPath)) { return false; }
     }
 
     public static VoltDatabase Open(string directory)
@@ -760,6 +780,7 @@ public sealed class VoltDatabase : IDisposable
     /// </summary>
     public int RecoverInterrupted()
     {
+        if (InMemory) return 0; // the logs on the drive belong to the real database, which will ask for them
         lock (_lock)
         {
             var open = new List<long>();
@@ -777,7 +798,21 @@ public sealed class VoltDatabase : IDisposable
                 cmd.Parameters.AddWithValue("$id", id);
                 interrupted += cmd.ExecuteNonQuery();
             }
-            // Logs whose recording was finished or no longer exists; one in use cannot be deleted.
+            // A recording that stopped because it could not be stored any more: its last minute is still in the log.
+            foreach (string log in Directory.EnumerateFiles(DirectoryPath, "recording-*.log").ToList())
+            {
+                if (!long.TryParse(Path.GetFileNameWithoutExtension(log)["recording-".Length..], out long id) || open.Contains(id)) continue;
+                using (var exists = Command("SELECT COUNT(*) FROM sessions WHERE id=$id;"))
+                {
+                    exists.Parameters.AddWithValue("$id", id);
+                    if ((long)exists.ExecuteScalar()! == 0) continue;
+                }
+                if (!Replay(id)) continue;
+                using var length = Command("UPDATE sessions SET duration_ms=MAX(duration_ms, COALESCE((SELECT MAX(offset_ms) FROM frames WHERE frames.session_id=sessions.id), 0)) WHERE id=$id;");
+                length.Parameters.AddWithValue("$id", id);
+                length.ExecuteNonQuery();
+            }
+            // Logs whose recording no longer exists; one in use cannot be deleted.
             foreach (string rest in Directory.EnumerateFiles(DirectoryPath, "recording-*.log"))
                 try { File.Delete(rest); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return interrupted;

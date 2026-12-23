@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.71.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Volt did not start when its drive was full**, just when "Disk space" is needed most. With less than 4 MB free it now starts without its database, says so and leaves the data alone; after making room and a restart everything is back.
+- **When the drive filled up during a recording, up to a minute was lost**, although Volt said that everything had been saved. That minute stays in the safety file and is added at the next start.
+- The rolling recording stopped silently on a full drive and stayed off. It says so now and returns by itself when there is room.
+- On an almost full drive the detection of games was not started either.
+- When the drive with a data folder of your own was not connected, Volt forgot the folder for good. It now uses the standard folder only for that time and says so.
+- Free space is measured correctly for drives mounted in a folder.
+
+### Tested
+- On a virtual drive filled to the last bytes: starting with and without existing data, after a crash, and filling up during a recording (440 of 440 frames kept, 300 before). The missing data folder and the return of the rolling recording were not tried with a running Volt.
+
+### По-русски
+- **Volt запускается и на полностью забитом диске**: раньше в этот момент он выдавал ошибку.
+- **Если место кончилось во время записи, последняя минута больше не пропадает.**
+- Фоновая запись возвращается сама, когда место появилось, а папка данных на отключённом диске не забывается.
+
 ## [0.70.0-alpha.1] — 2026-12-23
 
 ### Fixed
