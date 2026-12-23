@@ -104,7 +104,7 @@ public sealed class AppSettings
 
     public string EffectiveDataDirectory => string.IsNullOrWhiteSpace(DataDirectory) ? DefaultDirectory : DataDirectory;
 
-    /// <summary>What happened to a damaged file at the start: "" nothing, "backup" the copy was used, "lost" there was none.</summary>
+    /// <summary>What happened to a damaged file at the start: "" nothing, "backup" the copy was used, "lost" there was none, "held" it is sound but could not be read.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string Damage { get; private set; } = "";
 
     public static AppSettings Load() => Load(SettingsPath);
@@ -120,14 +120,14 @@ public sealed class AppSettings
         }
         // Set aside, so that the next save neither writes over it nor makes it the copy.
         if (damaged) try { File.Move(path, path + ".damaged", overwrite: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        if (Read(path + ".bak", out _) is { } copy) { copy.Damage = "backup"; return copy; }
-        return new AppSettings { Damage = "lost" };
+        if (Read(path + ".bak", out _) is { } copy) { copy.Damage = damaged || !File.Exists(path) ? "backup" : "held"; return copy; }
+        return new AppSettings { Damage = damaged ? "lost" : "held" };
     }
 
     private static AppSettings? Read(string path, out bool damaged)
     {
         damaged = false;
-        for (int attempt = 0; attempt < 5; attempt++)
+        for (int attempt = 0; attempt < 30; attempt++)
         {
             try
             {

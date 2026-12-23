@@ -70,7 +70,18 @@ public class SettingsFileTests
         using var dir = new TempDir();
         var (_, file) = Saved(dir, 45, 60);
         var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
-        _ = Task.Run(async () => { await Task.Delay(150); hold.Dispose(); });
+        // A thread of its own: the shared ones may all be busy with other tests.
+        new Thread(() => { Thread.Sleep(150); hold.Dispose(); }) { IsBackground = true }.Start();
+        Assert.Equal((60, ""), (AppSettings.Load(file) is var s ? s.BackgroundMinutes : 0, s.Damage));
+    }
+
+    [Fact]
+    public void A_file_that_stays_held_is_not_called_damaged_and_stays_where_it_is()
+    {
+        using var dir = new TempDir();
+        var (_, file) = Saved(dir, 45, 60);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) Assert.Equal((45, "held"), (AppSettings.Load(file) is var s ? s.BackgroundMinutes : 0, s.Damage));
+        Assert.False(File.Exists(file + ".damaged"));
         Assert.Equal(60, AppSettings.Load(file).BackgroundMinutes);
     }
 }

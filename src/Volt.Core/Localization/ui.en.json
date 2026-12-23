@@ -2154,5 +2154,6 @@
   "stab.v.noVram.advice": "There was no free video memory. Close games and other programs that use the graphics card and repeat it.",
   "stab.v.battery": "At least part of this was on battery, where a laptop runs slower and hides problems: repeat it with the charger connected.",
   "settings.damaged.backup": "The settings file was damaged, probably when the PC went down. Volt has taken its copy; the last change may be missing.",
-  "settings.damaged.lost": "The settings file was damaged and there was no copy, so Volt starts with the standard settings. If you had chosen your own data folder, choose it again in Settings: the recordings are still there."
+  "settings.damaged.lost": "The settings file was damaged and there was no copy, so Volt starts with the standard settings. If you had chosen your own data folder, choose it again in Settings: the recordings are still there.",
+  "settings.damaged.held": "Another program is holding the settings file, so Volt runs with an older copy. Restart Volt before you change settings."
 }
