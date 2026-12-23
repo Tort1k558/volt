@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.50.1-alpha.1] — 2026-12-23
+
+### Fixed
+- **0.50.0 lost up to a minute before a crash instead of saving it.** After the restart the background recording was turned into "Before the crash" before its log had been read, and the log was then deleted. Please update from 0.50.0.
+
+### Tested
+- New bench `tools/dev/kill-test.ps1`: a real Volt is killed and the end of its recording is compared with the clock. Lost before the end: 2.4 s with 0.49, 33.6 s with 0.50.0, and 0.5 and 1.6 s now. The test of 0.50.0 had only compared the recording with itself.
+
+### По-русски
+- **Исправлена ошибка версии 0.50.0**: из-за неё могла пропасть последняя минута перед сбоем. Теперь теряется около одной секунды.
+
 ## [0.50.0-alpha.1] — 2026-12-23
 
 ### Fixed

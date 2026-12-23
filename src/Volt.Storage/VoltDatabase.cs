@@ -752,15 +752,19 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
-    /// <summary>Ids of background sessions and their status (for recovery after a crash).</summary>
+    /// <summary>
+    /// Ids of background sessions and their status (for recovery after a crash). Abandoned ones are first completed from
+    /// their crash log; the one of a Volt that is still running is left out.
+    /// </summary>
     public List<(long Id, SessionStatus Status)> BackgroundSessions()
     {
         lock (_lock)
         {
             var list = new List<(long, SessionStatus)>();
-            using var cmd = Command("SELECT id, status FROM sessions WHERE kind='background';");
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read()) list.Add((reader.GetInt64(0), (SessionStatus)reader.GetInt32(1)));
+            using (var cmd = Command("SELECT id, status FROM sessions WHERE kind='background';"))
+            using (var reader = cmd.ExecuteReader())
+                while (reader.Read()) list.Add((reader.GetInt64(0), (SessionStatus)reader.GetInt32(1)));
+            list.RemoveAll(s => !Replay(s.Item1));
             return list;
         }
     }

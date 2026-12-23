@@ -158,4 +158,23 @@ public class CrashLogTests
         Assert.Equal(36, db.LoadPresentFrames(id).Count);
         recorder.Stop();
     }
+
+    /// <summary>The minutes before a crash are looked at before ordinary recordings are closed; they must be complete by then.</summary>
+    [Fact]
+    public void The_background_recording_is_complete_when_it_is_looked_at()
+    {
+        using var live = new TempDir();
+        using var cut = new TempDir();
+        using var db = VoltDatabase.Open(live.Path);
+        using var recorder = new SessionRecorder(db);
+        long id = recorder.Start(new SessionInfo { Name = "Background", StartedUtc = Start, PeriodMs = 1000 }, Devices, Metrics, VoltDatabase.KindBackground);
+        Add(recorder, 0, 15);
+        WaitForLog(recorder, 15);
+        Assert.Empty(db.BackgroundSessions()); // its own recording is still running
+        Copy(live.Path, cut.Path);
+        recorder.Stop();
+        using var after = VoltDatabase.Open(cut.Path);
+        Assert.Equal((id, SessionStatus.Recording), Assert.Single(after.BackgroundSessions()));
+        Assert.Equal(15, after.LoadSession(id)!.FrameOffsetsMs.Length);
+    }
 }
