@@ -302,6 +302,10 @@ public sealed class MainViewModel : ObservableObject
     public string BackgroundText => Background.Running
         ? Loc.F("background.on", Math.Min(Services.Settings.BackgroundMinutes, (int)(Background.ElapsedMs / 60_000)), Services.Settings.BackgroundMinutes)
         : Loc.T(_noRoom ? "background.noRoom" : "background.off");
+    private readonly Volt.Core.Sampling.KeepAwake _awake = new("Volt: a check or a search is running");
+    /// <summary>Work people start and leave alone. A recording does not count: it may end with the sleep.</summary>
+    private bool LongWork => Memory.MemRunning || Stress.AnyRunning || Recovery.Running || Space.Working || Space.Map.Busy || Benchmark.Running || DiskSpeed.Running
+        || Latency.Running || DriverDelay.Running || Optimization.Busy || Drivers.Updates.Busy;
     private bool _noRoom, _lookingForRoom;
     private int _ticks;
 
@@ -503,6 +507,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(BackgroundRunning));
         Tray?.Tick();
         if (++_ticks % 60 == 0) _ = LookForRoomAsync();
+        _awake.Active = LongWork;
         bool seen = Application.Current?.MainWindow is { IsVisible: true, WindowState: not WindowState.Minimized };
         if (seen || CurrentPage.TicksHidden) CurrentPage.OnTick();
     }
@@ -714,6 +719,7 @@ public sealed class MainViewModel : ObservableObject
     public void Shutdown()
     {
         _timer.Stop();
+        _awake.Dispose();
         _games?.Dispose();
         _overlay?.Close();
         Background.Stop();

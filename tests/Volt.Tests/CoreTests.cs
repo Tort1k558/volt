@@ -176,15 +176,39 @@ public class SamplerTests
     }
 
     [Fact]
-    public void Suspend_is_visible_as_a_jump_in_offsets_even_if_the_monotonic_clock_stood_still()
+    public void A_corrected_time_of_day_is_not_a_gap_but_sleep_is()
     {
         using var hub = new SensorHub([new FakeSource("s", Load())]);
         hub.Open();
-        var a = hub.PollOnce(1000, Start.AddSeconds(1));
-        // Monotonic clock advanced by 1 s, wall clock by 10 minutes: the machine slept.
-        var b = hub.PollOnce(2000, Start.AddSeconds(601));
-        Assert.Equal(1000, a.OffsetMs);
-        Assert.Equal(601_000, b.OffsetMs);
+        Assert.Equal(1000, hub.PollOnce(1000, Start.AddSeconds(1)).OffsetMs);
+        Assert.Equal(2000, hub.PollOnce(2000, Start.AddHours(3)).OffsetMs); // Windows has set the clock
+        Assert.Equal(602_000, hub.PollOnce(602_000, Start.AddHours(3).AddMinutes(10)).OffsetMs); // ten minutes of sleep
+    }
+
+    [Fact]
+    public void The_clock_of_checks_stands_still_when_its_time_does()
+    {
+        long now = 0;
+        var c = new AwakeClock(() => now);
+        c.Start(); now += TimeSpan.TicksPerMinute;
+        Assert.Equal(TimeSpan.FromMinutes(1), c.Elapsed);
+        c.Stop(); now += TimeSpan.TicksPerHour;
+        Assert.Equal((TimeSpan.FromMinutes(1), false), (c.Elapsed, c.IsRunning));
+        c.Start(); now += TimeSpan.TicksPerMinute;
+        Assert.Equal(TimeSpan.FromMinutes(2), c.Elapsed);
+        c.Restart();
+        Assert.Equal(TimeSpan.Zero, c.Elapsed);
+        var real = AwakeClock.StartNew(); Thread.Sleep(200);
+        Assert.InRange(real.Elapsed.TotalMilliseconds, 150, 5000);
+    }
+
+    [Fact]
+    public void Windows_accepts_the_request_to_stay_awake()
+    {
+        using var awake = new KeepAwake("test") { Active = true };
+        Assert.True(awake.Active);
+        awake.Active = false;
+        Assert.False(awake.Active);
     }
 
     [Fact]

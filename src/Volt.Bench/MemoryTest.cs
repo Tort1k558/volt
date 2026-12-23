@@ -39,7 +39,7 @@ public sealed class MemoryTest : IDisposable
     private readonly MemoryTestOptions _options;
     private readonly List<(IntPtr Ptr, long Bytes, bool Locked)> _blocks = [];
     private readonly ConcurrentErrors _errors = new();
-    private readonly Stopwatch _clock = new();
+    private readonly Volt.Core.Sampling.AwakeClock _clock = new();
     private CancellationTokenSource _cts = new();
     private Thread? _runner;
     private volatile int _pass;

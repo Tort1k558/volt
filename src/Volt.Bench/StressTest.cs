@@ -70,7 +70,7 @@ public sealed class StressTest : IDisposable
     private readonly List<NativeBuffer> _blocks = [];
     private readonly object _errorLock = new();
     private readonly List<StressError> _errors = [];
-    private readonly Stopwatch _clock = new();
+    private readonly Volt.Core.Sampling.AwakeClock _clock = new();
     private Thread? _watchdog;
     private long _cpuChunks, _memoryPasses, _memoryBytes;
     private int _errorCount;
@@ -195,7 +195,7 @@ public sealed class StressTest : IDisposable
     {
         int i = index, core = -1, failures = 0;
         long turn = -1, checks = 0;
-        var turnClock = Stopwatch.StartNew();
+        var turnClock = Volt.Core.Sampling.AwakeClock.StartNew();
         var slice = Slice;
         ThreadPin? pin = null;
         try

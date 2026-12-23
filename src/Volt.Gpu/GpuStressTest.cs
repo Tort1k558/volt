@@ -50,7 +50,7 @@ public sealed class GpuStressTest : IDisposable
     private readonly GpuStressOptions _options;
     private readonly Func<double?> _temperature;
     private readonly CancellationTokenSource _cts = new();
-    private readonly Stopwatch _clock = new();
+    private readonly Volt.Core.Sampling.AwakeClock _clock = new();
     private Thread? _thread;
     private long _computePasses, _computeErrors, _vramPasses, _vramErrors, _vramBytes;
     private volatile GpuStressStop _stop;

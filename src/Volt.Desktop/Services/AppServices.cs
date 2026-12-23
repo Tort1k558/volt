@@ -59,7 +59,8 @@ public sealed class AppServices : IDisposable
     }
 
     /// <summary>Whether a frame says something about the game: not while it was minimised or the player was in another window.</summary>
-    public bool Counts(Volt.Windows.Frames.PresentFrame f) => !_away.During(f.ProcessId, f.QpcMs, f.QpcMs + f.FrameTimeMs);
+    /// <remarks>A "frame" of half a minute is a sleeping PC or a halted program; one of them would ruin the average of an hour.</remarks>
+    public bool Counts(Volt.Windows.Frames.PresentFrame f) => f.FrameTimeMs < 30_000 && !_away.During(f.ProcessId, f.QpcMs, f.QpcMs + f.FrameTimeMs);
 
     /// <summary>Notes a pause in the recording, so that the gap in the chart explains itself.</summary>
     private void NoteAway(Volt.Windows.Frames.PresentFrame f, bool counts)

@@ -35,9 +35,6 @@ public sealed class SensorHub : IDisposable
     private CancellationTokenSource? _cts;
     private volatile int _periodMs;
     private long _tick;
-    private long _sleepCorrectionMs;
-    private long _lastMonoMs = -1;
-    private DateTime _lastUtc;
 
     public SensorHub(IEnumerable<ISensorSource> sources, int periodMs = 1000)
     {
@@ -158,22 +155,14 @@ public sealed class SensorHub : IDisposable
         }
     }
 
-    /// <summary>Takes one frame. Public so that tests and tools can drive the hub without a thread.</summary>
+    /// <summary>
+    /// Takes one frame. Public so that tests and tools can drive the hub without a thread. The monotonic clock of Windows goes
+    /// on during sleep, so a sleep is a gap by itself; the time of day must not be used for that, Windows corrects it.
+    /// </summary>
     public Frame PollOnce(long monotonicMs, DateTime utc)
     {
         lock (_pollLock)
         {
-            // If wall time advanced much further than the monotonic clock, the PC was suspended and the clock
-            // did not count it. Shift offsets so that the pause is visible as a gap instead of being hidden.
-            if (_lastMonoMs >= 0)
-            {
-                long monoDelta = monotonicMs - _lastMonoMs;
-                long utcDelta = (long)(utc - _lastUtc).TotalMilliseconds;
-                if (utcDelta - monoDelta > 3L * _periodMs) _sleepCorrectionMs += utcDelta - monoDelta;
-            }
-            _lastMonoMs = monotonicMs;
-            _lastUtc = utc;
-
             long tick = _tick++;
             foreach (var (source, baseIndex) in _open)
             {
@@ -191,7 +180,7 @@ public sealed class SensorHub : IDisposable
                 }
             }
 
-            var frame = new Frame { Utc = utc, OffsetMs = monotonicMs + _sleepCorrectionMs, Readings = _sink.ToArrayAndClear() };
+            var frame = new Frame { Utc = utc, OffsetMs = monotonicMs, Readings = _sink.ToArrayAndClear() };
             Live.Append(frame, _periodMs);
             return frame;
         }

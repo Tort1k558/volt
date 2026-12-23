@@ -179,6 +179,7 @@ public sealed partial class StressViewModel : PageViewModel
             return;
         }
         _runStartedUtc = DateTime.UtcNow;
+        _runClock.Restart();
         // Memory share is lowered so that the GPU test and Windows keep enough RAM.
         _durationOverride = duration;
         Start(confirm: false);

@@ -64,6 +64,7 @@ public sealed partial class StressViewModel
 {
     private StabilityProfile? _profile, _runProfile;
     private DateTime _runStartedUtc;
+    private readonly Volt.Core.Sampling.AwakeClock _runClock = new();
     private bool _profileActive, _hasVerdict, _verdictOk;
     private long _lastCpuErrors;
     private IReadOnlyList<int> _lastFailedCores = [];
@@ -189,6 +190,7 @@ public sealed partial class StressViewModel
         Raise(nameof(HasResultSession));
         _runProfile = p;
         _runStartedUtc = DateTime.UtcNow;
+        _runClock.Restart();
         Gpu.ResetResult();
         _lastCpuErrors = 0;
         _lastCpuReason = StressStopReason.None;
@@ -246,7 +248,7 @@ public sealed partial class StressViewModel
             RaisePhase();
             return;
         }
-        var elapsed = DateTime.UtcNow - _runStartedUtc;
+        var elapsed = _runClock.Elapsed;
         RunProgress = Math.Clamp(elapsed.TotalSeconds / Math.Max(1, _runProfile.Duration.TotalSeconds) * 100, 0, 100);
         RunElapsed = ValueFormatter.Duration((long)elapsed.TotalMilliseconds);
         RunRemaining = Loc.F("stab.remaining", ValueFormatter.Duration((long)Math.Max(0, (_runProfile.Duration - elapsed).TotalMilliseconds)));
@@ -272,7 +274,7 @@ public sealed partial class StressViewModel
     {
         Unmark();
         var p = _runProfile!;
-        var elapsed = DateTime.UtcNow - _runStartedUtc;
+        var elapsed = _runClock.Elapsed;
         long cpuErrors = p.Cpu || p.Memory ? _lastCpuErrors : 0, gpuErrors = p.Gpu ? Gpu.LastErrors : 0;
         var gpuReason = p.Gpu ? Gpu.LastReason : GpuStressStop.None;
         string time = ValueFormatter.Duration((long)elapsed.TotalMilliseconds);

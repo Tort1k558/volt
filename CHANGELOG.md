@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.72.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Long checks no longer let the PC fall asleep.** A memory test of an hour is started and left alone; with the usual sleep timer Windows ended it halfway. During checks, file recovery, disk space work, speed tests and driver installation Volt now asks Windows to stay awake and takes the request back afterwards. No setting is changed; the screen may switch off, and "Sleep" chosen by hand works as always.
+- **Time asleep no longer counts as time tested.** A stability check of 20 minutes that slept through the night would have ended as passed after a few minutes of work.
+- When Windows corrected its clock during a recording, a gap appeared that had never been there, and frames no longer matched the sensors.
+- A game that was running while the PC slept got one "frame" of several hours, which ruined its average. Frames of half a minute and more are left out.
+
+### Tested
+- On the development PC the old clock had counted 382 hours since the start of Windows, of which 262 were awake; the new one reads the second number. Windows lists the request while it is active and no longer afterwards. The PC was not put to sleep for a test.
+
+### По-русски
+- **ПК больше не засыпает посреди долгой проверки**, например теста памяти. Настройки Windows не меняются.
+- **Время сна не засчитывается в проверку**: раньше она могла «пройти» после ночи сна и пары минут работы.
+- Подведённые часы больше не создают ложный разрыв в записи, а сон не портит средний FPS.
+
 ## [0.71.0-alpha.1] — 2026-12-23
 
 ### Fixed
