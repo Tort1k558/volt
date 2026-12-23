@@ -156,6 +156,34 @@ public sealed class FolderMoverTests : IDisposable
         AssertOriginalIntact();
     }
 
+    /// <summary>What a virus scanner does: it opens a file for a moment and thereby blocks renaming the folder.</summary>
+    private static Task Hold(string file, int ms)
+    {
+        var handle = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Task.Run(async () => { await Task.Delay(ms); handle.Dispose(); });
+    }
+
+    [Fact]
+    public async Task A_scanner_that_looks_in_for_a_moment_does_not_stop_the_move()
+    {
+        var before = Hold(Path.Combine(Source, "sub", "b.bin"), 600);
+        FolderMover.Move(Source, Target, default);
+        await before;
+        Assert.True(FolderMover.IsLink(Source));
+    }
+
+    [Fact]
+    public async Task A_scanner_on_the_new_copy_does_not_throw_the_copy_away()
+    {
+        Task? held = null;
+        var progress = new Stop(p => { if (p.Phase == "copy" && p.Done == p.Total) held ??= Hold(Path.Combine(Target + FolderMover.PartialSuffix, "sub", "b.bin"), 1500); });
+        FolderMover.Move(Source, Target, default, progress);
+        Assert.NotNull(held);
+        await held;
+        Assert.True(FolderMover.IsLink(Source));
+        Assert.Equal("alpha", File.ReadAllText(Path.Combine(Source, "a.txt")));
+    }
+
     [Fact]
     public void Links_inside_and_system_folders_are_refused()
     {

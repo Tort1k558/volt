@@ -48,7 +48,7 @@ public static class FolderMover
 
         CopyVerified(source, target, items, token, progress);
         string old = source + OldSuffix;
-        try { Directory.Move(source, old); }
+        try { Rename(source, old, 15); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             DeleteTree(target);
@@ -58,7 +58,7 @@ public static class FolderMover
         catch (Exception)
         {
             if (Directory.Exists(source)) Directory.Delete(source, recursive: false);
-            Directory.Move(old, source);
+            Rename(old, source, 60);
             DeleteTree(target);
             throw;
         }
@@ -78,7 +78,14 @@ public static class FolderMover
         string staged = source + ".volt-back";
         CopyVerified(target, staged, items, token, progress);
         Directory.Delete(source, recursive: false); // removes the junction only
-        Directory.Move(staged, source);
+        try { Rename(staged, source, 60); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The files on the other drive are still complete: point to them again.
+            CreateJunction(source, target);
+            DeleteTree(staged);
+            throw new MoveException("busy", ex.Message);
+        }
         return new(items.Sum(i => i.Length), DeleteTree(target) ? null : target);
     }
 
@@ -151,9 +158,23 @@ public static class FolderMover
     {
         string probe = folder + OldSuffix;
         if (Directory.Exists(probe)) throw new MoveException("leftover", probe);
-        try { Directory.Move(folder, probe); }
+        try { Rename(folder, probe, 3); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new MoveException("busy", ex.Message); }
-        Directory.Move(probe, folder);
+        Rename(probe, folder, 60); // the folder must never stay under the other name
+    }
+
+    /// <summary>
+    /// Virus scanners and the search index open new files for a moment, and a folder with an open file cannot be renamed.
+    /// Waiting a little is better than giving up, above all when hours of copying are already done.
+    /// </summary>
+    private static void Rename(string from, string to, double seconds)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try { Directory.Move(from, to); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && clock.Elapsed.TotalSeconds < seconds && Directory.Exists(from) && !Directory.Exists(to)) { Thread.Sleep(100); }
+        }
     }
 
     private static List<Item> Snapshot(string root)
@@ -247,7 +268,7 @@ public static class FolderMover
             token.ThrowIfCancellationRequested();
             static IEnumerable<(string, long, DateTime)> Files(List<Item> list) => list.Where(i => !i.Folder).Select(i => (i.Relative, i.Length, i.WriteUtc)).Order();
             if (!Files(Snapshot(from)).SequenceEqual(Files(items))) throw new MoveException("changed");
-            Directory.Move(partial, to);
+            Rename(partial, to, 60);
         }
         catch
         {
