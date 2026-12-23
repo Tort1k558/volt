@@ -19,3 +19,9 @@ rec = [r[0] / 1000 for r in d.execute('select frame_us from present_frames where
 print(f"frames of 40 ms and more: the game itself {own}, recorded by Volt {sum(x >= 40 for x in rec)}; of 500 ms and more: {sum(b >= 500 for _, b, _ in v)} and {sum(x >= 500 for x in rec)}; frames {len(v)} and {len(rec)}")
 own = [(round(a, 1), round(b)) for a, b, c in v if b >= 25 and not c]
 print(f"frames of 25 ms and more that nobody ordered: {len(own)}, together {sum(b for _, b in own)} ms, at {own[:25]}")
+# Frames missing inside the recording, not before its start: the sum of the recorded frame times covers the span, the count does not.
+span = d.execute('select min(offset_us), max(offset_us) from present_frames where session_id=?', (s[0],)).fetchone()
+off = [r[0] / 1e6 for r in d.execute('select offset_us from present_frames where session_id=? order by offset_us', (s[0],))]
+first = v[-1][0] - (off[-1] - off[0])
+inside = sum(1 for a, _, _ in v if a >= first - 0.02)
+print(f"inside the recording the game drew {inside} frames, recorded {len(off)}: lost {inside - len(off)}; longest hole between recorded frames {max(b - a for a, b in zip(off, off[1:])) * 1000:.0f} ms, longest frame of the game {max(b for a, b, _ in v if a >= first):.0f} ms")

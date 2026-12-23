@@ -14,6 +14,12 @@ public readonly record struct PresentFrame(int ProcessId, double QpcMs, double F
 public sealed class PresentMonCapture : IDisposable
 {
     public const string ExecutableName = "PresentMon.exe";
+    /// <summary>
+    /// Presentations PresentMon can hold while it does not get to run, for example because a game uses the whole processor.
+    /// With its default of 2048 it forgets the oldest ones after a few seconds, and the hole looks like one frame of seconds.
+    /// This is enough for minutes and costs 2 MB. Must be a power of 2.
+    /// </summary>
+    internal const int EventBuffer = 65536;
     private Process? _process;
     private Thread? _reader;
     private volatile bool _stopping;
@@ -78,7 +84,7 @@ public sealed class PresentMonCapture : IDisposable
         var args = new List<string>
         {
             "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name", $"Volt_{Environment.ProcessId}",
-            "--v2_metrics", "--qpc_time_ms", "--no_track_input",
+            "--v2_metrics", "--qpc_time_ms", "--no_track_input", "--set_circular_buffer_size", EventBuffer.ToString(CultureInfo.InvariantCulture),
         };
         if (processId is { } pid) { args.Add("--process_id"); args.Add(pid.ToString(CultureInfo.InvariantCulture)); }
         var info = new ProcessStartInfo(exe)
@@ -97,6 +103,8 @@ public sealed class PresentMonCapture : IDisposable
         }
         if (_process is null) return false;
         _stopping = false;
+        // It needs little time, but needs it regularly, also next to a game that takes all it can get.
+        try { _process.PriorityClass = ProcessPriorityClass.AboveNormal; } catch (Exception) { /* works without */ }
         _process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && e.Data.Contains("error", StringComparison.OrdinalIgnoreCase)) LastError = e.Data.Trim(); };
         _process.BeginErrorReadLine();
         _reader = new Thread(ReadLoop) { IsBackground = true, Name = "Volt.PresentMon" };

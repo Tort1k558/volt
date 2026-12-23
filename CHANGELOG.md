@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.53.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Another kind of stutter that never happened: lost frames.** When a game leaves PresentMon no processor time for some seconds, PresentMon forgets the oldest frames, because by default it can hold only 2048 events. The hole then looks like a single frame of several seconds. Volt now gives it room for 65,536 (2 MB more memory) and a higher priority. A user of CapFrameX, which uses the same PresentMon, recently reported spikes of this size; whether the cause is the same is not known.
+
+### Tested
+- `fakegame-test.ps1 -Starve 40`: PresentMon is halted for 40 seconds while a real Volt records. 0.52 lost 962 and 888 frames and had holes of 9 seconds; this version lost 1 and 2, and its longest hole was the longest real frame.
+- New bench `tools/dev/sensor-cost.ps1` after a report that reading sensors slowed a game down severely. On the development PC the cost is not distinguishable from the ordinary fluctuation. Other PCs could not be tested.
+
+### По-русски
+- **Исправлены ещё одни рывки, которых не было.** Если игра надолго занимала весь процессор, часть кадров терялась, и в записи появлялся «рывок» в несколько секунд.
+
 ## [0.52.0-alpha.1] — 2026-12-23
 
 ### Added

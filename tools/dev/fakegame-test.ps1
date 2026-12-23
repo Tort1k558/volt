@@ -1,6 +1,7 @@
 # A game without a window that is held up by a known culprit, recorded by a real Volt. Needs administrator rights.
+# -Starve <seconds>: PresentMon is halted in the middle, as if the game left it no processor time; no frame may get lost.
 # Shows whether the black box names the right cause and whether saving the trace disturbs the game itself.
-param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [int]$Seconds = 190, [string]$Work = "$env:TEMP\volt-fakegame", [string]$Settings = '')
+param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [int]$Seconds = 190, [string]$Work = "$env:TEMP\volt-fakegame", [string]$Settings = '', [int]$Starve = 0)
 $here = "$(Split-Path $MyInvocation.MyCommand.Path)\fakegame"; $log = "$Work.log"
 Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
 foreach ($p in 'game', 'culprit') {
@@ -14,7 +15,13 @@ Copy-Item $Volt "$Work\volt" -Recurse; Set-Content "$Work\volt\portable.txt" '';
 [IO.File]::WriteAllText("$Work\volt\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true,"ExtraGames":["voltfakegame"]' + $Settings + '}')
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'; $env:PYTHONIOENCODING = 'utf-8'
 $c = Start-Process $culprit -PassThru -WindowStyle Hidden; $v = Start-Process "$Work\volt\Volt.exe" -PassThru -WindowStyle Hidden; Start-Sleep 20
-Start-Process $game -ArgumentList "$Seconds", "$Work\game.csv", 'x', "$Work\big.bin" -Wait -WindowStyle Hidden
+$g = Start-Process $game -ArgumentList "$Seconds", "$Work\game.csv", 'x', "$Work\big.bin" -PassThru -WindowStyle Hidden
+if ($Starve) {
+    Add-Type -Namespace N -Name P -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);'
+    Start-Sleep 20; $pm = Get-CimInstance Win32_Process -Filter "Name='PresentMon.exe' AND ParentProcessId=$($v.Id)" | ForEach-Object { Get-Process -Id $_.ProcessId }
+    if ($pm) { $null = [N.P]::NtSuspendProcess($pm.Handle); Start-Sleep $Starve; $null = [N.P]::NtResumeProcess($pm.Handle) }
+}
+$g.WaitForExit()
 Start-Sleep 40; Stop-Process -Id $v.Id, $c.Id -Force; Start-Sleep 1
 & $Python "$here\report.py" $Work 2>&1 | ForEach-Object { "$_" } | Set-Content $log -Encoding utf8
 Remove-Item "$Work\big.bin" -Force

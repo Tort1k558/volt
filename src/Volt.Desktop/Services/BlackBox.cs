@@ -59,6 +59,8 @@ public sealed class BlackBox : IDisposable
 
     private void OnFrame(Volt.Windows.Frames.PresentFrame f)
     {
+        // Reported so late that the trace no longer reaches back to it.
+        if (Volt.Windows.Frames.PresentMonCapture.NowQpcMs() - f.QpcMs > 5000) return;
         if (_trigger is not { } trigger || f.ProcessId != _services.Frames.CurrentTarget || !_services.Counts(f) || !trigger.Offer(f.QpcMs, f.FrameTimeMs, Volatile.Read(ref _saving) == 1)) return;
         double ago = Volt.Windows.Frames.PresentMonCapture.NowQpcMs() - f.QpcMs;
         var at = DateTime.UtcNow.AddMilliseconds(-ago);
