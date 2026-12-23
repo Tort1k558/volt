@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.47.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **A slow hard drive no longer stops all sensors.** Drives sometimes need seconds to report their state, and until then Volt saw neither processor nor graphics card, which left holes in recordings. Drives are now read in the background. On the development PC the longest reading took 5.1 s before and 0.17 s now, in two runs of 75 seconds each.
+- Voltages without a name and the voltage of the board battery are hidden on boards the sensor library does not know: there it does not know the scale either, and a good battery appeared as 1.6 V.
+
+### Checked
+- Processor load and clock, memory, commit charge and graphics load were compared with the counters of Windows on the development PC and agree.
+
+### По-русски
+- **Медленный жёсткий диск больше не останавливает все датчики.** Раньше из-за него в записи могли появляться дыры в несколько секунд.
+- Скрыты безымянные напряжения и «батарейка 1,6 В» на платах, масштаб которых неизвестен: исправная батарейка выглядела севшей.
+
 ## [0.46.0-alpha.1] — 2026-12-23
 
 ### Fixed

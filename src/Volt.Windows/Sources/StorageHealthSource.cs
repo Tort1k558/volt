@@ -38,22 +38,26 @@ public sealed class StorageHealthSource : ISensorSource, IRefreshableSource
     }
 
     private volatile bool _refresh;
+    // The query can take seconds when a drive is slow, so it runs in the background and is reported by a later poll.
+    private volatile List<DiskState>? _latest;
+    private BackgroundRefresh? _query;
+    private int _reported;
 
     public void RefreshOnNextPoll() => _refresh = true;
 
     public void Poll(long tick, ReadingSink sink)
     {
         if (_metrics.Count == 0) return;
-        if (!_refresh && _sinceQuery.IsRunning && _sinceQuery.Elapsed.TotalSeconds < IntervalSeconds) return;
-        _refresh = false;
-        _sinceQuery.Restart();
-
-        List<DiskState> disks;
-        try
+        _query ??= new BackgroundRefresh("Volt.DriveHealth", () => { _latest = null; _latest = Query(); });
+        if (_refresh || !_sinceQuery.IsRunning || _sinceQuery.Elapsed.TotalSeconds >= IntervalSeconds)
         {
-            disks = Query();
+            _refresh = false;
+            _sinceQuery.Restart();
+            _query.Request(TimeSpan.Zero);
         }
-        catch (Exception)
+        if (_query.Completed == _reported || _query.Overdue > TimeSpan.Zero) return;
+        _reported = _query.Completed;
+        if (_latest is not { } disks)
         {
             for (int i = 0; i < _metrics.Count; i++) sink.Add(i, SampleStatus.ReadError);
             return;
@@ -89,5 +93,5 @@ public sealed class StorageHealthSource : ISensorSource, IRefreshableSource
         return result;
     }
 
-    public void Dispose() { }
+    public void Dispose() => _query?.Dispose();
 }

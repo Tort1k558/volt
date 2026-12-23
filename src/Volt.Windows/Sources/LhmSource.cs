@@ -14,7 +14,8 @@ public sealed class LhmSource : ISensorSource
 {
     public const string SourceName = "LibreHardwareMonitor";
 
-    private sealed record Entry(ISensor Sensor, bool DriverBound, MetricKind Kind)
+    /// <param name="Slow">Belongs to a drive, which is read in the background.</param>
+    private sealed record Entry(ISensor Sensor, bool DriverBound, MetricKind Kind, bool Slow)
     {
         public bool EverValid { get; set; }
     }
@@ -23,6 +24,10 @@ public sealed class LhmSource : ISensorSource
     private readonly List<MetricInfo> _metrics = [];
     private readonly List<Entry> _entries = [];
     private readonly List<IHardware> _hardware = [];
+    private readonly List<IHardware> _drives = [];
+    private BackgroundRefresh? _driveRefresh;
+    /// <summary>Drives normally answer within this time; then their values are as fresh as all others.</summary>
+    private static readonly TimeSpan DrivePatience = TimeSpan.FromMilliseconds(100);
     private Computer? _computer;
 
     public string Name => SourceName;
@@ -67,13 +72,15 @@ public sealed class LhmSource : ISensorSource
         var diskSeen = new Dictionary<string, int>();
         foreach (var hardware in _computer.Hardware)
             AddHardware(hardware, null, cpuCount, diskSeen);
+        if (_drives.Count > 0)
+            _driveRefresh = new BackgroundRefresh("Volt.Drives", () => { foreach (var d in _drives) try { d.Update(); } catch (Exception) { /* old values, see Poll */ } });
     }
 
     private void AddHardware(IHardware hardware, DeviceInfo? parent, int cpuCount, Dictionary<string, int> diskSeen)
     {
         if (hardware.HardwareType == HardwareType.Memory &&
             !hardware.Identifier.ToString().StartsWith("/memory/dimm/", StringComparison.Ordinal)) return;
-        _hardware.Add(hardware);
+        (hardware.HardwareType == HardwareType.Storage ? _drives : _hardware).Add(hardware);
         try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) hardware.Update(); } catch (Exception) { /* sensors of this device stay without values */ }
 
         DeviceInfo device;
@@ -97,18 +104,21 @@ public sealed class LhmSource : ISensorSource
         var sensors = hardware.Sensors.OrderBy(s => s.SensorType).ThenBy(s => s.Index).ToList();
         bool vendorGpuMemory = sensors.Any(s => s.SensorType == SensorType.SmallData && s.Name.StartsWith("GPU Memory", StringComparison.Ordinal));
         bool vendorGpuLoad = sensors.Any(s => s.SensorType == SensorType.Load && s.Name == "GPU Core");
+        // "Voltage #2" means that the library does not know this board. Then it does not know the dividers either, and even the
+        // battery reads half of what it has.
+        bool unknownBoard = hardware.HardwareType == HardwareType.SuperIO && sensors.Any(IsUnnamedVoltage);
         var roles = new HashSet<MetricRole>();
         bool any = false;
         foreach (var sensor in sensors)
         {
-            if (!Accept(hardware, sensor, vendorGpuMemory)) continue;
+            if (!Accept(hardware, sensor, vendorGpuMemory) || unknownBoard && (IsUnnamedVoltage(sensor) || sensor.Name == "CMOS Battery")) continue;
             var (kind, unit) = MapSensor(sensor.SensorType);
             var role = RoleOf(device.Kind, sensor, vendorGpuLoad, vendorGpuMemory);
             if (role != MetricRole.None && role != MetricRole.FanSpeed && !roles.Add(role)) role = MetricRole.None;
             bool driverBound = IsDriverBound(hardware.HardwareType, sensor.SensorType);
             string key = "lhm" + sensor.Identifier;
             _metrics.Add(new MetricInfo(key, device.Key, sensor.Name, kind, unit, SourceName, role));
-            _entries.Add(new Entry(sensor, driverBound, kind));
+            _entries.Add(new Entry(sensor, driverBound, kind, hardware.HardwareType == HardwareType.Storage));
             any = true;
         }
 
@@ -116,6 +126,8 @@ public sealed class LhmSource : ISensorSource
         foreach (var sub in hardware.SubHardware)
             AddHardware(sub, device, cpuCount, diskSeen);
     }
+
+    private static bool IsUnnamedVoltage(ISensor s) => s.SensorType == SensorType.Voltage && s.Name.StartsWith("Voltage #", StringComparison.Ordinal);
 
     private static bool Accept(IHardware hardware, ISensor sensor, bool vendorGpuMemory)
     {
@@ -224,9 +236,14 @@ public sealed class LhmSource : ISensorSource
             catch (Exception) { /* its sensors keep old values and are caught by plausibility checks below */ }
         }
 
+        _driveRefresh?.Request(DrivePatience);
+        double overdue = _driveRefresh?.Overdue.TotalSeconds ?? 0;
+
         for (int i = 0; i < _entries.Count; i++)
         {
             var entry = _entries[i];
+            // While a drive does not answer, its last temperature still holds for a while, its speed does not.
+            if (entry.Slow && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
             if (entry.DriverBound && !DriverAvailable)
             {
                 sink.Add(i, SampleStatus.AccessDenied);
@@ -270,6 +287,8 @@ public sealed class LhmSource : ISensorSource
 
     public void Dispose()
     {
+        _driveRefresh?.Dispose();
+        _driveRefresh = null;
         try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) _computer?.Close(); }
         catch (Exception) { /* shutting down */ }
         _computer = null;
