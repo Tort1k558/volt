@@ -93,6 +93,7 @@ public sealed class DriverDelayViewModel : PageViewModel
             var report = await Task.Run(() => DpcMonitor.Measure(duration, source.Token, progress));
             if (report.Error is not null) Status = Loc.F("dpc.failed", report.Error);
             else if (report.Seconds < 5) Status = Loc.T("dpc.tooShort");
+            else if (report.TotalDpc + report.TotalIsr == 0) Status = Loc.T("dpc.empty"); // every PC has thousands; none means nothing was measured
             else { _report = report; Status = ""; }
         }
         catch (Exception ex) { Status = Loc.F("dpc.failed", ex.Message); }

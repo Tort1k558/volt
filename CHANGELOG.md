@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.56.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **No more reassurance without data.** All answers of the kind "everything is fine" were reviewed:
+  - "Temperatures under load are normal" appeared even when the processor temperature was unknown. Volt now says what was not measured, and whether the graphics card had anything to do.
+  - A drive whose state nobody knows was silently left out of the PC check. It is named now, and so are drives whose error counters could not be read; the summary tells how many checks are missing.
+  - Hard disks no longer show "100 % life left": they have no such counter, Windows just reports 0.
+  - Crackling and hitches: if Windows passes on no driver calls at all, the answer is "no answer" instead of "drivers are fine".
+
+### Changed
+- **"Hot or noisy" looks at the last half hour** instead of this second, using the background recording, so it can be asked after the game. Single peaks do not count, only what lasts 10 seconds.
+
+### По-русски
+- **Volt больше не успокаивает, если данных нет.** «Температуры в норме» он говорил, даже не зная температуры процессора, а диск с неизвестным состоянием просто пропускал.
+- **«Греется или шумит» смотрит на последние полчаса**, поэтому спрашивать можно и после игры.
+- У жёстких дисков больше нет выдуманного «ресурса 100 %».
+
 ## [0.55.0-alpha.1] — 2026-12-23
 
 ### Fixed

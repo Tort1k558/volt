@@ -53,6 +53,9 @@ public sealed class BackgroundRecording : IDisposable
         try { _services.Database.DeleteSession(id); } catch (Exception) { /* removed on next start */ }
     }
 
+    /// <summary>The recording so far, or null while it does not run. Takes a moment: up to half an hour of all sensors.</summary>
+    public SessionData? Current() => _recorder is { IsRecording: true } r ? _services.Database.LoadSession(r.SessionId) : null;
+
     /// <summary>Copies the last <paramref name="minutes"/> into a normal, analysed session and returns its id.</summary>
     public long? SaveLast(int minutes, string name)
     {

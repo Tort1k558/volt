@@ -170,6 +170,7 @@ public sealed class HealthViewModel : PageViewModel
         int checkedCount = _items.Count - NotCheckedCount;
         foreach (string p in new[] { nameof(ProblemCount), nameof(InfoCount), nameof(OkCount), nameof(NotCheckedCount), nameof(Filter), nameof(Total), nameof(CheckedText) }) Raise(p);
         Summary = checkedCount == 0 ? Loc.T("health.noData") : bad == 0 ? Loc.F("health.summary.ok", _items.Count(i => i.Level == HealthLevel.Ok)) : Loc.F("health.summary.issues", bad, checkedCount);
+        if (checkedCount > 0 && NotCheckedCount > 0) Summary += " " + Loc.F("health.summary.unchecked", NotCheckedCount);
     }
 
     public override void OnLanguageChanged()

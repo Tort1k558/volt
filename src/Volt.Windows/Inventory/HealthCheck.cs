@@ -163,6 +163,12 @@ public static class HealthCheck
             if (verdict.Level == HealthLevel.Ok) fine++;
             else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : "disk.errors", verdict.Level, d.Model) { Reasons = verdict.Reasons });
         }
+        // What could not be judged is named; leaving it out would look like "fine".
+        if (disks.Count == 0) items.Add(new("storage", "disk.none", HealthLevel.NotChecked));
+        var unknown = disks.Where(d => DiskVerdict.Of(d).Level == HealthLevel.NotChecked).ToList();
+        if (unknown.Count > 0) items.Add(new("storage", "disk.unknown", HealthLevel.NotChecked, string.Join(", ", unknown.Select(d => d.Model))));
+        var mute = disks.Except(unknown).Where(d => !d.ReliabilityAvailable && d.Nvme is null && d.Smart.Count == 0).ToList();
+        if (mute.Count > 0) items.Add(new("storage", "disk.noCounters", HealthLevel.NotChecked, string.Join(", ", mute.Select(d => d.Model))));
         if (fine > 0 && fine == disks.Count) items.Add(new("storage", "disk.healthy", HealthLevel.Ok, fine.ToString(CultureInfo.InvariantCulture)));
     }
 

@@ -44,6 +44,9 @@ public static class DiskDetails
 {
     private const string Storage = @"\\.\root\Microsoft\Windows\Storage";
 
+    /// <summary>Only flash memory wears out by writing. For hard disks Windows reports 0, which would look like a promise.</summary>
+    internal static int? WearOf(string mediaType, int? wear) => mediaType is "SSD" or "SCM" ? wear : null;
+
     public static List<DiskDetail> Read()
     {
         var list = new List<DiskDetail>();
@@ -82,7 +85,7 @@ public static class DiskDetails
                             d.ReliabilityAvailable = true;
                             d.Temperature = Int(r["Temperature"]);
                             d.TemperatureMax = Int(r["TemperatureMax"]) is > 0 and var tm ? tm : null;
-                            d.WearPercent = Int(r["Wear"]);
+                            d.WearPercent = WearOf(d.MediaType, Int(r["Wear"]));
                             d.PowerOnHours = Long(r["PowerOnHours"]);
                             d.StartStopCycles = Long(r["StartStopCycleCount"]);
                             d.ReadErrorsUncorrected = Long(r["ReadErrorsUncorrected"]);
