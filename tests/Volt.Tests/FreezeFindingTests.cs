@@ -82,4 +82,29 @@ public class FreezeFindingTests
         Assert.Empty(db.ListFreezes(id));
         Assert.Single(db.ListFreezes(null));
     }
+
+    [Fact]
+    public void A_proved_cause_replaces_the_one_from_averages()
+    {
+        StutterFinding S(double at, StutterCause c) => new(at, 170, c, 1, 1, "");
+        var report = new StutterReport([S(1000, StutterCause.Game), S(30000, StutterCause.Game), S(60000, StutterCause.Wait), S(90000, StutterCause.Gpu)],
+            [new(StutterCause.Game, 2, 0.1), new(StutterCause.Wait, 1, double.NaN), new(StutterCause.Gpu, 1, double.NaN)], double.NaN, false, true, true);
+        FreezeFinding F(string key, string culprit) => new(key, "game.exe", culprit, "", ["game.exe"], 170, 160, true, []);
+        var r = StutterAnalyzer.Refine(report, [(1010, F("other", "MsMpEng.exe")), (60000, F("queue", "MsMpEng.exe")), (90000, F("mixed", ""))]);
+        Assert.Equal([StutterCause.Background, StutterCause.Game, StutterCause.Background, StutterCause.Gpu], r.Stutters.Select(s => s.Cause));
+        Assert.Equal((StutterCause.Background, 2), (r.Causes[0].Cause, r.Causes[0].Count));
+        Assert.Equal("MsMpEng.exe", r.Stutters[0].Exact!.Culprit);
+        Assert.Null(r.Stutters[3].Exact); // "no single culprit" does not overrule the measurement
+    }
+
+    [Fact]
+    public void A_big_stutter_right_after_a_small_one_is_examined_too()
+    {
+        var trigger = new StutterTrigger();
+        for (int i = 0; i < 200; i++) trigger.Offer(i * 10, 10);
+        Assert.True(trigger.Offer(2000, 51));
+        Assert.False(trigger.Offer(6000, 60));
+        Assert.True(trigger.Offer(6200, 253));
+        Assert.False(trigger.Offer(7000, 900)); // the previous one is still being saved
+    }
 }

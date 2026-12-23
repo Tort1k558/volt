@@ -20,8 +20,11 @@ public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
 /// <summary>"Why did it stutter": the answer for a whole recording, in words.</summary>
 public sealed record CaughtRow(string Count, string Text, string Kind);
 
-public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes)
+public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes)
 {
+    private readonly StutterReport report = Refined(averages, freezes);
+    private static StutterReport Refined(StutterReport r, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> f) => StutterAnalyzer.Refine(r, f.Select(x => (x.OffsetMs, x.Finding)).ToList());
+
     // ---- Stutters taken apart by the black box: the strongest evidence there is ----
     private static string Who(FreezeFinding f) => f.Blames ? f.Culprit.ToLowerInvariant() : f.Key == "disk" ? "disk" : f.Key;
     private readonly List<IGrouping<string, FreezeFinding>> _caught = freezes.Select(f => f.Finding).GroupBy(Who).OrderByDescending(g => g.Count()).ToList();
@@ -75,9 +78,9 @@ public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEven
         }
     }
 
-    public List<ShareSegment> Segments { get; } = report.Causes.Select(c => new ShareSegment($"{Loc.T("stut.cause." + c.Cause)} — {c.Count}", c.Count, Brush(c.Cause))).ToList();
+    public List<ShareSegment> Segments { get; } = Refined(averages, freezes).Causes.Select(c => new ShareSegment($"{Loc.T("stut.cause." + c.Cause)} — {c.Count}", c.Count, Brush(c.Cause))).ToList();
 
-    public List<StutterRow> Worst { get; } = report.Stutters.OrderByDescending(s => s.FrameMs).Take(12)
+    public List<StutterRow> Worst { get; } = Refined(averages, freezes).Stutters.OrderByDescending(s => s.FrameMs).Take(12)
         .Select(s => new StutterRow(s, events.LastOrDefault(e => e.RuleId == "frame-stutter" && e.StartMs <= (long)s.OffsetMs))).ToList();
 
     /// <summary>Short cause for the event list, or "".</summary>
@@ -95,6 +98,7 @@ public sealed class StutterPanel(StutterReport report, IReadOnlyList<SessionEven
         string N(double v) => v.ToString("0", Culture);
         return f.Cause switch
         {
+            _ when f.Exact is { } exact => FreezeReport.Verdict(exact) + ".",
             StutterCause.Loading => Loc.F("stut.ev.Loading", Rate(f.Value), f.Usual < 1 ? "0" : Rate(f.Usual)),
             StutterCause.Background => Loc.F("stut.ev.Background", N(f.Value), N(f.Usual), f.Program),
             StutterCause.Paging or StutterCause.CpuClock or StutterCause.GpuClock or StutterCause.VideoMemory => Loc.F("stut.ev." + f.Cause, N(f.Value), N(f.Usual)),

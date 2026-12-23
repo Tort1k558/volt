@@ -51,16 +51,16 @@ public static class FreezeExplainer
 }
 
 /// <summary>
-/// Decides which long frames of a game are worth a dump. A dump costs a little time itself, so there are never two in
-/// quick succession, and the first few minutes cannot use up the allowance for the whole game.
+/// Decides which long frames of a game are worth a dump. Measured with tools/dev/fakegame-test.ps1, a dump does not lengthen
+/// the following frames; the pause between two and the limit per game only keep the files small.
 /// </summary>
 public sealed class StutterTrigger
 {
-    public const int MaxPerGame = 15;
-    public const double MinMs = 50, FirstGapMs = 20_000, LaterGapMs = 60_000;
+    public const int MaxPerGame = 30;
+    public const double MinMs = 50, GapMs = 20_000, ShortGapMs = 3_000;
     private readonly double[] _recent = new double[240];
     private int _count, _taken;
-    private double _median = double.NaN, _last = double.NegativeInfinity;
+    private double _median = double.NaN, _last = double.NegativeInfinity, _lastMs;
 
     public int Taken => _taken;
 
@@ -76,8 +76,9 @@ public sealed class StutterTrigger
             _median = sorted[sorted.Length / 2];
         }
         if (frameMs < Math.Max(MinMs, _median * FrameStats.StutterFactor) || _taken >= MaxPerGame) return false;
-        if (offsetMs - _last < (_taken < 5 ? FirstGapMs : LaterGapMs)) return false;
-        _last = offsetMs;
+        // A small stutter must not use up the turn of a big one right behind it.
+        if (offsetMs - _last < (frameMs >= _lastMs * 2 ? ShortGapMs : GapMs)) return false;
+        (_last, _lastMs) = (offsetMs, frameMs);
         _taken++;
         return true;
     }

@@ -38,7 +38,8 @@ public enum StutterCause
 
 /// <param name="Value">The measured value behind the cause (unit depends on the cause); NaN when there is none.</param>
 /// <param name="Usual">The usual value of the same quantity in this recording.</param>
-public sealed record StutterFinding(double OffsetMs, double FrameMs, StutterCause Cause, double Value, double Usual, string Program);
+/// <param name="Exact">What the black box has proved for this very stutter; null when it was not examined.</param>
+public sealed record StutterFinding(double OffsetMs, double FrameMs, StutterCause Cause, double Value, double Usual, string Program, FreezeFinding? Exact = null);
 
 /// <param name="Count">Stutters with this cause.</param>
 /// <param name="NormalShare">How often the same condition held outside stutters (0..1); NaN for causes measured per frame.</param>
@@ -97,6 +98,27 @@ public static class StutterAnalyzer
             .Select(g => new StutterCauseShare(g.Key, g.Count(), normalShare.GetValueOrDefault(g.Key, double.NaN))).ToList();
         bool alwaysFull = normalShare.TryGetValue(StutterCause.VideoMemory, out double vram) && vram >= 0.8;
         return new StutterReport(findings, causes, Period(findings.Select(f => f.OffsetMs).ToList()), alwaysFull, activity.Count > 0, hasCpu);
+    }
+
+    /// <summary>
+    /// Puts proved causes in place of the ones concluded from averages. A program that holds the game up with a tenth of the
+    /// processor does not stand out in any average, and the delay then looks as if it came from the game itself.
+    /// </summary>
+    public static StutterReport Refine(StutterReport report, IReadOnlyList<(double OffsetMs, FreezeFinding Finding)> proved)
+    {
+        if (report.Stutters.Count == 0 || proved.Count == 0) return report;
+        var stutters = report.Stutters.Select(s =>
+        {
+            var hit = proved.Where(p => p.OffsetMs >= s.OffsetMs - 100 && p.OffsetMs <= s.OffsetMs + s.FrameMs + 100).OrderBy(p => Math.Abs(p.OffsetMs - s.OffsetMs)).Select(p => p.Finding).FirstOrDefault();
+            StutterCause? cause = hit?.Key switch { "other" or "diskOther" or "queue" => StutterCause.Background, "disk" => StutterCause.Loading, "self" => StutterCause.Game, _ => null };
+            return cause is { } c ? s with { Cause = c, Program = hit!.Culprit, Exact = hit } : s;
+        }).ToList();
+        var normal = report.Causes.ToDictionary(c => c.Cause, c => c.NormalShare);
+        return report with
+        {
+            Stutters = stutters,
+            Causes = stutters.GroupBy(s => s.Cause).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => new StutterCauseShare(g.Key, g.Count(), normal.GetValueOrDefault(g.Key, double.NaN))).ToList(),
+        };
     }
 
     private static StutterFinding Explain(FrameTiming frame, List<Condition> conditions, HashSet<StutterCause> usable)

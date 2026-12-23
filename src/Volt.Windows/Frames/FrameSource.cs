@@ -13,6 +13,7 @@ public sealed class FrameSource : ISensorSource
 {
     public const string DeviceKey = "frames";
     public const string SourceName = "PresentMon";
+    private const string Exited = "<exited>";
     private readonly PresentMonCapture _capture;
     private readonly Dictionary<int, string> _names = [];
     private long _cursor;
@@ -37,16 +38,23 @@ public sealed class FrameSource : ISensorSource
     public int? FixedTarget { get; set; }
     /// <summary>The process whose frames were reported in the last poll.</summary>
     public int? CurrentTarget { get; private set; }
-    public string? CurrentTargetName => CurrentTarget is { } pid ? NameOf(pid) : null;
+    public string? CurrentTargetName => CurrentTarget is { } pid ? NameOf(pid) is var name && name != Exited ? name : null : null;
 
     public void Open() { }
+
+    /// <summary>The name is looked up while the process lives: a recording ends with the game, and then it is too late to ask.</summary>
+    internal void Follow(int? pid)
+    {
+        CurrentTarget = pid;
+        if (pid is { } id) NameOf(id);
+    }
 
     public void Poll(long tick, ReadingSink sink)
     {
         if (!_capture.Running) return;
         var frames = _capture.Drain(ref _cursor);
         int? target = FixedTarget ?? Busiest(frames);
-        CurrentTarget = target;
+        Follow(target);
         if (target is null) return;
         var mine = frames.Where(f => f.ProcessId == target).ToList();
         if (mine.Count == 0) { sink.Add(0, 0.0); return; } // the target presented nothing during this period: a real 0 FPS
@@ -68,13 +76,13 @@ public sealed class FrameSource : ISensorSource
             .GroupBy(f => f.ProcessId).OrderByDescending(g => g.Count()).Select(g => (int?)g.Key).FirstOrDefault();
     }
 
-    private bool IsSystem(int pid) => NameOf(pid) is "dwm" or "explorer" or "Idle" or "System" or "<exited>";
+    private bool IsSystem(int pid) => NameOf(pid) is "dwm" or "explorer" or "Idle" or "System" or Exited;
 
     public string NameOf(int pid)
     {
         if (_names.TryGetValue(pid, out string? name)) return name;
         try { using var p = Process.GetProcessById(pid); name = p.ProcessName; }
-        catch (Exception) { name = "<exited>"; }
+        catch (Exception) { return Exited; }
         if (_names.Count > 500) _names.Clear();
         _names[pid] = name;
         return name;

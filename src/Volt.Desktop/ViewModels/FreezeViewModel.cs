@@ -34,7 +34,7 @@ public sealed class FreezeReport
         Segments = f.Parts.Select(p => new ShareSegment($"{Loc.T("frz.kind." + p.Kind)}: {Friendly(p.Who)} — {Ms(p.Ms)}", p.Ms, Brush(p.Kind))).ToList();
     }
 
-    public static string Verdict(FreezeFinding f) => Loc.F("frz.title." + f.Key, Friendly(f.Program), Friendly(f.Culprit), f.Key == "queue" ? Friendly(f.Culprit) : FileName(f.Detail));
+    public static string Verdict(FreezeFinding f) => Loc.F("frz.title." + f.Key + (f.Detail.Length == 0 && (f.Key is "disk" or "diskOther") ? ".noFile" : ""), Friendly(f.Program), Friendly(f.Culprit), f.Key == "queue" ? Friendly(f.Culprit) : FileName(f.Detail));
 
     public string When { get; }
     public string Title { get; }

@@ -3,6 +3,25 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.41.0-alpha.1] — 2026-12-23
+
+### Fixed
+- **Automatically recorded games lost their name** ("<exited>"), because it was looked up only after the game had ended. The history of a game and the comparison with its previous recording did not work for them.
+- The headline about stutters could contradict the examination below it. A cause that the black box has proved now replaces the one concluded from averages everywhere.
+
+### Changed
+- The black box examines up to 30 stutters per game instead of 15, and a big stutter right after a small one is no longer skipped.
+- "Waited for the drive" without a file name when Windows does not tell the file.
+
+### Tested
+- New bench `tools/dev/fakegame-test.ps1`: a game without a window is held up by a known culprit while a real Volt records it. In the last run all six examined delays were attributed correctly, among them three caused by another program. In its quiet stretches the frames after a trace was saved were no longer than usual (10 ms). A commercial game is still untested.
+
+### По-русски
+- **Исправлено: у автоматически записанных игр терялось название**, из-за этого не работали история игры и сравнение с прошлой записью.
+- Вывод о рывках теперь один: доказанная причина заменяет догадку по средним значениям.
+- Разбирается до 30 рывков за игру вместо 15, крупный рывок сразу после мелкого больше не пропускается.
+- «Чёрный ящик» впервые проверен целиком на пробной игре с заранее известными виновниками.
+
 ## [0.40.0-alpha.1] — 2026-12-23
 
 ### Fixed

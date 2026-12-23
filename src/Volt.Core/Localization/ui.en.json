@@ -2063,5 +2063,7 @@
   "stab.v.cores.advice": "Cores are counted from 0, as in most BIOSes. If you have lowered the voltage or set Curve Optimizer, give these cores more: for example −15 instead of −20. Without any tuning, reset the BIOS and repeat; if it stays, the processor or its power supply is at fault.",
   "stab.interrupted": "The PC went down during the check “{0}”.",
   "stab.interrupted.core": "Core {0} (counted from 0) was being tested. If you have lowered the voltage, give this core more.",
-  "stab.interrupted.text": "That is a result: under load it is not stable. Undo overclocking and undervolting first, then check temperatures and the power supply."
+  "stab.interrupted.text": "That is a result: under load it is not stable. Undo overclocking and undervolting first, then check temperatures and the power supply.",
+  "frz.title.disk.noFile": "{0}: waited for the drive",
+  "frz.title.diskOther.noFile": "{0}: held up by {1}, which was busy with the drive"
 }

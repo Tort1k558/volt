@@ -1,0 +1,16 @@
+"""Compares what the fake game did on purpose with what Volt found. report.py <work folder>"""
+import json, sqlite3, sys
+t = sys.argv[1]; f = lambda s: float(s.replace(',', '.'))
+v = [(f(a) / 1000, f(b), c) for a, b, c in (l.strip().split(';') for l in open(t + r'\game.csv'))]
+made = [(a, b, c) for a, b, c in v if c]
+d = sqlite3.connect(t + r'\volt\data\volt.db')
+s = d.execute("select id, frames_app, name from sessions where kind='manual' order by id desc limit 1").fetchone()
+print('recording', s)
+found = [(o / 1000, json.loads(j)) for o, j in d.execute('select offset_ms, json from freezes where session_id=? order by offset_ms', (s[0],))]
+shift = min((made[0][0] - o for o, _ in found[:1]), default=0)
+want = {'other': ('other', 'fakeantivirus.exe'), 'self': ('self', 'voltfakegame.exe'), 'disk': ('disk', None)}
+for at, ms, kind in made:
+    x = next((x for o, x in found if abs(o + shift - at) < 1.5), None)
+    after = max((b for a, b, c in v if at + .02 < a < at + 3 and not c), default=0)
+    ok = x is not None and x['Key'] == want[kind][0] and want[kind][1] in (None, x['Culprit'])
+    print(f"{at:6.1f} s {kind:5} {ms:5.0f} ms -> " + ('not examined' if x is None else f"{x['Key']} {x['Culprit']} ({x['MainMs']:.0f} of {x['TotalMs']:.0f} ms) {'ok' if ok else 'DIFFERENT'}") + f"; longest frame in the next 3 s {after:.0f} ms")

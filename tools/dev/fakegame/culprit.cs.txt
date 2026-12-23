@@ -1,0 +1,1 @@
+﻿using System.Diagnostics; using var ask=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\volt-fake-ask"); using var answer=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\volt-fake-answer"); while(true){ ask.WaitOne(); var s=Stopwatch.StartNew(); while(s.ElapsedMilliseconds<160){} answer.Set(); }
