@@ -27,7 +27,9 @@ public static class HealthCheck
         var items = new List<HealthItem>();
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
         void Try(Action a, string area = "system") { try { a(); } catch (Exception) { items.Add(new(area, "failed", HealthLevel.NotChecked)); } }
-        Try(() => Memory(snapshot, items), "memory");
+        int blueScreens = 0;
+        try { blueScreens = Crashes.CrashAnalyzer.Read(CrashDays).Count; } catch (Exception) { /* the memory is judged without them */ }
+        Try(() => Memory(snapshot, items, blueScreens), "memory");
         Try(() => GpuLink(items), "graphics");
         Try(() => Graphics(items), "graphics");
         Try(() => Power(snapshot, items), "power");
@@ -52,7 +54,10 @@ public static class HealthCheck
 
     public static int? RatedSpeedFromPart(string part) => MemoryModules.RatedSpeed(part).Mts;
 
-    internal static void Memory(ConfigSnapshot s, List<HealthItem> items)
+    private const int CrashDays = 90;
+
+    /// <param name="blueScreens">In the last 90 days. A module beyond its rating is a detail on a PC that runs well, but a lead on one that crashes.</param>
+    internal static void Memory(ConfigSnapshot s, List<HealthItem> items, int blueScreens = 0)
     {
         var modules = s.RamModules;
         if (modules.Count == 0) { items.Add(new("memory", "ram.unknown", HealthLevel.NotChecked)); return; }
@@ -61,8 +66,10 @@ public static class HealthCheck
         var above = ratings.FirstOrDefault(x => x.Rated.HasValue && x.Module.ConfiguredSpeed > x.Rated + 50);
         if (above.Module != null)
         {
-            items.Add(new("memory", "ram.above", HealthLevel.Info, above.Module.Slot,
-                above.Module.ConfiguredSpeed.ToString(CultureInfo.InvariantCulture), above.Rated!.Value.ToString(CultureInfo.InvariantCulture)));
+            string slot = above.Module.Slot, set = above.Module.ConfiguredSpeed.ToString(CultureInfo.InvariantCulture), rated = above.Rated!.Value.ToString(CultureInfo.InvariantCulture);
+            items.Add(blueScreens >= 2
+                ? new("memory", "ram.aboveCrashes", HealthLevel.Warning, slot, set, rated, blueScreens.ToString(CultureInfo.InvariantCulture))
+                : new("memory", "ram.above", HealthLevel.Info, slot, set, rated));
         }
         else if (configured > 0 && ratings.All(x => x.Rated.HasValue && x.Module.ConfiguredSpeed > 0))
         {
@@ -151,12 +158,15 @@ public static class HealthCheck
     /// </summary>
     public static bool LowSpace(long free, long total) => free < 8L << 30 || free < 25L << 30 && free < total * 0.1;
 
+    /// <summary>One measure for all pages: 2 = too little, 1 = getting there, 0 = enough.</summary>
+    public static int SpaceLevel(long free, long total) => LowSpace(free, total) ? 2 : free < 50L << 30 && free < total * 0.2 ? 1 : 0;
+
     internal static void Storage(List<HealthItem> items, IReadOnlyList<DiskDetail> disks, string system, long freeBytes, long totalBytes)
     {
         string free = $"{freeBytes / (1024.0 * 1024 * 1024):0.#} GB";
         items.Add(LowSpace(freeBytes, totalBytes)
             ? new("storage", "disk.lowSpace", HealthLevel.Warning, system, free, $"{100.0 * freeBytes / totalBytes:0}")
-            : new("storage", "disk.space", HealthLevel.Ok, system, free));
+            : new("storage", "disk.space", SpaceLevel(freeBytes, totalBytes) == 1 ? HealthLevel.Info : HealthLevel.Ok, system, free));
         int fine = 0;
         foreach (var d in disks)
         {
@@ -200,13 +210,25 @@ public static class HealthCheck
     internal static HealthItem PageFileItem(bool automatic, int files, bool systemSized) => files == 0 && !automatic
         ? new("memory", "pagefile.off", HealthLevel.Warning) : new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok);
 
-    private static void Devices(List<HealthItem> items, IReadOnlyList<DriverEntry>? drivers)
+    /// <summary>A nameless device that some program once made and whose driver does not run: a leftover, nothing is missing.</summary>
+    internal static bool IsLeftover(DriverEntry d) => d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
+
+    private static string Names(IEnumerable<DriverEntry> devices)
+    {
+        var names = devices.Select(d => d.Device).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return string.Join(", ", names.Take(3)) + (names.Count > 3 ? ", …" : "");
+    }
+
+    internal static void Devices(List<HealthItem> items, IReadOnlyList<DriverEntry>? drivers)
     {
         if (drivers is null) { items.Add(new("devices", "failed", HealthLevel.NotChecked)); return; }
-        int problems = drivers.Count(d => d.HasProblem);
+        var leftovers = drivers.Where(d => d.HasProblem && IsLeftover(d)).ToList();
+        var faulty = drivers.Where(d => d.HasProblem && !IsLeftover(d)).ToList();
+        int problems = faulty.Count;
         int disabled = drivers.Count(d => d.ProblemCode == 22);
-        if (problems > 0) items.Add(new("devices", "devices.problems", HealthLevel.Warning, problems.ToString(CultureInfo.InvariantCulture)));
+        if (problems > 0) items.Add(new("devices", "devices.problems", HealthLevel.Warning, problems.ToString(CultureInfo.InvariantCulture), Names(faulty)));
         else items.Add(new("devices", "devices.ok", HealthLevel.Ok));
+        if (leftovers.Count > 0) items.Add(new("devices", "devices.leftover", HealthLevel.Info, Names(leftovers)));
         if (disabled > 0) items.Add(new("devices", "devices.disabled", HealthLevel.Info, disabled.ToString(CultureInfo.InvariantCulture)));
         int unsigned = drivers.Count(d => !d.Signed);
         if (unsigned > 0) items.Add(new("devices", "devices.unsigned", HealthLevel.Info, unsigned.ToString(CultureInfo.InvariantCulture)));

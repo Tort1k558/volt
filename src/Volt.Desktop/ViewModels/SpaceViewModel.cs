@@ -136,7 +136,7 @@ public sealed class SpaceViewModel : PageViewModel
     public string DriveName => Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\');
     public double UsedPercent => _total > 0 ? 100d * _used / _total : 0;
     public string FreeText => _total == 0 ? "" : Loc.F("space.free", ValueFormatter.Bytes(_free, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(_total, Loc.Instance.Localizer.Culture), DriveName);
-    public string FreeKind => _total == 0 ? "none" : _free * 10 < _total ? "bad" : _free * 5 < _total ? "warn" : "ok";
+    public string FreeKind => _total == 0 ? "none" : Volt.Windows.Inventory.HealthCheck.SpaceLevel(_free, _total) switch { 2 => "bad", 1 => "warn", _ => "ok" };
     public string FreeLabel => FreeKind == "none" ? "" : Loc.T("space.level." + FreeKind);
     public string FreeBrush => FreeKind switch { "bad" => "CriticalBrush", "warn" => "WarningBrush", _ => "Line0Brush" };
 

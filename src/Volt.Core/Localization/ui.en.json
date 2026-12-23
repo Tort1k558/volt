@@ -690,8 +690,8 @@
   "health.pagefile.off.advice": "Turn on \"System managed\" on the Windows settings → More tab.",
   "health.pagefile.auto.title": "Page file is managed by Windows",
   "health.pagefile.manual.title": "Page file has a manual size",
-  "health.devices.problems.title": "{0} device(s) report a problem",
-  "health.devices.problems.advice": "Check the device name and error code in the driver list.",
+  "health.devices.problems.title": "Not working properly: {1}",
+  "health.devices.problems.advice": "The error code is in the list of drivers.",
   "health.devices.ok.title": "No device problems reported",
   "health.devices.disabled.title": "{0} device(s) are disabled",
   "health.devices.unsigned.title": "{0} unsigned driver(s)",
@@ -2193,5 +2193,10 @@
   "space.text.pagefile.short": "Do not make it smaller: Windows has already run out of memory here {0} times, and games close then.",
   "space.caches.title": "Package caches:",
   "space.caches": "{0} · {1}",
-  "space.caches.text": "They are downloaded again when needed. The command empties the cache; run it in a terminal. A folder without a command can be deleted when no build is running."
+  "space.caches.text": "They are downloaded again when needed. The command empties the cache; run it in a terminal. A folder without a command can be deleted when no build is running.",
+  "health.ram.aboveCrashes.title": "{0} runs at {1} MT/s, rated for {2}, and the PC crashes",
+  "health.ram.aboveCrashes.detail": "Blue screens in the last 90 days: {3}. Memory beyond its rating is a common cause, but this is a lead, not a proof.",
+  "health.ram.aboveCrashes.advice": "Run the memory test, then set the rated speed in the BIOS and see whether the crashes stop.",
+  "health.devices.leftover.title": "Left over from a removed program: {0}",
+  "health.devices.leftover.detail": "A device without hardware whose driver does not run. It does no harm."
 }

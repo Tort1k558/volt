@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.88.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Pages no longer contradict each other.**
+  - Memory running beyond its rating was the main suspect on Crashes, but only a side note in the health check. With two or more blue screens in 90 days it is now a warning there and on Home.
+  - Disk space said "Almost full" where the health check saw no problem. Both use one measure now.
+- **The health check names the faulty devices** instead of counting them. A nameless leftover of a removed program, whose driver does not run, is no longer reported as a fault.
+
+### Tested
+- With the real data of the development PC, where all of these showed, and with made-up devices, drive sizes and crash counts.
+
+### По-русски
+- **Страницы больше не противоречат друг другу**: разогнанная память на ПК с синими экранами теперь предупреждение и в «Проверке ПК», и на Главной; заполненность диска оценивается везде одинаково.
+- **«Проверка ПК» называет неисправные устройства по имени**, а безвредные остатки удалённых программ проблемой не считает.
+
 ## [0.87.0-alpha.1] — 2026-12-24
 
 ### Fixed

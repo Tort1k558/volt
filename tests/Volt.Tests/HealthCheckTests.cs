@@ -112,4 +112,42 @@ public class HealthCheckTests
         Assert.NotEmpty(items);
         Assert.Contains(items, i => i.Area == "storage");
     }
+
+    [Theory]
+    [InlineData(0, "ram.above", HealthLevel.Info)]
+    [InlineData(1, "ram.above", HealthLevel.Info)]
+    [InlineData(5, "ram.aboveCrashes", HealthLevel.Warning)]
+    public void Memory_beyond_its_rating_matters_on_a_pc_that_crashes(int blueScreens, string key, HealthLevel level)
+    {
+        var items = new List<HealthItem>();
+        HealthCheck.Memory(Snapshot(new RamModule { Slot = "DIMM_B1", PartNumber = "CT8G4DFRA266.M16FG", CapacityBytes = 8L << 30, ConfiguredSpeed = 3200 }), items, blueScreens);
+        Assert.Equal(level, Assert.Single(items, i => i.Key.StartsWith("ram.above", StringComparison.Ordinal) && i.Key == key).Level);
+    }
+
+    [Theory]
+    [InlineData(45, 476, 1)] // the development PC: one page said "almost full", the other "in order"
+    [InlineData(20, 476, 2)]
+    [InlineData(5, 20, 2)]
+    [InlineData(180, 2000, 0)]
+    [InlineData(45, 120, 0)]
+    public void Free_space_is_judged_the_same_everywhere(long freeGb, long totalGb, int level)
+    {
+        Assert.Equal(level, HealthCheck.SpaceLevel(freeGb << 30, totalGb << 30));
+        Assert.Equal(level == 2, HealthCheck.LowSpace(freeGb << 30, totalGb << 30));
+    }
+
+    [Fact]
+    public void Faulty_devices_are_named_and_leftovers_are_no_fault()
+    {
+        static DriverEntry D(string name, int code) => new(name, "System", "", "", "", true, code);
+        var items = new List<HealthItem>();
+        HealthCheck.Devices(items, [D(@"ROOT\AMDTOOLS64", 19), D("Good", 0)]);
+        Assert.Contains(items, i => i is { Key: "devices.ok", Level: HealthLevel.Ok });
+        Assert.Equal([@"ROOT\AMDTOOLS64"], Assert.Single(items, i => i.Key == "devices.leftover").Args);
+        items.Clear();
+        // A real device without a driver is a fault, and so is a software device that fails while running.
+        HealthCheck.Devices(items, [D("Wi-Fi", 28), D(@"ROOT\THING", 43)]);
+        Assert.Equal(["2", @"Wi-Fi, ROOT\THING"], Assert.Single(items, i => i.Key == "devices.problems").Args);
+        Assert.DoesNotContain(items, i => i.Key is "devices.leftover" or "devices.ok");
+    }
 }
