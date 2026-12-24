@@ -16,6 +16,18 @@ internal static class RecoverCli
     public static int Run(string[] args)
     {
         if (args.Length == 0) { Console.Error.WriteLine("volt-cli recover <drive> [target folder] [content] [noshadow]"); return 2; }
+        if (args[0] == "copy" && args.Length >= 3)
+        {
+            try
+            {
+                using var limit = args.Length > 3 ? new CancellationTokenSource(TimeSpan.FromSeconds(double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture))) : new CancellationTokenSource();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var copy = DriveImage.Copy(args[1], args[2], null, limit.Token);
+                Console.WriteLine($"copied {copy.Done:P2} of the drive to {copy.Path} in {watch.Elapsed.TotalSeconds:0.0} s, not readable {copy.Missing} bytes, ended early: {copy.Stopped ?? "no"}");
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+        }
         var flags = args.Where(a => a is "content" or "noshadow" or "all" or "stats" || a.StartsWith("find=", StringComparison.Ordinal) || a.StartsWith("finish=", StringComparison.Ordinal)).ToHashSet();
         var paths = args.Where(a => !flags.Contains(a)).ToArray();
         try

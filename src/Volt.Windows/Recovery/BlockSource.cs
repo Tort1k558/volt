@@ -40,10 +40,14 @@ public sealed class MemorySource(byte[] data) : IBlockSource
 public sealed class ImageSource(string path) : IBlockSource
 {
     private readonly SafeFileHandle _file = File.OpenHandle(path);
+    /// <summary>Places a failing drive did not give when Volt made this copy; zeros stand there.</summary>
+    private readonly (long From, long To)[] _holes = DriveImage.ReadMap(path)?.Holes.ToArray() ?? [];
+    private long _bad;
     public long Length => RandomAccess.GetLength(_file);
-    public long BadBytes => 0;
+    public long BadBytes => Interlocked.Read(ref _bad);
     public void Read(long offset, Span<byte> buffer)
     {
+        foreach (var (from, to) in _holes) if (Math.Min(to, offset + buffer.Length) - Math.Max(from, offset) is > 0 and var lost) Interlocked.Add(ref _bad, lost);
         for (int done = 0; done < buffer.Length;)
         {
             int n = offset < 0 ? 0 : RandomAccess.Read(_file, buffer[done..], offset + done);
@@ -55,7 +59,7 @@ public sealed class ImageSource(string path) : IBlockSource
 }
 
 /// <summary>A mounted volume or a shadow copy, opened for reading only.</summary>
-public sealed unsafe class VolumeSource : IBlockSource
+public sealed unsafe class VolumeSource : IBlockSource, ICopySource
 {
     private const int Align = 4096;
     private readonly SafeFileHandle _handle;
@@ -88,6 +92,9 @@ public sealed unsafe class VolumeSource : IBlockSource
     public long BadBytes => _reader.Zeros;
     /// <summary>Set while files are saved: damaged places are then taken apart as finely as possible.</summary>
     public bool Closely { get => _reader.Closely; set => _reader.Closely = value; }
+    IReadOnlyList<(long From, long To)> ICopySource.Dead => _reader.Dead;
+    IReadOnlyList<(long From, long To)> ICopySource.Skipped => _reader.Skipped;
+    void ICopySource.Assume(IEnumerable<(long From, long To)> dead) => _reader.Assume(dead);
     /// <summary>How many reads at the same time make sense.</summary>
     public int Parallel => _handles.Length;
 

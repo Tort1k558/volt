@@ -27,6 +27,8 @@
                 <WrapPanel Margin="0,16,0,0">
                     <Button Content="{i:T rec.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="160" Margin="0,0,10,0" Visibility="{Binding Elevated, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,10,0" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
+                    <Button Content="{i:T rec.image.copy}" ToolTip="{i:T rec.image.copy.hint}" Command="{Binding CopyCommand}" Margin="0,0,10,0" Visibility="{Binding CanCopy, Converter={StaticResource Visible}}"/>
+                    <Button Content="{i:T rec.image.open}" Command="{Binding OpenImageCommand}"/>
                 </WrapPanel>
                 <TextBlock Text="{i:T rec.rule}" Style="{StaticResource Muted}" Margin="0,14,0,0"/>
             </StackPanel>

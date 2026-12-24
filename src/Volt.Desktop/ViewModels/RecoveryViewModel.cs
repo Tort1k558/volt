@@ -9,7 +9,7 @@ using Volt.Windows.Recovery;
 
 namespace Volt.Desktop.ViewModels;
 
-/// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it) or locked (BitLocker).</param>
+/// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it), locked (BitLocker) or image (a copy in a file).</param>
 public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false)
 {
     public override string ToString() => string.Join("  ·  ", new[] { Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
@@ -87,7 +87,13 @@ public sealed class RecoveryViewModel : PageViewModel
 
     public RecoveryViewModel(MainViewModel main) : base(main)
     {
-        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Drive.Chance != "locked" && Elevated);
+        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Drive.Chance != "locked" && (Elevated || Drive.Chance == "image"));
+        CopyCommand = new RelayCommand(ChooseAndCopy, () => !Running && CanCopy);
+        OpenImageCommand = new RelayCommand(() =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = Loc.T("rec.image.open"), Filter = "*.img|*.img;*.dd;*.bin;*.raw|*.*|*.*" };
+            if (dialog.ShowDialog() == true) UseImage(dialog.FileName);
+        }, () => !Running);
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
         FinishCommand = new RelayCommand(() => { _finish?.Cancel(); Raise(nameof(CanFinish)); Raise(nameof(StopText)); CommandManager.InvalidateRequerySuggested(); }, () => CanFinish);
         SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); Select(Shown, all); foreach (var row in _rows) row.Refresh(); }, () => _rows.Count > 0 && !Running);
@@ -99,6 +105,10 @@ public sealed class RecoveryViewModel : PageViewModel
     }
 
     public RelayCommand StartCommand { get; }
+    public RelayCommand CopyCommand { get; }
+    public RelayCommand OpenImageCommand { get; }
+    /// <summary>Only where it is the better way: reading a sound drive twice would be a waste.</summary>
+    public bool CanCopy => Elevated && Drive is { } d && d.Chance is not ("image" or "locked") && (d.Ailing || d.Chance == "raw");
     public RelayCommand StopCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand EnterCommand { get; }
@@ -125,7 +135,7 @@ public sealed class RecoveryViewModel : PageViewModel
     public RecoveryDrive? Drive
     {
         get => _drive;
-        set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
+        set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind), nameof(CanCopy) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
     public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " : "") + Loc.T($"rec.chance.{Drive.Chance}.text");
@@ -161,10 +171,61 @@ public sealed class RecoveryViewModel : PageViewModel
         });
         if (Running || HasResult) return;
         string? keep = Drive?.Root;
-        Drives = drives;
+        Drives = [.. drives, .. Drives.Where(d => d.Chance == "image" && File.Exists(d.Root))];
         Raise(nameof(Drives));
         _drive = null;
         Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance == "raw") ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
+    }
+
+    // ---- copy of a failing drive ----
+    private void UseImage(string path)
+    {
+        Drives = [.. Drives.Where(d => d.Root != path), new(path, Path.GetFileName(path), "", "image")];
+        Raise(nameof(Drives));
+        Drive = Drives[^1];
+    }
+
+    private void ChooseAndCopy()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("rec.image.target") };
+        if (dialog.ShowDialog() == true) _ = CopyAsync(dialog.FolderName);
+    }
+
+    internal async Task CopyAsync(string folder)
+    {
+        if (Running || Drive is not { } drive) return;
+        using var source = new CancellationTokenSource();
+        (_run, _sweeping, Left, Percent, Outcome, _savedTo) = (source, false, "", 0, "", "");
+        Status = Loc.T("rec.image.begins");
+        Changed();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        double? first = null;
+        long last = 0;
+        var work = Task.Run(() => DriveImage.Copy(drive.Root, folder, p =>
+        {
+            if (Environment.TickCount64 - last < 250) return;
+            last = Environment.TickCount64;
+            Ui(() =>
+            {
+                if (!Running) return;
+                first ??= p.Done; // a copy that goes on begins in the middle
+                Percent = p.Done * 100;
+                Status = Loc.F(p.Retrying ? "rec.image.retry" : "rec.image.step", ValueFormatter.Bytes(p.Bytes, C), ValueFormatter.Bytes(p.Total, C), ValueFormatter.Bytes(p.Missing, C));
+                Left = p.Retrying || first >= 1 ? "" : LeftText(clock.Elapsed, (p.Done - first.Value) / (1 - first.Value));
+            });
+        }, source.Token));
+        _work = work;
+        try
+        {
+            var r = await work;
+            _savedTo = folder;
+            string missing = r.Missing > 0 && r.Stopped is null ? " " + Loc.F("rec.image.missing", ValueFormatter.Bytes(r.Missing, C)) : "";
+            Outcome = r.Stopped is null ? Loc.T("rec.image.done") + missing : Loc.F("rec.image.stopped." + r.Stopped, (r.Done * 100).ToString("0", C));
+            UseImage(r.Path);
+        }
+        catch (InvalidOperationException) { Outcome = Loc.T("rec.sameDrive"); }
+        catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }
+        finally { _run = null; (Status, Left) = ("", ""); Changed(); }
     }
 
     /// <summary>Made-up drives that Windows cannot open, for design checks.</summary>

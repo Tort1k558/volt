@@ -27,6 +27,12 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
     /// <summary>Bytes that were handed out as zeros because they could not be read; counts every time.</summary>
     public long Zeros => Interlocked.Read(ref _zeros);
 
+    public IReadOnlyList<(long From, long To)> Dead { get { lock (_lock) return _dead.Select(x => (x.Key, x.Value)).ToList(); } }
+    /// <summary>Leapt over and not looked at closely yet.</summary>
+    public IReadOnlyList<(long From, long To)> Skipped { get { lock (_lock) return _skipped.Select(x => (x.Key, x.Value)).ToList(); } }
+    /// <summary>Places known to be dead from an earlier attempt.</summary>
+    public void Assume(IEnumerable<(long From, long To)> dead) { foreach (var (from, to) in dead) Mark(_dead, from, to); }
+
     public void Read(long offset, Span<byte> buffer)
     {
         if (!_any) { Try(offset, buffer); return; }

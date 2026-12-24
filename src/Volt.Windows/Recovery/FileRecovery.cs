@@ -69,7 +69,7 @@ public sealed class FileRecovery : IDisposable
         _root = _image || root.EndsWith('\\') ? root : root + "\\";
     }
 
-    private static string DeviceOf(string root)
+    internal static string DeviceOf(string root)
     {
         if (root.Length == 3 && root[1] == ':') return $@"\\.\{root[..2]}";
         var name = new StringBuilder(64);

@@ -2225,5 +2225,20 @@
   "rec.saved.stopped.source": "The searched drive is gone; not saved: {0}. Connect it again and repeat the search.",
   "rec.saved.large": "Larger than 4 GB, which FAT32 cannot take: {0}. Choose an NTFS or exFAT drive for them.",
   "rec.gone": "The drive is no longer connected. Connect it again and repeat the search. If it disappears again, it may be failing: take important data to a professional.",
-  "rec.ailing": "This drive reports faults of its own. Search without the thorough option first and save the most important files at once: every hour of reading may be its last."
+  "rec.ailing": "This drive reports faults of its own. Copy it first and search in the copy: every hour of reading may be its last.",
+  "rec.chance.image": "Copy of a drive",
+  "rec.chance.image.text": "The search works in the file and leaves the drive alone. A copy must be of one partition, not of a whole disk.",
+  "rec.image.copy": "Copy the drive first…",
+  "rec.image.copy.hint": "Reads the failing drive once and searches in the copy afterwards. Needs as much room on another drive as this one is large.",
+  "rec.image.open": "Open a copy…",
+  "rec.image.target": "Where to save the copy? Choose another drive",
+  "rec.image.begins": "Beginning the copy…",
+  "rec.image.step": "Copied {0} of {1}. Not readable so far: {2}",
+  "rec.image.retry": "Trying the damaged places closely. Still missing: {2}",
+  "rec.image.done": "The copy is complete and chosen above. Now press \"Search\"; the drive itself can rest.",
+  "rec.image.missing": "{0} could not be read.",
+  "rec.image.stopped.user": "Stopped at {0} %. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already.",
+  "rec.image.stopped.full": "There is no room left there; {0} % are copied. Free some. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already.",
+  "rec.image.stopped.target": "The drive with the copy is gone; {0} % were copied. Connect it again. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already.",
+  "rec.image.stopped.source": "The failing drive has disappeared; {0} % are copied. Let it rest and connect it again. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already."
 }

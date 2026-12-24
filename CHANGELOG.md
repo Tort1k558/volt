@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.101.0-alpha.1] — 2026-12-24
+
+### Added
+- **A failing drive can be copied into a file first and searched there.** The drive is read once: everything easy first, the damaged places closely afterwards. If the drive disappears in the middle, or the copy is stopped, choosing the same folder later goes on from there; places known to be dead are not tried again. The button appears only for drives that report faults or that Windows cannot open.
+- **"Open a copy…"** searches in an image of a partition, also from other programs. In copies made by Volt the places that could not be read are known, so a file with holes is not called whole.
+
+### Tested
+- With a pretended drive that disappears again and again: the copy is complete in the end, exactly the unreadable sectors are missing, none was tried twice. On a real, sound drive two short runs of 25 seconds together: the second went on from the first, and 62 of 62 compared pieces agree; that was 0.35 % of the drive. No failing drive was available, and no drive was copied as a whole.
+
+### По-русски
+- **С неисправного диска можно сначала снять копию и искать в ней.** Если он пропадёт посреди работы, копирование потом продолжится с того же места.
+- **«Открыть копию…»** ищет в образе раздела, в том числе из других программ.
+
 ## [0.100.0-alpha.1] — 2026-12-24
 
 After 0.99 comes 0.100 and not 1.0: for that Volt has been tried on too few computers and with too few real games.
