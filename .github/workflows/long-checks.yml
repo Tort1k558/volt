@@ -13,12 +13,17 @@ on:
       minutes:
         description: Minutes to watch memory and handles, 0 = not at all
         default: '100'
+      stutters:
+        description: Play a long evening with many stutters
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
   updates:
+    if: inputs.from != 'none'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -54,3 +59,29 @@ jobs:
         with:
           name: growth
           path: growth.log
+
+  stutters:
+    if: inputs.stutters
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: A long evening of a made-up game
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory D:\t -Force | Out-Null; $env:TEMP = $env:TMP = 'D:\t'
+          $n = 'Volt-${{ inputs.version }}-alpha.1-win-x64'
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}-alpha.1/$n.zip" -OutFile volt.zip -UseBasicParsing
+          Expand-Archive volt.zip x
+          $volt = (Get-ChildItem x -Recurse -Filter Volt.exe | Select-Object -First 1).DirectoryName
+          ./tools/dev/fakegame-test.ps1 -Volt $volt -Python (Get-Command python).Source -Many
+          Get-Content D:\t\volt-fakegame.log
+          if (-not (Select-String D:\t\volt-fakegame.log -Pattern 'all as it should be')) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stutters
+          path: D:\t\volt-fakegame.log

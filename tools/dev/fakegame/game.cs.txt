@@ -1,23 +1,25 @@
 using System.Diagnostics; using System.Runtime.InteropServices; using Vortice.Direct3D; using Vortice.Direct3D11; using Vortice.DXGI;
-// args: seconds, log file, culprit exe, big file
+// args: seconds, log file, culprit exe, big file, "many" = 35 short stutters of its own, the 34th by far the longest
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
 [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p); timeBeginPeriod(1);
 var hwnd = CreateWindowExW(0x08000080, "STATIC", "fake", 0x90000000, -9000, -9000, 800, 600, 0, 0, 0, 0); // far outside the screen, never active
-D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device dev, out ID3D11DeviceContext ctx).CheckError();
+if (D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device dev, out ID3D11DeviceContext ctx).Failure)
+    D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out dev, out ctx).CheckError(); // no graphics card, as on a server
 using var f = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
 using var sc = f.CreateSwapChainForHwnd(dev, hwnd, new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });
 // Like an overlay inside the game: a second picture that changes once a second and must not count as stutters.
 using var overlay = f.CreateSwapChainForHwnd(dev, CreateWindowExW(0x08000080, "STATIC", "fake2", 0x80000000, 0, 0, 320, 200, 0, 0, 0, 0), new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });
 double nextOverlay = 1;
 using var rt = dev.CreateRenderTargetView(sc.GetBuffer<ID3D11Texture2D>(0));
-double seconds = double.Parse(args[0]); var log = new List<string>(); var clock = Stopwatch.StartNew(); double last = 0, next = 25; int k = 0;
+bool many = args.Length > 4 && args[4] == "many"; double seconds = double.Parse(args[0]); var log = new List<string>(); var clock = Stopwatch.StartNew(); double last = 0, next = 25; int k = 0;
 using var ask = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-fake-ask"); using var answer = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-fake-answer");
 void Burn(double ms) { var s = Stopwatch.StartNew(); while (s.Elapsed.TotalMilliseconds < ms) { } }
 while (clock.Elapsed.TotalSeconds < seconds)
 {
     ctx.ClearRenderTargetView(rt, new Vortice.Mathematics.Color4(0.1f, 0.2f, 0.3f)); 
     string what = "";
-    if (clock.Elapsed.TotalSeconds > next)
+    if (many && clock.Elapsed.TotalSeconds > next) { next += 21; what = "self"; Burn(++k == 34 ? 420 : 70 + k % 5); }
+    else if (clock.Elapsed.TotalSeconds > next)
     {
         next += 25; what = (k++ % 3) switch { 0 => "other", 1 => "self", _ => "disk" };
         if (what == "other") { ask.Set(); answer.WaitOne(3000); }
