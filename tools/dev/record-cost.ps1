@@ -2,6 +2,7 @@
 # One light game without a window draws all the time with the same work for every picture. Next to it Volt is started and
 # ended again and again; stretches without Volt lie between all others, so other programs disturb every kind alike.
 param([Parameter(Mandatory)][string]$Volt, [int]$Rounds = 4, [int]$Quiet = 20, [int]$Settle = 25, [int]$Look = 30, [string]$Log = "$env:TEMP\volt-record-cost.log")
+. "$PSScriptRoot\quiet.ps1"
 $here = Split-Path $MyInvocation.MyCommand.Path; $work = "$env:TEMP\volt-record-cost"
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $Log -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$work\game" -Force | Out-Null
 $source = [IO.File]::ReadAllText("$here\sensor-cost.ps1"); $from = $source.IndexOf("@'") + 2; $code = $source.Substring($from, $source.IndexOf("'@ | Set-Content", $from) - $from).Trim()

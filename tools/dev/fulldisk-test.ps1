@@ -1,5 +1,6 @@
 # What becomes of the data when the drive is really full? Uses a small virtual drive mounted in a folder. Needs administrator rights.
 param([string]$Library, [string]$Log = "$env:TEMP\volt-full.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-full"; $disk = "$work\d.vhdx"; $m = "$work\m"; '' | Set-Content $Log -Encoding utf8
 function Say([string]$s) { $s | Add-Content $Log -Encoding utf8 }
 function DiskPartRun([string[]]$c) { $f = "$work\dp.txt"; $c | Set-Content $f -Encoding ascii; & diskpart.exe /s $f | Out-String }

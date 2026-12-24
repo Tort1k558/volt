@@ -1,6 +1,7 @@
 # Which found pictures can be looked at before saving? Runs the preview of File recovery over real files, without a window.
 # -Files: a folder with pictures, for example what raw-photos.py leaves in %TEMP%\volt-raw\files.
 param([Parameter(Mandatory)][string]$Desktop, [Parameter(Mandatory)][string]$Files, [string]$Log = "$env:TEMP\volt-previews.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-previews"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $work | Out-Null; Remove-Item $Log -ErrorAction SilentlyContinue
 $references = -join ('Volt', 'Volt.Windows', 'Volt.Core' | ForEach-Object { '<Reference Include="{0}"><HintPath>{1}\{0}.dll</HintPath></Reference>' -f $_, $Desktop })
 "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><AssemblyName>Volt.Tests</AssemblyName><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup>$references</ItemGroup></Project>" | Set-Content "$work\p.csproj" -Encoding utf8

@@ -1,6 +1,7 @@
 # Kills the move of a temporary folder between two drives at random moments. Touches only the two folders named here.
 # -Library: folder with Volt.Windows.dll. -Other: an NTFS drive other than the one with %TEMP%.
 param([Parameter(Mandatory)][string]$Library, [Parameter(Mandatory)][string]$Other, [int]$Rounds = 60)
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-move-kill"; $target = Join-Path $Other 'volt-move-kill'
 if (Test-Path $target) { "$target exists already"; exit 1 }
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $work, $target | Out-Null

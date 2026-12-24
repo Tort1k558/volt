@@ -1,9 +1,10 @@
 # A real Volt is killed in the middle of its background recording and started again. How many of the last seconds are left?
 # The answer is measured against the clock, not against the recording itself.
 param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [int]$Seconds = 95)
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-kill"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item $Volt $work -Recurse; Set-Content "$work\portable.txt" ''; New-Item -ItemType Directory "$work\data" -Force | Out-Null
-[IO.File]::WriteAllText("$work\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true}')
+[IO.File]::WriteAllText("$work\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true}')
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'; $env:PYTHONIOENCODING = 'utf-8'
 $p = Start-Process "$work\Volt.exe" -PassThru -WindowStyle Hidden; Start-Sleep $Seconds
 Stop-Process -Id $p.Id -Force; $killed = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); Start-Sleep 2

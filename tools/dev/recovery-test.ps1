@@ -1,6 +1,7 @@
 # Recovery on virtual disks. Needs administrator rights. No drive letter is assigned, so no window opens.
 # Nothing outside %TEMP%\volt-rec is written; the disks are detached and deleted at the end.
 param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli, [string[]]$Cases = @('ntfs', 'fat32', 'fat32full', 'exfat', 'trim', 'shadow'), [string]$Log = "$env:TEMP\volt-rec.log")
+. "$PSScriptRoot\quiet.ps1"
 $ErrorActionPreference = 'Continue'; $env:PYTHONIOENCODING = 'utf-8'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $base = "$env:TEMP\volt-rec"; $here = Split-Path $MyInvocation.MyCommand.Path
 if ($Cases.Count -eq 1) { $Cases = $Cases[0].Split(',') }

@@ -1,6 +1,7 @@
 # What does it cost to examine one stutter? Needs administrator rights. Fills the black box with whatever the PC does,
 # saves it like Volt does during a game and reads it a few times. -Library: folder with Volt.Windows.dll and Volt.Core.dll.
 param([Parameter(Mandatory)][string]$Library, [int]$Fill = 25, [string]$Etl = '', [string]$Log = "$env:TEMP\volt-trace-read.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-trace-read"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $work -Force | Out-Null
 $te = (Select-String "$PSScriptRoot\..\..\Directory.Packages.props" -Pattern 'TraceEvent" Version="([^"]+)"').Matches[0].Groups[1].Value
 "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><AssemblyName>Volt.Tests</AssemblyName><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include=`"Volt.Windows`"><HintPath>$Library\Volt.Windows.dll</HintPath></Reference><Reference Include=`"Volt.Core`"><HintPath>$Library\Volt.Core.dll</HintPath></Reference><PackageReference Include=`"Microsoft.Diagnostics.Tracing.TraceEvent`" Version=`"$te`"/></ItemGroup></Project>" | Set-Content "$work\t.csproj" -Encoding utf8

@@ -1,9 +1,10 @@
 # Does Volt grow while it stays in the tray? Needs administrator rights (all sensors, as most users run it).
 # Polls four times as often as usual, so an hour here is about four in life. One line a minute.
 param([Parameter(Mandatory)][string]$Volt, [int]$Minutes = 40, [int]$PeriodMs = 250, [string]$Log = "$env:TEMP\volt-growth.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-growth"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $Log -ErrorAction SilentlyContinue
 Copy-Item $Volt $work -Recurse; Set-Content "$work\portable.txt" ''; New-Item -ItemType Directory "$work\data" -Force | Out-Null
-[IO.File]::WriteAllText("$work\data\settings.json", "{`"PeriodMs`":$PeriodMs,`"CheckUpdates`":false,`"AlwaysAdmin`":false,`"AutoRecordIntroduced`":true,`"WelcomeDismissed`":true}")
+[IO.File]::WriteAllText("$work\data\settings.json", "{`"PeriodMs`":$PeriodMs,`"CheckUpdates`":false,`"AlwaysAdmin`":false,`"AutoRecordGames`":false,`"AutoRecordIntroduced`":true,`"WelcomeDismissed`":true}")
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'
 $p = Start-Process "$work\Volt.exe" -PassThru -WindowStyle Hidden; $null = $p.Handle
 'minute private set handles threads cpu db_KB wal_KB' | Set-Content $Log -Encoding utf8

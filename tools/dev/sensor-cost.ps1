@@ -2,6 +2,7 @@
 # A light game without a window draws about 400 pictures a second. Next to it another process reads one device after the
 # other, 100 ms apart, and notes when. Pictures drawn during a reading are compared with the quiet ones around it.
 param([int]$Seconds = 90, [string]$Log = "$env:TEMP\volt-sensor-cost.log")
+. "$PSScriptRoot\quiet.ps1"
 $here = Split-Path $MyInvocation.MyCommand.Path; $work = "$env:TEMP\volt-sensor-cost"
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$work\game", "$work\poll" -Force | Out-Null
 Copy-Item "$here\fakegame\game.csproj.txt" "$work\game\game.csproj"

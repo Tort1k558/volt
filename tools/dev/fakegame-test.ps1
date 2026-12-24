@@ -3,6 +3,7 @@
 # -Library: nobody tells Volt about the game; it has to recognise it by its folder and its (off-screen) window.
 # Shows whether the black box names the right cause and whether saving the trace disturbs the game itself.
 param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [int]$Seconds = 190, [string]$Work = "$env:TEMP\volt-fakegame", [string]$Settings = '', [int]$Starve = 0, [switch]$Library)
+. "$PSScriptRoot\quiet.ps1"
 $here = "$(Split-Path $MyInvocation.MyCommand.Path)\fakegame"; $log = "$Work.log"
 Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
 foreach ($p in 'game', 'culprit') {

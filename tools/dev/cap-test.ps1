@@ -1,6 +1,7 @@
 # What PresentMon reports for a game with a frame-rate cap of its own and for one limited by the processor.
 # Needs administrator rights. Shows no window; uses one processor thread for a few seconds.
 param([Parameter(Mandatory)][string]$PresentMon, [int]$Seconds = 12, [string]$Work = "$env:TEMP\volt-captest", [string]$Log = "$env:TEMP\volt-captest.log")
+. "$PSScriptRoot\quiet.ps1"
 $here = "$PSScriptRoot\fakegame"; Remove-Item $Work, $Log -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $Work -Force | Out-Null
 Copy-Item "$here\cap.cs.txt" "$Work\Program.cs"; (Get-Content "$here\game.csproj.txt" -Raw).Replace('voltfakegame', 'voltcapgame') | Set-Content "$Work\cap.csproj" -Encoding utf8
 $b = dotnet build "$Work\cap.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String 'error' | Select-Object -First 4 | Out-String | Set-Content $Log; exit 1 }

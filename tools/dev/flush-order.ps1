@@ -1,6 +1,7 @@
 # Checks that a recovered recording is on the drive before its safety copy is deleted. Needs administrator rights for the
 # trace of Windows; works in a temporary folder only. -Library: folder with Volt.Storage.dll and Volt.Core.dll.
 param([Parameter(Mandatory)][string]$Library, [string]$Log = "$env:TEMP\volt-flush.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-flush"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$work\p" -Force | Out-Null
 $repo = Split-Path (Split-Path $PSScriptRoot)
 function Version($name) { (Select-String "$repo\Directory.Packages.props" -Pattern "$([regex]::Escape($name))`" Version=`"([^`"]+)`"").Matches[0].Groups[1].Value }

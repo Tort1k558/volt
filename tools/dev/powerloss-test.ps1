@@ -3,6 +3,7 @@
 # the caches of Windows: exactly what a blue screen or a power cut leaves. The copy is attached as a disk of its own, Windows
 # repairs its file system as after a crash, and Volt opens the database.
 param([Parameter(Mandatory)][string]$Libraries, [int]$Cuts = 4, [string]$Log = "$env:TEMP\volt-powerloss.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-powerloss"; $lines = @()
 function Say($t) { $script:lines += "$t"; $script:lines | Set-Content $Log -Encoding utf8 }
 function DiskPartRun([string[]]$c) { $f = "$work\dp.txt"; $c | Set-Content $f -Encoding ascii; & diskpart.exe /s $f | Out-String }

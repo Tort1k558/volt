@@ -1,6 +1,7 @@
 # How long does the search by content take on a real drive, and what comes out? Reads only; prints numbers, never names.
 # Needs administrator rights. Pretends that no file table is left. -Archives: also measures real ZIP files below a folder.
 param([Parameter(Mandatory)][string]$Library, [string]$Drive = 'D:', [int]$Sweep = 120, [int]$Limit = 240, [string]$Archives = '', [string]$Log = "$env:TEMP\volt-content-cost.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-content-cost"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $work -Force | Out-Null
 "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><AssemblyName>Volt.Tests</AssemblyName><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include=`"Volt.Windows`"><HintPath>$Library\Volt.Windows.dll</HintPath></Reference></ItemGroup></Project>" | Set-Content "$work\c.csproj" -Encoding utf8
 @'

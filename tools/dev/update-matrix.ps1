@@ -1,0 +1,36 @@
+# Updates real old releases to the newest one, the way the button does it, and looks whether the recordings and settings are
+# still there. Downloads from GitHub into %TEMP%; every copy has its own data and starts without a window or tray icon.
+# Usage: update-matrix.ps1 -From 0.70.0,0.92.0 -To 0.127.0 -Python <python.exe>
+param([Parameter(Mandatory)][string]$From, [Parameter(Mandatory)][string]$To, [Parameter(Mandatory)][string]$Python)
+. "$PSScriptRoot\quiet.ps1"
+$env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'; $env:PYTHONIOENCODING = 'utf-8'
+$count = @'
+import glob, sqlite3, sys
+d = sys.argv[1]; f = glob.glob(d + '/volt.db')
+if not f: print('no database'); sys.exit()
+c = sqlite3.connect(f'file:{f[0]}?mode=ro', uri=True); q = lambda s: c.execute(s).fetchone()[0]
+names = sorted(r[0] for r in c.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'"))
+print(' '.join(f'{n}={q(f"select count(*) from [{n}]")}' for n in names if q(f'select count(*) from [{n}]')), '| form', q('pragma user_version'), '| check', q('pragma integrity_check'))
+'@
+function Get-Rows($folder) { $script:count | & $Python - $folder }
+foreach ($v in $From.Split(',')) {
+    $w = "$env:TEMP\volt-upd-$v"; Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $w | Out-Null
+    "=== $v"
+    try { Invoke-WebRequest "https://github.com/Tort1k558/volt/releases/download/v$v-alpha.1/Volt-$v-alpha.1-win-x64.zip" -OutFile "$w\old.zip" -UseBasicParsing } catch { "  no download: $($_.Exception.Message)"; continue }
+    Expand-Archive "$w\old.zip" "$w\x"; $exe = (Get-ChildItem "$w\x" -Recurse -Filter Volt.exe | Select-Object -First 1).FullName; $app = Split-Path $exe
+    Set-Content "$app\portable.txt" ''; New-Item -ItemType Directory "$app\data" -Force | Out-Null
+    [IO.File]::WriteAllText("$app\data\settings.json", '{"PeriodMs":2000,"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true,"Favorites":["cpu/load/total"]}')
+    $p = Start-Process $exe -ArgumentList "--snapshot=$w\s1", '--snapshot-pages=settings', '--snapshot-wait=500', '--demo', '--lang=en' -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; '  the old version did not end' }
+    $before = Get-Rows "$app\data"; "  before: $before"
+    $p = Start-Process $exe -ArgumentList "--snapshot=$w\s2", '--snapshot-pages=overview', '--snapshot-wait=500', '--snapshot-update', '--lang=en' -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; '  the update did not end' }
+    foreach ($f in 'error.txt', 'update.txt') { if (Test-Path "$w\s2\$f") { "  ${f}: $((Get-Content "$w\s2\$f" -TotalCount 2) -join ' ')" } }
+    $new = $null
+    for ($i = 0; $i -lt 60 -and -not $new; $i++) { Start-Sleep 1; $new = Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and (Get-Item $_.Path).VersionInfo.ProductVersion -like "$To*" } }
+    if ($new) { Start-Sleep 12; $new.Refresh(); "  runs as $((Get-Item $exe).VersionInfo.ProductVersion): $(-not $new.HasExited), window shown: $($new.MainWindowHandle -ne 0), private $([int]($new.PrivateMemorySize64 / 1MB)) MB" } else { "  NOT UPDATED, file is $((Get-Item $exe).VersionInfo.ProductVersion)" }
+    Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($w, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 2
+    $after = Get-Rows "$app\data"; "  after:  $after"
+    $s = Get-Content "$app\data\settings.json" -Raw | ConvertFrom-Json; "  settings kept: $($s.PeriodMs -eq 2000 -and @($s.Favorites) -contains 'cpu/load/total' -and $s.AutoRecordGames -eq $false); can go back to: $((Get-Item -Force "$app\.volt-update\old\Volt.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion), state $((Get-Content "$app\.volt-update\state.txt" -TotalCount 1 -ErrorAction SilentlyContinue))"
+    Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue
+}

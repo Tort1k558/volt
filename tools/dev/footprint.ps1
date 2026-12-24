@@ -1,9 +1,10 @@
 # What does Volt itself cost while it waits in the tray? Needs administrator rights (all sensors, as most users run it).
 # Starts a portable copy minimised, lets it settle and then watches processor time, memory, drive writes and handles.
 param([Parameter(Mandatory)][string]$Volt, [int]$Settle = 60, [int]$Minutes = 4, [string]$Log = "$env:TEMP\volt-footprint.log")
+. "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-footprint"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item $Volt $work -Recurse; Set-Content "$work\portable.txt" ''; New-Item -ItemType Directory "$work\data" -Force | Out-Null
-[IO.File]::WriteAllText("$work\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true}')
+[IO.File]::WriteAllText("$work\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true}')
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'; $cores = [Environment]::ProcessorCount; $lines = @()
 $p = Start-Process "$work\Volt.exe" -PassThru -WindowStyle Hidden; $null = $p.Handle # keeps the exit code readable
 function Family { @($p.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object ProcessId) }
