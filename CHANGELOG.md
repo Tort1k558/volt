@@ -14,7 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A device Windows has no name for is called "unknown device", with advice, instead of its code.
 
 ### Tested
-- Found by looking at the pages drawn on the servers of GitHub, and looked at there again. The window about the driver was not opened.
+- Found by looking at the pages drawn on the servers of GitHub, and looked at there again. The name of an unknown device was seen in a test only, and the window about the driver was not opened.
 
 ### По-русски
 - **Понятно, как включить все датчики**: Volt объясняет, что нужен драйвер PawnIO, а не предлагает перезапуск по кругу.
