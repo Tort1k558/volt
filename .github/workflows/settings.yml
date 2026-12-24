@@ -1,0 +1,36 @@
+name: Windows settings
+
+# Applies and undoes every setting for real; the server is thrown away afterwards. Runs when that part changes.
+on:
+  push:
+    branches: [main, next]
+    paths:
+      - 'src/Volt.Windows/Optimization/**'
+      - 'tools/dev/tweaks*'
+      - '.github/workflows/settings.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  settings:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Apply and undo
+        shell: powershell
+        run: |
+          dotnet build src/Volt.Windows -c Release -v q --nologo
+          $library = Split-Path (Get-ChildItem src/Volt.Windows/bin/Release -Recurse -Filter Volt.Windows.dll | Select-Object -First 1).FullName
+          ./tools/dev/tweaks-test.ps1 -Library $library | Tee-Object settings.log
+          if ((Select-String settings.log -Pattern '^WRONG|^DIFFERENT|exception') -or -not (Select-String settings.log -Pattern '^undo: 0 wrong, 0 still noted') -or (Select-String settings.log -Pattern 'differences expected\): 0 ')) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settings
+          path: settings.log
