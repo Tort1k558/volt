@@ -136,4 +136,13 @@ public class SuddenStopTests
         // One jumping value is no peak.
         Assert.Equal(116, LastMoments.Of(Drawing([.. R(60, 50), 340, .. R(60, 50)], R(0, 101)))!.PowerPeak);
     }
+
+    [Fact]
+    public void Only_a_fresh_crash_stands_at_the_top()
+    {
+        static Volt.Desktop.ViewModels.StopRow Row(int daysAgo) => new("", "", null!, true, Day.AddDays(-daysAgo));
+        Assert.Equal(Day.AddDays(-1), Volt.Desktop.ViewModels.StopRow.Latest([Row(5), Row(1), Row(3)], Day)!.TimeUtc);
+        Assert.Null(Volt.Desktop.ViewModels.StopRow.Latest([Row(8), Row(30)], Day));
+        Assert.Null(Volt.Desktop.ViewModels.StopRow.Latest([], Day));
+    }
 }

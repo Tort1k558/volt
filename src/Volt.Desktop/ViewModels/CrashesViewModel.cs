@@ -29,8 +29,14 @@ public sealed record StopGroup(string Kind, int Count, string Dates)
 }
 
 /// <param name="Traceless">Neither the button nor a shutdown: here the power supply is a suspect.</param>
-public sealed record StopRow(string Time, string What, CrashRecording Recording, bool Traceless)
+/// <param name="Hint">What a stop code usually means; "" for a stop without one.</param>
+public sealed record StopRow(string Time, string What, CrashRecording Recording, bool Traceless, DateTime TimeUtc = default, string Hint = "")
 {
+    /// <summary>Fresh enough to be the reason why somebody opens this page.</summary>
+    public const int RecentDays = 7;
+    public string Advice => Traceless ? Recording.PowerAdvice : Hint;
+    /// <summary>The newest crash with a recording, if it is fresh.</summary>
+    public static StopRow? Latest(IEnumerable<StopRow> all, DateTime nowUtc) => all.Where(r => r.TimeUtc > nowUtc.AddDays(-RecentDays)).MaxBy(r => r.TimeUtc);
     public string PowerAdvice => Traceless ? Recording.PowerAdvice : "";
 }
 
@@ -88,6 +94,9 @@ public sealed partial class CrashesViewModel : PageViewModel
     public ObservableCollection<StopGroup> StopGroups { get; } = [];
     public ObservableCollection<StopRow> StopRows { get; } = [];
     public int StopCount { get; private set; }
+    /// <summary>Shown at the top: whoever comes here after a crash is looking for this one.</summary>
+    public StopRow? LastCrash { get; private set; }
+    public bool HasLastCrash => LastCrash is not null;
     public bool HasStops => StopCount > 0;
     public string StopSummary => Loc.F("stop.summary", StopCount);
     private RelayCommand? _openRecording;
@@ -199,9 +208,13 @@ public sealed partial class CrashesViewModel : PageViewModel
                 var find = Recordings(h);
                 return (crashes.OrderByDescending(c => c.TimeUtc).Select(c => new CrashRow(c, find(c.TimeUtc))).ToList(), h,
                     h.Stops.Select(s => (Stop: s, Recording: find(s.TimeUtc))).Where(x => x.Recording is not null).Take(5)
-                        .Select(x => new StopRow(x.Stop.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop." + x.Stop.Kind), x.Recording!, x.Stop.Kind is "power" or "restart")).ToList());
+                        .Select(x => new StopRow(x.Stop.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop." + x.Stop.Kind), x.Recording!, x.Stop.Kind is "power" or "restart", x.Stop.TimeUtc)).ToList());
             });
             _all = rows;
+            LastCrash = StopRow.Latest([.. stopRows, .. rows.Where(r => r.HasRecording).Select(r => new StopRow(r.Time, Loc.T("crash.blueScreen") + " " + r.Name, r.Recording!, false, r.Info.TimeUtc, r.Hint))], DateTime.UtcNow);
+            Raise(nameof(LastCrash));
+            Raise(nameof(HasLastCrash));
+            if (LastCrash is { } shown) stopRows.Remove(shown); // once is enough
             ShowStops(history, stopRows);
             TopDrivers.Clear();
             foreach (var g in crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()))

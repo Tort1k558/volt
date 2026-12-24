@@ -2252,5 +2252,9 @@
   "disk.notRead": "not examined",
   "dbusy.needsAdmin": "Which program keeps a drive busy can be seen only with administrator rights. Restart Volt with the button and ask again.",
   "stut.advice.Background.named": "Most often it was {0}. Close it before playing or move its schedule to another time.",
-  "sessions.info.period": "polled every {0} s"
+  "sessions.info.period": "polled every {0} s",
+  "background.recovered.pc": "The minutes before it are saved.",
+  "banner.whatHappened": "What happened?",
+  "crash.latest": "The latest crash",
+  "crash.blueScreen": "Blue screen"
 }

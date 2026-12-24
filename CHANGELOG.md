@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.105.0-alpha.1] — 2026-12-24
+
+### Changed
+- **After a crash of the PC Volt leads straight to the answer.** The message at the next start has a button "What happened?", and Crashes begins with the latest crash of the last 7 days that was recorded: what it was, what the last minute shows and what to check first. Before, the message pointed to the recordings of games, and the answer was inside a folded card.
+
+### Tested
+- With the real sudden stop of 23 December in the log of the development PC and a made-up recording that breaks off one second before it. No real crash has been recorded yet.
+
+### По-русски
+- **После падения ПК Volt сразу ведёт к ответу**: в сообщении есть кнопка «Что случилось?», а «Сбои» начинаются с последнего сбоя, его последней минуты и первого шага.
+
 ## [0.104.0-alpha.1] — 2026-12-24
 
 ### Changed

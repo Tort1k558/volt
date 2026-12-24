@@ -385,9 +385,19 @@ public sealed class MainViewModel : ObservableObject
     public string RecordingTime => ValueFormatter.Duration(Services.Recorder.ElapsedMs);
     public string RecordButtonText => IsRecording ? Loc.T("record.stop") : Loc.T("record.start");
 
-    public void ShowBanner(string text, bool error = false)
+    /// <summary>Where the banner leads to; null = nowhere.</summary>
+    public RelayCommand? BannerCommand { get; private set; }
+    public string BannerAction { get; private set; } = "";
+
+    public void ShowBanner(string text, bool error = false) => ShowBanner(text, error, "", null);
+
+    public void ShowBanner(string text, bool error, string action, Action? go)
     {
         BannerIsError = error;
+        BannerAction = action;
+        BannerCommand = go is null ? null : new RelayCommand(() => { Banner = ""; go(); });
+        Raise(nameof(BannerAction));
+        Raise(nameof(BannerCommand));
         Banner = text;
     }
 
@@ -446,7 +456,12 @@ public sealed class MainViewModel : ObservableObject
             var kept = await Task.Run(() => BackgroundRecording.RecoverAfterCrash(Services, name));
             if (kept.Count > 0) Services.NotifySessionsChanged();
             if (kept.Count > 0 || end is { Kind: "crashed" })
-                ShowBanner(Loc.F("run.end." + (end?.Kind ?? "unknown"), end?.Detail ?? "") + (kept.Count > 0 ? " " + Loc.T("background.recovered") : ""), error: end is { Kind: "crashed" });
+            {
+                // After a crash of the PC the answer is on the page about crashes, not in the charts of a recording.
+                bool pc = kept.Count > 0 && end is null or { Kind: "pc" or "unknown" };
+                ShowBanner(Loc.F("run.end." + (end?.Kind ?? "unknown"), end?.Detail ?? "") + (kept.Count > 0 ? " " + Loc.T(pc ? "background.recovered.pc" : "background.recovered") : ""), end is { Kind: "crashed" },
+                    pc ? Loc.T("banner.whatHappened") : "", pc ? () => Navigate(Crashes) : null);
+            }
             if (memory is not null) ShowBanner(memory, error: true);
             if (Services.Settings.Damage is { Length: > 0 } damage) ShowBanner(Loc.T("settings.damaged." + damage), error: damage == "lost");
             if (Stress.Interrupted(end is { Kind: "crashed" }) is { } interrupted) ShowBanner(interrupted, error: true);
