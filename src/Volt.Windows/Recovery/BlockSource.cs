@@ -63,8 +63,11 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
 {
     private const int Align = 4096;
     private readonly SafeFileHandle _handle;
-    private readonly SafeFileHandle[] _handles;
-    private int _next;
+    /// <summary>
+    /// For many reads at the same time, on drives that gain from it. Ordinary handles do one after the other, and opening a
+    /// volume again and again is no way out: Windows empties its caches each time, which took a second each on exFAT.
+    /// </summary>
+    private readonly SafeFileHandle? _together;
     private readonly GentleReader _reader;
 
     /// <param name="device">"\\.\D:", "\\?\Volume{...}" or "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1"; no backslash at the end.</param>
@@ -81,11 +84,10 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
             throw new IOException($"The drive did not tell its size (error {error}).");
         }
         Length = length;
-        _handles = [_handle];
         if (Rotating != false) return;
-        // Windows handles the requests of one handle one after the other; an SSD wants many at once.
-        var more = Enumerable.Range(0, 15).Select(_ => CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero)).Where(h => !h.IsInvalid);
-        _handles = [_handle, .. more];
+        const uint overlapped = 0x40000000;
+        _together = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, overlapped, IntPtr.Zero);
+        if (_together.IsInvalid) { _together.Dispose(); _together = null; }
     }
 
     public long Length { get; }
@@ -96,7 +98,7 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     IReadOnlyList<(long From, long To)> ICopySource.Skipped => _reader.Skipped;
     void ICopySource.Assume(IEnumerable<(long From, long To)> dead) => _reader.Assume(dead);
     /// <summary>How many reads at the same time make sense.</summary>
-    public int Parallel => _handles.Length;
+    public int Parallel => _together is null ? 1 : 16;
 
     /// <summary>True when Windows tells the drive which space is free: deleted data is then usually gone at once.</summary>
     public bool? Trim => Query(8) is { } b ? b != 0 : null;
@@ -131,7 +133,7 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
 
     private void Raw(long offset, Span<byte> buffer)
     {
-        var handle = _handles[(int)((uint)Interlocked.Increment(ref _next) % _handles.Length)];
+        var handle = _together ?? _handle;
         for (int done = 0; done < buffer.Length;)
         {
             int n = RandomAccess.Read(handle, buffer[done..], offset + done);
@@ -146,7 +148,7 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
         return DeviceIoControl(_handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero);
     }
 
-    public void Dispose() { foreach (var h in _handles) h.Dispose(); }
+    public void Dispose() { _together?.Dispose(); _handle.Dispose(); }
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);

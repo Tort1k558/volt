@@ -4,7 +4,7 @@ name: Recovery under load
 on:
   push:
     branches: [main, next]
-    paths: ['tools/dev/recovery-load.ps1', 'src/Volt.Windows/Recovery/FatVolumes.cs', '.github/workflows/recovery-load.yml']
+    paths: ['tools/dev/recovery-load.ps1', 'src/Volt.Windows/Recovery/FatVolumes.cs', 'src/Volt.Windows/Recovery/BlockSource.cs', '.github/workflows/recovery-load.yml']
   workflow_dispatch:
 
 permissions:
