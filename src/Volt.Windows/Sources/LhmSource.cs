@@ -14,17 +14,53 @@ public sealed class LhmSource : ISensorSource
 {
     public const string SourceName = "LibreHardwareMonitor";
 
-    /// <param name="Slow">Belongs to a drive, which is read in the background.</param>
-    private sealed record Entry(ISensor Sensor, bool DriverBound, MetricKind Kind, bool Slow)
+    /// <param name="Drive">The drive it belongs to; drives are read in the background and at their own pace.</param>
+    private sealed record Entry(ISensor Sensor, bool DriverBound, MetricKind Kind, Drive? Drive)
     {
+        /// <summary>Speed and load of a drive, which Volt takes from Windows itself; null for all other sensors.</summary>
+        public Func<DriveSpeed, double>? Speed { get; } = Drive is null ? null : Sensor.Name switch
+        {
+            "Read Activity" => s => s.ReadPercent, "Write Activity" => s => s.WritePercent, "Total Activity" => s => s.BusyPercent,
+            "Read Rate" => s => s.ReadBytes, "Write Rate" => s => s.WriteBytes, _ => null,
+        };
         public bool EverValid { get; set; }
+    }
+
+    /// <summary>
+    /// The library asks a drive for all its SMART values at every update, only to tell its speed as well. Volt takes the speed
+    /// from the counters of Windows every second and bothers the drive itself seldom.
+    /// </summary>
+    private sealed class Drive(IHardware hardware) : IDisposable
+    {
+        private readonly DriveCounters? _counters = hardware is LibreHardwareMonitor.Hardware.Storage.StorageDevice { Storage.DriveNumber: >= 0 and var n } ? new(n) : null;
+        private readonly DriveRhythm _rhythm = new(rotating: hardware is LibreHardwareMonitor.Hardware.Storage.StorageDevice { Storage: { IsSSD: false, IsNVMe: false } });
+        private DriveCount? _last;
+        private readonly object _lock = new();
+        private DriveSpeed? _speed;
+        private bool _outdated;
+        public DriveSpeed? Speed { get { lock (_lock) return _speed; } }
+        /// <summary>Not asked for so long that its temperature says nothing any more.</summary>
+        public bool Outdated { get { lock (_lock) return _outdated; } }
+
+        public void Read()
+        {
+            var now = System.Diagnostics.Stopwatch.GetElapsedTime(0);
+            var count = _counters?.Read();
+            var speed = count is { } b && _last is { } a ? DriveSpeed.Between(a, b) : null;
+            _last = count;
+            lock (_lock) _speed = speed;
+            if (_rhythm.Due(now, count)) try { hardware.Update(); } catch (Exception) { /* old values, see Poll */ }
+            lock (_lock) _outdated = _rhythm.Outdated(now);
+        }
+
+        public void Dispose() => _counters?.Dispose();
     }
 
     private readonly List<DeviceInfo> _devices = [];
     private readonly List<MetricInfo> _metrics = [];
     private readonly List<Entry> _entries = [];
     private readonly List<IHardware> _hardware = [];
-    private readonly List<IHardware> _drives = [];
+    private readonly List<Drive> _drives = [];
     private BackgroundRefresh? _driveRefresh;
     /// <summary>Drives normally answer within this time; then their values are as fresh as all others.</summary>
     private static readonly TimeSpan DrivePatience = TimeSpan.FromMilliseconds(100);
@@ -77,14 +113,15 @@ public sealed class LhmSource : ISensorSource
         foreach (var hardware in _computer.Hardware)
             AddHardware(hardware, null, cpuCount, diskSeen);
         if (_drives.Count > 0)
-            _driveRefresh = new BackgroundRefresh("Volt.Drives", () => { foreach (var d in _drives) try { d.Update(); } catch (Exception) { /* old values, see Poll */ } });
+            _driveRefresh = new BackgroundRefresh("Volt.Drives", () => { foreach (var d in _drives) d.Read(); });
     }
 
     private void AddHardware(IHardware hardware, DeviceInfo? parent, int cpuCount, Dictionary<string, int> diskSeen)
     {
         if (hardware.HardwareType == HardwareType.Memory &&
             !hardware.Identifier.ToString().StartsWith("/memory/dimm/", StringComparison.Ordinal)) return;
-        (hardware.HardwareType == HardwareType.Storage ? _drives : _hardware).Add(hardware);
+        Drive? drive = null;
+        if (hardware.HardwareType == HardwareType.Storage) _drives.Add(drive = new(hardware)); else _hardware.Add(hardware);
         try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) hardware.Update(); } catch (Exception) { /* sensors of this device stay without values */ }
 
         if (hardware.HardwareType == HardwareType.Memory)
@@ -130,7 +167,7 @@ public sealed class LhmSource : ISensorSource
             bool driverBound = IsDriverBound(hardware.HardwareType, sensor.SensorType);
             string key = "lhm" + sensor.Identifier;
             _metrics.Add(new MetricInfo(key, device.Key, sensor.Name, kind, unit, SourceName, role));
-            _entries.Add(new Entry(sensor, driverBound, kind, hardware.HardwareType == HardwareType.Storage));
+            _entries.Add(new Entry(sensor, driverBound, kind, drive));
             any = true;
         }
 
@@ -254,7 +291,8 @@ public sealed class LhmSource : ISensorSource
         {
             var entry = _entries[i];
             // While a drive does not answer, its last temperature still holds for a while, its speed does not.
-            if (entry.Slow && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
+            if (entry.Drive is not null && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
+            if (entry is { Drive.Outdated: true, Kind: MetricKind.Temperature }) { sink.Add(i, SampleStatus.Stale); continue; }
             if (entry.DriverBound && !DriverAvailable)
             {
                 sink.Add(i, SampleStatus.AccessDenied);
@@ -262,7 +300,7 @@ public sealed class LhmSource : ISensorSource
             }
 
             float? raw;
-            try { raw = entry.Sensor.Value; }
+            try { raw = entry.Speed is { } own && entry.Drive!.Speed is { } speed ? (float)own(speed) : entry.Sensor.Value; }
             catch (Exception) { raw = null; }
 
             if (raw is null || !float.IsFinite(raw.Value))
@@ -300,6 +338,7 @@ public sealed class LhmSource : ISensorSource
     {
         _driveRefresh?.Dispose();
         _driveRefresh = null;
+        foreach (var d in _drives) d.Dispose();
         try { lock (Volt.Core.NativeGate.AmdDisplayLibrary) _computer?.Close(); }
         catch (Exception) { /* shutting down */ }
         _computer = null;

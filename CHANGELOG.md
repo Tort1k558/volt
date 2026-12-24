@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.112.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Volt no longer keeps hard disks awake.** Every second it asked every drive for all its SMART values, because the sensor library reads them only to tell the speed as well: about 80 requests per drive, 35 ms on a hard disk. Speed and load now come from the counters of Windows, which do not touch the drive. An SSD is asked every 10 seconds, a hard disk every minute and only when something has used it. The temperature of a disk unused for 5 minutes is shown as not up to date.
+- A click on a notification opened the window twice in a row.
+
+### Tested
+- On the development PC: speeds and load agree with the performance counters of Windows; 156 instead of 376 requests per second for all sensors together. No hard disk was watched falling asleep, and whether the library or Windows itself wakes one in other ways is not known.
+
+### По-русски
+- **Volt больше не мешает жёстким дискам засыпать**: раньше он каждую секунду читал SMART всех дисков. Теперь простаивающий жёсткий диск он не трогает.
+
 ## [0.111.0-alpha.1] — 2026-12-24
 
 ### Changed
