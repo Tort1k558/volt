@@ -104,11 +104,13 @@ public static unsafe class MftScanner
             if (merged.Count > 0 && merged[^1] is var m && m.Offset + m.Bytes == c.Offset && m.First + m.Bytes / volume.Record == c.First && m.Bytes + c.Bytes <= ChunkBytes) merged[^1] = m with { Bytes = m.Bytes + c.Bytes };
             else merged.Add(c);
 
+        // One handle for all threads: each further opening of the volume makes Windows empty its caches.
+        using var together = rotating ? volume : Open(root, overlapped: true);
         Parallel.ForEach(Partitioner.Create(merged, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = rotating ? 1 : Math.Clamp(Environment.ProcessorCount * 2 / 3, 1, 8) },
-            () => (Buffer: new byte[ChunkBytes], Volume: Open(root)), (chunk, _, own) =>
+            () => new byte[ChunkBytes], (chunk, _, own) =>
             {
-                var data = own.Buffer.AsSpan(0, chunk.Bytes);
-                own.Volume.Read(chunk.Offset, data);
+                var data = own.AsSpan(0, chunk.Bytes);
+                together.Read(chunk.Offset, data);
                 long files = 0, sum = 0;
                 for (int i = 0, r = chunk.First; i < chunk.Bytes; i += volume.Record, r++)
                 {
@@ -133,7 +135,7 @@ public static unsafe class MftScanner
                 if (progress is not null && now - last > Stopwatch.Frequency / 5 && Interlocked.CompareExchange(ref lastReport, now, last) == last)
                     progress.Report(new(Interlocked.Read(ref seen), Interlocked.Read(ref bytes), 0));
                 return own;
-            }, own => own.Volume.Dispose());
+            }, _ => { });
 
         log?.Invoke($"table {volume.MftBytes >> 20} MB in {runs.Count} places, read {merged.Sum(m => (long)m.Bytes) >> 20} MB in {merged.Count} pieces, {clock.ElapsedMilliseconds} ms{(rotating ? ", hard disk" : "")}{(used is null ? ", no map" : "")}");
 
@@ -375,10 +377,12 @@ public static unsafe class MftScanner
         return result;
     }
 
-    private static Volume Open(string root)
+    /// <param name="overlapped">Many reads at the same time; such a handle is for reading only.</param>
+    private static Volume Open(string root, bool overlapped = false)
     {
-        var handle = CreateFile($@"\\.\{root[0]}:", 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        var handle = CreateFile($@"\\.\{root[0]}:", 0x80000000, 7, IntPtr.Zero, 3, overlapped ? 0x40000000u : 0, IntPtr.Zero);
         if (handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); handle.Dispose(); throw new IOException($"The drive could not be opened (error {error})."); }
+        if (overlapped) return new Volume { Handle = handle };
         byte* data = stackalloc byte[96];
         if (!DeviceIoControl(handle, 0x00090064, null, 0, data, 96, out _, IntPtr.Zero))
         {

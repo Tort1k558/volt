@@ -28,11 +28,16 @@ internal static class RecoverCli
             }
             catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
         }
+        if (args[0] == "partitions")
+        {
+            for (int disk = 0; disk < 32; disk++) foreach (var p in LostPartitions.Find(disk)) Console.WriteLine($"{p.Address} {(p.FileSystem.Length > 0 ? p.FileSystem : "unknown")} {p.Length >> 20} MB");
+            return 0;
+        }
         var flags = args.Where(a => a is "content" or "noshadow" or "all" or "stats" || a.StartsWith("find=", StringComparison.Ordinal) || a.StartsWith("finish=", StringComparison.Ordinal)).ToHashSet();
         var paths = args.Where(a => !flags.Contains(a)).ToArray();
         try
         {
-            if (!File.Exists(paths[0]) && !Directory.Exists(paths[0]) && FileRecovery.Unopened(paths[0]) is { } state) Console.WriteLine($"Windows cannot open this drive: {state}");
+            if (LostPartition.Parse(paths[0]) is null && !File.Exists(paths[0]) && !Directory.Exists(paths[0]) && FileRecovery.Unopened(paths[0]) is { } state) Console.WriteLine($"Windows cannot open this drive: {state}");
             using var recovery = new FileRecovery(paths[0]);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             // "finish=20": after so many seconds the thorough search ends and shows what it has.

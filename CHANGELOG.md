@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.139.0-alpha.1] — 2026-12-25
+
+### Added
+- **File recovery finds lost partitions.** When a partition was deleted, or the table of partitions got lost, its files are usually all there, but Windows shows no letter for it. Volt lists it among the drives and shows all of its files with names and folders. Needs administrator rights. Volt only reads and does not put the partition itself back.
+
+### Changed
+- The map of folders on "Disk space" reads NTFS drives in about a quarter less time (a million files: 4.0 s instead of 5.4 s).
+- The window no longer stands still for half a second when File recovery has found hundreds of thousands of files.
+
+### Tested
+- On real partitions on virtual disks on the servers of GitHub: NTFS, exFAT and FAT32, deleted or with the whole table gone, two on one disk, and with their first sectors overwritten. In all nine cases every file came back in its place. Not covered: disks below 4 GB emptied with "clean", where the header of the partition goes as well; there only the search by content helps. A real disk was not at hand, and an entry in the list of drives has not been looked at on the screen.
+
+### По-русски
+- **Восстановление находит пропавшие разделы.** Если раздел удалили или слетела таблица разделов, Volt покажет его в списке дисков со всеми файлами, именами и папками. Нужны права администратора.
+- «Карта папок» открывается примерно на четверть быстрее.
+
 ## [0.138.0-alpha.1] — 2026-12-25
 
 ### Changed

@@ -12,6 +12,7 @@ on:
       - 'tools/dev/recovery-test.*'
       - 'tools/dev/wounded-flash.py'
       - 'tools/dev/recovery-floor.py'
+      - 'tools/dev/partition-test.ps1'
       - '.github/workflows/recovery.yml'
   workflow_dispatch:
 
@@ -60,6 +61,24 @@ jobs:
         with:
           name: recovery-${{ matrix.name }}
           path: C:\t\recovery.log
+
+  partitions:
+    name: lost partitions
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Lose and find
+        shell: powershell
+        run: |
+          dotnet build tools/Volt.Probe -c Release -v q --nologo
+          python -m pip install --quiet pillow
+          $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
+          ./tools/dev/partition-test.ps1 -Python (Get-Command python).Source -Cli $cli | Tee-Object C:\partitions.log
+          if (-not (Select-String C:\partitions.log -Pattern '^0 wrong')) { exit 1 }
 
   move:
     name: move folders, killed on the way

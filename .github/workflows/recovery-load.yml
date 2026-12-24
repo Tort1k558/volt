@@ -4,7 +4,7 @@ name: Recovery under load
 on:
   push:
     branches: [main, next]
-    paths: ['tools/dev/recovery-load.ps1', 'src/Volt.Windows/Recovery/FatVolumes.cs', 'src/Volt.Windows/Recovery/BlockSource.cs', '.github/workflows/recovery-load.yml']
+    paths: ['tools/dev/recovery-load.ps1', 'src/Volt.Windows/Recovery/FatVolumes.cs', 'src/Volt.Windows/Recovery/BlockSource.cs', 'tools/dev/recovery-list.*', 'src/Volt.Desktop/ViewModels/RecoveryViewModel.cs', '.github/workflows/recovery-load.yml']
   workflow_dispatch:
 
 permissions:
@@ -32,8 +32,25 @@ jobs:
         run: |
           dotnet build tools/Volt.Probe -c Release -v q --nologo
           $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
-          # The last version before the faster FAT32, for comparison.
-          Invoke-WebRequest 'https://github.com/${{ github.repository }}/releases/download/v0.137.0-alpha.1/volt-cli-0.137.0-alpha.1-win-x64.zip' -OutFile before.zip -UseBasicParsing; Expand-Archive before.zip C:\before
+          # The released version, for comparison.
+          Invoke-WebRequest 'https://github.com/${{ github.repository }}/releases/download/v0.138.0-alpha.1/volt-cli-0.138.0-alpha.1-win-x64.zip' -OutFile before.zip -UseBasicParsing; Expand-Archive before.zip C:\before
           $before = (Get-ChildItem C:\before -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
           ./tools/dev/recovery-load.ps1 -Cli $cli -Before $before -FileSystem ${{ matrix.fs }} -Files ${{ matrix.files }}
+          exit $LASTEXITCODE
+
+  list:
+    name: list of half a million finds
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Measure
+        shell: powershell
+        run: |
+          dotnet build src/Volt.Desktop -c Release -v q --nologo
+          $desktop = Split-Path (Get-ChildItem src/Volt.Desktop/bin/Release -Recurse -Filter Volt.dll | Select-Object -First 1).FullName
+          ./tools/dev/recovery-list.ps1 -Desktop $desktop
           exit $LASTEXITCODE

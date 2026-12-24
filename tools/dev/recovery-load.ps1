@@ -36,6 +36,13 @@ try {
     & (Get-ChildItem "$work\bin" -Recurse -Filter f.exe | Select-Object -First 1).FullName "${Letter}:\" $Files 2>&1 | ForEach-Object { "$_" } | Tee-Object "$work\fill.txt"
     if (-not (Select-String "$work\fill.txt" -Pattern 'deleted after')) { 'BAD the files could not be made and deleted'; exit 1 }
     Write-VolumeCache $Letter -ErrorAction SilentlyContinue; Start-Sleep 5; "in use $([Math]::Round(((Get-PSDrive $Letter).Used) / 1GB, 1)) GB"
+    if ($FileSystem -eq 'ntfs') {
+        # The map of folders reads the same table. In turns, because the second one may profit from what the first has read.
+        foreach ($run in @('before', $Before), @('now', $Cli), @('before', $Before), @('now', $Cli)) {
+            if (-not $run[1]) { continue }
+            & $run[1] space "${Letter}:\" 2>&1 | Select-String '^table|^file table|^wrong|rror' | ForEach-Object { "SPACE $($run[0]): $($_.Line)" }
+        }
+    }
     foreach ($run in @(@('before', $Before, 'table'), @('now', $Cli, 'table'), @('now', $Cli, 'content'))) {
         $title, $tool, $mode = $run; if (-not $tool) { continue }
         $a = @("${Letter}:\", 'noshadow'); if ($mode -eq 'content') { $a += 'content' }

@@ -2419,5 +2419,11 @@
   "drivers.unknown": "Unknown device",
   "clean.open": "Open now, so its cache stays: {0}.",
   "space.caches.pnpm": "pnpm: the command removes only what no project uses, so it may free less than shown.",
-  "space.text.models.hf": "To keep new models on another drive, set the environment variable HF_HOME to a folder there."
+  "space.text.models.hf": "To keep new models on another drive, set the environment variable HF_HOME to a folder there.",
+  "rec.drive.lost": "Lost partition, {0}",
+  "rec.drive.gap": "Room without a partition, {0}",
+  "rec.chance.lost": "The files are probably still there",
+  "rec.chance.lost.text": "Windows no longer knows this partition: it was deleted, or its entry got lost. Do not create or format anything there. Volt lists all of its files; save them to another drive first.",
+  "rec.chance.gap": "No file system recognised",
+  "rec.chance.gap.text": "There is no partition here, and nothing tells what was here before. Volt will read all of it and look for tables and files; that can take hours."
 }

@@ -11,9 +11,9 @@ using Volt.Windows.Recovery;
 namespace Volt.Desktop.ViewModels;
 
 /// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it), locked (BitLocker) or image (a copy in a file).</param>
-public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false)
+public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false, string Title = "")
 {
-    public override string ToString() => string.Join("  ·  ", new[] { Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
+    public override string ToString() => string.Join("  ·  ", new[] { Title.Length > 0 ? Title : Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
 }
 
 public sealed class KindChoice(string key) : ObservableObject
@@ -152,7 +152,7 @@ public sealed class RecoveryViewModel : PageViewModel
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
     public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " : "") + Loc.T($"rec.chance.{Drive.Chance}.text") + (Drive.Chance is "hdd" or "ssd" or "unknown" && Drive.Root.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? " " + Loc.T("rec.chance.system") : "");
-    public string ChanceKind => Drive?.Chance switch { "locked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" => "ok", "ssd" or "raw" => "warn", _ => "info" };
+    public string ChanceKind => Drive?.Chance switch { "locked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" or "lost" => "ok", "ssd" or "raw" or "gap" => "warn", _ => "info" };
     public bool ByContent { get => _content; set => Set(ref _content, value); }
 
     public override void OnShown() { if (!Running && !HasResult) _ = LoadAsync(); }
@@ -180,6 +180,11 @@ public sealed class RecoveryViewModel : PageViewModel
                 }
                 catch (IOException) { /* card reader without a card */ }
                 catch (UnauthorizedAccessException) { }
+            // Partitions that were deleted or got lost with their table have no letter and are not in the list of Windows.
+            if (Elevated)
+                foreach (var disk in disks.Where(d => d.DiskNumber >= 0).DistinctBy(d => d.DiskNumber))
+                    foreach (var p in LostPartitions.Find(disk.DiskNumber))
+                        list.Add(new(p.Address, disk.Model, p.FileSystem, p.FileSystem.Length > 0 ? "lost" : "gap", Title: Loc.F(p.FileSystem.Length > 0 ? "rec.drive.lost" : "rec.drive.gap", ValueFormatter.Bytes(p.Length, C))));
             return list;
         });
         if (Running || HasResult) return;
@@ -187,7 +192,7 @@ public sealed class RecoveryViewModel : PageViewModel
         Drives = [.. drives, .. Drives.Where(d => d.Chance == "image" && File.Exists(d.Root))];
         Raise(nameof(Drives));
         _drive = null;
-        Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance == "raw") ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
+        Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance is "raw" or "lost") ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
     }
 
     // ---- copy of a failing drive ----
@@ -250,16 +255,17 @@ public sealed class RecoveryViewModel : PageViewModel
     }
 
     /// <summary>A made-up result, for design checks.</summary>
-    internal async Task ShowListAsync(string order)
+    /// <param name="files">Instead of the few usual ones, for measurements.</param>
+    internal async Task ShowListAsync(string order, List<LostFile>? files = null)
     {
         var now = DateTime.UtcNow;
         LostFile F(string name, string folder, long kb, double days, DeletionTime known, LostState state, double age) => new()
         { Name = name, Folder = folder, Size = kb * 1024, Source = LostSource.FileTable, DeletedUtc = now.AddDays(-days), DeletionKnown = known, ModifiedUtc = now.AddDays(-days - age), State = state };
-        _result = new([F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
+        _result = new(files ?? [F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
             F("Report 2026.docx", "Documents\\Work", 312, 0.02, DeletionTime.Minute, LostState.Whole, 3), F("budget.xlsx", "Documents", 88, 2, DeletionTime.Day, LostState.Likely, 40),
             F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], false, true, 0, 0);
         OfferOrders();
-        CountKinds();
+        await CountKindsAsync();
         _order = Math.Max(0, OrderChoices.ToList().FindIndex(o => o.Key == order));
         Raise(nameof(Order));
         await FilterAsync();
@@ -314,7 +320,7 @@ public sealed class RecoveryViewModel : PageViewModel
             _recovery = recovery;
             Status = "";
             OfferOrders();
-            CountKinds();
+            await CountKindsAsync();
             await FilterAsync();
         }
         catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
@@ -347,9 +353,12 @@ public sealed class RecoveryViewModel : PageViewModel
     public string FilterText { get => _filter; set { if (Set(ref _filter, value)) _ = FilterAsync(); } }
     /// <summary>The same objects all the time: a new list would clear the choice in the box.</summary>
     public IReadOnlyList<KindChoice> KindChoices { get; } = Kinds.Select(k => new KindChoice(k)).ToList();
-    private void CountKinds()
+    /// <summary>Not on the thread of the window: with half a million files it would stand still for half a second.</summary>
+    private async Task CountKindsAsync()
     {
-        var counts = _result?.Files.Where(Visible).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()) ?? [];
+        var (result, lost) = (_result, ShowLost);
+        var counts = result is null ? [] : await Task.Run(() => result.Files.Where(f => lost || f.State != LostState.Lost).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()));
+        if (result != _result || lost != ShowLost) return; // counted for something that is no longer shown
         foreach (var k in KindChoices) k.Count = k.Key.Length == 0 ? counts.Values.Sum() : counts.GetValueOrDefault(k.Key);
     }
     public int Kind { get => _kind; set { if (value >= 0 && Set(ref _kind, value)) _ = FilterAsync(); } }
@@ -375,8 +384,7 @@ public sealed class RecoveryViewModel : PageViewModel
         _ => files,
     };
 
-    public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; CountKinds(); _ = FilterAsync(); } }
-    private bool Visible(LostFile f) => ShowLost || f.State != LostState.Lost;
+    public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; _ = CountKindsAsync(); _ = FilterAsync(); } }
 
     public string Summary
     {
@@ -583,7 +591,7 @@ public sealed class RecoveryViewModel : PageViewModel
     internal void SelectAll() { Select(Shown, true); foreach (var r in _rows) r.Refresh(); }
     internal Task ShowAsync(string path) { _path = path; return FilterAsync(); }
 
-    public override void OnLanguageChanged() { foreach (var o in OrderChoices) o.Refresh(); Status = Outcome = ""; if (!Running) _ = FilterAsync(); CountKinds(); base.OnLanguageChanged(); }
+    public override void OnLanguageChanged() { foreach (var o in OrderChoices) o.Refresh(); Status = Outcome = ""; if (!Running) _ = FilterAsync(); _ = CountKindsAsync(); base.OnLanguageChanged(); }
 
     public void Shutdown()
     {
