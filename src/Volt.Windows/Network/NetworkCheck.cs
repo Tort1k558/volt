@@ -142,13 +142,28 @@ public static class NetworkCheck
         for (int i = 0; i < 3; i++)
         {
             long start = Stopwatch.GetTimestamp();
-            try { await Dns.GetHostAddressesAsync($"volt-{Environment.TickCount64:x}-{i}.example.com", token).WaitAsync(TimeSpan.FromSeconds(4), token); }
-            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData) { }
-            catch (Exception ex) when (ex is SocketException or TimeoutException) { continue; }
+            string name = $"volt-{Environment.TickCount64:x}-{i}.example.com";
+            try { if (!Answered(await Task.Run(() => AskName(name), token).WaitAsync(TimeSpan.FromSeconds(4), token))) continue; }
+            catch (TimeoutException) { continue; }
             double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             if (!(best <= ms)) best = ms;
         }
         return best;
+    }
+
+    /// <summary>
+    /// The usual look-up says "host not found" as well when no server could be reached, so a dead line looked like a quick
+    /// answer. This one tells them apart: 0 = found, 9003 = there is no such name, 9501 = the name has no address.
+    /// </summary>
+    internal static bool Answered(int status) => status is 0 or 9003 or 9501;
+
+    /// <param name="server">Asked instead of the servers Windows has been given; for tests.</param>
+    internal static unsafe int AskName(string name, IPAddress? server = null)
+    {
+        uint* list = stackalloc uint[2] { 1, server is null ? 0 : BitConverter.ToUInt32(server.GetAddressBytes()) };
+        int status = DnsQuery(name, 1, 0x8, server is null ? null : list, out IntPtr records, IntPtr.Zero); // an address, not from memory
+        if (records != IntPtr.Zero) DnsFree(records, 1);
+        return status;
     }
 
     /// <summary>Which program sends and receives most; needs administrator rights and stays silent without them.</summary>
@@ -188,6 +203,8 @@ public static class NetworkCheck
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Options { public byte Ttl, Tos, Flags, Size; public IntPtr Data; }
+    [DllImport("dnsapi.dll", EntryPoint = "DnsQuery_W", CharSet = CharSet.Unicode)] private static extern unsafe int DnsQuery(string name, ushort type, uint options, uint* servers, out IntPtr records, IntPtr reserved);
+    [DllImport("dnsapi.dll")] private static extern void DnsFree(IntPtr data, int type);
     [DllImport("iphlpapi.dll")] private static extern IntPtr IcmpCreateFile();
     [DllImport("iphlpapi.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IcmpCloseHandle(IntPtr handle);
     [DllImport("iphlpapi.dll")] private static extern unsafe uint IcmpSendEcho2Ex(IntPtr handle, IntPtr wake, IntPtr routine, IntPtr context, uint from, uint to, byte* data, ushort size, Options* options, byte* reply, uint replySize, uint timeout);
