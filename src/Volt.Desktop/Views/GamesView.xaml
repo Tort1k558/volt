@@ -24,7 +24,7 @@
                 Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
             <StackPanel>
                 <TextBlock Text="{i:T games.empty.title}" Style="{StaticResource SectionTitle}"/>
-                <TextBlock Text="{i:T games.empty.text}" Style="{StaticResource Body}"/>
+                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Body}"/>
             </StackPanel>
         </Border>
 

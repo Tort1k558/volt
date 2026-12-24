@@ -8,7 +8,8 @@ namespace Volt.Desktop.ViewModels;
 public sealed class DriverRow(DriverEntry entry)
 {
     public DriverEntry Entry { get; } = entry;
-    public string Device => Entry.Device;
+    /// <summary>Windows knows some devices by their code only; the code stands in the hint and can be searched for.</summary>
+    public string Device => Entry.Device.Contains('\\') ? Loc.T("drivers.unknown") : Entry.Device;
     public string Class => Entry.Class;
     public string Provider => Entry.Provider;
     public string Version => Entry.Version;
@@ -107,7 +108,7 @@ public sealed class DriversViewModel : PageViewModel
         _rows = entries.Select(e => new DriverRow(e)).ToList();
         View = CollectionViewSource.GetDefaultView(_rows);
         View.Filter = o => o is DriverRow r && (!OnlyAttention || r.Attention) &&
-            (Search.Length == 0 || r.Device.Contains(Search, StringComparison.OrdinalIgnoreCase) ||
+            (Search.Length == 0 || r.Device.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Entry.Device.Contains(Search, StringComparison.OrdinalIgnoreCase) ||
              r.Provider.Contains(Search, StringComparison.OrdinalIgnoreCase) || r.Class.Contains(Search, StringComparison.OrdinalIgnoreCase));
         Raise(nameof(View));
         Raise(nameof(Summary));

@@ -109,20 +109,27 @@ public sealed class DriverUpdatesPanel : ObservableObject
         }
     }
 
+    /// <summary>Null for a card of nobody known, for example in a virtual machine: then there is no page to offer.</summary>
+    internal static string? MakerPage(string card) => OverclockViewModel.AdviceKey(card)[(OverclockViewModel.AdviceKey(card).LastIndexOf('.') + 1)..] switch
+    {
+        "nvidia" => "https://www.nvidia.com/Download/index.aspx",
+        "intel" => "https://www.intel.com/content/www/us/en/download-center/home.html",
+        "amd" => "https://www.amd.com/en/support/download/drivers.html",
+        _ => null,
+    };
+    public bool HasMakerPage => MakerPage(GpuName) is not null;
+
     /// <summary>The latest graphics drivers come from the vendor; this opens the vendor's official download page.</summary>
     private void OpenGpuPage()
     {
-        string name = GpuName.ToLowerInvariant();
-        string url = name.Contains("nvidia") || name.Contains("geforce") ? "https://www.nvidia.com/Download/index.aspx"
-            : name.Contains("intel") ? "https://www.intel.com/content/www/us/en/download-center/home.html"
-            : "https://www.amd.com/en/support/download/drivers.html";
+        if (MakerPage(GpuName) is not { } url) return;
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (Exception ex) { _main.ShowBanner(ex.Message, error: true); }
     }
 
     public void Refresh()
     {
-        foreach (string p in new[] { nameof(NeedsAdmin), nameof(Blocked), nameof(GpuText) }) Raise(p);
+        foreach (string p in new[] { nameof(NeedsAdmin), nameof(Blocked), nameof(GpuText), nameof(HasMakerPage) }) Raise(p);
         if (_searched) Raise(nameof(HasOffers));
     }
 }

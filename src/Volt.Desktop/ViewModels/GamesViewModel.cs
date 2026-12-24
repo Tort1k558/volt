@@ -70,6 +70,8 @@ public sealed class GameShiftCard(GameShift shift, List<ConfigChange> changes, D
 /// <summary>History per game: every recording with frame times, grouped by the presenting application.</summary>
 public sealed class GamesViewModel : PageViewModel
 {
+    /// <summary>Nobody is told to turn on what is on already.</summary>
+    public string EmptyText => Loc.T(Services.Settings.AutoRecordGames ? "sessions.empty.auto" : "games.empty.text");
     private string? _wanted;
     /// <summary>Selects a game now or as soon as the list has been read.</summary>
     public void Show(string app) { _wanted = app; if (Games.FirstOrDefault(g => g.Name.Equals(app, StringComparison.OrdinalIgnoreCase)) is { } g) Selected = g; }
@@ -208,6 +210,7 @@ public sealed class GamesViewModel : PageViewModel
 
     public override void OnShown()
     {
+        Raise(nameof(EmptyText));
         if (!_loaded && !Busy) _ = LoadAsync();
     }
 

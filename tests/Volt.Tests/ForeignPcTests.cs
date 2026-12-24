@@ -82,4 +82,24 @@ public class ForeignPcTests
         Assert.False(new DiskDetail { ReliabilityAvailable = true }.CountersRead);
         Assert.True(new DiskDetail { ReliabilityAvailable = true, PowerOnHours = 5 }.CountersRead);
     }
+
+    [Fact]
+    public void Nobody_is_sent_to_the_drivers_of_another_maker()
+    {
+        Assert.Contains("nvidia.com", DriverUpdatesPanel.MakerPage("NVIDIA GeForce RTX 4070"));
+        Assert.Contains("intel.com", DriverUpdatesPanel.MakerPage("Intel(R) UHD Graphics 630"));
+        Assert.Contains("amd.com", DriverUpdatesPanel.MakerPage("AMD Radeon RX 6700 XT"));
+        Assert.Null(DriverUpdatesPanel.MakerPage("Microsoft Hyper-V Video")); // it used to lead to AMD
+        Assert.Null(DriverUpdatesPanel.MakerPage(""));
+    }
+
+    [Fact]
+    public void The_list_of_drivers_does_not_show_a_code_as_a_name()
+    {
+        const string code = @"PCI\VEN_1022&DEV_1639";
+        var row = new DriverRow(new(code, "", "", "", "", true, 28));
+        Assert.DoesNotContain("VEN_", row.Device);
+        Assert.Equal(code, row.Entry.Device);
+        Assert.Equal("Disk drive", new DriverRow(new("Disk drive", "", "", "", "", true, 0)).Device);
+    }
 }

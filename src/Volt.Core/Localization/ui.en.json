@@ -2417,5 +2417,6 @@
   "oc.gpu.other.nvidia": "{0}: Volt cannot tune NVIDIA cards. Use MSI Afterburner for that; Volt then shows whether the card stays stable and cool.",
   "oc.gpu.other.intel": "{0}: Volt cannot tune Intel graphics. Use Intel Graphics Software for that; Volt then shows whether the card stays stable and cool.",
   "oc.gpu.other.amd": "{0} cannot be tuned right now. That needs the full AMD Adrenalin driver, and many built-in Radeon chips do not allow it at all.",
-  "oc.gpu.other.none": "This PC has no graphics card that could be tuned."
+  "oc.gpu.other.none": "This PC has no graphics card that could be tuned.",
+  "drivers.unknown": "Unknown device"
 }
