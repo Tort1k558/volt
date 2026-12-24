@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.134.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Moving a folder to another drive could lose a file that a program saved in the last moment**, between the final comparison and the removal of the original. That is a fraction of a second, but up to a minute when something keeps the folder busy. Volt now compares once more when no program can reach the original, and gives up the move when something is new. The same holds for the way back.
+- The copy is verified by reading it from the new drive itself. Before, Windows could answer from its memory, which still held what had just been written.
+
+### Tested
+- Between two real drives on the servers of GitHub: 40 moves there and back, 36 of them killed at a random moment, no file missing or wrong. Verifying costs about 0.4 s more for 1500 small files.
+
+### По-русски
+- **Перенос папки на другой диск больше не потеряет файл**, который программа сохранила в последний момент перед удалением оригинала.
+- Копия проверяется чтением с самого диска, а не из памяти Windows.
+
 ## [0.133.0-alpha.1] — 2026-12-24
 
 ### Fixed
