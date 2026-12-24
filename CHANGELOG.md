@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.111.0-alpha.1] — 2026-12-24
+
+### Changed
+- **Opening a long recording no longer freezes the window, and it needs half the memory.** Statistics, limits and the upgrade estimate were calculated where the window is drawn; the same now holds for comparing two recordings. Everything is calculated once instead of up to four times.
+- The end of a long game is worked out faster and with less memory: the recording is no longer read twice.
+
+### Tested
+- With a made-up recording of 4 hours, 126 sensors and 2 million frames (new: `tools/dev/long-game.ps1`): opening 3.9 s and 291 MB at most instead of 5.2 s and 564 MB, not counting what the window did afterwards; the end of the game 3.0 s and 194 MB instead of 4.6 s and 324 MB. The results are the same.
+- 35 minutes in the tray with four times as many readings as usual (new: `tools/dev/growth.ps1`): memory settles at 68 MB after 22 minutes and stays there, handles do not grow.
+
+### По-русски
+- **Окно больше не замирает при открытии длинной записи игры**, а памяти на это нужно вдвое меньше. То же в «Сравнении».
+
 ## [0.110.0-alpha.1] — 2026-12-24
 
 ### Changed
