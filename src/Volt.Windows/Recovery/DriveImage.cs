@@ -15,7 +15,7 @@ internal interface ICopySource : IBlockSource
 }
 
 /// <param name="Missing">Bytes that could not be read; zeros stand in their place.</param>
-/// <param name="Stopped">Null when the copy is complete, otherwise "user", "full", "target" or "source".</param>
+/// <param name="Stopped">Null when the copy is complete, otherwise "user", "full", "target", "source", or "large": there is room, but the file system of the target (FAT32) takes no file of this size. Then nothing is left there.</param>
 /// <param name="Done">Share of the drive that has really been read, 0..1. A drive that disappears is leapt over in great strides at first; that does not count.</param>
 public sealed record ImageResult(string Path, long Missing, string? Stopped, double Done);
 
@@ -96,7 +96,16 @@ public static class DriveImage
             file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, 1);
             // Empty space of the drive then takes no room in the file (NTFS only).
             DeviceIoControl(file.SafeFileHandle, 0x000900C4, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
-            if (file.Length != length) file.SetLength(length);
+            if (file.Length != length)
+                try { file.SetLength(length); }
+                // FAT32 calls it "disk full" as well when a file gets too large; making room would never help.
+                catch (IOException ex) when (Reason(ex) == "full" && file.Length == 0 && FileRecovery.FreeSpace(Path.GetDirectoryName(Path.GetFullPath(path))!) >= length)
+                {
+                    file.Dispose();
+                    file = null;
+                    File.Delete(path);
+                    return new(path, 0, "large", 0);
+                }
             var buffer = new byte[Chunk];
             source.Closely = false;
             while (done < length)

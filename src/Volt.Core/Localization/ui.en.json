@@ -2425,5 +2425,6 @@
   "rec.chance.lost": "The files are probably still there",
   "rec.chance.lost.text": "Windows no longer knows this partition: it was deleted, or its entry got lost. Do not create or format anything there. Volt lists all of its files; save them to another drive first.",
   "rec.chance.gap": "No file system recognised",
-  "rec.chance.gap.text": "There is no partition here, and nothing tells what was here before. Volt will read all of it and look for tables and files; that can take hours."
+  "rec.chance.gap.text": "There is no partition here, and nothing tells what was here before. Volt will read all of it and look for tables and files; that can take hours.",
+  "rec.image.stopped.large": "That drive takes no files of this size, although it has room: it is probably formatted as FAT32, where 4 GB is the limit. Choose another drive, or format that one as NTFS or exFAT if nothing on it is needed."
 }
