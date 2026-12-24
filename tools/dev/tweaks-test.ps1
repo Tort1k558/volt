@@ -18,7 +18,8 @@ function Look {
         if (Test-Path "$work\k.reg") { foreach ($l in [IO.File]::ReadAllLines("$work\k.reg")) { if ($l.StartsWith('[')) { $path = $l; $all[$path] = '' } elseif ($l -match '^("(?:[^"\\]|\\.)*"|@)=(.*)$') { $all["$path $($Matches[1])"] = $Matches[2] } }; Remove-Item "$work\k.reg" }
     }
     foreach ($s in 'DiagTrack', 'dmwappushservice', 'MapsBroker', 'TrkWks', 'RemoteRegistry', 'RetailDemo', 'WMPNetworkSvc', 'Fax', 'Spooler', 'WSearch', 'XblGameSave') {
-        $c = Get-CimInstance Win32_Service -Filter "Name='$s'"; $all["service $s"] = "$($c.StartMode) delayed=$($c.DelayedAutoStart) $($c.State)"
+        $c = Get-CimInstance Win32_Service -Filter "Name='$s'"; # The mark "delayed" is read where it is stored: what WMI tells is a copy in memory, renewed when Windows starts.
+        $all["service $s"] = "$($c.StartMode) delayed=$((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$s" -ErrorAction SilentlyContinue).DelayedAutostart) $($c.State)"
     }
     $all['power plan'] = "$(powercfg.exe /getactivescheme)"; $all['power plans'] = (powercfg.exe /list | Sort-Object) -join '|'; $all['hibernation'] = "$(Test-Path C:\hiberfil.sys)"
     $all
