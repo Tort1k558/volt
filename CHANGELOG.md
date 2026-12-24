@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.132.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **"Internet lags" recognises a dead line and a dead name server.** Windows says "host not found" also when nobody could be asked, and Volt took that for a quick answer: without internet it could say that the cause is unknown, and with a broken name server that all is well. Volt now asks in a way that tells the two apart.
+
+### Tested
+- With a working and a dead name server on the servers of GitHub. A real line that is cut was not tried.
+
+### По-русски
+- **«Лагает интернет» узнаёт пропавший интернет и неработающий DNS.** Раньше Volt мог ответить, что причина неизвестна или что всё в порядке.
+
 ## [0.131.0-alpha.1] — 2026-12-24
 
 ### Fixed
