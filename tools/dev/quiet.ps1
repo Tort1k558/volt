@@ -1,9 +1,13 @@
 # Dot-sourced by everything here that loads the PC: ends the script while somebody is playing.
 # Written after builds, downloads and a measuring copy of Volt had run for more than an hour next to a game.
-# A game is a program in the folder of a game store. Set VOLT_BENCH_ANYWAY=1 to go on all the same.
+# A game is a program in the folder of a game store, or one on Windows' own list of games. The second part was added after
+# Minecraft had been missed for an hour: it lies in no such folder. Set VOLT_BENCH_ANYWAY=1 to go on all the same.
+$known = @(Get-ChildItem HKCU:\System\GameConfigStore\Children -ErrorAction SilentlyContinue | ForEach-Object { (Get-ItemProperty $_.PSPath).MatchedExeFullPath } | Where-Object { $_ })
+$ordinary = 'explorer', 'chrome', 'msedge', 'msedgewebview2', 'firefox', 'opera', 'brave', 'vivaldi', 'browser', 'Discord', 'Telegram', 'Spotify', 'obs64', 'vlc', 'Code', 'Volt', 'wallpaper32', 'wallpaper64', 'steam', 'steamwebhelper'
 $playing = Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.Path -and $ordinary -notcontains $_.ProcessName -and ($known -contains $_.Path -or
     $_.Path -match '\\(steamapps\\common|Epic Games|GOG Galaxy\\Games|GOG Games|XboxGames|Riot Games|EA Games|Ubisoft Game Launcher\\games|Battle\.net\\Games)\\' -and
-    $_.Path -notmatch '\\(Launcher|Epic Online Services|Riot Client|Steamworks Shared|wallpaper_engine)\\'
+    $_.Path -notmatch '\\(Launcher|Epic Online Services|Riot Client|Steamworks Shared|wallpaper_engine)\\')
 } | Select-Object -ExpandProperty ProcessName -Unique
 if ($playing -and $env:VOLT_BENCH_ANYWAY -ne '1') {
     # Not "exit": in a dot-sourced file that ends only this file, and the script behind it goes on.

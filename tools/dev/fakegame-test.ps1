@@ -17,7 +17,7 @@ if ($Library) { $place = "$Work\steamapps\common\Fake Game"; New-Item -ItemType 
 if ($Many) { $Seconds = 780 }
 $b = New-Object byte[] (1MB); $r = New-Object Random 1; $f = [IO.File]::Create("$Work\big.bin"); foreach ($i in 1..$(if ($Many) { 1 } else { 920 })) { $r.NextBytes($b); $f.Write($b, 0, $b.Length) }; $f.Close()
 Copy-Item $Volt "$Work\volt" -Recurse; Set-Content "$Work\volt\portable.txt" ''; New-Item -ItemType Directory "$Work\volt\data" -Force | Out-Null
-[IO.File]::WriteAllText("$Work\volt\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true,"ExtraGames":[' + $(if ($Library) { '' } else { '"voltfakegame"' }) + ']' + $Settings + '}')
+[IO.File]::WriteAllText("$Work\volt\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":false,"GameProfiles":{"voltfakegame":{"Record":true}},"AutoRecordIntroduced":true,"WelcomeDismissed":true,"ExtraGames":[' + $(if ($Library) { '' } else { '"voltfakegame"' }) + ']' + $Settings + '}')
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'; $env:PYTHONIOENCODING = 'utf-8'
 $c = Start-Process $culprit -PassThru -WindowStyle Hidden; $v = Start-Process "$Work\volt\Volt.exe" -PassThru -WindowStyle Hidden; Start-Sleep 20
 $g = Start-Process $game -ArgumentList "$Seconds", "$Work\game.csv", 'x', "$Work\big.bin", $(if ($Many) { 'many' } else { 'mixed' }) -PassThru -WindowStyle Hidden
@@ -28,7 +28,9 @@ if ($Starve) {
 }
 $most = 0; $box = "$Work\volt\data\blackbox"
 if ($Many) {
-    while (-not $g.HasExited) { $most = [Math]::Max($most, @(Get-ChildItem $box -Filter *.etl -ErrorAction SilentlyContinue).Count); Start-Sleep 2 }
+    while (-not $g.HasExited) { $most = [Math]::Max($most, @(Get-ChildItem $box -Filter *.etl -ErrorAction SilentlyContinue).Count); Start-Sleep 2
+        # Somebody wants to play: end at once.
+        try { . "$PSScriptRoot\quiet.ps1" } catch { Stop-Process -Id $g.Id, $v.Id, $c.Id -Force -ErrorAction SilentlyContinue; "ended early: $_" | Set-Content $log -Encoding utf8; Start-Sleep 2; Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue; throw } }
     # Reading the traces begins when the game has ended and takes a while.
     for ($i = 0; $i -lt 60; $i++) { Start-Sleep 5; if ($i -gt 6 -and -not (Get-ChildItem $box -Filter *.etl -ErrorAction SilentlyContinue)) { break } }
 }
