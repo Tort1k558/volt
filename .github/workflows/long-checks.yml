@@ -1,0 +1,55 @@
+name: Long checks
+
+# Started by hand: what takes too long for every change and would disturb whoever sits at the development PC.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to check, for example 0.130.0
+        required: true
+      from:
+        description: Old versions to update from, separated by commas
+        default: '0.70.0,0.85.0,0.92.0,0.107.0,0.120.0'
+      minutes:
+        description: How long to watch memory and handles
+        default: '100'
+
+permissions:
+  contents: read
+
+jobs:
+  updates:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update real old releases and go back
+        shell: powershell
+        run: |
+          ./tools/dev/update-matrix.ps1 -From '${{ inputs.from }}' -To '${{ inputs.version }}' -Python python *>&1 | Tee-Object updates.log
+          if (Select-String updates.log -Pattern 'NOT UPDATED|DID NOT GO BACK|did not end|settings kept: False|no download') { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: updates
+          path: updates.log
+
+  growth:
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Watch Volt in the tray
+        shell: powershell
+        run: |
+          $n = 'Volt-${{ inputs.version }}-alpha.1-win-x64'
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}-alpha.1/$n.zip" -OutFile volt.zip -UseBasicParsing
+          Expand-Archive volt.zip x
+          $volt = (Get-ChildItem x -Recurse -Filter Volt.exe | Select-Object -First 1).DirectoryName
+          ./tools/dev/growth.ps1 -Volt $volt -Minutes ${{ inputs.minutes }} -Log "$PWD\growth.log"
+          Get-Content growth.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: growth
+          path: growth.log

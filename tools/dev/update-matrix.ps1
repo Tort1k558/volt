@@ -32,5 +32,14 @@ foreach ($v in $From.Split(',')) {
     Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($w, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 2
     $after = Get-Rows "$app\data"; "  after:  $after"
     $s = Get-Content "$app\data\settings.json" -Raw | ConvertFrom-Json; "  settings kept: $($s.PeriodMs -eq 2000 -and @($s.Favorites) -contains 'cpu/load/total' -and $s.AutoRecordGames -eq $false); can go back to: $((Get-Item -Force "$app\.volt-update\old\Volt.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion), state $((Get-Content "$app\.volt-update\state.txt" -TotalCount 1 -ErrorAction SilentlyContinue))"
+    # And back again, the way the button "return to the previous version" does it.
+    $p = Start-Process $exe -ArgumentList "--snapshot=$w\s3", '--snapshot-pages=overview', '--snapshot-wait=500', '--snapshot-revert', '--lang=en' -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; '  going back did not end' }
+    if (Test-Path "$w\s3\error.txt") { "  error.txt: $((Get-Content "$w\s3\error.txt" -TotalCount 2) -join ' ')" }
+    $old = $null
+    for ($i = 0; $i -lt 60 -and -not $old; $i++) { Start-Sleep 1; $old = Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and (Get-Item $_.Path).VersionInfo.ProductVersion -like "$v*" } }
+    if ($old) { Start-Sleep 12; $old.Refresh(); "  went back to $((Get-Item $exe).VersionInfo.ProductVersion), runs: $(-not $old.HasExited)" } else { "  DID NOT GO BACK, file is $((Get-Item $exe).VersionInfo.ProductVersion)" }
+    Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($w, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 2
+    "  back:   $(Get-Rows "$app\data")"
     Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue
 }
