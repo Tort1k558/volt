@@ -36,7 +36,18 @@ public sealed class OverclockViewModel : PageViewModel
 
     // ---- Graphics card ----
     public bool HasGpuTuning => _gpu is not null;
-    public bool NeedsAdmin => !Services.Elevated;
+    public bool NeedsAdmin => !Services.Elevated && HasGpuTuning;
+    /// <summary>Looked, and there is nothing to set here: then the page leads to what works with every card.</summary>
+    public bool NoTuning { get; private set; }
+    public RelayCommand SensorsCommand => _sensors ??= new RelayCommand(() => Main.Navigate(Main.Sensors));
+    private RelayCommand? _sensors;
+
+    /// <summary>Text about the card that is there, not about all makers.</summary>
+    internal static string AdviceKey(string? card)
+    {
+        bool Has(params string[] words) => card is not null && words.Any(w => card.Contains(w, StringComparison.OrdinalIgnoreCase));
+        return "oc.gpu.other." + (Has("nvidia", "geforce", "quadro") ? "nvidia" : Has("radeon", "amd") ? "amd" : Has("intel") ? "intel" : "none");
+    }
     public string GpuStatus { get => _gpuStatus; private set => Set(ref _gpuStatus, value); }
     public string GpuTitle => _gpu is null ? "" : Loc.F("oc.gpu.title", _gpu.GpuName, Loc.T(_gpu.AtFactory ? "oc.gpu.factory" : "oc.gpu.tuned"));
     public TuningRange PowerRange => _gpu?.PowerRange ?? default;
@@ -68,7 +79,10 @@ public sealed class OverclockViewModel : PageViewModel
         // GPU tuning through ADLX (AMD only for now).
         _gpu = await Task.Run(() => { try { return AmdTuning.Shared?.Read(); } catch (Exception) { return null; } });
         if (_gpu is not null) TakeCurrent();
-        GpuStatus = _gpu is null ? Loc.T("oc.gpu.unavailable") : "";
+        string? card = _gpu is null ? await Task.Run(() => Services.Snapshot().LargestGpu()?.Name) : null;
+        GpuStatus = _gpu is null ? Loc.F(AdviceKey(card), card ?? "") : "";
+        NoTuning = _gpu is null;
+        foreach (string p in new[] { nameof(NoTuning), nameof(NeedsAdmin) }) Raise(p);
         foreach (string p in new[] { nameof(HasGpuTuning), nameof(GpuTitle), nameof(PowerRange), nameof(ClockRange), nameof(VoltageRange), nameof(VramRange),
                      nameof(HasPower), nameof(HasClock), nameof(HasVoltage), nameof(HasVram), nameof(NeedsAdmin) })
             Raise(p);

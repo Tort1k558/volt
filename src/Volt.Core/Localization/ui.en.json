@@ -2413,5 +2413,9 @@
   "disk.hoursOnly": "{0} h",
   "selftest.unsupported": "This drive does not report on self-tests.",
   "health.devices.unknown": "unknown device",
-  "health.devices.unknown.detail": "Windows does not know what it is. Usually a driver of the motherboard or chipset is missing; the page of its maker has them. Code: {0}"
+  "health.devices.unknown.detail": "Windows does not know what it is. Usually a driver of the motherboard or chipset is missing; the page of its maker has them. Code: {0}",
+  "oc.gpu.other.nvidia": "{0}: Volt cannot tune NVIDIA cards. Use MSI Afterburner for that; Volt then shows whether the card stays stable and cool.",
+  "oc.gpu.other.intel": "{0}: Volt cannot tune Intel graphics. Use Intel Graphics Software for that; Volt then shows whether the card stays stable and cool.",
+  "oc.gpu.other.amd": "{0} cannot be tuned right now. That needs the full AMD Adrenalin driver, and many built-in Radeon chips do not allow it at all.",
+  "oc.gpu.other.none": "This PC has no graphics card that could be tuned."
 }

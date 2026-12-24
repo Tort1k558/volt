@@ -41,4 +41,17 @@ public class ForeignPcTests
         Assert.Contains(code, row.Detail);
         Assert.Empty(new HealthRow(new("devices", "devices.problems", HealthLevel.Warning, "1", "Some printer")).Detail);
     }
+
+    [Theory]
+    [InlineData("NVIDIA GeForce RTX 4070", "nvidia")]
+    [InlineData("AMD Radeon(TM) Graphics", "amd")]
+    [InlineData("Intel(R) Arc(TM) A770 Graphics", "intel")]
+    [InlineData("Microsoft Hyper-V Video", "none")]
+    [InlineData(null, "none")]
+    public void The_graphics_page_speaks_about_the_card_that_is_there(string? card, string kind)
+    {
+        string key = OverclockViewModel.AdviceKey(card);
+        Assert.Equal("oc.gpu.other." + kind, key);
+        Assert.NotEqual(key, Volt.Desktop.Infrastructure.Loc.T(key));
+    }
 }
