@@ -193,7 +193,7 @@ public static class UpdateFiles
     {
         var (phase, files) = ReadState(app);
         if (phase == Swapping) { if (Complete(app, files)) WriteState(app, Swapped, files); else PutBack(app, files); }
-        // The guard of the last update has ended by now; 70 MB that nobody needs.
+        // The guard of the last update has ended by now; 160 MB that nobody needs.
         else if (phase == Confirmed) try { Directory.Delete(Path.Combine(Work(app), "guard"), true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 

@@ -21,7 +21,8 @@ public sealed class UpdateException(string key, string detail = "") : Exception(
 public sealed class Updater(string app, HttpClient http, string trustedPrefix)
 {
     public const string SelfCheckArgument = "--self-check=", WatchArgument = "--update-watch=", FailedArgument = "--update-failed";
-    private const long NeededBytes = 400L << 20;
+    // Package 70 MB, unpacked 165, the guard's copy of Volt.exe 163, and some room to breathe.
+    private const long NeededBytes = 600L << 20;
     private static readonly TimeSpan Stall = TimeSpan.FromSeconds(30);
     /// <summary>So many times in a row nothing may arrive before Volt gives up; then the pause doubles as a chance to reconnect.</summary>
     private const int Attempts = 4;
