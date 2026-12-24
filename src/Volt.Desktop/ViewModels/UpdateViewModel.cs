@@ -10,6 +10,7 @@ public sealed class UpdateViewModel : ObservableObject
 {
     private readonly MainViewModel _main;
     private OnlineService.ReleaseInfo? _release;
+    private List<OnlineService.ReleaseInfo> _missed = [];
     private CancellationTokenSource? _run;
     private string _status = "";
     private double _percent;
@@ -36,16 +37,33 @@ public sealed class UpdateViewModel : ObservableObject
     private AppSettings S => _main.Services.Settings;
     public bool Available => _release is not null;
     public string Title => _release is { } r ? Loc.F("update.title", r.Tag.TrimStart('v')) : "";
-    public string Notes => _release?.Notes is { Length: > 0 } text ? ShortNotes(text, Loc.Instance.Language) : "";
+    public string Notes => Summary(_missed.Select(r => r.Notes ?? "").ToList(), Loc.Instance.Language);
+
+    public const int MostLines = 6;
+
+    /// <summary>
+    /// What somebody missed who comes from an older version. One release: its points. Several: the first point of each, newest
+    /// first, and how many more there are.
+    /// </summary>
+    public static string Summary(IReadOnlyList<string> notes, string language)
+    {
+        if (notes.Count <= 1) return notes.Count == 0 ? "" : ShortNotes(notes[0], language);
+        var leads = notes.Select(n => ShortNotes(n, language, 1)).Where(s => s.Length > 0).ToList();
+        string text = string.Join("\n", leads.Take(MostLines));
+        return leads.Count > MostLines ? text + "\n" + Loc.F("update.more", leads.Count - MostLines) : text;
+    }
 
     /// <summary>The first points of the release notes without Markdown marks, in Russian when the notes have a Russian part.</summary>
-    public static string ShortNotes(string text, string language)
+    public static string ShortNotes(string text, string language, int most = MostLines)
     {
         const string russian = "### По-русски";
         text = text.Replace("\r", "");
         int at = text.IndexOf(russian, StringComparison.Ordinal);
         string part = at < 0 ? text : language == "ru" ? text[(at + russian.Length)..] : text[..at];
-        return string.Join("\n", part.Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Take(6)
+        // How it was tested is for those who read the whole notes.
+        int tested = part.IndexOf("### Tested", StringComparison.Ordinal);
+        if (tested >= 0) part = part[..tested];
+        return string.Join("\n", part.Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Take(most)
             .Select(l => "•  " + l[2..].Replace("**", "").Replace("`", "")).Select(l => l.Length > 170 ? l[..169] + "…" : l));
     }
     public bool Installing => _run is not null;
@@ -84,12 +102,12 @@ public sealed class UpdateViewModel : ObservableObject
         try
         {
             string current = AppServices.AppVersion.Split('+')[0];
-            var latest = await OnlineService.LatestReleaseAsync(includePrerelease: current.Contains('-'));
+            var newer = await OnlineService.NewerReleasesAsync(current);
             S.LastUpdateCheckUtc = DateTime.UtcNow;
             S.Save();
-            bool newer = latest is not null && OnlineService.CompareVersions(latest.Tag, current) > 0;
-            _release = newer ? latest : null;
-            Status = newer || quiet ? "" : latest is null ? Loc.T("update.none") : Loc.F("update.latest", current);
+            _missed = newer ?? [];
+            _release = _missed.FirstOrDefault();
+            Status = _release is not null || quiet ? "" : newer is null ? Loc.T("update.none") : Loc.F("update.latest", current);
         }
         catch (Exception ex) { if (!quiet) Status = Loc.F("update.failed", ex.Message); }
         finally

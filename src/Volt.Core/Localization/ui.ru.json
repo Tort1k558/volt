@@ -2256,5 +2256,6 @@
   "background.recovered.pc": "Минуты перед этим сохранены.",
   "banner.whatHappened": "Что случилось?",
   "crash.latest": "Последний сбой",
-  "crash.blueScreen": "Синий экран"
+  "crash.blueScreen": "Синий экран",
+  "update.more": "… и ещё улучшений: {0}"
 }

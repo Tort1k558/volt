@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.106.0-alpha.1] — 2026-12-24
+
+### Changed
+- **The card about a new version shows what was missed since the installed one**: the main point of the six newest versions and how many more there are. Until now it showed only the notes of the very last release.
+
+### Fixed
+- The newest version is found by its number and not by its date.
+- In English the card also listed how the changes had been tested.
+
+### Tested
+- With the real releases on GitHub, as seen from 0.76, 0.103 and 0.105.
+
+### По-русски
+- **Карточка обновления показывает всё главное, что вы пропустили**, а не только заметки последней версии.
+
 ## [0.105.0-alpha.1] — 2026-12-24
 
 ### Changed

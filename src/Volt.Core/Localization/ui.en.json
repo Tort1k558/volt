@@ -2256,5 +2256,6 @@
   "background.recovered.pc": "The minutes before it are saved.",
   "banner.whatHappened": "What happened?",
   "crash.latest": "The latest crash",
-  "crash.blueScreen": "Blue screen"
+  "crash.blueScreen": "Blue screen",
+  "update.more": "… and {0} more improvements"
 }

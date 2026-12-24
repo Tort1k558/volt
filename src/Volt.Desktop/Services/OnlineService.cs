@@ -37,12 +37,16 @@ public static class OnlineService
         [property: JsonPropertyName("size")] long Size,
         [property: JsonPropertyName("digest")] string? Digest);
 
-    /// <summary>The newest release (including pre-releases while Volt itself is a pre-release).</summary>
-    public static async Task<ReleaseInfo?> LatestReleaseAsync(bool includePrerelease)
+    /// <summary>Releases newer than <paramref name="current"/>, newest first (pre-releases only while Volt itself is one). Null when there are no releases at all.</summary>
+    public static async Task<List<ReleaseInfo>?> NewerReleasesAsync(string current)
     {
-        var list = await Http.GetFromJsonAsync<List<ReleaseInfo>>($"https://api.github.com/repos/{Repository}/releases?per_page=10");
-        return list?.Where(r => includePrerelease || !r.Prerelease).OrderByDescending(r => r.Published).FirstOrDefault();
+        var list = await Http.GetFromJsonAsync<List<ReleaseInfo>>($"https://api.github.com/repos/{Repository}/releases?per_page=100");
+        return list is not { Count: > 0 } ? null : Newer(list, current);
     }
+
+    internal static List<ReleaseInfo> Newer(IEnumerable<ReleaseInfo> all, string current) =>
+        all.Where(r => (current.Contains('-') || !r.Prerelease) && CompareVersions(r.Tag, current) > 0)
+            .OrderByDescending(r => r.Tag, Comparer<string>.Create(CompareVersions)).ToList();
 
     /// <summary>Compares "v0.2.0-alpha.1" style versions; pre-release suffixes sort before the release.</summary>
     public static int CompareVersions(string a, string b)
