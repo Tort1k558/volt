@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using Volt.Desktop.Infrastructure;
@@ -155,9 +156,18 @@ public sealed class UpdateViewModel : ObservableObject
     private void Revert()
     {
         if (Occupied is { } reason) { Status = Loc.T(reason); return; }
-        if (!Confirm.Ask(Loc.T("update.revert.confirm"))) return;
+        if (Confirm.Ask(Loc.T("update.revert.confirm"))) RevertNow();
+    }
+
+    /// <summary>The first build that knows schema 9. Later schemas are opened by all builds from 0.107 on.</summary>
+    internal const string KnowsSchemaNine = "0.92.0-alpha.1";
+    internal static bool NeedsOlderDatabase(string? version) => version is not null && OnlineService.CompareVersions(version, KnowsSchemaNine) < 0;
+
+    internal void RevertNow()
+    {
         try
         {
+            if (NeedsOlderDatabase(UpdateFiles.PreviousVersion(Updater.AppFolder))) Volt.Storage.VoltDatabase.PrepareForOlderBuild(Path.GetDirectoryName(_main.Services.Database.FilePath)!);
             // The daily check would offer the same version again at once.
             Auto = false;
             Updater.StartGuard(Updater.AppFolder, revert: true);

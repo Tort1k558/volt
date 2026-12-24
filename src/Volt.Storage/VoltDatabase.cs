@@ -137,12 +137,12 @@ public sealed class VoltDatabase : IDisposable
             CREATE INDEX ix_freezes ON freezes(session_id, offset_ms);
             """),
         (9, """
-            CREATE TABLE gpu_users(
+            CREATE TABLE IF NOT EXISTS gpu_users(
                 session_id INTEGER NOT NULL,
                 name TEXT NOT NULL,
                 load REAL NOT NULL,
                 memory_mb REAL NOT NULL);
-            CREATE INDEX ix_gpu_users ON gpu_users(session_id);
+            CREATE INDEX IF NOT EXISTS ix_gpu_users ON gpu_users(session_id);
             """),
     ];
 
@@ -160,6 +160,29 @@ public sealed class VoltDatabase : IDisposable
 
     public string FilePath { get; }
     public static int LatestSchemaVersion => Migrations[^1].Version;
+
+    /// <summary>
+    /// The oldest schema whose builds can work with a database of the present one: everything added since then is a table of
+    /// its own that they do not know and do not touch. Noted in the file (user_version), so that a build from 0.107 on opens a
+    /// newer database it can live with. Raise it when a change is more than an addition. Additions must be written with
+    /// IF NOT EXISTS: after a return to an older build they are applied a second time.
+    /// </summary>
+    public const int OldestReader = 8;
+
+    /// <summary>
+    /// Builds before 0.107 refuse a database with a higher number than they know. Before one of them comes back, the number is
+    /// set to what it knows; the added tables stay, and the next update finds them again.
+    /// </summary>
+    public static void PrepareForOlderBuild(string directory)
+    {
+        string path = Path.Combine(directory, FileName);
+        if (!File.Exists(path)) return;
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, Mode = SqliteOpenMode.ReadWrite }.ToString());
+        connection.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"DELETE FROM schema_migrations WHERE version > {OldestReader};";
+        cmd.ExecuteNonQuery();
+    }
 
     /// <summary>
     /// Opens the database; if the file is damaged (not a database, corrupt pages), it is renamed to
@@ -288,6 +311,7 @@ public sealed class VoltDatabase : IDisposable
     {
         Execute("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_utc TEXT NOT NULL);");
         int current = SchemaVersion();
+        if (current > LatestSchemaVersion && ReaderNeeded() is var needed && needed > 0 && needed <= LatestSchemaVersion) return;
         if (current > LatestSchemaVersion)
             throw new InvalidOperationException($"The database has schema {current}; this build understands up to {LatestSchemaVersion}.");
         foreach (var (version, sql) in Migrations)
@@ -301,6 +325,13 @@ public sealed class VoltDatabase : IDisposable
             cmd.ExecuteNonQuery();
             tx.Commit();
         }
+        if (ReaderNeeded() != OldestReader) Execute($"PRAGMA user_version={OldestReader};");
+    }
+
+    private int ReaderNeeded()
+    {
+        using var cmd = Command("PRAGMA user_version;");
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
     public int SchemaVersion()

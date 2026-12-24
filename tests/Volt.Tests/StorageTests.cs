@@ -100,11 +100,59 @@ public class DatabaseTests
         {
             raw.Open();
             using var cmd = raw.CreateCommand();
-            cmd.CommandText = "INSERT INTO schema_migrations(version, applied_utc) VALUES(9999, 'x')";
+            cmd.CommandText = "INSERT INTO schema_migrations(version, applied_utc) VALUES(9999, 'x'); PRAGMA user_version=9999;";
             cmd.ExecuteNonQuery();
         }
         Assert.Throws<InvalidOperationException>(() => VoltDatabase.Open(dir.Path));
     }
+
+    private static long Raw(string directory, string sql)
+    {
+        using var raw = new SqliteConnection($"Data Source={Path.Combine(directory, VoltDatabase.FileName)};Pooling=False");
+        raw.Open();
+        using var cmd = raw.CreateCommand();
+        cmd.CommandText = sql;
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0L);
+    }
+
+    [Fact]
+    public void A_newer_database_that_says_it_can_be_read_is_opened()
+    {
+        using var dir = new TempDir();
+        long id;
+        using (var db = VoltDatabase.Open(dir.Path)) id = db.ImportSession(DemoData.Create(hot: true, durationSeconds: 60));
+        Raw(dir.Path, "INSERT INTO schema_migrations(version, applied_utc) VALUES(9999, 'x'); CREATE TABLE of_the_future(x);");
+        using (var db = VoltDatabase.Open(dir.Path)) Assert.NotNull(db.LoadSession(id));
+        // One that says it cannot stays closed.
+        Raw(dir.Path, "PRAGMA user_version=9999;");
+        Assert.Throws<InvalidOperationException>(() => VoltDatabase.Open(dir.Path));
+    }
+
+    [Fact]
+    public void Going_back_to_an_older_build_and_forward_again_keeps_everything()
+    {
+        using var dir = new TempDir();
+        long id;
+        using (var db = VoltDatabase.Open(dir.Path)) id = db.ImportSession(DemoData.Create(hot: true, durationSeconds: 60));
+        Raw(dir.Path, $"INSERT INTO gpu_users VALUES({id}, 'x.exe', 5, 100);");
+        VoltDatabase.PrepareForOlderBuild(dir.Path);
+        Assert.Equal(VoltDatabase.OldestReader, Raw(dir.Path, "SELECT MAX(version) FROM schema_migrations;"));
+        using (var db = VoltDatabase.Open(dir.Path))
+        {
+            Assert.Equal(VoltDatabase.LatestSchemaVersion, db.SchemaVersion());
+            Assert.NotNull(db.LoadSession(id));
+        }
+        Assert.Equal(1, Raw(dir.Path, "SELECT COUNT(*) FROM gpu_users;"));
+    }
+
+    [Theory]
+    [InlineData("0.76.0-alpha.1+abc", true)]
+    [InlineData("0.91.0-alpha.1", true)]
+    [InlineData("0.92.0-alpha.1", false)]
+    [InlineData("0.106.0-alpha.1", false)]
+    [InlineData(null, false)]
+    public void Only_builds_that_would_refuse_the_database_get_it_prepared(string? version, bool prepare) =>
+        Assert.Equal(prepare, Volt.Desktop.ViewModels.UpdateViewModel.NeedsOlderDatabase(version));
 
     [Fact]
     public void Deleting_one_session_leaves_the_others_intact()

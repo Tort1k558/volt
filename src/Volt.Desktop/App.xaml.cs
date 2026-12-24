@@ -58,6 +58,17 @@ public partial class App : Application
     private void FailStart(Exception error, string[] args)
     {
         LogError(error);
+        // The guard of an update waits for this process to end and then brings the previous version back, which tells the user.
+        // A message here would keep it waiting until it takes the new version for merely slow.
+        bool trial = false;
+        try { trial = UpdateFiles.OnTrial(Updater.AppFolder); } catch (Exception) { /* no update under way */ }
+        if (trial)
+        {
+            try { if (ViewModels.UpdateViewModel.NeedsOlderDatabase(UpdateFiles.PreviousVersion(Updater.AppFolder))) Volt.Storage.VoltDatabase.PrepareForOlderBuild(_dataDirectory); }
+            catch (Exception ex) { LogError(ex); }
+            Shutdown(1);
+            return;
+        }
         if (args.FirstOrDefault(a => a.StartsWith("--snapshot=", StringComparison.Ordinal)) is { } snapshot)
         {
             string dir = snapshot["--snapshot=".Length..].Trim('"');
@@ -156,6 +167,7 @@ if (!reportOnly)
             }
         }
         if (snapshotDir is not null && e.Args.Contains("--snapshot-failstart")) throw new InvalidOperationException("asked for");
+        if (Environment.GetEnvironmentVariable("VOLT_TEST_FAILSTART") == AppServices.AppVersion.Split('+')[0]) { using (Volt.Storage.VoltDatabase.Open(_dataDirectory)) { } throw new InvalidOperationException("asked for"); }
         // "--lang=en" overrides the language for this run only (used for screenshots).
         string? langArg = e.Args.FirstOrDefault(a => a.StartsWith("--lang=", StringComparison.Ordinal))?[7..];
         Loc.Instance.SetLanguage(langArg ?? (string.IsNullOrEmpty(settings.Language) ? Localizer.DetectLanguage() : settings.Language));
@@ -335,6 +347,7 @@ if (!reportOnly)
                         if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-scroll=", StringComparison.Ordinal))?[18..], out int down)) { await Task.Delay(600); foreach (var x in Parts<System.Windows.Controls.ScrollViewer>(window).ToList()) x.ScrollToVerticalOffset(down); }
                         await Task.Delay(int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-wait=", StringComparison.Ordinal))?[16..], out int wait) ? wait : 5000);
                         // "--snapshot-update": finds and really installs the newest release, to test the whole way from the button.
+                        if (p == "overview" && e.Args.Contains("--snapshot-revert")) { _main.Update.RevertNow(); return; }
                         bool update = p == "overview" && e.Args.Contains("--snapshot-update");
                         if (update) await _main.Update.CheckAsync(quiet: false);
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));

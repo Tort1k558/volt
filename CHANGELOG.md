@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.107.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **"Previous version" works again when the update came from a version before 0.92.** The database had a newer number since then, and the old version refused to start with it, although the button promised that recordings stay. The number is now set back before the return; nothing is deleted, and the next update finds everything again.
+- **A new version that fails to start is replaced by the previous one.** It showed a message and waited, and the guard of the update took it for merely slow. From this version on it ends at once when it is being tried out.
+- From this version on Volt opens databases of newer versions as long as those only added something.
+
+### Tested
+- With the released 0.76 and a copy of a real database: updated, returned, started; the values of all recordings are the same. A new version made to fail was replaced by 0.76 by itself. A new version that Windows ends hard after it has changed the database is not covered when updating from before 0.92.
+
+### По-русски
+- **Кнопка «Вернуть прежнюю версию» снова работает после обновления с версий старше 0.92**: раньше старая версия отказывалась открывать обновлённую базу. Записи сохраняются.
+- **Если новая версия не запустилась, прежняя возвращается сама.**
+
 ## [0.106.0-alpha.1] — 2026-12-24
 
 ### Changed

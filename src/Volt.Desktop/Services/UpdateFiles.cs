@@ -208,5 +208,15 @@ public static class UpdateFiles
         return true;
     }
 
+    /// <summary>The first start of a new version, watched by the guard: whether it works is not known yet.</summary>
+    public static bool OnTrial(string app) => ReadState(app).Phase == Swapped;
+
+    /// <summary>Version of the replaced program, or null.</summary>
+    public static string? PreviousVersion(string app)
+    {
+        string exe = Path.Combine(Old(app), Executable);
+        return File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion : null;
+    }
+
     public static bool IsConfirmed(string app) => ReadState(app).Phase == Confirmed;
 }
