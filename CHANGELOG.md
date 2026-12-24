@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.128.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **File recovery could be told to save onto the very drive that was searched**, when that drive was chosen through a share of the same PC or a network letter. That overwrites the files that are to be saved. Volt now compares the number of the volume behind the path and refuses.
+- A deleted file and a deleted folder of the same name both come back. Before, the content of the folder was not saved.
+- The Storage card on Home follows drives that come and go. A stick plugged in later did not appear, and one that was pulled out stayed.
+- A late answer on Home ("Internet lags" takes 12 seconds) no longer replaces what has been opened since, or comes back after it was closed.
+- In a long game Volt explains the strongest stutters instead of the first 30.
+
+### Tested
+- Built and tested on the servers of GitHub, which now also draw all pages in both languages with every change. The share was a real one there. A network letter, a real stick and a long real game were not tried.
+
+### По-русски
+- **Восстановление больше не даёт сохранить файлы на тот же диск, где они пропали**, даже если выбрать его через сеть.
+- «Накопители» на Главной замечают вставленные и вынутые флешки.
+- В долгой игре Volt объясняет самые сильные рывки, а не первые 30.
+
 ## [0.127.0-alpha.1] — 2026-12-24
 
 ### Added

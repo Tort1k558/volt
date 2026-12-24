@@ -27,6 +27,19 @@ jobs:
       - name: Test
         run: dotnet test tests/Volt.Tests -c Release --no-build --logger "trx;LogFileName=results.trx"
 
+      - name: Draw all pages
+        shell: pwsh
+        run: |
+          $volt = (Get-ChildItem src/Volt.Desktop/bin/Release -Recurse -Filter Volt.exe | Select-Object -First 1).DirectoryName
+          foreach ($lang in 'en', 'ru') { ./tools/pages.ps1 -Volt $volt -Out "$PWD/pages/$lang" -Lang $lang; if ($LASTEXITCODE) { exit 1 } }
+
+      - name: Upload pages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: pages
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
