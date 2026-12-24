@@ -18,6 +18,14 @@ public class SuddenStopTests
     public void Windows_tells_how_a_pc_went_down(string code, string button, string sleep, string? kind) =>
         Assert.Equal(kind, StopHistory.Classify(Day, new Dictionary<string, string> { ["BugcheckCode"] = code, ["PowerButtonTimestamp"] = button, ["SleepInProgress"] = sleep, ["LongPowerButtonPressDetected"] = "false" })?.Kind);
 
+    /// <summary>Seen seven times on the development PC, and taken for a PC that went dark: it had been hibernated.</summary>
+    [Theory]
+    [InlineData("6", "3221225684", "wake")]
+    [InlineData("6", "0", "transition")]
+    [InlineData("0", "3221225684", "power")]
+    public void A_pc_that_cannot_wake_up_did_not_go_down_by_itself(string sleep, string loader, string kind) =>
+        Assert.Equal(kind, StopHistory.Classify(Day, new Dictionary<string, string> { ["BugcheckCode"] = "0", ["PowerButtonTimestamp"] = "0", ["SleepInProgress"] = sleep, ["BootAppStatus"] = loader })?.Kind);
+
     private static readonly StopHistory History = new([At(8), At(20), At(23)], []);
     private static Broken? Find(double noted, double lastSign, params Broken[] recordings) => History.RecordingBefore(At(noted), recordings, _ => At(lastSign));
 

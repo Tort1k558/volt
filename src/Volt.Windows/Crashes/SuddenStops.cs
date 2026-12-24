@@ -10,7 +10,8 @@ namespace Volt.Windows.Crashes;
 /// <param name="TimeUtc">When Windows noticed it, a few seconds after the next start.</param>
 /// <param name="Kind">
 /// "button": switched off with the power button, as people do when nothing responds any more; "transition": it ended while
-/// shutting down or going to sleep; "restart": no trace, but it was starting again within a minute, which a power failure
+/// shutting down or going to sleep; "wake": it had gone into hibernation, but Windows could not go on from there and started
+/// anew; "restart": no trace, but it was starting again within a minute, which a power failure
 /// seldom looks like; "power": no trace at all and dark for longer.
 /// </param>
 /// <param name="Dark">Time from the last sign of life to the next start, at most; null when unknown.</param>
@@ -97,7 +98,7 @@ public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList
             DateTime boot = boots[at], before = at > 0 ? boots[at - 1] : DateTime.MinValue;
             var signs = beats.Where(b => b > before && b <= boot).Cast<DateTime?>().Append(LastSignOfLife(boot) is { } s && s > before ? s : null).ToList();
             var alive = signs.Max();
-            all.Add((boot, alive));
+            if (stop?.Kind != "wake") all.Add((boot, alive)); // the PC had not gone down by itself
             if (stop is not null) stops.Add(WithDark(stop, boot, alive));
         }
         return new(boots, stops.OrderByDescending(s => s.TimeUtc).ToList()) { UnexpectedUtc = ends.Select(e => e.TimeUtc).ToList(), Series = FindSeries(all) };
@@ -108,7 +109,9 @@ public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList
     {
         bool Set(string name) => data.TryGetValue(name, out var v) && v is not ("" or "0" or "0x0" or "false");
         if (Set("BugcheckCode")) return null;
-        return new(timeUtc, Set("PowerButtonTimestamp") || Set("LongPowerButtonPressDetected") ? "button" : Set("SleepInProgress") || Set("ConnectedStandbyInProgress") ? "transition" : "power");
+        // The status of the boot loader is an error only when it was to bring back a hibernated Windows and could not.
+        return new(timeUtc, Set("PowerButtonTimestamp") || Set("LongPowerButtonPressDetected") ? "button" : Set("SleepInProgress") && Set("BootAppStatus") ? "wake"
+            : Set("SleepInProgress") || Set("ConnectedStandbyInProgress") ? "transition" : "power");
     }
 
     private static List<(DateTime TimeUtc, Dictionary<string, string> Data)> Events(string query)

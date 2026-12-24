@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.143.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **A PC that could not wake from hibernation is no longer called a sudden stop.** Windows notes in its log when it cannot go on from the saved state and starts anew. Volt did not read that and spoke of a PC that had gone dark, with a drivers-or-socket advice that did not fit. Such cases stand apart now and do not count as sudden stops or as a series.
+- **Blue screens from power failures (0x9F) name the driver that holds the device.** Volt had looked at the thread that noticed the failure, which has nothing to do with it, and could accuse a bystander. When the dump does not hold the request, nobody is accused.
+
+### Tested
+- The hibernation cases were found in the log of the development PC: 7 of its sudden stops were of this kind. The driver of a power failure was compared with the debugger of Microsoft on 6 dumps from one project: it names the same driver in 2 of them; in 3 it points to the network part of Windows, and in 1 neither Volt nor anybody else accuses a driver from outside.
+
+### По-русски
+- **«Не проснулся из гибернации» больше не считается внезапным выключением**: раньше Volt зря подозревал розетку и драйверы.
+- В синих экранах из-за питания (0x9F) Volt называет драйвер, который держит устройство, а не случайного соседа.
+
 ## [0.142.0-alpha.1] — 2026-12-25
 
 ### Fixed
