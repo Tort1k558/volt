@@ -5,11 +5,11 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This attaches disks and runs on the
 $base = 'C:\t\volt-copy'; New-Item -ItemType Directory $base -Force | Out-Null; $bad = 0
 function Run-DiskScript([string[]]$lines) { $lines | Set-Content "$base\dp.txt" -Encoding ascii; $o = diskpart.exe /s "$base\dp.txt"; if ($LASTEXITCODE) { "diskpart failed: $($o -join ' ')" } }
 foreach ($fs in 'ntfs', 'fat32', 'exfat') {
-    "=== $fs"; $file = "$base\$fs.vhd"; $m = "$base\m-$fs"; $to = "$base\to-$fs"; New-Item -ItemType Directory $m, $to -Force | Out-Null
-    Run-DiskScript "create vdisk file=`"$file`" maximum=5000 type=fixed", 'attach vdisk', 'create partition primary', "format fs=$fs quick label=voltcopy", "assign mount=`"$m`""
+    "=== $fs"; $file = "$base\$fs.vhd"; $m = "V:"; $to = "$base\to-$fs"; New-Item -ItemType Directory $to -Force | Out-Null
+    Run-DiskScript "create vdisk file=`"$file`" maximum=5000 type=fixed", 'attach vdisk', 'create partition primary', "format fs=$fs quick label=voltcopy", "assign letter=V"
     $r = New-Object Random 5; $b = New-Object byte[] (4MB); 1..150 | ForEach-Object { $r.NextBytes($b); [IO.File]::WriteAllBytes("$m\file $_.bin", $b) }
-    mountvol $m /L | ForEach-Object { Write-VolumeCache -Path $_.Trim() -ErrorAction SilentlyContinue }; Start-Sleep 2
-    $p = Start-Process $Cli -ArgumentList 'recover', 'copy', "`"$m`"", "`"$to`"" -PassThru -NoNewWindow -RedirectStandardOutput "$base\1.txt" -RedirectStandardError "$base\1e.txt"; $null = $p.Handle
+    Write-VolumeCache V -ErrorAction SilentlyContinue; Start-Sleep 2
+    $p = Start-Process $Cli -ArgumentList 'recover', 'copy', 'V:\', "`"$to`"" -PassThru -NoNewWindow -RedirectStandardOutput "$base\1.txt" -RedirectStandardError "$base\1e.txt"; $null = $p.Handle
     # Out it goes as soon as a good part has been copied.
     for ($i = 0; $i -lt 600 -and -not $p.HasExited; $i++) { $have = (Get-ChildItem $to -Filter *.img -ErrorAction SilentlyContinue | Select-Object -First 1).Length; if ($have -gt 1GB) { break }; Start-Sleep -Milliseconds 50 }
     $watch = [Diagnostics.Stopwatch]::StartNew(); Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'
@@ -18,10 +18,10 @@ foreach ($fs in 'ntfs', 'fat32', 'exfat') {
     if ($first -notmatch 'ended early: source') { 'WRONG not told that the drive is gone'; $bad++ }
     $done = if ($first -match 'copied ([\d.]+) ?%') { [double]$Matches[1] } else { 0 }
     Run-DiskScript "select vdisk file=`"$file`"", 'attach vdisk'; Start-Sleep 4
-    if (-not (Test-Path "$m\file 1.bin")) { Run-DiskScript "select vdisk file=`"$file`"", 'select partition 1', "assign mount=`"$m`""; Start-Sleep 2 }
+    if (-not (Test-Path "$m\file 1.bin")) { Run-DiskScript "select vdisk file=`"$file`"", 'select partition 1', "assign letter=V"; Start-Sleep 2 }
     # Windows looks into a drive that appears.
-    Get-ChildItem $m | Out-Null; [IO.File]::ReadAllBytes("$m\file 3.bin").Length | Out-Null; Start-Sleep 2
-    $watch.Restart(); $second = "$(& $Cli recover copy $m $to 2>&1)"; "again, $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s: $second"
+    Get-ChildItem V:\ | Out-Null; [IO.File]::ReadAllBytes("$m\file 3.bin").Length | Out-Null; Start-Sleep 2
+    $watch.Restart(); $second = "$(& $Cli recover copy V:\ $to 2>&1)"; "again, $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s: $second"
     $images = @(Get-ChildItem $to -Filter *.img); if ($images.Count -ne 1) { "WRONG it began anew: $($images.Name -join ', ')"; $bad++ }
     if ($done -lt 5) { "WRONG only $done % were copied before, the test says nothing"; $bad++ }
     if ($second -notmatch 'ended early: no') { 'WRONG not finished'; $bad++ }
