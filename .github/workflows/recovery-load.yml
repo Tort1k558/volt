@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - { fs: ntfs, files: 1000000 }
-          - { fs: exfat, files: 500000 }
+          - { fs: exfat, files: 300000 }
           - { fs: fat32, files: 200000 }
     name: ${{ matrix.fs }}
     steps:

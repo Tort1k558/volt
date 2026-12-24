@@ -99,6 +99,8 @@ public sealed class FileRecovery : IDisposable
     {
         var files = _image ? [] : Bin(_root);
         progress?.Report(new("bin", 1, files.Count));
+        // Opening already reads the map of free space, the folders or the whole table; on a large drive that is most of the time.
+        progress?.Report(new("table", 0, files.Count));
         IBlockSource source = _image ? new ImageSource(_root) : new VolumeSource(DeviceOf(_root));
         _open.Add(source);
         var volume = Open(source);

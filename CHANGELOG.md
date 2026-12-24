@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.138.0-alpha.1] — 2026-12-24
+
+### Changed
+- **File recovery on FAT32 with very many deleted files is about ten times as fast.** FAT32 forgets half of the place of a deleted file, which leaves dozens of candidates. For text and unknown types Volt read all of them, although it nearly always takes the nearest. It now begins there and stops when the choice is certain.
+- While the file table is read, the page says so. Until now it said "recycle bin" for that time, which can be most of the search.
+
+### Tested
+- On a FAT32 drive with 66,800 deleted files: 21 s instead of 202 s. The right content was found for 66,782 files, before for 66,793, so 10 more in 66,800 are wrong. The other checks of recovery give the same files as before. New: `tools/dev/recovery-load.ps1`, up to a million files on NTFS, exFAT and FAT32, on the servers of GitHub.
+
+### По-русски
+- **Восстановление на FAT32 с большим числом удалённых файлов примерно в 10 раз быстрее.**
+- Во время чтения таблицы файлов Volt так и пишет, а не показывает «Корзина».
+
 ## [0.137.0-alpha.1] — 2026-12-24
 
 ### Fixed

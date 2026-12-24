@@ -30,7 +30,7 @@ for (int d = 0; d < files / 1000; d++) for (int i = 0; i < 1000; i += 3) { File.
 Console.WriteLine(gone + " deleted after " + (int)clock.Elapsed.TotalSeconds + " s");
 "@ | Set-Content "$work\Program.cs" -Encoding utf8
 dotnet build "$work\f.csproj" -c Release -v q --nologo | Out-Null
-$unit = ' unit=4096'; $size = if ($FileSystem -eq 'fat32') { 7900 } else { 14000 }
+$unit = if ($FileSystem -eq 'exfat') { ' unit=32K' } else { ' unit=4096' } # what Windows takes for a drive of this kind; $size = if ($FileSystem -eq 'fat32') { 7900 } else { 14000 }
 Run-DiskScript "create vdisk file=`"$disk`" maximum=$size type=fixed", 'attach vdisk', 'create partition primary', "format fs=$FileSystem quick label=voltload$unit", "assign letter=$Letter"
 try {
     & (Get-ChildItem "$work\bin" -Recurse -Filter f.exe | Select-Object -First 1).FullName "${Letter}:\" $Files 2>&1 | ForEach-Object { "$_" } | Tee-Object "$work\fill.txt"
