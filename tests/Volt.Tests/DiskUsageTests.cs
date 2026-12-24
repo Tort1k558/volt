@@ -96,6 +96,7 @@ public sealed class DiskUsageTests
                 new Random(1).NextBytes(data);
                 s.Position = 100L << 20;
                 s.Write(data);
+                s.Flush(flushToDisk: true); // until then the file really takes nothing
             }
             var report = DiskUsage.Scan(root, default);
             Assert.InRange(report.Totals.Bytes, 2L << 20, 4L << 20);
