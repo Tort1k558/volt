@@ -1,6 +1,6 @@
 # A partition is gone: do its files come back? Real partitions on virtual disks, deleted or lost with the whole table.
 # Runs on the servers of GitHub only.
-param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli)
+param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli, [string]$Volt = "", [string]$Pictures = "")
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This attaches disks and runs on the servers of GitHub only.' }
 $env:PYTHONIOENCODING = 'utf-8'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $base = 'C:\t\volt-rec'; New-Item -ItemType Directory $base -Force | Out-Null; $bad = 0
@@ -41,6 +41,15 @@ foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'n
         & $Cli recover ($found[$i] -split ' ')[0] $out 2>&1 | Where-Object { "$_" -match '^found|^saved|rror' }
         $said = & $Python "$PSScriptRoot\recovery-test.py" compare $out "$base\$case-$($i + 1).json"; $line = $said | Where-Object { $_ -match 'content identical' }; "    $line"
         if (-not ($line -match 'deleted (\d+): content identical (\d+), own name \d+, also folder (\d+)') -or [int]$Matches[3] -lt [int]$Matches[1]) { 'WRONG not every file came back in its place'; $bad++ }
+    }
+    if ($case -eq 'ntfs-delete' -and $found.Count) {
+        # First a copy, then the search in it: nothing may get lost on this way either.
+        New-Item -ItemType Directory "$base\copy" -Force | Out-Null; & $Cli recover copy ($found[0] -split ' ')[0] "$base\copy" 2>&1 | Select-Object -Last 1
+        Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue; & $Cli recover (Get-ChildItem "$base\copy" -Filter *.img | Select-Object -First 1).FullName $out 2>&1 | Where-Object { "$_" -match '^found|rror' }
+        $line = & $Python "$PSScriptRoot\recovery-test.py" compare $out "$base\$case-1.json" | Where-Object { $_ -match 'content identical' }; "    from the copy: $line"
+        if (-not ($line -match 'deleted (\d+): content identical (\d+), own name \d+, also folder (\d+)') -or [int]$Matches[3] -lt [int]$Matches[1]) { 'WRONG the copy does not give all files'; $bad++ }
+        Remove-Item "$base\copy" -Recurse -Force -ErrorAction SilentlyContinue
+        if ($Volt) { $env:VOLT_NO_ELEVATE = '1'; foreach ($lang in 'ru', 'en') { $v = Start-Process "$Volt\Volt.exe" -ArgumentList "--snapshot=$Pictures\$lang", '--snapshot-pages=recovery', '--snapshot-wait=6000', "--lang=$lang", '--size=1200x800' -PassThru -WindowStyle Hidden; if (-not $v.WaitForExit(90000)) { Stop-Process -Id $v.Id -Force; 'WRONG no picture'; $bad++ } } }
     }
     Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $file, "$base\out" -Recurse -Force -ErrorAction SilentlyContinue
 }

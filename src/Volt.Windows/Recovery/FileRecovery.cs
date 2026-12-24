@@ -109,7 +109,9 @@ public sealed class FileRecovery : IDisposable
         var drive = source as VolumeSource;
         if (_part is not null) source = new PartSource(source, _part.Start, _part.Length);
         var volume = Open(source);
-        if (_part is not null) volume.AlsoExisting = true; // nobody can reach any of its files
+        // Nobody can reach any file of a lost partition or of a copy in any other way. A copy is made because a drive is dying,
+        // and then the ordinary files are what matters most.
+        if (_part is not null || _image) volume.AlsoExisting = true;
         volume.OnlyPersonal = !options.SystemFiles;
         bool unknown = volume is UnknownVolume;
         bool thorough = options.ByContent;
@@ -351,7 +353,7 @@ public sealed class FileRecovery : IDisposable
         nameA is not null && nameB is not null ? nameA.Equals(nameB, StringComparison.OrdinalIgnoreCase) : numberA is not null && numberA == numberB;
 
     /// <summary>Where the volume of a path begins. That need not be a letter: a drive can be attached as a folder.</summary>
-    private static string Mount(string path)
+    internal static string Mount(string path)
     {
         string full = Path.GetFullPath(path);
         var mount = new StringBuilder(1024);
@@ -367,7 +369,7 @@ public sealed class FileRecovery : IDisposable
     }
 
     /// <summary>Saving to the searched drive could overwrite the very files that are to be saved. Files in the recycle bin still exist.</summary>
-    public bool Refuses(IReadOnlyList<LostFile> files, string target) => _part is not null ? LostPartitions.Covers(_part, Mount(target)) : !_image && files.Any(f => f.Source != LostSource.RecycleBin) && SameVolume(_root, target);
+    public bool Refuses(IReadOnlyList<LostFile> files, string target) => _part is not null ? LostPartitions.Covers(_part, target) : !_image && files.Any(f => f.Source != LostSource.RecycleBin) && SameVolume(_root, target);
 
     /// <summary>Creates the file to be written; replaceable for tests.</summary>
     internal Func<string, Stream> Create { get; set; } = path => new FileStream(path, FileMode.CreateNew, FileAccess.Write);

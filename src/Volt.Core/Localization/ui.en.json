@@ -2215,7 +2215,7 @@
   "rec.gone": "The drive is no longer connected. Connect it again and repeat the search. If it disappears again, it may be failing: take important data to a professional.",
   "rec.ailing": "This drive reports faults of its own. Copy it first and search in the copy: every hour of reading may be its last.",
   "rec.chance.image": "Copy of a drive",
-  "rec.chance.image.text": "The search works in the file and leaves the drive alone. A copy must be of one partition, not of a whole disk.",
+  "rec.chance.image.text": "The search runs in the file and leaves the drive itself alone. All files are listed, also those that were not deleted. It has to be a copy of one partition and not of a whole disk.",
   "rec.image.copy": "Copy the drive first…",
   "rec.image.copy.hint": "Reads the failing drive once and searches in the copy afterwards. Needs as much room on another drive as this one is large.",
   "rec.image.open": "Open a copy…",

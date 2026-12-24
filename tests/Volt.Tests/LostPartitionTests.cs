@@ -44,4 +44,30 @@ public class LostPartitionTests
         Assert.Empty(LostPartitions.Find(new MemorySource(new byte[70 * MB]), [(0, 70 * MB)]));
         Assert.Empty(LostPartitions.Find(new MemorySource(noise), [(0, 70 * MB)]));
     }
+
+    /// <summary>A partition often gets lost because its disk is dying; then the copy must know which places are missing in it.</summary>
+    [Fact]
+    public void Dead_places_of_the_disk_are_told_from_the_beginning_of_the_partition()
+    {
+        var disk = new Dying();
+        ICopySource part = new PartSource(disk, 1000, 500);
+        Assert.Equal([(0, 50), (100, 200), (400, 500)], part.Dead);
+        part.Assume([(10, 20)]);
+        Assert.Equal((1010, 1020), Assert.Single(disk.Assumed));
+        part.Closely = true;
+        Assert.True(disk.Closely);
+    }
+
+    private sealed class Dying : ICopySource
+    {
+        public List<(long, long)> Assumed = [];
+        public long Length => 5000;
+        public long BadBytes => 0;
+        public bool Closely { get; set; }
+        public IReadOnlyList<(long From, long To)> Dead => [(10, 20), (900, 1050), (1100, 1200), (1400, 1600), (3000, 3100)];
+        public IReadOnlyList<(long From, long To)> Skipped => [];
+        public void Assume(IEnumerable<(long From, long To)> dead) => Assumed.AddRange(dead);
+        public void Read(long offset, Span<byte> buffer) => buffer.Clear();
+        public void Dispose() { }
+    }
 }
