@@ -1,0 +1,32 @@
+name: Crash dumps
+
+# Volt against the debugger of Microsoft on dumps from public issues. Runs when the reader of dumps changes.
+on:
+  push:
+    branches: [next]
+    paths: ['src/Volt.Windows/Crashes/CrashAnalyzer.cs', 'tools/dev/dumps.py', '.github/workflows/dumps.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  dumps:
+    runs-on: windows-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Compare
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          dotnet build tools/Volt.Probe -c Release -v q --nologo
+          $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
+          python -u tools/dev/dumps.py $cli 60
+          exit $LASTEXITCODE
