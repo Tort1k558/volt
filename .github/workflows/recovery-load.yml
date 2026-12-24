@@ -1,0 +1,35 @@
+name: Recovery under load
+
+# A million files. Started by hand, and when the measurement itself changes.
+on:
+  push:
+    branches: [main, next]
+    paths: ['tools/dev/recovery-load.ps1', '.github/workflows/recovery-load.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { fs: ntfs, files: 1000000 }
+          - { fs: exfat, files: 1000000 }
+          - { fs: fat32, files: 400000 }
+    name: ${{ matrix.fs }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Measure
+        shell: powershell
+        run: |
+          dotnet build tools/Volt.Probe -c Release -v q --nologo
+          $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
+          ./tools/dev/recovery-load.ps1 -Cli $cli -FileSystem ${{ matrix.fs }} -Files ${{ matrix.files }}
