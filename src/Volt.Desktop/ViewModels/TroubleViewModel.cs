@@ -152,7 +152,7 @@ public sealed class TroubleViewModel : ObservableObject
         return AskAsync(_ => Task.Run(() => db.ListFrameSessions().Select(s => (Session: s, Stats: db.FrameStatsCached(s.Id))).FirstOrDefault(x => x.Stats is { HasData: true })), ShowGame);
     }
 
-    private void ShowGame((Volt.Core.Model.SessionInfo Session, FrameStats? Stats) last)
+    private void ShowGame((Volt.Storage.FrameSession Session, Volt.Core.Analysis.FrameStatistics? Stats) last)
     {
         if (last.Session is not { } s)
         {
