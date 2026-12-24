@@ -60,4 +60,14 @@ public class OverviewCardTests
         Show(("C:\\", 25 * gb, 100 * gb), ("D:\\", 7 * gb, 50 * gb), ("F:\\", 1 * gb, 8 * gb));
         Assert.Equal((3, true), (card.Rows.Count, card.Rows[1].Visible)); // the same line again, not a second one
     }
+
+    /// <summary>Most PCs do not have the driver. After the restart as administrator the same button stood there, greyed out.</summary>
+    [Fact]
+    public void The_way_to_all_sensors_has_no_dead_end()
+    {
+        Assert.Equal("admin", OverviewViewModel.AccessStep(elevated: false, driverInstalled: false));
+        Assert.Equal("admin", OverviewViewModel.AccessStep(elevated: false, driverInstalled: true));
+        Assert.Equal("driver", OverviewViewModel.AccessStep(elevated: true, driverInstalled: false));
+        Assert.Equal("again", OverviewViewModel.AccessStep(elevated: true, driverInstalled: true));
+    }
 }
