@@ -28,7 +28,7 @@ public sealed class StorageHealthSource : ISensorSource, IRefreshableSource
     public void Open()
     {
         var seen = new Dictionary<string, int>();
-        foreach (var disk in Query().OrderBy(d => d.DeviceId, StringComparer.Ordinal))
+        foreach (var disk in Query().OrderBy(d => int.TryParse(d.DeviceId, out int n) ? n : int.MaxValue).ThenBy(d => d.DeviceId, StringComparer.Ordinal))
         {
             string key = DeviceKeys.Disk(disk.Model, seen);
             _devices.Add(new DeviceInfo(key, DeviceKind.Storage, disk.Model));

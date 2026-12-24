@@ -54,4 +54,32 @@ public class ForeignPcTests
         Assert.Equal("oc.gpu.other." + kind, key);
         Assert.NotEqual(key, Volt.Desktop.Infrastructure.Loc.T(key));
     }
+
+    private const string First = @"SCSI\Disk&Ven_WDC&Prod_WDS240G2G0A-00JH\4&1&0&000000", Second = @"SCSI\Disk&Ven_WDC&Prod_WDS240G2G0A-00JH\4&1&0&010000", Model = "WDC WDS240G2G0A-00JH30";
+
+    [Fact]
+    public void Two_equal_drives_have_their_own_smart_values()
+    {
+        string[] smart = [First + "_0", Second.ToUpperInvariant() + "_0"];
+        Assert.Equal(smart[0], DiskDetails.InstanceOf(smart, First, Model, 2));
+        Assert.Equal(smart[1], DiskDetails.InstanceOf(smart, Second, Model, 2));
+        Assert.Null(DiskDetails.InstanceOf(smart, null, Model, 2)); // nothing is better than the values of the other drive
+        Assert.Null(DiskDetails.InstanceOf([smart[0]], Second, Model, 2)); // only one of them answers, and it is not this one
+        Assert.Equal(smart[0], DiskDetails.InstanceOf([smart[0]], null, Model, 1)); // no doubt possible
+        Assert.Null(DiskDetails.InstanceOf(smart, @"SCSI\Disk&Ven_WDC&Prod_WDS240G2G0A-00JH\4&1&0&0", Model, 2)); // the beginning of a name is not the name
+    }
+
+    [Fact]
+    public void Home_lists_equal_drives_one_by_one()
+    {
+        Volt.Core.Model.DeviceInfo D(string key, string name) => new(key, Volt.Core.Model.DeviceKind.Storage, name);
+        Assert.Equal([("a", "Same (1)"), ("b", "Same (2)"), ("c", "Other")], OverviewViewModel.DriveLabels([D("a", "Same"), D("b", "Same"), D("c", "Other"), D("a", "Same")]));
+    }
+
+    [Fact]
+    public void Empty_counters_are_no_proof_of_health()
+    {
+        Assert.False(new DiskDetail { ReliabilityAvailable = true }.CountersRead);
+        Assert.True(new DiskDetail { ReliabilityAvailable = true, PowerOnHours = 5 }.CountersRead);
+    }
 }

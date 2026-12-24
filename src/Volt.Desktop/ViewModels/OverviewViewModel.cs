@@ -273,11 +273,15 @@ public sealed class OverviewViewModel : PageViewModel
             disks.Volumes[root] = row;
             disks.Rows.Add(row);
         }
-        foreach (var disk in hub.Devices.Where(d => d.Kind == DeviceKind.Storage).GroupBy(d => d.Name).Select(g => g.First()))
-            disks.Rows.Add(new OverviewRow("", MetricRole.DiskHealth, disk.Key, disk.Name));
+        foreach (var (key, label) in DriveLabels(hub.Devices.Where(d => d.Kind == DeviceKind.Storage)))
+            disks.Rows.Add(new OverviewRow("", MetricRole.DiskHealth, key, label));
         Cards.Add(disks);
         _ = ReadRoomAsync();
     }
+
+    /// <summary>Every drive once; equal ones are numbered, because each can fail on its own.</summary>
+    internal static List<(string Key, string Label)> DriveLabels(IEnumerable<DeviceInfo> drives) => drives.DistinctBy(d => d.Key).GroupBy(d => d.Name)
+        .SelectMany(g => g.Select((d, i) => (d.Key, g.Count() > 1 ? $"{d.Name} ({i + 1})" : d.Name))).ToList();
 
     /// <summary>Built-in and removable drives with a file system. Asks Windows, not the drive, and leaves network drives alone.</summary>
     private static List<(string Root, long Free, long Total)> Volumes()
