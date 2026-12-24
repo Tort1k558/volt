@@ -27,7 +27,7 @@ jobs:
         shell: powershell
         run: |
           ./tools/dev/update-matrix.ps1 -From '${{ inputs.from }}' -To '${{ inputs.version }}' -Python python *>&1 | Tee-Object updates.log
-          if (Select-String updates.log -Pattern 'NOT UPDATED|DID NOT GO BACK|did not end|settings kept: False|runs: False|no download') { exit 1 }
+          if (Select-String updates.log -Pattern 'NOT UPDATED|DID NOT GO BACK|did not end|settings kept: False|runs: False|LEFT RUNNING|no download') { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

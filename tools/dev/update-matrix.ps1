@@ -13,6 +13,12 @@ names = sorted(r[0] for r in c.execute("select name from sqlite_master where typ
 print(' '.join(f'{n}={q(f"select count(*) from [{n}]")}' for n in names if q(f'select count(*) from [{n}]')), '| form', q('pragma user_version'), '| check', q('pragma integrity_check'))
 '@
 function Get-Rows($folder) { $script:count | & $Python - $folder }
+# $app comes from the found file and is the long form of the path. %TEMP% may be a short one (RUNNER~1), which no process shows.
+function Stop-Copies($app) {
+    $mine = { Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app\*" } }
+    & $mine | Stop-Process -Force; Start-Sleep 3
+    if (& $mine) { '  LEFT RUNNING: a copy could not be stopped, what follows proves nothing' }
+}
 foreach ($v in $From.Split(',')) {
     $w = "$env:TEMP\volt-upd-$v"; Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $w | Out-Null
     "=== $v"
@@ -29,24 +35,25 @@ foreach ($v in $From.Split(',')) {
     $new = $null
     for ($i = 0; $i -lt 60 -and -not $new; $i++) { Start-Sleep 1; $new = Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and (Get-Item $_.Path).VersionInfo.ProductVersion -like "$To*" } }
     if ($new) { Start-Sleep 12; $new.Refresh(); "  runs as $((Get-Item $exe).VersionInfo.ProductVersion): $(-not $new.HasExited), window shown: $($new.MainWindowHandle -ne 0), private $([int]($new.PrivateMemorySize64 / 1MB)) MB" } else { "  NOT UPDATED, file is $((Get-Item $exe).VersionInfo.ProductVersion)" }
-    Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($w, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 2
+    Stop-Copies $app
     $after = Get-Rows "$app\data"; "  after:  $after"
     $s = Get-Content "$app\data\settings.json" -Raw | ConvertFrom-Json; "  settings kept: $($s.PeriodMs -eq 2000 -and @($s.Favorites) -contains 'cpu/load/total' -and $s.AutoRecordGames -eq $false); can go back to: $((Get-Item -Force "$app\.volt-update\old\Volt.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion), state $((Get-Content "$app\.volt-update\state.txt" -TotalCount 1 -ErrorAction SilentlyContinue))"
     # And back again, the way the button "return to the previous version" does it.
+    $began = Get-Date
     $p = Start-Process $exe -ArgumentList "--snapshot=$w\s3", '--snapshot-pages=overview', '--snapshot-wait=500', '--snapshot-revert', '--lang=en' -PassThru -WindowStyle Hidden
     if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; '  going back did not end' }
     if (Test-Path "$w\s3\error.txt") { "  error.txt: $((Get-Content "$w\s3\error.txt" -TotalCount 2) -join ' ')" }
     $old = $null
-    for ($i = 0; $i -lt 60 -and -not $old; $i++) { Start-Sleep 1; $old = Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and (Get-Item $_.Path).VersionInfo.ProductVersion -like "$v*" } }
+    for ($i = 0; $i -lt 60 -and -not $old; $i++) { Start-Sleep 1; $old = Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.Id -ne $p.Id -and $_.StartTime -gt $began -and (Get-Item $_.Path).VersionInfo.ProductVersion -like "$v*" } }
     if ($old) {
         # Asked by path and not through the first process found: there may be two of them, and a list is never "not".
         $seen = Get-Date; $first = @($old | ForEach-Object { "$($_.Id) $((Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine)" }); Start-Sleep 15
-        $now = @(Get-CimInstance Win32_Process -Filter "Name='Volt.exe'" | Where-Object { $_.ExecutablePath -eq $exe })
+        $now = @(Get-CimInstance Win32_Process -Filter "Name='Volt.exe'" | Where-Object { $_.ExecutablePath -eq $exe -and $_.CreationDate -gt $began })
         "  went back to $((Get-Item $exe).VersionInfo.ProductVersion), runs: $($now.Count -gt 0)"
         "    first seen: $($first -join ' ; ') | after 15 s: $(($now | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }) -join ' ; ')"
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $seen.AddSeconds(-60); Level = 2 } -ErrorAction SilentlyContinue | Where-Object Message -match 'Volt' | Select-Object -First 3 | ForEach-Object { "    log: $(("$($_.Message)" -replace '\s+', ' ').Substring(0, [Math]::Min(700, ("$($_.Message)" -replace '\s+', ' ').Length)))" }
     } else { "  DID NOT GO BACK, file is $((Get-Item $exe).VersionInfo.ProductVersion)" }
-    Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($w, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 2
+    Stop-Copies $app
     "  back:   $(Get-Rows "$app\data")"
     Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue
 }
