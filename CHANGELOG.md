@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.121.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Home and "PC check" name the same problems.** Sudden shutdowns, blue screens and crashes in the graphics driver were counted by Home alone, so the page of checks could show fewer problems than Home. They are checks now, also in the PC report.
+- The short labels of the Memory and Processor cards from 0.120 had also got into the list of sensors, where they say little. Sensors have names of their own again.
+
+### Changed
+- **Storage**: temperature and hours of use stand there once instead of twice; the exact hours appear when the mouse rests on them. The table of SMART values is folded away and its values have names in the language of the program.
+- **My PC**: shorter names of the sections, no numbers behind them, and no live values in the summary that repeat Home. Memory is shown in GB.
+
+### Tested
+- Looked at with administrator rights in the dark theme in Russian. On the development PC Home and the checks now both name the same two problems.
+
+### По-русски
+- **Главная и «Проверка ПК» теперь показывают одни и те же проблемы**: раньше внезапные выключения и синие экраны были только на Главной.
+- **«Накопители» проще**: таблица SMART свёрнута, а её показатели названы по-русски.
+
 ## [0.120.0-alpha.1] — 2026-12-24
 
 ### Changed

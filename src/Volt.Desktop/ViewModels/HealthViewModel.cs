@@ -12,6 +12,7 @@ public sealed class HealthRow(HealthItem item)
     {
         "disk.lowSpace" => "nav.space",
         _ when Item.Area == "devices" => "nav.drivers",
+        _ when Item.Area == "crashes" => "nav.crashes",
         _ when Item.Area == "storage" => "nav.disks",
         _ when Item.Area == "temperature" => "nav.sensors",
         _ when Item.Key.StartsWith("ram.", StringComparison.Ordinal) => "nav.memory",
@@ -37,7 +38,7 @@ public sealed class HealthRow(HealthItem item)
     public string AreaGlyph => Item.Area switch
     {
         "memory" => "\uE964", "graphics" => "\uE7F4", "storage" => "\uEDA2", "power" => "\uE945", "devices" => "\uE772",
-        "temperature" => "\uE9CA", _ => "\uE770",
+        "temperature" => "\uE9CA", "crashes" => "\uE783", _ => "\uE770",
     };
 
     private string Text(string part)

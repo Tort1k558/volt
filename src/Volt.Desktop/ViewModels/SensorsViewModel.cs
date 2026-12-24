@@ -41,10 +41,10 @@ public sealed class SensorRow : ObservableObject
         MetricRole.RamAvailable => Loc.T("sensors.ramFree"),
         MetricRole.RamTotal => Loc.T("sensors.ramTotal"),
         MetricRole.GpuMemoryUsed => Loc.T("sensors.vram"),
-        MetricRole.CommitLimit => Loc.T("overview.commitlimit"),
-        MetricRole.CommitUsed => Loc.T("overview.commit"),
-        MetricRole.CommitPercent => Loc.T("overview.commitpercent"),
-        MetricRole.CpuPerformanceLimit => Loc.T("overview.limit"),
+        MetricRole.CommitLimit => Loc.T("sensors.commitLimit"),
+        MetricRole.CommitUsed => Loc.T("sensors.commit"),
+        MetricRole.CommitPercent => Loc.T("sensors.commitPercent"),
+        MetricRole.CpuPerformanceLimit => Loc.T("sensors.cpuLimit"),
         _ => Metric.Name,
     };
 
@@ -61,7 +61,11 @@ public sealed class SensorRow : ObservableObject
     public string Unit => Metric.Unit;
     public string Source => Metric.Source;
 
-    public string Value { get => _value; set => Set(ref _value, value); }
+    public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(Reading)); } }
+    /// <summary>Value with unit for the large tiles; thousands of MB are read more easily as GB.</summary>
+    public string Reading => Unit == Units.Megabyte && double.TryParse(Value, System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands, Loc.Instance.Localizer.Culture, out double mb) && mb >= 1024
+        ? ValueFormatter.Bytes((long)(mb * 1024 * 1024), Loc.Instance.Localizer.Culture) : $"{Value} {Unit}";
+    public string DeviceTitle => Metric.DeviceKey == "memory" ? "" : Device;
     public string Min { get => _min; set => Set(ref _min, value); }
     public string Avg { get => _avg; set => Set(ref _avg, value); }
     public string Max { get => _max; set => Set(ref _max, value); }

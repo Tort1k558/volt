@@ -113,7 +113,7 @@
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <StackPanel Margin="0,0,28,0">
+                                                    <StackPanel Margin="0,0,28,0" ToolTip="{Binding Hint}">
                                                         <TextBlock Text="{Binding Value}" Style="{StaticResource StatValue}" FontSize="20"/>
                                                         <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12"/>
                                                     </StackPanel>
@@ -159,19 +159,23 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="SMART" Style="{StaticResource SectionTitle}" Visibility="{Binding HasSmart, Converter={StaticResource Visible}}"/>
-                            <DataGrid ItemsSource="{Binding Smart}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
-                                      Visibility="{Binding HasSmart, Converter={StaticResource Visible}}" MaxHeight="520" AutomationProperties.Name="SMART">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="50"/>
-                                    <DataGridTextColumn Header="{i:T disk.smart.name}" Binding="{Binding Name}" Width="240"/>
-                                    <DataGridTextColumn Header="{i:T disk.smart.value}" Binding="{Binding Value}" Width="80"/>
-                                    <DataGridTextColumn Header="{i:T disk.smart.worst}" Binding="{Binding Worst}" Width="80"/>
-                                    <DataGridTextColumn Header="{i:T disk.smart.threshold}" Binding="{Binding Threshold}" Width="80"/>
-                                    <DataGridTextColumn Header="{i:T disk.smart.raw}" Binding="{Binding Raw}" Width="140"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                            <TextBlock Text="{i:T disk.note}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
+                            <Expander Style="{StaticResource RowCard}" Tag="{i:T disk.smart.title}" Visibility="{Binding HasSmart, Converter={StaticResource Visible}}">
+                                <Expander.Header><TextBlock Text="{i:T disk.smart.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/></Expander.Header>
+                                <StackPanel>
+                                    <DataGrid ItemsSource="{Binding Smart}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
+                                              MaxHeight="520" AutomationProperties.Name="SMART">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="50"/>
+                                            <DataGridTextColumn Header="{i:T disk.smart.name}" Binding="{Binding Name}" Width="*" MinWidth="120"/>
+                                            <DataGridTextColumn Header="{i:T disk.smart.value}" Binding="{Binding Value}" Width="Auto"/>
+                                            <DataGridTextColumn Header="{i:T disk.smart.worst}" Binding="{Binding Worst}" Width="Auto"/>
+                                            <DataGridTextColumn Header="{i:T disk.smart.threshold}" Binding="{Binding Threshold}" Width="Auto"/>
+                                            <DataGridTextColumn Header="{i:T disk.smart.raw}" Binding="{Binding Raw}" Width="Auto"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <TextBlock Text="{i:T disk.note}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </ScrollViewer>
                 </DataTemplate>

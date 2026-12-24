@@ -135,7 +135,6 @@ public sealed partial class SystemViewModel
 
         bool Include(SensorRow r) => key switch
         {
-            "summary" => r.Metric.Role is MetricRole.CpuLoadTotal or MetricRole.GpuLoad or MetricRole.RamUsed,
             "cpu" => r.Kind == DeviceKind.Cpu,
             "gpu" => r.Kind == DeviceKind.Gpu,
             "ram" => r.Kind == DeviceKind.Memory && r.Metric.Role is MetricRole.RamUsed or MetricRole.RamAvailable or MetricRole.CommitPercent,
@@ -159,8 +158,7 @@ public sealed partial class SystemViewModel
         }).DistinctBy(r => r.Metric.Role == MetricRole.None ? r.Name : r.Metric.Role.ToString())
           .Take(3).ToList();
         var devices = rows.Select(r => r.Metric.DeviceKey).Distinct().Take(2).ToList();
-        // The summary shows three values of the whole PC; its link leads to everything.
-        SetReadings(primary, key == "summary" ? sensors.AllRows.Count(r => r.Ok) : rows.Count, key != "summary" && devices.Count == 1 ? devices[0] : null);
+        SetReadings(primary, rows.Count, devices.Count == 1 ? devices[0] : null);
     }
 
     private void SetReadings(IReadOnlyList<SensorRow> primary, int count, string? device)

@@ -42,6 +42,11 @@ public static class HealthCheck
         Try(() => PageFile(items), "memory");
         Try(() => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
         Try(() => Devices(items, drivers), "devices");
+        Try(() => Stopped(items,
+            // Off by the button or while shutting down has a reason of its own; these two have none.
+            Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power"),
+            Crashes.CrashAnalyzer.Read(30).Count,
+            Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")), "crashes");
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
         Try(() => Boot(items, BootPerformance.Read()));
@@ -232,6 +237,18 @@ public static class HealthCheck
         if (disabled > 0) items.Add(new("devices", "devices.disabled", HealthLevel.Info, disabled.ToString(CultureInfo.InvariantCulture)));
         int unsigned = drivers.Count(d => !d.Signed);
         if (unsigned > 0) items.Add(new("devices", "devices.unsigned", HealthLevel.Info, unsigned.ToString(CultureInfo.InvariantCulture)));
+    }
+
+    /// <param name="stops">Went off without a reason in the last 7 days.</param>
+    /// <param name="blueScreens">In the last 30 days.</param>
+    /// <param name="graphics">Programs that crashed inside the graphics driver, last 30 days.</param>
+    internal static void Stopped(List<HealthItem> items, int stops, int blueScreens, int graphics)
+    {
+        static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
+        if (stops > 0) items.Add(new("crashes", "crash.stops", HealthLevel.Problem, N(stops)));
+        if (blueScreens > 0) items.Add(new("crashes", "crash.blue", HealthLevel.Problem, N(blueScreens)));
+        if (graphics > 0) items.Add(new("crashes", "crash.gpu", HealthLevel.Warning, N(graphics)));
+        if (stops + blueScreens + graphics == 0) items.Add(new("crashes", "crash.none", HealthLevel.Ok));
     }
 
     private static void Uptime(List<HealthItem> items)

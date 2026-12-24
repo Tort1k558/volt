@@ -91,4 +91,21 @@ public class BadPcTests
         HealthCheck.Power(s, items);
         Assert.Contains(items, i => i.Key == key);
     }
+
+    /// <summary>Home and the page of checks show the same list; before, Home counted crashes on its own.</summary>
+    [Fact]
+    public void Crashes_are_checks_like_all_others()
+    {
+        static List<HealthItem> Of(int stops, int blue, int gpu) { var l = new List<HealthItem>(); HealthCheck.Stopped(l, stops, blue, gpu); return l; }
+        Assert.Equal(["crash.stops", "crash.blue", "crash.gpu"], Of(2, 1, 3).Select(i => i.Key));
+        Assert.Equal(HealthLevel.Ok, Assert.Single(Of(0, 0, 0)).Level);
+        Assert.Contains(HealthCheck.Run(new ConfigSnapshot(), [], []), i => i.Area == "crashes");
+    }
+
+    [Fact]
+    public void Every_smart_value_has_a_name_in_both_languages()
+    {
+        foreach (int id in Enumerable.Range(1, 255)) Assert.DoesNotContain("smart.", Volt.Desktop.ViewModels.DiskCard.SmartTitle(DiskDetails.AttributeName(id)));
+        Assert.Equal("something else", Volt.Desktop.ViewModels.DiskCard.SmartTitle("something else"));
+    }
 }

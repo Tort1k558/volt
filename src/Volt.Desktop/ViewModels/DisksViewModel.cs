@@ -89,9 +89,8 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
         {
             var rows = new List<InfoRow>();
             void Add(string key, string? value) { if (!string.IsNullOrEmpty(value)) rows.Add(new InfoRow(Loc.T(key), value)); }
-            Add("disk.temperature", d.Temperature is { } t ? $"{t} °C" + (d.TemperatureMax is { } m ? $" ({Loc.F("disk.limit", m)})" : "") : null);
+            Add("disk.temperature", d.Temperature is { } t && d.TemperatureMax is { } m ? $"{t} °C ({Loc.F("disk.limit", m)})" : null); // without a limit it stands above already
             Add("disk.wear", d.WearPercent is { } w ? Loc.F("disk.wearValue", w, Math.Max(0, 100 - w)) : null);
-            Add("disk.hours", d.PowerOnHours is { } h ? Loc.F("disk.hoursValue", h.ToString("N0", C), (h / 24.0 / 365).ToString("0.0", C)) : null);
             if (d.Nvme is { } n)
             {
                 Add("disk.read", $"{n.DataReadTB.ToString("0.00", C)} TB");
@@ -105,7 +104,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             return rows;
         }
     }
-    public sealed record Stat(string Label, string Value);
+    public sealed record Stat(string Label, string Value, string? Hint = null);
     /// <summary>Remaining life in percent when the drive reports wear; otherwise the ring is full and only its colour speaks.</summary>
     public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : OnlyWindows || Verdict.Level is HealthLevel.NotChecked ? 0 : 100;
     public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol;
@@ -118,17 +117,20 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
         {
             var list = new List<Stat>();
             if (d.Temperature is { } t) list.Add(new(Loc.T("disk.temperature"), $"{t} °C"));
-            if (d.PowerOnHours is { } h) list.Add(new(Loc.T("disk.hoursShort"), Loc.F("disk.yearsShort", (h / 24.0 / 365).ToString("0.0", C))));
+            if (d.PowerOnHours is { } h) list.Add(new(Loc.T("disk.hoursShort"), Loc.F("disk.yearsShort", (h / 24.0 / 365).ToString("0.0", C)), Loc.F("disk.hoursValue", h.ToString("N0", C), (h / 24.0 / 365).ToString("0.0", C))));
             if (d.Nvme is { } n) list.Add(new(Loc.T("disk.written"), $"{n.DataWrittenTB.ToString("0.0", C)} TB"));
             if (d.Nvme is { } n2) list.Add(new(Loc.T("disk.unsafe"), n2.UnsafeShutdowns.ToString("N0", C)));
             else if (d.ReadErrorsUncorrected is { } re) list.Add(new(Loc.T("disk.readErrors"), re.ToString("N0", C)));
             return list;
         }
     }
-    public List<SmartAttribute> Smart => d.Smart;
+    /// <summary>Several numbers mean the same thing; one text serves them all.</summary>
+    private static readonly Dictionary<string, int> SmartIds = Enumerable.Range(1, 255).GroupBy(DiskDetails.AttributeName).ToDictionary(g => g.Key, g => g.First());
+    internal static string SmartTitle(string name) => SmartIds.TryGetValue(name, out int id) ? Loc.T("smart." + id) : name;
+    public List<SmartAttribute> Smart => d.Smart.Select(a => a with { Name = SmartTitle(a.Name) }).ToList();
     public bool HasSmart => d.Smart.Count > 0;
     private DiskVerdict Verdict => DiskVerdict.Of(d);
-    public static string Explain(DiskReason r) => Loc.F("disk.problem." + r.Key, r.Args);
+    public static string Explain(DiskReason r) => Loc.F("disk.problem." + r.Key, r.Args.Select(a => a is string s ? SmartTitle(s) : a).ToArray());
     public List<string> Problems
     {
         get
