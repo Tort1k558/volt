@@ -14,7 +14,7 @@ public sealed class BlackBox : IDisposable
 {
     private const long MinFreeBytes = 5L << 30;
     private const double MinHangMs = 40;
-    private sealed record Pending(RawTrace Trace, int Process, DateTime AtUtc, double OffsetMs, double Ms);
+    internal sealed record Pending(RawTrace Trace, int Process, DateTime AtUtc, double OffsetMs, double Ms);
 
     private readonly AppServices _services;
     private readonly FlightRecorder _recorder = new(64);
@@ -73,17 +73,23 @@ public sealed class BlackBox : IDisposable
                 Thread.Sleep(200); // the wake-ups that ended the freeze belong to it
                 if (SessionFree() < MinFreeBytes) return;
                 if (Save() is not { } trace) return;
-                Pending? weakest = null;
-                lock (_lock)
-                {
-                    _pending.Add(new(trace, f.ProcessId, at, offset, f.FrameTimeMs));
-                    if (_pending.Count > StutterTrigger.MaxPerGame) _pending.Remove(weakest = _pending.MinBy(p => p.Ms)!);
-                }
-                if (weakest is not null) Delete(weakest.Trace.File);
+                string? dropped;
+                lock (_lock) dropped = Keep(_pending, new(trace, f.ProcessId, at, offset, f.FrameTimeMs), StutterTrigger.MaxPerGame);
+                if (dropped is not null) Delete(dropped);
             }
             catch (Exception) { /* one stutter stays unexplained */ }
             finally { Interlocked.Exchange(ref _saving, 0); }
         }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Volt.BlackBox" }.Start();
+    }
+
+    /// <summary>Adds a stutter; when there are too many, the weakest goes. Returns its file, which nobody needs any more.</summary>
+    internal static string? Keep(List<Pending> pending, Pending added, int most)
+    {
+        pending.Add(added);
+        if (pending.Count <= most) return null;
+        var weakest = pending.MinBy(p => p.Ms)!;
+        pending.Remove(weakest);
+        return weakest.Trace.File;
     }
 
     private long SessionFree() => Volt.Storage.SessionRecorder.FreeSpace(Folder);

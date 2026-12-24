@@ -59,6 +59,19 @@ public class FreezeFindingTests
     }
 
     [Fact]
+    public void Only_the_strongest_traces_stay_and_the_file_of_the_weakest_is_named()
+    {
+        var pending = new List<Volt.Desktop.Services.BlackBox.Pending>();
+        string? Add(string file, double ms) => Volt.Desktop.Services.BlackBox.Keep(pending, new(new(file, [], DateTime.UtcNow), 1, DateTime.UtcNow, 0, ms), 3);
+        Assert.Null(Add("a", 80));
+        Assert.Null(Add("b", 60));
+        Assert.Null(Add("c", 300));
+        Assert.Equal("b", Add("d", 120));
+        Assert.Equal("a", Add("e", 500));
+        Assert.Equal(["c", "d", "e"], pending.Select(p => p.Trace.File));
+    }
+
+    [Fact]
     public void A_slow_game_is_not_dumped_for_its_usual_frames()
     {
         var trigger = new StutterTrigger();
