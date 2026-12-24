@@ -52,13 +52,17 @@ public static class FreezeExplainer
 
 /// <summary>
 /// Decides which long frames of a game are worth a dump. Measured with tools/dev/fakegame-test.ps1, a dump does not lengthen
-/// the following frames; the pause between two and the limit per game only keep the files small.
+/// the following frames; the pause between two and the limit per game only keep the files small. In a real game (Dota 2, 24 December 2026) 18 turns
+/// were gone after 11 minutes. So the limit is for what is kept: a clearly stronger stutter takes the place of the weakest.
 /// </summary>
 public sealed class StutterTrigger
 {
     public const int MaxPerGame = 30;
+    /// <summary>How much stronger than the weakest one kept a stutter must be once the allowance is used up.</summary>
+    public const double Stronger = 1.25;
     public const double MinMs = 50, GapMs = 20_000, ShortGapMs = 1_000;
     private readonly double[] _recent = new double[240];
+    private readonly List<double> _kept = [];
     private int _count, _taken;
     private double _median = double.NaN, _last = double.NegativeInfinity, _lastMs;
 
@@ -76,10 +80,14 @@ public sealed class StutterTrigger
             var sorted = _recent.Take(Math.Min(_count, _recent.Length)).Order().ToArray();
             _median = sorted[sorted.Length / 2];
         }
-        if (frameMs < Math.Max(MinMs, _median * FrameStats.StutterFactor) || _taken >= MaxPerGame || busy) return false;
+        if (frameMs < Math.Max(MinMs, _median * FrameStats.StutterFactor) || busy) return false;
+        bool full = _kept.Count >= MaxPerGame;
+        if (full && frameMs < _kept.Min() * Stronger) return false;
         // A small stutter must not use up the turn of a big one right behind it.
         if (offsetMs - _last < (frameMs >= _lastMs * 2 ? ShortGapMs : GapMs)) return false;
         (_last, _lastMs) = (offsetMs, frameMs);
+        if (full) _kept.Remove(_kept.Min());
+        _kept.Add(frameMs);
         _taken++;
         return true;
     }
