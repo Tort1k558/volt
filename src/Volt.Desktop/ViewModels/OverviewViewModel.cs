@@ -330,7 +330,7 @@ public sealed class OverviewViewModel : PageViewModel
     public override void OnTick()
     {
         if (!Main.SensorsReady) return;
-        if (++_roomTicks % 30 == 0) _ = ReadRoomAsync();
+        if (++_roomTicks % 30 == 0) { _ = ReadRoomAsync(); if (AccessLimited) Raise(nameof(AccessAction)); }
         var hub = Services.Hub;
         var metrics = hub.Metrics;
         var live = hub.Live.Snapshot();

@@ -25,8 +25,12 @@ public sealed class HealthRow(HealthItem item)
     public string Symbol => Item.Level switch { HealthLevel.Ok => "✓", HealthLevel.Info => "ℹ", HealthLevel.Warning => "⚠", HealthLevel.Problem => "⛔", _ => "?" };
     public string LevelText => Loc.T("health.level." + Item.Level);
     public string Area => Loc.T("health.area." + Item.Area);
-    public string Title => Loc.F($"health.{Item.Key}.title", Item.Args);
-    public string Detail => Item.Reasons.Count > 0 ? string.Join("\n", Item.Reasons.Select(DiskCard.Explain)) : Text("detail");
+    /// <summary>A device Windows has no name for is known by its code only, for example PCI\\VEN_1022&amp;DEV_1639.</summary>
+    private static bool IsCode(string name) => name.Contains('\\');
+    private string[] Codes => Item.Key == "devices.problems" && Item.Args.Length > 1 ? $"{Item.Args[1]}".Split(", ").Where(IsCode).ToArray() : [];
+    public string Title => Codes.Length == 0 ? Loc.F($"health.{Item.Key}.title", Item.Args)
+        : Loc.F($"health.{Item.Key}.title", Item.Args[0], string.Join(", ", $"{Item.Args[1]}".Split(", ").Select(n => IsCode(n) ? Loc.T("health.devices.unknown") : n).Distinct()));
+    public string Detail => Codes.Length > 0 ? Loc.F("health.devices.unknown.detail", string.Join(", ", Codes)) : Item.Reasons.Count > 0 ? string.Join("\n", Item.Reasons.Select(DiskCard.Explain)) : Text("detail");
     public string Advice => Text("advice");
     public bool HasAdvice => Advice.Length > 0;
     public bool IsWarning => Item.Level is HealthLevel.Warning or HealthLevel.Problem;

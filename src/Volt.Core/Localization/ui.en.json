@@ -2408,5 +2408,10 @@
   "rec.preview.inside": "This is only a small picture stored inside the file. Windows cannot open the file itself, so it may be damaged although this looks fine.",
   "overview.access.how": "How to turn on the others",
   "overview.access.again": "Restart Volt",
-  "overview.access.driver": "Temperature, power and voltages of the processor and the fans of the board can be read only through a driver. Volt uses PawnIO, a free driver with open source, and does not install it by itself.\n\n1. Download it from pawnio.eu and install it.\n2. Come back and restart Volt.\n\nEverything else works without it. Open pawnio.eu?"
+  "overview.access.driver": "Temperature, power and voltages of the processor and the fans of the board can be read only through a driver. Volt uses PawnIO, a free driver with open source, and does not install it by itself.\n\n1. Download it from pawnio.eu and install it.\n2. Come back and restart Volt.\n\nEverything else works without it. Open pawnio.eu?",
+  "disk.daysShort": "{0} days",
+  "disk.hoursOnly": "{0} h",
+  "selftest.unsupported": "This drive does not report on self-tests.",
+  "health.devices.unknown": "unknown device",
+  "health.devices.unknown.detail": "Windows does not know what it is. Usually a driver of the motherboard or chipset is missing; the page of its maker has them. Code: {0}"
 }

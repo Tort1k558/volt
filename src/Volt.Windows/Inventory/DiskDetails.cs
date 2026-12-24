@@ -86,7 +86,7 @@ public static class DiskDetails
                         {
                             d.ReliabilityAvailable = true;
                             d.Temperature = Int(r["Temperature"]);
-                            d.TemperatureMax = Int(r["TemperatureMax"]) is > 0 and var tm ? tm : null;
+                            d.TemperatureMax = PlausibleLimit(Int(r["TemperatureMax"]));
                             d.WearPercent = WearOf(d.MediaType, Int(r["Wear"]));
                             d.PowerOnHours = Long(r["PowerOnHours"]);
                             d.StartStopCycles = Long(r["StartStopCycleCount"]);
@@ -199,6 +199,9 @@ public static class DiskDetails
         }
         return list;
     }
+
+    /// <summary>Some drives answer 255 for "not known". No drive is allowed to get that hot.</summary>
+    internal static int? PlausibleLimit(int? limit) => limit is >= 40 and <= 120 ? limit : null;
 
     public static string AttributeName(int id) => id switch
     {

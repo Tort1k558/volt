@@ -170,7 +170,7 @@ public sealed partial class SystemViewModel : PageViewModel
         summary.Link("os", T("system.os"), $"{os.Name} {os.DisplayVersion} ({T("system.build")} {os.Build})");
         summary.Link("cpu", T("system.cpu"), $"{cpu.Name} — {cpu.Cores} {T("system.cores")}, {cpu.Threads} {T("system.threads")}");
         summary.Link("board", T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}");
-        summary.Link("ram", T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}, {snap.RamModules.Max(m => m.ConfiguredSpeed)} MT/s)" : ""));
+        summary.Link("ram", T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}{(snap.RamModules.Max(m => m.ConfiguredSpeed) is > 0 and var speed ? $", {speed} MT/s" : "")})" : ""));
         foreach (var g in snap.Gpus) summary.Link("gpu", T("system.gpu"), $"{g.Name}, {B(g.DedicatedMemoryBytes)}");
         foreach (var d in snap.Disks) summary.Link("storage", T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}");
         list.Add(summary);
