@@ -37,7 +37,8 @@ public static class SpaceAdvisor
             token.ThrowIfCancellationRequested();
             try
             {
-                long bytes = new FileInfo(file).Length;
+                // The disk of a Linux can have holes; then it takes less than its length.
+                long bytes = FolderReader.OnDrive(file) ?? new FileInfo(file).Length;
                 bool docker = file.Contains(@"\Docker\", StringComparison.OrdinalIgnoreCase);
                 if (bytes >= Minimum && file.StartsWith(system, StringComparison.OrdinalIgnoreCase))
                     found.Add(new(docker ? "docker" : "wsl", "", file, bytes, docker ? VirtualDisk.DockerBuildCache() : null));
@@ -123,7 +124,7 @@ public static class SpaceAdvisor
         yield return ("pnpm", Path.Combine(local, "pnpm", "store"), "pnpm store prune");
         yield return ("Yarn", Path.Combine(local, "Yarn", "Cache"), "yarn cache clean");
         yield return ("pip", Path.Combine(local, "pip", "cache"), "pip cache purge");
-        yield return ("uv", Path.Combine(local, "uv", "cache"), "uv cache prune");
+        yield return ("uv", Path.Combine(local, "uv", "cache"), "uv cache clean");
         yield return ("Go", Path.Combine(profile, "go", "pkg", "mod"), "go clean -modcache");
         yield return ("Gradle", Path.Combine(profile, ".gradle", "caches"), "");
         yield return ("Maven", Path.Combine(profile, ".m2", "repository"), "");

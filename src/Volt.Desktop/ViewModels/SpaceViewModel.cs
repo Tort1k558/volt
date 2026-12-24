@@ -107,6 +107,8 @@ public sealed class SpaceViewModel : PageViewModel
     /// <summary>Package caches of developers: many small ones, shown as one card.</summary>
     public ObservableCollection<SpaceAdvice> Caches { get; } = [];
     public bool HasCaches => Caches.Count > 0;
+    /// <summary>pnpm shares its files with the projects and can only drop what none of them uses.</summary>
+    public bool HasPnpm => Caches.Any(c => c.Finding.Name == "pnpm");
     public string CachesSummary => Loc.F("space.caches", ValueFormatter.Bytes(Caches.Sum(c => c.Finding.Bytes), Loc.Instance.Localizer.Culture), string.Join(", ", Caches.Select(c => c.Finding.Name)));
     public ObservableCollection<MovedRow> Moved { get; } = [];
     public bool HasMoved => Moved.Count > 0;
@@ -189,7 +191,7 @@ public sealed class SpaceViewModel : PageViewModel
         finally
         {
             Busy = false;
-            foreach (string p in new[] { nameof(HasMoved), nameof(HasCaches), nameof(CachesSummary), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
+            foreach (string p in new[] { nameof(HasMoved), nameof(HasCaches), nameof(HasPnpm), nameof(CachesSummary), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
         }
     }
 
