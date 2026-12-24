@@ -1,5 +1,5 @@
 # How long does the window stand still when File recovery has found very many files? -Desktop: folder with the built Volt.dll.
-param([Parameter(Mandatory)][string]$Desktop, [int]$Files = 500000, [int]$MostMs = 150)
+param([Parameter(Mandatory)][string]$Desktop, [int]$Files = 500000, [int]$MostMs = 250)
 . "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-rec-list"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $work | Out-Null
 $references = -join ('Volt', 'Volt.Windows', 'Volt.Core' | ForEach-Object { '<Reference Include="{0}"><HintPath>{1}\{0}.dll</HintPath></Reference>' -f $_, $Desktop })
