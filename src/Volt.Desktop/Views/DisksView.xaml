@@ -101,12 +101,10 @@
                                             </Style>
                                         </c:RingGauge.Style>
                                     </c:RingGauge>
-                                    <Button DockPanel.Dock="Right" Content="{i:T ds.measure}" VerticalAlignment="Bottom" Margin="12,0,0,0" CommandParameter="{Binding}"
-                                            Command="{Binding DataContext.SpeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <DockPanel>
-                                            <c:Pill DockPanel.Dock="Right" Text="{Binding Health}" Kind="{Binding HealthKind}" Margin="10,0,0,0"/>
-                                            <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            <c:Pill DockPanel.Dock="Right" Text="{Binding Health}" Kind="{Binding HealthKind}" VerticalAlignment="Top" Margin="10,0,0,0"/>
+                                            <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                                         </DockPanel>
                                         <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,10"/>
                                         <ItemsControl ItemsSource="{Binding Stats}" Focusable="False">
@@ -120,6 +118,8 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <Button Content="{i:T ds.measure}" HorizontalAlignment="Left" Margin="0,10,0,0" CommandParameter="{Binding}"
+                                                Command="{Binding DataContext.SpeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>

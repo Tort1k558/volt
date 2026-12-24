@@ -110,7 +110,8 @@ public sealed class LhmSource : ISensorSource
 
         int cpuCount = _computer.Hardware.Count(h => h.HardwareType == HardwareType.Cpu);
         var diskSeen = new Dictionary<string, int>();
-        foreach (var hardware in _computer.Hardware)
+        // Equal drives are told apart by their order, which must be the same in every source: by the number of the drive.
+        foreach (var hardware in _computer.Hardware.OrderBy(h => h is LibreHardwareMonitor.Hardware.Storage.StorageDevice s ? s.Storage.DriveNumber : int.MinValue))
             AddHardware(hardware, null, cpuCount, diskSeen);
         if (_drives.Count > 0)
             _driveRefresh = new BackgroundRefresh("Volt.Drives", () => { foreach (var d in _drives) d.Read(); });

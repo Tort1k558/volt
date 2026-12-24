@@ -32,7 +32,7 @@ public sealed class DiskDetail
     public List<string> Volumes { get; set; } = [];
     public bool ReliabilityAvailable { get; set; }
     /// <summary>The drive's own counters of errors and wear were read. Without them there is only the word of Windows, which calls drives healthy that already lose data.</summary>
-    public bool CountersRead => ReliabilityAvailable || Nvme is not null || Smart.Count > 0;
+    public bool CountersRead => ReliabilityAvailable && (PowerOnHours ?? ReadErrorsTotal ?? ReadErrorsUncorrected ?? WriteErrorsUncorrected ?? WearPercent) is not null || Nvme is not null || Smart.Count > 0;
     public NvmeHealthLog? Nvme { get; set; }
     public int DiskNumber { get; set; } = -1;
 }
@@ -52,7 +52,7 @@ public static class DiskDetails
     public static List<DiskDetail> Read()
     {
         var list = new List<DiskDetail>();
-        var smartByModel = ReadSmart();
+        var smartByInstance = ReadSmart();
         using var searcher = new ManagementObjectSearcher(Storage, "SELECT * FROM MSFT_PhysicalDisk");
         using var disks = searcher.Get();
         foreach (ManagementObject disk in disks)
@@ -85,7 +85,7 @@ public static class DiskDetails
                         using (r)
                         {
                             d.ReliabilityAvailable = true;
-                            d.Temperature = Int(r["Temperature"]);
+                            d.Temperature = Int(r["Temperature"]) is > 0 and var degrees ? degrees : null; // 0 = not known
                             d.TemperatureMax = PlausibleLimit(Int(r["TemperatureMax"]));
                             d.WearPercent = WearOf(d.MediaType, Int(r["Wear"]));
                             d.PowerOnHours = Long(r["PowerOnHours"]);
@@ -106,18 +106,10 @@ public static class DiskDetails
                     d.Temperature ??= n.TemperatureC;
                 }
 
-                // SMART instance names contain the model, e.g. "SCSI\Disk&Ven_WDC&Prod_WDS240G2G0A-00JH\...".
-                var smart = smartByModel.FirstOrDefault(s => Matches(s.Key, d.Model));
-                if (smart.Value is not null)
-                {
-                    d.Smart = smart.Value.Attributes;
-                    d.PredictFailure = smart.Value.Predict;
-                    var poh = d.Smart.FirstOrDefault(a => a.Id == 9);
-                    if (d.PowerOnHours is null && poh is not null) d.PowerOnHours = poh.Raw & 0xFFFFFFFF;
-                }
                 list.Add(d);
             }
         }
+        AttachSmart(list, smartByInstance);
         AttachVolumes(list);
         return list;
     }
@@ -224,24 +216,53 @@ public static class DiskDetails
         _ => "Vendor specific",
     };
 
+    private static void AttachSmart(List<DiskDetail> disks, Dictionary<string, SmartTable> smart)
+    {
+        if (smart.Count == 0) return;
+        // Windows names a drive by its place in the PC, and SMART by the same name with "_0" behind it. Used here only to
+        // tell drives apart, and forgotten afterwards: for USB drives the name may contain a serial number.
+        var ids = new Dictionary<int, string>();
+        try
+        {
+            using var s = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Index, PNPDeviceID FROM Win32_DiskDrive");
+            using var drives = s.Get();
+            foreach (ManagementObject o in drives) using (o) if (o["PNPDeviceID"]?.ToString() is { Length: > 0 } id) ids[Convert.ToInt32(o["Index"], CultureInfo.InvariantCulture)] = id;
+        }
+        catch (ManagementException) { }
+        foreach (var d in disks)
+        {
+            if (InstanceOf([.. smart.Keys], ids.GetValueOrDefault(d.DiskNumber), d.Model, disks.Count(x => x.Model == d.Model)) is not { } instance) continue;
+            d.Smart = smart[instance].Attributes;
+            d.PredictFailure = smart[instance].Predict;
+            if (d.PowerOnHours is null && d.Smart.FirstOrDefault(a => a.Id == 9) is { } hours) d.PowerOnHours = hours.Raw & 0xFFFFFFFF;
+        }
+    }
+
+    /// <summary>
+    /// Which SMART table belongs to a drive. By model alone two equal drives would both show the first one's, and a dying drive
+    /// would look healthy. The model decides only where it leaves no doubt; otherwise nothing is shown.
+    /// </summary>
+    internal static string? InstanceOf(IReadOnlyList<string> instances, string? deviceId, string model, int sameModel)
+    {
+        if (deviceId is not null && instances.FirstOrDefault(i => i.Equals(deviceId, StringComparison.OrdinalIgnoreCase) || i.StartsWith(deviceId + "_", StringComparison.OrdinalIgnoreCase)) is { } exact) return exact;
+        var alike = instances.Where(i => Matches(i, model)).ToList();
+        return sameModel == 1 && alike.Count == 1 ? alike[0] : null;
+    }
+
     private static void AttachVolumes(List<DiskDetail> disks)
     {
         try
         {
             using var s = new ManagementObjectSearcher(Storage, "SELECT DriveLetter, DiskNumber FROM MSFT_Partition WHERE DriveLetter <> 0");
             using var parts = s.Get();
-            using var pd = new ManagementObjectSearcher(Storage, "SELECT DeviceId, FriendlyName FROM MSFT_PhysicalDisk");
-            var byNumber = new Dictionary<int, string>();
-            using (var pdc = pd.Get())
-                foreach (ManagementObject o in pdc) using (o) if (int.TryParse(o["DeviceId"]?.ToString(), out int n)) byNumber[n] = (o["FriendlyName"]?.ToString() ?? "").Trim();
             foreach (ManagementObject p in parts)
             {
                 using (p)
                 {
                     char letter = Convert.ToChar(p["DriveLetter"], CultureInfo.InvariantCulture);
                     int number = Convert.ToInt32(p["DiskNumber"], CultureInfo.InvariantCulture);
-                    if (letter == '\0' || !byNumber.TryGetValue(number, out string? model)) continue;
-                    disks.FirstOrDefault(d => d.Model == model)?.Volumes.Add($"{letter}:");
+                    if (letter == '\0') continue;
+                    disks.FirstOrDefault(d => d.DiskNumber == number)?.Volumes.Add($"{letter}:");
                 }
             }
         }
