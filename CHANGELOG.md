@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.135.0-alpha.1] — 2026-12-24
+
+### Changed
+- **Cleanup: an open browser no longer keeps the others from being cleaned.** Edge often runs in the background without anybody using it, and then the cache of Chrome, Brave, Opera, Vivaldi and Yandex could not be cleaned either. Now only the cache of the open one stays, and Volt says which one that is. Firefox has moved into the same line.
+
+### Fixed
+- Undoing a Windows setting left two small traces: a service that is started by hand lost its mark "delayed" (without effect there), and the setting for windowed games left an empty registry key.
+
+### Tested
+- Every Windows setting is now applied and undone for real on the servers of GitHub when that part of Volt changes, one by one and all together, and Windows is compared with what it was by its own tools. 27 of 34 could be tried there; not hibernation, fast startup, hardware-accelerated GPU scheduling, memory integrity and three services the server does not have.
+
+### По-русски
+- **Очистка: открытый браузер больше не мешает чистить остальные.** Остаётся только его кеш, и Volt пишет чей.
+- Отмена настроек Windows возвращает всё ровно как было, без мелких следов.
+
 ## [0.134.0-alpha.1] — 2026-12-24
 
 ### Fixed

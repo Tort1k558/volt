@@ -120,4 +120,29 @@ public class CleanerTests
         Assert.Equal(1, SystemCleaner.Clean([category]).Deleted);
         Assert.NotNull(SystemCleaner.DefaultCategories().Single(c => c.Id == "winupdate").NotNow);
     }
+
+    /// <summary>Edge often runs in the background without anybody using it; that kept the cache of every other browser from being cleaned.</summary>
+    [Fact]
+    public void Only_the_open_browser_is_left_alone()
+    {
+        string root = Directory.CreateTempSubdirectory("volt-browsers").FullName;
+        try
+        {
+            string edge = Path.Combine(root, "edge"), chrome = Path.Combine(root, "chrome"), missing = Path.Combine(root, "opera");
+            foreach (string d in new[] { edge, chrome }) { Directory.CreateDirectory(d); File.WriteAllBytes(Path.Combine(d, "f"), new byte[1000]); }
+            var category = new CleanCategory("browsers", [edge, chrome, missing], Owners: new Dictionary<string, string> { [edge] = "msedge", [chrome] = "chrome", [missing] = "opera" });
+            CleanEstimate Look(params string[] open) => SystemCleaner.Analyze([category], elevated: false, runs: open.Contains).Single();
+
+            Assert.Equal((2000, null, 0), (Look().Bytes, Look().Blocked, Look().Running.Count));
+            var one = Look("msedge", "opera");
+            Assert.Equal((1000, null, "msedge"), (one.Bytes, one.Blocked, string.Join(",", one.Running))); // Opera runs, but has nothing here
+            Assert.Equal("running:msedge,chrome", Look("msedge", "chrome").Blocked);
+
+            Assert.Equal(0, SystemCleaner.Clean([category], null, runs: _ => true).Deleted);
+            Assert.Equal(1, SystemCleaner.Clean([category], null, runs: p => p == "msedge").Deleted);
+            Assert.True(File.Exists(Path.Combine(edge, "f")));
+            Assert.False(File.Exists(Path.Combine(chrome, "f")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

@@ -31,6 +31,10 @@ public sealed class CleanRow : ObservableObject
         : $"{(Bytes > 0 ? ValueFormatter.Bytes(Bytes, Loc.Instance.Localizer.Culture) : "0 KB")} · {Loc.F("clean.files", Files)}";
     public string Blocked { get => _blocked; set { if (Set(ref _blocked, value)) Raise(nameof(IsBlocked)); } }
     public bool IsBlocked => _blocked.Length > 0;
+    private string _open = "";
+    /// <summary>Which programs are open and therefore left out, although the rest of the category can be cleaned.</summary>
+    public string Open { get => _open; set { if (Set(ref _open, value)) Raise(nameof(HasOpen)); } }
+    public bool HasOpen => _open.Length > 0;
     private string _largest = "";
     /// <summary>"Largest: folder 4.3 GB, …" — what the category consists of.</summary>
     public string Largest { get => _largest; set { if (Set(ref _largest, value)) Raise(nameof(HasLargest)); } }
@@ -40,7 +44,7 @@ public sealed class CleanRow : ObservableObject
     public double Share { get => _share; set => Set(ref _share, value); }
     public string Glyph => Category.Id switch
     {
-        "usertemp" or "wintemp" => "\uE8B7", "wer" or "crashdumps" => "\uE7BA", "thumbs" => "\uEB9F", "browsers" or "firefox" => "\uE774",
+        "usertemp" or "wintemp" => "\uE8B7", "wer" or "crashdumps" => "\uE7BA", "thumbs" => "\uEB9F", "browsers" => "\uE774",
         "shadercache" => "\uE7F4", "winupdate" => "\uE895", "recyclebin" => "\uE74D", _ => "\uE8B7",
     };
     public void Refresh() { Raise(nameof(Name)); Raise(nameof(Description)); Raise(nameof(SizeText)); }
@@ -74,6 +78,12 @@ public sealed class CleanerViewModel : PageViewModel
         if (!_analyzed && !Busy) _ = AnalyzeAsync();
     }
 
+    private static string Names(IEnumerable<string> processes) => string.Join(", ", processes.Select(p => p switch
+    {
+        "chrome" => "Google Chrome", "msedge" => "Microsoft Edge", "brave" => "Brave", "browser" => "Yandex Browser",
+        "vivaldi" => "Vivaldi", "opera" => "Opera", "firefox" => "Firefox", _ => p,
+    }));
+
     private async Task AnalyzeAsync()
     {
         Busy = true;
@@ -98,13 +108,10 @@ public sealed class CleanerViewModel : PageViewModel
                     null => "",
                     "admin" => Loc.T("clean.blocked.admin"),
                     "restart" => Loc.T("clean.blocked.restart"),
-                    var s when s.StartsWith("running:", StringComparison.Ordinal) => Loc.F("clean.blocked.running", s[8..] switch
-                    {
-                        "chrome" => "Google Chrome", "msedge" => "Microsoft Edge", "brave" => "Brave", "browser" => "Yandex Browser",
-                        "vivaldi" => "Vivaldi", "opera" => "Opera", "firefox" => "Firefox", var other => other,
-                    }),
+                    var s when s.StartsWith("running:", StringComparison.Ordinal) => Loc.F("clean.blocked.running", Names(s[8..].Split(','))),
                     var s => s,
                 };
+                row.Open = e.Running.Count > 0 ? Loc.F("clean.open", Names(e.Running)) : "";
                 // A category that cannot be cleaned now is not shown as selected.
                 if (row.IsBlocked) row.Selected = false;
             }

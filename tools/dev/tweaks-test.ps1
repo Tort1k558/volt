@@ -18,11 +18,17 @@ function Look {
         if (Test-Path "$work\k.reg") { foreach ($l in [IO.File]::ReadAllLines("$work\k.reg")) { if ($l.StartsWith('[')) { $path = $l; $all[$path] = '' } elseif ($l -match '^("(?:[^"\\]|\\.)*"|@)=(.*)$') { $all["$path $($Matches[1])"] = $Matches[2] } }; Remove-Item "$work\k.reg" }
     }
     foreach ($s in 'DiagTrack', 'dmwappushservice', 'MapsBroker', 'TrkWks', 'RemoteRegistry', 'RetailDemo', 'WMPNetworkSvc', 'Fax', 'Spooler', 'WSearch', 'XblGameSave') {
-        $c = Get-CimInstance Win32_Service -Filter "Name='$s'"; $all["service $s"] = "$($c.StartMode) delayed=$($c.DelayedAutoStart) $($c.State)"
+        $c = Get-CimInstance Win32_Service -Filter "Name='$s'"; # The mark "delayed" is read where it is stored: what WMI tells is a copy in memory, renewed when Windows starts.
+        $all["service $s"] = "$($c.StartMode) delayed=$((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$s" -ErrorAction SilentlyContinue).DelayedAutostart) $($c.State)"
     }
     $all['power plan'] = "$(powercfg.exe /getactivescheme)"; $all['power plans'] = (powercfg.exe /list | Sort-Object) -join '|'; $all['hibernation'] = "$(Test-Path C:\hiberfil.sys)"
     $all
 }
+# The server comes with some of it switched off already; then there would be nothing to try.
+foreach ($c in 'DiagTrack start= auto', 'MapsBroker start= delayed-auto', 'WSearch start= delayed-auto', 'XblGameSave start= demand') { sc.exe config ($c -split ' ')[0] start= ($c -split ' ')[2] | Out-Null }
+reg.exe delete 'HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection' /v AllowTelemetry /f 2>&1 | Out-Null
+reg.exe add 'HKCU\Control Panel\Desktop\WindowMetrics' /v MinAnimate /t REG_SZ /d 1 /f | Out-Null
+powercfg.exe /setactive 381b4222-f694-41f0-9685-ff5bb260df2e; "power plan: $(powercfg.exe /getactivescheme)"; Get-Printer -ErrorAction SilentlyContinue | Out-Null
 # What Windows itself changes all the time is found by looking twice while nothing is done.
 $first = Look; Start-Sleep 45; $second = Look
 $noise = @{}; foreach ($k in @($first.Keys) + @($second.Keys)) { if ("$($first[$k])" -ne "$($second[$k])" -or $first.ContainsKey($k) -ne $second.ContainsKey($k)) { $noise[$k] = 1 } }; "changes by itself: $($noise.Count)"
@@ -30,6 +36,8 @@ function Compare-With($before, $title) {
     $now = Look; $n = 0
     foreach ($k in (@($before.Keys) + @($now.Keys) | Sort-Object -Unique)) {
         if ($noise.ContainsKey($k)) { continue }
+        # Windows' own doing while programs run: the default printer of a new user, scripts of WMI, advertisements.
+        if ($k -match 'Windows NT\\CurrentVersion\\Windows\]|\\Windows Script|\\IrisService') { continue }
         if ($before.ContainsKey($k) -ne $now.ContainsKey($k) -or "$($before[$k])" -ne "$($now[$k])") { $n++; if ($n -le 25) { "DIFFERENT after $title`: $k WAS $(if ($before.ContainsKey($k)) { $before[$k] } else { '(missing)' }) IS $(if ($now.ContainsKey($k)) { $now[$k] } else { '(missing)' })" } }
     }
     "${title}: $n differences in $($now.Count) values"

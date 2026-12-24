@@ -614,10 +614,8 @@
   "clean.cat.wer.desc": "Архив и очередь отчётов Windows Error Reporting",
   "clean.cat.thumbs": "Кеш эскизов",
   "clean.cat.thumbs.desc": "Проводник создаст эскизы заново при открытии папок; занятые файлы пропускаются",
-  "clean.cat.browsers": "Кеш браузеров (Chrome, Edge, Brave, Opera, Яндекс, Vivaldi)",
+  "clean.cat.browsers": "Кеш браузеров (Chrome, Edge, Firefox, Opera, Яндекс и другие)",
   "clean.cat.browsers.desc": "Только кеш страниц и кода; cookies, пароли и история остаются",
-  "clean.cat.firefox": "Кеш Firefox",
-  "clean.cat.firefox.desc": "Папки cache2 профилей Firefox",
   "clean.cat.crashdumps": "Дампы сбоев программ",
   "clean.cat.crashdumps.desc": "По умолчанию выключено: дампы могут понадобиться разработчикам",
   "clean.cat.shadercache": "Кеши шейдеров (DirectX, NVIDIA, AMD, Intel)",
@@ -2418,5 +2416,6 @@
   "oc.gpu.other.intel": "{0}: настраивать видеокарты Intel Volt не умеет. Для этого есть Intel Graphics Software, а Volt покажет, остаётся ли карта стабильной и холодной.",
   "oc.gpu.other.amd": "{0} сейчас настроить нельзя. Нужен полный драйвер AMD Adrenalin, а многие встроенные Radeon настройку не разрешают вовсе.",
   "oc.gpu.other.none": "В этом ПК нет видеокарты, которую можно настроить.",
-  "drivers.unknown": "Неизвестное устройство"
+  "drivers.unknown": "Неизвестное устройство",
+  "clean.open": "Сейчас открыт, его кеш останется: {0}."
 }
