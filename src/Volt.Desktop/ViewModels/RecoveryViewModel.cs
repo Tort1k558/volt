@@ -475,7 +475,19 @@ public sealed class RecoveryViewModel : PageViewModel
         PreviewText = text;
     }
 
-    private static (BitmapSource?, string) Load(LostFile file)
+    private static BitmapSource Decode(Stream from)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.DecodePixelWidth = 640;
+        image.StreamSource = from;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    internal static (BitmapSource? Picture, string Text) Load(LostFile file)
     {
         try
         {
@@ -485,14 +497,14 @@ public sealed class RecoveryViewModel : PageViewModel
                 var copy = new MemoryStream();
                 from.CopyTo(copy);
                 copy.Position = 0;
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.DecodePixelWidth = 640;
-                image.StreamSource = copy;
-                image.EndInit();
-                image.Freeze();
-                return (image, "");
+                try { return (Decode(copy), ""); }
+                catch (Exception) when (EmbeddedPicture.Expected(file.Extension))
+                {
+                    // Windows does not know this camera. The small picture inside would be faster every time, but it lies in
+                    // front and looks perfect although the photo behind it is overwritten (41 of 44 tried), so it is only
+                    // the second choice and says what it is.
+                    return EmbeddedPicture.Find(copy.GetBuffer().AsMemory(0, (int)copy.Length)) is { } inside ? (Decode(new MemoryStream(inside.ToArray())), Loc.T("rec.preview.inside")) : (null, "");
+                }
             }
             if (file.Extension is "txt" or "md" or "csv" or "log" or "json" or "xml" or "ini" or "srt" or "html" or "cs" or "py" or "js" or "yml" or "yaml" or "sql")
             {

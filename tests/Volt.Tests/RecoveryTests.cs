@@ -908,4 +908,29 @@ public class RecoveryTests
         Assert.Equal('D', FirstLetter.Find([new("_CIM", true, true)])[0]);
         Assert.Null(FirstLetter.Find([new("_OTOS", true, true)])[0]);
     }
+
+    private static byte[] Jpeg(int width)
+    {
+        var picture = System.Windows.Media.Imaging.BitmapSource.Create(width, 40, 96, 96, System.Windows.Media.PixelFormats.Gray8, null, new byte[width * 40], width);
+        var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+        using var to = new MemoryStream();
+        encoder.Save(to);
+        return to.ToArray();
+    }
+
+    [Fact]
+    public void The_picture_inside_a_raw_photo_is_the_last_resort_and_says_so()
+    {
+        byte[] small = Jpeg(160), screen = Jpeg(1600), full = Jpeg(4000), lossless = [0xFF, 0xD8, 0xFF, 0xC3, 0, 11, 8, 0x10, 0, 0x20, 0, 1, 1, 0x11, 0];
+        byte[] raw = [.. new byte[100], .. small, .. lossless, .. full, .. screen, .. new byte[5000]];
+        Assert.Equal(screen, EmbeddedPicture.Find(raw)!.Value[..screen.Length].ToArray()); // large enough, and no larger than needed
+        Assert.Null(EmbeddedPicture.Find(new byte[] { 1, 2, 3 }));
+        static LostFile F(string name, byte[] data) => new() { Name = name, Size = data.Length, Source = LostSource.FileTable, Blocks = new MemorySource(data), Extents = [new(0, data.Length)] };
+        var (picture, note) = Volt.Desktop.ViewModels.RecoveryViewModel.Load(F("a.nef", raw)); // no codec can open this one
+        Assert.NotNull(picture);
+        Assert.NotEmpty(note);
+        Assert.Null(Volt.Desktop.ViewModels.RecoveryViewModel.Load(F("a.jpg", raw)).Picture); // a broken JPEG must not be replaced by its thumbnail
+        Assert.Empty(Volt.Desktop.ViewModels.RecoveryViewModel.Load(F("b.jpg", screen)).Text);
+    }
 }

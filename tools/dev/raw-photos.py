@@ -3,7 +3,7 @@
 usage: raw-photos.py <folder with Volt.Windows.dll> [files per kind]
 Every picture gets random data behind it, as in the free space of a memory card. Its real length and extension must come out.
 Needs the .NET SDK and downloads a few hundred MB to %TEMP%\\volt-raw, which stay there for the next run."""
-import collections, hashlib, html, json, pathlib, re, subprocess, sys, tempfile, urllib.parse, urllib.request
+import collections, hashlib, html, http.client, json, pathlib, re, subprocess, sys, tempfile, urllib.parse, urllib.request
 
 LIB, EACH = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 3
 WORK = pathlib.Path(tempfile.gettempdir()) / 'volt-raw'
@@ -42,7 +42,7 @@ def main():
             if path.exists(): continue
             part = urllib.parse.urlsplit(url); url = f'{part.scheme}://{part.netloc}{urllib.parse.quote(urllib.parse.unquote(part.path))}'
             try: data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'volt-tests'}), timeout=120).read()
-            except OSError as e: print('no download:', path.name, e); continue
+            except (OSError, http.client.HTTPException) as e: print('no download:', path.name, e); continue
             if hashlib.sha256(data).hexdigest() != sha: print('wrong checksum:', path.name); continue
             path.write_bytes(data)
     code = WORK / 'code'; code.mkdir(exist_ok=True)

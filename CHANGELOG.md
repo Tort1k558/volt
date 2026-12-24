@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.127.0-alpha.1] — 2026-12-24
+
+### Added
+- **Photoshop files found by File recovery can be looked at before saving**, through the small picture inside them. Raw photos of cameras Windows does not know are shown the same way. A note says that this picture proves nothing about the file itself.
+
+### Tested
+- With 44 real raw photos of as many cameras (new: `tools/dev/previews.ps1`): Windows 11 opened all of them already. Showing the picture inside would be some twenty times faster, but with the second half of the photo overwritten 41 of 44 still looked perfect that way, while the decoder of Windows showed the damage in 38. So the slower and honest way stays the first choice.
+- 5 of 6 real Photoshop files are shown now, before none; the sixth has no picture inside.
+
+### По-русски
+- **Файлы Photoshop видно до сохранения**: Volt показывает вложенную в них картинку и предупреждает, что сам файл при этом может быть повреждён.
+
 ## [0.126.0-alpha.1] — 2026-12-24
 
 ### Added
