@@ -24,7 +24,7 @@ def ask(url, headers=HEAD):
 def links():
     seen = {}
     for repo in REPOS:
-        for words in ('minidump', 'BSOD dmp'):
+        for words in ('DRIVER_POWER_STATE_FAILURE', 'minidump', 'BSOD dmp'):
             d = ask('https://api.github.com/search/issues?per_page=40&q=' + urllib.parse.quote(f'repo:{repo} is:issue {words}')); time.sleep(2.2)
             for i in json.loads(d)['items'] if d else []:
                 texts = [i.get('body') or '']
@@ -58,14 +58,14 @@ def main():
     per = collections.Counter()
     for url, repo in found.items():
         if len(sources) >= most: break
-        if per[repo] >= 10: continue
+        if per[repo] >= 16: continue
         for b in dumps(url):
-            if hash(b) in hashes or len(sources) >= most or per[repo] >= 10: continue
+            if hash(b) in hashes or len(sources) >= most or per[repo] >= 16: continue
             hashes.add(hash(b)); per[repo] += 1; name = f'{len(sources):03}.dmp'; (work / name).write_bytes(b); sources[name] = repo
     print(len(sources), 'dumps:', dict(per))
     volt = {}
     for l in subprocess.run([cli, 'crash', str(work)], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.splitlines():
-        if m := re.match(r'(\d+\.dmp): (\S*) .*driver=(\S*) stack=\[(.*)\]', l): volt[m[1]] = (m[2], m[3], m[4])
+        if m := re.match(r'(\d+\.dmp): (\S*) .*named=(\S*) driver=(\S*) stack=\[(.*)\]', l): volt[m[1]] = (m[2], m[4], m[5], m[3])
     tally = collections.Counter()
     for name, repo in sources.items():
         ms = {}
@@ -75,14 +75,14 @@ def main():
                 for k in ('IMAGE_NAME', 'MODULE_NAME', 'BUGCHECK_CODE', 'FAILURE_BUCKET_ID'):
                     if m := re.search(rf'^{k}: +(\S+)', o, re.M): ms[k] = m[1]
             except subprocess.TimeoutExpired: ms['IMAGE_NAME'] = '(too slow)'
-        code, driver, stack = volt.get(name, ('(not read)', '', ''))
+        code, driver, stack, named = volt.get(name, ('(not read)', '', '', ''))
         image = ms.get('IMAGE_NAME', ms.get('MODULE_NAME', '')); a, b = pathlib.Path(image).stem.lower(), pathlib.Path(driver).stem.lower()
         ntos = a in ('', 'ntkrnlmp', 'ntoskrnl', 'nt', 'hardware', 'authenticamd', 'genuineintel', 'memory_corruption', 'unknown_image', 'unknown_module', 'pte_corruption')
         if not code.startswith('0x'): verdict = 'unread'
         elif ms.get('BUGCHECK_CODE') and int(ms['BUGCHECK_CODE'], 16) & 0x0FFFFFFF != int(code, 16): verdict = 'other code'
         else: verdict = ''
         verdict = verdict or ('same' if a == b and a else 'both none' if ntos and not b else 'only volt' if ntos else 'only debugger' if not b else 'different')
-        tally[verdict] += 1; print(f'{verdict:14} {repo:44} Microsoft {ms.get("BUGCHECK_CODE", "?"):>6} {image:24} Volt {code} {driver:22} stack [{stack[:110]}]')
+        tally[verdict] += 1; print(f'{verdict:14} {repo:44} Microsoft {ms.get("BUGCHECK_CODE", "?"):>6} {image:24} Volt {code} {driver:18} on the blue screen {named:18} stack [{stack[:80]}]')
     print('SUMMARY', dict(tally)); shutil.rmtree(work, ignore_errors=True)
     # Windows itself must never be blamed, every dump must be read, and where both name a driver it is mostly the same.
     core = [n for n, v in volt.items() if re.search(r'(ntoskrnl|ntkrnlmp|hal|fltmgr|Wdf01000)\.(exe|dll|sys)$', v[1], re.I)]
