@@ -322,7 +322,10 @@ public sealed class FileRecovery : IDisposable
     }
 
     // ---- saving ----
-    /// <summary>True when both paths lie on the same volume.</summary>
+    /// <summary>
+    /// True when both paths lie on the same volume, also when one of them leads there through a share of this PC, a network
+    /// letter or "subst". Those have no volume name of their own, but Windows tells the number of the volume behind them.
+    /// </summary>
     public static bool SameVolume(string a, string b)
     {
         static string Name(string path)
@@ -331,7 +334,15 @@ public sealed class FileRecovery : IDisposable
             var name = new StringBuilder(64);
             return GetVolumePathName(Path.GetFullPath(path), mount, mount.Capacity) && GetVolumeNameForVolumeMountPoint(mount.ToString(), name, name.Capacity) ? name.ToString() : Path.GetPathRoot(Path.GetFullPath(path)) ?? "";
         }
-        return string.Equals(Name(a), Name(b), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(Name(a), Name(b), StringComparison.OrdinalIgnoreCase) || VolumeNumber(a) is { } one && one == VolumeNumber(b);
+    }
+
+    /// <summary>The number a volume got when it was formatted; null when nobody tells.</summary>
+    internal static uint? VolumeNumber(string path)
+    {
+        string? root = Path.GetPathRoot(Path.GetFullPath(path));
+        if (string.IsNullOrEmpty(root)) return null;
+        return GetVolumeInformation(root.EndsWith('\\') ? root : root + "\\", IntPtr.Zero, 0, out uint number, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0) && number != 0 ? number : null;
     }
 
     /// <summary>Saving to the searched drive could overwrite the very files that are to be saved. Files in the recycle bin still exist.</summary>
@@ -381,7 +392,15 @@ public sealed class FileRecovery : IDisposable
             try
             {
                 long unreadable = f.Blocks?.BadBytes ?? 0;
-                string folder = keepFolders ? Path.Combine([root, .. f.Folder.Split('\\', StringSplitOptions.RemoveEmptyEntries).Select(Clean)]) : root;
+                string folder = root;
+                if (keepFolders)
+                    foreach (string part in f.Folder.Split('\\', StringSplitOptions.RemoveEmptyEntries).Select(Clean))
+                    {
+                        // A file and a folder of the same name may both have been deleted, one after the other.
+                        string next = Path.Combine(folder, part);
+                        for (int i = 2; File.Exists(next); i++) next = Path.Combine(folder, $"{part} ({i})");
+                        folder = next;
+                    }
                 Directory.CreateDirectory(folder);
                 path = Unused(Path.Combine(folder, Clean(f.Name)));
                 bool? intact;
@@ -452,9 +471,9 @@ public sealed class FileRecovery : IDisposable
 
     private static string Unused(string path)
     {
-        if (!File.Exists(path)) return path;
+        if (!Path.Exists(path)) return path;
         string stem = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path)), extension = Path.GetExtension(path);
-        for (int i = 2; ; i++) if (!File.Exists($"{stem} ({i}){extension}")) return $"{stem} ({i}){extension}";
+        for (int i = 2; ; i++) if (!Path.Exists($"{stem} ({i}){extension}")) return $"{stem} ({i}){extension}";
     }
 
     public void Dispose()
@@ -465,6 +484,9 @@ public sealed class FileRecovery : IDisposable
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetVolumeNameForVolumeMountPointW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     private static extern bool GetVolumeNameForVolumeMountPoint(string mount, StringBuilder name, int length);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetVolumeInformation(string root, IntPtr name, int nameLength, out uint number, IntPtr longest, IntPtr flags, IntPtr system, int systemLength);
     [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
     private static extern bool GetDiskFreeSpaceEx(string folder, out ulong free, out ulong total, out ulong all);

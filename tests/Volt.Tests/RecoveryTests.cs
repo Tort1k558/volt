@@ -933,4 +933,39 @@ public class RecoveryTests
         Assert.Null(Volt.Desktop.ViewModels.RecoveryViewModel.Load(F("a.jpg", raw)).Picture); // a broken JPEG must not be replaced by its thumbnail
         Assert.Empty(Volt.Desktop.ViewModels.RecoveryViewModel.Load(F("b.jpg", screen)).Text);
     }
+
+    /// <summary>Saving to the searched drive overwrites what is to be saved. A share of this PC is the same drive in disguise.</summary>
+    [Fact]
+    public void The_searched_drive_is_recognised_behind_a_share()
+    {
+        string here = Path.GetTempPath(), share = @"\\localhost\" + here[0] + "$" + here[2..];
+        Assert.True(FileRecovery.SameVolume(here[..3], here));
+        Assert.NotNull(FileRecovery.VolumeNumber(here));
+        Assert.Null(FileRecovery.VolumeNumber(@"\\localhost\no-such-share-of-volt\x"));
+        bool reachable = Directory.Exists(share); // needs administrator rights
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") Assert.True(reachable, "the servers of GitHub should be able to try this");
+        if (reachable) Assert.True(FileRecovery.SameVolume(here[..3], share));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_and_a_folder_of_the_same_name_both_come_back(bool fileFirst)
+    {
+        string root = Directory.CreateTempSubdirectory("volt-same").FullName, image = Path.Combine(root, "empty.img"), target = Path.Combine(root, "out");
+        try
+        {
+            File.WriteAllBytes(image, new byte[4096]);
+            byte[] data = [1, 2, 3, 4, 5];
+            LostFile F(string name, string folder) => new() { Name = name, Folder = folder, Size = data.Length, Source = LostSource.FileTable, Blocks = new MemorySource(data), Extents = [new(0, data.Length)] };
+            LostFile[] files = [F("data", ""), F("one.bin", "data"), F("two.bin", @"data\deeper")];
+            if (!fileFirst) Array.Reverse(files);
+            using var recovery = new FileRecovery(image);
+            var r = recovery.Restore(files, target, keepFolders: true, null, default);
+            Assert.Equal((3, 0), (r.Written, r.Failed));
+            Assert.Equal(3, Directory.GetFiles(target, "*", SearchOption.AllDirectories).Length);
+            Assert.Single(Directory.GetDirectories(target)); // both files of the folder stay together
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

@@ -41,4 +41,23 @@ public class OverviewCardTests
             Assert.False(profile.Line.TrimEnd().EndsWith('·'));
         }
     }
+
+    [Fact]
+    public void A_stick_that_is_pulled_out_leaves_the_card_and_a_new_one_gets_a_line()
+    {
+        var card = new OverviewCard { IsStorage = true };
+        card.Rows.Add(new OverviewRow("", Volt.Core.Model.MetricRole.DiskHealth, "disk", "Some drive"));
+        void Show(params (string, long, long)[] volumes) => OverviewViewModel.ShowRoom(card, volumes, "c:\\", System.Globalization.CultureInfo.InvariantCulture);
+        const long gb = 1L << 30;
+        Show(("C:\\", 25 * gb, 100 * gb), ("D:\\", 7 * gb, 50 * gb));
+        Assert.Equal(75, card.Bar);
+        Assert.Contains("25", card.Headline);
+        Show(("C:\\", 25 * gb, 100 * gb), ("D:\\", 7 * gb, 50 * gb), ("F:\\", 3 * gb, 8 * gb));
+        Assert.Equal(["7", "3"], card.Rows.Take(2).Select(r => r.Value.Split('.', ' ')[0]));
+        Assert.Equal("Some drive", card.Rows[2].Label);
+        Show(("C:\\", 25 * gb, 100 * gb), ("D:\\", 7 * gb, 50 * gb));
+        Assert.Equal([true, false, true], card.Rows.Select(r => r.Visible));
+        Show(("C:\\", 25 * gb, 100 * gb), ("D:\\", 7 * gb, 50 * gb), ("F:\\", 1 * gb, 8 * gb));
+        Assert.Equal((3, true), (card.Rows.Count, card.Rows[1].Visible)); // the same line again, not a second one
+    }
 }

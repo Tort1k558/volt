@@ -42,7 +42,33 @@ public class FreezeFindingTests
             for (int i = 0; i < 6000; i++) Frame(10);
             Frame(120);
         }
-        Assert.Equal(StutterTrigger.MaxPerGame, taken);
+        Assert.Equal(StutterTrigger.MaxPerGame + 1, taken); // the first, weaker one made room for one more; equal ones do not
+    }
+
+    [Fact]
+    public void The_strongest_stutter_is_examined_even_at_the_end_of_a_long_evening()
+    {
+        var trigger = new StutterTrigger();
+        double t = 0;
+        for (int i = 0; i < 300; i++) trigger.Offer(t += 10, 10);
+        for (int i = 0; i < 200; i++) trigger.Offer(t += 30_000, 60 + i % 7);
+        int used = trigger.Taken;
+        Assert.InRange(used, StutterTrigger.MaxPerGame, StutterTrigger.MaxPerGame + 5); // no endless writing for more of the same
+        Assert.False(trigger.Offer(t += 30_000, 62));
+        Assert.True(trigger.Offer(t += 30_000, 400));
+    }
+
+    [Fact]
+    public void Only_the_strongest_traces_stay_and_the_file_of_the_weakest_is_named()
+    {
+        var pending = new List<Volt.Desktop.Services.BlackBox.Pending>();
+        string? Add(string file, double ms) => Volt.Desktop.Services.BlackBox.Keep(pending, new(new(file, [], DateTime.UtcNow), 1, DateTime.UtcNow, 0, ms), 3);
+        Assert.Null(Add("a", 80));
+        Assert.Null(Add("b", 60));
+        Assert.Null(Add("c", 300));
+        Assert.Equal("b", Add("d", 120));
+        Assert.Equal("a", Add("e", 500));
+        Assert.Equal(["c", "d", "e"], pending.Select(p => p.Trace.File));
     }
 
     [Fact]

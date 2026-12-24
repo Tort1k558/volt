@@ -23,7 +23,7 @@ public sealed class TroubleViewModel : ObservableObject
     {
         _main = main;
         ChooseCommand = new RelayCommand(p => { if (p is TroubleChoice c) _ = ChooseAsync(c.Key); });
-        CloseCommand = new RelayCommand(() => Show("", "", []));
+        CloseCommand = new RelayCommand(() => { Forget(); Show("", "", []); });
     }
 
     /// <summary>Nine in three rows; what is asked most stands first.</summary>
@@ -41,12 +41,38 @@ public sealed class TroubleViewModel : ObservableObject
         foreach (string p in new[] { nameof(Title), nameof(Text), nameof(Actions), nameof(HasAnswer) }) Raise(p);
     }
 
-    public void Refresh() { Show("", "", []); Raise(nameof(Choices)); }
+    public void Refresh() { Forget(); Show("", "", []); Raise(nameof(Choices)); }
 
     private TroubleAction Go(string key, PageViewModel page, bool main = false) => new(Loc.T(key), new(() => _main.Navigate(page)), main);
 
+    private CancellationTokenSource? _asked;
+    /// <summary>The last measurement of the network. Two at once would end each other's trace of the traffic.</summary>
+    private Task _network = Task.CompletedTask;
+
+    private void Forget() { _asked?.Cancel(); _asked = null; }
+
+    /// <summary>
+    /// Looks something up and shows it, unless the user has closed the answer or asked something else in the meantime: a late
+    /// answer must not push itself in front of what is being read.
+    /// </summary>
+    internal async Task AskAsync<T>(Func<CancellationToken, Task<T>> look, Action<T> show, string? failed = null)
+    {
+        Forget();
+        var mine = _asked = new CancellationTokenSource();
+        try
+        {
+            var found = await look(mine.Token);
+            if (ReferenceEquals(_asked, mine)) show(found);
+        }
+        catch (Exception ex) when (failed is not null || !ReferenceEquals(_asked, mine))
+        {
+            if (ReferenceEquals(_asked, mine)) Show(Loc.T(failed!), ex.Message, []);
+        }
+    }
+
     private async Task ChooseAsync(string key)
     {
+        Forget();
         switch (key)
         {
             case "crash": _main.Navigate(_main.Crashes); return;
@@ -61,13 +87,10 @@ public sealed class TroubleViewModel : ObservableObject
         }
     }
 
-    private async Task SoundAsync()
+    private Task SoundAsync()
     {
         Show(Loc.T("trouble.nosound.listening"), "", []);
-        SoundVerdict v;
-        try { v = SoundReport.Judge(await Task.Run(() => Volt.Windows.Audio.SoundCheck.Look(TimeSpan.FromSeconds(3)))); }
-        catch (Exception ex) { Show(Loc.T("trouble.nosound.failed"), ex.Message, []); return; }
-        ShowSound(v);
+        return AskAsync(_ => Task.Run(() => SoundReport.Judge(Volt.Windows.Audio.SoundCheck.Look(TimeSpan.FromSeconds(3)))), ShowSound, "trouble.nosound.failed");
     }
 
     internal void ShowSound(SoundVerdict v)
@@ -91,11 +114,21 @@ public sealed class TroubleViewModel : ObservableObject
         Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default), actions);
     }
 
-    private async Task NetworkAsync()
+    private Task NetworkAsync()
     {
         Show(Loc.T("trouble.net.measuring"), Loc.T("trouble.net.measuring.text"), []);
-        try { ShowNetwork(await Task.Run(() => Volt.Windows.Network.NetworkCheck.LookAsync(TimeSpan.FromSeconds(12), default))); }
-        catch (Exception ex) { Show(Loc.T("trouble.net.failed"), ex.Message, []); }
+        return AskAsync(token =>
+        {
+            var before = _network;
+            var now = Task.Run(async () =>
+            {
+                try { await before; } catch (Exception) { /* cancelled or failed: it only has to be over */ }
+                token.ThrowIfCancellationRequested();
+                return await Volt.Windows.Network.NetworkCheck.LookAsync(TimeSpan.FromSeconds(12), token);
+            });
+            _network = now;
+            return now;
+        }, ShowNetwork, "trouble.net.failed");
     }
 
     internal void ShowNetwork(NetworkState s)
@@ -113,10 +146,14 @@ public sealed class TroubleViewModel : ObservableObject
             [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true)]);
     }
 
-    private async Task GameAsync()
+    private Task GameAsync()
     {
         var db = _main.Services.Database;
-        var last = await Task.Run(() => db.ListFrameSessions().Select(s => (Session: s, Stats: db.FrameStatsCached(s.Id))).FirstOrDefault(x => x.Stats is { HasData: true }));
+        return AskAsync(_ => Task.Run(() => db.ListFrameSessions().Select(s => (Session: s, Stats: db.FrameStatsCached(s.Id))).FirstOrDefault(x => x.Stats is { HasData: true })), ShowGame);
+    }
+
+    private void ShowGame((Volt.Storage.VoltDatabase.FrameSession Session, Volt.Core.Analysis.FrameStatistics? Stats) last)
+    {
         if (last.Session is not { } s)
         {
             bool auto = _main.Services.Settings.AutoRecordGames;
@@ -131,13 +168,11 @@ public sealed class TroubleViewModel : ObservableObject
     }
 
     /// <summary>Looks at the last half hour, because people ask after the game and not during it.</summary>
-    private async Task HeatAsync()
+    private Task HeatAsync() => AskAsync(_ => Task.Run(() =>
     {
-        HeatReport? recent = null;
-        try { recent = await Task.Run(() => _main.Background.Current() is { } data ? HeatReport.Of(data) : null); }
-        catch (Exception) { /* then this moment has to do */ }
-        ShowHeat(recent is { Minutes: >= 1 } ? recent : Now());
-    }
+        try { return _main.Background.Current() is { } data ? HeatReport.Of(data) : null; }
+        catch (Exception) { return null; } // then this moment has to do
+    }), recent => ShowHeat(recent is { Minutes: >= 1 } ? recent : Now()));
 
     private HeatReport Now()
     {
