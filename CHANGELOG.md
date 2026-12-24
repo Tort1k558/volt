@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.108.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **The record of how Windows was set before could be lost.** When another program, such as a virus scanner, held the file while Volt started, Volt took it for empty and wrote the next change over it; earlier changes could then no longer be undone. Volt now waits, and changes nothing as long as it cannot note the way back.
+- When noting a change failed, a second attempt changed Windows without the note being on the drive.
+- Settings added by a newer version are kept when an older one saves its settings (from this version on).
+
+### Tested
+- The loss was shown with the code of 0.107 and a file held on purpose. No Windows setting was changed for the tests.
+
+### По-русски
+- **Журнал, по которому Volt возвращает настройки Windows, больше не может потеряться**, если в момент запуска его держит антивирус. Пока путь назад не записан, Volt ничего не меняет.
+
 ## [0.107.0-alpha.1] — 2026-12-24
 
 ### Fixed

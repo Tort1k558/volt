@@ -225,4 +225,40 @@ public class UndoTests : IDisposable
         Assert.Equal(original, Dump());
         Assert.False(File.Exists(file));
     }
+
+    /// <summary>A virus scanner may hold the file at the start. That must never cost the way back.</summary>
+    [Fact]
+    public void A_journal_that_was_held_at_the_start_is_not_written_over()
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "journal.json");
+        new OptimizationJournal(file).Record("old", "before");
+        OptimizationJournal journal;
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            journal = new OptimizationJournal(file) { Patience = TimeSpan.Zero };
+            Assert.Throws<IOException>(() => journal.Record("new", "x")); // not noted, so nothing may be changed
+        }
+        // Free again: the same journal goes on with everything it knew.
+        journal.Record("new", "x");
+        Assert.Equal(["old", "new"], new OptimizationJournal(file).Entries.Select(e => e.Id));
+        Assert.Equal("before", journal.Find("old")!.Backup);
+    }
+
+    [Fact]
+    public void What_could_not_be_noted_is_not_taken_for_noted()
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "journal.json");
+        var journal = new OptimizationJournal(file) { Patience = TimeSpan.Zero };
+        journal.Record("old", "before");
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) // can be read, but not replaced
+        {
+            Assert.ThrowsAny<Exception>(() => journal.Record("new", "x"));
+            Assert.Null(journal.Find("new"));
+            Assert.ThrowsAny<Exception>(() => journal.Record("new", "x")); // the second attempt fails as well instead of passing silently
+        }
+        journal.Record("new", "x");
+        Assert.Equal(["old", "new"], new OptimizationJournal(file).Entries.Select(e => e.Id));
+    }
 }

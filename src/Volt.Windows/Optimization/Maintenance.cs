@@ -58,29 +58,63 @@ public sealed class OptimizationJournal
 
     private readonly string _path;
     private List<Entry> _entries;
+    /// <summary>How long a change waits for a file that another program holds.</summary>
+    internal TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>The file is there but could not be read yet. What is in it is unknown, so nothing may be written.</summary>
+    private bool _held;
+    private readonly object _lock = new();
 
     public OptimizationJournal(string path)
     {
         _path = path;
-        try { _entries = File.Exists(path) ? JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(path)) ?? [] : []; }
+        _entries = [];
+        _held = true;
+        Load();
+    }
+
+    private void Load()
+    {
+        try
+        {
+            _entries = File.Exists(_path) ? JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(_path)) ?? [] : [];
+            _held = false;
+        }
         catch (JsonException)
         {
             // Never write over the only record of the previous state.
-            _entries = [];
-            try { File.Copy(path, path + ".damaged", overwrite: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { File.Copy(_path, _path + ".damaged", overwrite: true); _held = false; } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
-        catch (Exception) { _entries = []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a virus scanner, for example; tried again at the next use */ }
     }
 
-    public IReadOnlyList<Entry> Entries => _entries;
-    public Entry? Find(string id) => _entries.LastOrDefault(e => e.Id == id);
+    private List<Entry> Known()
+    {
+        lock (_lock) { if (_held) Load(); return _entries; }
+    }
 
-    /// <summary>Keeps the first backup: re-applying must not overwrite the original state with an already changed one.</summary>
+    /// <summary>Another program may hold the file for a moment. Without it nothing may be changed.</summary>
+    private void Patiently(Action work)
+    {
+        for (var clock = System.Diagnostics.Stopwatch.StartNew(); ; Thread.Sleep(100))
+            try { work(); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && clock.Elapsed < Patience) { }
+    }
+
+    private void Need() => Patiently(() => { Known(); if (_held) throw new IOException($"{Path.GetFileName(_path)} is in use by another program."); });
+
+    public IReadOnlyList<Entry> Entries => Known();
+    public Entry? Find(string id) => Known().LastOrDefault(e => e.Id == id);
+
+    /// <summary>
+    /// Keeps the first backup: re-applying must not overwrite the original state with an already changed one. Throws when it
+    /// could not be written; then the setting must not be changed.
+    /// </summary>
     public void Record(string id, string backup)
     {
+        Need();
         if (Find(id) is not null) return;
-        _entries.Add(new Entry(id, DateTime.UtcNow, backup));
-        Save();
+        Replace([.. _entries, new Entry(id, DateTime.UtcNow, backup)]);
     }
 
     /// <summary>Forces a setting that was put back onto the drive; replaceable for tests.</summary>
@@ -89,19 +123,26 @@ public sealed class OptimizationJournal
     /// <summary>To be called when the setting is as it was: only then may the way back be forgotten.</summary>
     public void Remove(string id)
     {
+        Need();
         Settle();
-        _entries.RemoveAll(e => e.Id == id);
-        Save();
+        Replace(_entries.Where(e => e.Id != id).ToList());
     }
 
-    private void Save()
+    /// <summary>In memory only what is on the drive as well.</summary>
+    private void Replace(List<Entry> entries)
+    {
+        Patiently(() => Save(entries));
+        lock (_lock) _entries = entries;
+    }
+
+    private void Save(List<Entry> entries)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         string temp = _path + ".tmp";
         // On disk before the setting is changed: a crash in between must not cost the way back.
         using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
         {
-            file.Write(JsonSerializer.SerializeToUtf8Bytes(_entries, new JsonSerializerOptions { WriteIndented = true }));
+            file.Write(JsonSerializer.SerializeToUtf8Bytes(entries, new JsonSerializerOptions { WriteIndented = true }));
             file.Flush(flushToDisk: true);
         }
         File.Move(temp, _path, overwrite: true);

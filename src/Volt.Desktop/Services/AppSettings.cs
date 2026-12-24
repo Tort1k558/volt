@@ -86,6 +86,9 @@ public sealed class AppSettings
     /// <summary>Steps of the blue screen plan the user marked as done, with the time (UTC).</summary>
     public Dictionary<string, DateTime> CrashSteps { get; set; } = [];
 
+    /// <summary>Settings of a newer version. They are kept, so that going back and forth between versions loses nothing.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Unknown { get; set; }
+
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
     public static string DefaultDirectory
