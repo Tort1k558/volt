@@ -605,4 +605,72 @@ public class RecoveryTests
         Encoding.ASCII.GetBytes("ftyp" + brand + "\0\0\0\0" + brand + "isom").CopyTo(d, 4);
         Assert.Equal(kind, FileCheck.Extension("mp4", new MemoryStream(d)));
     }
+
+    /// <summary>A film in transport packets, as dash cameras (188 bytes) and camcorders (192) write it.</summary>
+    private static byte[] Packets(int size, int count)
+    {
+        var d = new byte[size * count];
+        new Random(3).NextBytes(d);
+        for (int i = 0; i < count; i++) { int at = i * size + (size == 192 ? 4 : 0); d[at] = 0x47; d[at + 1] = 0x40; d[at + 3] = 0x10; }
+        return d;
+    }
+
+    [Theory]
+    [InlineData(188, "ts")]
+    [InlineData(192, "mts")]
+    public void Films_of_dash_cameras_and_camcorders_are_found_with_their_end(int size, string kind)
+    {
+        byte[] film = Packets(size, 20_000);
+        var other = new byte[3_000_000];
+        new Random(4).NextBytes(other);
+        using var mixed = new MemoryStream([.. film, .. other]);
+        Assert.Equal("ts", FileCheck.Detect(film.AsSpan(0, 512)));
+        Assert.InRange(FileCheck.Measure("ts", mixed)!.Value, film.Length, film.Length + 2 * size);
+        Assert.Equal(kind, FileCheck.Extension("ts", mixed));
+        Assert.True(FileCheck.Complete(kind, new MemoryStream(film)));
+        film.AsSpan(1_000_000, 200_000).Clear(); // overwritten in the middle
+        Assert.False(FileCheck.Complete(kind, new MemoryStream(film)));
+        // ".ts" is a program text as well; that is not a damaged film.
+        Assert.Null(FileCheck.Complete("ts", new MemoryStream(Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("export const a = 1;\n", 100))))));
+    }
+
+    [Fact]
+    public void A_cut_film_does_not_swallow_the_beginning_of_the_next_file()
+    {
+        // Cut exactly at the end of a cluster, in the middle of a packet; the next file follows at once.
+        byte[] film = Packets(188, 20_000)[..(4096 * 800)], next = Packets(188, 100);
+        Assert.NotEqual(0, film.Length % 188);
+        Assert.Equal(film.Length, FileCheck.Measure("ts", new MemoryStream([.. film, .. next])));
+    }
+
+    [Fact]
+    public void A_recording_that_was_broken_off_is_followed_to_its_last_complete_picture()
+    {
+        static byte[] Item(byte[] name, byte[] content) => [.. name, 0x08, (byte)0, (byte)0, (byte)(content.Length >> 8), (byte)content.Length, .. content];
+        static byte[] Pictures(int n) => [.. Enumerable.Range(0, n).SelectMany(i => Item([0xA3], new byte[700]))];
+        byte[] start = [.. Item([0x1A, 0x45, 0xDF, 0xA3], new byte[20]), 0x18, 0x53, 0x80, 0x67, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, .. Item([0x15, 0x49, 0xA9, 0x66], new byte[40])];
+        byte[] group = [0x1F, 0x43, 0xB6, 0x75], complete = [.. start, .. Item(group, Pictures(5))], last = Item(group, Pictures(9));
+        // Of the last group with nine pictures only four and a half were written; another file follows.
+        byte[] card = [.. complete, .. last[..(9 + 4 * 706 + 300)], .. Enumerable.Repeat((byte)0x77, 9000)];
+        Assert.Equal(complete.Length + 9 + 4 * 706, FileCheck.Measure("mkv", new MemoryStream(card)));
+    }
+
+    [Fact]
+    public void A_long_avi_is_taken_with_all_its_parts()
+    {
+        static byte[] Part(string kind, int size) { var d = new byte[size + 8]; Encoding.ASCII.GetBytes("RIFF").CopyTo(d, 0); BinaryPrimitives.WriteInt32LittleEndian(d.AsSpan(4), size); Encoding.ASCII.GetBytes(kind).CopyTo(d, 8); return d; }
+        byte[] film = [.. Part("AVI ", 1000), .. Part("AVIX", 3000), .. Part("AVIX", 500)];
+        Assert.Equal(film.Length, FileCheck.Measure("avi", new MemoryStream([.. film, .. new byte[999]])));
+        Assert.True(FileCheck.Complete("avi", new MemoryStream(Part("AVI\u0019", 1000)))); // cameras of Samsung
+    }
+
+    [Fact]
+    public void A_film_with_a_block_nobody_knows_is_still_a_film()
+    {
+        static byte[] Box(string kind, int size) { var d = new byte[size]; BinaryPrimitives.WriteInt32BigEndian(d, size); Encoding.ASCII.GetBytes(kind).CopyTo(d, 4); return d; }
+        byte[] film = [.. Box("ftyp", 24), .. Box("gps0", 400), .. Box("mdat", 5000), .. Box("thma", 60), .. Box("moov", 300)];
+        Assert.Equal(film.Length, FileCheck.Measure("mp4", new MemoryStream([.. film, .. Box("next", 40)])));
+        byte[] old = [.. Box("wide", 8), .. Box("mdat", 5000), .. Box("moov", 300)];
+        Assert.Equal(("mp4", (long)old.Length, "mov"), (FileCheck.Detect(old)!, FileCheck.Measure("mp4", new MemoryStream(old))!.Value, FileCheck.Extension("mp4", new MemoryStream(old))));
+    }
 }

@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.114.0-alpha.1] — 2026-12-24
+
+### Added
+- **File recovery finds films of dash cameras and camcorders by their content** (TS, and MTS or M2TS of AVCHD). They may end anywhere, so a recording that was cut off can be played up to that point.
+- **MKV recordings that were broken off**, for example when a recording program crashed, are followed to their last complete picture instead of being passed over.
+
+### Fixed
+- Long AVI files consist of several parts, and only the first was brought back.
+- MP4 files with a block of the camera's own, and QuickTime films from before 2005, were passed over.
+- Sound AVI files of Samsung cameras were called damaged.
+
+### Tested
+- With 131 public test files of FFmpeg (new: `tools/dev/videos.py`), many of them odd or cut on purpose. Made-up cards without any file table held 32 films in five different orders: 0.113 brought back 14 each time, this version 31, the last one without 0.1 % at its end. MTS was made from a TS file, no original of a camcorder was at hand. An MP4 file that was never finished still cannot be brought back by content: its index is missing.
+
+### По-русски
+- **Восстановление находит ролики регистраторов и видеокамер (TS, MTS)** и оборванные записи MKV.
+- Длинные AVI возвращаются целиком, а не только первая часть.
+
 ## [0.113.0-alpha.1] — 2026-12-24
 
 ### Added

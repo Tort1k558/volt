@@ -24,7 +24,9 @@ public static class FileCheck
         if (h.StartsWith(SevenZip)) return "7z";
         if (h.StartsWith("Rar!\u001A\u0007"u8)) return "rar";
         if (h[4..].StartsWith("ftyp"u8)) return "mp4";
-        if (h.StartsWith("RIFF"u8)) return h[8..].StartsWith("WEBP"u8) ? "webp" : h[8..].StartsWith("WAVE"u8) ? "wav" : h[8..].StartsWith("AVI "u8) ? "avi" : null;
+        // QuickTime before 2005 begins without saying so, with the index, a filler or the pictures themselves.
+        if ((h[4..].StartsWith("moov"u8) || h[4..].StartsWith("wide"u8) || h[4..].StartsWith("mdat"u8)) && BinaryPrimitives.ReadUInt32BigEndian(h) is 1 or >= 8) return "mp4";
+        if (h.StartsWith("RIFF"u8)) return h[8..].StartsWith("WEBP"u8) ? "webp" : h[8..].StartsWith("WAVE"u8) ? "wav" : h[8..].StartsWith("AVI "u8) || h[8..].StartsWith("AVI\u0019"u8) ? "avi" : null;
         if (h.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])) return "mkv";
         if (h.StartsWith(Ole)) return "ole";
         if (h.StartsWith("SQLite format 3\0"u8)) return "sqlite";
@@ -32,6 +34,7 @@ public static class FileCheck
         if (h.StartsWith("fLaC"u8)) return "flac";
         if (h.StartsWith("OggS"u8)) return "ogg";
         if (h[0] == 'M' && h[1] == 'Z') return "exe";
+        if (Transport(h) > 0) return "ts";
         // Pictures of cameras. Most of their raw formats are TIFF files with a place for the raw data.
         if ((h.StartsWith("II*\0"u8) || h.StartsWith("MM\0*"u8)) && (h[0] == 'I' ? BinaryPrimitives.ReadUInt32LittleEndian(h[4..]) : BinaryPrimitives.ReadUInt32BigEndian(h[4..])) >= 8) return "tiff";
         if (h.StartsWith("IIRO"u8) || h.StartsWith("IIRS"u8) || h.StartsWith("MMOR"u8)) return "orf";
@@ -41,12 +44,27 @@ public static class FileCheck
         return null;
     }
 
+    /// <summary>
+    /// Length of a packet when a film in transport packets begins here (dash cameras, camcorders with AVCHD), otherwise 0.
+    /// Every packet begins with "G". Most files start with a table of contents, but not those that were cut or broadcast.
+    /// </summary>
+    private static int Transport(ReadOnlySpan<byte> h)
+    {
+        foreach (var (size, at) in new[] { (188, 0), (192, 4) })
+        {
+            if (h.Length < at + 2 * size + 1 || h[at] != 0x47 || h[at + size] != 0x47 || h[at + 2 * size] != 0x47) continue;
+            // Neither marked as broken nor of the kind that is reserved.
+            if ((h[at + 1] & 0x80) == 0 && (h[at + 3] & 0x30) != 0) return size;
+        }
+        return 0;
+    }
+
     private static string? Expected(string extension) => extension switch
     {
         "jpg" or "jpeg" or "jfif" => "jpg", "png" => "png", "gif" => "gif", "pdf" => "pdf", "7z" => "7z", "rar" => "rar", "webp" => "webp", "wav" => "wav", "avi" => "avi",
         "zip" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp" or "epub" or "apk" or "jar" => "zip", "mp4" or "m4a" or "m4v" or "mov" or "heic" or "heif" or "avif" or "cr3" or "3gp" => "mp4",
         "tif" or "tiff" or "dng" or "cr2" or "nef" or "nrw" or "arw" or "sr2" or "pef" or "srw" => "tiff", "orf" => "orf", "rw2" or "rwl" => "rw2", "raf" => "raf",
-        "mkv" or "webm" => "mkv", "doc" or "xls" or "ppt" or "msi" => "ole", "sqlite" => "sqlite", "mp3" => "mp3", "flac" => "flac", "ogg" or "opus" => "ogg", "exe" or "dll" or "sys" => "exe", "bmp" => "bmp",
+        "mkv" or "webm" => "mkv", "ts" or "mts" or "m2ts" or "m2t" => "ts", "doc" or "xls" or "ppt" or "msi" => "ole", "sqlite" => "sqlite", "mp3" => "mp3", "flac" => "flac", "ogg" or "opus" => "ogg", "exe" or "dll" or "sys" => "exe", "bmp" => "bmp",
         _ => null,
     };
 
@@ -68,6 +86,8 @@ public static class FileCheck
         string? found = Detect(head);
         if (found == expected) return true;
         // MP3 files may begin with anything, old MOV files without "ftyp".
+        // ".ts" is also the extension of program texts.
+        if (expected == "ts") return null;
         if (expected == "mp3" || extension == "mov" && (head[4..].StartsWith("moov"u8) || head[4..].StartsWith("mdat"u8) || head[4..].StartsWith("wide"u8) || head[4..].StartsWith("free"u8))) return null;
         // TIFF files beyond 4 GB and some old raw formats have a number of their own.
         if (expected == "tiff" && found is null && (head.StartsWith("II"u8) || head.StartsWith("MM"u8))) return null;
@@ -78,9 +98,9 @@ public static class FileCheck
     /// <summary>Reads the whole structure. True = complete to the end, false = broken, null = the type does not allow it.</summary>
     public static bool? Complete(string extension, Stream stream)
     {
-        var head = new byte[16];
+        var head = new byte[512];
         stream.Position = 0;
-        if (stream.ReadAtLeast(head, 16, throwOnEndOfStream: false) < 16) return null;
+        if (stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < 16) return null;
         string? format = Detect(head);
         if (HeaderFits(extension, head) == false) return false;
         if (format == "zip" && Expected(extension) == "zip") return ZipIntact(stream);
@@ -90,6 +110,12 @@ public static class FileCheck
             stream.Position = 0;
             try { return Tiff(new Reader(stream)) is null ? false : null; }
             catch (EndOfStreamException) { return false; }
+        }
+        if (format == "ts")
+        {
+            stream.Position = 0;
+            var r = new Reader(stream);
+            return Packets(r, everyOne: true) is { } whole ? whole >= stream.Length * 0.99 : null;
         }
         if (format == "raf") return Measure(format, stream) is null ? false : null;
         if (format is null || !Structured.Contains(format)) return null;
@@ -121,7 +147,7 @@ public static class FileCheck
 
     // ---- length of a file whose end nobody has written down ----
 
-    public static readonly string[] Searchable = ["jpg", "png", "gif", "pdf", "zip", "7z", "mp4", "webp", "wav", "avi", "mkv", "sqlite", "tiff", "orf", "raf", "rw2"];
+    public static readonly string[] Searchable = ["jpg", "png", "gif", "pdf", "zip", "7z", "mp4", "webp", "wav", "avi", "mkv", "sqlite", "tiff", "orf", "raf", "rw2", "ts"];
 
     /// <summary>Olympus writes a few KB behind the end its files name; they are added when a file is found without its size.</summary>
     public static int Margin(string format) => format == "orf" ? 8192 : 0;
@@ -136,7 +162,7 @@ public static class FileCheck
             long? length = format switch
             {
                 "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
-                "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" or "avi" => 8L + r.UInt(4), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
+                "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" => 8L + r.UInt(4), "avi" => Avi(r), "ts" => Packets(r, everyOne: false), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
                 "tiff" or "orf" => Tiff(r)?.End, "raf" => Raf(r), "rw2" => Panasonic(r), _ => null,
             };
             return length is > 16 && length <= stream.Length ? length : null;
@@ -297,7 +323,10 @@ public static class FileCheck
         while (at + 8 <= r.Length)
         {
             string kind = r.Text(at + 4, 4);
-            if (kind is not ("ftyp" or "moov" or "mdat" or "free" or "skip" or "wide" or "uuid" or "moof" or "mfra" or "sidx" or "styp" or "meta" or "udta" or "pnot")) break;
+            bool known = kind is "ftyp" or "moov" or "mdat" or "free" or "skip" or "wide" or "uuid" or "moof" or "mfra" or "sidx" or "styp" or "meta" or "udta" or "pnot";
+            // Cameras add blocks of their own. As long as something is missing they are stepped over; behind a complete film
+            // an unknown block is more likely the beginning of something else.
+            if (!known && (index && media || at == 0 || !kind.All(c => c is >= ' ' and <= '~'))) break;
             long size = r.Big(at);
             if (size == 1) size = (long)((ulong)r.Big(at + 8) << 32 | r.Big(at + 12));
             if (size < 8 || at + size > r.Length) return null;
@@ -317,7 +346,9 @@ public static class FileCheck
             stream.Position = 0;
             var r = new Reader(stream);
             if (format == "tiff") return Tiff(r)?.Kind ?? "tif";
+            if (format == "ts") return r[0] == 0x47 && r[188] == 0x47 ? "ts" : "mts";
             if (format != "mp4") return format;
+            if (r.Text(4, 4) != "ftyp") return "mov";
             string brand = r.Text(8, 4), all = r.Text(8, (int)Math.Clamp(r.Big(0) - 8L, 4, 256));
             return brand switch
             {
@@ -442,6 +473,44 @@ public static class FileCheck
         return end > 1000 ? end : null;
     }
 
+    /// <summary>A long AVI file consists of several parts of about 1 GB; only the first is called "AVI ".</summary>
+    private static long? Avi(Reader r)
+    {
+        long end = 8L + r.UInt(4);
+        try
+        {
+            while (true)
+            {
+                long next = end + (end & 1);
+                if (r.Text(next, 4) != "RIFF" || r.Text(next + 8, 4) != "AVIX") return end;
+                end = next + 8 + r.UInt(next + 4);
+            }
+        }
+        catch (EndOfStreamException) { return end; }
+    }
+
+    /// <summary>How far the packets go on in step. Such a film may end anywhere and can still be played.</summary>
+    /// <param name="everyOne">Looks at every packet; otherwise at some in every MB, which is enough to find the end of a file.</param>
+    private static long? Packets(Reader r, bool everyOne)
+    {
+        var head = new byte[Math.Min(400, r.Length)];
+        for (int i = 0; i < head.Length; i++) head[i] = r[i];
+        int size = Transport(head), sync = size == 192 ? 4 : 0;
+        if (size == 0) return null;
+        long all = r.Length / size;
+        bool InStep(long packet) => packet < all && r[packet * size + sync] == 0x47;
+        long good = 0;
+        if (everyOne) { while (InStep(good)) good++; return good * size; }
+        const int stride = 5500, group = 6; // about 1 MB
+        bool Group(long packet) { for (int i = 0; i < group; i++) if (!InStep(packet + i)) return false; return true; }
+        while (good + stride + group <= all && Group(good + stride)) good += stride;
+        while (InStep(good)) good++;
+        // The last packet may have been cut off with the film. The next file begins at a multiple of 4096 (clusters are no smaller),
+        // so a packet that reaches over one is not taken beyond it: at most 191 bytes less instead of a lost neighbour.
+        long end = good * size, edge = (end - 1) / 4096 * 4096;
+        return good < 50 ? null : edge > end - size ? edge : end;
+    }
+
     private static long? Mkv(Reader r)
     {
         (long Value, int Bytes) Number(long at)
@@ -459,7 +528,31 @@ public static class FileCheck
         long segment = 4 + n + header;
         if (header < 0 || r.Big(segment) != 0x18538067) return null;
         var (size, m) = Number(segment + 4);
-        return size < 0 ? null : segment + 4 + m + size;
+        if (size >= 0) return segment + 4 + m + size;
+        // Broken off while it was recorded: the length was never filled in. Its blocks are followed as far as they go.
+        // Seek table, description, tracks, pictures, index, tags, attachments, chapters, filler, checksum and what pictures consist of.
+        int Name(long p)
+        {
+            try { return r.Big(p) is 0x114D9B74 or 0x1549A966 or 0x1654AE6B or 0x1F43B675 or 0x1C53BB6B or 0x1254C367 or 0x1941A469 or 0x1043A770 ? 4 : r[p] is 0xEC or 0xBF or 0xE7 or 0xA3 or 0xA0 or 0xA7 or 0xAB ? 1 : 0; }
+            catch (EndOfStreamException) { return 0; }
+        }
+        long at = segment + 4 + m, end = 0;
+        try
+        {
+            while (Name(at) is > 0 and var name)
+            {
+                bool pictures = name == 4 && r.Big(at) == 0x1F43B675;
+                var (length, bytes) = Number(at + name);
+                long inside = at + name + bytes, next = inside + length;
+                // The last block was announced with its full length but never finished: what follows is something else.
+                if (length >= 0 && next <= r.Length && Name(next) > 0) { at = end = next; continue; }
+                if (!pictures) { if (length >= 0 && next == r.Length) end = next; break; }
+                end = Math.Max(end, inside);
+                at = inside; // the blocks of these pictures one by one
+            }
+        }
+        catch (EndOfStreamException) { }
+        return end > 0 ? end : null;
     }
 
     private static long? Sqlite(Reader r)
