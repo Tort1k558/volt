@@ -103,4 +103,21 @@ public class CleanerTests
         Assert.Contains(all, c => c.Id == "usertemp" && c.DefaultOn);
         Assert.Contains(all, c => c.Id == "shadercache" && !c.DefaultOn);
     }
+
+    [Fact]
+    public void Files_windows_still_needs_are_left_alone_until_the_restart()
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "package.cab");
+        File.WriteAllText(file, "x");
+        bool pending = true;
+        var category = new CleanCategory("t", [dir.Path], NotNow: () => pending);
+        Assert.Equal("restart", SystemCleaner.Analyze([category], elevated: true).Single().Blocked);
+        Assert.Equal(0, SystemCleaner.Clean([category]).Deleted); // also when the update came between looking and cleaning
+        Assert.True(File.Exists(file));
+        pending = false;
+        Assert.Null(SystemCleaner.Analyze([category], elevated: true).Single().Blocked);
+        Assert.Equal(1, SystemCleaner.Clean([category]).Deleted);
+        Assert.NotNull(SystemCleaner.DefaultCategories().Single(c => c.Id == "winupdate").NotNow);
+    }
 }

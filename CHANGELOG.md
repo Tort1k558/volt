@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Cleanup leaves downloaded Windows updates alone while Windows waits for a restart to finish installing them. The description called them "installed", which Volt does not check.
+
+### По-русски
+- Очистка не трогает скачанные обновления Windows, пока та ждёт перезагрузки, чтобы их доустановить.
+
 ## [0.109.0-alpha.1] — 2026-12-24
 
 ### Fixed

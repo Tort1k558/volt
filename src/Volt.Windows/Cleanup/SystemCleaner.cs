@@ -9,6 +9,7 @@ namespace Volt.Windows.Cleanup;
 /// <param name="Pattern">File name pattern inside the roots.</param>
 /// <param name="MinAgeHours">Only files neither created nor modified for at least this long are deleted (0 = any age); a folder below the root is cleaned only when this holds for everything in it.</param>
 /// <param name="DefaultOn">Selected by default; categories with side effects (shader caches, dumps) are off.</param>
+/// <param name="NotNow">True while Windows still needs these files, for example for an update that is finished at the next restart.</param>
 /// <param name="BlockingProcesses">Process names that must not be running (a browser holding its cache open).</param>
 public sealed record CleanCategory(
     string Id,
@@ -19,14 +20,15 @@ public sealed record CleanCategory(
     bool NeedsAdmin = false,
     IReadOnlyList<string>? BlockingProcesses = null,
     bool Recursive = true,
-    bool IsRecycleBin = false);
+    bool IsRecycleBin = false,
+    Func<bool>? NotNow = null);
 
 public sealed class CleanEstimate
 {
     public required CleanCategory Category { get; init; }
     public long Bytes { get; set; }
     public int Files { get; set; }
-    /// <summary>Why the category cannot be cleaned now: "admin", "running:chrome", or null.</summary>
+    /// <summary>Why the category cannot be cleaned now: "admin", "restart", "running:chrome", or null.</summary>
     public string? Blocked { get; set; }
     /// <summary>The largest first-level folders inside the category roots (name, bytes), biggest first.</summary>
     public List<(string Name, long Bytes)> Largest { get; set; } = [];
@@ -92,7 +94,7 @@ public static class SystemCleaner
             new("shadercache", [Path.Combine(local, "D3DSCache"), Path.Combine(local, "NVIDIA", "DXCache"), Path.Combine(local, "NVIDIA", "GLCache"),
                 Path.Combine(local, "AMD", "DxCache"), Path.Combine(local, "AMD", "DxcCache"), Path.Combine(local, "AMD", "VkCache"),
                 Path.Combine(local, "Intel", "ShaderCache")], DefaultOn: false),
-            new("winupdate", [Path.Combine(windows, "SoftwareDistribution", "Download")], DefaultOn: false, NeedsAdmin: true, MinAgeHours: 72),
+            new("winupdate", [Path.Combine(windows, "SoftwareDistribution", "Download")], DefaultOn: false, NeedsAdmin: true, MinAgeHours: 72, NotNow: () => Inventory.HealthCheck.RebootReasons().Count > 0),
             new("recyclebin", [], DefaultOn: false, IsRecycleBin: true),
         ];
     }
@@ -134,6 +136,7 @@ public static class SystemCleaner
                 e.Largest = byFolder.OrderByDescending(kv => kv.Value).Take(5).Select(kv => (kv.Key, kv.Value)).ToList();
                 if (c.NeedsAdmin && !elevated) e.Blocked = "admin";
             }
+            if (c.NotNow?.Invoke() == true) e.Blocked = "restart";
             string? running = RunningProcess(c.BlockingProcesses);
             if (running is not null) e.Blocked = "running:" + running;
             list.Add(e);
@@ -150,7 +153,7 @@ public static class SystemCleaner
         foreach (var c in categories)
         {
             cancellation.ThrowIfCancellationRequested();
-            if (RunningProcess(c.BlockingProcesses) is not null) continue;
+            if (RunningProcess(c.BlockingProcesses) is not null || c.NotNow?.Invoke() == true) continue;
             if (c.IsRecycleBin)
             {
                 var (bytes, files) = RecycleBinSize();

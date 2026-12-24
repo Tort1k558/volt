@@ -97,6 +97,7 @@ public sealed class CleanerViewModel : PageViewModel
                 {
                     null => "",
                     "admin" => Loc.T("clean.blocked.admin"),
+                    "restart" => Loc.T("clean.blocked.restart"),
                     var s when s.StartsWith("running:", StringComparison.Ordinal) => Loc.F("clean.blocked.running", s[8..] switch
                     {
                         "chrome" => "Google Chrome", "msedge" => "Microsoft Edge", "brave" => "Brave", "browser" => "Yandex Browser",

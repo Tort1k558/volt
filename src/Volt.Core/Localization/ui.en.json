@@ -627,7 +627,7 @@
   "clean.cat.shadercache": "Shader caches (DirectX, NVIDIA, AMD, Intel)",
   "clean.cat.shadercache.desc": "Off by default: games rebuild shaders and may stutter on the first run afterwards",
   "clean.cat.winupdate": "Downloaded Windows updates",
-  "clean.cat.winupdate.desc": "Installed update packages older than 3 days",
+  "clean.cat.winupdate.desc": "Downloaded packages older than 3 days. If Windows needs one again, it downloads it again",
   "clean.cat.recyclebin": "Recycle Bin",
   "clean.cat.recyclebin.desc": "Off by default: deleted files cannot be restored afterwards",
   "nav.health": "Health check",
@@ -2261,5 +2261,6 @@
   "space.interrupted.moved": "Moving a folder had been interrupted. It is finished now: {0} leads to {1}.",
   "space.interrupted.back": "Moving a folder had been interrupted. The files are back in {0}.",
   "space.interrupted.ask": "Moving {0} had been interrupted, and a program has created a new folder there. Your files are in {1}.",
-  "space.interrupted.later": "Moving {0} had been interrupted and could not be finished yet: {1}. Volt tries again at the next start."
+  "space.interrupted.later": "Moving {0} had been interrupted and could not be finished yet: {1}. Volt tries again at the next start.",
+  "clean.blocked.restart": "Restart the PC first: Windows still needs these files for an update."
 }
