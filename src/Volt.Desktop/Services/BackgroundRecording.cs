@@ -41,7 +41,7 @@ public sealed class BackgroundRecording : IDisposable
         };
         _recorder.Start(info, hub.Devices, hub.Metrics, VoltDatabase.KindBackground);
         hub.FrameReady += _recorder.OnFrame;
-        _trimTimer = new System.Threading.Timer(_ => _recorder?.TrimTo(WindowMs), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        _trimTimer = new System.Threading.Timer(_ => _recorder?.TrimTo(WindowMs), null, TimeSpan.FromMilliseconds(SessionRecorder.StoreBackgroundMs), TimeSpan.FromMilliseconds(SessionRecorder.StoreBackgroundMs));
     }
 
     /// <summary>Stops the rolling recording and deletes it (normal exit or the feature switched off).</summary>

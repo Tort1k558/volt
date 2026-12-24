@@ -15,6 +15,12 @@ public sealed class SessionRecorder : IDisposable
     public const int SecureIntervalMs = 1000, StoreIntervalMs = 60_000;
     /// <summary>Without a crash log (it could not be created) the database itself has to be kept up to date.</summary>
     private const int StoreWithoutLogMs = 2000;
+    /// <summary>
+    /// The rolling recording runs all day. Every sensor has a place of its own in the database, so each batch and each trim
+    /// touches more than a hundred pages whether it brings one minute or five; the log keeps the newest seconds safe anyway.
+    /// </summary>
+    public const int StoreBackgroundMs = 300_000;
+    private int _storeIntervalMs = StoreIntervalMs;
     public const long MinFreeBytes = 200L * 1024 * 1024;
 
     private readonly VoltDatabase _db;
@@ -93,6 +99,7 @@ public sealed class SessionRecorder : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log = null; }
             (_frames, _framePresents, _frameActivity) = ([], [], []);
             _secured = 0;
+            _storeIntervalMs = kind == VoltDatabase.KindBackground ? StoreBackgroundMs : StoreIntervalMs;
             _sinceStored.Restart();
             _offsetBase = -1;
             _lastOffset = 0;
@@ -219,7 +226,7 @@ public sealed class SessionRecorder : IDisposable
             _frameActivity.AddRange(activity);
             if (_log is not null) Volatile.Write(ref _secured, _nextSeq + _frames.Count);
 
-            bool stored = !(store || full || _sinceStored.ElapsedMilliseconds >= (_log is null ? StoreWithoutLogMs : StoreIntervalMs)) || Store();
+            bool stored = !(store || full || _sinceStored.ElapsedMilliseconds >= (_log is null ? StoreWithoutLogMs : _storeIntervalMs)) || Store();
             if (full) AutoStop(SessionStatus.StoppedLowDisk);
             return stored && !full;
         }

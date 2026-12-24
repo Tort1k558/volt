@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.95.0-alpha.1] — 2026-12-24
+
+### Changed
+- **Waiting in the tray, Volt writes about a third as much to the drive.** The rolling recording was stored and trimmed every minute, which touches more than a hundred places of the database each time. It now happens every five minutes. The newest seconds go into the safety file at once, as before, so a crash costs no more than it did.
+
+### Tested
+- Three hours of the rolling recording with 126 sensors, simulated: 15 KB/s instead of about 50 once the window is full. The packaged program was ended by force before the first batch was stored; the recording came back.
+- Processor time and memory in the tray against version 0.76, measured in turn: 0.28 % and 0.26 %, 142 and 144 MB, no difference beyond the usual spread.
+
+### По-русски
+- **В фоне Volt пишет на диск примерно втрое меньше.** Последние секунды по-прежнему сохраняются сразу, поэтому при сбое ничего лишнего не теряется.
+
 ## [0.94.0-alpha.1] — 2026-12-24
 
 ### Added
