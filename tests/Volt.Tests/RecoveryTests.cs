@@ -348,6 +348,63 @@ public class RecoveryTests
         Assert.Equal(zip, Got(f));
     }
 
+    /// <summary>A FAT16 volume with two copies of the table and three files, the first of them in two pieces.</summary>
+    private static (byte[] Drive, byte[][] Files) TwoTables()
+    {
+        var fat = new Fat16();
+        fat.Data[16] = 2;
+        var d = new byte[fat.Data.Length + 20 * 512];
+        fat.Data.AsSpan(0, 512).CopyTo(d);
+        const int root = 41 * 512, clusters = 42 * 512;
+        var files = Enumerable.Range(0, 3).Select(i => { var b = new byte[1500]; new Random(i).NextBytes(b); return b; }).ToArray();
+        int[][] places = [[10, 11, 40], [20, 21, 22], [30, 31, 32]];
+        for (int f = 0; f < 3; f++)
+        {
+            Entry($"FILE{f}   DAT", 0x20, places[f][0], 1500).CopyTo(d, root + f * 32);
+            for (int k = 0; k < 3; k++)
+            {
+                files[f].AsSpan(k * 512, Math.Min(512, 1500 - k * 512)).CopyTo(d.AsSpan(clusters + (places[f][k] - 2) * 512));
+                foreach (int table in new[] { 512, 21 * 512 }) BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(table + places[f][k] * 2), (ushort)(k < 2 ? places[f][k + 1] : 0xFFFF));
+            }
+        }
+        return (d, files);
+    }
+
+    private static (LostVolume Volume, List<LostFile> Files) Inspected(byte[] drive)
+    {
+        var volume = FileRecovery.Open(new MemorySource(drive));
+        volume.Inspect(default);
+        var files = volume.Deleted(_ => { }, default);
+        FileRecovery.Assess(volume, files, 1, _ => { }, default);
+        return (volume, files.OrderBy(f => f.Name).ToList());
+    }
+
+    [Fact]
+    public void The_second_copy_of_a_fat_steps_in_for_a_damaged_first_one()
+    {
+        var (drive, files) = TwoTables();
+        Assert.False(Inspected(drive).Volume.AlsoExisting); // a sound drive lists only what was deleted
+        Assert.Empty(Inspected(drive).Files);
+        drive.AsSpan(512, 512).Clear();
+        var (volume, found) = Inspected(drive);
+        Assert.True(volume.TableDamaged);
+        Assert.Equal(files, found.Select(Got)); // also the one in pieces
+        new Random(9).NextBytes(drive.AsSpan(512, 512)); // noise instead of a hole
+        Assert.Equal(files, Inspected(drive).Files.Select(Got));
+    }
+
+    [Fact]
+    public void Without_any_fat_existing_files_are_read_on_from_their_beginning()
+    {
+        var (drive, files) = TwoTables();
+        drive.AsSpan(512, 40 * 512).Clear();
+        var (volume, found) = Inspected(drive);
+        Assert.True(volume.TableDamaged);
+        Assert.Equal(3, found.Count);
+        Assert.Equal(files[1..], found.Skip(1).Select(Got));
+        Assert.All(found, f => Assert.True(f.Guessed && f.State != LostState.Whole)); // it is a guess, and it says so
+    }
+
     [Fact]
     public void An_encrypted_drive_is_not_taken_for_a_damaged_one()
     {

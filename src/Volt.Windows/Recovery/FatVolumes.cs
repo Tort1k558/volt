@@ -20,7 +20,12 @@ internal sealed class FatVolume : LostVolume
     public override int Cluster { get; }
     public override long ClusterBase { get; }
     public override long Clusters { get; }
-    public override bool IsFree(long c) => c >= 0 && c < Clusters && _fat[c + 2] == 0;
+    public override bool IsFree(long c) => c >= 0 && c < Clusters && (_fat[c + 2] == 0 || SearchUnclaimed && _claimed is { } own && !own[(int)c + 2]);
+
+    /// <summary>Clusters that belong to a folder or file the main folder leads to.</summary>
+    private System.Collections.BitArray? _claimed;
+    /// <summary>Existing files whose chain was broken and has been filled in: the clusters that follow, unless another file begins there.</summary>
+    private readonly HashSet<uint> _filled = [];
 
     public static bool Looks(byte[] b) => BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(11)) is 512 or 1024 or 2048 or 4096 && b[13] != 0 && (b[13] & (b[13] - 1)) == 0
         && BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(14)) != 0 && b[16] is 1 or 2;
@@ -38,8 +43,35 @@ internal sealed class FatVolume : LostVolume
         _fat32 = Clusters >= 65525;
         _rootCluster = _fat32 ? U32(b, 44) : 0;
 
-        var raw = new byte[fatSectors * sector];
-        for (int at = 0; at < raw.Length; at += 1 << 20) source.Read((long)reserved * sector + at, raw.AsSpan(at, Math.Min(1 << 20, raw.Length - at)));
+        // FAT32 may keep only one of the copies up to date.
+        bool mirrored = !_fat32 || (b[40] & 0x80) == 0;
+        var raw = Table(mirrored ? 0 : Math.Min(b[40] & 15, copies - 1));
+        if (mirrored && copies > 1)
+        {
+            var spare = Table(1);
+            for (int at = 0; at < raw.Length; at += 512)
+            {
+                Span<byte> one = raw.AsSpan(at, Math.Min(512, raw.Length - at)), two = spare.AsSpan(at, one.Length);
+                if (one.SequenceEqual(two) || Doubt(one) <= Doubt(two)) continue;
+                two.CopyTo(one);
+                TableDamaged = AlsoExisting = true;
+            }
+        }
+        byte[] Table(int copy)
+        {
+            var table = new byte[fatSectors * sector];
+            for (int at = 0; at < table.Length; at += 1 << 20) source.Read((reserved + copy * fatSectors) * sector + at, table.AsSpan(at, Math.Min(1 << 20, table.Length - at)));
+            return table;
+        }
+        // Links that lead nowhere speak against a copy; an empty piece where the other has something is a hole.
+        int Doubt(ReadOnlySpan<byte> part)
+        {
+            if (!part.ContainsAnyExcept((byte)0)) return 1;
+            int wrong = 0;
+            if (_fat32) for (int i = 0; i + 4 <= part.Length; i += 4) { uint v = U32(part, i) & 0x0FFFFFFF; if (v == 1 || v >= Clusters + 2 && v < 0x0FFFFFF0) wrong += 2; }
+            else if (Clusters >= 4085) for (int i = 0; i + 2 <= part.Length; i += 2) { uint v = U16(part, i); if (v == 1 || v >= Clusters + 2 && v < 0xFFF0) wrong += 2; }
+            return wrong;
+        }
         _fat = new uint[Clusters + 2];
         for (int i = 0; i < _fat.Length; i++)
             _fat[i] = _fat32 ? U32(raw, i * 4) & 0x0FFFFFFF : Clusters >= 4085 ? U16(raw, i * 2) : (uint)(U16(raw, i * 3 / 2) >> (i % 2 * 4) & 0xFFF);
@@ -156,6 +188,95 @@ internal sealed class FatVolume : LostVolume
     private static uint U32(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt32LittleEndian(b[at..]);
     private long Offset(uint cluster) => ClusterBase + (cluster - 2L) * Cluster;
     private bool Exists(uint cluster) => cluster >= 2 && cluster < _fat.Length;
+
+    private const uint End = 0x0FFFFFFF;
+
+    public override void Inspect(CancellationToken token)
+    {
+        if (_former) return;
+        var claimed = new System.Collections.BitArray(_fat.Length);
+        var files = new List<(uint Start, long Size)>();
+        var visited = new HashSet<uint>();
+        var queue = new Queue<uint>();
+        int broken = 0, seen = 0;
+        // Clusters in use that no link leads to: beginnings of chains, or what follows after a hole in the table.
+        var led = new System.Collections.BitArray(_fat.Length);
+        for (int i = 2; i < _fat.Length; i++) if (Exists(_fat[i])) led[(int)_fat[i]] = true;
+        bool Loose(uint c) => _fat[c] == 0 || !led[(int)c];
+        uint? Further(uint after)
+        {
+            var buffer = new byte[Cluster];
+            for (uint c = after + 1; Exists(c) && c < after + 65536; c++)
+            {
+                if (_fat[c] == 0 || led[(int)c] || visited.Contains(c)) continue;
+                Source.Read(Offset(c), buffer);
+                if (buffer[0] != '.' && Entries(buffer)) return c;
+            }
+            return null;
+        }
+        void Look(byte[] data)
+        {
+            foreach (var item in Items(data, false))
+            {
+                seen++;
+                if (item.Deleted || !Exists(item.Start)) continue;
+                if (item.Folder) { if (visited.Add(item.Start)) queue.Enqueue(item.Start); }
+                else if (item.Size > 0) files.Add((item.Start, item.Size));
+            }
+        }
+        byte[] Whole(uint start)
+        {
+            // A folder always ends with a mark; a link to nowhere means that the table is damaged here.
+            var part = new byte[Cluster];
+            uint c = start;
+            for (int n = 0; n < 65536; n++)
+            {
+                visited.Add(c);
+                if (Exists(_fat[c])) { c = _fat[c]; continue; }
+                if (_fat[c] != 0) break;
+                broken++;
+                Source.Read(Offset(c), part);
+                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, visited) ?? NextEntries(c, visited);
+                if (part[Cluster - 32] != 0 && Further(c) is { } loose && (next is null || loose < next)) next = loose;
+                _fat[c] = next ?? End;
+                if (next is null) break;
+                c = next.Value;
+            }
+            return Chain(start);
+        }
+        if (_fat32) { if (Exists(_rootCluster)) Look(Whole(_rootCluster)); }
+        else { var root = new byte[_rootBytes]; Source.Read(_rootOffset, root); Look(root); }
+        if (seen == 0 && _fat.Skip(2).Where(x => x != 0).Take(64).Count() == 64) { MustSearch = AlsoExisting = true; BrokenFolders++; }
+        while (queue.TryDequeue(out uint folder))
+        {
+            token.ThrowIfCancellationRequested();
+            var data = Whole(folder);
+            if (data.Length < 64 || data[0] != '.') { BrokenFolders++; continue; }
+            Look(data);
+        }
+
+        var starts = files.Select(x => x.Start).Concat(visited).ToHashSet();
+        foreach (var (start, size) in files.OrderBy(x => x.Start))
+        {
+            token.ThrowIfCancellationRequested();
+            uint c = start;
+            for (long left = (size + Cluster - 1) / Cluster - 1; ; left--)
+            {
+                if (left <= 0) { if (_fat[c] == 0) _fat[c] = End; break; }
+                if (Exists(_fat[c])) { c = _fat[c]; continue; }
+                if (_fat[c] != 0) break; // shorter than it should be: that is how it is
+                uint next = c + 1;
+                while (Exists(next) && (!Loose(next) || starts.Contains(next))) next++;
+                if (_filled.Add(start)) broken++;
+                if (!Exists(next)) { _fat[c] = End; break; }
+                (_fat[c], c) = (next, next);
+            }
+        }
+        // On a drive in use a file may just be growing; a damaged table shows in many places.
+        if (broken >= 3) TableDamaged = AlsoExisting = true;
+        foreach (uint start in starts) { uint c = start; for (int n = 0; Exists(c) && !claimed[(int)c] && n < _fat.Length; n++, c = _fat[c]) claimed[(int)c] = true; }
+        _claimed = claimed;
+    }
 
     private byte[] Chain(uint start)
     {
@@ -298,6 +419,7 @@ internal sealed class FatVolume : LostVolume
         var anchors = new List<(DateTime Time, uint Start)>();
         var seeds = Seeds();
         int nameless = 0;
+        bool strayed = false;
         for (int done = 0; ; done++)
         {
             token.ThrowIfCancellationRequested();
@@ -305,7 +427,9 @@ internal sealed class FatVolume : LostVolume
             {
                 if (!seeds.TryDequeue(out uint seed)) break;
                 if (!visited.Add(seed)) continue;
-                folder = (Nameless(++nameless), DeletedFolder(seed, visited), true, seed);
+                strayed = true;
+                // In use although no folder leads to it: the folder above has lost its list.
+                folder = !_former && _fat[seed] != 0 ? (Nameless(++nameless), Chain(seed), false, seed) : (Nameless(++nameless), DeletedFolder(seed, visited), true, seed);
             }
             foreach (var item in Items(folder.Data, folder.Deleted))
             {
@@ -319,13 +443,13 @@ internal sealed class FatVolume : LostVolume
                     if (place is { } p && visited.Add(p)) queue.Enqueue((path, DeletedFolder(p, visited), true, p));
                     continue;
                 }
-                if (AlsoExisting && !item.Deleted && item.Size > 0 && start != 0)
+                if ((AlsoExisting || strayed) && !item.Deleted && item.Size > 0 && start != 0)
                 {
                     var used = new List<uint>();
                     for (uint c = start; Exists(c) && used.Count < (item.Size + Cluster - 1) / Cluster; c = _fat[c]) used.Add(c);
                     var pieces = Join(used, item.Size);
                     long covered = pieces.Sum(e => e.Length);
-                    result.Add(new LostFile { Name = item.Name, Folder = folder.Path, Size = item.Size, Source = LostSource.FileTable, Existing = true, ModifiedUtc = item.Modified, Newest = item.Modified ?? default, Blocks = Source, Extents = pieces, Intact = covered < item.Size ? (double)covered / item.Size : 1 });
+                    result.Add(new LostFile { Name = item.Name, Folder = folder.Path, Size = item.Size, Source = LostSource.FileTable, Existing = true, Guessed = _filled.Contains(start), ModifiedUtc = item.Modified, Newest = item.Modified ?? default, Blocks = Source, Extents = pieces, Intact = covered < item.Size ? (double)covered / item.Size : 1 });
                 }
                 if (!item.Deleted || item.Size <= 0 || start == 0) continue;
                 pending.Add((item, folder.Path, folder.Near));
@@ -508,9 +632,17 @@ internal sealed class ExFatVolume : LostVolume
     public override int Cluster { get; }
     public override long ClusterBase { get; }
     public override long Clusters { get; }
-    public override bool IsFree(long c) => c >= 0 && c < Clusters && (_bitmap[c >> 3] & 1 << (int)(c & 7)) == 0;
+    public override bool IsFree(long c) => c >= 0 && c < Clusters && (Unused(c) || SearchUnclaimed && _claimed is { } own && !own[(int)c + 2]);
+    private bool Unused(long c) => (_bitmap[c >> 3] & 1 << (int)(c & 7)) == 0;
+    private System.Collections.BitArray? _claimed;
+    /// <summary>The main folder is gone, and with it the way to the map of free space.</summary>
+    private readonly bool _rootLost;
+    private readonly List<(uint Start, long Size)> _own = [];
+    /// <summary>Existing files whose lost chain was filled in by what lies next.</summary>
+    private readonly HashSet<uint> _filled = [];
 
-    public ExFatVolume(IBlockSource source, byte[] b) : base(source)
+    /// <param name="trusted">The header stands where it belongs. A spare one may be left from an earlier file system and must prove itself.</param>
+    public ExFatVolume(IBlockSource source, byte[] b, bool trusted = false) : base(source)
     {
         int sectorShift = b[108], clusterShift = b[109];
         if (sectorShift is < 9 or > 12 || sectorShift + clusterShift > 25) throw new IOException("The file system header is damaged.");
@@ -526,8 +658,93 @@ internal sealed class ExFatVolume : LostVolume
         _bitmap = new byte[(Clusters + 7) / 8];
         var root = Data(_root, long.MaxValue, false, deleted: false);
         for (int at = 0; at + 32 <= root.Length && root[at] != 0; at += 32)
-            if (root[at] == 0x81) { var map = Data(U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)), true, deleted: false); map.AsSpan(0, Math.Min(map.Length, _bitmap.Length)).CopyTo(_bitmap); return; }
-        throw new IOException("The map of free space could not be read.");
+            if (root[at] == 0x82) _own.Add((U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24))));
+        for (int at = 0; at + 32 <= root.Length && root[at] != 0; at += 32)
+            if (root[at] == 0x81) { _own.Add((U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)))); var map = Data(U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)), true, deleted: false); map.AsSpan(0, Math.Min(map.Length, _bitmap.Length)).CopyTo(_bitmap); return; }
+        if (!trusted || Clusters <= 0 || ClusterBase + (Clusters - 1) * Cluster > source.Length || !Exists(_root)) throw new IOException("The map of free space could not be read.");
+        _rootLost = MustSearch = AlsoExisting = true;
+        BrokenFolders = 1;
+    }
+
+    public override void Inspect(CancellationToken token)
+    {
+        if (_former || _rootLost) return;
+        var claimed = new System.Collections.BitArray(_fat.Length);
+        void Claim(uint start, long size)
+        {
+            for (long c = start, end = start + (size + Cluster - 1) / Cluster; c < end && c < _fat.Length; c++) claimed[(int)c] = true;
+        }
+        void Links(uint start) { for (uint c = start; Exists(c) && !claimed[(int)c]; c = _fat[c]) claimed[(int)c] = true; }
+        foreach (var (start, size) in _own) Claim(start, size);
+        Links(_root);
+        var visited = new HashSet<uint> { _root };
+        var queue = new Queue<byte[]>([Data(_root, long.MaxValue, false, false)]);
+        var pieces = new List<(uint Start, long Clusters)>();
+        var part = new byte[Cluster];
+        int broken = 0, empty = 0;
+        while (queue.TryDequeue(out var d))
+        {
+            token.ThrowIfCancellationRequested();
+            for (int at = 0; at + 96 <= d.Length && d[at] != 0; at += 32)
+            {
+                if ((d[at] & 0x80) == 0 || Set(d, at) is not { } set) continue;
+                at += (set.Length / 32 - 1) * 32;
+                bool contiguous = (set[33] & 2) != 0, folder = (set[4] & 0x10) != 0;
+                uint start = U32(set, 52);
+                long size = BinaryPrimitives.ReadInt64LittleEndian(set.AsSpan(56)), need = (size + Cluster - 1) / Cluster;
+                if (size <= 0 || !Exists(start)) continue;
+                if (contiguous) Claim(start, size);
+                else if (!folder) { claimed[(int)start] = true; pieces.Add((start, need)); }
+                if (!folder || !visited.Add(start)) continue;
+                if (!contiguous)
+                {
+                    // The next piece of a folder consists of entries again.
+                    uint c = start;
+                    for (long left = need - 1; left > 0 && Exists(c); left--)
+                    {
+                        if (_fat[c] == 0)
+                        {
+                            broken++;
+                            uint next = c + 1;
+                            for (; Exists(next) && next < c + 65536; next++) { if (Unused(next - 2) || claimed[(int)next]) continue; Source.Read(ClusterBase + (next - 2L) * Cluster, part); if (HoldsEntries(part)) break; }
+                            _fat[c] = Exists(next) && next < c + 65536 ? next : uint.MaxValue;
+                        }
+                        c = _fat[c];
+                    }
+                    Links(start);
+                }
+                var data = Data(start, size, contiguous, false);
+                if (data.Length == 0 || data[0] == 0) empty++; else queue.Enqueue(data);
+            }
+        }
+        // Files in pieces: where the chain is gone, the next cluster in use that belongs to nobody else.
+        foreach (var (start, need) in pieces.OrderBy(p => p.Start))
+        {
+            token.ThrowIfCancellationRequested();
+            uint c = start;
+            bool filled = false;
+            for (long left = need - 1; left > 0 && Exists(c); left--)
+            {
+                if (_fat[c] == 0)
+                {
+                    filled = true;
+                    uint next = c + 1;
+                    while (Exists(next) && (claimed[(int)next] || Unused(next - 2))) next++;
+                    _fat[c] = Exists(next) ? next : uint.MaxValue;
+                }
+                c = _fat[c];
+                if (Exists(c)) claimed[(int)c] = true;
+            }
+            if (filled) { broken++; _filled.Add(start); }
+        }
+        if (broken >= 2) TableDamaged = AlsoExisting = true;
+        bool unclaimed = false;
+        for (long c = 0; c < Clusters; c++)
+            if (claimed[(int)c + 2]) _bitmap[c >> 3] |= (byte)(1 << (int)(c & 7)); // the map itself may be damaged
+            else if (!Unused(c)) unclaimed = true;
+        // An empty folder is nothing special, unless something in use belongs to nobody.
+        if (unclaimed && empty > 0) BrokenFolders = 1;
+        _claimed = claimed;
     }
 
     private static ushort U16(ReadOnlySpan<byte> b, int at) => BinaryPrimitives.ReadUInt16LittleEndian(b[at..]);
@@ -722,6 +939,7 @@ internal sealed class ExFatVolume : LostVolume
         var stray = Stray.Select(c => (uint)(c + 2)).ToHashSet();
         var seeds = Seeds(stray);
         int nameless = 0;
+        bool strayed = false;
         for (int done = 0; ; done++)
         {
             token.ThrowIfCancellationRequested();
@@ -738,7 +956,8 @@ internal sealed class ExFatVolume : LostVolume
                     joined.Write(part);
                     if (part[Cluster - 32] == 0 || !stray.Contains(++c) || !visited.Add(c)) break;
                 }
-                folder = (Nameless(++nameless), joined.ToArray(), true);
+                strayed = true;
+                folder = (Nameless(++nameless), joined.ToArray(), !_rootLost && (_former || Unused(seed - 2)));
             }
             var d = folder.Data;
             for (int at = 0; at + 96 <= d.Length; at += 32)
@@ -761,8 +980,9 @@ internal sealed class ExFatVolume : LostVolume
                     queue.Enqueue((folder.Path.Length == 0 ? name : folder.Path + "\\" + name, Data(start, size, contiguous, deleted), deleted));
                     continue;
                 }
-                if (!deleted && !AlsoExisting || size <= 0 || !Exists(start)) continue;
+                if (!deleted && !AlsoExisting && !strayed || size <= 0 || !Exists(start)) continue;
                 var (extents, guessed) = Follow(start, size, contiguous);
+                guessed |= !deleted && _filled.Contains(start);
                 var modified = FatVolume.Date(U16(set, 14), U16(set, 12));
                 var created = FatVolume.Date(U16(set, 10), U16(set, 8));
                 long covered = extents.Sum(e => e.Length);

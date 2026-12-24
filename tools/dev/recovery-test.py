@@ -207,4 +207,4 @@ def main():
         print('examples not restored:', [m for m in missing if m[2] in ('Whole', 'not listed')][:6] or missing[:4])
 
 
-main()
+if __name__ == '__main__': main()

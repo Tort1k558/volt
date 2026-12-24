@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.96.0-alpha.1] — 2026-12-24
+
+### Added
+- **Damaged flash drives and memory cards (FAT32, exFAT) give their files back, and Volt says what is damaged.** Until now it silently showed only a part or nothing.
+  - FAT32 keeps two copies of its table; the sound one is used, piece by piece.
+  - When both are damaged, or the only one of exFAT, existing files are read on from their beginning, around the other files. That is a guess and marked as one.
+  - When the main folder is gone, Volt searches the whole drive by itself and finds the other folders; those directly below it lose only their own name.
+  - Existing files are listed in all these cases, because Windows can no longer open them.
+
+### Tested
+- On images built in a file, 358 existing and 162 deleted files, a tenth of them in pieces (new: `tools/dev/wounded-flash.py`). Existing files brought back whole, before and now: first table of FAT32 damaged 0 and 358, both tables 0 and 335, main folder 0 and 337 (299 with their names); exFAT table 0 and 299, 357 with the thorough search. On sound images nothing changes. No drive with real damage was available, and the images were not checked against Windows.
+
+### По-русски
+- **С повреждённых флешек и карт памяти (FAT32, exFAT) возвращаются и живые файлы**, которые Windows уже не открывает. Раньше Volt молча показывал только часть или ничего.
+- На FAT32 он берёт уцелевшую вторую копию таблицы.
+
 ## [0.95.0-alpha.1] — 2026-12-24
 
 ### Changed

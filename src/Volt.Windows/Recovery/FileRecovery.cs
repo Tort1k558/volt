@@ -35,8 +35,10 @@ public sealed record RecoveryOptions
 /// <param name="ShadowCopies">Shadow copies that were looked through.</param>
 /// <param name="LostUnlisted">Lost files of no usual personal kind; only counted, there can be a million of them.</param>
 /// <param name="BrokenRecords">Damaged records of the file table: files whose name and place are lost.</param>
+/// <param name="BrokenFolders">Folders of FAT or exFAT whose list of contents is gone.</param>
+/// <param name="TableDamaged">The table of clusters is damaged; existing files are listed as well.</param>
 /// <param name="Hidden">Files of Windows and programs that were left out.</param>
-public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0);
+public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0, int BrokenFolders = 0, bool TableDamaged = false);
 
 public sealed record RestoreResult(int Written, int Complete, int Broken, int Failed, long Bytes, IReadOnlyList<string> Errors);
 
@@ -90,6 +92,8 @@ public sealed class FileRecovery : IDisposable
         volume.OnlyPersonal = !options.SystemFiles;
         bool unknown = volume is UnknownVolume;
         bool thorough = options.ByContent;
+        volume.Inspect(token);
+        if (volume.MustSearch) thorough = true;
         if (thorough || volume.AlsoExisting) volume.FindUnclaimed(token);
         // Windows cannot open this drive and the table has lost files as well: the quick way would miss too much.
         if (volume.AlsoExisting && volume.BrokenRecords > 0) thorough = true;
@@ -129,7 +133,7 @@ public sealed class FileRecovery : IDisposable
             files.AddRange(content);
         }
         var drive = source as VolumeSource;
-        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords);
+        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged);
     }
 
     /// <summary>The volume as it is, by its spare header, or as an unknown one.</summary>

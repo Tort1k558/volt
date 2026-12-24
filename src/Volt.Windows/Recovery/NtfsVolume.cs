@@ -46,6 +46,14 @@ internal abstract class LostVolume(IBlockSource source)
     /// <summary>While true, space that is marked as in use but belongs to nobody counts as free.</summary>
     public bool SearchUnclaimed { get; set; }
     public virtual void FindUnclaimed(CancellationToken token) { }
+    /// <summary>Walks through the existing folders, repairs in memory what can be concluded, and notes what is damaged.</summary>
+    public virtual void Inspect(CancellationToken token) { }
+    /// <summary>The table of clusters is damaged: Windows shows the files, but cannot read them properly.</summary>
+    public bool TableDamaged { get; protected set; }
+    /// <summary>Folders whose list of contents is gone.</summary>
+    public int BrokenFolders { get; protected set; }
+    /// <summary>The main folder is gone: without reading everything nothing would be found.</summary>
+    public bool MustSearch { get; protected set; }
     /// <summary>Lists of contents of folders found while everything was read.</summary>
     public IReadOnlyList<long> StrayIndexes { get; set; } = [];
     /// <summary>Gives files found by content their names back, where that is certain. Returns how many.</summary>
@@ -73,7 +81,7 @@ internal abstract class LostVolume(IBlockSource source)
         source.Read(0, boot);
         string name = Encoding.ASCII.GetString(boot, 3, 8);
         if (name == "NTFS    ") return new NtfsVolume(source, boot);
-        if (name == "EXFAT   ") return new ExFatVolume(source, boot);
+        if (name == "EXFAT   ") return new ExFatVolume(source, boot, trusted: true);
         if (boot[510] == 0x55 && boot[511] == 0xAA && FatVolume.Looks(boot)) return new FatVolume(source, boot);
         if (name == "-FVE-FS-") throw new LockedVolumeException();
         throw new NotSupportedException("This file system is not supported.");
