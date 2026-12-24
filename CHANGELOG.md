@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.130.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Two drives of the same model are told apart.** Both could show the SMART values of one of them, so a dying drive could look healthy. Drive letters went to the first one, and Home listed only one of them. Each drive now has its own values and letters; where Volt cannot tell which values belong to which drive, it shows none.
+- A drive that answers with empty counters no longer gets the green tick of an examined one, and "0 °C" is not shown as a temperature.
+
+### Changed
+- **The page "Graphics card" is of use with every card**: it speaks about the card that is there and leads to the stress test and the sensors. Before, owners of NVIDIA and Intel cards found two lines of text.
+- Names of drives are no longer cut off in narrow windows.
+
+### Tested
+- On the servers of GitHub, which have two equal virtual drives. SMART of two equal real drives is covered by a test only; no such PC was at hand.
+
+### По-русски
+- **Два диска одной модели больше не путаются**: раньше у обоих могли быть показатели SMART одного из них, и умирающий диск выглядел исправным.
+- Страница «Видеокарта» полезна и владельцам NVIDIA и Intel.
+
 ## [0.129.0-alpha.1] — 2026-12-24
 
 ### Fixed
