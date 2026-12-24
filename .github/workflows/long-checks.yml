@@ -11,7 +11,7 @@ on:
         description: Old versions to update from, separated by commas
         default: '0.70.0,0.85.0,0.92.0,0.107.0,0.120.0'
       minutes:
-        description: How long to watch memory and handles
+        description: Minutes to watch memory and handles, 0 = not at all
         default: '100'
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         shell: powershell
         run: |
           ./tools/dev/update-matrix.ps1 -From '${{ inputs.from }}' -To '${{ inputs.version }}' -Python python *>&1 | Tee-Object updates.log
-          if (Select-String updates.log -Pattern 'NOT UPDATED|DID NOT GO BACK|did not end|settings kept: False|no download') { exit 1 }
+          if (Select-String updates.log -Pattern 'NOT UPDATED|DID NOT GO BACK|did not end|settings kept: False|runs: False|no download') { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -35,6 +35,7 @@ jobs:
           path: updates.log
 
   growth:
+    if: inputs.minutes != '0'
     runs-on: windows-latest
     timeout-minutes: 240
     steps:
