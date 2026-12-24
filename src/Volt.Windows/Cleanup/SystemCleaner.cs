@@ -10,7 +10,7 @@ namespace Volt.Windows.Cleanup;
 /// <param name="MinAgeHours">Only files neither created nor modified for at least this long are deleted (0 = any age); a folder below the root is cleaned only when this holds for everything in it.</param>
 /// <param name="DefaultOn">Selected by default; categories with side effects (shader caches, dumps) are off.</param>
 /// <param name="NotNow">True while Windows still needs these files, for example for an update that is finished at the next restart.</param>
-/// <param name="BlockingProcesses">Process names that must not be running (a browser holding its cache open).</param>
+/// <param name="Owners">Folder and the process it belongs to: while that runs (a browser with its cache open), the folder is left alone and the others are cleaned.</param>
 public sealed record CleanCategory(
     string Id,
     IReadOnlyList<string> Roots,
@@ -18,7 +18,7 @@ public sealed record CleanCategory(
     double MinAgeHours = 0,
     bool DefaultOn = true,
     bool NeedsAdmin = false,
-    IReadOnlyList<string>? BlockingProcesses = null,
+    IReadOnlyDictionary<string, string>? Owners = null,
     bool Recursive = true,
     bool IsRecycleBin = false,
     Func<bool>? NotNow = null);
@@ -30,6 +30,8 @@ public sealed class CleanEstimate
     public int Files { get; set; }
     /// <summary>Why the category cannot be cleaned now: "admin", "restart", "running:chrome", or null.</summary>
     public string? Blocked { get; set; }
+    /// <summary>Processes whose folders are left out because they are running, although others of the category can be cleaned.</summary>
+    public IReadOnlyList<string> Running { get; set; } = [];
     /// <summary>The largest first-level folders inside the category roots (name, bytes), biggest first.</summary>
     public List<(string Name, long Bytes)> Largest { get; set; } = [];
 }
@@ -53,33 +55,32 @@ public static class SystemCleaner
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        string[] chromium =
+        (string Root, string Process)[] chromium =
         [
-            Path.Combine(local, "Google", "Chrome", "User Data"),
-            Path.Combine(local, "Microsoft", "Edge", "User Data"),
-            Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"),
-            Path.Combine(local, "Yandex", "YandexBrowser", "User Data"),
-            Path.Combine(local, "Vivaldi", "User Data"),
+            (Path.Combine(local, "Google", "Chrome", "User Data"), "chrome"),
+            (Path.Combine(local, "Microsoft", "Edge", "User Data"), "msedge"),
+            (Path.Combine(local, "BraveSoftware", "Brave-Browser", "User Data"), "brave"),
+            (Path.Combine(local, "Yandex", "YandexBrowser", "User Data"), "browser"),
+            (Path.Combine(local, "Vivaldi", "User Data"), "vivaldi"),
         ];
-        var chromiumCaches = new List<string>();
-        foreach (string root in chromium.Where(Directory.Exists))
+        var browsers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (root, process) in chromium.Where(c => Directory.Exists(c.Root)))
         {
             foreach (string profile in SafeDirectories(root))
             {
                 string name = Path.GetFileName(profile);
                 if (name != "Default" && !name.StartsWith("Profile ", StringComparison.Ordinal)) continue;
-                chromiumCaches.Add(Path.Combine(profile, "Cache", "Cache_Data"));
-                chromiumCaches.Add(Path.Combine(profile, "Code Cache"));
-                chromiumCaches.Add(Path.Combine(profile, "GPUCache"));
+                browsers[Path.Combine(profile, "Cache", "Cache_Data")] = process;
+                browsers[Path.Combine(profile, "Code Cache")] = process;
+                browsers[Path.Combine(profile, "GPUCache")] = process;
             }
         }
         string operaRoot = Path.Combine(local, "Opera Software");
         if (Directory.Exists(operaRoot))
-            foreach (string profile in SafeDirectories(operaRoot)) chromiumCaches.Add(Path.Combine(profile, "Cache", "Cache_Data"));
-        var firefoxCaches = new List<string>();
+            foreach (string profile in SafeDirectories(operaRoot)) browsers[Path.Combine(profile, "Cache", "Cache_Data")] = "opera";
         string firefoxProfiles = Path.Combine(local, "Mozilla", "Firefox", "Profiles");
         if (Directory.Exists(firefoxProfiles))
-            foreach (string profile in SafeDirectories(firefoxProfiles)) firefoxCaches.Add(Path.Combine(profile, "cache2"));
+            foreach (string profile in SafeDirectories(firefoxProfiles)) browsers[Path.Combine(profile, "cache2")] = "firefox";
 
         return
         [
@@ -88,8 +89,7 @@ public static class SystemCleaner
             new("wer", [Path.Combine(local, "Microsoft", "Windows", "WER"), Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"),
                 Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue")]),
             new("thumbs", [Path.Combine(local, "Microsoft", "Windows", "Explorer")], "thumbcache_*.db", Recursive: false),
-            new("browsers", chromiumCaches, BlockingProcesses: ["chrome", "msedge", "brave", "browser", "vivaldi", "opera"]),
-            new("firefox", firefoxCaches, BlockingProcesses: ["firefox"]),
+            new("browsers", [.. browsers.Keys], Owners: browsers),
             new("crashdumps", [Path.Combine(local, "CrashDumps")], DefaultOn: false),
             new("shadercache", [Path.Combine(local, "D3DSCache"), Path.Combine(local, "NVIDIA", "DXCache"), Path.Combine(local, "NVIDIA", "GLCache"),
                 Path.Combine(local, "AMD", "DxCache"), Path.Combine(local, "AMD", "DxcCache"), Path.Combine(local, "AMD", "VkCache"),
@@ -112,13 +112,26 @@ public static class SystemCleaner
         return Named(full) || int.TryParse(Path.GetFileName(full), out _) && Named(Path.GetDirectoryName(full)) ? full : null;
     }
 
-    public static List<CleanEstimate> Analyze(IEnumerable<CleanCategory> categories, bool elevated, CancellationToken cancellation = default)
+    /// <summary>The category without the folders of running programs, and the names of those programs.</summary>
+    private static (CleanCategory Free, List<string> Running) Free(CleanCategory c, Func<string, bool>? runs)
+    {
+        if (c.Owners is not { } owners) return (c, []);
+        var there = c.Roots.Where(Directory.Exists).ToList();
+        var running = there.Select(r => owners.GetValueOrDefault(r)).OfType<string>().Distinct().Where(runs ?? Runs).ToList();
+        return (c with { Roots = there.Where(r => !running.Contains(owners.GetValueOrDefault(r) ?? "")).ToList() }, running);
+    }
+
+    /// <param name="runs">For tests: whether a process of this name is running.</param>
+    public static List<CleanEstimate> Analyze(IEnumerable<CleanCategory> categories, bool elevated, CancellationToken cancellation = default, Func<string, bool>? runs = null)
     {
         var list = new List<CleanEstimate>();
-        foreach (var c in categories)
+        foreach (var category in categories)
         {
             cancellation.ThrowIfCancellationRequested();
-            var e = new CleanEstimate { Category = c };
+            var (free, running) = Free(category, runs);
+            bool allBusy = running.Count > 0 && free.Roots.Count == 0;
+            var c = allBusy ? category : free; // when nothing can be cleaned, the size still tells whether closing the program is worth it
+            var e = new CleanEstimate { Category = category, Running = allBusy ? [] : running };
             if (c.IsRecycleBin)
             {
                 (e.Bytes, e.Files) = RecycleBinSize();
@@ -137,8 +150,7 @@ public static class SystemCleaner
                 if (c.NeedsAdmin && !elevated) e.Blocked = "admin";
             }
             if (c.NotNow?.Invoke() == true) e.Blocked = "restart";
-            string? running = RunningProcess(c.BlockingProcesses);
-            if (running is not null) e.Blocked = "running:" + running;
+            if (allBusy) e.Blocked = "running:" + string.Join(",", running);
             list.Add(e);
         }
         return list;
@@ -147,13 +159,14 @@ public static class SystemCleaner
     public static CleanResult Clean(IEnumerable<CleanCategory> categories, CancellationToken cancellation = default) => Clean(categories, null, cancellation);
 
     /// <param name="listed">For tests: called when the list is made and nothing has been deleted yet.</param>
-    internal static CleanResult Clean(IEnumerable<CleanCategory> categories, Action? listed, CancellationToken cancellation = default)
+    internal static CleanResult Clean(IEnumerable<CleanCategory> categories, Action? listed, CancellationToken cancellation = default, Func<string, bool>? runs = null)
     {
         var result = new CleanResult();
-        foreach (var c in categories)
+        foreach (var category in categories)
         {
             cancellation.ThrowIfCancellationRequested();
-            if (RunningProcess(c.BlockingProcesses) is not null || c.NotNow?.Invoke() == true) continue;
+            if (category.NotNow?.Invoke() == true) continue;
+            var c = Free(category, runs).Free; // asked again: a browser may have been opened since the analysis
             if (c.IsRecycleBin)
             {
                 var (bytes, files) = RecycleBinSize();
@@ -284,17 +297,11 @@ public static class SystemCleaner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    private static string? RunningProcess(IReadOnlyList<string>? names)
+    private static bool Runs(string name)
     {
-        if (names is null) return null;
-        foreach (string name in names)
-        {
-            var found = Process.GetProcessesByName(name);
-            bool running = found.Length > 0;
-            foreach (var p in found) p.Dispose();
-            if (running) return name;
-        }
-        return null;
+        var found = Process.GetProcessesByName(name);
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]

@@ -614,10 +614,8 @@
   "clean.cat.wer.desc": "Windows Error Reporting archive and queue",
   "clean.cat.thumbs": "Thumbnail cache",
   "clean.cat.thumbs.desc": "Explorer recreates thumbnails when folders are opened; files in use are skipped",
-  "clean.cat.browsers": "Browser cache (Chrome, Edge, Brave, Opera, Yandex, Vivaldi)",
+  "clean.cat.browsers": "Browser cache (Chrome, Edge, Firefox, Opera and others)",
   "clean.cat.browsers.desc": "Cached pages and code only; cookies, passwords and history stay",
-  "clean.cat.firefox": "Firefox cache",
-  "clean.cat.firefox.desc": "cache2 folders of Firefox profiles",
   "clean.cat.crashdumps": "Program crash dumps",
   "clean.cat.crashdumps.desc": "Off by default: developers may need them to fix a crash",
   "clean.cat.shadercache": "Shader caches (DirectX, NVIDIA, AMD, Intel)",
@@ -2418,5 +2416,6 @@
   "oc.gpu.other.intel": "{0}: Volt cannot tune Intel graphics. Use Intel Graphics Software for that; Volt then shows whether the card stays stable and cool.",
   "oc.gpu.other.amd": "{0} cannot be tuned right now. That needs the full AMD Adrenalin driver, and many built-in Radeon chips do not allow it at all.",
   "oc.gpu.other.none": "This PC has no graphics card that could be tuned.",
-  "drivers.unknown": "Unknown device"
+  "drivers.unknown": "Unknown device",
+  "clean.open": "Open now, so its cache stays: {0}."
 }

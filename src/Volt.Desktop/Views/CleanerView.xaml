@@ -75,6 +75,7 @@
                                     <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"/>
                                     <TextBlock Text="{Binding Largest}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Largest}"
                                                Visibility="{Binding HasLargest, Converter={StaticResource Visible}}"/>
+                                    <TextBlock Text="{Binding Open}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Visibility="{Binding HasOpen, Converter={StaticResource Visible}}"/>
                                     <TextBlock Text="{Binding Blocked}" Foreground="{DynamicResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
                                                Visibility="{Binding IsBlocked, Converter={StaticResource Visible}}"/>
                                 </StackPanel>
