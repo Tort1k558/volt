@@ -586,7 +586,7 @@ public sealed class RecoveryViewModel : PageViewModel
     internal void SelectAll() { Select(Shown, true); foreach (var r in _rows) r.Refresh(); }
     internal Task ShowAsync(string path) { _path = path; return FilterAsync(); }
 
-    public override void OnLanguageChanged() { foreach (var o in OrderChoices) o.Refresh(); Status = Outcome = ""; if (!Running) _ = FilterAsync(); CountKinds(); base.OnLanguageChanged(); }
+    public override void OnLanguageChanged() { foreach (var o in OrderChoices) o.Refresh(); Status = Outcome = ""; if (!Running) _ = FilterAsync(); await CountKindsAsync(); base.OnLanguageChanged(); }
 
     public void Shutdown()
     {
