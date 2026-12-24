@@ -1,0 +1,57 @@
+name: File recovery
+
+# Real file systems, made by Windows on virtual disks, and images of damaged flash drives. Runs when recovery changes.
+on:
+  push:
+    branches: [main, next]
+    paths:
+      - 'src/Volt.Windows/Recovery/**'
+      - 'tools/Volt.Probe/**'
+      - 'tools/dev/recovery-test.*'
+      - 'tools/dev/wounded-flash.py'
+      - '.github/workflows/recovery.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ntfs, cases: 'ntfs,shadow' }
+          - { name: flash, cases: 'fat32,fat32full,exfat' }
+          - { name: formatted, cases: 'format-ntfs-exfat,format-fat32-exfat,format-ntfs-ntfs' }
+          - { name: raw, cases: 'raw-ntfs,dead-ntfs,raw-fat32,raw-exfat' }
+          - { name: images, cases: '' }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        shell: powershell
+        run: |
+          dotnet build tools/Volt.Probe -c Release -v q --nologo
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pip install --quiet pillow
+      - name: Recover
+        shell: powershell
+        run: |
+          # %TEMP% is a short path here (RUNNER~1), under which Windows does not know its virtual disks.
+          New-Item -ItemType Directory C:\t -Force | Out-Null; $env:TEMP = $env:TMP = 'C:\t'; $env:PYTHONIOENCODING = 'utf-8'
+          $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
+          $python = (Get-Command python).Source
+          if ('${{ matrix.cases }}') { ./tools/dev/recovery-test.ps1 -Python $python -Cli $cli -Cases '${{ matrix.cases }}' -Log C:\t\recovery.log }
+          else { & $python tools/dev/wounded-flash.py $cli content 2>&1 | ForEach-Object { "$_" } | Set-Content C:\t\recovery.log -Encoding utf8 }
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content C:\t\recovery.log -Encoding UTF8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-${{ matrix.name }}
+          path: C:\t\recovery.log
