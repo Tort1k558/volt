@@ -15,6 +15,18 @@ public class CrashTests
         Assert.Null(CrashAnalyzer.ParseBugcheckText("garbage"));
     }
 
+    /// <summary>Found with the dumps of other people (tools/dev/dumps.py): a third of them hold paths.</summary>
+    [Theory]
+    [InlineData(@"\SystemRoot\system32\ntoskrnl.exe", "ntoskrnl.exe", true)]
+    [InlineData(@"\SystemRoot\System32\drivers\FLTMGR.SYS", "FLTMGR.SYS", true)]
+    [InlineData(@"\??\C:\Program Files (x86)\Some Tool\engine\filter.sys", "filter.sys", false)]
+    [InlineData("nvlddmkm.sys", "nvlddmkm.sys", false)]
+    public void A_driver_is_known_by_its_name_and_not_by_its_path(string stored, string name, bool windows)
+    {
+        Assert.Equal(name, CrashAnalyzer.FileName(stored));
+        Assert.Equal(windows, CrashAnalyzer.IsWindowsPart(CrashAnalyzer.FileName(stored)));
+    }
+
     [Fact]
     public void Synthetic_minidump_resolves_the_faulting_driver()
     {

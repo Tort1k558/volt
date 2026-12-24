@@ -84,6 +84,14 @@ def main():
         verdict = verdict or ('same' if a == b and a else 'both none' if ntos and not b else 'only volt' if ntos else 'only debugger' if not b else 'different')
         tally[verdict] += 1; print(f'{verdict:14} {repo:44} Microsoft {ms.get("BUGCHECK_CODE", "?"):>6} {image:24} Volt {code} {driver:22} stack [{stack[:110]}]')
     print('SUMMARY', dict(tally)); shutil.rmtree(work, ignore_errors=True)
+    # Windows itself must never be blamed, every dump must be read, and where both name a driver it is mostly the same.
+    core = [n for n, v in volt.items() if re.search(r'(ntoskrnl|ntkrnlmp|hal|fltmgr|Wdf01000)\.(exe|dll|sys)$', v[1], re.I)]
+    wrong = []
+    if len(sources) < 30: wrong.append('too few dumps')
+    if core: wrong.append(f'{len(core)} dumps blame Windows itself')
+    if tally['unread'] or tally['other code']: wrong.append('dumps not read or with another code')
+    if tally['same'] < 2 * tally['different']: wrong.append('too often another driver than the debugger says')
+    print('WRONG: ' + '; '.join(wrong) if wrong else 'as it should be'); sys.exit(1 if wrong else 0)
 
 
 if __name__ == '__main__': main()

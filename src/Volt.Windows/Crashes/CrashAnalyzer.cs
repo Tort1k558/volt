@@ -43,7 +43,7 @@ public static class CrashAnalyzer
         "storport", "stornvme", "storahci", "classpnp", "disk", "partmgr", "volmgr", "volmgrx", "volsnap", "volume", "mountmgr", "spaceport", "fvevol", "rdyboost", "iorate", "crashdmp", "dumpfve", "dump_diskdump", "dump_stornvme", "dump_storahci",
         "fastfat", "exfat", "refs", "npfs", "msfs", "mup", "wof", "wcifs", "cldflt", "bindflt", "luafv", "filecrypt", "fileinfo", "applockerfltr", "storqosflt",
         "acpi", "pci", "intelppm", "amdppm", "processr", "mssmbios", "hdaudbus", "ks", "portcls", "drmk", "usbport", "usbhub", "usbhub3", "usbxhci", "ucx01000", "usbccgp", "usbstor", "hidclass", "hidparse", "hidusb", "mouclass", "kbdclass", "mouhid", "kbdhid", "bthport", "bthusb",
-        "wdfldr", "wdfilter", "mssecflt", "bam", "ahcache", "condrv", "vmbus", "vmbkmcl", "hvservice", "winhvr", "vid", "mcupdate_GenuineIntel", "mcupdate_AuthenticAMD", "pcw", "wmilib", "umbus", "swenum", "compositebus", "vdrvroot", "null", "beep", "tbs", "tpm",
+        "wdfldr", "wdfilter", "vhdmp", "vmswitch", "wpprecorder", "mssecflt", "bam", "ahcache", "condrv", "vmbus", "vmbkmcl", "hvservice", "winhvr", "vid", "mcupdate_GenuineIntel", "mcupdate_AuthenticAMD", "pcw", "wmilib", "umbus", "swenum", "compositebus", "vdrvroot", "null", "beep", "tbs", "tpm",
     };
 
     public static bool IsWindowsPart(string module) => CoreModules.Contains(module) || WindowsParts.Contains(Path.GetFileNameWithoutExtension(module));
@@ -141,6 +141,9 @@ public static class CrashAnalyzer
 
     private sealed record Module(ulong Base, ulong End, string Name);
 
+    /// <summary>Some dumps hold whole paths, like "\SystemRoot\system32\ntoskrnl.exe" or "\??\C:\...". Taken as a name, no part of Windows was recognised, and Volt blamed Windows itself.</summary>
+    internal static string FileName(string module) => module[(module.LastIndexOfAny(['\\', '/']) + 1)..].TrimEnd('\0');
+
     /// <summary>Reads a 64-bit kernel minidump (PAGEDU64, triage dump). Returns null if the format is not recognised.</summary>
     public static CrashInfo? ParseDump(string path)
     {
@@ -181,7 +184,7 @@ public static class CrashAnalyzer
             int chars = (int)U((int)nameOffset);
             if (chars <= 0 || chars > 260 || nameOffset + 4 + chars * 2 > b.Length) continue;
             string moduleName = Encoding.Unicode.GetString(b, (int)nameOffset + 4, chars * 2);
-            if (dllBase != 0 && size != 0) modules.Add(new Module(dllBase, dllBase + size, moduleName));
+            if (dllBase != 0 && size != 0) modules.Add(new Module(dllBase, dllBase + size, FileName(moduleName)));
         }
         string? Find(ulong address) => modules.FirstOrDefault(m => address >= m.Base && address < m.End)?.Name;
 
