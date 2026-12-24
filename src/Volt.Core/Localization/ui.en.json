@@ -2240,5 +2240,13 @@
   "rec.image.stopped.user": "Stopped at {0} %. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already.",
   "rec.image.stopped.full": "There is no room left there; {0} % are copied. Free some. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already.",
   "rec.image.stopped.target": "The drive with the copy is gone; {0} % were copied. Connect it again. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already.",
-  "rec.image.stopped.source": "The failing drive has disappeared; {0} % are copied. Let it rest and connect it again. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already."
+  "rec.image.stopped.source": "The failing drive has disappeared; {0} % are copied. Let it rest and connect it again. Press the button again later and choose the same folder: it goes on from there. What is copied can be searched already.",
+  "trouble.disk": "Drive at 100 %",
+  "dbusy.ask": "What keeps a drive busy?",
+  "dbusy.measuring": "Watching the drives for 12 seconds…",
+  "dbusy.idle": "The drives have little to do right now (at most {0} % busy). Ask again when the PC is slow.",
+  "dbusy.drive": "{0} is {1} % busy, {2} per second",
+  "dbusy.hdd": "A hard disk has to move its head for every small piece, so it is fully busy although hardly any data flows. Wait until the program is done or close it. If you work with this folder often, move it to an SSD.",
+  "dbusy.paging": "This is the page file: programs need more memory than the PC has. Close the largest ones; the drive itself is not the cause.",
+  "dbusy.other": "Wait until the first program is done, or close it if you do not need it now."
 }

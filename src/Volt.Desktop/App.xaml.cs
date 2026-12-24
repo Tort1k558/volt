@@ -252,6 +252,7 @@ if (!reportOnly)
                         if (p == "recovery" && e.Args.Contains("--snapshot-running")) { _main.Recovery.ShowRunning(); await Task.Delay(400); }
                         if (p == "benchmark" && e.Args.Contains("--snapshot-example")) _main.Benchmark.ShowExample();
                         if (p == "latency" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1000); _main.Latency.ShowExample(); }
+                        if (p == "disks" && e.Args.Contains("--snapshot-busy")) { await Task.Delay(4000); await _main.Disks.FindBusyAsync(); await Task.Delay(300); }
                         if (p == "disks" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Disks.ShowExample(); }
                         if (p == "dpc" && e.Args.Contains("--snapshot-example")) _main.DriverDelay.ShowExample();
                         if (p == "dpc" && e.Args.Contains("--snapshot-measure")) await _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(20));

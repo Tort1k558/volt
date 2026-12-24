@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.102.0-alpha.1] — 2026-12-24
+
+### Added
+- **"Drive at 100 %"** on Home, and "What keeps a drive busy?" with the drives: Volt watches for 12 seconds and names the programs, their share and the folder or file. It tells a hard disk worn out by thousands of small pieces from a full page file, where the drive is not the cause. Needs administrator rights.
+
+### Tested
+- On the development PC with a drive that really was fully busy: a large build with 15 compilers in one folder was named, with 1.4 MB per second. Windows' own counter showed 100 % as well. The shares were not compared with another program.
+
+### По-русски
+- **«Диск занят на 100 %» на Главной**: за 12 секунд Volt назовёт программу и папку, которые занимают диск, и подскажет, что делать.
+
 ## [0.101.0-alpha.1] — 2026-12-24
 
 ### Added

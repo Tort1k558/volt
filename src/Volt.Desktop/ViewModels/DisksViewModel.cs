@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Volt.Core.Analysis;
 using Volt.Core.Localization;
 using Volt.Desktop.Infrastructure;
 using Volt.Windows.Inventory;
@@ -137,6 +138,17 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public string NoDetails => d.ReliabilityAvailable || d.Nvme is not null || d.Smart.Count > 0 || !elevated ? "" : Loc.T("disk.noDetails");
 }
 
+/// <summary>What keeps one drive busy, in words.</summary>
+public sealed class DiskBusyCard(DiskLoad load, DiskDetail? disk)
+{
+    private static CultureInfo C => Loc.Instance.Localizer.Culture;
+    public sealed record User(string Name, string Share, string Folder);
+    public string Title => Loc.F("dbusy.drive", disk is null ? $"#{load.Disk}" : disk.Volumes.Count > 0 ? string.Join(" ", disk.Volumes) : disk.Model, (load.Busy * 100).ToString("0", C), ValueFormatter.Bytes((long)load.BytesPerSecond, C));
+    public List<User> Users => load.Users.Where(u => u.Share >= 0.05).Take(4).Select(u =>
+        new User(FreezeReport.Friendly(u.Name.Length == 0 || u.Name is "System" ? u.Name : u.Name + ".exe") + (u.Processes > 1 ? $" × {u.Processes}" : ""), $"{(u.Share * 100).ToString("0", C)} %", u.Folder)).ToList();
+    public string Advice => load.Paging ? Loc.T("dbusy.paging") : disk?.MediaType == "HDD" && load.Scattered ? Loc.T("dbusy.hdd") : Loc.T("dbusy.other");
+}
+
 /// <summary>Disks: health, wear, temperatures, NVMe health log and SATA SMART attributes.</summary>
 public sealed class DisksViewModel : PageViewModel
 {
@@ -152,10 +164,40 @@ public sealed class DisksViewModel : PageViewModel
             Main.DiskSpeed.Choose(card.Detail.Volumes.FirstOrDefault()?[..2]);
             Main.Navigate(Main.DiskSpeed);
         });
+        BusyCommand = new RelayCommand(() => _ = FindBusyAsync(), () => Services.Elevated && !Measuring);
         RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Services.Elevated);
     }
 
     public ObservableCollection<DiskCard> Disks { get; } = [];
+
+    // ---- what keeps a drive busy ----
+    public RelayCommand BusyCommand { get; }
+    public ObservableCollection<DiskBusyCard> BusyDrives { get; } = [];
+    private bool _measuring;
+    private double _busyProgress;
+    private string _busyText = "";
+    public bool Measuring { get => _measuring; private set { if (Set(ref _measuring, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } }
+    public double BusyProgress { get => _busyProgress; private set => Set(ref _busyProgress, value); }
+    public string BusyText { get => _busyText; private set => Set(ref _busyText, value); }
+
+    public async Task FindBusyAsync()
+    {
+        if (Measuring || !Services.Elevated) return;
+        Measuring = true;
+        BusyDrives.Clear();
+        BusyProgress = 0;
+        BusyText = Loc.T("dbusy.measuring");
+        try
+        {
+            var progress = new Progress<double>(p => BusyProgress = p * 100);
+            var loads = await Task.Run(() => Volt.Windows.Latency.DiskTracer.Measure(TimeSpan.FromSeconds(12), System.IO.Path.GetTempPath(), progress, default));
+            if (_disks.Count == 0) _disks = await Task.Run(DiskDetails.Read);
+            foreach (var l in loads.Where(l => l.IsBusy).OrderByDescending(l => l.Busy)) BusyDrives.Add(new(l, _disks.FirstOrDefault(d => d.DiskNumber == l.Disk)));
+            BusyText = BusyDrives.Count > 0 ? "" : Loc.F("dbusy.idle", ((loads.Count == 0 ? 0 : loads.Max(l => l.Busy)) * 100).ToString("0", Loc.Instance.Localizer.Culture));
+        }
+        catch (Exception ex) { BusyText = Loc.F("disk.failed", ex.Message); }
+        finally { Measuring = false; }
+    }
 
     /// <summary>Two made-up drives in trouble for design checks.</summary>
     public void ShowExample()

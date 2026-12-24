@@ -60,6 +60,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 2. **Cleanup** first shows what it would delete and how much.
 3. **Windows settings → Startup**: how long the start takes and which program delays it.
 
+**The drive is at 100 % and everything is slow?** "Home → Drive at 100 %" while it happens. After 12 seconds Volt names the program and the folder. Needs administrator rights.
+
 ## 8. Ask for help on a forum
 
 - **Home → All checks → PC report…** is one HTML file with configuration, checks, drives and blue screens. It contains no serial numbers, user name or computer name.
