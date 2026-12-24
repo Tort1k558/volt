@@ -38,7 +38,14 @@ foreach ($v in $From.Split(',')) {
     if (Test-Path "$w\s3\error.txt") { "  error.txt: $((Get-Content "$w\s3\error.txt" -TotalCount 2) -join ' ')" }
     $old = $null
     for ($i = 0; $i -lt 60 -and -not $old; $i++) { Start-Sleep 1; $old = Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and (Get-Item $_.Path).VersionInfo.ProductVersion -like "$v*" } }
-    if ($old) { Start-Sleep 12; $old.Refresh(); "  went back to $((Get-Item $exe).VersionInfo.ProductVersion), runs: $(-not $old.HasExited)" } else { "  DID NOT GO BACK, file is $((Get-Item $exe).VersionInfo.ProductVersion)" }
+    if ($old) {
+        # Asked by path and not through the first process found: there may be two of them, and a list is never "not".
+        $seen = Get-Date; $first = @($old | ForEach-Object { "$($_.Id) $((Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine)" }); Start-Sleep 15
+        $now = @(Get-CimInstance Win32_Process -Filter "Name='Volt.exe'" | Where-Object { $_.ExecutablePath -eq $exe })
+        "  went back to $((Get-Item $exe).VersionInfo.ProductVersion), runs: $($now.Count -gt 0)"
+        "    first seen: $($first -join ' ; ') | after 15 s: $(($now | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" }) -join ' ; ')"
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $seen.AddSeconds(-60); Level = 2 } -ErrorAction SilentlyContinue | Where-Object Message -match 'Volt' | Select-Object -First 3 | ForEach-Object { "    log: $(("$($_.Message)" -replace '\s+', ' ').Substring(0, [Math]::Min(700, ("$($_.Message)" -replace '\s+', ' ').Length)))" }
+    } else { "  DID NOT GO BACK, file is $((Get-Item $exe).VersionInfo.ProductVersion)" }
     Get-Process Volt -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($w, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force; Start-Sleep 2
     "  back:   $(Get-Rows "$app\data")"
     Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue
