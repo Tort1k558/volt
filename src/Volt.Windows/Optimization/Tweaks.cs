@@ -185,7 +185,8 @@ public sealed class DirectXSettingTweak : Tweak
     }
 
     public override TweakState Read() => ParsePairs(Current()).TryGetValue(Setting, out var v) && v == Desired ? TweakState.Applied : TweakState.NotApplied;
-    public override string Capture() => JsonSerializer.Serialize(new[] { Current() });
+    /// <summary>The value, and the topmost key that did not exist before ("" when all of them did).</summary>
+    public override string Capture() => JsonSerializer.Serialize(new[] { Current(), RegistryTweak.FirstMissing(RegistryHive.CurrentUser, RootPath) ?? "" });
 
     public override void Apply()
     {
@@ -195,7 +196,8 @@ public sealed class DirectXSettingTweak : Tweak
 
     public override void Restore(string backup)
     {
-        string old = JsonSerializer.Deserialize<string[]>(backup)?.FirstOrDefault() ?? "", now = Current();
+        var saved = JsonSerializer.Deserialize<string[]>(backup) ?? [];
+        string old = saved.FirstOrDefault() ?? "", now = Current();
         if (now != WithPair(old, Setting, Desired))
         {
             // Something else was changed in Windows since: only this setting goes back.
@@ -203,9 +205,11 @@ public sealed class DirectXSettingTweak : Tweak
             if (ParsePairs(old).TryGetValue(Setting, out var before)) pairs[Setting] = before; else pairs.Remove(Setting);
             old = string.Concat(pairs.Select(p => $"{p.Key}={p.Value};"));
         }
-        using var key = Registry.CurrentUser.CreateSubKey(RootPath, writable: true);
-        if (old.Length == 0) key.DeleteValue(ValueName, throwOnMissingValue: false);
-        else key.SetValue(ValueName, old, RegistryValueKind.String);
+        using (var key = Registry.CurrentUser.CreateSubKey(RootPath, writable: true))
+            if (old.Length == 0) key.DeleteValue(ValueName, throwOnMissingValue: false);
+            else key.SetValue(ValueName, old, RegistryValueKind.String);
+        // Backups of older versions do not know about the key; then it stays, empty and harmless.
+        if (saved.Length > 1 && saved[1].Length > 0) RegistryTweak.RemoveNewKeys(RegistryHive.CurrentUser, RootPath, saved[1]);
     }
 }
 
@@ -221,6 +225,15 @@ public sealed class ServiceTweak : Tweak
 
     /// <summary>Tests use a pretended service.</summary>
     internal Func<(int Start, int Delayed, bool Running)?>? Source { get; init; }
+    /// <summary>
+    /// sc.exe knows "delayed" for automatic services only and drops the mark of a manual one. It has no effect there, but
+    /// Windows ships some services that way, and undoing means exactly as before.
+    /// </summary>
+    internal Action<string> MarkDelayed { get; init; } = service =>
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{service}", writable: true);
+        key?.SetValue("DelayedAutostart", 1, RegistryValueKind.DWord);
+    };
     internal Action<string, bool> Sc { get; init; } = (args, mustWork) => Shell.Run("sc.exe", args, mustWork);
 
     private bool Running()
@@ -275,6 +288,7 @@ public sealed class ServiceTweak : Tweak
     {
         var s = JsonSerializer.Deserialize<Saved>(backup)!;
         Sc($"config \"{Service}\" start= {ScStart(s.Start, s.Delayed)}", true);
+        if (s.Delayed == 1 && s.Start != 2) MarkDelayed(Service);
         // It was stopped by Volt, so Volt starts it again.
         if (DesiredStart == 4 && s.Running && s.Start != 4) Sc($"start \"{Service}\"", false);
     }

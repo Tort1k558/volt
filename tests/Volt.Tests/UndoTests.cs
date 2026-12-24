@@ -261,4 +261,36 @@ public class UndoTests : IDisposable
         journal.Record("new", "x");
         Assert.Equal(["old", "new"], new OptimizationJournal(file).Entries.Select(e => e.Id));
     }
+
+    /// <summary>Found by undoing every setting on a real Windows (tools/dev/tweaks-test.ps1).</summary>
+    [Theory]
+    [InlineData(3, 1, true)]
+    [InlineData(3, 0, false)]
+    [InlineData(2, 1, false)] // sc.exe does this one itself
+    public void A_manual_service_keeps_its_mark_delayed(int start, int delayed, bool marked)
+    {
+        bool called = false;
+        var tweak = new ServiceTweak { Id = "x", Category = "services", Service = "x", DesiredStart = 4, Source = () => (start, delayed, false), Sc = (_, _) => { }, MarkDelayed = _ => called = true };
+        tweak.Restore(tweak.Capture());
+        Assert.Equal(marked, called);
+    }
+
+    [Fact]
+    public void A_graphics_setting_leaves_no_empty_key_behind()
+    {
+        string root = @"Software\VoltTests-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var tweak = new DirectXSettingTweak { Id = "x", Category = "gaming", Setting = "SwapEffectUpgradeEnable", Desired = "1", RootPath = root + @"\DirectX\UserGpuPreferences" };
+            string backup = tweak.Capture();
+            tweak.Apply();
+            tweak.Restore(backup);
+            using (var gone = Registry.CurrentUser.OpenSubKey(root)) Assert.Null(gone);
+            tweak.Apply();
+            tweak.Restore("[\"\"]"); // noted by an older version
+            using var there = Registry.CurrentUser.OpenSubKey(root + @"\DirectX\UserGpuPreferences");
+            Assert.NotNull(there);
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false); }
+    }
 }
