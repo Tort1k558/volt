@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.131.0-alpha.1] — 2026-12-24
+
+### Fixed
+- "Drivers" no longer sends owners of an unknown graphics card to the page of AMD. Without a known maker there is no button.
+- A device Windows has no name for is called "Unknown device" in the list of drivers too. Its code is in the hint and can be searched for.
+- "History by game" no longer advises to turn on automatic recording when it is on already.
+
+### Tested
+- All pages were drawn on the servers of GitHub and these two looked at; the hint with the code was not.
+
+### По-русски
+- **Устройства без имени** названы в списке драйверов «Неизвестное устройство», код виден в подсказке.
+- Если производитель видеокарты неизвестен, Volt не отправляет на сайт AMD.
+
 ## [0.130.0-alpha.1] — 2026-12-24
 
 ### Fixed

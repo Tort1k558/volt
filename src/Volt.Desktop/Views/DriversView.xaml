@@ -57,7 +57,7 @@
                     </ItemsControl>
                     <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="12,8" Margin="54,10,0,0">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="{i:T drvupd.gpuPage}" Command="{Binding GpuPageCommand}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Content="{i:T drvupd.gpuPage}" Command="{Binding GpuPageCommand}" Visibility="{Binding HasMakerPage, Converter={StaticResource Visible}}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             <TextBlock DockPanel.Dock="Left" Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Line1Brush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <TextBlock Text="{Binding GpuText}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         </DockPanel>
@@ -90,7 +90,7 @@
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <StackPanel>
-                                <TextBlock Text="{Binding Device}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Device}"/>
+                                <TextBlock Text="{Binding Device}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Entry.Device}"/>
                                 <TextBlock Text="{Binding Problem}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding HasNote, Converter={StaticResource Visible}}"/>
                             </StackPanel>
                         </DataTemplate>
