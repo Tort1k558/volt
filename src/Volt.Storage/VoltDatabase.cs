@@ -517,6 +517,28 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>The frames without what only the display side needs: a long game has millions of them.</summary>
+    public List<Volt.Core.Analysis.FrameTiming> LoadFrameTimings(long sessionId)
+    {
+        Newest(sessionId);
+        lock (_lock)
+        {
+            int count;
+            using (var how = Command("SELECT COUNT(*) FROM present_frames WHERE session_id=$s;"))
+            {
+                how.Parameters.AddWithValue("$s", sessionId);
+                count = Convert.ToInt32(how.ExecuteScalar(), CultureInfo.InvariantCulture);
+            }
+            var list = new List<Volt.Core.Analysis.FrameTiming>(count); // growing step by step would need twice the memory
+            using var cmd = Command("SELECT offset_us, frame_us, cpu_us, gpu_us FROM present_frames WHERE session_id=$s ORDER BY offset_us;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                list.Add(new(reader.GetInt64(0) / 1000.0, reader.GetInt64(1) / 1000.0, reader.IsDBNull(2) ? double.NaN : reader.GetInt64(2) / 1000.0, reader.IsDBNull(3) ? double.NaN : reader.GetInt64(3) / 1000.0));
+            return list;
+        }
+    }
+
     public sealed record FreezeRow(long Id, DateTime AtUtc, double OffsetMs, Volt.Core.Analysis.FreezeFinding Finding);
 
     /// <summary>Stores an explained freeze with a recording, or on its own (<paramref name="sessionId"/> null) for an ordinary program.</summary>

@@ -100,7 +100,7 @@ public static class StutterAnalyzer
             if (calm.Count >= 10 && stutterShare > 0 && stutterShare >= share * MinLift) usable.Add(c.Cause);
         }
 
-        double usualFrame = Median(frames.Select(x => x.FrameMs)), usualGpu = Median(frames.Select(x => x.GpuMs));
+        double usualFrame = Middle(FrameStats.Ascending(frames, x => x.FrameMs, double.IsFinite)), usualGpu = Middle(FrameStats.Ascending(frames, x => x.GpuMs, double.IsFinite));
         double usualThread = Median(activity.Select(a => a.GameThread));
         var findings = indexes.Select(i => Explain(frames[i], HeldUpByGpu(frames, i, usualFrame, usualGpu), Worked(activity, frames[i], usualThread), conditions, usable)).ToList();
         var causes = findings.GroupBy(f => f.Cause).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
@@ -234,7 +234,9 @@ public static class StutterAnalyzer
         var result = new List<int>();
         if (frames.Count < 30) return result;
         double previous = double.NegativeInfinity;
-        foreach (int i in FrameStats.StutterIndexes(frames.Select(f => f.FrameMs).ToList()))
+        var times = new double[frames.Count];
+        for (int i = 0; i < times.Length; i++) times[i] = frames[i].FrameMs;
+        foreach (int i in FrameStats.StutterIndexes(times))
         {
             if ((long)frames[i].OffsetMs - (long)previous > 1000 || result.Count == 0) result.Add(i);
             else if (frames[i].FrameMs > frames[result[^1]].FrameMs) result[^1] = i;
@@ -280,9 +282,6 @@ public static class StutterAnalyzer
         return best;
     }
 
-    private static double Median(IEnumerable<double> values)
-    {
-        var sorted = values.Where(double.IsFinite).Order().ToArray();
-        return sorted.Length == 0 ? 0 : sorted[sorted.Length / 2];
-    }
+    private static double Median(IEnumerable<double> values) => Middle(values.Where(double.IsFinite).Order().ToArray());
+    private static double Middle(double[] sorted) => sorted.Length == 0 ? 0 : sorted[sorted.Length / 2];
 }

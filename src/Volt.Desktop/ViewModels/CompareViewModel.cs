@@ -35,7 +35,7 @@ public sealed class CompareViewModel : PageViewModel
 {
     private SessionInfo? _a, _b;
     private SessionData? _dataA, _dataB;
-    private List<Volt.Storage.VoltDatabase.PresentRow> _framesA = [], _framesB = [];
+    private List<FrameTiming> _framesA = [], _framesB = [];
     private double[]? _curveA, _curveB;
     private string _fromA = "", _toA = "", _fromB = "", _toB = "";
     private bool _onlyKey = true;
@@ -171,7 +171,7 @@ public sealed class CompareViewModel : PageViewModel
         if (_a is null || _b is null) return;
         long ia = _a.Id, ib = _b.Id;
         var (da, db, fa0, fb0) = await Task.Run(() => (Services.Database.LoadSession(ia), Services.Database.LoadSession(ib),
-            Services.Database.LoadPresentFrames(ia), Services.Database.LoadPresentFrames(ib)));
+            Services.Database.LoadFrameTimings(ia), Services.Database.LoadFrameTimings(ib)));
         if (_a?.Id != ia || _b?.Id != ib) return;
         _framesA = fa0;
         _framesB = fb0;
@@ -197,20 +197,28 @@ public sealed class CompareViewModel : PageViewModel
         }
         var da = _dataA;
         var db = _dataB;
-        _result = await Task.Run(() => SessionComparer.Compare(da, new TimeRange(fa, ta), db, new TimeRange(fb, tb)));
-        FillFrames(fa, ta, fb, tb);
+        var (framesA, framesB) = (_framesA, _framesB);
+        // Two long games are millions of frames: sorting them belongs on a worker thread as well.
+        var (result, a, b) = await Task.Run(() => (SessionComparer.Compare(da, new TimeRange(fa, ta), db, new TimeRange(fb, tb)), Pace(framesA, fa, ta), Pace(framesB, fb, tb)));
+        if (da != _dataA || db != _dataB) return; // another recording was chosen meanwhile
+        _result = result;
+        FillFrames(a, b);
         Fill();
     }
 
-    private void FillFrames(long fromA, long toA, long fromB, long toB)
+    private static (FrameStatistics Stats, double[]? Curve) Pace(List<FrameTiming> frames, long from, long to)
+    {
+        var times = frames.Where(p => p.OffsetMs >= from && p.OffsetMs <= to).Select(p => p.FrameMs).ToList();
+        var stats = FrameStats.Compute(times);
+        return (stats, stats.HasData ? FrameStats.PercentileCurve(times) : null);
+    }
+
+    private void FillFrames((FrameStatistics Stats, double[]? Curve) a, (FrameStatistics Stats, double[]? Curve) b)
     {
         FrameRows.Clear();
-        var timesA = _framesA.Where(p => p.OffsetMs >= fromA && p.OffsetMs <= toA).Select(p => p.FrameMs).ToList();
-        var timesB = _framesB.Where(p => p.OffsetMs >= fromB && p.OffsetMs <= toB).Select(p => p.FrameMs).ToList();
-        var sa = FrameStats.Compute(timesA);
-        var sb = FrameStats.Compute(timesB);
-        CurveA = sa.HasData ? FrameStats.PercentileCurve(timesA) : null;
-        CurveB = sb.HasData ? FrameStats.PercentileCurve(timesB) : null;
+        var (sa, sb) = (a.Stats, b.Stats);
+        CurveA = a.Curve;
+        CurveB = b.Curve;
         if (sa.HasData && sb.HasData)
         {
             var c = Loc.Instance.Localizer.Culture;

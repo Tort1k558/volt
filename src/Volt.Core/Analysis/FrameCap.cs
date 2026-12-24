@@ -17,7 +17,7 @@ public static class FrameCap
     {
         var threads = activity.Select(a => a.GameThread).Where(double.IsFinite).Order().ToArray();
         if (threads.Length >= 10 && threads[threads.Length / 2] < BusyThread) return true;
-        var times = frames.Select(f => f.FrameMs).Where(f => f > 0).Order().ToArray();
+        var times = FrameStats.Ascending(frames, f => f.FrameMs, f => f > 0);
         if (times.Length < 100) return false;
         double median = times[times.Length / 2];
         return times.Count(x => Math.Abs(x - median) <= median * SteadyWithin) >= times.Length * SteadyShare;

@@ -34,7 +34,9 @@ public static class UpgradeEstimator
 
     public static UpgradeResult Estimate(IReadOnlyList<FrameTiming> frames, IReadOnlyList<ActivitySample>? activity = null)
     {
-        var usable = frames.Where(f => f.FrameMs > 0 && double.IsFinite(f.CpuMs) && double.IsFinite(f.GpuMs) && f.CpuMs > 0 && f.GpuMs > 0).ToList();
+        static bool Good(FrameTiming f) => f.FrameMs > 0 && double.IsFinite(f.CpuMs) && double.IsFinite(f.GpuMs) && f.CpuMs > 0 && f.GpuMs > 0;
+        // Usually every frame is good; then no second list of millions is needed.
+        var usable = frames.All(Good) ? frames : frames.Where(Good).ToList();
         if (usable.Count < MinFrames || usable.Count < frames.Count * 0.9) return new(UpgradeVerdict.NoData, double.NaN, double.NaN, double.NaN, double.NaN, [], []);
 
         double Fps(Func<FrameTiming, double> time) => 1000 * usable.Count / usable.Sum(time);

@@ -722,7 +722,7 @@ public sealed class MainViewModel : ObservableObject
         await Task.Run(() => SessionAnalyzer.Analyze(Services.Database, id, data =>
         {
             var events = SystemEventCollector.Collect(data.FrameUtcMs, data.FrameOffsetsMs);
-            var frames = Services.Database.LoadPresentFrames(id);
+            var frames = Services.Database.LoadFrameTimings(id);
             events.AddRange(FrameStats.StutterEvents(frames.Select(f => f.OffsetMs).ToList(), frames.Select(f => f.FrameMs).ToList()));
             return events;
         }));

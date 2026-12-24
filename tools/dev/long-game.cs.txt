@@ -1,0 +1,63 @@
+// What does the end of a long game cost? Builds a made-up recording and does what Volt does then. Run by long-game.ps1.
+using System.Diagnostics;
+using Volt.Core.Analysis;
+using Volt.Core.Model;
+using Volt.Storage;
+
+string dir = args[0];
+double hours = double.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
+int fps = int.Parse(args[2]), sensors = 126, seconds = (int)(hours * 3600);
+using var db = VoltDatabase.Open(dir);
+long id;
+if (db.ListSessions().FirstOrDefault() is { } known) id = known.Id;
+else
+{
+    MetricRole[] roles = [MetricRole.CpuTemperature, MetricRole.CpuLoadTotal, MetricRole.CpuPower, MetricRole.GpuTemperature, MetricRole.GpuLoad, MetricRole.GpuPower, MetricRole.GpuHotspot, MetricRole.CommitPercent];
+    var metrics = Enumerable.Range(0, sensors).Select(i => new MetricInfo($"m{i}", "d", $"m{i}", MetricKind.Load, Units.Percent, "T", i < roles.Length ? roles[i] : MetricRole.None)).ToList();
+    var start = DateTime.UtcNow.AddHours(-hours);
+    var r = new Random(1);
+    id = db.CreateSession(new SessionInfo { Name = "long", StartedUtc = start, PeriodMs = 1000, Status = SessionStatus.Recording }, [new("d", DeviceKind.Cpu, "CPU")], metrics);
+    for (int s = 0; s < seconds; s += 600)
+        db.AppendFrames(id, s, Enumerable.Range(s, Math.Min(600, seconds - s)).Select(i => new Frame { Utc = start.AddSeconds(i), OffsetMs = i * 1000L, Readings = Enumerable.Range(0, sensors).Select(k => new Reading(k, 40 + r.NextDouble() * 20, SampleStatus.Ok)).ToArray() }).ToList());
+    double at = 0, end = seconds * 1000.0;
+    var rows = new List<VoltDatabase.PresentRow>();
+    while (at < end)
+    {
+        double ms = 1000.0 / fps * (0.9 + r.NextDouble() * 0.2) + (r.Next(20000) == 0 ? 120 : 0);
+        at += ms;
+        rows.Add(new(at, ms, ms * 0.6, ms * 2, ms * 0.5));
+        if (rows.Count == 100_000) { db.AppendPresentFrames(id, rows); rows.Clear(); }
+    }
+    db.AppendPresentFrames(id, rows);
+    db.FinishSession(id, SessionStatus.Completed, seconds * 1000L);
+    Console.WriteLine($"recording made: {hours} h, {sensors} sensors, database {new FileInfo(Path.Combine(dir, VoltDatabase.FileName)).Length >> 20} MB");
+    return;
+}
+
+object? kept = null;
+void Step(string name, Func<object?> work)
+{
+    GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+    long before = GC.GetTotalMemory(true), allocated = GC.GetTotalAllocatedBytes(), most = 0;
+    bool stop = false;
+    var watch = new Thread(() => { while (!Volatile.Read(ref stop)) { most = Math.Max(most, Environment.WorkingSet); Thread.Sleep(5); } }) { IsBackground = true };
+    watch.Start();
+    var w = Stopwatch.StartNew(); double cpu = Environment.CpuUsage.TotalTime.TotalSeconds;
+    kept = work();
+    double took = w.Elapsed.TotalSeconds; cpu = Environment.CpuUsage.TotalTime.TotalSeconds - cpu;
+    Volatile.Write(ref stop, true); watch.Join();
+    Console.WriteLine($"{name,-34} {took,5:0.0} s, processor {cpu,5:0.0} s, allocated {(GC.GetTotalAllocatedBytes() - allocated) >> 20,5} MB, working set at most {most >> 20,5} MB, kept {(GC.GetTotalMemory(true) - before) >> 20,4} MB");
+    GC.KeepAlive(kept); kept = null;
+}
+string what = args[3];
+if (what == "end") Step("end of the game (analysis)", () => SessionAnalyzer.Analyze(db, id, data => { var f = db.LoadFrameTimings(id); return FrameStats.StutterEvents(f.Select(x => x.OffsetMs).ToList(), f.Select(x => x.FrameMs).ToList()); }));
+if (what == "session") Step("sensors only", () => db.LoadSession(id));
+if (what == "frames") Step("pictures only", () => db.LoadFrameTimings(id));
+if (what == "open") Step("opening the recording", () =>
+{
+    // The same steps as SessionsViewModel.Open.
+    var session = db.LoadSession(id)!; var frames = db.LoadFrameTimings(id); var active = db.LoadActivity(id);
+    var at = new long[frames.Count]; var ms = new double[frames.Count];
+    for (int i = 0; i < at.Length; i++) (at[i], ms[i]) = ((long)frames[i].OffsetMs, frames[i].FrameMs);
+    return (session, at, ms, FrameStats.Compute(ms), FrameStats.OtherLows(ms, 1), StutterAnalyzer.Analyze(frames, active, session), BottleneckAnalyzer.Analyze(session, frames, active), UpgradeEstimator.Estimate(frames, active));
+});

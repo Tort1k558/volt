@@ -337,6 +337,14 @@ public static class SessionAnalyzer
         }
         events.Sort((a, b) => a.StartMs.CompareTo(b.StartMs));
         db.SaveAnalysis(sessionId, events, checks);
-        return db.LoadSession(sessionId);
+        // What was stored is known; reading hours of values a second time would tell nothing new.
+        var stored = events.Where(e => e.Kind != EventKind.Marker).Concat(data.Events.Where(e => e.Kind == EventKind.Marker)).OrderBy(e => e.StartMs).ToList();
+        data.Events.Clear();
+        data.Events.AddRange(stored);
+        data.Info.EventCount = stored.Count(e => e.Kind != EventKind.Marker);
+        var judged = checks.ToList();
+        data.Checks.Clear();
+        data.Checks.AddRange(judged);
+        return data;
     }
 }

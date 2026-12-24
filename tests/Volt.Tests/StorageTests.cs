@@ -1,3 +1,4 @@
+using Volt.Core.Analysis;
 using Microsoft.Data.Sqlite;
 using Volt.Core.Localization;
 using Volt.Core.Model;
@@ -104,6 +105,44 @@ public class DatabaseTests
             cmd.ExecuteNonQuery();
         }
         Assert.Throws<InvalidOperationException>(() => VoltDatabase.Open(dir.Path));
+    }
+
+    [Fact]
+    public void What_the_analysis_returns_is_what_it_has_stored()
+    {
+        using var dir = new TempDir();
+        using var db = VoltDatabase.Open(dir.Path);
+        long id = db.ImportSession(DemoData.Create(hot: true, durationSeconds: 120));
+        for (int round = 0; round < 2; round++) // the second one replaces the first
+        {
+            var said = SessionAnalyzer.Analyze(db, id, _ => [new SessionEvent { Kind = EventKind.System, RuleId = "winlog.resume", StartMs = 1, EndMs = 1 }])!;
+            var stored = db.LoadSession(id)!;
+            static IEnumerable<string> Texts(SessionData d) => d.Events.Select(e => $"{e.Kind} {e.RuleId} {e.StartMs} {e.EndMs} {string.Join(",", e.Facts.OrderBy(f => f.Key))}").Order();
+            Assert.Equal(Texts(stored), Texts(said));
+            Assert.Equal(stored.Info.EventCount, said.Info.EventCount);
+            Assert.Equal(stored.Checks.Select(c => (c.RuleId, c.State)), said.Checks.Select(c => (c.RuleId, c.State)));
+        }
+    }
+
+    [Fact]
+    public void Frames_read_for_the_calculation_are_the_same_frames()
+    {
+        using var dir = new TempDir();
+        using var db = VoltDatabase.Open(dir.Path);
+        long id = db.ImportSession(DemoData.Create(hot: false, durationSeconds: 60));
+        var random = new Random(2);
+        double at = 0;
+        db.AppendPresentFrames(id, Enumerable.Range(0, 3000).Select(i => { double ms = 8 + random.NextDouble() * 4 + (i % 700 == 699 ? 90 : 0); at += ms; return new VoltDatabase.PresentRow(at, ms, i % 50 == 0 ? double.NaN : ms / 2, ms * 2, i % 70 == 0 ? double.NaN : ms / 3); }).ToList());
+        var rows = db.LoadPresentFrames(id);
+        var timings = db.LoadFrameTimings(id);
+        Assert.Equal(rows.Select(r => (r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)), timings.Select(t => (t.OffsetMs, t.FrameMs, t.CpuMs, t.GpuMs)));
+        var opened = Volt.Desktop.ViewModels.SessionsViewModel.Open(db, id);
+        Assert.Equal(FrameStats.Compute(rows.Select(r => r.FrameMs).ToList()), opened.Stats);
+        Assert.Equal(4, opened.Stutters.Stutters.Count);
+        Assert.Equal(rows.Select(r => (long)r.OffsetMs), opened.FrameAt);
+        Assert.NotNull(opened.Limits);
+        // A recording without frames has no answer about them.
+        Assert.Null(Volt.Desktop.ViewModels.SessionsViewModel.Open(db, db.ImportSession(DemoData.Create(hot: false, durationSeconds: 60))).Limits);
     }
 
     private static long Raw(string directory, string sql)

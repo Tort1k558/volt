@@ -119,16 +119,38 @@ public sealed class SessionsViewModel : PageViewModel
     private bool _loading;
     private int _detailTab;
     private int _chartColumns = 2;
-    private List<VoltDatabase.PresentRow> _presents = [];
+    /// <summary>Beginning (ms) and duration of every frame, ready for the chart. Millions of them after a long game.</summary>
+    private long[] _frameAt = [];
+    private double[] _frameMs = [];
     private FrameStatistics _frameStats;
     private ChartSeries? _frameChart;
     private string _framesApp = "";
     /// <summary>Tabs of a recording: the answer first, then events, then charts. Without frames there is no summary.</summary>
     public const int SummaryTab = 0, EventsTab = 1, ChartsTab = 2;
-    private StutterReport _stutterReport = StutterReport.Empty;
-    private IReadOnlyList<ActivitySample> _activity = [];
-    private IReadOnlyList<GpuUser> _gpuUsers = [];
-    private List<VoltDatabase.FreezeRow> _freezes = [];
+
+    /// <summary>A recording with everything that has to be calculated from its frames.</summary>
+    internal sealed record Opened(SessionData? Data, string App, long[] FrameAt, double[] FrameMs, FrameStatistics Stats, (double CapFrameX, double Afterburner) Lows,
+        StutterReport Stutters, BottleneckResult? Limits, UpgradeResult? Upgrade, List<VoltDatabase.FreezeRow> Freezes, IReadOnlyList<GpuUser> GpuUsers);
+
+    /// <summary>
+    /// Reads and calculates; belongs on a worker thread, because after hours of playing it takes seconds. Computed on opening
+    /// and not stored: better rules also explain older recordings.
+    /// </summary>
+    internal static Opened Open(VoltDatabase db, long id)
+    {
+        var session = db.LoadSession(id);
+        var frames = db.LoadFrameTimings(id);
+        var freezes = db.ListFreezes(id);
+        var users = db.LoadGpuUsers(id);
+        if (session is null || frames.Count == 0) return new(session, db.FramesApp(id), [], [], default, (double.NaN, double.NaN), StutterReport.Empty, null, null, freezes, users);
+        var active = db.LoadActivity(id);
+        var at = new long[frames.Count];
+        var ms = new double[frames.Count];
+        for (int i = 0; i < at.Length; i++) (at[i], ms[i]) = ((long)frames[i].OffsetMs, frames[i].FrameMs);
+        return new(session, db.FramesApp(id), at, ms, FrameStats.Compute(ms), FrameStats.OtherLows(ms, 1),
+            StutterAnalyzer.Analyze(frames, active, session), BottleneckAnalyzer.Analyze(session, frames, active), UpgradeEstimator.Estimate(frames, active), freezes, users);
+    }
+
     private RelayCommand? _comparePrevious, _gameHistory;
     private long? PreviousRun => Services.Database.ListFrameSessions().Where(s => _framesApp.Length > 0 && s.App.Equals(_framesApp, StringComparison.OrdinalIgnoreCase)
         && s.StartedUtc < _data?.Info.StartedUtc).Select(s => (long?)s.Id).FirstOrDefault();
@@ -229,11 +251,11 @@ public sealed class SessionsViewModel : PageViewModel
     public string FramesCount => _frameStats.HasData ? Loc.F("frames.count", _frameStats.Frames.ToString("N0", Loc.Instance.Localizer.Culture), ValueFormatter.Duration((long)(_frameStats.DurationSeconds * 1000))) : "";
     private string Num(double v, string format) => _frameStats.HasData && double.IsFinite(v) ? v.ToString(format, Loc.Instance.Localizer.Culture) : "—";
 
-    private void BuildFrames()
+    private void BuildFrames(Opened opened)
     {
-        _frameStats = FrameStats.Compute(_presents.Select(p => p.FrameMs).ToList());
-        var other = FrameStats.OtherLows(_presents.Select(p => p.FrameMs).ToList(), 1);
-        OtherLows = _frameStats.HasData ? Loc.F("frames.others", Num(other.CapFrameXAverage, "0"), Num(other.Afterburner, other.Afterburner < 10 ? "0.0" : "0")) : "";
+        _frameStats = opened.Stats;
+        var other = opened.Lows;
+        OtherLows = _frameStats.HasData ? Loc.F("frames.others", Num(other.CapFrameX, "0"), Num(other.Afterburner, other.Afterburner < 10 ? "0.0" : "0")) : "";
         Raise(nameof(OtherLows));
         RenderFrameChart();
         foreach (string p in new[] { nameof(HasFrames), nameof(FramesApp), nameof(FpsAverage), nameof(FpsLow1), nameof(FpsLow01), nameof(FrameMedian), nameof(FrameP99), nameof(FrameMax), nameof(Stutters), nameof(FramesCount) })
@@ -242,10 +264,8 @@ public sealed class SessionsViewModel : PageViewModel
 
     private void RenderFrameChart()
     {
-        if (_presents.Count == 0) { FrameChart = null; return; }
-        var t = _presents.Select(p => (long)p.OffsetMs).ToArray();
-        var v = _presents.Select(p => p.FrameMs).ToArray();
-        FrameChart = ChartSeries.FromRaw(Loc.T("frames.chart"), Units.Milliseconds, MetricKind.Other, t, v, (long)From, (long)To, 1500, 1200);
+        if (_frameMs.Length == 0) { FrameChart = null; return; }
+        FrameChart = ChartSeries.FromRaw(Loc.T("frames.chart"), Units.Milliseconds, MetricKind.Other, _frameAt, _frameMs, (long)From, (long)To, 1500, 1200);
     }
     public RelayCommand ImportCommand { get; }
     public RelayCommand CompareCommand { get; }
@@ -345,6 +365,7 @@ public sealed class SessionsViewModel : PageViewModel
     private void Clear()
     {
         _data = null;
+        (_frameAt, _frameMs) = ([], []);
         Events.Clear();
         Checks.Clear();
         Charts.Clear();
@@ -358,29 +379,17 @@ public sealed class SessionsViewModel : PageViewModel
         Loading = true;
         try
         {
-            var (data, presents, app, why, freezes, activity, gpuUsers) = await Task.Run(() =>
-            {
-                var session = Services.Database.LoadSession(item.Id);
-                var rows = Services.Database.LoadPresentFrames(item.Id);
-                // Computed on opening, not stored: better rules also explain older recordings.
-                var active = Services.Database.LoadActivity(item.Id);
-                var report = rows.Count == 0 ? StutterReport.Empty : StutterAnalyzer.Analyze(
-                    rows.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList(), active, session);
-                return (session, rows, Services.Database.FramesApp(item.Id), report, Services.Database.ListFreezes(item.Id), active, Services.Database.LoadGpuUsers(item.Id));
-            });
+            var opened = await Task.Run(() => Open(Services.Database, item.Id));
             if (_selected != item) return;
-            _data = data;
-            _presents = presents;
-            _framesApp = app;
-            _stutterReport = why;
-            _freezes = freezes;
-            _activity = activity;
-            _gpuUsers = gpuUsers;
-            DetailTab = presents.Count > 0 ? SummaryTab : EventsTab;
+            var data = _data = opened.Data;
+            _frameAt = opened.FrameAt;
+            _frameMs = opened.FrameMs;
+            _framesApp = opened.App;
+            DetailTab = _frameMs.Length > 0 ? SummaryTab : EventsTab;
             if (data is null) { Clear(); return; }
             Name = data.Info.Name;
             Note = data.Info.Note;
-            BuildDetail();
+            BuildDetail(opened);
         }
         finally
         {
@@ -388,14 +397,13 @@ public sealed class SessionsViewModel : PageViewModel
         }
     }
 
-    private void BuildDetail()
+    private void BuildDetail(Opened opened)
     {
         var data = _data!;
         var loc = Loc.Instance.Localizer;
-        var timings = _presents.Select(r => new FrameTiming(r.OffsetMs, r.FrameMs, r.CpuMs, r.GpuMs)).ToList();
-        Why = _presents.Count == 0 ? null : new StutterPanel(_stutterReport, data.Events, BottleneckAnalyzer.Analyze(data, timings, _activity), _freezes, _gpuUsers);
+        Why = opened.Limits is null ? null : new StutterPanel(opened.Stutters, data.Events, opened.Limits, opened.Freezes, opened.GpuUsers);
         Raise(nameof(Why));
-        Upgrade = _presents.Count == 0 ? null : new UpgradePanel(UpgradeEstimator.Estimate(timings, _activity));
+        Upgrade = opened.Upgrade is null ? null : new UpgradePanel(opened.Upgrade);
         Raise(nameof(Upgrade));
         Events.Clear();
         // The advice and limits are the same for every event of one rule: show them on the first one only.
@@ -443,7 +451,7 @@ public sealed class SessionsViewModel : PageViewModel
 
         Bands = data.Events.Select(e => new ChartBand(e.StartMs, e.EndMs, EventText.Title(e, loc), e.EndMs <= e.StartMs, e.Severity == Severity.Critical)).ToList();
         ResetZoom();
-        BuildFrames();
+        BuildFrames(opened);
         RaiseDetail();
     }
 
@@ -527,7 +535,7 @@ public sealed class SessionsViewModel : PageViewModel
         var options = new ExportOptions
         {
             IncludeNote = preview.IncludeNote, AppVersion = Services_AppVersion,
-            FrameTimesMs = _presents.Count > 0 ? _presents.Select(p => p.FrameMs).ToList() : null, FramesApp = _framesApp,
+            FrameTimesMs = _frameMs.Length > 0 ? _frameMs : null, FramesApp = _framesApp,
         };
         string safeName = string.Concat(_data.Info.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
         var dialog = new SaveFileDialog

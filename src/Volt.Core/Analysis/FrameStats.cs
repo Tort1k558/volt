@@ -17,10 +17,26 @@ public static class FrameStats
     public const double StutterFactor = 2.5;
     public const double StutterMinMs = 40;
 
+    /// <summary>
+    /// The wanted values in ascending order, in one array and sorted in place. After hours of playing there are millions of
+    /// frames, and the usual chain of Where, Order and ToArray holds several copies of them at the same time.
+    /// </summary>
+    internal static double[] Ascending<T>(IReadOnlyList<T> items, Func<T, double> value, Func<double, bool> wanted)
+    {
+        var all = new double[items.Count];
+        int n = 0;
+        for (int i = 0; i < items.Count; i++) { double v = value(items[i]); if (wanted(v)) all[n++] = v; }
+        if (n < all.Length) Array.Resize(ref all, n);
+        Array.Sort(all);
+        return all;
+    }
+
+    private static double[] Usable(IReadOnlyList<double> frameTimesMs) => Ascending(frameTimesMs, t => t, t => t > 0 && double.IsFinite(t));
+
     public static FrameStatistics Compute(IReadOnlyList<double> frameTimesMs)
     {
         if (frameTimesMs.Count == 0) return default;
-        var sorted = frameTimesMs.Where(t => t > 0 && double.IsFinite(t)).Order().ToArray();
+        var sorted = Usable(frameTimesMs);
         if (sorted.Length == 0) return default;
         double sum = sorted.Sum();
         double median = Percentile(sorted, 50);
@@ -37,7 +53,7 @@ public static class FrameStats
     /// <summary>Frame time at each of <see cref="CurvePercentiles"/>; empty when there are no frames.</summary>
     public static double[] PercentileCurve(IReadOnlyList<double> frameTimesMs)
     {
-        var sorted = frameTimesMs.Where(t => t > 0 && double.IsFinite(t)).Order().ToArray();
+        var sorted = Usable(frameTimesMs);
         return sorted.Length == 0 ? [] : CurvePercentiles.Select(p => Percentile(sorted, Math.Max(p, 0.0001))).ToArray();
     }
 
@@ -57,7 +73,7 @@ public static class FrameStats
     /// </summary>
     public static (double CapFrameXAverage, double Afterburner) OtherLows(IReadOnlyList<double> frameTimesMs, double percent)
     {
-        var sorted = frameTimesMs.Where(t => t > 0 && double.IsFinite(t)).Order().ToArray();
+        var sorted = Usable(frameTimesMs);
         if (sorted.Length == 0) return (double.NaN, double.NaN);
         double limit = Quantile(sorted, 1 - percent / 100), share = sorted.Sum() * percent / 100, sum = 0;
         int at = sorted.Length - 1;
@@ -81,7 +97,7 @@ public static class FrameStats
     {
         var events = new List<Model.SessionEvent>();
         if (frameTimesMs.Count < 30) return events;
-        var sorted = frameTimesMs.Order().ToArray();
+        var sorted = Ascending(frameTimesMs, t => t, _ => true);
         double median = Percentile(sorted, 50);
         double threshold = Math.Max(median * StutterFactor, StutterMinMs);
         Model.SessionEvent? current = null;
@@ -120,7 +136,7 @@ public static class FrameStats
     public static List<int> StutterIndexes(IReadOnlyList<double> frameTimesMs)
     {
         if (frameTimesMs.Count == 0) return [];
-        var sorted = frameTimesMs.Order().ToArray();
+        var sorted = Ascending(frameTimesMs, t => t, _ => true);
         double threshold = Math.Max(Percentile(sorted, 50) * StutterFactor, StutterMinMs);
         var list = new List<int>();
         for (int i = 0; i < frameTimesMs.Count; i++) if (frameTimesMs[i] >= threshold) list.Add(i);
