@@ -328,21 +328,35 @@ public sealed class FileRecovery : IDisposable
     /// </summary>
     public static bool SameVolume(string a, string b)
     {
-        static string Name(string path)
+        static string? Name(string path)
         {
-            var mount = new StringBuilder(1024);
             var name = new StringBuilder(64);
-            return GetVolumePathName(Path.GetFullPath(path), mount, mount.Capacity) && GetVolumeNameForVolumeMountPoint(mount.ToString(), name, name.Capacity) ? name.ToString() : Path.GetPathRoot(Path.GetFullPath(path)) ?? "";
+            return GetVolumeNameForVolumeMountPoint(Mount(path), name, name.Capacity) ? name.ToString() : null;
         }
-        return string.Equals(Name(a), Name(b), StringComparison.OrdinalIgnoreCase) || VolumeNumber(a) is { } one && one == VolumeNumber(b);
+        return Same(Name(a), VolumeNumber(a), Name(b), VolumeNumber(b)) || string.Equals(Mount(a), Mount(b), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Names decide where both are known. The number helps only where a name is missing: a cloned drive has the number of the
+    /// original, and saving to it is perfectly safe.
+    /// </summary>
+    internal static bool Same(string? nameA, uint? numberA, string? nameB, uint? numberB) =>
+        nameA is not null && nameB is not null ? nameA.Equals(nameB, StringComparison.OrdinalIgnoreCase) : numberA is not null && numberA == numberB;
+
+    /// <summary>Where the volume of a path begins. That need not be a letter: a drive can be attached as a folder.</summary>
+    private static string Mount(string path)
+    {
+        string full = Path.GetFullPath(path);
+        var mount = new StringBuilder(1024);
+        string root = GetVolumePathName(full, mount, mount.Capacity) ? mount.ToString() : Path.GetPathRoot(full) ?? "";
+        return root.Length == 0 || root.EndsWith('\\') ? root : root + "\\";
     }
 
     /// <summary>The number a volume got when it was formatted; null when nobody tells.</summary>
     internal static uint? VolumeNumber(string path)
     {
-        string? root = Path.GetPathRoot(Path.GetFullPath(path));
-        if (string.IsNullOrEmpty(root)) return null;
-        return GetVolumeInformation(root.EndsWith('\\') ? root : root + "\\", IntPtr.Zero, 0, out uint number, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0) && number != 0 ? number : null;
+        string root = Mount(path);
+        return root.Length > 0 && GetVolumeInformation(root, IntPtr.Zero, 0, out uint number, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0) && number != 0 ? number : null;
     }
 
     /// <summary>Saving to the searched drive could overwrite the very files that are to be saved. Files in the recycle bin still exist.</summary>

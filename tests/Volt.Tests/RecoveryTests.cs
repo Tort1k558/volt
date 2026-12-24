@@ -968,4 +968,14 @@ public class RecoveryTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void A_clone_is_another_drive_and_a_share_is_the_same_one()
+    {
+        Assert.True(FileRecovery.Same("v1", 7, "V1", 7));
+        Assert.False(FileRecovery.Same("v1", 7, "v2", 7)); // a clone keeps the number of the original
+        Assert.True(FileRecovery.Same("v1", 7, null, 7)); // a share has no name of its own
+        Assert.False(FileRecovery.Same("v1", 7, null, 8));
+        Assert.False(FileRecovery.Same("v1", null, null, null)); // nobody tells: the paths themselves are compared next
+    }
 }

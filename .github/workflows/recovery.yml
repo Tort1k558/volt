@@ -9,6 +9,7 @@ on:
       - 'tools/Volt.Probe/**'
       - 'tools/dev/recovery-test.*'
       - 'tools/dev/wounded-flash.py'
+      - 'tools/dev/recovery-floor.py'
       - '.github/workflows/recovery.yml'
   workflow_dispatch:
 
@@ -50,6 +51,8 @@ jobs:
           if ('${{ matrix.cases }}') { ./tools/dev/recovery-test.ps1 -Python $python -Cli $cli -Cases '${{ matrix.cases }}' -Log C:\t\recovery.log }
           else { & $python tools/dev/wounded-flash.py $cli content 2>&1 | ForEach-Object { "$_" } | Set-Content C:\t\recovery.log -Encoding utf8 }
           [Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content C:\t\recovery.log -Encoding UTF8
+          & $python tools/dev/recovery-floor.py C:\t\recovery.log
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
