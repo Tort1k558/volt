@@ -63,7 +63,8 @@ internal static unsafe class FolderReader
         list.Add(new(folder || allocated >= DiskUsage.MiB ? name.ToString() : null, folder, (attributes & FileAttributes.ReparsePoint) != 0, length, allocated, Time(e, 96), Math.Max(Time(e, 8), Math.Max(Time(e, 16), Time(e, 24)))));
     }
 
-    private static long? OnDrive(string file)
+    /// <summary>What a file takes on the drive; null when Windows does not tell.</summary>
+    internal static long? OnDrive(string file)
     {
         uint low = GetCompressedFileSize(file, out uint high);
         return low == uint.MaxValue && Marshal.GetLastWin32Error() != 0 ? null : (long)high << 32 | low;

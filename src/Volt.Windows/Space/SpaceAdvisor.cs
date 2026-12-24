@@ -9,7 +9,8 @@ namespace Volt.Windows.Space;
 /// <param name="Name">Program name, for example "ComfyUI"; empty when the kind says it all.</param>
 /// <param name="Reclaimable">Bytes known to be free for the taking inside (Docker build cache), or null.</param>
 /// <param name="Command">Command that clears a re-downloadable cache, or "".</param>
-public sealed record SpaceFinding(string Kind, string Name, string Path, long Bytes, long? Reclaimable = null, string Command = "");
+/// <param name="Obstacle">Why the folder cannot be moved ("links", "cloud", "access"), or "".</param>
+public sealed record SpaceFinding(string Kind, string Name, string Path, long Bytes, long? Reclaimable = null, string Command = "", string Obstacle = "");
 
 /// <summary>
 /// Finds the usual large residents of a full system drive by their well-known locations: AI models, Docker and WSL
@@ -28,7 +29,7 @@ public static class SpaceAdvisor
             token.ThrowIfCancellationRequested();
             if (!path.StartsWith(system, StringComparison.OrdinalIgnoreCase) || FolderMover.IsLink(path)) return;
             long bytes = DiskUsage.Measure(path, token);
-            if (bytes >= Minimum) found.Add(new(kind, name, path, bytes, Command: command));
+            if (bytes >= Minimum) found.Add(new(kind, name, path, bytes, Command: command, Obstacle: kind == "models" ? FolderMover.Obstacle(path) : ""));
         }
 
         foreach (var (name, path) in ModelFolders()) AddFolder("models", name, path);
@@ -37,7 +38,8 @@ public static class SpaceAdvisor
             token.ThrowIfCancellationRequested();
             try
             {
-                long bytes = new FileInfo(file).Length;
+                // The disk of a Linux can have holes; then it takes less than its length.
+                long bytes = FolderReader.OnDrive(file) ?? new FileInfo(file).Length;
                 bool docker = file.Contains(@"\Docker\", StringComparison.OrdinalIgnoreCase);
                 if (bytes >= Minimum && file.StartsWith(system, StringComparison.OrdinalIgnoreCase))
                     found.Add(new(docker ? "docker" : "wsl", "", file, bytes, docker ? VirtualDisk.DockerBuildCache() : null));
@@ -115,7 +117,7 @@ public static class SpaceAdvisor
     internal static List<string> ParseLibraries(string vdf) =>
         Regex.Matches(vdf, "\"path\"\\s+\"([^\"]+)\"").Select(m => m.Groups[1].Value.Replace(@"\\", @"\").Replace('/', '\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    private static IEnumerable<(string Name, string Path, string Command)> DeveloperCaches()
+    internal static IEnumerable<(string Name, string Path, string Command)> DeveloperCaches()
     {
         string local = Known(Environment.SpecialFolder.LocalApplicationData), profile = Known(Environment.SpecialFolder.UserProfile);
         yield return ("NuGet", Path.Combine(profile, ".nuget", "packages"), "dotnet nuget locals global-packages --clear");
@@ -123,7 +125,7 @@ public static class SpaceAdvisor
         yield return ("pnpm", Path.Combine(local, "pnpm", "store"), "pnpm store prune");
         yield return ("Yarn", Path.Combine(local, "Yarn", "Cache"), "yarn cache clean");
         yield return ("pip", Path.Combine(local, "pip", "cache"), "pip cache purge");
-        yield return ("uv", Path.Combine(local, "uv", "cache"), "uv cache prune");
+        yield return ("uv", Path.Combine(local, "uv", "cache"), "uv cache clean");
         yield return ("Go", Path.Combine(profile, "go", "pkg", "mod"), "go clean -modcache");
         yield return ("Gradle", Path.Combine(profile, ".gradle", "caches"), "");
         yield return ("Maven", Path.Combine(profile, ".m2", "repository"), "");

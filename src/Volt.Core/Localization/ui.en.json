@@ -2417,5 +2417,7 @@
   "oc.gpu.other.amd": "{0} cannot be tuned right now. That needs the full AMD Adrenalin driver, and many built-in Radeon chips do not allow it at all.",
   "oc.gpu.other.none": "This PC has no graphics card that could be tuned.",
   "drivers.unknown": "Unknown device",
-  "clean.open": "Open now, so its cache stays: {0}."
+  "clean.open": "Open now, so its cache stays: {0}.",
+  "space.caches.pnpm": "pnpm: the command removes only what no project uses, so it may free less than shown.",
+  "space.text.models.hf": "To keep new models on another drive, set the environment variable HF_HOME to a folder there."
 }

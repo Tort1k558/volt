@@ -41,13 +41,14 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
         "docker" => Loc.T(VirtualDisk.DockerRunning() ? "space.text.docker.running" : "space.text.docker"),
         "pagefile" when owner.PageAdvice is { Kind: "short" } a => Loc.F("space.text.pagefile.short", a.Shortages) + a.Grown,
         "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)) + a.Grown,
+        "models" when finding.Obstacle.Length > 0 => Loc.T("space.error." + finding.Obstacle).TrimEnd(':', '.') + "." + (finding.Name == "Hugging Face" ? " " + Loc.T("space.text.models.hf") : ""),
         "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
         "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
         _ => Loc.T($"space.text.{finding.Kind}"),
     };
 
-    public bool CanMove => finding.Kind == "models" && Targets.Count > 0;
-    public bool NoTarget => finding.Kind == "models" && Targets.Count == 0;
+    public bool CanMove => finding.Kind == "models" && finding.Obstacle.Length == 0 && Targets.Count > 0;
+    public bool NoTarget => finding.Kind == "models" && finding.Obstacle.Length == 0 && Targets.Count == 0;
     public string NoTargetText => Loc.F("space.noTarget", Bytes(finding.Bytes));
     /// <summary>Drives with enough room for this folder.</summary>
     public IReadOnlyList<TargetDrive> Targets => field ??= owner.Drives.Where(d => d.Free >= finding.Bytes + FolderMover.Reserve).ToList();
@@ -107,6 +108,8 @@ public sealed class SpaceViewModel : PageViewModel
     /// <summary>Package caches of developers: many small ones, shown as one card.</summary>
     public ObservableCollection<SpaceAdvice> Caches { get; } = [];
     public bool HasCaches => Caches.Count > 0;
+    /// <summary>pnpm shares its files with the projects and can only drop what none of them uses.</summary>
+    public bool HasPnpm => Caches.Any(c => c.Finding.Name == "pnpm");
     public string CachesSummary => Loc.F("space.caches", ValueFormatter.Bytes(Caches.Sum(c => c.Finding.Bytes), Loc.Instance.Localizer.Culture), string.Join(", ", Caches.Select(c => c.Finding.Name)));
     public ObservableCollection<MovedRow> Moved { get; } = [];
     public bool HasMoved => Moved.Count > 0;
@@ -189,7 +192,7 @@ public sealed class SpaceViewModel : PageViewModel
         finally
         {
             Busy = false;
-            foreach (string p in new[] { nameof(HasMoved), nameof(HasCaches), nameof(CachesSummary), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
+            foreach (string p in new[] { nameof(HasMoved), nameof(HasCaches), nameof(HasPnpm), nameof(CachesSummary), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
         }
     }
 

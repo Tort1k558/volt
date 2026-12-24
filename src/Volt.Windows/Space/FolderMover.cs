@@ -195,6 +195,14 @@ public static class FolderMover
         }
     }
 
+    /// <summary>What would make the move of this folder be refused, whatever the target; "" when nothing does. Reads names only.</summary>
+    public static string Obstacle(string folder)
+    {
+        try { GuardSource(Normalize(folder)); Snapshot(folder); return ""; }
+        catch (MoveException ex) { return ex.Key; }
+        catch (IOException) { return "access"; }
+    }
+
     public static bool IsLink(string path)
     {
         try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
