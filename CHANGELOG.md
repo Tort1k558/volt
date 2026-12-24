@@ -3,12 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.110.0-alpha.1] — 2026-12-24
+
+### Changed
+- **Volt needs less than half the memory**: about 57 MB of its own instead of 147 while it waits in the tray. Volt.exe was compressed, and Windows had to keep everything unpacked in memory. The download is as large as before; on the drive Volt.exe takes 163 MB instead of 72.
 
 ### Fixed
 - Cleanup leaves downloaded Windows updates alone while Windows waits for a restart to finish installing them. The description called them "installed", which Volt does not check.
 
+### Tested
+- Four builds, each started four times in turn with all sensors. In the tray the versions since 0.95 have not become more expensive: about 0.3 % of the processor and 1 KB/s written.
+
 ### По-русски
+- **Volt занимает больше чем вдвое меньше памяти**: около 57 МБ вместо 147. Скачивать столько же, на диске файл стал больше.
 - Очистка не трогает скачанные обновления Windows, пока та ждёт перезагрузки, чтобы их доустановить.
 
 ## [0.109.0-alpha.1] — 2026-12-24

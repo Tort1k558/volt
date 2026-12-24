@@ -1,4 +1,4 @@
-﻿# Builds the portable release: Volt.exe as one compressed self-contained file (plus PresentMon and two trace helpers),
+# Builds the portable release: Volt.exe as one self-contained file (plus PresentMon and two trace helpers),
 # zipped with a SHA-256 checksum; volt-cli.exe goes into a separate ZIP.
 # Usage: pwsh build/publish.ps1 [-Version 0.1.0] [-Output artifacts]
 param(
@@ -11,8 +11,10 @@ $publish = Join-Path $root "$Output/Volt-$Version-win-x64"
 $zip = Join-Path $root "$Output/Volt-$Version-win-x64.zip"
 $cliDir = Join-Path $root "$Output/volt-cli-$Version-win-x64"
 $cliZip = Join-Path $root "$Output/volt-cli-$Version-win-x64.zip"
-# One compressed executable instead of ~300 runtime files; native libraries are unpacked to a cache on first start.
-$single = @("-p:PublishSingleFile=true", "-p:EnableCompressionInSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true",
+# One executable instead of ~300 runtime files; native libraries are unpacked to a cache on first start. Not compressed: the
+# libraries of a compressed file are unpacked into memory and stay there (147 instead of 57 MB of own memory in the tray),
+# while the ZIP is no smaller. Preparing the code (ReadyToRun) saves half a second at the start for 16 MB more to download.
+$single = @("-p:PublishSingleFile=true", "-p:EnableCompressionInSingleFile=false", "-p:IncludeNativeLibrariesForSelfExtract=true",
     # The analyzer would pull the ILLink tasks package into restore and break the committed lock files.
     "-p:EnableSingleFileAnalyzer=false")
 
