@@ -26,7 +26,7 @@ public sealed class TroubleViewModel : ObservableObject
         CloseCommand = new RelayCommand(() => Show("", "", []));
     }
 
-    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("crash", "\uE783"), new("heat", "\uE9CA"), new("space", "\uEDA2"), new("disk", "\uE9D9"), new("boot", "\uE7E8"), new("sound", "\uE767"), new("files", "\uE81C")];
+    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("crash", "\uE783"), new("heat", "\uE9CA"), new("space", "\uEDA2"), new("disk", "\uE9D9"), new("boot", "\uE7E8"), new("nosound", "\uE74F"), new("sound", "\uE767"), new("files", "\uE81C")];
     public RelayCommand ChooseCommand { get; }
     public RelayCommand CloseCommand { get; }
     public string Title { get; private set; } = "";
@@ -56,7 +56,36 @@ public sealed class TroubleViewModel : ObservableObject
             case "files": _main.Navigate(_main.Recovery); return;
             case "game": await GameAsync(); return;
             case "heat": await HeatAsync(); return;
+            case "nosound": await SoundAsync(); return;
         }
+    }
+
+    private async Task SoundAsync()
+    {
+        Show(Loc.T("trouble.nosound.listening"), "", []);
+        SoundVerdict v;
+        try { v = SoundReport.Judge(await Task.Run(() => Volt.Windows.Audio.SoundCheck.Look(TimeSpan.FromSeconds(3)))); }
+        catch (Exception ex) { Show(Loc.T("trouble.nosound.failed"), ex.Message, []); return; }
+        ShowSound(v);
+    }
+
+    internal void ShowSound(SoundVerdict v)
+    {
+        static TroubleAction Open(string key, string page, bool main) => new(Loc.T(key), new(() =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); } catch (Exception) { /* the page is missing in this Windows */ }
+        }), main);
+        string program = v.Program.Length > 0 ? FreezeReport.Friendly(v.Program + ".exe") : "";
+        var again = new TroubleAction(Loc.T("trouble.nosound.again"), new(() => _ = SoundAsync()), v.Key == "silent");
+        // The mixer holds the output of every program, the sound page the default one and its volume.
+        TroubleAction[] actions = v.Key switch
+        {
+            "service" => [again],
+            "elsewhere" or "programMuted" => [Open("trouble.nosound.mixer", "ms-settings:apps-volume", true), again],
+            "silent" => [again],
+            _ => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
+        };
+        Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default), actions);
     }
 
     private async Task GameAsync()

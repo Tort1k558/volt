@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.117.0-alpha.1] — 2026-12-24
+
+### Added
+- **"No sound" on Home.** Volt follows the way of the sound for 3 seconds and names the first place where it ends: the sound service, no output, muted, a program muted in the mixer, a program that plays to another output than the default one, or a virtual output from which nothing comes out. When Windows delivers the sound, Volt says so and points to the cable and the speakers. It only reads the level meters, records nothing and changes nothing; no administrator rights needed.
+
+### Tested
+- It began with a real case on the development PC: the browser played into an input of Voicemeeter while USB speakers were the default. That state is a test now. With the sound working again Volt named the right output. The other answers are covered by tests only.
+
+### По-русски
+- **«Нет звука» на Главной**: Volt слушает 3 секунды и говорит, где звук обрывается, например «браузер играет, но на другое устройство».
+
 ## [0.116.0-alpha.1] — 2026-12-24
 
 ### Fixed
