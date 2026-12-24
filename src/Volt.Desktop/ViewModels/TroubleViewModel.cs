@@ -26,7 +26,7 @@ public sealed class TroubleViewModel : ObservableObject
         CloseCommand = new RelayCommand(() => Show("", "", []));
     }
 
-    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("crash", "\uE783"), new("heat", "\uE9CA"), new("space", "\uEDA2"), new("disk", "\uE9D9"), new("boot", "\uE7E8"), new("nosound", "\uE74F"), new("sound", "\uE767"), new("files", "\uE81C")];
+    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("crash", "\uE783"), new("heat", "\uE9CA"), new("space", "\uEDA2"), new("disk", "\uE9D9"), new("boot", "\uE7E8"), new("net", "\uE774"), new("nosound", "\uE74F"), new("sound", "\uE767"), new("files", "\uE81C")];
     public RelayCommand ChooseCommand { get; }
     public RelayCommand CloseCommand { get; }
     public string Title { get; private set; } = "";
@@ -57,6 +57,7 @@ public sealed class TroubleViewModel : ObservableObject
             case "game": await GameAsync(); return;
             case "heat": await HeatAsync(); return;
             case "nosound": await SoundAsync(); return;
+            case "net": await NetworkAsync(); return;
         }
     }
 
@@ -86,6 +87,28 @@ public sealed class TroubleViewModel : ObservableObject
             _ => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
         };
         Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default), actions);
+    }
+
+    private async Task NetworkAsync()
+    {
+        Show(Loc.T("trouble.net.measuring"), Loc.T("trouble.net.measuring.text"), []);
+        try { ShowNetwork(await Task.Run(() => Volt.Windows.Network.NetworkCheck.LookAsync(TimeSpan.FromSeconds(12), default))); }
+        catch (Exception ex) { Show(Loc.T("trouble.net.failed"), ex.Message, []); }
+    }
+
+    internal void ShowNetwork(NetworkState s)
+    {
+        var c = Loc.Instance.Localizer.Culture;
+        string key = NetworkReport.Judge(s).Key;
+        string Ms(double v) => double.IsFinite(v) ? Loc.F("trouble.net.ms", v.ToString(v < 10 ? "0.0" : "0", c)) : "—";
+        var measured = new List<string>();
+        if (s.Router.Answers) measured.Add(Loc.F("trouble.net.router", Ms(s.Router.Median)));
+        if (s.Outside.Answers) measured.Add(Loc.F("trouble.net.outside", Ms(s.Outside.Median), s.Outside.Lost, s.Outside.Sent));
+        if (double.IsFinite(s.ThroughTunnel)) measured.Add(Loc.F("trouble.net.through", s.Tunnel, Ms(s.ThroughTunnel)));
+        string program = s.Program.Length > 0 ? Loc.F("trouble.net.program", FreezeReport.Friendly(s.Program + ".exe")) + " " : "";
+        string text = Loc.F($"trouble.net.{key}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c));
+        Show(Loc.F("trouble.net." + key, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median)), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
+            [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true)]);
     }
 
     private async Task GameAsync()

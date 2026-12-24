@@ -60,6 +60,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 2. **Cleanup** first shows what it would delete and how much.
 3. **Windows settings → Startup**: how long the start takes and which program delays it.
 
+**The internet or an online game lags?** "Home → Internet lags" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
+
 **No sound?** Start some music and press "Home → No sound". Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.
 
 **The drive is at 100 % and everything is slow?** "Home → Drive at 100 %" while it happens. After 12 seconds Volt names the program and the folder. Needs administrator rights.

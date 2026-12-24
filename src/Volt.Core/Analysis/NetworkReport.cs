@@ -1,0 +1,52 @@
+namespace Volt.Core.Analysis;
+
+/// <summary>Answers of one place on the way, in milliseconds.</summary>
+public sealed record NetworkPath(int Sent, int Lost, double Median, double P95, double Worst)
+{
+    public bool Answers => Sent > Lost;
+    /// <summary>Lost packets or answers that come much later than usual: both are felt as jumps in a game.</summary>
+    public bool Unsteady => Answers && (Lost >= 2 && Lost >= Sent * 0.02 || P95 - Median > 30);
+
+    public static NetworkPath Of(IEnumerable<double> answers, int sent)
+    {
+        var a = answers.Order().ToArray();
+        return a.Length == 0 ? new(sent, sent, double.NaN, double.NaN, double.NaN) : new(sent, sent - a.Length, a[a.Length / 2], a[(int)(a.Length * 0.95)], a[^1]);
+    }
+}
+
+/// <param name="Connected">There is a network card with a way out.</param>
+/// <param name="Router">The first device on the way, usually at home.</param>
+/// <param name="Outside">A large address on the internet, measured around any tunnel.</param>
+/// <param name="Tunnel">Name of the VPN everything goes through, or "".</param>
+/// <param name="ThroughTunnel">Answer time of an encrypted request through it (ms), NaN when unknown. A plain ping would be answered by the tunnel itself.</param>
+/// <param name="NameMs">Time to look up a name, NaN when nobody answered.</param>
+/// <param name="Program">Program with most of the traffic, "" when unknown (needs administrator rights).</param>
+public sealed record NetworkState(bool Connected, bool Wireless, NetworkPath Router, NetworkPath Outside, string Tunnel, double ThroughTunnel, double NameMs, double DownMbit, double UpMbit, string Program);
+
+/// <param name="Key">offline, noRouter, noInternet, homeWifi, homeCable, busy, provider, tunnel, dns, far, unknown or fine.</param>
+public sealed record NetworkVerdict(string Key);
+
+/// <summary>Names the first part of the way where the delay begins: at home, own traffic, the provider or a VPN.</summary>
+public static class NetworkReport
+{
+    public const double TunnelCost = 30, SlowNames = 500, Far = 100;
+    /// <summary>Enough traffic to fill an ordinary line; sending fills it much earlier.</summary>
+    public const double MuchDown = 20, MuchUp = 5;
+
+    public static NetworkVerdict Judge(NetworkState s)
+    {
+        if (!s.Connected) return new("offline");
+        if (!s.Outside.Answers)
+        {
+            // Some networks swallow pings although everything works. Names prove that only without a tunnel, which may answer them itself.
+            if (double.IsFinite(s.ThroughTunnel) || s.Tunnel.Length == 0 && double.IsFinite(s.NameMs)) return new("unknown");
+            return new(s.Router.Answers ? "noInternet" : "noRouter");
+        }
+        if (s.Outside.Unsteady)
+            // Many routers answer pings late although they pass everything on at once. Only together with a bad way outside it counts.
+            return new(s.Router.Unsteady ? s.Wireless ? "homeWifi" : "homeCable" : s.DownMbit >= MuchDown || s.UpMbit >= MuchUp ? "busy" : "provider");
+        if (s.Tunnel.Length > 0 && s.ThroughTunnel - s.Outside.Median >= TunnelCost) return new("tunnel");
+        if (!double.IsFinite(s.NameMs) || s.NameMs > SlowNames) return new("dns");
+        return new(s.Outside.Median > Far ? "far" : "fine");
+    }
+}

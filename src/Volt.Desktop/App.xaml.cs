@@ -255,6 +255,7 @@ if (!reportOnly)
                         if (p == "memory" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); if (e.Args.Contains("--snapshot-cut")) _main.Memory.ShowInterrupted(); else _main.Memory.ShowExample(); }
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(); }
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
+                        if (p == "overview" && e.Args.Contains("--snapshot-net")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("net", "")); await Task.Delay(20_000); }
                         if (p == "overview" && e.Args.Contains("--snapshot-nosound")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("nosound", "")); await Task.Delay(5000); }
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }
                         if (e.Args.Contains("--snapshot-memorylow")) { _services.MemoryLow = true; _services.Notice = (Infrastructure.Loc.F("overlay.gpuHeld", "python", "7.9"), DateTime.UtcNow.AddMinutes(5)); await Task.Delay(700); }

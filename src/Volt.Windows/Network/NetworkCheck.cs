@@ -1,0 +1,194 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using Microsoft.Diagnostics.Tracing.Parsers;
+using Microsoft.Diagnostics.Tracing.Session;
+using Microsoft.Win32;
+using Volt.Core.Analysis;
+
+namespace Volt.Windows.Network;
+
+/// <summary>
+/// Measures where a delay on the way to the internet begins. Goes online only when the user asks: small packets to three
+/// well-known name servers, a few empty requests to one of them, and one look-up of a name. Nothing about the PC is sent.
+/// </summary>
+public static class NetworkCheck
+{
+    private static readonly IPAddress[] Outside = [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("8.8.8.8"), IPAddress.Parse("77.88.8.8")];
+
+    public static async Task<NetworkState> LookAsync(TimeSpan duration, CancellationToken token)
+    {
+        var none = NetworkPath.Of([], 0);
+        var ways = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).ToList();
+        var chosen = DefaultWay() is { } local ? ways.FirstOrDefault(n => n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(local))) : null;
+        var real = chosen is not null && IsHardware(chosen.Id) ? chosen : ways.FirstOrDefault(n => IsHardware(n.Id) && Gateway(n) is not null) ?? chosen;
+        if (real is null || Address(real) is not { } own) return new(false, false, none, none, "", double.NaN, double.NaN, 0, 0, "");
+        string tunnel = chosen is not null && chosen != real ? chosen.Name : "";
+
+        var clock = Stopwatch.StartNew();
+        var before = real.GetIPStatistics();
+        using var traffic = new Traffic();
+        var router = Gateway(real) is { } gate ? Series(own, gate, duration, token) : Task.FromResult(none);
+        var outside = Outside.Select(a => Series(own, a, duration, token)).ToArray();
+        var names = NamesAsync(token);
+        var through = tunnel.Length > 0 ? ThroughAsync(token) : Task.FromResult((-1, double.NaN));
+        var paths = await Task.WhenAll(outside);
+        var after = real.GetIPStatistics();
+        double seconds = clock.Elapsed.TotalSeconds;
+        string program = traffic.Largest();
+        var (server, ms) = await through;
+        // The tunnel is compared with the same server when that answers, otherwise with the nearest one.
+        var best = server >= 0 && paths[server].Answers ? paths[server] : paths.Where(p => p.Answers).OrderBy(p => p.Lost).ThenBy(p => p.Median).FirstOrDefault() ?? paths[0];
+        return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, await names,
+            (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program);
+    }
+
+    /// <summary>Own address on the way Windows would take to the internet. Connecting a datagram socket sends nothing.</summary>
+    private static IPAddress? DefaultWay()
+    {
+        try
+        {
+            using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            s.Connect(Outside[0], 53);
+            return ((IPEndPoint)s.LocalEndPoint!).Address;
+        }
+        catch (SocketException) { return null; }
+    }
+
+    private static IPAddress? Address(NetworkInterface n) => n.GetIPProperties().UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address;
+    private static IPAddress? Gateway(NetworkInterface n) => n.GetIPProperties().GatewayAddresses.FirstOrDefault(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any))?.Address;
+
+    /// <summary>A real card and not one made by a VPN or a virtual machine.</summary>
+    private static bool IsHardware(string id)
+    {
+        try
+        {
+            using var cards = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4D36E972-E325-11CE-BFC1-08002BE10318}");
+            foreach (string name in cards?.GetSubKeyNames() ?? [])
+                try
+                {
+                    using var card = cards!.OpenSubKey(name);
+                    if (card?.GetValue("NetCfgInstanceId") as string == id) return card.GetValue("Characteristics") is int c && (c & 4) != 0;
+                }
+                catch (System.Security.SecurityException) { /* one of the subkeys is closed to everybody */ }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return false;
+    }
+
+    // ---- pings through a given card ----
+    private static Task<NetworkPath> Series(IPAddress from, IPAddress to, TimeSpan duration, CancellationToken token) => Task.Factory.StartNew(() =>
+    {
+        IntPtr handle = IcmpCreateFile();
+        if (handle == new IntPtr(-1)) return NetworkPath.Of([], 0);
+        try
+        {
+            var answers = new List<double>();
+            int sent = 0;
+            for (var clock = Stopwatch.StartNew(); clock.Elapsed < duration && !token.IsCancellationRequested; Thread.Sleep(150))
+            {
+                sent++;
+                if (Echo(handle, from, to) is { } ms) answers.Add(ms);
+                else if (sent == 5 && answers.Count == 0) break; // nobody there: no need to wait a second for each
+            }
+            return NetworkPath.Of(answers, sent);
+        }
+        finally { IcmpCloseHandle(handle); }
+    }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static unsafe double? Echo(IntPtr handle, IPAddress from, IPAddress to)
+    {
+        byte* data = stackalloc byte[32], reply = stackalloc byte[256];
+        new Span<byte>(data, 32).Clear();
+        var options = new Options { Ttl = 128 };
+        long start = Stopwatch.GetTimestamp();
+        uint n = IcmpSendEcho2Ex(handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, BitConverter.ToUInt32(from.GetAddressBytes()), BitConverter.ToUInt32(to.GetAddressBytes()), data, 32, &options, reply, 256, 1000);
+        double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        return n > 0 && *(uint*)(reply + 4) == 0 ? ms : null;
+    }
+
+    // ---- through a tunnel ----
+    /// <summary>
+    /// Many tunnels answer pings and accept connections themselves, on this very PC. Only an answer to an encrypted request
+    /// must have come from the other end. Redirects are not followed: each would count the way twice.
+    /// </summary>
+    private static async Task<(int Server, double Ms)> ThroughAsync(CancellationToken token)
+    {
+        for (int i = 0; i < Outside.Length; i++)
+            try
+            {
+                using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(4) }) { Timeout = TimeSpan.FromSeconds(4) };
+                var times = new List<double>();
+                for (int k = 0; k < 14; k++)
+                {
+                    long start = Stopwatch.GetTimestamp();
+                    using var request = new HttpRequestMessage(HttpMethod.Head, $"https://{Outside[i]}/");
+                    using var answer = await client.SendAsync(request, token);
+                    if (k > 0) times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds); // the first one also made the connection
+                    await Task.Delay(100, token);
+                }
+                return (i, NetworkPath.Of(times, times.Count).Median);
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { /* the next one */ }
+        return (-1, double.NaN);
+    }
+
+    /// <summary>Asks for a name nobody has asked for before, so that no memory on the way answers. That it does not exist is an answer as well.</summary>
+    private static async Task<double> NamesAsync(CancellationToken token)
+    {
+        double best = double.NaN;
+        for (int i = 0; i < 3; i++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            try { await Dns.GetHostAddressesAsync($"volt-{Environment.TickCount64:x}-{i}.example.com", token).WaitAsync(TimeSpan.FromSeconds(4), token); }
+            catch (SocketException ex) when (ex.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData) { }
+            catch (Exception ex) when (ex is SocketException or TimeoutException) { continue; }
+            double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            if (!(best <= ms)) best = ms;
+        }
+        return best;
+    }
+
+    /// <summary>Which program sends and receives most; needs administrator rights and stays silent without them.</summary>
+    private sealed class Traffic : IDisposable
+    {
+        private readonly TraceEventSession? _session;
+        private readonly Dictionary<int, long> _bytes = [];
+
+        public Traffic()
+        {
+            if (TraceEventSession.IsElevated() != true) return;
+            try
+            {
+                _session = new TraceEventSession("Volt_Network") { StopOnDispose = true };
+                _session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
+                void Add(int process, int size) { if (process > 4 && process != Environment.ProcessId) lock (_bytes) _bytes[process] = _bytes.GetValueOrDefault(process) + size; }
+                var k = _session.Source.Kernel;
+                k.TcpIpRecv += e => Add(e.ProcessID, e.size);
+                k.TcpIpSend += e => Add(e.ProcessID, e.size);
+                k.UdpIpRecv += e => Add(e.ProcessID, e.size);
+                k.UdpIpSend += e => Add(e.ProcessID, e.size);
+                new Thread(() => { try { _session.Source.Process(); } catch (Exception) { /* ended */ } }) { IsBackground = true, Name = "Volt.Network" }.Start();
+            }
+            catch (Exception) { _session?.Dispose(); _session = null; }
+        }
+
+        public string Largest()
+        {
+            _session?.Stop();
+            lock (_bytes)
+                foreach (var (process, _) in _bytes.OrderByDescending(b => b.Value).Take(3))
+                    try { using var p = Process.GetProcessById(process); return p.ProcessName; } catch (Exception) { /* it has ended */ }
+            return "";
+        }
+
+        public void Dispose() => _session?.Dispose();
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Options { public byte Ttl, Tos, Flags, Size; public IntPtr Data; }
+    [DllImport("iphlpapi.dll")] private static extern IntPtr IcmpCreateFile();
+    [DllImport("iphlpapi.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IcmpCloseHandle(IntPtr handle);
+    [DllImport("iphlpapi.dll")] private static extern unsafe uint IcmpSendEcho2Ex(IntPtr handle, IntPtr wake, IntPtr routine, IntPtr context, uint from, uint to, byte* data, ushort size, Options* options, byte* reply, uint replySize, uint timeout);
+}

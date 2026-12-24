@@ -6,8 +6,9 @@ using System.Text.Json.Serialization;
 namespace Volt.Desktop.Services;
 
 /// <summary>
-/// The only places where Volt goes online, and only when the user presses a button or has agreed to it: checking GitHub
-/// for a newer release and downloading the public community benchmark table. Nothing about the PC is sent.
+/// Volt goes online only when the user presses a button or has agreed to it. Here: checking GitHub for a newer release and
+/// downloading the public community benchmark table. Elsewhere: drivers from Windows Update, the address to ping from the
+/// settings, and "Internet lags" on Home (NetworkCheck). Nothing about the PC is sent.
 /// </summary>
 public static class OnlineService
 {

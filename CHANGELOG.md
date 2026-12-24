@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.118.0-alpha.1] — 2026-12-24
+
+### Added
+- **"Internet lags" on Home** says in 12 seconds where the delay begins: Wi-Fi or cable at home, your own traffic (with administrator rights also which program), the provider, slow look-up of names, or a VPN. It measures the router and three public servers at the same time, around any VPN, and the delay the VPN adds separately. Many VPNs answer pings themselves, on this very PC: a plain ping showed 0.5 ms here where it really was 57.
+- Volt asks for this only when the button is pressed. Nothing about the PC is sent.
+
+### Fixed
+- Settings said that Volt does not use the network at all. It does at your request, and the text now says for what.
+
+### Tested
+- On the development PC with a VPN: six runs in a row agree within a few ms. The answers about Wi-Fi, a bad cable, a full line and a faulty provider are covered by tests only.
+
+### По-русски
+- **«Лагает интернет» на Главной**: за 12 секунд Volt скажет, где начинаются задержки — дома, из-за вашей загрузки, у провайдера или в VPN.
+
 ## [0.117.0-alpha.1] — 2026-12-24
 
 ### Added
