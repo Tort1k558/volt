@@ -20,13 +20,14 @@ public sealed class SensorRow : ObservableObject
         _owner = owner;
         Index = index;
         Metric = metric;
-        Device = device;
+        _device = device;
         Kind = kind;
     }
 
     public int Index { get; }
     public MetricInfo Metric { get; }
-    public string Device { get; }
+    private readonly string _device;
+    public string Device => Metric.DeviceKey == "memory" ? Loc.T("device.kind.Memory") : _device;
     public DeviceKind Kind { get; }
     public string Name => Metric.Role switch
     {
@@ -58,13 +59,33 @@ public sealed class SensorRow : ObservableObject
         MetricRole.GpuTemperature => 4, MetricRole.GpuMemoryUsed => 5,
         MetricRole.CpuLoadCore => 7, _ => 6,
     };
-    public string Unit => Metric.Unit;
+    private double _divisor = 1;
+    private string? _unit;
+    /// <summary>Unit in which the row is shown; the one that is measured and recorded stays <see cref="MetricInfo.Unit"/>.</summary>
+    public string Unit => _unit ?? Metric.Unit;
+    internal double Divisor => _divisor;
+
+    /// <summary>Thousands of MB are read more easily as GB, and nobody reads a drive's speed in bytes. The largest value decides, so that all columns of a row agree.</summary>
+    internal static (double Divisor, string Unit) Scale(string unit, double largest) => unit switch
+    {
+        Units.Megabyte when largest >= 1024 => (1024, Units.Gigabyte),
+        "B/s" => (1e6, "MB/s"),
+        _ => (1, unit),
+    };
+
+    internal void Show(double value, double min, double avg, double max, bool reported, System.Globalization.CultureInfo culture)
+    {
+        var (divisor, unit) = Scale(Metric.Unit, double.IsFinite(max) ? max : 0);
+        if (unit != Unit) { (_divisor, _unit) = (divisor, unit); Raise(nameof(Unit)); Raise(nameof(Reading)); }
+        string N(double v) => divisor == 1 || !double.IsFinite(v) ? ValueFormatter.Number(v, Metric.Kind, culture) : (v / divisor).ToString("N1", culture);
+        Value = !reported ? "" : Ok ? N(value) : ValueFormatter.Missing;
+        Min = N(min); Avg = N(avg); Max = N(max);
+    }
     public string Source => Metric.Source;
 
     public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(Reading)); } }
-    /// <summary>Value with unit for the large tiles; thousands of MB are read more easily as GB.</summary>
-    public string Reading => Unit == Units.Megabyte && double.TryParse(Value, System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands, Loc.Instance.Localizer.Culture, out double mb) && mb >= 1024
-        ? ValueFormatter.Bytes((long)(mb * 1024 * 1024), Loc.Instance.Localizer.Culture) : $"{Value} {Unit}";
+    /// <summary>Value with unit for the large tiles.</summary>
+    public string Reading => $"{Value} {Unit}";
     public string DeviceTitle => Metric.DeviceKey == "memory" ? "" : Device;
     public string Min { get => _min; set => Set(ref _min, value); }
     public string Avg { get => _avg; set => Set(ref _avg, value); }
@@ -101,14 +122,14 @@ public sealed class SensorRow : ObservableObject
     internal void SetChartedSilently(bool value) { _charted = value; Raise(nameof(IsCharted)); }
     /// <summary>Source, state and time of the last value, shown as a tooltip instead of three more columns.</summary>
     public string Details => $"{Device}\n{Loc.T("sensors.col.source")}: {Source}\n{Loc.T("sensors.col.status")}: {Status}\n{Loc.T("sensors.col.last")}: {Last}";
-    public void RefreshLabels() { Raise(nameof(Name)); Raise(nameof(Details)); }
+    public void RefreshLabels() { Raise(nameof(Name)); Raise(nameof(Device)); Raise(nameof(Details)); }
 }
 
 /// <summary>An entry of the device picker (null key = all sensors).</summary>
 public sealed class SensorDevice(string? key, string name, DeviceKind kind, int count) : ObservableObject
 {
     public string? Key { get; } = key;
-    public string Name => Key is null ? Loc.T("sensors.allDevices") : name;
+    public string Name => Key is null ? Loc.T("sensors.allDevices") : Key == "memory" ? Loc.T("device.kind.Memory") : name;
     internal void RefreshLabels() { Raise(nameof(Name)); Raise(nameof(KindText)); }
     public DeviceKind Kind { get; } = kind;
     public int Count { get; } = count;
@@ -277,14 +298,10 @@ public sealed class SensorsViewModel : PageViewModel
         {
             if (row.Index >= live.Length) continue;
             var v = live[row.Index];
-            var m = row.Metric;
             row.Ok = v.Status == SampleStatus.Ok;
             row.Unavailable = v.Status is SampleStatus.AccessDenied or SampleStatus.NotSupported;
-            row.Value = !v.HasEverReported ? "" : row.Ok ? ValueFormatter.Number(v.Value, m.Kind, culture) : ValueFormatter.Missing;
+            row.Show(v.Value, v.Min, v.Avg, v.Max, v.HasEverReported, culture);
             row.Status = !v.HasEverReported ? loc["status.Waiting"] : (row.Ok ? "✓ " : "⚠ ") + EventText.StatusName(v.Status, loc);
-            row.Min = ValueFormatter.Number(v.Min, m.Kind, culture);
-            row.Avg = ValueFormatter.Number(v.Avg, m.Kind, culture);
-            row.Max = ValueFormatter.Number(v.Max, m.Kind, culture);
             row.Last = v.OkCount > 0 ? v.LastOkUtc.ToLocalTime().ToString("T", culture) : ValueFormatter.Missing;
         }
         int unavailable = _rows.Count(r => r.Unavailable);
@@ -319,7 +336,7 @@ public sealed class SensorsViewModel : PageViewModel
         {
             var m = hub.Metrics[slot.Row.Index];
             var (t, v) = hub.Live.GetWindow(slot.Row.Index);
-            slot.Series = ChartSeries.FromRaw($"{slot.Row.Device} — {slot.Row.Name}", m.Unit, m.Kind, t, v, (long)From, (long)To,
+            slot.Series = ChartSeries.FromRaw($"{slot.Row.Device} — {slot.Row.Name}", slot.Row.Unit, slot.Row.Divisor == 1 ? m.Kind : MetricKind.Other, t, slot.Row.Divisor == 1 ? v : v.Select(x => x / slot.Row.Divisor).ToArray(), (long)From, (long)To,
                 3L * Math.Max(hub.PeriodMs, m.IntervalSeconds * 1000), 400);
         }
     }

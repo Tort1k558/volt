@@ -93,9 +93,9 @@
                                     <ItemsControl ItemsSource="{Binding Evidence}" Focusable="False">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <DockPanel Margin="0,2">
+                                                <DockPanel Margin="0,2" Background="Transparent" ToolTip="{Binding Hint}">
                                                     <Ellipse DockPanel.Dock="Left" Width="5" Height="5" Fill="{DynamicResource MutedTextBrush}" Margin="2,8,10,0" VerticalAlignment="Top"/>
-                                                    <TextBlock Text="{Binding}" Style="{StaticResource Body}"/>
+                                                    <TextBlock Text="{Binding Text}" Style="{StaticResource Body}"/>
                                                 </DockPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

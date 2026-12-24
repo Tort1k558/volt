@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.122.0-alpha.1] — 2026-12-24
+
+### Changed
+- **Sensors in units people read**: memory in GB instead of thousands of MB, the speed of drives in MB/s instead of bytes per second, in the table, its statistics and the large charts alike. Recordings and exports keep the measured units. The device "Memory" has a name in the language of the program.
+- **Crashes explains in plain words**: stop codes, addresses and part numbers moved from the sentences into a hint that appears when the mouse rests on the line.
+
+### Tested
+- Both pages looked at in both languages and themes; the choice of units and the hints are covered by tests. The hints themselves were not seen on a picture.
+
+### По-русски
+- **Датчики в понятных единицах**: память в гигабайтах, скорость дисков в МБ/с.
+- **«Сбои» объясняют простыми словами**, а коды ошибок видны при наведении.
+
 ## [0.121.0-alpha.1] — 2026-12-24
 
 ### Fixed

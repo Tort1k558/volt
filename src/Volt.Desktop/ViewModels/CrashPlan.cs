@@ -32,7 +32,18 @@ public sealed class CrashStepRow(int number, CrashStep step, DateTime? doneUtc, 
     public string PageText => HasPage ? Loc.T(step.Page) : "";
 }
 
-public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnlyList<string> Evidence, IReadOnlyList<CrashStepRow> Steps)
+/// <param name="Hint">Codes and addresses for those who look them up, shown when the mouse rests on the line; null when there are none.</param>
+public sealed record CrashEvidenceLine(string Text, string? Hint)
+{
+    public static CrashEvidenceLine Of(CrashEvidence e, CultureInfo culture)
+    {
+        var args = e.Args.Select(a => a is DateTime d ? d.ToLocalTime().ToString("d", culture) : a).ToArray();
+        string key = "inv.ev." + e.Key;
+        return new(Loc.F(key, args), Loc.Instance.Localizer.Has(key + ".hint") ? Loc.F(key + ".hint", args) : null);
+    }
+}
+
+public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnlyList<CrashEvidenceLine> Evidence, IReadOnlyList<CrashStepRow> Steps)
 {
     public string Title => Loc.T($"inv.suspect.{Suspect.Id}");
     public string Label => Loc.T(Main ? "inv.main" : "inv.also");
@@ -110,7 +121,7 @@ public sealed partial class CrashesViewModel
                 var outcome = step.Change && done is { } changed ? CrashInvestigator.Judge(_crashes.Select(c => c.TimeUtc), changed, now) : null;
                 steps.Add(new CrashStepRow(number++, step, done, outcome, this));
             }
-            var evidence = suspect.Evidence.Select(e => Loc.F("inv.ev." + e.Key, e.Args.Select(a => a is DateTime d ? d.ToLocalTime().ToString("d", culture) : a).ToArray())).ToList();
+            var evidence = suspect.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList();
             Suspects.Add(new CrashSuspectCard(suspect, Suspects.Count == 0, evidence, steps));
         }
         QuietText = _crashes.Count == 0 ? "" : Loc.F("inv.quiet", Math.Max(0, (int)(now - _crashes.Max(c => c.TimeUtc)).TotalDays));
