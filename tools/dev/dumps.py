@@ -78,7 +78,9 @@ def main():
         code, driver, stack = volt.get(name, ('(not read)', '', ''))
         image = ms.get('IMAGE_NAME', ms.get('MODULE_NAME', '')); a, b = pathlib.Path(image).stem.lower(), pathlib.Path(driver).stem.lower()
         ntos = a in ('', 'ntkrnlmp', 'ntoskrnl', 'nt', 'hardware', 'authenticamd', 'genuineintel', 'memory_corruption', 'unknown_image', 'unknown_module', 'pte_corruption')
-        verdict = 'code' if ms.get('BUGCHECK_CODE') and int(ms['BUGCHECK_CODE'], 16) & 0x0FFFFFFF != int(code or '0', 16) if code.startswith('0x') else 'unread' if not code.startswith('0x') else False
+        if not code.startswith('0x'): verdict = 'unread'
+        elif ms.get('BUGCHECK_CODE') and int(ms['BUGCHECK_CODE'], 16) & 0x0FFFFFFF != int(code, 16): verdict = 'other code'
+        else: verdict = ''
         verdict = verdict or ('same' if a == b and a else 'both none' if ntos and not b else 'only volt' if ntos else 'only debugger' if not b else 'different')
         tally[verdict] += 1; print(f'{verdict:14} {repo:44} Microsoft {ms.get("BUGCHECK_CODE", "?"):>6} {image:24} Volt {code} {driver:22} stack [{stack[:110]}]')
     print('SUMMARY', dict(tally)); shutil.rmtree(work, ignore_errors=True)
