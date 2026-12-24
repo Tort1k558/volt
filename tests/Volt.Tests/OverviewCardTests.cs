@@ -30,4 +30,15 @@ public class OverviewCardTests
         Assert.Contains("4", line.Text);
         Assert.Null(CrashEvidenceLine.Of(new("mixedKits"), System.Globalization.CultureInfo.InvariantCulture).Hint);
     }
+
+    /// <summary>Nobody may be asked to confirm a load without being told what will be loaded.</summary>
+    [Fact]
+    public void Every_check_names_what_it_loads()
+    {
+        foreach (var profile in new[] { new StabilityProfile("quick", "", TimeSpan.FromMinutes(5), true, true, true), new("cpu", "", TimeSpan.FromMinutes(5), true, false, false), new("gpu", "", TimeSpan.FromMinutes(5), false, false, true) })
+        {
+            Assert.NotEmpty(profile.Parts);
+            Assert.False(profile.Line.TrimEnd().EndsWith('·'));
+        }
+    }
 }

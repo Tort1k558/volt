@@ -533,7 +533,7 @@
   "overview.chart.commit": "Memory promised to programs, % of the limit, last 5 minutes",
   "sessions.exportCsv": "Export CSV (one column per metric)",
   "sessions.eventsTab": "Events and checks ({0} events, {1} not checked)",
-  "bench.cat.cpuext": "Applications (zip, AES, SHA, sort, ray tracing)",
+  "bench.cat.cpuext": "Applications",
   "bench.cat.gpu": "Graphics (GPU)",
   "bench.tab.results": "Results",
   "bench.historyHint": "Select a run to show it.",
@@ -1065,7 +1065,7 @@
   "games.compare": "Compare with the previous one",
   "games.runs": "Recordings of this game",
   "games.col.date": "Date",
-  "games.col.duration": "Duration",
+  "games.col.duration": "Length",
   "report.pc.button": "PC report…",
   "report.pc.hint": "One HTML file with configuration, health check, disks, blue screens, the latest benchmark and recordings — for forums and support. No serial numbers, user or computer names.",
   "report.pc.title": "PC report",
@@ -2389,5 +2389,9 @@
   "inv.ev.corruption.hint": "Stop codes: {1}",
   "inv.ev.store.hint": "Stop code: UNEXPECTED_STORE_EXCEPTION",
   "inv.ev.sameSpot.hint": "Address ends in …{1}",
-  "inv.ev.aboveRating.hint": "Module: {1}"
+  "inv.ev.aboveRating.hint": "Module: {1}",
+  "games.col.stutters": "Stutters/min",
+  "frames.low1.hint": "99 of 100 frames were at least this fast. The closer to the average FPS, the smoother the game.",
+  "frames.low01.hint": "999 of 1000 frames were at least this fast: shows rare, strong hitches.",
+  "stab.parts.all": "whole PC"
 }

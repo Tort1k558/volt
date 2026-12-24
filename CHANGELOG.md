@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.123.0-alpha.1] — 2026-12-24
+
+### Fixed
+- The table under "History per game" fits its window: dates and names were cut off, and the last column could only be reached by scrolling. The 0.1 % low stands in the recording itself.
+
+### Changed
+- "1 % low" and "0.1 % low" explain themselves when the mouse rests on them.
+- The Russian texts say "процессор" and "видеокарта" everywhere instead of mixing them with CPU and GPU. The overlay and the panel keep the short forms, and so do the names of Windows features.
+- Shorter labels on the cards of Stability and on the choices of Speed.
+
+### По-русски
+- **«История по играм»**: таблица помещается целиком, дата и название больше не обрезаны.
+- Подсказки объясняют «1 % low», а вместо CPU и GPU в текстах «процессор» и «видеокарта».
+
 ## [0.122.0-alpha.1] — 2026-12-24
 
 ### Changed

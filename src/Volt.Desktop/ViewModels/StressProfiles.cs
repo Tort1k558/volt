@@ -38,8 +38,11 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
             ? ("ok", "ok") : ("warn", "partial");
     }
 
-    public string Parts => string.Join(" · ", new[] { Cpu ? "CPU" : null, Memory ? "RAM" : null, Gpu ? "GPU" : null }.Where(s => s is not null));
-    public void Refresh() { Raise(nameof(Title)); Raise(nameof(Description)); Raise(nameof(DurationText)); }
+    /// <summary>Under the title of the card. What is loaded stands there only where the title does not say it already.</summary>
+    public string Line => Cpu && Memory && Gpu ? $"{DurationText}  ·  {Loc.T("stab.parts.all")}" : DurationText;
+    /// <summary>For the question before the load starts: everything that will be loaded, by name.</summary>
+    public string Parts => string.Join(", ", new[] { Cpu ? "cpu" : null, Memory ? "memory" : null, Gpu ? "gpu" : null }.Where(s => s is not null).Select(s => Loc.T("stab.comp." + s).ToLower(Loc.Instance.Localizer.Culture)));
+    public void Refresh() { Raise(nameof(Title)); Raise(nameof(Description)); Raise(nameof(DurationText)); Raise(nameof(Line)); }
 }
 
 /// <summary>One component during a run: CPU, memory or graphics card.</summary>

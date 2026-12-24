@@ -41,7 +41,7 @@
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}"><Run Text="{Binding DurationText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Parts, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Text="{Binding Line}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}"/>
                                         </StackPanel>
                                     </DockPanel>
                                     <TextBlock Text="{Binding Description}" Style="{StaticResource Muted}" FontSize="12"/>
