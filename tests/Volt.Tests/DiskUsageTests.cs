@@ -80,6 +80,30 @@ public sealed class DiskUsageTests
         Assert.Equal((2L, 5 * DiskUsage.MiB), (report.Totals.Files, report.Totals.Bytes));
     }
 
+    /// <summary>Images of virtual machines and unfinished downloads look much larger than they are, and the list of a folder may call them empty.</summary>
+    [Fact]
+    public void A_file_with_holes_counts_with_what_it_takes()
+    {
+        string root = Directory.CreateTempSubdirectory("volt-holes").FullName, file = Path.Combine(root, "disk.img");
+        try
+        {
+            File.WriteAllBytes(file, []);
+            using (var tool = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("fsutil.exe", $"sparse setflag \"{file}\"") { CreateNoWindow = true, UseShellExecute = false })!) { tool.WaitForExit(); Assert.Equal(0, tool.ExitCode); }
+            using (var s = File.OpenWrite(file))
+            {
+                s.SetLength(300L << 20);
+                var data = new byte[2 << 20];
+                new Random(1).NextBytes(data);
+                s.Position = 100L << 20;
+                s.Write(data);
+            }
+            var report = DiskUsage.Scan(root, default);
+            Assert.InRange(report.Totals.Bytes, 2L << 20, 4L << 20);
+            Assert.Equal("disk.img", Assert.Single(report.Root.Children).Name);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void Small_files_take_whole_clusters()
     {

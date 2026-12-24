@@ -40,7 +40,7 @@ internal static unsafe class FolderReader
                 for (int at = 0; ;)
                 {
                     var e = buffer.AsSpan(at);
-                    Add(list, e);
+                    Add(list, e, full);
                     int next = BinaryPrimitives.ReadInt32LittleEndian(e);
                     if (next == 0) break;
                     at += next;
@@ -48,7 +48,7 @@ internal static unsafe class FolderReader
             }
     }
 
-    private static void Add(List<FolderEntry> list, ReadOnlySpan<byte> e)
+    private static void Add(List<FolderEntry> list, ReadOnlySpan<byte> e, string folderPath)
     {
         var name = MemoryMarshal.Cast<byte, char>(e.Slice(NameAt, BinaryPrimitives.ReadInt32LittleEndian(e[60..])));
         if (name is "." or "..") return;
@@ -56,7 +56,16 @@ internal static unsafe class FolderReader
         bool folder = (attributes & FileAttributes.Directory) != 0;
         long Time(ReadOnlySpan<byte> d, int at) => BinaryPrimitives.ReadInt64LittleEndian(d[at..]);
         long length = Time(e, 40), allocated = Time(e, 48);
+        // For files with holes (images of virtual machines, downloads that are not finished) the list may say 0. They are few, so
+        // Windows is asked about each.
+        if (!folder && (attributes & FileAttributes.SparseFile) != 0 && OnDrive(Path.Combine(folderPath, name.ToString())) is { } real) allocated = real;
         list.Add(new(folder || allocated >= DiskUsage.MiB ? name.ToString() : null, folder, (attributes & FileAttributes.ReparsePoint) != 0, length, allocated, Time(e, 96), Math.Max(Time(e, 8), Math.Max(Time(e, 16), Time(e, 24)))));
+    }
+
+    private static long? OnDrive(string file)
+    {
+        uint low = GetCompressedFileSize(file, out uint high);
+        return low == uint.MaxValue && Marshal.GetLastWin32Error() != 0 ? null : (long)high << 32 | low;
     }
 
     private static List<FolderEntry> Plain(string path) => new DirectoryInfo(path)
@@ -72,6 +81,8 @@ internal static unsafe class FolderReader
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", EntryPoint = "GetCompressedFileSizeW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetCompressedFileSize(string file, out uint high);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, byte* data, int size);
 }

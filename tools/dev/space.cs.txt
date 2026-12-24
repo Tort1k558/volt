@@ -6,10 +6,12 @@ if (drive.VolumeLabel != "voltspace") { Console.WriteLine("refused: not the test
 var random = new Random(5); const int MB = 1 << 20;
 byte[] Noise(int n) { var b = new byte[n]; random.NextBytes(b); return b; }
 byte[] Text(int n) { var b = new byte[n]; for (int i = 0; i < n; i++) b[i] = (byte)("line of a log, nothing special here "[i % 35] + (i / 4000 % 3)); return b; }
-void Tool(string exe, string a) { using var p = Process.Start(new ProcessStartInfo(exe, a) { RedirectStandardOutput = true, UseShellExecute = false })!; p.StandardOutput.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) Console.WriteLine($"{exe} {a}: exit {p.ExitCode}"); }
+void Tool(string exe, string a) { using var p = Process.Start(new ProcessStartInfo(exe, a) { RedirectStandardOutput = true, UseShellExecute = false })!; string said = p.StandardOutput.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) Console.WriteLine($"{exe} {a}: exit {p.ExitCode}: {string.Join(" / ", said.Split((char)10).Select(l => l.Trim()).Where(l => l.Length > 0).TakeLast(4))}"); }
 long InUse() { using (var h = CreateFile($@"\\.\{root[0]}:", 0xC0000000, 3, 0, 3, 0, 0)) FlushFileBuffers(h); return drive.TotalSize - drive.TotalFreeSpace; }
 var truth = new Dictionary<string, long>();
-void Kind(string name, Action<string> make) { string d = Path.Combine(root, name); Directory.CreateDirectory(d); long before = InUse(); make(d); truth[name] = InUse() - before; }
+void Kind(string name, Action<string> make) { string d = Path.Combine(root, name); Directory.CreateDirectory(d); long before = Settled(); make(d); truth[name] = Settled() - before; }
+// NTFS gives freed clusters back only after a while; until then they count as used.
+long Settled() { long last = InUse(); for (int same = 0, i = 0; same < 4 && i < 60; i++) { Thread.Sleep(1500); long now = InUse(); same = now == last ? same + 1 : 0; last = now; } return last; }
 Kind("plain", d => { for (int i = 0; i < 12; i++) File.WriteAllBytes($@"{d}\{i}.bin", Noise(5 * MB + i * 1000)); });
 Kind("sparse", d => { string f = d + @"\disk.img"; File.WriteAllBytes(f, []); Tool("fsutil", $"sparse setflag {f}"); using var s = File.OpenWrite(f); s.SetLength(900L * MB); for (int i = 0; i < 10; i++) { s.Position = i * 80L * MB; s.Write(Noise(MB)); } });
 Kind("reserved", d => { using var s = File.Create(d + @"\growing.log"); s.SetLength(120L * MB); s.Write(Noise(MB)); });
@@ -22,7 +24,7 @@ Kind("links", d => { Tool("cmd", $"/c mklink /J {d}\\junction {root}plain"); Fil
 Kind("deep", d => { string p = @"\\?\" + d; for (int i = 0; i < 40; i++) { p += @"\a folder with quite a long name"; Directory.CreateDirectory(p); } File.WriteAllBytes(p + @"\bottom.bin", Noise(9 * MB)); });
 Kind("deleted", d => { for (int i = 0; i < 5; i++) File.WriteAllBytes($@"{d}\{i}", Noise(8 * MB)); for (int i = 0; i < 4; i++) File.Delete($@"{d}\{i}"); });
 Kind("small", d => { for (int i = 0; i < 20000; i++) { if (i % 1000 == 0) Directory.CreateDirectory($@"{d}\{i / 1000}"); File.WriteAllBytes($@"{d}\{i / 1000}\{i}.txt", Noise(i % 4 == 0 ? 200 : 3000)); } });
-long all = InUse(); int wrong = 0;
+long all = Settled(); int wrong = 0;
 var table = DiskUsage.ScanFast(root, default); var walk = DiskUsage.Scan(root, default);
 Console.WriteLine($"read from the table: {table.FromTable}; files {table.Totals.Files} and {walk.Totals.Files}; skipped {table.Totals.Skipped} and {walk.Totals.Skipped}");
 if (!table.FromTable) wrong++;
@@ -33,7 +35,8 @@ foreach (var (name, real) in truth)
     long t = Of(table, name), w = Of(walk, name);
     // Small files also make the table of the drive grow, which belongs to no folder.
     bool Fits(long x) => Math.Abs(x - real) <= Math.Max(1.5 * MB, real * 0.02) || name == "small" && x <= real && x > real / 2;
-    bool okT = Fits(t), okW = Fits(w); if (!okT || !okW) wrong++;
+    bool okT = Fits(t), okW = Fits(w) || name == "streams" && w < MB; // a walk does not see hidden streams; neither does Explorer
+    if (!okT || !okW) wrong++;
     Console.WriteLine($"{(okT && okW ? "ok   " : "WRONG")} {name,-11} Windows {M(real)} MB, table {M(t)}{(okT ? "" : " <--")}, folders {M(w)}{(okW ? "" : " <--")}");
 }
 bool sum = Math.Abs(table.Totals.Bytes - all) < Math.Max(8 * MB, all * 0.01); if (!sum) wrong++;
