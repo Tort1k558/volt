@@ -46,9 +46,10 @@ The first step is usually the **Memory test**: close other programs and choose a
 
 1. **Write nothing to that drive** and install nothing on it.
 2. **File recovery** → choose the drive → Search. Every file is judged; pictures and text can be seen before saving.
-3. Save to **another** drive.
+3. **Deleted just now?** Choose the order "Recently deleted": on NTFS Volt shows when a file was deleted.
+4. Save to **another** drive or a folder on the network. Damaged files go into a folder of their own, "Damaged".
 
-On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good.
+On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good. **On the drive with Windows the names of deleted files are gone within minutes**, because programs write to it all the time: search at once.
 
 **Formatted by mistake?** Turn on "Search thoroughly": quick formatting does not erase the files themselves. On a large drive this takes hours, but you need not wait for the end: "Show what was found" stops reading and shows what there is. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
 
