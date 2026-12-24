@@ -68,6 +68,7 @@
                     <TextBlock Text="{i:T rec.find}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Visibility="{Binding FilterText, Converter={StaticResource Hidden}}"/>
                 </Grid>
                 <ComboBox ItemsSource="{Binding KindChoices}" DisplayMemberPath="Title" SelectedIndex="{Binding Kind}" MinWidth="190" Margin="0,0,14,6" AutomationProperties.Name="{i:T rec.kind}"/>
+                <ComboBox ItemsSource="{Binding OrderChoices}" DisplayMemberPath="Title" SelectedIndex="{Binding Order}" MinWidth="180" Margin="0,0,14,6" AutomationProperties.Name="{i:T rec.order}"/>
                 <CheckBox Content="{i:T rec.showLost}" IsChecked="{Binding ShowLost}" VerticalAlignment="Center" Margin="0,0,0,6"/>
             </WrapPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
@@ -101,7 +102,7 @@
                                     <Button Content="{i:T rec.enter}" Style="{StaticResource Chip}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0" CommandParameter="{Binding}" Visibility="{Binding IsFolder, Converter={StaticResource Visible}}"
                                             Command="{Binding DataContext.EnterCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
                                 </Grid>
-                                <StackPanel DockPanel.Dock="Right" Width="86" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <StackPanel DockPanel.Dock="Right" Width="104" VerticalAlignment="Center" Margin="10,0,0,0">
                                     <TextBlock Text="{Binding Size}" TextAlignment="Right"/>
                                     <TextBlock Text="{Binding Date}" TextAlignment="Right" FontSize="11" Opacity="0.7"/>
                                 </StackPanel>

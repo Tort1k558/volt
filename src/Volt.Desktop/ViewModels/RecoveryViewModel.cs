@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -24,6 +25,15 @@ public sealed class KindChoice(string key) : ObservableObject
     public override string ToString() => Title;
 }
 
+/// <summary>How the list is ordered: "" = folder by folder, otherwise all files in one list.</summary>
+public sealed class OrderChoice(string key) : ObservableObject
+{
+    public void Refresh() => Raise(nameof(Title));
+    public string Key => key;
+    public string Title => Loc.T("rec.order." + (key.Length == 0 ? "folders" : key));
+    public override string ToString() => Title;
+}
+
 /// <summary>A file, or a folder with all lost files below it.</summary>
 public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewModel owner) : ObservableObject
 {
@@ -35,7 +45,10 @@ public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewMode
     public string Place => folder is not null ? Loc.F("rec.folder.count", folder.Files.Count.ToString("N0", C))
         : file!.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown")) : "\\" + file.Folder;
     public string Size { get; } = ValueFormatter.Bytes(folder?.Size ?? file!.Size, C);
-    public string Date => file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
+    /// <summary>When it was deleted, if anybody knows, otherwise when it was last changed.</summary>
+    public string Date => file?.DeletedUtc is { } gone ? DeletedText(gone.ToLocalTime(), file.DeletionKnown, DateTime.Now, C) : file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
+    internal static string DeletedText(DateTime at, DeletionTime known, DateTime now, System.Globalization.CultureInfo culture) => known == DeletionTime.NotBefore ? Loc.F("rec.deletedAfter", at.ToString("d", culture))
+        : Loc.F("rec.deletedAt", known == DeletionTime.Minute && at.Date == now.Date ? at.ToString("t", culture) : at.ToString("d", culture));
     public string State => file is null ? "" : Loc.T("rec.state." + file.State);
     public string StateKind => file?.State switch { LostState.Whole => "ok", LostState.Likely => "info", LostState.Damaged => "warn", LostState.Lost => "bad", _ => "none" };
     public string Glyph => folder is not null ? "\uE8B7" : file!.Kind switch { "photo" => "\uEB9F", "video" => "\uE8B2", "music" => "\uE8D6", "document" => "\uE8A5", "archive" => "\uE7B8", _ => "\uE7C3" };
@@ -138,7 +151,7 @@ public sealed class RecoveryViewModel : PageViewModel
         set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind), nameof(CanCopy) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
-    public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " : "") + Loc.T($"rec.chance.{Drive.Chance}.text");
+    public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " : "") + Loc.T($"rec.chance.{Drive.Chance}.text") + (Drive.Chance is "hdd" or "ssd" or "unknown" && Drive.Root.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? " " + Loc.T("rec.chance.system") : "");
     public string ChanceKind => Drive?.Chance switch { "locked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" => "ok", "ssd" or "raw" => "warn", _ => "info" };
     public bool ByContent { get => _content; set => Set(ref _content, value); }
 
@@ -236,6 +249,23 @@ public sealed class RecoveryViewModel : PageViewModel
         Drive = Drives[locked ? ^1 : ^2];
     }
 
+    /// <summary>A made-up result, for design checks.</summary>
+    internal async Task ShowListAsync(string order)
+    {
+        var now = DateTime.UtcNow;
+        LostFile F(string name, string folder, long kb, double days, DeletionTime known, LostState state, double age) => new()
+        { Name = name, Folder = folder, Size = kb * 1024, Source = LostSource.FileTable, DeletedUtc = now.AddDays(-days), DeletionKnown = known, ModifiedUtc = now.AddDays(-days - age), State = state };
+        _result = new([F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
+            F("Report 2026.docx", "Documents\\Work", 312, 0.02, DeletionTime.Minute, LostState.Whole, 3), F("budget.xlsx", "Documents", 88, 2, DeletionTime.Day, LostState.Likely, 40),
+            F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], false, true, 0, 0);
+        OfferOrders();
+        CountKinds();
+        _order = Math.Max(0, OrderChoices.ToList().FindIndex(o => o.Key == order));
+        Raise(nameof(Order));
+        await FilterAsync();
+        Changed();
+    }
+
     /// <summary>The thorough search in the middle of a drive, for design checks.</summary>
     internal void ShowRunning()
     {
@@ -283,6 +313,7 @@ public sealed class RecoveryViewModel : PageViewModel
             _result = found;
             _recovery = recovery;
             Status = "";
+            OfferOrders();
             CountKinds();
             await FilterAsync();
         }
@@ -322,6 +353,28 @@ public sealed class RecoveryViewModel : PageViewModel
         foreach (var k in KindChoices) k.Count = k.Key.Length == 0 ? counts.Values.Sum() : counts.GetValueOrDefault(k.Key);
     }
     public int Kind { get => _kind; set { if (value >= 0 && Set(ref _kind, value)) _ = FilterAsync(); } }
+    private int _order;
+    /// <summary>"Recently deleted" is offered only when the time is known for at least one file. The list itself stays: a new one would clear the choice in the box.</summary>
+    public ObservableCollection<OrderChoice> OrderChoices { get; } = [new(""), new("newest"), new("largest")];
+    public int Order { get => _order; set { if (value >= 0 && Set(ref _order, value)) _ = FilterAsync(); } }
+    private string OrderKey => _order < OrderChoices.Count ? OrderChoices[_order].Key : "";
+    private void OfferOrders()
+    {
+        _order = 0;
+        Raise(nameof(Order));
+        bool known = _result?.Files.Any(f => f.DeletedUtc is not null) == true, offered = OrderChoices[1].Key == "deleted";
+        if (known && !offered) OrderChoices.Insert(1, new("deleted"));
+        else if (!known && offered) OrderChoices.RemoveAt(1);
+    }
+
+    internal static IEnumerable<LostFile> Sorted(IEnumerable<LostFile> files, string order) => order switch
+    {
+        "deleted" => files.OrderByDescending(f => f.DeletedUtc ?? DateTime.MinValue).ThenByDescending(f => f.Change).ThenByDescending(f => f.ModifiedUtc ?? DateTime.MinValue),
+        "newest" => files.OrderByDescending(f => f.ModifiedUtc ?? DateTime.MinValue),
+        "largest" => files.OrderByDescending(f => f.Size),
+        _ => files,
+    };
+
     public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; CountKinds(); _ = FilterAsync(); } }
     private bool Visible(LostFile f) => ShowLost || f.State != LostState.Lost;
 
@@ -345,7 +398,7 @@ public sealed class RecoveryViewModel : PageViewModel
     public bool Nothing => HasResult && _matches == 0;
 
     /// <summary>Without words to look for the result is shown folder by folder, otherwise as one list.</summary>
-    private bool Browsing => string.IsNullOrWhiteSpace(FilterText);
+    private bool Browsing => string.IsNullOrWhiteSpace(FilterText) && OrderKey.Length == 0;
     public bool CanGoUp => HasResult && Browsing && _path.Length > 0;
     public string PathText => !HasResult ? "" : !Browsing ? Loc.T("rec.path.search") : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : "\\" + _path;
     private void Go(string path) { _path = path; _ = FilterAsync(); }
@@ -355,13 +408,13 @@ public sealed class RecoveryViewModel : PageViewModel
         if (_result is not { } result) return;
         int number = ++_filterNumber;
         var words = FilterText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        string kind = Kinds[Kind], path = _path;
+        string kind = Kinds[Kind], path = _path, order = OrderKey;
         bool browse = Browsing, lost = ShowLost;
         var (shown, folders, files) = await Task.Run(() =>
         {
             var all = result.Files.Where(f => (lost || f.State != LostState.Lost) && (kind.Length == 0 || f.Kind == kind)
                 && words.All(w => f.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || f.Folder.Contains(w, StringComparison.CurrentCultureIgnoreCase)));
-            if (!browse) { var list = all.ToList(); return (list, new List<LostFolder>(), list); }
+            if (!browse) { var list = Sorted(all, order).ToList(); return (list, new List<LostFolder>(), list); }
             var (inside, direct) = LostFolders.Open(all, path);
             return (inside.SelectMany(g => g.Files).Concat(direct).ToList(), inside, direct);
         });
@@ -507,7 +560,7 @@ public sealed class RecoveryViewModel : PageViewModel
     internal void SelectAll() { Select(Shown, true); foreach (var r in _rows) r.Refresh(); }
     internal Task ShowAsync(string path) { _path = path; return FilterAsync(); }
 
-    public override void OnLanguageChanged() { Status = Outcome = ""; if (!Running) _ = FilterAsync(); CountKinds(); base.OnLanguageChanged(); }
+    public override void OnLanguageChanged() { foreach (var o in OrderChoices) o.Refresh(); Status = Outcome = ""; if (!Running) _ = FilterAsync(); CountKinds(); base.OnLanguageChanged(); }
 
     public void Shutdown()
     {

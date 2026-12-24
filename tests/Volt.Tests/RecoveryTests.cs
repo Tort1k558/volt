@@ -776,4 +776,49 @@ public class RecoveryTests
         Assert.Null(FileCheck.Detect(song.AsSpan(0, 2048)));
         Assert.True(FileCheck.OpenEnded("mp3")); // so it is never called whole when it was found without a name
     }
+
+    [Fact]
+    public void The_order_of_changes_tells_when_a_file_was_deleted()
+    {
+        static long T(double minutes) => new DateTime(2026, 12, 24, 8, 0, 0, DateTimeKind.Utc).AddMinutes(minutes).ToFileTimeUtc();
+        var order = new ChangeOrder(T(600));
+        order.Add(100, T(0));
+        order.Add(200, T(5));
+        order.Add(150, T(-9000)); // an old file whose record was touched without a new time
+        order.Add(300, T(8));
+        order.Add(250, T(99999)); // written with a wrong clock
+        Assert.Equal((T(5), T(8)), order.At(260));
+        Assert.Equal((T(0), T(5)), order.At(199));
+        Assert.Equal((T(8), T(600)), order.At(900));
+        Assert.Null(order.At(50));
+        Assert.Equal(DeletionTime.Minute, ChangeOrder.Precision(T(5), T(8)));
+        Assert.Equal(DeletionTime.Day, ChangeOrder.Precision(T(8), T(600)));
+        Assert.Equal(DeletionTime.NotBefore, ChangeOrder.Precision(T(0), T(3000)));
+        // The same with more than it keeps at once, added in any order.
+        var many = new ChangeOrder(T(1e6));
+        foreach (int i in Enumerable.Range(0, 500_000).Select(i => (int)(i * 7919L % 500_000))) many.Add(i + 1, T(i / 60d));
+        Assert.InRange(many.At(300_001)!.Value.From, T(300_000 / 60d) - 10 * TimeSpan.TicksPerSecond, T(300_000 / 60d));
+    }
+
+    [Fact]
+    public void A_time_that_is_not_known_well_is_not_shown_as_if_it_were()
+    {
+        var c = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+        var now = new DateTime(2026, 12, 24, 14, 0, 0);
+        string Text(DateTime at, DeletionTime known) => Volt.Desktop.ViewModels.LostRow.DeletedText(at, known, now, c);
+        Assert.Contains("13:20", Text(now.Date.AddHours(13).AddMinutes(20), DeletionTime.Minute));
+        Assert.DoesNotContain(":", Text(now.Date.AddHours(13), DeletionTime.Day));
+        Assert.NotEqual(Text(now.Date.AddDays(-3), DeletionTime.Day), Text(now.Date.AddDays(-3), DeletionTime.NotBefore));
+    }
+
+    [Fact]
+    public void The_list_can_begin_with_what_was_deleted_last()
+    {
+        static LostFile F(string name, int? deleted, int modified, long size) => new() { Name = name, Source = LostSource.FileTable, Size = size, DeletedUtc = deleted is { } d ? new DateTime(2026, 12, d) : null, ModifiedUtc = new DateTime(2026, 11, modified) };
+        LostFile[] all = [F("old", null, 3, 900), F("yesterday", 23, 1, 5), F("today", 24, 2, 7), F("newer", null, 9, 1)];
+        string[] By(string order) => Volt.Desktop.ViewModels.RecoveryViewModel.Sorted(all, order).Select(f => f.Name).ToArray();
+        Assert.Equal(["today", "yesterday", "newer", "old"], By("deleted"));
+        Assert.Equal(["newer", "old", "today", "yesterday"], By("newest"));
+        Assert.Equal("old", By("largest")[0]);
+    }
 }

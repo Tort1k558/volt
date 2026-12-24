@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.124.0-alpha.1] — 2026-12-24
+
+### Added
+- **File recovery shows when a file was deleted, and the list can begin with the latest.** NTFS does not write that time down, but it can be told from the order of changes in its table and the times of the files around. Where nothing else changed on the drive for a long time, Volt says "after" a date instead of guessing. FAT and exFAT give no such hint.
+- The results can be ordered by folder, recently deleted, newest or largest. Until now there was only the view by folder.
+- For the drive with Windows, Volt says that names of deleted files are gone within minutes.
+
+### Tested
+- Against the change journal of Windows, which knows the real times (new: `tools/dev/deletion-time.py`): of 1619 deletions 99.9 % were told within 10 seconds, the worst 11 seconds off, none too late. On a drive that is rarely used the times are rougher.
+- 40 own files deleted on the busy development PC: after 90 seconds other files had taken all 40 entries. That cannot be undone by any program; the search by content does not need the entries.
+- The search takes about 1 to 2 seconds longer on a drive with 5 million entries.
+
+### По-русски
+- **Восстановление показывает, когда файл удалён**, и может начать список с недавно удалённых.
+- Список можно упорядочить: по папкам, недавно удалённые, новые, большие.
+
 ## [0.123.0-alpha.1] — 2026-12-24
 
 ### Fixed

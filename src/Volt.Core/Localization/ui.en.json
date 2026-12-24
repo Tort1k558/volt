@@ -1944,7 +1944,7 @@
   "rec.folder.count": "Files: {0}",
   "rec.folder.about": "Can be saved: {0}, damaged: {1}.",
   "rec.folder.lost": "Lost: {0}.",
-  "rec.path.search": "Found by name",
+  "rec.path.search": "Files from all folders",
   "rec.up": "Up",
   "rec.enter": "Open  ›",
   "nav.dpc": "Crackling and hitches",
@@ -2393,5 +2393,13 @@
   "games.col.stutters": "Stutters/min",
   "frames.low1.hint": "99 of 100 frames were at least this fast. The closer to the average FPS, the smoother the game.",
   "frames.low01.hint": "999 of 1000 frames were at least this fast: shows rare, strong hitches.",
-  "stab.parts.all": "whole PC"
+  "stab.parts.all": "whole PC",
+  "rec.order": "Order",
+  "rec.order.folders": "By folder",
+  "rec.order.deleted": "Recently deleted",
+  "rec.order.newest": "Newest",
+  "rec.order.largest": "Largest",
+  "rec.deletedAt": "deleted {0}",
+  "rec.deletedAfter": "after {0}",
+  "rec.chance.system": "Windows itself writes to this drive all the time, and names of deleted files are gone within minutes: search at once."
 }

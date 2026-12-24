@@ -1944,7 +1944,7 @@
   "rec.folder.count": "Файлов: {0}",
   "rec.folder.about": "Можно вернуть: {0}, повреждены: {1}.",
   "rec.folder.lost": "Потеряны: {0}.",
-  "rec.path.search": "Найдено по названию",
+  "rec.path.search": "Файлы из всех папок",
   "rec.up": "Назад",
   "rec.enter": "Открыть  ›",
   "nav.dpc": "Треск и рывки",
@@ -2393,5 +2393,13 @@
   "games.col.stutters": "Рывков/мин",
   "frames.low1.hint": "99 кадров из 100 были не медленнее. Чем ближе к среднему FPS, тем ровнее игра.",
   "frames.low01.hint": "999 кадров из 1000 были не медленнее: показывает редкие сильные рывки.",
-  "stab.parts.all": "весь ПК"
+  "stab.parts.all": "весь ПК",
+  "rec.order": "Порядок",
+  "rec.order.folders": "По папкам",
+  "rec.order.deleted": "Недавно удалённые",
+  "rec.order.newest": "Новые",
+  "rec.order.largest": "Большие",
+  "rec.deletedAt": "удалён {0}",
+  "rec.deletedAfter": "после {0}",
+  "rec.chance.system": "На этот диск постоянно пишет сама Windows, и имена удалённых файлов пропадают за минуты: ищите сразу."
 }

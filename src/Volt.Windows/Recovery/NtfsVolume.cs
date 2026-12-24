@@ -104,7 +104,7 @@ internal sealed class NtfsVolume : LostVolume
     private sealed class Entry
     {
         public bool Used;
-        public string? Name; public long Parent, Created, Modified, Changed;
+        public string? Name; public long Parent, Created, Modified, Changed; public long Change;
         public byte[]? Resident; public long Size = -1, Valid; public ushort DataFlags; public int UnitShift;
         public List<Piece> Pieces = []; public bool HasList; public int NameSpace = 9;
     }
@@ -484,6 +484,7 @@ internal sealed class NtfsVolume : LostVolume
         var waiting = new List<(int Number, Entry Entry)>();
         var notes = new Dictionary<(long, string), (string Path, DateTime? Deleted)>();
         const int portion = 40_000;
+        var order = new ChangeOrder(DateTime.UtcNow.ToFileTimeUtc());
         int damaged = 0;
         int nextSweep = portion, swept = 0;
         var continued = new Dictionary<long, List<Entry>>();
@@ -502,6 +503,7 @@ internal sealed class NtfsVolume : LostVolume
                 ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(record[22..]), sequence = BinaryPrimitives.ReadUInt16LittleEndian(record[16..]);
                 bool used = (flags & 1) != 0, folder = (flags & 2) != 0;
                 long owner = Long(record[32..]);
+                if (deleted != false) order.Add(record);
                 if (used && owner == 0) Existing[number] = sequence;
                 if (owner != 0)
                 {
@@ -514,7 +516,7 @@ internal sealed class NtfsVolume : LostVolume
                     continue;
                 }
                 if (!folder && (used == deleted || number < 24 || !wanted((int)number, sequence))) continue;
-                var e = new Entry { Used = used };
+                var e = new Entry { Used = used, Change = Long(record[8..]) };
                 Parse(record, e);
                 if (folder) { if (e.Name is not null) folders.Set(number, new(e.Name, e.Parent, sequence, used)); }
                 else if (e.HasList) waiting.Add(((int)number, e));
@@ -581,7 +583,12 @@ internal sealed class NtfsVolume : LostVolume
                     // Without its folder nobody can tell whose file it was; then only the usual kinds of personal files are listed.
                     || !place.Known && LostFile.KindOf(LostFile.ExtensionOf(file.Name)) == "other");
                 if (drop) { Hidden++; continue; }
-                if (final) (file.Folder, file.FolderUnknown, file.DeletedUtc) = (place.Path, !place.Known, place.Removed);
+                if (final)
+                {
+                    (file.Folder, file.FolderUnknown, file.DeletedUtc) = (place.Path, !place.Known, place.Removed); // the bin wrote down when
+                    if (place.Removed is null && file.Change > 0 && order.At(file.Change) is { } when)
+                        (file.DeletedUtc, file.DeletionKnown) = (Time(when.From), ChangeOrder.Precision(when.From, when.To));
+                }
                 (result[kept], parents[kept]) = (file, parent);
                 kept++;
             }
@@ -606,6 +613,7 @@ internal sealed class NtfsVolume : LostVolume
             result.Add(new LostFile
             {
                 Name = e.Name, Size = e.Size, Source = deleted == false ? LostSource.ShadowCopy : LostSource.FileTable, Existing = AlsoExisting && e.Used,
+                Change = !e.Used && deleted != false ? e.Change : 0,
                 ModifiedUtc = Time(e.Modified), Newest = Time(Math.Max(e.Changed, Math.Max(e.Created, e.Modified))) ?? default,
                 Blocks = Source, InRecord = e.Resident is null ? null : new(this, number, e.Resident.Length) { Fits = FileCheck.HeaderFits(LostFile.ExtensionOf(e.Name), e.Resident.AsSpan(0, Math.Min(4096, e.Resident.Length))) == true }, Extents = extents.Count == 0 ? [] : Cut(extents, e.Size, packed).ToArray(), Valid = e.Valid,
                 CompressionUnit = packed && e.UnitShift > 0 ? Cluster << e.UnitShift : 0, Encrypted = (e.DataFlags & 0x4000) != 0,

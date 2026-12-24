@@ -31,8 +31,11 @@ public sealed class LostFile
     /// <summary>The folder itself no longer exists in the file table.</summary>
     public bool FolderUnknown { get; set; }
     public long Size { get; init; }
-    public DateTime? ModifiedUtc { get; internal set; }
+    public DateTime? ModifiedUtc { get; set; }
     public DateTime? DeletedUtc { get; set; }
+    public DeletionTime DeletionKnown { get; set; }
+    /// <summary>Number of the last change of its record; a larger one was deleted later. 0 = not known.</summary>
+    public long Change { get; init; }
     public required LostSource Source { get; init; }
     /// <summary>Not deleted: the file system as a whole cannot be opened.</summary>
     public bool Existing { get; init; }
