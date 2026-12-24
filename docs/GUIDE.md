@@ -53,6 +53,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **Formatted by mistake?** Turn on "Search thoroughly": quick formatting does not erase the files themselves. On a large drive this takes hours, but you need not wait for the end: "Show what was found" stops reading and shows what there is. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
 
+**A whole partition is gone or was deleted?** Do not make a new one in its place. Start Volt as administrator: in File recovery it stands among the drives as "Lost partition". Volt lists all of its files; save them to another drive.
+
 **Windows wants to format the drive or calls it RAW?** Do not agree. Choose the drive in File recovery: Volt tries to read it by itself. If the drive clicks, disappears or reads very slowly, every minute may be its last: take the most important data to a professional at once. If you go on by yourself, press "Copy the drive first…": the drive is read once, and you can search in the copy as often as you like. If it disappears in the middle, choose the same folder later and the copy goes on. It needs as much room on another drive as this one is large.
 
 ## 7. No space left, slow start
