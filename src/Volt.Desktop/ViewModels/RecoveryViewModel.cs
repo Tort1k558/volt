@@ -260,7 +260,7 @@ public sealed class RecoveryViewModel : PageViewModel
             F("Report 2026.docx", "Documents\\Work", 312, 0.02, DeletionTime.Minute, LostState.Whole, 3), F("budget.xlsx", "Documents", 88, 2, DeletionTime.Day, LostState.Likely, 40),
             F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], false, true, 0, 0);
         OfferOrders();
-        CountKinds();
+        await CountKindsAsync();
         _order = Math.Max(0, OrderChoices.ToList().FindIndex(o => o.Key == order));
         Raise(nameof(Order));
         await FilterAsync();
@@ -315,7 +315,7 @@ public sealed class RecoveryViewModel : PageViewModel
             _recovery = recovery;
             Status = "";
             OfferOrders();
-            CountKinds();
+            await CountKindsAsync();
             await FilterAsync();
         }
         catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
@@ -348,9 +348,12 @@ public sealed class RecoveryViewModel : PageViewModel
     public string FilterText { get => _filter; set { if (Set(ref _filter, value)) _ = FilterAsync(); } }
     /// <summary>The same objects all the time: a new list would clear the choice in the box.</summary>
     public IReadOnlyList<KindChoice> KindChoices { get; } = Kinds.Select(k => new KindChoice(k)).ToList();
-    private void CountKinds()
+    /// <summary>Not on the thread of the window: with half a million files it would stand still for half a second.</summary>
+    private async Task CountKindsAsync()
     {
-        var counts = _result?.Files.Where(Visible).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()) ?? [];
+        var (result, lost) = (_result, ShowLost);
+        var counts = result is null ? [] : await Task.Run(() => result.Files.Where(f => lost || f.State != LostState.Lost).GroupBy(f => f.Kind).ToDictionary(g => g.Key, g => g.Count()));
+        if (result != _result || lost != ShowLost) return; // counted for something that is no longer shown
         foreach (var k in KindChoices) k.Count = k.Key.Length == 0 ? counts.Values.Sum() : counts.GetValueOrDefault(k.Key);
     }
     public int Kind { get => _kind; set { if (value >= 0 && Set(ref _kind, value)) _ = FilterAsync(); } }
@@ -376,8 +379,7 @@ public sealed class RecoveryViewModel : PageViewModel
         _ => files,
     };
 
-    public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; CountKinds(); _ = FilterAsync(); } }
-    private bool Visible(LostFile f) => ShowLost || f.State != LostState.Lost;
+    public bool ShowLost { get => _lost; set { if (!Set(ref _lost, value)) return; _ = CountKindsAsync(); _ = FilterAsync(); } }
 
     public string Summary
     {
