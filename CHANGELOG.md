@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.142.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **"Crashes" could blame Windows itself for a blue screen.** Many dumps hold the whole path of every driver instead of its name. Volt then did not recognise the parts of Windows and named `ntoskrnl.exe` as the culprit, although it promises never to do that, and passed over the driver that was really involved. It now takes the name from the path.
+
+### Tested
+- For the first time against the debugger of Microsoft, with 60 real dumps from public issues about drivers, on the servers of GitHub (`tools/dev/dumps.py`). Before: the same driver 20 times, a different one 16 times. Now: the same one 27 times, a different one twice; in 12 cases only Volt names a driver, in 10 only the debugger, mostly for double faults and power failures, where Volt rather says nothing. Nothing of the dumps is kept.
+
+### По-русски
+- **«Сбои» больше не обвиняют саму Windows в синем экране.** Для части дампов Volt называл виновником ядро `ntoskrnl.exe`, а настоящий драйвер пропускал.
+
 ## [0.141.0-alpha.1] — 2026-12-25
 
 ### Fixed
