@@ -367,8 +367,7 @@
   "sessions.noteHint": "For example: game and settings, room temperature, what was changed. Not included in exports unless you choose so.",
   "sessions.exportHtml": "Export HTML…",
   "sessions.exportJson": "Export JSON…",
-  "sessions.info": "{0} · {1} · polled every {2} s · {3} · {4} polls",
-  "sessions.coverage": "Data coverage: {0} % of expected polls.",
+  "sessions.coverage": "Gaps in the recording: only {0} % of the measurements are there.",
   "sessions.eventHint": "Click an event for details; the chart button shows its interval on the charts.",
   "sessions.chartHint": "Drag across a chart to zoom in; double-click or Esc to reset.",
   "sessions.resetZoom": "Whole recording",
@@ -2251,5 +2250,7 @@
   "dbusy.other": "Wait until the first program is done, or close it if you do not need it now.",
   "disk.health.windows": "Windows: healthy",
   "disk.notRead": "not examined",
-  "dbusy.needsAdmin": "Which program keeps a drive busy can be seen only with administrator rights. Restart Volt with the button and ask again."
+  "dbusy.needsAdmin": "Which program keeps a drive busy can be seen only with administrator rights. Restart Volt with the button and ask again.",
+  "stut.advice.Background.named": "Most often it was {0}. Close it before playing or move its schedule to another time.",
+  "sessions.info.period": "polled every {0} s"
 }

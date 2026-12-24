@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.104.0-alpha.1] — 2026-12-24
+
+### Changed
+- **The advice after a game names the program that got in the way.** Until now it asked the user to look for the most frequent one in the list, although Volt had already found it.
+- The header of a recording shows only what differs from the usual. Polling interval, status and coverage appear when something is missing or was stopped early.
+
+### Tested
+- With a first recording on a clean copy: Volt recognised a small bench game by itself, lost 2 of 12,710 frames and explained four of five planned stutters correctly; for the fifth it found several causes. The same recording was shown before and after the change.
+
+### По-русски
+- **Совет после игры сразу называет программу, которая мешала**, а не просит искать её в списке.
+- Над итогом записи больше нет технических строк, если всё в порядке.
+
 ## [0.103.0-alpha.1] — 2026-12-24
 
 ### Fixed

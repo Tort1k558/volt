@@ -109,7 +109,7 @@
                              AutomationProperties.Name="{i:T sessions.name}" ToolTip="{i:T sessions.name}"/>
                 </DockPanel>
                 <TextBlock Text="{Binding InfoLine}" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
-                <TextBlock Text="{Binding CoverageLine}" Style="{StaticResource Muted}"/>
+                <TextBlock Text="{Binding CoverageLine}" Style="{StaticResource Muted}" Visibility="{Binding CoverageLine, Converter={StaticResource Visible}}"/>
             </StackPanel>
 
             <TabControl SelectedIndex="{Binding DetailTab}" Background="Transparent" BorderThickness="0">

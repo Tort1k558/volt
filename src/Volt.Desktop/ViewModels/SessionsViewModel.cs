@@ -286,8 +286,12 @@ public sealed class SessionsViewModel : PageViewModel
             if (_data is null) return "";
             var i = _data.Info;
             var culture = Loc.Instance.Localizer.Culture;
-            return Loc.F("sessions.info", i.StartedUtc.ToLocalTime().ToString("F", culture), ValueFormatter.Duration(i.DurationMs),
-                i.PeriodMs / 1000.0, Loc.T("session.status." + i.Status), _data.FrameOffsetsMs.Length);
+            // Only what differs from the usual: the answer below matters, not how it was measured.
+            return string.Join(" · ", new[]
+            {
+                i.StartedUtc.ToLocalTime().ToString("f", culture), ValueFormatter.Duration(i.DurationMs), i.PeriodMs == 1000 ? "" : Loc.F("sessions.info.period", i.PeriodMs / 1000.0),
+                i.Status == SessionStatus.Completed ? "" : Loc.T("session.status." + i.Status),
+            }.Where(s => s.Length > 0));
         }
     }
 
@@ -297,6 +301,7 @@ public sealed class SessionsViewModel : PageViewModel
         {
             if (_data is null) return "";
             double share = Aggregator.FrameCoverage(_data.FrameOffsetsMs, TimeRange.Whole(_data), _data.Info.PeriodMs);
+            if (share >= 0.99) return "";
             return Loc.F("sessions.coverage", (share * 100).ToString("0.0", Loc.Instance.Localizer.Culture));
         }
     }
