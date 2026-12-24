@@ -57,7 +57,11 @@ internal sealed class FreeSweep
     public const int Record = 1024;
     private const int Sector = 512, ChunkBytes = 4 << 20, FrontBytes = 64 << 20;
 
-    public static FreeSweep Run(LostVolume volume, IBlockSource source, Action<double, int> progress, CancellationToken token)
+    /// <summary>Share of the drive that was gone through, 0..1.</summary>
+    public double Share { get; private set; } = 1;
+
+    /// <param name="finish">Ends the reading early; what was found until then is kept.</param>
+    public static FreeSweep Run(LostVolume volume, IBlockSource source, Action<double, int> progress, CancellationToken token, CancellationToken finish = default)
     {
         var sweep = new FreeSweep(volume);
         int cluster = volume.Cluster, per = Math.Max(1, ChunkBytes / cluster);
@@ -73,6 +77,7 @@ internal sealed class FreeSweep
         for (long first = 0; first < volume.Clusters; first += per)
         {
             token.ThrowIfCancellationRequested();
+            if (finish.IsCancellationRequested) { sweep.Share = (double)first / volume.Clusters; break; }
             progress((double)first / volume.Clusters, sweep.Found);
             int count = (int)Math.Min(per, volume.Clusters - first);
             long begin = volume.ClusterBase + first * cluster;

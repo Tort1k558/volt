@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.98.0-alpha.1] — 2026-12-24
+
+### Added
+- **The thorough search can be ended early without losing the finds.** Reading a large drive takes hours, and "Stop" threw everything away. "Show what was found" stops reading, works out the files found so far and says what share of the drive was read. The other button is called "Cancel" now, because that is what it does.
+- **The time left** is shown while the drive is read.
+
+### Tested
+- On a real drive, only read: ended after 25 seconds with 8.9 % read, 93,783 files were listed. The way for the interface is the same but was seen only as a picture.
+
+### По-русски
+- **Тщательный поиск можно закончить раньше, не потеряв найденное**: кнопка «Показать найденное». Раньше «Остановить» выбрасывало всё.
+- Во время чтения диска видно, сколько осталось ждать.
+
 ## [0.97.0-alpha.1] — 2026-12-24
 
 ### Changed

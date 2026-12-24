@@ -16,14 +16,17 @@ internal static class RecoverCli
     public static int Run(string[] args)
     {
         if (args.Length == 0) { Console.Error.WriteLine("volt-cli recover <drive> [target folder] [content] [noshadow]"); return 2; }
-        var flags = args.Where(a => a is "content" or "noshadow" or "all" or "stats" || a.StartsWith("find=", StringComparison.Ordinal)).ToHashSet();
+        var flags = args.Where(a => a is "content" or "noshadow" or "all" or "stats" || a.StartsWith("find=", StringComparison.Ordinal) || a.StartsWith("finish=", StringComparison.Ordinal)).ToHashSet();
         var paths = args.Where(a => !flags.Contains(a)).ToArray();
         try
         {
             if (!File.Exists(paths[0]) && !Directory.Exists(paths[0]) && FileRecovery.Unopened(paths[0]) is { } state) Console.WriteLine($"Windows cannot open this drive: {state}");
             using var recovery = new FileRecovery(paths[0]);
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, new Steps(clock), default);
+            // "finish=20": after so many seconds the thorough search ends and shows what it has.
+            using var finish = flags.FirstOrDefault(a => a.StartsWith("finish=", StringComparison.Ordinal)) is { } limit ? new CancellationTokenSource(TimeSpan.FromSeconds(double.Parse(limit[7..], System.Globalization.CultureInfo.InvariantCulture))) : new CancellationTokenSource();
+            var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, new Steps(clock), default, finish.Token);
+            Console.WriteLine($"searched {r.Share:P1} of the drive");
             Console.WriteLine($"found {r.Files.Count} in {clock.ElapsedMilliseconds} ms; trim {r.Trim}, rotating {r.Rotating}, shadow copies {r.ShadowCopies}, unreadable {r.BadBytes}, damaged records {r.BrokenRecords}, table damaged {r.TableDamaged}, folders lost {r.BrokenFolders}, system files left out {r.Hidden}, memory {Environment.WorkingSet >> 20} MB");
             foreach (var g in r.Files.GroupBy(f => (f.Source, f.State)).OrderBy(g => g.Key)) Console.WriteLine($"  {g.Key.Source} {g.Key.State}: {g.Count()}");
             if (flags.Contains("stats"))

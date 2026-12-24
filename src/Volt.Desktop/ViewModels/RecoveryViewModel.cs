@@ -56,7 +56,23 @@ public sealed class RecoveryViewModel : PageViewModel
 
     private FileRecovery? _recovery;
     private RecoveryResult? _result;
-    private CancellationTokenSource? _run;
+    private CancellationTokenSource? _run, _finish;
+    private bool _sweeping;
+    /// <summary>Reading the drive takes hours; what has been found so far can be shown at any time.</summary>
+    public RelayCommand FinishCommand { get; }
+    public bool CanFinish => _sweeping && _finish is { IsCancellationRequested: false };
+    /// <summary>Next to "Show what was found" the other button throws the finds away, so it must say so.</summary>
+    public string StopText => Loc.T(CanFinish ? "common.cancel" : "common.stop");
+    private string _left = "";
+    public string Left { get => _left; private set => Set(ref _left, value); }
+
+    /// <summary>"about 1 h 20 min left", or nothing while it is too early to tell.</summary>
+    internal static string LeftText(TimeSpan passed, double done)
+    {
+        if (passed.TotalSeconds < 20 || done is < 0.003 or >= 1) return "";
+        double minutes = passed.TotalMinutes * (1 - done) / done;
+        return minutes < 1 ? Loc.T("rec.left.soon") : minutes < 60 ? Loc.F("rec.left.minutes", (int)Math.Round(minutes)) : (int)minutes % 60 < 5 ? Loc.F("rec.left.hour", (int)minutes / 60) : Loc.F("rec.left.hours", (int)minutes / 60, (int)minutes % 60 / 5 * 5);
+    }
     private Task _work = Task.CompletedTask;
     private readonly HashSet<LostFile> _selected = [];
     private RecoveryDrive? _drive;
@@ -73,6 +89,7 @@ public sealed class RecoveryViewModel : PageViewModel
     {
         StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Drive.Chance != "locked" && Elevated);
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
+        FinishCommand = new RelayCommand(() => { _finish?.Cancel(); Raise(nameof(CanFinish)); Raise(nameof(StopText)); CommandManager.InvalidateRequerySuggested(); }, () => CanFinish);
         SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); Select(Shown, all); foreach (var row in _rows) row.Refresh(); }, () => _rows.Count > 0 && !Running);
         EnterCommand = new RelayCommand(p => { if ((p as LostRow ?? Current)?.Folder is { } folder) Go(folder.Path); });
         UpCommand = new RelayCommand(() => Go(LostFolders.Parent(_path)), () => CanGoUp);
@@ -158,13 +175,24 @@ public sealed class RecoveryViewModel : PageViewModel
         Drive = Drives[locked ? ^1 : ^2];
     }
 
+    /// <summary>The thorough search in the middle of a drive, for design checks.</summary>
+    internal void ShowRunning()
+    {
+        (_run, _finish, _sweeping, Percent) = (new(), new(), true, 27);
+        Status = Loc.F("rec.step.sweep", 48_213.ToString("N0", C));
+        Left = LeftText(TimeSpan.FromMinutes(37), 0.38);
+        Changed();
+    }
+
     /// <param name="image">Image file of a volume instead of the chosen drive (tests).</param>
     internal async Task ScanAsync(string? image = null)
     {
         if (Running || image is null && Drive is null) return;
         Reset();
         using var source = new CancellationTokenSource();
-        _run = source;
+        using var finish = new CancellationTokenSource();
+        (_run, _finish, _sweeping, Left) = (source, finish, false, "");
+        System.Diagnostics.Stopwatch? sweep = null;
         Percent = 0;
         Status = Loc.T("rec.step.table");
         Changed();
@@ -177,11 +205,14 @@ public sealed class RecoveryViewModel : PageViewModel
             if (!Running || _saving) return;
             // The thorough search spends nearly all its time reading the free space.
             deep |= p.Step == "sweep";
+            if (_sweeping != (p.Step == "sweep")) { _sweeping = !_sweeping; Raise(nameof(CanFinish)); Raise(nameof(StopText)); CommandManager.InvalidateRequerySuggested(); }
+            if (_sweeping) sweep ??= System.Diagnostics.Stopwatch.StartNew();
+            Left = _sweeping ? LeftText(sweep!.Elapsed, p.Done) : "";
             double from = deep ? 70 : 0, most = deep ? 15 : 100;
             Percent = p.Step switch { "sweep" => p.Done * from, "table" => from + p.Done * most * 0.3, "shadow" => from + most * (0.3 + p.Done * 0.2), "check" => from + most * (0.5 + p.Done * 0.5), "content" => 85 + p.Done * 15, _ => 0 };
             Status = Loc.F("rec.step." + p.Step, p.Found.ToString("N0", C));
         });
-        var work = Task.Run(() => recovery.Scan(options, progress, source.Token));
+        var work = Task.Run(() => recovery.Scan(options, progress, source.Token, finish.Token));
         _work = work;
         try
         {
@@ -197,7 +228,7 @@ public sealed class RecoveryViewModel : PageViewModel
         catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
         catch (LockedVolumeException) { recovery.Dispose(); Status = Loc.T("rec.chance.locked.text"); }
         catch (Exception ex) { recovery.Dispose(); Status = Loc.F("rec.failed", ex.Message); }
-        finally { _run = null; Changed(); }
+        finally { (_run, _finish, _sweeping, Left) = (null, null, false, ""); Changed(); }
     }
 
     private void Reset()
@@ -241,6 +272,7 @@ public sealed class RecoveryViewModel : PageViewModel
             string s = Loc.F("rec.summary", (_result.Files.Count - listed).ToString("N0", C), lost.ToString("N0", C));
             if (_result.Hidden > 0) s += " " + Loc.F("rec.summary.hidden", _result.Hidden.ToString("N0", C));
             if (_result.BadBytes > 0) s += " " + Loc.T("rec.summary.bad");
+            if (_result.Share < 1) s += " " + Loc.F("rec.summary.share", (_result.Share * 100).ToString("0", C));
             if (_result.TableDamaged) s += " " + Loc.T("rec.summary.table");
             if (_result.BrokenFolders > 0) s += " " + Loc.T("rec.summary.folders");
             if (_result.BrokenRecords > 0) s += " " + Loc.F("rec.summary.broken", _result.BrokenRecords.ToString("N0", C));

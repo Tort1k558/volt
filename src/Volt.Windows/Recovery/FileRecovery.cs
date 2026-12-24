@@ -37,8 +37,9 @@ public sealed record RecoveryOptions
 /// <param name="BrokenRecords">Damaged records of the file table: files whose name and place are lost.</param>
 /// <param name="BrokenFolders">Folders of FAT or exFAT whose list of contents is gone.</param>
 /// <param name="TableDamaged">The table of clusters is damaged; existing files are listed as well.</param>
+/// <param name="Share">Share of the drive the thorough search has gone through; below 1 when it was ended early.</param>
 /// <param name="Hidden">Files of Windows and programs that were left out.</param>
-public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0, int BrokenFolders = 0, bool TableDamaged = false);
+public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0, int BrokenFolders = 0, bool TableDamaged = false, double Share = 1);
 
 public sealed record RestoreResult(int Written, int Complete, int Broken, int Failed, long Bytes, IReadOnlyList<string> Errors);
 
@@ -82,7 +83,11 @@ public sealed class FileRecovery : IDisposable
         catch (IOException ex) { return ex.Message.StartsWith("The drive", StringComparison.Ordinal) ? null : "raw"; }
     }
 
-    public RecoveryResult Scan(RecoveryOptions options, IProgress<RecoveryProgress>? progress, CancellationToken token)
+    /// <param name="finish">
+    /// Ends the thorough search early and works out what it has found so far. Reading a large drive takes hours; nobody
+    /// should have to choose between waiting for the end and losing everything.
+    /// </param>
+    public RecoveryResult Scan(RecoveryOptions options, IProgress<RecoveryProgress>? progress, CancellationToken token, CancellationToken finish = default)
     {
         var files = _image ? [] : Bin(_root);
         progress?.Report(new("bin", 1, files.Count));
@@ -99,7 +104,7 @@ public sealed class FileRecovery : IDisposable
         if (volume.AlsoExisting && volume.BrokenRecords > 0) thorough = true;
         volume.SearchUnclaimed = thorough;
         // Without any header there is no other way than reading everything.
-        var sweep = thorough || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token) : null;
+        var sweep = thorough || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token, finish) : null;
         volume.SearchUnclaimed = false; // whether a deleted file has been written over is a different question
         if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
         if (sweep is not null) (volume.Stray, volume.StrayIndexes) = (sweep.Folders, sweep.Indexes);
@@ -133,7 +138,7 @@ public sealed class FileRecovery : IDisposable
             files.AddRange(content);
         }
         var drive = source as VolumeSource;
-        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged);
+        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged, sweep?.Share ?? 1);
     }
 
     /// <summary>The volume as it is, by its spare header, or as an unknown one.</summary>

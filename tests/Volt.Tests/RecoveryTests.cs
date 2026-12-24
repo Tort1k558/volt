@@ -431,6 +431,43 @@ public class RecoveryTests
         }
     }
 
+    [Theory]
+    [InlineData(5, 0.5, false)] // too early to tell
+    [InlineData(600, 0.001, false)]
+    [InlineData(600, 0.5, true)]
+    public void The_time_left_is_told_only_when_it_can_be_known(int seconds, double done, bool told) =>
+        Assert.Equal(told, Volt.Desktop.ViewModels.RecoveryViewModel.LeftText(TimeSpan.FromSeconds(seconds), done).Length > 0);
+
+    /// <summary>Whoever ends the search early keeps what was found until then.</summary>
+    [Fact]
+    public void Ending_the_thorough_search_early_keeps_the_finds()
+    {
+        var fat = new Fat16();
+        byte[] zip = Zip();
+        fat.Write(100, zip);
+        fat.Write(4900, zip);
+        var source = new MemorySource(fat.Data);
+        var volume = FileRecovery.Open(source);
+        using var finish = new CancellationTokenSource();
+        var all = FreeSweep.Run(volume, source, (_, _) => { }, default);
+        Assert.Equal((2, 1), (all.Starts.Count, all.Share));
+        finish.Cancel();
+        var none = FreeSweep.Run(volume, source, (_, _) => { }, default, finish.Token);
+        Assert.Equal((0, 0), (none.Starts.Count, none.Share));
+        // The drive is read in pieces; between two of them the user has had enough.
+        var large = new byte[12 << 20];
+        fat.Data.CopyTo(large, 0);
+        var part = new MemorySource(large);
+        var unknown = new UnknownVolume(part);
+        using var soon = new CancellationTokenSource();
+        zip.CopyTo(large, 4096 * 700);
+        zip.CopyTo(large, 4096 * 2900);
+        var some = FreeSweep.Run(unknown, part, (done, _) => { if (done > 0.3) soon.Cancel(); }, default, soon.Token);
+        Assert.InRange(some.Share, 0.3, 0.9);
+        Assert.Contains(some.Heads, h => h.Offset == 4096 * 700);
+        Assert.DoesNotContain(some.Heads, h => h.Offset == 4096 * 2900);
+    }
+
     [Fact]
     public void An_encrypted_drive_is_not_taken_for_a_damaged_one()
     {

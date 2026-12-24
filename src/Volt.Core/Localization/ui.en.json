@@ -2212,5 +2212,12 @@
   "pagefile.grown": "The page file has grown to {0} GB, because programs ask for more memory than the PC has. When they are closed, Windows can make it smaller again, at the latest after a restart.",
   "pagefile.grown.by": "The page file has grown to {0} GB. Most memory is taken by {1} ({2} GB): when it is closed, Windows can make the file smaller again, at the latest after a restart.",
   "rec.summary.table": "The table of this drive is damaged. Files that Windows still shows but may not be able to open are listed as well. The thorough search may find more.",
-  "rec.summary.folders": "Some folders have lost their list of contents. The thorough search looks for their files; such folders are called \"Folder 001\"."
+  "rec.summary.folders": "Some folders have lost their list of contents. The thorough search looks for their files; such folders are called \"Folder 001\".",
+  "rec.finish": "Show what was found",
+  "rec.finish.hint": "Ends the reading and shows the files found so far.",
+  "rec.left.soon": "less than a minute left",
+  "rec.left.minutes": "about {0} min left",
+  "rec.left.hours": "about {0} h {1} min left",
+  "rec.summary.share": "The search was ended early: {0} % of the drive was read.",
+  "rec.left.hour": "about {0} h left"
 }

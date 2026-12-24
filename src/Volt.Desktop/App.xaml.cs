@@ -249,6 +249,7 @@ if (!reportOnly)
                         }
                         if (p == "games" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); _main.Games.ShowExample(); }
                         if (p == "recovery" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Recovery.ShowExample(e.Args.Contains("--snapshot-locked")); }
+                        if (p == "recovery" && e.Args.Contains("--snapshot-running")) { _main.Recovery.ShowRunning(); await Task.Delay(400); }
                         if (p == "benchmark" && e.Args.Contains("--snapshot-example")) _main.Benchmark.ShowExample();
                         if (p == "latency" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1000); _main.Latency.ShowExample(); }
                         if (p == "disks" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Disks.ShowExample(); }
