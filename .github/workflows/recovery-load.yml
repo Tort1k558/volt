@@ -32,8 +32,8 @@ jobs:
         run: |
           dotnet build tools/Volt.Probe -c Release -v q --nologo
           $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
-          # The last version before the faster FAT32, for comparison.
-          Invoke-WebRequest 'https://github.com/${{ github.repository }}/releases/download/v0.137.0-alpha.1/volt-cli-0.137.0-alpha.1-win-x64.zip' -OutFile before.zip -UseBasicParsing; Expand-Archive before.zip C:\before
+          # The released version, for comparison.
+          Invoke-WebRequest 'https://github.com/${{ github.repository }}/releases/download/v0.138.0-alpha.1/volt-cli-0.138.0-alpha.1-win-x64.zip' -OutFile before.zip -UseBasicParsing; Expand-Archive before.zip C:\before
           $before = (Get-ChildItem C:\before -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
           ./tools/dev/recovery-load.ps1 -Cli $cli -Before $before -FileSystem ${{ matrix.fs }} -Files ${{ matrix.files }}
           exit $LASTEXITCODE
