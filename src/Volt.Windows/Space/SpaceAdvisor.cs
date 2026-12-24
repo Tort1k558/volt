@@ -115,7 +115,7 @@ public static class SpaceAdvisor
     internal static List<string> ParseLibraries(string vdf) =>
         Regex.Matches(vdf, "\"path\"\\s+\"([^\"]+)\"").Select(m => m.Groups[1].Value.Replace(@"\\", @"\").Replace('/', '\\')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    private static IEnumerable<(string Name, string Path, string Command)> DeveloperCaches()
+    internal static IEnumerable<(string Name, string Path, string Command)> DeveloperCaches()
     {
         string local = Known(Environment.SpecialFolder.LocalApplicationData), profile = Known(Environment.SpecialFolder.UserProfile);
         yield return ("NuGet", Path.Combine(profile, ".nuget", "packages"), "dotnet nuget locals global-packages --clear");
