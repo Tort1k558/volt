@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.133.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **File recovery refused to save to a perfectly good drive in two cases**, since 0.128: when the searched drive was attached as a folder of the other one, and when one drive was a clone of the other. The searched drive itself is still refused, also behind a share.
+
+### Tested
+- File recovery is now checked with every change on the servers of GitHub: on NTFS, FAT32 and exFAT drives made by Windows itself, deleted, formatted and without their header, and on 15 images of damaged flash drives. Less than what came back in 0.132 fails the check. That is how this mistake was found. The clone is covered by a test of the comparison only.
+
+### По-русски
+- **Восстановление больше не отказывается сохранять на исправный диск**, если диски клонированы или один подключён как папка на другом. Ошибка появилась в 0.128.
+
 ## [0.132.0-alpha.1] — 2026-12-24
 
 ### Fixed
