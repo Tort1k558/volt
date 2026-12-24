@@ -67,9 +67,9 @@
                     <StackPanel>
                         <TextBlock Text="{Binding StatusTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
                         <WrapPanel>
-                            <Button Style="{StaticResource Chip}" Command="{Binding RestartElevatedCommand}" ToolTip="{Binding AccessHint}"
+                            <Button Style="{StaticResource Chip}" Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}"
                                     Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T overview.access.title}">
-                                <TextBlock><Run Text="{i:T overview.access.title}"/><Run Text="  ·  "/><Run Text="{i:T overview.restartAdmin}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
+                                <TextBlock><Run Text="{i:T overview.access.title}"/><Run Text="  ·  "/><Run Text="{Binding AccessAction, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
                             </Button>
                             <ItemsControl ItemsSource="{Binding Attention}" Focusable="False">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

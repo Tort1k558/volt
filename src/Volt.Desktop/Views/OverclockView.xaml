@@ -106,7 +106,7 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Text="{Binding GpuStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,8"/>
-                <TextBlock Text="{i:T oc.gpu.howto}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                <TextBlock Text="{i:T oc.gpu.howto}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasGpuTuning, Converter={StaticResource Visible}}"/>
                 <Expander Style="{StaticResource RowCard}" Tag="{i:T oc.cpu.title}" Margin="0,14,10,0" Visibility="{Binding HasCpuAdvice, Converter={StaticResource Visible}}">
                     <Expander.Header>
                         <DockPanel>

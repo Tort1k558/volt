@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.129.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **The way to all sensors no longer ends at a grey button.** Without the PawnIO driver, which most PCs do not have, Home offered the restart as administrator even when Volt already ran as one. It now explains the driver and opens its page, and offers to restart Volt once it is installed.
+- Unknown values looked like measured ones on some PCs: memory "DDR0" at "0 MT/s", a drive with a temperature limit of 255 °C.
+- "Crashes" showed zero blue screens in red. A zero is calm now.
+- Owners of NVIDIA and Intel cards no longer see the steps for tuning a Radeon.
+- A new drive is "3 h" or "30 days" old instead of "0.0 years". A drive that does not report on self-tests says so, and its buttons are off.
+- A device Windows has no name for is called "unknown device", with advice, instead of its code.
+
+### Tested
+- Found by looking at the pages drawn on the servers of GitHub, and looked at there again. The name of an unknown device was seen in a test only, and the window about the driver was not opened.
+
+### По-русски
+- **Понятно, как включить все датчики**: Volt объясняет, что нужен драйвер PawnIO, а не предлагает перезапуск по кругу.
+- Неизвестные значения больше не выглядят как настоящие: «DDR0», «0 MT/s», «предел 255 °C».
+- Ноль синих экранов больше не красный, а владельцам NVIDIA не показаны шаги для Radeon.
+
 ## [0.128.0-alpha.1] — 2026-12-24
 
 ### Fixed

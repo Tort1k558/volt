@@ -53,15 +53,36 @@
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Top">
                         <StackPanel Margin="0,0,32,0">
-                            <TextBlock Text="{Binding YearCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource CriticalBrush}"/>
+                            <TextBlock Text="{Binding YearCount}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource StatValue}">
+                                        <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}"/>
+                                        <Style.Triggers><DataTrigger Binding="{Binding YearCount}" Value="0"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="{i:T crash.stat.year}" Style="{StaticResource Muted}" FontSize="12"/>
                         </StackPanel>
                         <StackPanel Margin="0,0,32,0">
-                            <TextBlock Text="{Binding StopCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource WarningBrush}"/>
+                            <TextBlock Text="{Binding StopCount}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource StatValue}">
+                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                        <Style.Triggers><DataTrigger Binding="{Binding StopCount}" Value="0"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="{i:T stop.stat}" Style="{StaticResource Muted}" FontSize="12"/>
                         </StackPanel>
                         <StackPanel>
-                            <TextBlock Text="{Binding AppCrashCount}" Style="{StaticResource StatValue}" Foreground="{DynamicResource WarningBrush}"/>
+                            <TextBlock Text="{Binding AppCrashCount}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource StatValue}">
+                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                        <Style.Triggers><DataTrigger Binding="{Binding AppCrashCount}" Value="0"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="{i:T crash.stat.apps}" Style="{StaticResource Muted}" FontSize="12"/>
                         </StackPanel>
                     </WrapPanel>

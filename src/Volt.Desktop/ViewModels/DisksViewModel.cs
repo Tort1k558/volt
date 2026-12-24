@@ -11,10 +11,10 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
 {
     private string _selfTest = "";
     private double _selfTestProgress = double.NaN;
-    private bool _testRunning;
+    private bool _testRunning, _noTest;
     private System.Windows.Threading.DispatcherTimer? _poll;
 
-    public bool CanSelfTest => elevated && d.DiskNumber >= 0 && d.Interface is "SATA" or "NVMe" or "ATA";
+    public bool CanSelfTest => elevated && !_noTest && d.DiskNumber >= 0 && d.Interface is "SATA" or "NVMe" or "ATA";
     public string SelfTestText { get => _selfTest; private set => Set(ref _selfTest, value); }
     public double SelfTestProgress { get => _selfTestProgress; private set => Set(ref _selfTestProgress, value); }
     public bool TestRunning { get => _testRunning; private set { if (Set(ref _testRunning, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } }
@@ -47,6 +47,13 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
                 _poll.Stop();
                 _poll = null;
             }
+        }
+        catch (NotSupportedException)
+        {
+            // Without its log nobody would learn how a test has ended.
+            _noTest = true;
+            SelfTestText = Loc.T("selftest.unsupported");
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
         catch (Exception ex)
         {
@@ -110,6 +117,10 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol;
     public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Loc.T(OnlyWindows ? "disk.notRead" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
     public string HealthKind => OnlyWindows ? "none" : Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
+    /// <summary>"0.0 years" says nothing about a new drive.</summary>
+    internal static string UsedFor(double hours, CultureInfo culture) => hours >= 365 * 24 ? Loc.F("disk.yearsShort", (hours / 24 / 365).ToString("0.0", culture))
+        : hours >= 48 ? Loc.F("disk.daysShort", (hours / 24).ToString("0", culture)) : Loc.F("disk.hoursOnly", hours.ToString("0", culture));
+
     /// <summary>The four numbers people look for first.</summary>
     public List<Stat> Stats
     {
@@ -117,7 +128,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
         {
             var list = new List<Stat>();
             if (d.Temperature is { } t) list.Add(new(Loc.T("disk.temperature"), $"{t} °C"));
-            if (d.PowerOnHours is { } h) list.Add(new(Loc.T("disk.hoursShort"), Loc.F("disk.yearsShort", (h / 24.0 / 365).ToString("0.0", C)), Loc.F("disk.hoursValue", h.ToString("N0", C), (h / 24.0 / 365).ToString("0.0", C))));
+            if (d.PowerOnHours is { } h) list.Add(new(Loc.T("disk.hoursShort"), UsedFor(h, C), Loc.F("disk.hoursValue", h.ToString("N0", C), (h / 24.0 / 365).ToString("0.0", C))));
             if (d.Nvme is { } n) list.Add(new(Loc.T("disk.written"), $"{n.DataWrittenTB.ToString("0.0", C)} TB"));
             if (d.Nvme is { } n2) list.Add(new(Loc.T("disk.unsafe"), n2.UnsafeShutdowns.ToString("N0", C)));
             else if (d.ReadErrorsUncorrected is { } re) list.Add(new(Loc.T("disk.readErrors"), re.ToString("N0", C)));

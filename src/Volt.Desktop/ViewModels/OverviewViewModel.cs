@@ -173,6 +173,21 @@ public sealed class OverviewViewModel : PageViewModel
     public bool Ready => Main.SensorsReady;
     /// <summary>Only while the sensors start; how often they are read afterwards stands in Settings.</summary>
     public string CollectionState => Main.SensorsReady ? "" : Loc.T("overview.starting");
+    /// <summary>
+    /// The next step towards all sensors. A restart as administrator alone does not help without the driver, and then the
+    /// button must not offer the same once more. "again": the driver has been installed since Volt started.
+    /// </summary>
+    internal static string AccessStep(bool elevated, bool driverInstalled) => !elevated ? "admin" : driverInstalled ? "again" : "driver";
+    private string Step => AccessStep(Services.Elevated, Volt.Windows.Sources.LhmSource.IsDriverInstalled());
+    public string AccessAction => Loc.T(Step switch { "admin" => "overview.restartAdmin", "again" => "overview.access.again", _ => "overview.access.how" });
+    private RelayCommand? _access;
+    public RelayCommand AccessCommand => _access ??= new RelayCommand(() =>
+    {
+        if (Step != "driver") { RestartElevated(); return; }
+        if (!Confirm.Ask(Loc.T("overview.access.driver"), MessageBoxImage.Information)) return;
+        try { Process.Start(new ProcessStartInfo("https://pawnio.eu") { UseShellExecute = true }); } catch (Exception) { /* no browser */ }
+        Raise(nameof(AccessAction));
+    });
     public bool AccessLimited => Main.SensorsReady && !Services.KernelDriverAvailable;
     public string AccessHint => Services.Elevated ? Loc.T("overview.access.nodriver") : Loc.T("overview.access.notelevated");
 
@@ -202,7 +217,7 @@ public sealed class OverviewViewModel : PageViewModel
         BuildSources();
         Raise(nameof(Ready));
         Raise(nameof(CollectionState));
-        Raise(nameof(AccessLimited)); RaiseStatus();
+        Raise(nameof(AccessLimited)); Raise(nameof(AccessAction)); RaiseStatus();
         OnTick();
     }
 
@@ -315,7 +330,7 @@ public sealed class OverviewViewModel : PageViewModel
     public override void OnTick()
     {
         if (!Main.SensorsReady) return;
-        if (++_roomTicks % 30 == 0) _ = ReadRoomAsync();
+        if (++_roomTicks % 30 == 0) { _ = ReadRoomAsync(); if (AccessLimited) Raise(nameof(AccessAction)); }
         var hub = Services.Hub;
         var metrics = hub.Metrics;
         var live = hub.Live.Snapshot();

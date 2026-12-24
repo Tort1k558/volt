@@ -92,6 +92,9 @@ public sealed class MemoryViewModel : PageViewModel
     public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); RaiseAnswer(); }
     public void ShowExample() { _last = (DateTime.UtcNow, new(14, 61L << 30, 42)); MemErrors.Add("0x1A2B3C40  4711 → 4731  bit 5"); RaiseAnswer(); }
 
+    /// <summary>0 = the board does not tell, which is common in virtual machines; that is no speed.</summary>
+    internal static string SpeedText(int mts) => mts > 0 ? $"{mts} MT/s" : Loc.T("common.unknown");
+
     private async Task LoadAsync()
     {
         _loaded = true;
@@ -104,8 +107,8 @@ public sealed class MemoryViewModel : PageViewModel
                 : m.AboveRating ? Loc.F("oc.mem.above", m.RatedMts)
                 : m.BelowRating ? Loc.F("oc.mem.below", m.RatedMts)
                 : Loc.F("oc.mem.atRating", m.RatedMts);
-            Modules.Add(new ModuleRow(m.Slot, $"{m.Manufacturer} {m.PartNumber} · {ValueFormatter.Bytes(m.CapacityBytes, Culture)} DDR{m.DdrGeneration}",
-                $"{m.ConfiguredMts} MT/s", note, m.AboveRating || m.BelowRating, m.AboveRating));
+            Modules.Add(new ModuleRow(m.Slot, $"{m.Manufacturer} {m.PartNumber} · {ValueFormatter.Bytes(m.CapacityBytes, Culture)}" + (m.DdrGeneration > 0 ? $" DDR{m.DdrGeneration}" : ""),
+                SpeedText(m.ConfiguredMts), note, m.AboveRating || m.BelowRating, m.AboveRating));
         }
         RaiseAnswer();
     }
