@@ -28,6 +28,9 @@ public sealed class TrayService : IDisposable
     private readonly Volt.Windows.Space.SpaceWatch _space = new();
     private readonly Dictionary<CustomAlert, int> _alertRuns = [];
 
+    /// <summary>Copies started by the benches in tools/dev must not bother whoever works at the PC: no icon, no notifications.</summary>
+    private static readonly bool Quiet = Environment.GetEnvironmentVariable("VOLT_START_MINIMIZED") == "1";
+
     public TrayService(AppServices services, Action open, Action toggleRecording, Action addMarker, Action saveLast, Action exit)
     {
         _services = services;
@@ -45,14 +48,13 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(exitItem);
         menu.Opening += (_, _) => RefreshMenu(exitItem);
 
-        _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Text = "Volt", Visible = services.Settings.TrayIcon };
+        _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Text = "Volt", Visible = services.Settings.TrayIcon && !Quiet };
         _icon.Icon = LoadAppIcon();
         _icon.DoubleClick += (_, _) => open();
         _icon.BalloonTipClicked += (_, _) => open();
-        _icon.BalloonTipClicked += (_, _) => open();
     }
 
-    public bool Visible { get => _icon.Visible; set => _icon.Visible = value; }
+    public bool Visible { get => _icon.Visible; set => _icon.Visible = value && !Quiet; }
 
     private static Icon LoadAppIcon()
     {
