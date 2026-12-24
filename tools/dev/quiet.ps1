@@ -5,4 +5,7 @@ $playing = Get-Process -ErrorAction SilentlyContinue | Where-Object {
     $_.Path -match '\\(steamapps\\common|Epic Games|GOG Galaxy\\Games|GOG Games|XboxGames|Riot Games|EA Games|Ubisoft Game Launcher\\games|Battle\.net\\Games)\\' -and
     $_.Path -notmatch '\\(Launcher|Epic Online Services|Riot Client|Steamworks Shared|wallpaper_engine)\\'
 } | Select-Object -ExpandProperty ProcessName -Unique
-if ($playing -and $env:VOLT_BENCH_ANYWAY -ne '1') { "A game is running ($($playing -join ', ')): not now."; exit 9 }
+if ($playing -and $env:VOLT_BENCH_ANYWAY -ne '1') {
+    # Not "exit": in a dot-sourced file that ends only this file, and the script behind it goes on.
+    throw "A game is running ($($playing -join ', ')): not now."
+}
