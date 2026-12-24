@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.99.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **A recovered file with places the drive could not read was called "checked and whole"** when Volt has no check for its type. The unreadable places are filled with zeros; such files are reported as damaged now.
+- **A drive that is pulled out during the search or the saving** was taken for one with nothing but damaged places: files full of zeros were written. Both end now, and Volt says which drive is gone.
+- **A full target drive** ends the saving at once instead of failing at every further file, and the file that did not fit leaves no stump behind.
+- After an early end the files already saved are no longer selected: "Save" goes on with the rest, and nothing is written twice.
+- Files larger than 4 GB, which FAT32 cannot take, are named as the reason, and the others are still saved.
+
+### Tested
+- With pretended drives, each case first shown with the old code. No real drive was pulled out or filled up.
+
+### По-русски
+- **Файл с непрочитанными местами больше не называется «проверенным и целым»**: раньше на их месте молча оказывались нули.
+- **Если диск отключился или кончилось место, Volt останавливается и говорит об этом**, не оставляет обрубков, а потом продолжает с того же места.
+
 ## [0.98.0-alpha.1] — 2026-12-24
 
 ### Added

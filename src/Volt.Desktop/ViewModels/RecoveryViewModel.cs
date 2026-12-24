@@ -226,6 +226,7 @@ public sealed class RecoveryViewModel : PageViewModel
             await FilterAsync();
         }
         catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
+        catch (DriveGoneException) { recovery.Dispose(); Status = Loc.T("rec.gone"); }
         catch (LockedVolumeException) { recovery.Dispose(); Status = Loc.T("rec.chance.locked.text"); }
         catch (Exception ex) { recovery.Dispose(); Status = Loc.F("rec.failed", ex.Message); }
         finally { (_run, _finish, _sweeping, Left) = (null, null, false, ""); Changed(); }
@@ -431,9 +432,12 @@ public sealed class RecoveryViewModel : PageViewModel
             var r = await work;
             _savedTo = folder;
             Outcome = Loc.F("rec.saved", r.Written.ToString("N0", C), r.Complete.ToString("N0", C)) + (r.Written - r.Complete - r.Broken > 0 ? " " + Loc.F("rec.saved.unsure", r.Written - r.Complete - r.Broken) : "")
-                + (r.Broken > 0 ? " " + Loc.F("rec.saved.broken", r.Broken) : "") + (r.Failed > 0 ? " " + Loc.F("rec.saved.failed", r.Failed, r.Errors.FirstOrDefault() ?? "") : "");
+                + (r.Broken > 0 ? " " + Loc.F("rec.saved.broken", r.Broken) : "") + (r.Failed > 0 ? " " + Loc.F("rec.saved.failed", r.Failed, r.Errors.FirstOrDefault() ?? "") : "")
+                + (r.TooLarge > 0 ? " " + Loc.F("rec.saved.large", r.TooLarge) : "") + (r.Stopped is { } why ? " " + Loc.F("rec.saved.stopped." + why, (files.Count - r.Written - r.Failed).ToString("N0", C)) : "");
+            // What is saved is no longer selected: pressing "Save" again goes on with the rest.
+            foreach (var f in r.Saved) _selected.Remove(f);
+            foreach (var row in _rows) row.Refresh();
         }
-        catch (OperationCanceledException) { _savedTo = folder; Outcome = Loc.T("rec.save.stopped"); }
         catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }
         finally { _run = null; _saving = false; Status = ""; Changed(); }
     }

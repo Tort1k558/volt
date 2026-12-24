@@ -7,9 +7,18 @@ namespace Volt.Windows.Recovery;
 public interface IBlockSource : IDisposable
 {
     long Length { get; }
-    /// <summary>Fills the buffer. Unreadable places become zeros and are counted in <see cref="BadBytes"/>.</summary>
+    /// <summary>
+    /// Fills the buffer. Unreadable places become zeros and are counted in <see cref="BadBytes"/>. A drive that is gone is no
+    /// unreadable place: that ends with a <see cref="DriveGoneException"/>.
+    /// </summary>
     void Read(long offset, Span<byte> buffer);
     long BadBytes { get; }
+}
+
+/// <summary>The drive is no longer there: pulled out, or it has given up.</summary>
+public sealed class DriveGoneException : IOException
+{
+    public DriveGoneException() : base("The drive is no longer connected.") { }
 }
 
 /// <summary>An image in memory, for tests.</summary>
@@ -124,6 +133,8 @@ public sealed unsafe class VolumeSource : IBlockSource
         }
         catch (IOException)
         {
+            long length = 0;
+            if (!DeviceIoControl(handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero)) throw new DriveGoneException();
             // A damaged place: halve the piece until only the unreadable sectors are missing.
             if (buffer.Length <= Align) { buffer.Clear(); Interlocked.Add(ref _bad, buffer.Length); return; }
             int half = Math.Max(Align, buffer.Length / 2 / Align * Align);

@@ -41,7 +41,15 @@ public sealed record RecoveryOptions
 /// <param name="Hidden">Files of Windows and programs that were left out.</param>
 public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0, int BrokenFolders = 0, bool TableDamaged = false, double Share = 1);
 
-public sealed record RestoreResult(int Written, int Complete, int Broken, int Failed, long Bytes, IReadOnlyList<string> Errors);
+/// <param name="Complete">Checked and whole, or whole as far as anybody can tell.</param>
+/// <param name="Broken">Written, but damaged: overwritten before, or with places the drive could not read.</param>
+/// <param name="Stopped">Why it ended before the last file: "user", "full" (no room left), "target" or "source" (that drive is gone). Null when it went through.</param>
+/// <param name="TooLarge">Files the target cannot take because of their size (FAT32: 4 GB); counted in Failed as well.</param>
+/// <param name="Saved">The files that are done, so that the rest can follow later.</param>
+public sealed record RestoreResult(int Written, int Complete, int Broken, int Failed, long Bytes, IReadOnlyList<string> Errors, string? Stopped = null, int TooLarge = 0)
+{
+    public IReadOnlyList<LostFile> Saved { get; init; } = [];
+}
 
 /// <summary>
 /// Looks for lost files from the surest way to the least sure: recycle bin, shadow copies, records of deleted files, and
@@ -322,28 +330,34 @@ public sealed class FileRecovery : IDisposable
     /// <summary>Saving to the searched drive could overwrite the very files that are to be saved. Files in the recycle bin still exist.</summary>
     public bool Refuses(IReadOnlyList<LostFile> files, string target) => !_image && files.Any(f => f.Source != LostSource.RecycleBin) && SameVolume(_root, target);
 
+    /// <summary>Creates the file to be written; replaceable for tests.</summary>
+    internal Func<string, Stream> Create { get; set; } = path => new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+
     public RestoreResult Restore(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token)
     {
         if (Refuses(files, target)) throw new InvalidOperationException("same-drive");
         Directory.CreateDirectory(target);
         string root = Path.GetFullPath(target);
         long total = Math.Max(1, files.Sum(f => f.Size)), done = 0;
-        int written = 0, complete = 0, broken = 0, failed = 0;
+        int written = 0, complete = 0, broken = 0, failed = 0, large = 0;
+        string? stopped = null;
+        var saved = new List<LostFile>();
         var errors = new List<string>();
         var buffer = new byte[1 << 20];
         foreach (var f in files)
         {
-            token.ThrowIfCancellationRequested();
+            if (token.IsCancellationRequested) { stopped = "user"; break; }
             string? path = null;
             try
             {
+                long unreadable = f.Blocks?.BadBytes ?? 0;
                 string folder = keepFolders ? Path.Combine([root, .. f.Folder.Split('\\', StringSplitOptions.RemoveEmptyEntries).Select(Clean)]) : root;
                 Directory.CreateDirectory(folder);
                 path = Unused(Path.Combine(folder, Clean(f.Name)));
                 bool? intact;
                 using (var from = f.Open())
                 {
-                    using (var to = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                    using (var to = Create(path))
                         for (int n; (n = from.Read(buffer)) > 0;)
                         {
                             token.ThrowIfCancellationRequested();
@@ -355,18 +369,25 @@ public sealed class FileRecovery : IDisposable
                 using (var check = File.OpenRead(path)) intact = FileCheck.Complete(f.Extension, check);
                 if (f.ModifiedUtc is { } time) File.SetLastWriteTimeUtc(path, time);
                 written++;
+                saved.Add(f);
+                // Zeros stand where the drive could not be read; no check of the type would notice that everywhere.
+                if ((f.Blocks?.BadBytes ?? 0) > unreadable) { broken++; continue; }
                 // The file as a whole decides, not the estimate made before.
                 if (intact == true || intact is null && f.State == LostState.Whole) complete++;
                 else if (intact == false || f.State is LostState.Damaged or LostState.Lost) broken++;
             }
-            catch (OperationCanceledException) { if (path is not null) try { File.Delete(path); } catch (IOException) { } throw; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or OperationCanceledException)
             {
+                // A stump looks like the real file and would be found years later.
+                if (path is not null) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                stopped = ex is OperationCanceledException ? "user" : ex is DriveGoneException ? "source" : (ex.HResult & 0xFFFF) is 112 or 39 ? "full" : !Directory.Exists(root) ? "target" : null;
+                if (stopped is not null) break; // none of the others would fare better
                 failed++;
+                if ((ex.HResult & 0xFFFF) == 223) large++;
                 if (errors.Count < 20) errors.Add($"{f.Name}: {ex.Message}");
             }
         }
-        return new(written, complete, broken, failed, done, errors);
+        return new(written, complete, broken, failed, done, errors, stopped, large) { Saved = saved };
     }
 
     private static readonly HashSet<string> Reserved = new(["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { $"COM{i}", $"LPT{i}" })], StringComparer.OrdinalIgnoreCase);

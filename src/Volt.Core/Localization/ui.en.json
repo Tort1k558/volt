@@ -1931,7 +1931,6 @@
   "rec.saved.unsure": "Cannot be checked, please open them: {0}.",
   "rec.saved.broken": "Damaged: {0}.",
   "rec.saved.failed": "Not saved: {0} ({1}).",
-  "rec.save.stopped": "Stopped. What had been saved stays.",
   "rec.open": "Open folder",
   "rec.state.Whole": "Intact",
   "rec.state.Likely": "Probably intact",
@@ -2219,5 +2218,11 @@
   "rec.left.minutes": "about {0} min left",
   "rec.left.hours": "about {0} h {1} min left",
   "rec.summary.share": "The search was ended early: {0} % of the drive was read.",
-  "rec.left.hour": "about {0} h left"
+  "rec.left.hour": "about {0} h left",
+  "rec.saved.stopped.user": "Stopped. The rest stays selected: {0}. Press \"Save\" again to go on; nothing is saved twice.",
+  "rec.saved.stopped.full": "There is no room left there. Free some or choose another drive. The rest stays selected: {0}. Press \"Save\" again to go on; nothing is saved twice.",
+  "rec.saved.stopped.target": "The drive you were saving to is gone. Connect it again. The rest stays selected: {0}. Press \"Save\" again to go on; nothing is saved twice.",
+  "rec.saved.stopped.source": "The searched drive is gone; not saved: {0}. Connect it again and repeat the search.",
+  "rec.saved.large": "Larger than 4 GB, which FAT32 cannot take: {0}. Choose an NTFS or exFAT drive for them.",
+  "rec.gone": "The drive is no longer connected. Connect it again and repeat the search. If it disappears again, it may be failing: take important data to a professional."
 }
