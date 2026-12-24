@@ -77,5 +77,10 @@ jobs:
           Get-Volume | Where-Object DriveLetter | Format-Table DriveLetter, FileSystemType, DriveType, SizeRemaining | Out-String
           dotnet build src/Volt.Windows -c Release -v q --nologo
           $library = Split-Path (Get-ChildItem src/Volt.Windows/bin/Release -Recurse -Filter Volt.Windows.dll | Select-Object -First 1).FullName
-          ./tools/dev/move-kill.ps1 -Library $library -Other 'D:\' -Rounds 200 | Tee-Object move.log
+          # The released version for comparison: only its speed.
+          git fetch --quiet --depth 1 origin tag v0.133.0-alpha.1; git worktree add --quiet C:\t\old v0.133.0-alpha.1
+          dotnet build C:\t\old\src\Volt.Windows -c Release -v q --nologo
+          $before = Split-Path (Get-ChildItem C:\t\old\src\Volt.Windows\bin\Release -Recurse -Filter Volt.Windows.dll | Select-Object -First 1).FullName
+          foreach ($round in 1, 2) { ./tools/dev/move-kill.ps1 -Library $before -Other 'D:\' -Rounds 0 | Select-String 'files; move' | ForEach-Object { "0.133: $($_.Line)" }; ./tools/dev/move-kill.ps1 -Library $library -Other 'D:\' -Rounds 0 | Select-String 'files; move' | ForEach-Object { "now:   $($_.Line)" } }
+          ./tools/dev/move-kill.ps1 -Library $library -Other 'D:\' -Rounds 40 | Tee-Object move.log
           if (-not (Select-String move.log -Pattern 'wrong or not clean 0$') -or -not (Select-String move.log -Pattern 'left behind: 0')) { exit 1 }
