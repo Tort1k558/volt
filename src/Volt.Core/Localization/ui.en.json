@@ -2403,5 +2403,6 @@
   "rec.deletedAfter": "after {0}",
   "rec.chance.system": "Windows itself writes to this drive all the time, and names of deleted files are gone within minutes: search at once.",
   "rec.folder.own": "Recovered {0}",
-  "rec.folder.damaged": "Damaged"
+  "rec.folder.damaged": "Damaged",
+  "rec.why.letter": "This drive had lost the first letter of the name. Volt took it from other files or from the usual names of cameras."
 }

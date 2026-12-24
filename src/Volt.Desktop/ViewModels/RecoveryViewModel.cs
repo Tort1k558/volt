@@ -448,7 +448,8 @@ public sealed class RecoveryViewModel : PageViewModel
         int whole = g.Files.Count(f => f.State is LostState.Whole or LostState.Likely), damaged = g.Files.Count(f => f.State == LostState.Damaged), lost = g.Files.Count - whole - damaged;
         return Loc.F("rec.folder.about", whole.ToString("N0", C), damaged.ToString("N0", C)) + (lost > 0 ? " " + Loc.F("rec.folder.lost", lost.ToString("N0", C)) : "");
     }
-    public string Explanation => Current?.Folder is { } g ? AboutFolder(g) : Current?.File is not { } f ? "" : f.Zeros ? Loc.T("rec.why.zeros") : f.Encrypted ? Loc.T("rec.why.encrypted")
+    public string Explanation => About + (Current?.File is { LetterTold: true } ? "\n\n" + Loc.T("rec.why.letter") : "");
+    private string About => Current?.Folder is { } g ? AboutFolder(g) : Current?.File is not { } f ? "" : f.Zeros ? Loc.T("rec.why.zeros") : f.Encrypted ? Loc.T("rec.why.encrypted")
         : f.Source switch
         {
             LostSource.RecycleBin => Loc.T("rec.why.bin"), LostSource.ShadowCopy => Loc.T("rec.why.shadow"),

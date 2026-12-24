@@ -15,7 +15,13 @@ internal sealed class FatVolume : LostVolume
     private readonly int _rootBytes;
     private readonly uint _rootCluster;
 
-    private sealed record Item(string Name, bool Folder, uint Start, long Size, DateTime? Modified, DateTime? Created, bool Deleted, bool Marked);
+    private sealed record Item(string Name, bool Folder, uint Start, long Size, DateTime? Modified, DateTime? Created, bool Deleted, bool Marked)
+    {
+        /// <summary>The first letter of the name is lost; what stands there is a placeholder.</summary>
+        public bool Headless { get; init; }
+        /// <summary>The letter was told from other names.</summary>
+        public bool LetterTold { get; init; }
+    }
 
     public override int Cluster { get; }
     public override long ClusterBase { get; }
@@ -472,7 +478,7 @@ internal sealed class FatVolume : LostVolume
             var linked = Linked(start, item.Size);
             result.Add(new LostFile
             {
-                Name = item.Name, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
+                Name = item.Name, LetterTold = item.LetterTold, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
                 Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = linked is null,
                 Extents = linked is not null ? Join(linked, item.Size) : Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
                 // The start belongs to another file now: where the rest was is unknown.
@@ -586,6 +592,15 @@ internal sealed class FatVolume : LostVolume
 
     private static IEnumerable<Item> Items(byte[] data, bool parentDeleted)
     {
+        var items = Entries(data, parentDeleted).ToList();
+        if (!items.Any(i => i.Headless)) return items;
+        var letters = FirstLetter.Find(items.Select(i => new FirstLetter.Name(i.Name, i.Folder, i.Headless)).ToList());
+        for (int i = 0; i < items.Count; i++) if (letters[i] is { } letter) items[i] = items[i] with { Name = letter + items[i].Name[1..], LetterTold = true };
+        return items;
+    }
+
+    private static IEnumerable<Item> Entries(byte[] data, bool parentDeleted)
+    {
         var parts = new List<(byte Sum, string Text)>();
         for (int at = 0; at + 32 <= data.Length; at += 32)
         {
@@ -624,6 +639,7 @@ internal sealed class FatVolume : LostVolume
             foreach (byte c in copy) check = (byte)(((check & 1) << 7) + (check >> 1) + c);
             if (check != sum && (!deleted || first < 128 && char.IsAsciiLetterOrDigit(first))) name = "";
         }
+        bool headless = deleted && name.Length == 0;
         if (name.Length == 0)
         {
             string Part(ReadOnlySpan<byte> s, bool lower) { string t = Encoding.Latin1.GetString(s).TrimEnd(); return lower ? t.ToLowerInvariant() : t; }
@@ -631,7 +647,7 @@ internal sealed class FatVolume : LostVolume
             if (stem.Any(char.IsControl) || ext.Any(char.IsControl)) return null;
             name = ext.Length > 0 ? stem + "." + ext : stem;
         }
-        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Created(e), deleted || parentDeleted, deleted);
+        return new(name, (e[11] & 0x10) != 0, (uint)U16(e, 20) << 16 | U16(e, 26), U32(e, 28), Date(U16(e, 24), U16(e, 22)), Created(e), deleted || parentDeleted, deleted) { Headless = headless };
     }
 
     /// <summary>FAT keeps local time.</summary>

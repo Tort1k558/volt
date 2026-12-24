@@ -863,4 +863,49 @@ public class RecoveryTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void The_first_letter_comes_from_the_other_pictures_of_the_folder()
+    {
+        static string[] Told(params string[] names) // "?" = the letter is lost
+        {
+            var letters = FirstLetter.Find(names.Select(n => new FirstLetter.Name(n.Replace('?', '_'), false, n[0] == '?')).ToList());
+            return names.Select((n, i) => n[0] == '?' ? (letters[i]?.ToString() ?? "_") + n[1..] : n).ToArray();
+        }
+        // Canon writes _MG_ instead of IMG_ in one of its colour spaces: the neighbours know better than the usual rule.
+        Assert.Equal(["_MG_0001.JPG", "_MG_0002.JPG"], Told("_MG_0001.JPG", "?MG_0002.JPG"));
+        Assert.Equal(["SCAN0001.TIF", "SCAN0017.TIF"], Told("SCAN0001.TIF", "?CAN0017.TIF"));
+        // Neighbours that contradict each other say nothing, and neither do names without a number.
+        Assert.Equal("_AAA0003.DAT", Told("AAAA0001.DAT", "BAAA0002.DAT", "?AAA0003.DAT")[2]);
+        Assert.Equal("_EPORT.DOC", Told("DEPORT.DOC", "?EPORT.DOC")[1]);
+        Assert.Equal("_0000001.DAT", Told("20000001.DAT", "?0000001.DAT")[1]); // a digit could be any
+    }
+
+    [Theory]
+    [InlineData("_SC_0001.JPG", "D")]
+    [InlineData("_SC00001.ARW", "D")]
+    [InlineData("_SCF0001.RAF", "D")]
+    [InlineData("_MG_0001.CR2", "I")]
+    [InlineData("_VI_0001.MOV", "M")]
+    [InlineData("_OPR0001.MP4", "G")]
+    [InlineData("_X010001.MP4", "G")]
+    [InlineData("_1010001.JPG", "P")]
+    [InlineData("_mg_0001.jpg", "i")]
+    [InlineData("_SC_0001.DOC", null)] // no picture
+    [InlineData("_OLIDAY1.JPG", null)]
+    public void Without_neighbours_only_names_of_cameras_get_their_letter(string name, string? letter) =>
+        Assert.Equal(letter, FirstLetter.Find([new(name, false, true)])[0]?.ToString());
+
+    [Fact]
+    public void A_wiped_camera_card_gives_back_the_usual_names()
+    {
+        var fat = new Fat16();
+        for (int i = 0; i < 3; i++) { fat.Write(10 + i, [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4]); fat.Deleted($"XSC_000{i}JPG", 10 + i, 400); }
+        var files = fat.Scan();
+        Assert.Equal(["DSC_0000.JPG", "DSC_0001.JPG", "DSC_0002.JPG"], files.Select(f => f.Name).Order());
+        Assert.All(files, f => Assert.True(f.LetterTold));
+        Assert.Equal('1', FirstLetter.Find([new("_00CANON", true, true)])[0]);
+        Assert.Equal('D', FirstLetter.Find([new("_CIM", true, true)])[0]);
+        Assert.Null(FirstLetter.Find([new("_OTOS", true, true)])[0]);
+    }
 }

@@ -46,6 +46,8 @@ public sealed class LostFile
     public bool Zeros { get; set; }
     /// <summary>The pieces were guessed (FAT forgets them when a file is deleted).</summary>
     public bool Guessed { get; init; }
+    /// <summary>FAT had lost the first letter of the name; it was told from other files or from the names cameras use.</summary>
+    public bool LetterTold { get; init; }
     /// <summary>Encrypted by Windows (EFS): the content cannot be read without the key.</summary>
     public bool Encrypted { get; init; }
 

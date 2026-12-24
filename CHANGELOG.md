@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.126.0-alpha.1] — 2026-12-24
+
+### Added
+- **Photos of cameras get back the first letter of their names.** FAT writes over it when a file is deleted, and cameras store no second name, so DSC_0001.JPG came back as _SC_0001.JPG. Volt takes the letter from other numbered files of the same folder, otherwise from the names cameras use (Canon, Nikon, Sony, Fujifilm, Panasonic, GoPro, DJI). The folders of cameras (DCIM, 100CANON) get theirs as well. The explanation of such a file says where the letter came from. Names that fit no pattern stay as they are.
+
+### Tested
+- With made-up cards of eight cameras. Every second photo deleted: 80 of 80 names right, before 10. The whole card wiped: 120 of 160, before 20. Wrong there are Canon photos in the Adobe RGB colour space, which are called _MG_ and come back as IMG_, and a camera Volt does not know. No card of a real camera was at hand.
+
+### По-русски
+- **Снимкам с фотоаппаратов возвращается первая буква имени**: `DSC_0001.JPG`, а не `_SC_0001.JPG`.
+
 ## [0.125.0-alpha.1] — 2026-12-24
 
 ### Fixed
