@@ -2,6 +2,7 @@
 # -Starve <seconds>: PresentMon is halted in the middle, as if the game left it no processor time; no frame may get lost.
 # -Library: nobody tells Volt about the game; it has to recognise it by its folder and its (off-screen) window.
 # -Many: a long evening with more stutters than Volt keeps; the longest comes near the end and must be explained all the same.
+# Works on a PC with a graphics card only: on the servers of GitHub PresentMon does not see a single frame.
 # Shows whether the black box names the right cause and whether saving the trace disturbs the game itself.
 param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [int]$Seconds = 190, [string]$Work = "$env:TEMP\volt-fakegame", [string]$Settings = '', [int]$Starve = 0, [switch]$Library, [switch]$Many)
 . "$PSScriptRoot\quiet.ps1"
