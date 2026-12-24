@@ -10,7 +10,7 @@ using Volt.Windows.Recovery;
 namespace Volt.Desktop.ViewModels;
 
 /// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it) or locked (BitLocker).</param>
-public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance)
+public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false)
 {
     public override string ToString() => string.Join("  ·  ", new[] { Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
 }
@@ -128,8 +128,8 @@ public sealed class RecoveryViewModel : PageViewModel
         set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
-    public string ChanceText => Drive is null ? "" : Loc.T($"rec.chance.{Drive.Chance}.text");
-    public string ChanceKind => Drive?.Chance switch { "hdd" or "flash" => "ok", "ssd" or "raw" => "warn", "locked" => "bad", _ => "info" };
+    public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " : "") + Loc.T($"rec.chance.{Drive.Chance}.text");
+    public string ChanceKind => Drive?.Chance switch { "locked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" => "ok", "ssd" or "raw" => "warn", _ => "info" };
     public bool ByContent { get => _content; set => Set(ref _content, value); }
 
     public override void OnShown() { if (!Running && !HasResult) _ = LoadAsync(); }
@@ -153,7 +153,7 @@ public sealed class RecoveryViewModel : PageViewModel
                     if (d.DriveFormat is not ("NTFS" or "exFAT" or "FAT32" or "FAT")) continue;
                     var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(d.Name[..2], StringComparison.OrdinalIgnoreCase)));
                     string chance = d.DriveType == DriveType.Removable || disk?.Interface == "USB" && disk.MediaType != "HDD" ? "flash" : disk?.MediaType switch { "HDD" => "hdd", "SSD" => "ssd", _ => "unknown" };
-                    list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance));
+                    list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance, disk is not null && Volt.Windows.Inventory.DiskVerdict.Of(disk).Level is Volt.Windows.Inventory.HealthLevel.Warning or Volt.Windows.Inventory.HealthLevel.Problem));
                 }
                 catch (IOException) { /* card reader without a card */ }
                 catch (UnauthorizedAccessException) { }

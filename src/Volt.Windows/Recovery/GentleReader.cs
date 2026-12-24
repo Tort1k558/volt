@@ -1,0 +1,113 @@
+namespace Volt.Windows.Recovery;
+
+/// <summary>
+/// Reads a drive that may be dying. Every attempt at a damaged place costs the drive seconds and a piece of its remaining
+/// life, so no place is tried twice, and while searching large damaged zones are leapt over instead of being taken apart.
+/// Only when a chosen file is saved are the pieces made as small as they can be.
+/// </summary>
+/// <param name="read">Fills the buffer or throws an IOException.</param>
+/// <param name="alive">Whether the drive is still there at all.</param>
+internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
+{
+    public delegate void Raw(long offset, Span<byte> buffer);
+
+    public const int Smallest = 4096, Coarse = 64 << 10;
+    /// <summary>After so many damaged bytes in a row a piece that fails is given up as a whole.</summary>
+    public const long Zone = 1 << 20;
+
+    /// <summary>Places given up, beginning → end; sorted and never overlapping. The second kind was not looked at closely.</summary>
+    private readonly SortedList<long, long> _dead = [], _skipped = [];
+    private readonly object _lock = new();
+    private volatile bool _any;
+    private long _zeros;
+
+    /// <summary>Set while files are saved: places that were leapt over get their one close look.</summary>
+    public bool Closely { get; set; }
+
+    /// <summary>Bytes that were handed out as zeros because they could not be read; counts every time.</summary>
+    public long Zeros => Interlocked.Read(ref _zeros);
+
+    public void Read(long offset, Span<byte> buffer)
+    {
+        if (!_any) { Try(offset, buffer); return; }
+        for (int at = 0; at < buffer.Length;)
+        {
+            var (known, end) = Known(offset + at, offset + buffer.Length);
+            int n = (int)(end - offset - at);
+            if (known) Give(buffer.Slice(at, n)); else Try(offset + at, buffer.Slice(at, n));
+            at += n;
+        }
+    }
+
+    private void Give(Span<byte> part) { part.Clear(); Interlocked.Add(ref _zeros, part.Length); }
+
+    private void Try(long offset, Span<byte> buffer)
+    {
+        try { read(offset, buffer); return; }
+        catch (IOException) { if (!alive()) throw new DriveGoneException(); }
+        bool closely = Closely;
+        if (buffer.Length <= (closely ? Smallest : Coarse) || !closely && RunBefore(offset) >= Zone)
+        {
+            Mark(closely || buffer.Length <= Smallest ? _dead : _skipped, offset, offset + buffer.Length);
+            Give(buffer);
+            return;
+        }
+        int half = Math.Max(Smallest, buffer.Length / 2 / Smallest * Smallest);
+        Try(offset, buffer[..half]);
+        Try(offset + half, buffer[half..]);
+    }
+
+    /// <summary>Whether the place is given up, and how far that holds.</summary>
+    private (bool Known, long End) Known(long at, long limit)
+    {
+        lock (_lock)
+        {
+            long end = limit;
+            foreach (var list in Closely ? new[] { _dead } : [_dead, _skipped])
+            {
+                int i = After(list, at);
+                if (i > 0 && list.Values[i - 1] > at) return (true, Math.Min(limit, list.Values[i - 1]));
+                if (i < list.Count) end = Math.Min(end, list.Keys[i]);
+            }
+            return (false, end);
+        }
+    }
+
+    private long RunBefore(long at)
+    {
+        lock (_lock)
+        {
+            long from = at;
+            for (bool more = true; more;)
+            {
+                more = false;
+                foreach (var list in new[] { _dead, _skipped })
+                {
+                    int i = After(list, from - 1);
+                    if (i > 0 && list.Values[i - 1] >= from && list.Keys[i - 1] < from) { from = list.Keys[i - 1]; more = true; }
+                }
+            }
+            return at - from;
+        }
+    }
+
+    private void Mark(SortedList<long, long> list, long from, long to)
+    {
+        lock (_lock)
+        {
+            int i = After(list, from);
+            if (i > 0 && list.Values[i - 1] >= from) { i--; from = list.Keys[i]; to = Math.Max(to, list.Values[i]); list.RemoveAt(i); }
+            while (i < list.Count && list.Keys[i] <= to) { to = Math.Max(to, list.Values[i]); list.RemoveAt(i); }
+            list[from] = to;
+        }
+        _any = true;
+    }
+
+    /// <summary>Index of the first entry that begins behind the place.</summary>
+    private static int After(SortedList<long, long> list, long at)
+    {
+        int low = 0, high = list.Count;
+        while (low < high) { int mid = (low + high) / 2; if (list.Keys[mid] <= at) low = mid + 1; else high = mid; }
+        return low;
+    }
+}

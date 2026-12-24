@@ -1907,7 +1907,7 @@
   "rec.failed": "That did not work: {0}",
   "rec.summary": "Can be saved: {0}. Lost for good: {1}.",
   "rec.summary.hidden": "Files of Windows and programs are not listed: {0}.",
-  "rec.summary.bad": "Parts of the drive could not be read: copy important data off it soon.",
+  "rec.summary.bad": "Parts of the drive cannot be read. Save the most important files first: only then are the damaged places tried closely.",
   "rec.find": "Name or folder",
   "rec.kind": "Kind",
   "rec.kind.all": "All files: {0}",
@@ -2224,5 +2224,6 @@
   "rec.saved.stopped.target": "The drive you were saving to is gone. Connect it again. The rest stays selected: {0}. Press \"Save\" again to go on; nothing is saved twice.",
   "rec.saved.stopped.source": "The searched drive is gone; not saved: {0}. Connect it again and repeat the search.",
   "rec.saved.large": "Larger than 4 GB, which FAT32 cannot take: {0}. Choose an NTFS or exFAT drive for them.",
-  "rec.gone": "The drive is no longer connected. Connect it again and repeat the search. If it disappears again, it may be failing: take important data to a professional."
+  "rec.gone": "The drive is no longer connected. Connect it again and repeat the search. If it disappears again, it may be failing: take important data to a professional.",
+  "rec.ailing": "This drive reports faults of its own. Search without the thorough option first and save the most important files at once: every hour of reading may be its last."
 }

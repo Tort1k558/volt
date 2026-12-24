@@ -61,11 +61,12 @@ public sealed unsafe class VolumeSource : IBlockSource
     private readonly SafeFileHandle _handle;
     private readonly SafeFileHandle[] _handles;
     private int _next;
-    private long _bad;
+    private readonly GentleReader _reader;
 
     /// <param name="device">"\\.\D:", "\\?\Volume{...}" or "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1"; no backslash at the end.</param>
     public VolumeSource(string device)
     {
+        _reader = new(Raw, Alive);
         _handle = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
         if (_handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); _handle.Dispose(); throw new IOException($"The drive could not be opened (error {error})."); }
         long length = 0;
@@ -84,7 +85,9 @@ public sealed unsafe class VolumeSource : IBlockSource
     }
 
     public long Length { get; }
-    public long BadBytes => Interlocked.Read(ref _bad);
+    public long BadBytes => _reader.Zeros;
+    /// <summary>Set while files are saved: damaged places are then taken apart as finely as possible.</summary>
+    public bool Closely { get => _reader.Closely; set => _reader.Closely = value; }
     /// <summary>How many reads at the same time make sense.</summary>
     public int Parallel => _handles.Length;
 
@@ -105,12 +108,12 @@ public sealed unsafe class VolumeSource : IBlockSource
         if (offset < 0 || offset >= Length) { buffer.Clear(); return; }
         // A volume can only be read in whole sectors.
         long from = offset / Align * Align, to = Math.Min(Length, (offset + buffer.Length + Align - 1) / Align * Align);
-        if (from == offset && to - from == buffer.Length) { Fill(from, buffer); return; }
+        if (from == offset && to - from == buffer.Length) { _reader.Read(from, buffer); return; }
         byte[] rented = System.Buffers.ArrayPool<byte>.Shared.Rent((int)(to - from));
         try
         {
             var all = rented.AsSpan(0, (int)(to - from));
-            Fill(from, all);
+            _reader.Read(from, all);
             var part = all[(int)(offset - from)..];
             int n = Math.Min(part.Length, buffer.Length);
             part[..n].CopyTo(buffer);
@@ -119,28 +122,21 @@ public sealed unsafe class VolumeSource : IBlockSource
         finally { System.Buffers.ArrayPool<byte>.Shared.Return(rented); }
     }
 
-    private void Fill(long offset, Span<byte> buffer)
+    private void Raw(long offset, Span<byte> buffer)
     {
         var handle = _handles[(int)((uint)Interlocked.Increment(ref _next) % _handles.Length)];
-        try
+        for (int done = 0; done < buffer.Length;)
         {
-            for (int done = 0; done < buffer.Length;)
-            {
-                int n = RandomAccess.Read(handle, buffer[done..], offset + done);
-                if (n <= 0) { buffer[done..].Clear(); return; }
-                done += n;
-            }
+            int n = RandomAccess.Read(handle, buffer[done..], offset + done);
+            if (n <= 0) { buffer[done..].Clear(); return; }
+            done += n;
         }
-        catch (IOException)
-        {
-            long length = 0;
-            if (!DeviceIoControl(handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero)) throw new DriveGoneException();
-            // A damaged place: halve the piece until only the unreadable sectors are missing.
-            if (buffer.Length <= Align) { buffer.Clear(); Interlocked.Add(ref _bad, buffer.Length); return; }
-            int half = Math.Max(Align, buffer.Length / 2 / Align * Align);
-            Fill(offset, buffer[..half]);
-            Fill(offset + half, buffer[half..]);
-        }
+    }
+
+    private bool Alive()
+    {
+        long length = 0;
+        return DeviceIoControl(_handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero);
     }
 
     public void Dispose() { foreach (var h in _handles) h.Dispose(); }

@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.100.0-alpha.1] — 2026-12-24
+
+After 0.99 comes 0.100 and not 1.0: for that Volt has been tried on too few computers and with too few real games.
+
+### Changed
+- **File recovery treats a dying drive gently.** A damaged piece used to be halved down to the sector, every time anew: up to 2047 failing attempts for 4 MB, each of which can take the drive seconds. Now no place is tried twice, and large damaged zones are leapt over while searching. Damaged places are read as closely as possible only for the files being saved.
+- When the drive itself reports faults, File recovery says so before the search and advises saving the most important files first.
+
+### Tested
+- With a pretended drive that has a damaged zone of 256 MB: between 60 and 130 failing attempts, 131,000 by calculation before; a second pass adds none. Around a single damaged sector the search loses 64 KB, a saved file only 4 KB. On a sound real drive speed and finds are unchanged. No failing drive was available.
+
+### По-русски
+- **Восстановление бережёт умирающий диск**: плохие места не читаются повторно, а большие плохие области при поиске пропускаются.
+- Если диск сам сообщает о неисправности, Volt предупредит до начала поиска.
+
 ## [0.99.0-alpha.1] — 2026-12-24
 
 ### Fixed

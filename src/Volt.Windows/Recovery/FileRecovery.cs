@@ -335,6 +335,14 @@ public sealed class FileRecovery : IDisposable
 
     public RestoreResult Restore(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token)
     {
+        void Closely(bool on) { foreach (var s in _open.OfType<VolumeSource>()) s.Closely = on; }
+        Closely(true);
+        try { return Save(files, target, keepFolders, progress, token); }
+        finally { Closely(false); }
+    }
+
+    private RestoreResult Save(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token)
+    {
         if (Refuses(files, target)) throw new InvalidOperationException("same-drive");
         Directory.CreateDirectory(target);
         string root = Path.GetFullPath(target);
