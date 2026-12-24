@@ -9,5 +9,12 @@ $management = (Select-String "$PSScriptRoot\..\..\Directory.Packages.props" -Pat
 Copy-Item "$PSScriptRoot\space.cs.txt" "$work\Program.cs"
 $b = dotnet build "$work\s.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -Unique -First 8 | ForEach-Object Line; exit 1 }
 Run-DiskScript "create vdisk file=`"$disk`" maximum=4000 type=expandable", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick label=voltspace', "assign letter=$Letter"
-try { & (Get-ChildItem "$work\bin" -Recurse -Filter s.exe | Select-Object -First 1).FullName "${Letter}:\" 2>&1 | ForEach-Object { "$_" } }
+$exe = (Get-ChildItem "$work\bin" -Recurse -Filter s.exe | Select-Object -First 1).FullName
+try {
+    & $exe "${Letter}:\" fill "$work\truth.txt" 2>&1 | ForEach-Object { "$_" }
+    Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 2
+    Run-DiskScript "select vdisk file=`"$disk`"", 'attach vdisk'; Start-Sleep 4
+    if (-not (Test-Path "${Letter}:\plain")) { Run-DiskScript "select vdisk file=`"$disk`"", 'select partition 1', "assign letter=$Letter"; Start-Sleep 3 }
+    & $exe "${Letter}:\" check "$work\truth.txt" 2>&1 | ForEach-Object { "$_" }
+}
 finally { Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }

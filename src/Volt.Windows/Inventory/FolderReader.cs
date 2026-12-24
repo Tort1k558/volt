@@ -56,9 +56,10 @@ internal static unsafe class FolderReader
         bool folder = (attributes & FileAttributes.Directory) != 0;
         long Time(ReadOnlySpan<byte> d, int at) => BinaryPrimitives.ReadInt64LittleEndian(d[at..]);
         long length = Time(e, 40), allocated = Time(e, 48);
-        // For files with holes (images of virtual machines, downloads that are not finished) the list may say 0. They are few, so
-        // Windows is asked about each.
-        if (!folder && (attributes & FileAttributes.SparseFile) != 0 && OnDrive(Path.Combine(folderPath, name.ToString())) is { } real) allocated = real;
+        // For files with holes (images of virtual machines, downloads that are not finished) the list may say 0, and right after
+        // writing it does not even call them such. They are few, so Windows is asked about each; not about files in the cloud,
+        // which really take nothing. Up to about 1 KB lies in the file table itself.
+        if (!folder && ((attributes & FileAttributes.SparseFile) != 0 || allocated == 0 && length > 1024) && ((int)attributes & 0x441000) == 0 && OnDrive(Path.Combine(folderPath, name.ToString())) is { } real) allocated = real;
         list.Add(new(folder || allocated >= DiskUsage.MiB ? name.ToString() : null, folder, (attributes & FileAttributes.ReparsePoint) != 0, length, allocated, Time(e, 96), Math.Max(Time(e, 8), Math.Max(Time(e, 16), Time(e, 24)))));
     }
 
