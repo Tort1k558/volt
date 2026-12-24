@@ -1,0 +1,29 @@
+// Applies every setting of "Windows settings" for real and undoes it. Run by tweaks-test.ps1, on a disposable PC only.
+// args: one | all | undo, journal file
+using Volt.Windows.Optimization;
+if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") { Console.WriteLine("refused: this changes Windows"); return 2; }
+var journal = new OptimizationJournal(args[1]); var all = TweakCatalog.Create(); int wrong = 0;
+void Say(string id, string text, bool bad = false) { if (bad) wrong++; Console.WriteLine($"{(bad ? "WRONG" : "     ")} {id,-20} {text}"); }
+bool Do(Tweak t)
+{
+    var before = t.Read();
+    if (before != TweakState.NotApplied) { Say(t.Id, $"left out: {before}"); return false; }
+    journal.Record(t.Id, t.Capture());
+    try { t.Apply(); }
+    catch (Exception e) { Say(t.Id, $"refused by Windows: {e.Message.Split('\n')[0].Trim()}"); t.Restore(journal.Find(t.Id)!.Backup); journal.Remove(t.Id); return false; }
+    var after = t.Read();
+    if (after != TweakState.Applied) Say(t.Id, $"applied, but reads as {after}", bad: true);
+    return true;
+}
+void Undo(Tweak t)
+{
+    string backup = journal.Find(t.Id)!.Backup;
+    t.Restore(backup); journal.Remove(t.Id);
+    string now = t.Capture(); bool same = now == backup;
+    Say(t.Id, $"undone, reads as {t.Read()}" + (same ? "" : $"; WAS {backup} IS {now}"), bad: !same || t.Read() != TweakState.NotApplied);
+}
+if (args[0] == "one") foreach (var t in all) { if (Do(t)) Undo(t); }
+else if (args[0] == "all") foreach (var t in all) { if (Do(t)) Say(t.Id, "applied"); }
+else foreach (var e in journal.Entries.ToList()) Undo(all.First(t => t.Id == e.Id)); // another process, as after a restart
+Console.WriteLine($"{args[0]}: {wrong} wrong, {journal.Entries.Count} still noted");
+return wrong > 0 ? 1 : 0;
