@@ -26,7 +26,7 @@ public sealed record MoveResult(long Bytes, string? Leftover);
 /// </summary>
 public static class FolderMover
 {
-    public const string OldSuffix = ".volt-old", PartialSuffix = ".volt-partial";
+    public const string OldSuffix = ".volt-old", PartialSuffix = ".volt-partial", BackSuffix = ".volt-back";
     /// <summary>Free space that stays on the target drive.</summary>
     public const long Reserve = 2L << 30;
 
@@ -48,13 +48,13 @@ public static class FolderMover
 
         CopyVerified(source, target, items, token, progress);
         string old = source + OldSuffix;
-        try { Rename(source, old, 15); }
+        try { Settle(target); Rename(source, old, 15); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             DeleteTree(target);
             throw new MoveException("busy", ex.Message);
         }
-        try { CreateJunction(source, target); }
+        try { CreateJunction(source, target); Settle(source); }
         catch (Exception)
         {
             if (Directory.Exists(source)) Directory.Delete(source, recursive: false);
@@ -75,13 +75,15 @@ public static class FolderMover
         CheckTarget(target, source, items.Sum(i => i.Length));
         CheckNotBusy(target);
 
-        string staged = source + ".volt-back";
+        string staged = source + BackSuffix;
         CopyVerified(target, staged, items, token, progress);
+        Settle(staged);
         Directory.Delete(source, recursive: false); // removes the junction only
-        try { Rename(staged, source, 60); }
+        try { Rename(staged, source, 60); Settle(source); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The files on the other drive are still complete: point to them again.
+            if (Directory.Exists(source)) return new(items.Sum(i => i.Length), target); // back in place, only not certain to be on the drive yet
             CreateJunction(source, target);
             DeleteTree(staged);
             throw new MoveException("busy", ex.Message);
@@ -89,30 +91,88 @@ public static class FolderMover
         return new(items.Sum(i => i.Length), DeleteTree(target) ? null : target);
     }
 
+    /// <summary>Something of an unfinished move is lying around. Only looks, so it can be asked at every start.</summary>
+    public static bool Unfinished(string source, string target) =>
+        !Directory.Exists(source) || new[] { source + OldSuffix, source + BackSuffix, source + BackSuffix + PartialSuffix, target + PartialSuffix }.Any(Directory.Exists);
+
+    private static readonly object Recovering = new();
+
     /// <summary>
     /// Finishes or undoes a move that was interrupted by a power loss or a crash. Returns true when the folder is a
-    /// junction to the target (the move is complete), false when it is an ordinary folder again.
+    /// junction to the target (the move is complete), false when it is an ordinary folder again. Throws "leftover" when only
+    /// the user can decide. Nothing is deleted before the same files are known to be complete in another place.
     /// </summary>
     public static bool Recover(string source, string target)
     {
         source = Normalize(source);
         target = Normalize(target);
-        string old = source + OldSuffix, back = source + ".volt-back";
-        foreach (string partial in new[] { target + PartialSuffix, back + PartialSuffix })
-            if (Directory.Exists(partial)) DeleteTree(partial);
-        if (!Directory.Exists(source))
+        string old = source + OldSuffix, back = source + BackSuffix, partial = target + PartialSuffix;
+        lock (Recovering)
         {
-            // Between the two renames: the verified original (or the verified returned copy) is waiting under another name.
-            if (Directory.Exists(old)) Directory.Move(old, source);
-            else if (Directory.Exists(back)) Directory.Move(back, source);
+            if (Directory.Exists(source) && IsLink(source))
+            {
+                if (!SamePath(LinkTarget(source), target)) return false;
+                // The link is made only after the copy was verified and got its name. If the name is missing, it did not
+                // reach the drive in time: what looks unfinished is the complete copy, perhaps the only one.
+                if (!Directory.Exists(target)) { if (!Directory.Exists(partial)) return true; Rename(partial, target, 5); }
+                Drop(partial);
+                Drop(back + PartialSuffix);
+                Drop(back);
+                Drop(old);
+                return true;
+            }
+            // An empty folder is a link that was not finished.
+            if (Directory.Exists(source) && Directory.Exists(old) && !Directory.EnumerateFileSystemEntries(source).Any()) Directory.Delete(source, recursive: false);
+            if (!Directory.Exists(source))
+            {
+                if (Directory.Exists(old) && Directory.Exists(target) && !Covers(old, target))
+                {
+                    // Deleting the original had begun, so the copy is complete and the link only got lost.
+                    if (!Covers(target, old)) throw new MoveException("leftover", old);
+                    CreateJunction(source, target);
+                    Settle(source);
+                    Drop(old);
+                    return true;
+                }
+                if (Directory.Exists(old)) Rename(old, source, 5);
+                else if (Directory.Exists(back)) Rename(back, source, 5);
+                else return false;
+            }
+            if (Directory.Exists(old)) throw new MoveException("leftover", old);
+            Drop(partial);
+            Drop(back + PartialSuffix);
+            // A complete second copy would only take up room. Whatever else is there belongs to the user.
+            foreach (string copy in new[] { back, target }) if (Directory.Exists(copy) && Covers(source, copy)) DeleteTree(copy);
+            return false;
         }
-        bool moved = Directory.Exists(source) && IsLink(source) && SamePath(LinkTarget(source), target);
-        if (moved)
+        static void Drop(string folder) { if (Directory.Exists(folder)) DeleteTree(folder); }
+    }
+
+    /// <summary>Every file of the copy is in the whole folder as well, with the same size and time.</summary>
+    private static bool Covers(string whole, string copy)
+    {
+        try
         {
-            if (Directory.Exists(back)) DeleteTree(back);
-            if (Directory.Exists(old) && Directory.Exists(target)) DeleteTree(old);
+            var have = Snapshot(whole).Where(i => !i.Folder).ToDictionary(i => i.Relative, StringComparer.OrdinalIgnoreCase);
+            return Snapshot(copy).Where(i => !i.Folder).All(i => have.TryGetValue(i.Relative, out var h) && h.Length == i.Length && h.WriteUtc == i.WriteUtc);
         }
-        return moved;
+        catch (IOException) { return false; }
+    }
+
+    /// <summary>
+    /// Makes sure that a new name is on the drive and not only in memory. Two drives write their notes independently: without
+    /// this the old files could be gone while the other drive does not know the new folder yet.
+    /// </summary>
+    private static void Settle(string folder)
+    {
+        foreach (string path in new[] { folder, Path.GetDirectoryName(folder)! })
+        {
+            // Backup semantics open a folder, "reparse point" the link itself.
+            using var handle = CreateFile(path, 0x40000000, 7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
+            // The parent may be write-protected (the root of a drive without administrator rights); the folder itself never is.
+            if (handle.IsInvalid && path != folder) continue;
+            if (handle.IsInvalid || !FlushFileBuffers(handle)) throw new IOException(new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).Message);
+        }
     }
 
     public static bool IsLink(string path)
@@ -325,6 +385,9 @@ public static class FolderMover
             throw new MoveException("junction", new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).Message);
     }
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FlushFileBuffers(SafeFileHandle handle);
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]

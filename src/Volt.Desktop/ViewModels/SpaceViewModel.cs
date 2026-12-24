@@ -270,11 +270,31 @@ public sealed class SpaceViewModel : PageViewModel
             }
             catch
             {
-                Services.Settings.MovedFolders.Remove(record);
-                Services.Settings.Save();
+                // As long as something is not back in its place, the note is what finds it again.
+                if (!FolderMover.Unfinished(source, target)) { Services.Settings.MovedFolders.Remove(record); Services.Settings.Save(); }
                 throw;
             }
         });
+    }
+
+    /// <summary>
+    /// At the start: programs miss a folder whose move was cut off, so this must not wait until somebody opens the page.
+    /// Returns a text for the user, or null.
+    /// </summary>
+    public string? FinishInterruptedMoves()
+    {
+        string? text = null;
+        foreach (var m in Services.Settings.MovedFolders.Where(m => FolderMover.Unfinished(m.Source, m.Target)).ToList())
+            try
+            {
+                bool moved = FolderMover.Recover(m.Source, m.Target);
+                if (!Directory.Exists(m.Source)) continue;
+                if (!moved) { Services.Settings.MovedFolders.Remove(m); Services.Settings.Save(); }
+                if (!FolderMover.Unfinished(m.Source, m.Target)) text = Loc.F(moved ? "space.interrupted.moved" : "space.interrupted.back", m.Source, m.Target);
+            }
+            catch (MoveException ex) when (ex.Key == "leftover") { text = Loc.F("space.interrupted.ask", m.Source, ex.Detail); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { text = Loc.F("space.interrupted.later", m.Source, ex.Message); }
+        return text;
     }
 
     private Task RestoreAsync(MovedFolder moved) => RunAsync(Loc.F("space.confirm.restore", moved.Target, moved.Source), token =>

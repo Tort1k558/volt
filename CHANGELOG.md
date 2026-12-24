@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.109.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Moving a folder to another drive could lose files in a power cut at the wrong moment.** Two drives write their notes independently: the original could already be half deleted while the other drive did not know the new folder yet, and at the next start Volt deleted that complete copy as an unfinished one. The new names are now on the drive before anything is deleted, and Volt recognises this state.
+- After a cut Volt could leave an empty folder although the files lay next to it under another name, bring back a half deleted original, or leave a second complete copy behind without a word.
+- **An interrupted move is finished at the next start** and Volt says so. Before, this waited until somebody opened Disk space, and programs missed the folder until then.
+
+### Tested
+- Eight states a power cut can leave behind, built by hand; the old code failed six. New: `tools/dev/move-kill.ps1` ended the move of 1,500 files between two real drives 55 times at random moments, and every file was right afterwards. That ends the program and not the power: a real power cut was not tried.
+
+### По-русски
+- **Перенос папки на другой диск больше не может потерять файлы, если в неудачный момент пропадёт питание.**
+- **Прерванный перенос завершается при следующем запуске Volt**, а не когда вы откроете «Место на диске».
+
 ## [0.108.0-alpha.1] — 2026-12-24
 
 ### Fixed

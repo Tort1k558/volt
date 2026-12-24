@@ -1,0 +1,46 @@
+// Kills a folder move at random moments and checks that no file is ever missing or wrong. Run by move-kill.ps1.
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Volt.Windows.Space;
+
+string source = args[1], target = args[2];
+if (args[0] is "move" or "restore")
+{
+    if (args[0] == "move") FolderMover.Move(source, target, default); else FolderMover.Restore(source, target, default);
+    return;
+}
+int rounds = int.Parse(args[3]);
+var random = new Random(8);
+Directory.CreateDirectory(source);
+for (int i = 0; i < 1500; i++)
+{
+    string file = Path.Combine(source, $"d{i % 40}", $"f{i}.bin");
+    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+    var data = new byte[random.Next(0, i % 100 == 0 ? 4_000_000 : 30_000)];
+    random.NextBytes(data);
+    File.WriteAllBytes(file, data);
+}
+Dictionary<string, string> Look(string root) => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath(root, f), f => { using var s = File.OpenRead(f); return Convert.ToHexString(SHA256.HashData(s)); });
+var expected = Look(source);
+Process Start(string what) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { ArgumentList = { what, source, target }, CreateNoWindow = true, UseShellExecute = false })!;
+double Full(string what) { var w = Stopwatch.StartNew(); using var p = Start(what); p.WaitForExit(); if (p.ExitCode != 0) throw new Exception(what + " failed"); return w.Elapsed.TotalMilliseconds; }
+double move = Full("move"), back = Full("restore");
+Console.WriteLine($"{expected.Count} files; move {move:0} ms, back {back:0} ms");
+int killed = 0, bad = 0, unfinished = 0, ended = 0;
+bool there = false;
+for (int n = 0; n < rounds; n++)
+{
+    double full = there ? back : move;
+    using var p = Start(there ? "restore" : "move");
+    // Most of the moments that matter are at the end.
+    Thread.Sleep((int)(full * (n % 3 == 0 ? random.NextDouble() : 0.75 + random.NextDouble() * 0.27)));
+    if (p.HasExited) ended++; else { p.Kill(); p.WaitForExit(); killed++; }
+    if (FolderMover.Unfinished(source, target)) unfinished++;
+    there = FolderMover.Recover(source, target);
+    var now = Look(source);
+    bool right = now.Count == expected.Count && expected.All(e => now.TryGetValue(e.Key, out var h) && h == e.Value);
+    bool clean = !FolderMover.Unfinished(source, target) && Directory.Exists(target) == there;
+    if (!right || !clean) { bad++; Console.WriteLine($"round {n}: files {(right ? "right" : "WRONG")}, clean {clean}, moved {there}"); if (!right) break; }
+}
+Console.WriteLine($"rounds {killed + ended}: killed {killed}, already done {ended}, something unfinished {unfinished}, wrong or not clean {bad}");
+if (there) FolderMover.Restore(source, target, default);
