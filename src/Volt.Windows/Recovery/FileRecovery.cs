@@ -294,8 +294,9 @@ public sealed class FileRecovery : IDisposable
             result.Add(new LostFile
             {
                 Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true,
-                State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
+                State = complete switch { true when !FileCheck.OpenEnded(format) => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
+            if (FileCheck.Claimed(format)) continue; // what else begins in there is looked at as well
             long over = size - end;
             var last = own[^1];
             skip = (last.Offset + Math.Max(1, last.Length - over) - volume.ClusterBase + cluster - 1) / cluster;

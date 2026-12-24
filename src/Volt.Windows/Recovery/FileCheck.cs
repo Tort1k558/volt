@@ -8,7 +8,7 @@ namespace Volt.Windows.Recovery;
 /// Knows how common files begin and, for some, how they are built up to their end. Used to tell whether a lost file is
 /// what its name says, and to find files that no file table knows any more.
 /// </summary>
-public static class FileCheck
+public static partial class FileCheck
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], SevenZip = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C], Ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
@@ -29,8 +29,13 @@ public static class FileCheck
         if (h.StartsWith("RIFF"u8)) return h[8..].StartsWith("WEBP"u8) ? "webp" : h[8..].StartsWith("WAVE"u8) ? "wav" : h[8..].StartsWith("AVI "u8) || h[8..].StartsWith("AVI\u0019"u8) ? "avi" : null;
         if (h.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])) return "mkv";
         if (h.StartsWith(Ole)) return "ole";
+        if (h.StartsWith("{\\rtf"u8)) return "rtf";
+        if (h.StartsWith("8BPS\0"u8) && h[5] is 1 or 2) return "psd";
+        if (h.StartsWith(Asf)) return "asf";
+        if (h.StartsWith((ReadOnlySpan<byte>)[0, 0, 1, 0xBA])) return "mpg";
+        if (h.StartsWith("!BDN"u8)) return "pst";
         if (h.StartsWith("SQLite format 3\0"u8)) return "sqlite";
-        if (h.StartsWith("ID3"u8) || h[0] == 0xFF && (h[1] & 0xE6) == 0xE2) return "mp3";
+        if (h.StartsWith("ID3"u8) || Sound(h)) return "mp3";
         if (h.StartsWith("fLaC"u8)) return "flac";
         if (h.StartsWith("OggS"u8)) return "ogg";
         if (h[0] == 'M' && h[1] == 'Z') return "exe";
@@ -64,7 +69,8 @@ public static class FileCheck
         "jpg" or "jpeg" or "jfif" => "jpg", "png" => "png", "gif" => "gif", "pdf" => "pdf", "7z" => "7z", "rar" => "rar", "webp" => "webp", "wav" => "wav", "avi" => "avi",
         "zip" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp" or "epub" or "apk" or "jar" => "zip", "mp4" or "m4a" or "m4v" or "mov" or "heic" or "heif" or "avif" or "cr3" or "3gp" => "mp4",
         "tif" or "tiff" or "dng" or "cr2" or "nef" or "nrw" or "arw" or "sr2" or "pef" or "srw" => "tiff", "orf" => "orf", "rw2" or "rwl" => "rw2", "raf" => "raf",
-        "mkv" or "webm" => "mkv", "ts" or "mts" or "m2ts" or "m2t" => "ts", "doc" or "xls" or "ppt" or "msi" => "ole", "sqlite" => "sqlite", "mp3" => "mp3", "flac" => "flac", "ogg" or "opus" => "ogg", "exe" or "dll" or "sys" => "exe", "bmp" => "bmp",
+        "mkv" or "webm" => "mkv", "ts" or "mts" or "m2ts" or "m2t" => "ts", "doc" or "xls" or "ppt" or "pps" or "dot" or "msg" or "vsd" or "msi" => "ole", "rtf" => "rtf", "psd" or "psb" => "psd", "wmv" or "wma" or "asf" => "asf",
+        "mpg" or "mpeg" or "vob" or "mod" => "mpg", "pst" or "ost" => "pst", "sqlite" => "sqlite", "mp3" => "mp3", "flac" => "flac", "ogg" or "oga" or "opus" => "ogg", "exe" or "dll" or "sys" => "exe", "bmp" => "bmp",
         _ => null,
     };
 
@@ -87,7 +93,11 @@ public static class FileCheck
         if (found == expected) return true;
         // MP3 files may begin with anything, old MOV files without "ftyp".
         // ".ts" is also the extension of program texts.
-        if (expected == "ts") return null;
+        // Web pages and plain text called ".doc" or ".xls" are common, and so are tables from before 1995.
+        if (expected == "ole" && found is null && (!head.ContainsAnyInRange((byte)0, (byte)8) || head[0] == 9 && head[1] is 0 or 2 or 4 && head[3] == 0)) return null;
+        if (expected == "rar" && head.StartsWith("RE~^"u8)) return null; // before version 1.5
+        // Films called ".mpg" come in several wrappings.
+        if (expected is "ts" or "mpg") return null;
         if (expected == "mp3" || extension == "mov" && (head[4..].StartsWith("moov"u8) || head[4..].StartsWith("mdat"u8) || head[4..].StartsWith("wide"u8) || head[4..].StartsWith("free"u8))) return null;
         // TIFF files beyond 4 GB and some old raw formats have a number of their own.
         if (expected == "tiff" && found is null && (head.StartsWith("II"u8) || head.StartsWith("MM"u8))) return null;
@@ -117,6 +127,21 @@ public static class FileCheck
             var r = new Reader(stream);
             return Packets(r, everyOne: true) is { } whole ? whole >= stream.Length * 0.99 : null;
         }
+        if (format is "ole" or "rar" or "psd" or "asf" or "pst" && HeaderFits(extension, head) == true)
+        {
+            // Where the file should end is known; what lies in between nobody checks.
+            stream.Position = 0;
+            try { return End(format, new Reader(stream)) > stream.Length + 4096 ? false : null; } // the last sector is not always filled up
+            catch (EndOfStreamException) { return false; }
+        }
+        if (format == "rtf")
+        {
+            stream.Position = 0;
+            try { return Rtf(new Reader(stream)) is { } last && last >= stream.Length * 0.99 ? true : null; }
+            catch (EndOfStreamException) { return false; } // the last brace is missing
+        }
+        if (format is "mp3" or "mpg") return Measure(format, stream) >= stream.Length * 0.99 ? true : null;
+        if (format == "ogg") return Measure(format, stream) is { } end && end >= stream.Length * 0.99 ? true : HeaderFits(extension, head) == true ? false : null;
         if (format == "raf") return Measure(format, stream) is null ? false : null;
         if (format is null || !Structured.Contains(format)) return null;
         return Measure(format, stream) is not null;
@@ -147,10 +172,28 @@ public static class FileCheck
 
     // ---- length of a file whose end nobody has written down ----
 
-    public static readonly string[] Searchable = ["jpg", "png", "gif", "pdf", "zip", "7z", "mp4", "webp", "wav", "avi", "mkv", "sqlite", "tiff", "orf", "raf", "rw2", "ts"];
+    public static readonly string[] Searchable = ["jpg", "png", "gif", "pdf", "zip", "7z", "mp4", "webp", "wav", "avi", "mkv", "sqlite", "tiff", "orf", "raf", "rw2", "ts",
+        "ole", "rar", "rtf", "psd", "asf", "mpg", "mp3", "ogg", "pst"];
+
+    /// <summary>Such files may end anywhere: found by content, nobody can tell whether there was more.</summary>
+    public static bool OpenEnded(string format) => format is "ts" or "mp3" or "mpg" or "ogg";
+
+    /// <summary>
+    /// The end is only what the file itself claims, and nothing on the way to it was checked. A file that was cut off claims too
+    /// much, and other files may lie in the rest of that room.
+    /// </summary>
+    public static bool Claimed(string format) => format is "ole" or "rar" or "psd" or "asf" or "pst";
 
     /// <summary>Olympus writes a few KB behind the end its files name; they are added when a file is found without its size.</summary>
     public static int Margin(string format) => format == "orf" ? 8192 : 0;
+
+    private static long? End(string format, Reader r) => format switch
+            {
+        "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
+        "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" => 8L + r.UInt(4), "avi" => Avi(r), "ts" => Packets(r, everyOne: false), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
+        "tiff" or "orf" => Tiff(r)?.End, "raf" => Raf(r), "rw2" => Panasonic(r),
+        "ole" => Ole2(r)?.End, "rar" => Rar(r), "rtf" => Rtf(r), "psd" => Photoshop(r), "asf" => Windowsmedia(r), "mpg" => Program(r), "mp3" => Mp3(r), "ogg" => Ogg(r), "pst" => Outlook(r), _ => null,
+    };
 
     /// <summary>Length of a file that begins at the start of the stream, or null when its structure does not reach an end.</summary>
     public static long? Measure(string format, Stream stream)
@@ -159,12 +202,7 @@ public static class FileCheck
         var r = new Reader(stream);
         try
         {
-            long? length = format switch
-            {
-                "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
-                "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" => 8L + r.UInt(4), "avi" => Avi(r), "ts" => Packets(r, everyOne: false), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
-                "tiff" or "orf" => Tiff(r)?.End, "raf" => Raf(r), "rw2" => Panasonic(r), _ => null,
-            };
+            long? length = End(format, r);
             return length is > 16 && length <= stream.Length ? length : null;
         }
         catch (EndOfStreamException) { return null; }
@@ -346,6 +384,8 @@ public static class FileCheck
             stream.Position = 0;
             var r = new Reader(stream);
             if (format == "tiff") return Tiff(r)?.Kind ?? "tif";
+            if (format == "ole") return Ole2(r)?.Kind ?? "ole";
+            if (format == "asf") return HasPictures(r) ? "wmv" : "wma";
             if (format == "ts") return r[0] == 0x47 && r[188] == 0x47 ? "ts" : "mts";
             if (format != "mp4") return format;
             if (r.Text(4, 4) != "ftyp") return "mov";

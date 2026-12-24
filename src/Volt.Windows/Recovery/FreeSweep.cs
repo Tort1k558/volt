@@ -98,7 +98,7 @@ internal sealed class FreeSweep
                 if (free || front) for (int s = 0; s + Sector <= cluster; s += Sector) sweep.Trace(chunk[(i * cluster + s)..], begin + (long)i * cluster + s);
                 if (!free) continue;
                 var data = chunk.Slice(i * cluster, cluster);
-                if (FileCheck.Detect(data[..Math.Min(512, data.Length)]) is { } format && FileCheck.Searchable.Contains(format)) sweep.Starts.Add((first + i, format));
+                if (FileCheck.Detect(data[..Math.Min(2048, data.Length)]) is { } format && FileCheck.Searchable.Contains(format)) sweep.Starts.Add((first + i, format));
                 else if (volume.IsFolder(data, first + i)) sweep.Folders.Add(first + i);
             }
             for (long at = (begin + Record - 1) / Record * Record; at + Record <= begin + count * cluster; at += Record)
@@ -133,6 +133,6 @@ internal sealed class FreeSweep
                 if (ExFatVolume.RootAt(d, offset) is { } root) { ExFatRoots.Add(root); return; }
                 break;
         }
-        if (FileCheck.Detect(d[..Math.Min(512, d.Length)]) is { } format && FileCheck.Searchable.Contains(format)) Heads.Add((offset, format));
+        if (FileCheck.Detect(d[..Math.Min(2048, d.Length)]) is { } format && FileCheck.Searchable.Contains(format)) Heads.Add((offset, format));
     }
 }

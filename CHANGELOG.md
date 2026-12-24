@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.115.0-alpha.1] — 2026-12-24
+
+### Added
+- **File recovery finds many more kinds of files by their content**: Office documents until 2003 (DOC, XLS, PPT, Visio), Outlook messages and data files (MSG, PST), RTF, RAR, Photoshop (PSD, PSB), MP3, OGG and Opus with voice messages, Windows Media (WMV, WMA) and MPEG of DVDs.
+- MP3, OGG, MPEG and transport films found without a name are no longer called "checked and whole": they may end anywhere, and nobody can tell whether there was more.
+
+### Fixed
+- Web pages and plain text called ".doc" or ".xls" were called damaged.
+- A file that was cut off claims its full length. Other files in the rest of that room are found now as well, for the kinds whose end is only claimed.
+
+### Tested
+- With 520 public test files (new: `tools/dev/documents.py`; Apache POI, Tika, mutagen, psd-tools, junrar). Made-up drives without any file table held 220 of them in three different orders: 0.114 brought back none, this version 211, 215 and 216. Missing are archives with encrypted names, RAR before 1.5, Excel 4, and MP3 shorter than a second. 200 MB of noise next to them brought up nothing. MPEG was checked only by its code, no sample was at hand.
+
+### По-русски
+- **Восстановление находит по содержимому намного больше**: старые документы Office, письма Outlook, RTF, RAR, PSD, MP3, голосовые OGG и Opus, WMV и WMA.
+
 ## [0.114.0-alpha.1] — 2026-12-24
 
 ### Added

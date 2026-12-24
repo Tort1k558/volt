@@ -673,4 +673,65 @@ public class RecoveryTests
         byte[] old = [.. Box("wide", 8), .. Box("mdat", 5000), .. Box("moov", 300)];
         Assert.Equal(("mp4", (long)old.Length, "mov"), (FileCheck.Detect(old)!, FileCheck.Measure("mp4", new MemoryStream(old))!.Value, FileCheck.Extension("mp4", new MemoryStream(old))));
     }
+
+    /// <summary>Old Office files are a small file system; built by hand with one allocation table and one directory.</summary>
+    private static byte[] Office(string stream, int sectors)
+    {
+        var d = new byte[(sectors + 1) * 512];
+        new Random(2).NextBytes(d.AsSpan(1536));
+        new byte[] { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 }.CopyTo(d, 0);
+        void L(int at, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(at), v);
+        d[30] = 9;
+        L(44, 1); L(48, 1); L(68, 0xFFFFFFFE);
+        d.AsSpan(76, 436).Fill(0xFF);
+        L(76, 0);
+        d.AsSpan(512, 512).Fill(0xFF);
+        L(512, 0xFFFFFFFD); L(516, 0xFFFFFFFE);
+        for (int s = 2; s < sectors; s++) L(512 + 4 * s, s + 1 < sectors ? (uint)s + 1 : 0xFFFFFFFE);
+        d.AsSpan(1024, 512).Clear();
+        int at = 1024;
+        foreach (string name in new[] { "Root Entry", stream }) { Encoding.Unicode.GetBytes(name).CopyTo(d, at); d[at + 64] = (byte)(name.Length * 2 + 2); at += 128; }
+        return d;
+    }
+
+    [Theory]
+    [InlineData("WordDocument", "doc")]
+    [InlineData("Workbook", "xls")]
+    [InlineData("PowerPoint Document", "ppt")]
+    [InlineData("__properties_version1.0", "msg")]
+    public void Old_office_files_are_found_with_their_end_and_kind(string stream, string kind)
+    {
+        byte[] file = Office(stream, 60);
+        using var mixed = new MemoryStream([.. file, .. new byte[9000]]);
+        Assert.Equal(file.Length, FileCheck.Measure("ole", mixed));
+        Assert.Equal(kind, FileCheck.Extension("ole", mixed));
+        Assert.Null(FileCheck.Complete(kind, new MemoryStream(file)));
+        Assert.False(FileCheck.Complete(kind, new MemoryStream(file, 0, file.Length / 2)));
+    }
+
+    [Fact]
+    public void Text_that_is_called_a_document_is_not_damaged()
+    {
+        byte[] page = Encoding.ASCII.GetBytes("<html><body>" + new string('x', 900) + "</body></html>");
+        Assert.Null(FileCheck.Complete("doc", new MemoryStream(page)));
+        Assert.Null(FileCheck.HeaderFits("xls", page));
+        Assert.False(FileCheck.HeaderFits("doc", new byte[600])); // zeros are damage
+        byte[] rich = Encoding.ASCII.GetBytes(@"{\rtf1 {\b bold \} } {\pict\bin4 }}{{ end}}"), cut = rich[..^1];
+        Assert.True(FileCheck.Complete("rtf", new MemoryStream(rich)));
+        Assert.False(FileCheck.Complete("rtf", new MemoryStream(cut)));
+    }
+
+    [Fact]
+    public void Music_needs_more_than_two_bytes_to_be_recognised()
+    {
+        // 128 kbit/s at 44.1 kHz: 417 bytes for every frame.
+        var song = new byte[417 * 300];
+        new Random(7).NextBytes(song);
+        for (int i = 0; i < 300; i++) (song[417 * i], song[417 * i + 1], song[417 * i + 2]) = (0xFF, 0xFB, 0x90);
+        Assert.Equal("mp3", FileCheck.Detect(song.AsSpan(0, 2048)));
+        Assert.Equal(song.Length, FileCheck.Measure("mp3", new MemoryStream([.. song, .. new byte[5000]])));
+        song[417] = 0;
+        Assert.Null(FileCheck.Detect(song.AsSpan(0, 2048)));
+        Assert.True(FileCheck.OpenEnded("mp3")); // so it is never called whole when it was found without a name
+    }
 }

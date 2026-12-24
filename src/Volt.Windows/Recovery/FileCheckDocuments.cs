@@ -1,0 +1,253 @@
+using System.Buffers.Binary;
+
+namespace Volt.Windows.Recovery;
+
+/// <summary>Documents, archives and sound: where does a file of this kind end? All of them give the end that the file itself names.</summary>
+public static partial class FileCheck
+{
+    private static readonly byte[] Asf = [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C];
+
+    /// <summary>
+    /// Office until 2003, Outlook messages, installers: a small file system in a file. The last sector in use is its end. The
+    /// names of the streams tell which program wrote it.
+    /// </summary>
+    private static (long End, string Kind)? Ole2(Reader r)
+    {
+        int shift = r[30] | r[31] << 8;
+        if (shift is not (9 or 12)) return null;
+        long size = 1L << shift, tables = r.UInt(44);
+        if (tables is 0 or > 100_000) return null;
+        long At(long sector) => (sector + 1) * size;
+        // The places of the allocation tables: 109 in the header, more in a chain of their own.
+        var places = new List<long>();
+        for (int i = 0; i < 109 && places.Count < tables; i++) places.Add(r.UInt(76 + 4 * i));
+        for (long next = r.UInt(68), n = 0; places.Count < tables && next < 0xFFFFFFFA && n < 2000; n++)
+        {
+            for (long k = 0; k < size / 4 - 1 && places.Count < tables; k++) places.Add(r.UInt(At(next) + 4 * k));
+            next = r.UInt(At(next) + size - 4);
+        }
+        if (places.Count < tables || places.Any(p => p >= 0xFFFFFFFA)) return null;
+        long last = -1;
+        // Unused entries are marked; some programs leave zeros instead.
+        for (int t = places.Count - 1; t >= 0 && last < 0; t--)
+            for (long k = size / 4 - 1; k >= 0; k--) if (r.UInt(At(places[t]) + 4 * k) is not (0xFFFFFFFF or 0)) { last = t * (size / 4) + k; break; }
+        if (last < 0) return null;
+        // Some programs mark unused entries like the last sector of a stream. A long row of them at the end is no content.
+        long Entry(long k) => r.UInt(At(places[(int)(k / (size / 4))]) + 4 * (k % (size / 4)));
+        long row = last;
+        while (row > 0 && Entry(row) == 0xFFFFFFFE) row--;
+        if (last - row > 16) last = row + 1;
+
+        string kind = "ole";
+        long folder = r.UInt(48);
+        for (int n = 0; n < 64 && folder < 0xFFFFFFFA && kind == "ole"; n++)
+        {
+            for (long e = At(folder); e < At(folder) + size && kind == "ole"; e += 128)
+            {
+                int length = r[e + 64] | r[e + 65] << 8;
+                if (length is < 4 or > 64) continue;
+                string name = string.Concat(Enumerable.Range(0, length / 2 - 1).Select(i => (char)(r[e + 2 * i] | r[e + 2 * i + 1] << 8)));
+                kind = name switch
+                {
+                    "WordDocument" => "doc", "Workbook" or "Book" => "xls", "PowerPoint Document" => "ppt", "VisioDocument" => "vsd", "__properties_version1.0" => "msg",
+                    "Root Entry" when r.UInt(e + 80) == 0x000C1084 => "msi", _ => kind,
+                };
+            }
+            long place = folder / (size / 4);
+            folder = place < places.Count ? r.UInt(At(places[(int)place]) + 4 * (folder % (size / 4))) : 0xFFFFFFFE;
+        }
+        return (At(last) + size, kind);
+    }
+
+    private static long? Rar(Reader r)
+    {
+        if (r[6] == 1) return Rar5(r);
+        long at = 7;
+        for (int n = 0; n < 1_000_000; n++)
+        {
+            int kind = r[at + 2], flags = r[at + 3] | r[at + 4] << 8, head = r[at + 5] | r[at + 6] << 8;
+            if (n == 0 && kind != 0x73) return null; // an archive begins with its own header
+            if (kind is < 0x72 or > 0x7B || head < 7) return n > 1 ? at : null; // very old archives have no end mark
+            long data = (flags & 0x8000) != 0 ? r.UInt(at + 7) : 0;
+            if (kind == 0x74 && (flags & 0x100) != 0) data += (long)r.UInt(at + 32) << 32;
+            at += head + data;
+            if (kind == 0x7B) return at;
+            if (at == r.Length) return at;
+            if (at > r.Length) return at;
+        }
+        return null;
+    }
+
+    private static long? Rar5(Reader r)
+    {
+        long at = 8;
+        long Number(ref long p) { long v = 0; for (int s = 0; s < 63; s += 7) { byte b = r[p++]; v |= (long)(b & 0x7F) << s; if ((b & 0x80) == 0) break; } return v; }
+        for (int n = 0; n < 1_000_000; n++)
+        {
+            long p = at + 4, head = Number(ref p), begin = p, kind = Number(ref p), flags = Number(ref p);
+            if (head is < 2 or > 2 << 20 || kind is < 1 or > 5) return null;
+            if (n == 0 && kind != 1) return null; // encrypted names, or no archive at all
+            if (kind == 4) return null; // names are encrypted, and with them the lengths
+            if ((flags & 1) != 0) Number(ref p);
+            long data = (flags & 2) != 0 ? Number(ref p) : 0;
+            at = begin + head + data;
+            if (kind == 5 || at >= r.Length) return at;
+        }
+        return null;
+    }
+
+    private static long? Rtf(Reader r)
+    {
+        if (r.Text(0, 5) != "{\\rtf") return null;
+        int depth = 0;
+        for (long at = 0; at < 256L << 20; at++)
+        {
+            byte c = r[at];
+            if (c == '\\')
+            {
+                at++;
+                if (r[at] != 'b' || r[at + 1] != 'i' || r[at + 2] != 'n' || !char.IsAsciiDigit((char)r[at + 3])) continue;
+                long skip = 0;
+                for (at += 3; char.IsAsciiDigit((char)r[at]) && skip < 1 << 28; at++) skip = skip * 10 + r[at] - '0';
+                at += skip; // raw data in which braces mean nothing
+            }
+            else if (c == '{') depth++;
+            else if (c == '}' && --depth == 0) { at++; while (at < r.Length && r[at] is (byte)'\r' or (byte)'\n') at++; return at; }
+            else if (c == 0 && at < 4096) return null;
+        }
+        return null;
+    }
+
+    private static long? Photoshop(Reader r)
+    {
+        bool large = r[5] == 2;
+        int channels = r.Big16(12), depth = r.Big16(22);
+        long height = r.Big(14), width = r.Big(18), at = 26;
+        if (channels is 0 or > 56 || height is 0 or > 300_000 || width is 0 or > 300_000 || depth is not (1 or 8 or 16 or 32)) return null;
+        at += 4 + r.Big(at);
+        at += 4 + r.Big(at);
+        at += large ? 8 + ((long)r.Big(at) << 32 | r.Big(at + 4)) : 4 + r.Big(at);
+        int packing = r.Big16(at);
+        at += 2;
+        if (packing == 0) return at + height * ((width * depth + 7) / 8) * channels;
+        if (packing != 1) return null;
+        long rows = height * channels, all = 0;
+        for (long i = 0; i < rows; i++) all += large ? r.Big(at + 4 * i) : r.Big16(at + 2 * i);
+        return at + rows * (large ? 4 : 2) + all;
+    }
+
+    /// <summary>Windows Media: the description names the length of the whole file.</summary>
+    private static long? Windowsmedia(Reader r)
+    {
+        long end = r.Long(16);
+        for (long at = 30, n = r.UInt(24); n > 0 && at < end; n--)
+        {
+            if (r.UInt(at) == 0x8CABDCA1) return r.Long(at + 40) is > 0 and var size ? size : null;
+            at += Math.Max(24, r.Long(at + 16));
+        }
+        return null;
+    }
+
+    private static bool HasPictures(Reader r)
+    {
+        long end = r.Long(16);
+        for (long at = 30, n = r.UInt(24); n > 0 && at < end; n--)
+        {
+            if (r.UInt(at) == 0xB7DC0791 && r.UInt(at + 24) == 0xBC19EFC0) return true; // description of a stream, kind: video
+            at += Math.Max(24, r.Long(at + 16));
+        }
+        return false;
+    }
+
+    /// <summary>MPEG of DVDs and older camcorders: one packet after the other, each with its length.</summary>
+    private static long? Program(Reader r)
+    {
+        long at = 0;
+        int packets = 0;
+        try
+        {
+            while (r[at] == 0 && r[at + 1] == 0 && r[at + 2] == 1)
+            {
+                byte kind = r[at + 3];
+                if (kind == 0xB9) { at += 4; packets++; if (at < r.Length && r[at] == 0) break; continue; }
+                if (kind < 0xBA) break;
+                long next = at + (kind == 0xBA ? (r[at + 4] & 0xC0) == 0x40 ? 14 + (r[at + 13] & 7) : 12 : 6 + r.Big16(at + 4));
+                if (next > r.Length) break;
+                at = next;
+                packets++;
+            }
+        }
+        catch (EndOfStreamException) { }
+        return packets >= 50 ? at : null;
+    }
+
+    private static readonly int[] Rates1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], Rates2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+
+    /// <summary>Length of the MP3 frame that begins here, 0 when none does. Kind stays the same within a file.</summary>
+    private static (int Length, int Kind) Frame(byte first, byte a, byte b)
+    {
+        int version = a >> 3 & 3, rate = b >> 4, frequency = b >> 2 & 3;
+        if (first != 0xFF || (a & 0xE6) != 0xE2 || version == 1 || rate is 0 or 15 || frequency == 3) return (0, 0);
+        int hz = new[] { 44100, 48000, 32000 }[frequency] >> (version == 3 ? 0 : version == 2 ? 1 : 2);
+        return ((version == 3 ? 144 : 72) * (version == 3 ? Rates1 : Rates2)[rate] * 1000 / hz + (b >> 1 & 1), (a & 0xFE) << 8 | frequency);
+    }
+
+    /// <summary>
+    /// Two bytes are little to go by: on a large drive they would turn up by chance a hundred thousand times. With enough of the
+    /// file at hand a second frame must follow where the first one ends.
+    /// </summary>
+    private static bool Sound(ReadOnlySpan<byte> h)
+    {
+        var (length, kind) = Frame(h[0], h[1], h[2]);
+        return length > 0 && (h.Length < 512 || length + 2 < h.Length && Frame(h[length], h[length + 1], h[length + 2]) is { Length: > 0 } next && next.Kind == kind);
+    }
+
+    private static long? Mp3(Reader r)
+    {
+        long at = 0;
+        if (r[0] == 'I') at = 10 + ((r[6] & 0x7FL) << 21 | (r[7] & 0x7FL) << 14 | (r[8] & 0x7FL) << 7 | r[9] & 0x7FL) + ((r[5] & 0x10) != 0 ? 10 : 0);
+        for (int gap = 0; gap < 4096 && at < r.Length && r[at] == 0; gap++) at++; // some programs leave room behind the description
+        int frames = 0, kind = -1;
+        try
+        {
+            while (true)
+            {
+                var (length, same) = Frame(r[at], r[at + 1], r[at + 2]);
+                if (length == 0 || kind >= 0 && kind != same) break;
+                kind = same;
+                if (at + length > r.Length) break;
+                at += length;
+                frames++;
+            }
+            if (frames >= 20 && r.Text(at, 3) == "TAG") at += 128;
+        }
+        catch (EndOfStreamException) { }
+        return frames >= 20 ? Math.Min(at, r.Length) : null;
+    }
+
+    private static readonly uint[] OggTable = [.. Enumerable.Range(0, 256).Select(i => { uint c = (uint)i << 24; for (int k = 0; k < 8; k++) c = (c & 0x80000000) != 0 ? c << 1 ^ 0x04C11DB7 : c << 1; return c; })];
+
+    /// <summary>Ogg and Opus, also voice messages: pages with a checksum each.</summary>
+    private static long? Ogg(Reader r)
+    {
+        long at = 0, end = 0;
+        try
+        {
+            while (r.Text(at, 4) == "OggS" && r[at + 4] == 0)
+            {
+                int parts = r[at + 26];
+                long length = 27 + parts;
+                for (int i = 0; i < parts; i++) length += r[at + 27 + i];
+                uint sum = 0;
+                for (long i = 0; i < length; i++) sum = sum << 8 ^ OggTable[(byte)(sum >> 24) ^ (i is >= 22 and < 26 ? (byte)0 : r[at + i])];
+                if (sum != r.UInt(at + 22)) break;
+                end = at += length;
+            }
+        }
+        catch (EndOfStreamException) { }
+        return end > 0 ? end : null;
+    }
+
+    /// <summary>Outlook data file: the header holds the length.</summary>
+    private static long? Outlook(Reader r) => (r[10] | r[11] << 8) switch { 14 or 15 => r.UInt(0xA8), >= 23 and < 40 => r.Long(0xB8), _ => null };
+}
