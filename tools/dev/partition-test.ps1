@@ -1,0 +1,38 @@
+# A partition is gone: do its files come back? Real partitions on virtual disks, deleted or lost with the whole table.
+# Runs on the servers of GitHub only. -Cases: <file system>-<what happens>, "two" = two partitions on one disk.
+param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli)
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This attaches disks and runs on the servers of GitHub only.' }
+$env:PYTHONIOENCODING = 'utf-8'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+$base = 'C:\t\volt-rec'; New-Item -ItemType Directory $base -Force | Out-Null; $bad = 0
+function Run-DiskScript([string[]]$lines) { $lines | Set-Content "$base\dp.txt" -Encoding ascii; $o = diskpart.exe /s "$base\dp.txt"; if ($LASTEXITCODE) { "diskpart failed: $($o -join ' ')" } }
+foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'ntfs-clean-gpt', 'two-clean', 'ntfs-beginning') {
+    "=== $case"; $fs = ($case -split '-')[0]; $file = "$base\$case.vhd"; $gpt = $case -match 'gpt|two'
+    $parts = if ($fs -eq 'two') { @(@('ntfs', 400), @('exfat', 500)) } else { , @($fs, 600) }
+    Run-DiskScript (@("create vdisk file=`"$file`" maximum=1200 type=fixed", 'attach vdisk') + $(if ($gpt) { 'convert gpt' } else { 'convert mbr' }))
+    $k = 0
+    foreach ($p in $parts) {
+        $k++; $m = "$base\m-$case-$k"; New-Item -ItemType Directory $m -Force | Out-Null
+        Run-DiskScript "select vdisk file=`"$file`"", "create partition primary size=$($p[1])", "format fs=$($p[0]) quick label=volt$k", "assign mount=`"$m`""
+        & $Python "$PSScriptRoot\recovery-test.py" fill $m "$base\$case-$k.json" 120 $p[0]; & $Python "$PSScriptRoot\recovery-test.py" all $m "$base\$case-$k.json"
+        mountvol $m /L | ForEach-Object { Write-VolumeCache -Path $_.Trim() -ErrorAction SilentlyContinue }
+    }
+    Start-Sleep 2; $disk = (Get-Disk | Where-Object Location -eq $file).Number; $before = @(& $Cli recover partitions).Count
+    if ($case -match 'clean') { Run-DiskScript "select vdisk file=`"$file`"", 'clean' }
+    else { Run-DiskScript "select vdisk file=`"$file`"", 'select partition 1', 'delete partition override' }
+    if ($case -match 'beginning') {
+        # The first megabytes of the disk are overwritten as well, as by a tool that writes a new system there.
+        Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'; $s = [IO.File]::OpenWrite($file); $s.Position = 0; $s.Write((New-Object byte[] (1MB + 8192)), 0, 1MB + 8192); $s.Close(); Run-DiskScript "select vdisk file=`"$file`"", 'attach vdisk'; Start-Sleep 2
+        $disk = (Get-Disk | Where-Object Location -eq $file).Number
+    }
+    Start-Sleep 2; $watch = [Diagnostics.Stopwatch]::StartNew(); $found = @(& $Cli recover partitions | Where-Object { $_ -match "PhysicalDrive$disk\|" })
+    "lost partitions before: $before, now on this disk: $($found.Count) in $([int]$watch.Elapsed.TotalMilliseconds) ms: $($found -join ' ; ')"
+    if ($found.Count -ne $parts.Count -or $before) { "WRONG number of partitions"; $bad++ }
+    for ($i = 0; $i -lt [Math]::Min($found.Count, $parts.Count); $i++) {
+        $out = "$base\out"; Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+        & $Cli recover ($found[$i] -split ' ')[0] $out 2>&1 | Where-Object { "$_" -match '^found|^saved|rror' }
+        $said = & $Python "$PSScriptRoot\recovery-test.py" compare $out "$base\$case-$($i + 1).json"; $line = $said | Where-Object { $_ -match 'content identical' }; "    $line"
+        if (-not ($line -match 'deleted (\d+): content identical (\d+), own name \d+, also folder (\d+)') -or [int]$Matches[3] -lt [int]$Matches[1]) { 'WRONG not every file came back in its place'; $bad++ }
+    }
+    Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $file, "$base\out" -Recurse -Force -ErrorAction SilentlyContinue
+}
+"$bad wrong"

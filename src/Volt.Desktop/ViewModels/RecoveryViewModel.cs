@@ -11,9 +11,9 @@ using Volt.Windows.Recovery;
 namespace Volt.Desktop.ViewModels;
 
 /// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it), locked (BitLocker) or image (a copy in a file).</param>
-public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false)
+public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false, string Title = "")
 {
-    public override string ToString() => string.Join("  ·  ", new[] { Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
+    public override string ToString() => string.Join("  ·  ", new[] { Title.Length > 0 ? Title : Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
 }
 
 public sealed class KindChoice(string key) : ObservableObject
@@ -180,6 +180,11 @@ public sealed class RecoveryViewModel : PageViewModel
                 }
                 catch (IOException) { /* card reader without a card */ }
                 catch (UnauthorizedAccessException) { }
+            // Partitions that were deleted or got lost with their table have no letter and are not in the list of Windows.
+            if (Elevated)
+                foreach (var disk in disks.Where(d => d.DiskNumber >= 0).DistinctBy(d => d.DiskNumber))
+                    foreach (var p in LostPartitions.Find(disk.DiskNumber))
+                        list.Add(new(p.Address, disk.Model, p.FileSystem, p.FileSystem.Length > 0 ? "lost" : "gap", Title: Loc.F(p.FileSystem.Length > 0 ? "rec.drive.lost" : "rec.drive.gap", ValueFormatter.Bytes(p.Length, C))));
             return list;
         });
         if (Running || HasResult) return;
@@ -187,7 +192,7 @@ public sealed class RecoveryViewModel : PageViewModel
         Drives = [.. drives, .. Drives.Where(d => d.Chance == "image" && File.Exists(d.Root))];
         Raise(nameof(Drives));
         _drive = null;
-        Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance == "raw") ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
+        Drive = Drives.FirstOrDefault(d => d.Root == keep) ?? Drives.FirstOrDefault(d => d.Chance is "raw" or "lost") ?? Drives.FirstOrDefault(d => d.Chance == "flash") ?? Drives.FirstOrDefault(d => d.Chance == "hdd") ?? Drives.FirstOrDefault();
     }
 
     // ---- copy of a failing drive ----

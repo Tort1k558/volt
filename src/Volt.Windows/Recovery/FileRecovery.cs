@@ -61,12 +61,15 @@ public sealed class FileRecovery : IDisposable
     private readonly string _root;
 
     private readonly bool _image;
+    /// <summary>Room on a disk without a partition instead of a drive.</summary>
+    private readonly LostPartition? _part;
 
-    /// <param name="root">"D:\", a folder to which a volume is mounted, or the image file of a volume.</param>
+    /// <param name="root">"D:\", a folder to which a volume is mounted, the image file of a volume, or the address of a <see cref="LostPartition"/>.</param>
     public FileRecovery(string root)
     {
-        _image = File.Exists(root);
-        _root = _image || root.EndsWith('\\') ? root : root + "\\";
+        _part = LostPartition.Parse(root);
+        _image = _part is null && File.Exists(root);
+        _root = _part is not null || _image || root.EndsWith('\\') ? root : root + "\\";
     }
 
     internal static string DeviceOf(string root)
@@ -97,13 +100,16 @@ public sealed class FileRecovery : IDisposable
     /// </param>
     public RecoveryResult Scan(RecoveryOptions options, IProgress<RecoveryProgress>? progress, CancellationToken token, CancellationToken finish = default)
     {
-        var files = _image ? [] : Bin(_root);
+        var files = _image || _part is not null ? [] : Bin(_root);
         progress?.Report(new("bin", 1, files.Count));
         // Opening already reads the map of free space, the folders or the whole table; on a large drive that is most of the time.
         progress?.Report(new("table", 0, files.Count));
-        IBlockSource source = _image ? new ImageSource(_root) : new VolumeSource(DeviceOf(_root));
+        IBlockSource source = _image ? new ImageSource(_root) : new VolumeSource(_part?.Device ?? DeviceOf(_root));
         _open.Add(source);
+        var drive = source as VolumeSource;
+        if (_part is not null) source = new PartSource(source, _part.Start, _part.Length);
         var volume = Open(source);
+        if (_part is not null) volume.AlsoExisting = true; // nobody can reach any of its files
         volume.OnlyPersonal = !options.SystemFiles;
         bool unknown = volume is UnknownVolume;
         bool thorough = options.ByContent;
@@ -132,12 +138,12 @@ public sealed class FileRecovery : IDisposable
                 table.AddRange(earlier.Deleted(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
             }
         int copies = 0;
-        if (options.ShadowCopies && !_image && volume is NtfsVolume live) copies = Shadows(live, files, progress, token);
+        if (options.ShadowCopies && !_image && _part is null && volume is NtfsVolume live) copies = Shadows(live, files, progress, token);
 
         // A file that a shadow copy still has complete need not be shown a second time as a deleted record.
         var better = files.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         table.RemoveAll(f => better.Contains(Key(f)));
-        Assess(volume, table, (source as VolumeSource)?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep);
+        Assess(volume, table, _image ? 8 : drive?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep);
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
         volume.SearchUnclaimed = true;
@@ -147,7 +153,6 @@ public sealed class FileRecovery : IDisposable
             volume.NameFound(content);
             files.AddRange(content);
         }
-        var drive = source as VolumeSource;
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged, sweep?.Share ?? 1);
     }
 
@@ -362,7 +367,7 @@ public sealed class FileRecovery : IDisposable
     }
 
     /// <summary>Saving to the searched drive could overwrite the very files that are to be saved. Files in the recycle bin still exist.</summary>
-    public bool Refuses(IReadOnlyList<LostFile> files, string target) => !_image && files.Any(f => f.Source != LostSource.RecycleBin) && SameVolume(_root, target);
+    public bool Refuses(IReadOnlyList<LostFile> files, string target) => _part is not null ? LostPartitions.Covers(_part, Mount(target)) : !_image && files.Any(f => f.Source != LostSource.RecycleBin) && SameVolume(_root, target);
 
     /// <summary>Creates the file to be written; replaceable for tests.</summary>
     internal Func<string, Stream> Create { get; set; } = path => new FileStream(path, FileMode.CreateNew, FileAccess.Write);
