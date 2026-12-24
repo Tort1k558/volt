@@ -271,16 +271,17 @@ public sealed class FileRecovery : IDisposable
         var result = new List<LostFile>();
         var starts = known.Where(f => f.State is LostState.Whole or LostState.Likely && f.Extents.Count > 0).Select(f => f.Extents[0].Offset).ToHashSet();
         int cluster = volume.Cluster, done = 0;
-        long skip = 0;
+        long skip = 0, told = 0;
         var numbers = new Dictionary<string, int>();
         foreach (var (at, format) in sweep.Starts)
         {
             token.ThrowIfCancellationRequested();
-            if ((done++ & 63) == 0) progress((double)done / sweep.Starts.Count, result.Count);
+            done++;
+            if (Environment.TickCount64 - told >= 200) { told = Environment.TickCount64; progress((double)done / sweep.Starts.Count, result.Count); }
             if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
             var extents = Free(volume, at, 8L << 30);
             long room = extents.Sum(e => e.Length);
-            if (FileCheck.Measure(format, new ExtentStream(source, extents, room)) is not { } size) continue;
+            if (FileCheck.Measure(format, new ExtentStream(source, extents, room), token) is not { } size) continue;
             var own = new List<Extent>();
             // A little more than the file itself knows of may belong to it; where the next one begins counts from its own end.
             long end = size;

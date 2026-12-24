@@ -709,6 +709,48 @@ public class RecoveryTests
         Assert.False(FileCheck.Complete(kind, new MemoryStream(file, 0, file.Length / 2)));
     }
 
+    /// <summary>Counts what is really read.</summary>
+    private sealed class Watched(byte[] data) : MemoryStream(data, writable: false)
+    {
+        public long Taken;
+        public override int Read(Span<byte> buffer) { int n = base.Read(buffer); Taken += n; return n; }
+        public override int Read(byte[] buffer, int offset, int count) { int n = base.Read(buffer, offset, count); Taken += n; return n; }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // written in one go, as over a network: the lengths follow behind the data
+    public void An_archive_is_measured_by_its_entries(bool seekable)
+    {
+        using var store = new MemoryStream();
+        using (var zip = new ZipArchive(seekable ? store : new OneWay(store), ZipArchiveMode.Create, leaveOpen: true))
+            for (int i = 0; i < 5; i++) { using var w = zip.CreateEntry($"f{i}.bin", i % 2 == 0 ? CompressionLevel.NoCompression : CompressionLevel.Optimal).Open(); var b = new byte[200_000]; new Random(i).NextBytes(b); w.Write(b); }
+        byte[] archive = store.ToArray();
+        Assert.Equal(archive.Length, FileCheck.Measure("zip", new MemoryStream([.. archive, .. new byte[70_000]])));
+        // Its second half was overwritten: that must be noticed without reading everything behind it.
+        var remnant = new byte[40 << 20];
+        new Random(9).NextBytes(remnant);
+        archive.AsSpan(0, seekable ? archive.Length / 2 : 30).CopyTo(remnant);
+        using var watched = new Watched(remnant);
+        Assert.Null(FileCheck.Measure("zip", watched));
+        if (seekable) Assert.InRange(watched.Taken, 1, 4 << 20);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => FileCheck.Measure("zip", new MemoryStream(archive), stop.Token));
+    }
+
+    private sealed class OneWay(Stream to) : Stream
+    {
+        public override bool CanRead => false; public override bool CanSeek => false; public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => to.Write(buffer, offset, count);
+    }
+
     [Fact]
     public void Text_that_is_called_a_document_is_not_damaged()
     {

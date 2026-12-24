@@ -196,10 +196,10 @@ public static partial class FileCheck
     };
 
     /// <summary>Length of a file that begins at the start of the stream, or null when its structure does not reach an end.</summary>
-    public static long? Measure(string format, Stream stream)
+    public static long? Measure(string format, Stream stream, CancellationToken token = default)
     {
         stream.Position = 0;
-        var r = new Reader(stream);
+        var r = new Reader(stream, token);
         try
         {
             long? length = End(format, r);
@@ -208,7 +208,7 @@ public static partial class FileCheck
         catch (EndOfStreamException) { return null; }
     }
 
-    private sealed class Reader(Stream stream)
+    private sealed class Reader(Stream stream, CancellationToken token = default)
     {
         private readonly byte[] _buffer = new byte[256 << 10];
         private long _start = -1;
@@ -222,6 +222,7 @@ public static partial class FileCheck
                 {
                     if (at < 0 || at >= stream.Length) throw new EndOfStreamException();
                     _start = at / 4096 * 4096;
+                token.ThrowIfCancellationRequested();
                     stream.Position = _start;
                     _count = stream.ReadAtLeast(_buffer, _buffer.Length, throwOnEndOfStream: false);
                     if (at >= _start + _count) throw new EndOfStreamException();
@@ -261,6 +262,8 @@ public static partial class FileCheck
         for (long at = 8; ;)
         {
             uint length = r.Big(at);
+            // Behind the last sound piece anything may follow; its "length" must not be read as one.
+            for (int k = 4; k < 8; k++) if (!char.IsAsciiLetter((char)r[at + k])) return null;
             if (length > 1 << 30) return null;
             var crc = new Crc32();
             var part = new byte[4096];
@@ -317,15 +320,55 @@ public static partial class FileCheck
         return e;
     }
 
+    /// <summary>
+    /// Goes from entry to entry, because every one names its length, then through the directory to the end mark. Looking for the
+    /// mark byte by byte read gigabytes behind every remnant of an archive, which on a hard disk takes minutes each.
+    /// </summary>
     private static long? Zip(Reader r)
     {
-        long limit = Math.Min(r.Length, 4L << 30);
-        for (long at = 30; at + 22 <= limit; at++)
+        const uint entry = 0x04034B50, listed = 0x02014B50, end = 0x06054B50, end64 = 0x06064B50, place64 = 0x07064B50, sizes = 0x08074B50;
+        const long longest = 256 << 20;
+        int Short(long p) => r[p] | r[p + 1] << 8;
+        long at = 0;
+        while (true)
         {
-            if (r[at] != 'P' || r[at + 1] != 'K' || r[at + 2] != 5 || r[at + 3] != 6) continue;
-            if ((long)r.UInt(at + 12) + r.UInt(at + 16) == at) return at + 22 + (r[at + 20] | r[at + 21] << 8);
+            uint sign = r.UInt(at);
+            if (sign == entry)
+            {
+                int flags = Short(at + 6), name = Short(at + 26), extra = Short(at + 28);
+                long packed = r.UInt(at + 18), data = at + 30 + name + extra;
+                if (packed == uint.MaxValue)
+                    for (long e = at + 30 + name; e + 4 <= data; e += 4 + Short(e + 2))
+                        if (Short(e) == 1 && Short(e + 2) >= 16) { packed = r.Long(e + 12); break; }
+                if (packed < 0) return null;
+                at = data + packed;
+                if ((flags & 8) == 0) continue;
+                // Written in one go: the length follows behind the data. Some programs know it all the same.
+                if (packed > 0 && r.UInt(at) is entry or listed) continue;
+                if (packed > 0 && r.UInt(at) == sizes) { at += r.UInt(at + 16) is entry or listed ? 16 : 24; continue; }
+                long next = -1;
+                for (long p = data, stop = Math.Min(r.Length - 24, data + longest); p < stop; p++)
+                {
+                    if (r[p] != 'P' || r[p + 1] != 'K') continue;
+                    uint s = r.UInt(p);
+                    if (s == sizes && r.UInt(p + 8) == (uint)(p - data)) { next = p + (r.UInt(p + 16) is entry or listed ? 16 : 24); break; }
+                    if (s is entry or listed && r.UInt(p - 8) == (uint)(p - 12 - data)) { next = p; break; } // the same without a sign of its own
+                }
+                if (next < 0) return null;
+                at = next;
+            }
+            else if (sign == listed) at += 46 + Short(at + 28) + Short(at + 30) + Short(at + 32);
+            else if (sign == end64) at += 12 + r.Long(at + 4);
+            else if (sign == place64) at += 20;
+            else if (sign == end) return at > 0 ? at + 22 + Short(at + 20) : null;
+            else
+            {
+                // Android puts a signature between the entries and the directory.
+                long block = r.Long(at);
+                if (at == 0 || block is < 24 or > 64 << 20 || r.Text(at + 8 + block - 16, 16) != "APK Sig Block 42") return null;
+                at += 8 + block;
+            }
         }
-        return null;
     }
 
     /// <summary>Office documents are ZIP archives; the names inside tell which.</summary>
@@ -548,7 +591,8 @@ public static partial class FileCheck
         // The last packet may have been cut off with the film. The next file begins at a multiple of 4096 (clusters are no smaller),
         // so a packet that reaches over one is not taken beyond it: at most 191 bytes less instead of a lost neighbour.
         long end = good * size, edge = (end - 1) / 4096 * 4096;
-        return good < 50 ? null : edge > end - size ? edge : end;
+        // Less than 100 KB is a fraction of a second: scraps of films that were overwritten.
+        return good < 500 ? null : edge > end - size ? edge : end;
     }
 
     private static long? Mkv(Reader r)

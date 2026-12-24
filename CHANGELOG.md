@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.116.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **The search by content could take minutes for every remnant of a ZIP archive or an Office document.** It looked for the end mark byte by byte, up to several GB behind each. It now goes from entry to entry by the lengths they name, and gives up at once where the archive was overwritten. Archives larger than 4 GB are measured as well.
+- **"Cancel" works at any moment of the search by content.** Until now it waited for the file at hand to be read through. The progress is shown every 0.2 seconds instead of after every 64 files.
+- Remnants of PNG and RTF files are given up earlier, and films in transport packets shorter than 100 KB are not listed.
+- Small text files called ".msg" of many programs are no longer taken for Outlook messages.
+
+### Tested
+- On a real hard disk, only read, as if it had no file table (new: `tools/dev/content-cost.ps1`): 234 beginnings in the first 9 % of the drive were worked through in 10 seconds; before, 213 seconds were not enough. All 78 real archives at hand were measured to the byte.
+
+### По-русски
+- **Тщательный поиск больше не застревает на обломках архивов**: на каждый могли уходить минуты.
+- «Отмена» срабатывает сразу, а не когда дочитается текущий файл.
+
 ## [0.115.0-alpha.1] — 2026-12-24
 
 ### Added

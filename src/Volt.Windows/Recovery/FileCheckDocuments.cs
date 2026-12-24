@@ -113,7 +113,7 @@ public static partial class FileCheck
             }
             else if (c == '{') depth++;
             else if (c == '}' && --depth == 0) { at++; while (at < r.Length && r[at] is (byte)'\r' or (byte)'\n') at++; return at; }
-            else if (c == 0 && at < 4096) return null;
+            else if (c == 0) return null; // never in such a text: it was overwritten here
         }
         return null;
     }

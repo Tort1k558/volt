@@ -43,6 +43,13 @@ internal static class RecoverCli
             foreach (var g in r.Files.GroupBy(f => (f.Source, f.State)).OrderBy(g => g.Key)) Console.WriteLine($"  {g.Key.Source} {g.Key.State}: {g.Count()}");
             if (flags.Contains("stats"))
                 foreach (var g in r.Files.GroupBy(f => f.Kind + " | " + (f.FolderUnknown ? "(unknown)" : string.Join('\\', f.Folder.Split('\\').Take(4)))).OrderByDescending(g => g.Count()).Take(25)) Console.WriteLine($"  {g.Count(),8} {g.Key}");
+            // Only numbers, no names: enough to judge how much of the finds by content is clutter.
+            if (flags.Contains("stats"))
+                foreach (var g in r.Files.Where(f => f.Source == LostSource.Content).GroupBy(f => f.Extension).OrderByDescending(g => g.Count()))
+                {
+                    var sizes = g.Select(f => f.Size).Order().ToArray();
+                    Console.WriteLine($"  content {g.Key,-6} {sizes.Length,7}: under 10 KB {sizes.Count(s => s < 10_000),6}, under 100 KB {sizes.Count(s => s < 100_000),6}, middle {sizes[sizes.Length / 2] >> 10} KB, largest {sizes[^1] >> 20} MB, whole {g.Count(f => f.State == LostState.Whole)}, likely {g.Count(f => f.State == LostState.Likely)}, damaged {g.Count(f => f.State == LostState.Damaged)}");
+                }
             if (args.FirstOrDefault(a => a.StartsWith("find=", StringComparison.Ordinal))?[5..] is { } text)
                 foreach (var g in r.Files.Where(f => f.Name.Contains(text, StringComparison.OrdinalIgnoreCase)).GroupBy(f => (f.State, f.Zeros))) Console.WriteLine($"  \"{text}\" {g.Key.State}{(g.Key.Zeros ? " (only zeros)" : "")}: {g.Count()}");
             if (paths.Length < 2) return 0;
