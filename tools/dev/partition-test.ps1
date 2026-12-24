@@ -7,8 +7,10 @@ $base = 'C:\t\volt-rec'; New-Item -ItemType Directory $base -Force | Out-Null; $
 function Run-DiskScript([string[]]$lines) { $lines | Set-Content "$base\dp.txt" -Encoding ascii; $o = diskpart.exe /s "$base\dp.txt"; if ($LASTEXITCODE) { "diskpart failed: $($o -join ' ')" } }
 foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'ntfs-clean-gpt', 'two-clean', 'ntfs-beginning', 'fat32-first', 'exfat-first') {
     "=== $case"; $fs = ($case -split '-')[0]; $file = "$base\$case.vhd"; $gpt = $case -match 'gpt|two'
+    # "clean" empties the first megabyte of a disk. Below 4 GB Windows lets partitions begin within it, above right behind it.
+    $size = if ($case -match '^(ntfs|exfat)-clean$') { 5000 } else { 1200 }
     $parts = @(); if ($fs -eq 'two') { $parts += , @('ntfs', 400); $parts += , @('exfat', 500) } else { $parts += , @($fs, $(if ($case -match 'beginning') { 1197 } else { 600 })) }
-    Run-DiskScript (@("create vdisk file=`"$file`" maximum=1200 type=fixed", 'attach vdisk') + $(if ($gpt) { 'convert gpt' } else { 'convert mbr' }))
+    Run-DiskScript (@("create vdisk file=`"$file`" maximum=$size type=fixed", 'attach vdisk') + $(if ($gpt) { 'convert gpt' } else { 'convert mbr' }))
     $k = 0
     foreach ($p in $parts) {
         $k++; $m = "$base\m-$case-$k"; New-Item -ItemType Directory $m -Force | Out-Null
@@ -16,7 +18,7 @@ foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'n
         & $Python "$PSScriptRoot\recovery-test.py" fill $m "$base\$case-$k.json" 120 $p[0]; & $Python "$PSScriptRoot\recovery-test.py" all $m "$base\$case-$k.json"
         mountvol $m /L | ForEach-Object { Write-VolumeCache -Path $_.Trim() -ErrorAction SilentlyContinue }
     }
-    Start-Sleep 2; $disk = (Get-Disk | Where-Object Location -eq $file).Number; $before = @(& $Cli recover partitions).Count
+    Start-Sleep 2; $disk = (Get-Disk | Where-Object Location -eq $file).Number; $before = @(& $Cli recover partitions | Where-Object { $_ -notmatch ' unknown ' }).Count # room nobody has used is no lost partition
     if ($case -match 'clean') { Run-DiskScript "select vdisk file=`"$file`"", 'clean' }
     else { Run-DiskScript "select vdisk file=`"$file`"", 'select partition 1', 'delete partition override' }
     if ($case -match 'beginning') {

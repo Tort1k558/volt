@@ -143,17 +143,22 @@ public static unsafe class LostPartitions
 
     private static LostPartition? End(IBlockSource disk, long from, long to)
     {
+        var block = new byte[MiB];
         var header = new byte[512];
-        for (long edge = to / MiB * MiB, k = 0; k < 4; k++, edge -= MiB)
-            foreach (int sector in new[] { 512, 4096 })
+        for (long at = Math.Max(from, to - MiB), last = Math.Max(from, to - 8 * MiB); ; at = Math.Max(last, at - MiB))
+        {
+            disk.Read(at, block);
+            for (int k = block.Length - 512; k >= 0; k -= 512)
             {
-                if (edge - sector < from) continue;
-                disk.Read(edge - sector, header);
-                if (Described(header) is not { FileSystem: "NTFS" } d || edge - d.Length < from) continue;
-                if (DamagedVolume.BySpareHeader(new PartSource(disk, edge - d.Length, d.Length)) is null) continue;
-                return new(0, edge - d.Length, d.Length, d.FileSystem);
+                if (at + k + 512 > to || block[k + 510] != 0x55 || block[k + 511] != 0xAA) continue;
+                block.AsSpan(k, 512).CopyTo(header);
+                if (Described(header) is not { FileSystem: "NTFS" } d) continue;
+                long start = at + k + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(11)) - d.Length;
+                if (start < from || DamagedVolume.BySpareHeader(new PartSource(disk, start, d.Length)) is null) continue;
+                return new(0, start, d.Length, d.FileSystem);
             }
-        return null;
+            if (at <= last) return null;
+        }
     }
 
     /// <summary>File system and size as its first sector tells them.</summary>
