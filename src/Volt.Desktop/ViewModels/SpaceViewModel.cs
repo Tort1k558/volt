@@ -41,7 +41,7 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
         "docker" => Loc.T(VirtualDisk.DockerRunning() ? "space.text.docker.running" : "space.text.docker"),
         "pagefile" when owner.PageAdvice is { Kind: "short" } a => Loc.F("space.text.pagefile.short", a.Shortages) + a.Grown,
         "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)) + a.Grown,
-        "models" when finding.Obstacle.Length > 0 => Loc.T("space.error." + finding.Obstacle).TrimEnd(':') + "." + (finding.Name == "Hugging Face" ? " " + Loc.T("space.text.models.hf") : ""),
+        "models" when finding.Obstacle.Length > 0 => Loc.T("space.error." + finding.Obstacle).TrimEnd(':', '.') + "." + (finding.Name == "Hugging Face" ? " " + Loc.T("space.text.models.hf") : ""),
         "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
         "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
         _ => Loc.T($"space.text.{finding.Kind}"),
