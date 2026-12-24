@@ -14,8 +14,6 @@ public sealed class CrashInfo
     public string? ProbableDriver { get; set; }
     /// <summary>Other non-Microsoft-core drivers seen on the stack, most relevant first.</summary>
     public List<string> StackDrivers { get; set; } = [];
-    /// <summary>The driver Windows itself has put on the blue screen ("What failed"), if any; also when it is a part of Windows.</summary>
-    public string? NamedByWindows { get; set; }
     /// <summary>"dump" when the minidump was analysed, "event" when only the Windows log was available.</summary>
     public string Source { get; set; } = "event";
     public string Code => $"0x{BugCheck:X8}";
@@ -190,18 +188,11 @@ public static class CrashAnalyzer
         }
         string? Find(ulong address) => modules.FirstOrDefault(m => address >= m.Base && address < m.End)?.Name;
 
-        // 1. What Windows itself has written on the blue screen.
-        uint broken = U(triage + 64);
-        if (broken > 0 && broken + 4 <= b.Length && U((int)broken) is > 0 and <= 260 and var letters && broken + 4 + letters * 2 <= b.Length)
-        {
-            info.NamedByWindows = FileName(Encoding.Unicode.GetString(b, (int)broken + 4, (int)letters * 2));
-            if (!IsWindowsPart(info.NamedByWindows)) info.ProbableDriver = info.NamedByWindows;
-        }
-        // 2. A device that did not wake up or go to sleep: the driver that holds the request. The thread that noticed it has
+        // 1. A device that did not wake up or go to sleep: the driver that holds the request. The thread that noticed it has
         // nothing to do with it, so its stack names nobody.
         bool power = info.BugCheck == 0x9F;
         if (power) info.ProbableDriver ??= Holder(new Memory(b), info.Parameters) is { } start && Find(start) is { } holder && !IsWindowsPart(holder) ? holder : null;
-        // 3. A parameter that is a code address inside a module (for most bug checks the faulting instruction).
+        // 2. A parameter that is a code address inside a module (for most bug checks the faulting instruction).
         foreach (ulong p in info.Parameters)
         {
             if (info.ProbableDriver is not null || power) break;
@@ -209,7 +200,7 @@ public static class CrashAnalyzer
             string? m = Find(p);
             if (m is not null && !IsWindowsPart(m)) { info.ProbableDriver = m; break; }
         }
-        // 4. Return addresses on the crashing thread's stack.
+        // 3. Return addresses on the crashing thread's stack.
         if (callStackOffset > 0 && callStackSize > 0 && callStackOffset + callStackSize <= b.Length)
         {
             for (uint o = callStackOffset; o + 8 <= callStackOffset + callStackSize; o += 8)

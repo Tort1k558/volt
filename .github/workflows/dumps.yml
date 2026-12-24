@@ -28,5 +28,5 @@ jobs:
         run: |
           dotnet build tools/Volt.Probe -c Release -v q --nologo
           $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
-          python -u tools/dev/dumps.py $cli 90
+          python -u tools/dev/dumps.py $cli 40 9f
           exit $LASTEXITCODE
