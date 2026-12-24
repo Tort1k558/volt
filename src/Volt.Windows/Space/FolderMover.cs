@@ -202,6 +202,9 @@ public static class FolderMover
         // A folder that contains the profile's own folders is the profile or one of its containers.
         foreach (string inner in new[] { Folder(Environment.SpecialFolder.LocalApplicationData), Folder(Environment.SpecialFolder.ApplicationData), Folder(Environment.SpecialFolder.UserProfile), Folder(Environment.SpecialFolder.CommonApplicationData), Folder(Environment.SpecialFolder.Windows) })
             if (inner.Length > 0 && (inner + "\\").StartsWith(source + "\\", StringComparison.OrdinalIgnoreCase)) throw new MoveException("system");
+        // OneDrive does not follow links: to it a moved folder is a deleted one, and it would delete it on the server as well.
+        foreach (string? cloud in new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" }.Select(Environment.GetEnvironmentVariable))
+            if (cloud is { Length: > 3 } && ((source + "\\").StartsWith(Path.TrimEndingDirectorySeparator(cloud) + "\\", StringComparison.OrdinalIgnoreCase) || (cloud + "\\").StartsWith(source + "\\", StringComparison.OrdinalIgnoreCase))) throw new MoveException("cloud", source);
     }
 
     private static void CheckTarget(string from, string to, long bytes)
@@ -247,6 +250,8 @@ public static class FolderMover
             {
                 // Links inside would be copied as contents or break; encrypted files would silently lose their protection.
                 if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Encrypted)) != 0) throw new MoveException("links", info.FullName);
+                // Only the name is here, the content lies on a server: 0x1000 offline, 0x40000 and 0x400000 fetched when opened.
+                if (((int)info.Attributes & 0x441000) != 0) throw new MoveException("cloud", info.FullName);
                 bool isFolder = info is DirectoryInfo;
                 list.Add(new(Path.GetRelativePath(root, info.FullName), info is FileInfo f ? f.Length : 0, info.LastWriteTimeUtc, info.Attributes, isFolder));
                 if (isFolder) Visit(info.FullName);

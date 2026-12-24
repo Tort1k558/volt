@@ -3,6 +3,24 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.113.0-alpha.1] — 2026-12-24
+
+### Added
+- **File recovery finds raw photos by their content**: CR2 and CR3 (Canon), NEF and NRW (Nikon), ARW (Sony), RAF (Fujifilm), ORF (Olympus), RW2 (Panasonic, the usual packing), PEF (Pentax), SRW (Samsung), DNG and TIFF. After formatting a memory card they were passed over.
+- Known raw photos are checked: one that is cut off is called damaged. A complete one is not called "checked and whole", because nothing in it vouches for the raw data.
+
+### Fixed
+- Photos of iPhones (HEIC) and new Canon cameras (CR3) found by content were saved as ".mp4", and MOV and M4A files as well. They get their own extension.
+- **Folders kept in OneDrive are no longer moved to another drive.** OneDrive does not follow links: it would take the files for deleted and remove them online as well.
+
+### Tested
+- With 100 real photos of as many cameras (new: `tools/dev/raw-photos.py`, samples of raw.pixls.us): 98 got the right extension, 81 the exact length, the others lack padding or a few bytes; the Sony A100 is not found by content. No sound photo was called damaged. A made-up card without any file table held 40 of them: 0.112 brought back 4, none with the right extension, this version all 40. OneDrive itself was not tried.
+
+### По-русски
+- **Восстановление находит RAW-снимки камер по содержимому**: Canon, Nikon, Sony, Fujifilm, Olympus, Panasonic, Pentax, Samsung и DNG. Раньше после форматирования карты они терялись.
+- Снимки iPhone (HEIC) больше не сохраняются как «.mp4».
+- Папки из OneDrive Volt больше не переносит: OneDrive удалил бы их и в облаке.
+
 ## [0.112.0-alpha.1] — 2026-12-24
 
 ### Fixed

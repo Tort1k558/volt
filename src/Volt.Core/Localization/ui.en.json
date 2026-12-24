@@ -2262,5 +2262,6 @@
   "space.interrupted.back": "Moving a folder had been interrupted. The files are back in {0}.",
   "space.interrupted.ask": "Moving {0} had been interrupted, and a program has created a new folder there. Your files are in {1}.",
   "space.interrupted.later": "Moving {0} had been interrupted and could not be finished yet: {1}. Volt tries again at the next start.",
-  "clean.blocked.restart": "Restart the PC first: Windows still needs these files for an update."
+  "clean.blocked.restart": "Restart the PC first: Windows still needs these files for an update.",
+  "space.error.cloud": "This folder is kept in OneDrive. If it became a link, OneDrive would take the files for deleted and remove them online as well:"
 }

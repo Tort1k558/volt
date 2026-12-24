@@ -544,4 +544,65 @@ public class RecoveryTests
         Assert.Equal(system, LostVolume.IsSystemAnywhere(folder, name));
         if (system) Assert.True(LostVolume.IsSystem("some\\beginning\\" + folder, name)); // decided early, it is never regretted
     }
+
+    /// <summary>A raw picture as most cameras write it: directory, maker, raw data described in a directory below.</summary>
+    private static byte[] Raw(string make, bool big = false, bool dataInsteadOfDirectory = false)
+    {
+        var d = new byte[9000];
+        new Random(6).NextBytes(d.AsSpan(1000));
+        void S(int at, int v) { if (big) BinaryPrimitives.WriteUInt16BigEndian(d.AsSpan(at), (ushort)v); else BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(at), (ushort)v); }
+        void L(int at, uint v) { if (big) BinaryPrimitives.WriteUInt32BigEndian(d.AsSpan(at), v); else BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(at), v); }
+        void E(int at, int tag, int type, uint count, uint value) { S(at, tag); S(at + 2, type); L(at + 4, count); if (type == 3) S(at + 8, (int)value); else L(at + 8, value); }
+        Encoding.ASCII.GetBytes(big ? "MM" : "II").CopyTo(d, 0);
+        S(2, 42); L(4, 8);
+        S(8, 2);
+        E(10, 0x10F, 2, 20, 100);
+        E(22, 0x14A, 4, 1, 200);
+        Encoding.ASCII.GetBytes(make).CopyTo(d, 100);
+        if (dataInsteadOfDirectory) { new Random(8).NextBytes(d.AsSpan(200, 800)); S(204, 65108); return d; }
+        S(200, 3);
+        E(202, 0x106, 3, 1, 32803);
+        E(214, 0x111, 4, 1, 1000);
+        E(226, 0x117, 4, 1, 8000);
+        return d;
+    }
+
+    [Theory]
+    [InlineData("NIKON CORPORATION", true, "nef")]
+    [InlineData("SONY", false, "arw")]
+    [InlineData("PENTAX", true, "pef")]
+    [InlineData("SAMSUNG", false, "srw")]
+    [InlineData("Some scanner", false, "tif")]
+    public void Raw_pictures_are_found_with_their_end_and_kind(string make, bool big, string kind)
+    {
+        byte[] raw = Raw(make, big);
+        using var mixed = new MemoryStream([.. raw, .. new byte[5000]]);
+        Assert.Equal("tiff", FileCheck.Detect(raw));
+        Assert.Equal(raw.Length, FileCheck.Measure("tiff", mixed));
+        Assert.Equal(kind, FileCheck.Extension("tiff", mixed));
+        Assert.Null(FileCheck.Complete(kind, new MemoryStream(raw))); // everything is in its place, but nobody can vouch for the raw data
+        Assert.False(FileCheck.Complete(kind, new MemoryStream(raw, 0, 5000)));
+    }
+
+    [Fact]
+    public void An_unusual_camera_is_not_called_broken()
+    {
+        byte[] raw = Raw("SONY", dataInsteadOfDirectory: true);
+        Assert.Null(FileCheck.Complete("arw", new MemoryStream(raw)));
+        Assert.Null(FileCheck.Measure("tiff", new MemoryStream(raw)));
+    }
+
+    [Theory]
+    [InlineData("heic", "heic")]
+    [InlineData("mif1", "heic")]
+    [InlineData("crx ", "cr3")]
+    [InlineData("qt  ", "mov")]
+    [InlineData("isom", "mp4")]
+    public void Pictures_in_a_film_format_do_not_become_films(string brand, string kind)
+    {
+        var d = new byte[64];
+        BinaryPrimitives.WriteUInt32BigEndian(d, 24);
+        Encoding.ASCII.GetBytes("ftyp" + brand + "\0\0\0\0" + brand + "isom").CopyTo(d, 4);
+        Assert.Equal(kind, FileCheck.Extension("mp4", new MemoryStream(d)));
+    }
 }

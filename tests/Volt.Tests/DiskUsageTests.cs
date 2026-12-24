@@ -237,6 +237,24 @@ public sealed class FolderMoverTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_in_the_cloud_is_not_replaced_by_a_link()
+    {
+        string? before = Environment.GetEnvironmentVariable("OneDriveCommercial");
+        try
+        {
+            foreach (string cloud in new[] { _temp.Path, Source, Path.Combine(Source, "sub") }) // around it, itself, inside it
+            {
+                Environment.SetEnvironmentVariable("OneDriveCommercial", cloud);
+                Assert.Equal("cloud", Assert.Throws<MoveException>(() => FolderMover.Move(Source, Target, default)).Key);
+            }
+            Environment.SetEnvironmentVariable("OneDriveCommercial", Source + "2"); // only the name begins alike
+            FolderMover.Move(Source, Target, default);
+        }
+        finally { Environment.SetEnvironmentVariable("OneDriveCommercial", before); }
+        Assert.True(FolderMover.IsLink(Source));
+    }
+
+    [Fact]
     public void An_interrupted_move_is_undone()
     {
         // Power loss between "rename the original" and "create the link".

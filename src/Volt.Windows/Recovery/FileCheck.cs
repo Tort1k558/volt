@@ -32,6 +32,11 @@ public static class FileCheck
         if (h.StartsWith("fLaC"u8)) return "flac";
         if (h.StartsWith("OggS"u8)) return "ogg";
         if (h[0] == 'M' && h[1] == 'Z') return "exe";
+        // Pictures of cameras. Most of their raw formats are TIFF files with a place for the raw data.
+        if ((h.StartsWith("II*\0"u8) || h.StartsWith("MM\0*"u8)) && (h[0] == 'I' ? BinaryPrimitives.ReadUInt32LittleEndian(h[4..]) : BinaryPrimitives.ReadUInt32BigEndian(h[4..])) >= 8) return "tiff";
+        if (h.StartsWith("IIRO"u8) || h.StartsWith("IIRS"u8) || h.StartsWith("MMOR"u8)) return "orf";
+        if (h.StartsWith("IIU\0"u8)) return "rw2";
+        if (h.StartsWith("FUJIFILMCCD-RAW "u8)) return "raf";
         if (h.StartsWith("BM"u8) && BinaryPrimitives.ReadInt32LittleEndian(h[6..]) == 0) return "bmp";
         return null;
     }
@@ -39,7 +44,8 @@ public static class FileCheck
     private static string? Expected(string extension) => extension switch
     {
         "jpg" or "jpeg" or "jfif" => "jpg", "png" => "png", "gif" => "gif", "pdf" => "pdf", "7z" => "7z", "rar" => "rar", "webp" => "webp", "wav" => "wav", "avi" => "avi",
-        "zip" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp" or "epub" or "apk" or "jar" => "zip", "mp4" or "m4a" or "m4v" or "mov" or "heic" or "3gp" => "mp4",
+        "zip" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp" or "epub" or "apk" or "jar" => "zip", "mp4" or "m4a" or "m4v" or "mov" or "heic" or "heif" or "avif" or "cr3" or "3gp" => "mp4",
+        "tif" or "tiff" or "dng" or "cr2" or "nef" or "nrw" or "arw" or "sr2" or "pef" or "srw" => "tiff", "orf" => "orf", "rw2" or "rwl" => "rw2", "raf" => "raf",
         "mkv" or "webm" => "mkv", "doc" or "xls" or "ppt" or "msi" => "ole", "sqlite" => "sqlite", "mp3" => "mp3", "flac" => "flac", "ogg" or "opus" => "ogg", "exe" or "dll" or "sys" => "exe", "bmp" => "bmp",
         _ => null,
     };
@@ -63,6 +69,8 @@ public static class FileCheck
         if (found == expected) return true;
         // MP3 files may begin with anything, old MOV files without "ftyp".
         if (expected == "mp3" || extension == "mov" && (head[4..].StartsWith("moov"u8) || head[4..].StartsWith("mdat"u8) || head[4..].StartsWith("wide"u8) || head[4..].StartsWith("free"u8))) return null;
+        // TIFF files beyond 4 GB and some old raw formats have a number of their own.
+        if (expected == "tiff" && found is null && (head.StartsWith("II"u8) || head.StartsWith("MM"u8))) return null;
         // A picture with the wrong extension is still a complete picture.
         return found is null ? false : null;
     }
@@ -76,6 +84,14 @@ public static class FileCheck
         string? format = Detect(head);
         if (HeaderFits(extension, head) == false) return false;
         if (format == "zip" && Expected(extension) == "zip") return ZipIntact(stream);
+        // The places of all pieces are known, but nothing tells whether the raw data in them are still the right ones.
+        if (format is "tiff" or "orf")
+        {
+            stream.Position = 0;
+            try { return Tiff(new Reader(stream)) is null ? false : null; }
+            catch (EndOfStreamException) { return false; }
+        }
+        if (format == "raf") return Measure(format, stream) is null ? false : null;
         if (format is null || !Structured.Contains(format)) return null;
         return Measure(format, stream) is not null;
     }
@@ -105,7 +121,10 @@ public static class FileCheck
 
     // ---- length of a file whose end nobody has written down ----
 
-    public static readonly string[] Searchable = ["jpg", "png", "gif", "pdf", "zip", "7z", "mp4", "webp", "wav", "avi", "mkv", "sqlite"];
+    public static readonly string[] Searchable = ["jpg", "png", "gif", "pdf", "zip", "7z", "mp4", "webp", "wav", "avi", "mkv", "sqlite", "tiff", "orf", "raf", "rw2"];
+
+    /// <summary>Olympus writes a few KB behind the end its files name; they are added when a file is found without its size.</summary>
+    public static int Margin(string format) => format == "orf" ? 8192 : 0;
 
     /// <summary>Length of a file that begins at the start of the stream, or null when its structure does not reach an end.</summary>
     public static long? Measure(string format, Stream stream)
@@ -117,7 +136,8 @@ public static class FileCheck
             long? length = format switch
             {
                 "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
-                "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" or "avi" => 8L + r.UInt(4), "sqlite" => Sqlite(r), "bmp" => r.UInt(2), _ => null,
+                "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" or "avi" => 8L + r.UInt(4), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
+                "tiff" or "orf" => Tiff(r)?.End, "raf" => Raf(r), "rw2" => Panasonic(r), _ => null,
             };
             return length is > 16 && length <= stream.Length ? length : null;
         }
@@ -286,6 +306,140 @@ public static class FileCheck
             at += size;
         }
         return index && media ? at : null;
+    }
+
+    /// <summary>The usual extension for content that was found without a name.</summary>
+    public static string Extension(string format, Stream stream)
+    {
+        if (format == "zip") return ZipKind(stream);
+        try
+        {
+            stream.Position = 0;
+            var r = new Reader(stream);
+            if (format == "tiff") return Tiff(r)?.Kind ?? "tif";
+            if (format != "mp4") return format;
+            string brand = r.Text(8, 4), all = r.Text(8, (int)Math.Clamp(r.Big(0) - 8L, 4, 256));
+            return brand switch
+            {
+                "crx " => "cr3", "qt  " => "mov", "M4A " or "M4B " => "m4a", "avif" or "avis" => "avif",
+                "heic" or "heix" or "heim" or "heis" or "hevc" => "heic", "mif1" or "msf1" => all.Contains("avif") ? "avif" : "heic",
+                _ => brand.StartsWith("3gp", StringComparison.Ordinal) ? "3gp" : "mp4",
+            };
+        }
+        catch (EndOfStreamException) { return format == "tiff" ? "tif" : format; }
+    }
+
+    /// <summary>
+    /// A TIFF file is a chain of directories that say where everything lies, so its end is the end of the furthest piece. Raw
+    /// files of Canon (CR2), Nikon, Sony, Pentax, Samsung, Olympus and DNG are built the same way, with the raw data in a
+    /// directory below the first one. Null = broken; the end is 0 when the file is built in a way that tells nothing.
+    /// </summary>
+    private static (long End, string Kind)? Tiff(Reader r)
+    {
+        bool big = r[0] == 'M';
+        int Short(long at) => big ? r.Big16(at) : r[at] | r[at + 1] << 8;
+        long Int(long at) => big ? r.Big(at) : r.UInt(at);
+        ReadOnlySpan<byte> sizes = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+        long end = 8;
+        bool picture = false, version = false, below = false, sensor = false, odd = false;
+        string make = "", model = "";
+        var seen = new HashSet<long>();
+        var open = new Queue<(long At, bool Main, bool Below)>([(Int(4), true, false)]);
+        while (open.TryDequeue(out var d))
+        {
+            if (!seen.Add(d.At)) continue;
+            if (seen.Count > 200 || d.At < 8 || d.At + 6 > r.Length) return null;
+            int n = Short(d.At);
+            // One camera (Sony A100) puts the raw data themselves where the directory about them should be.
+            if (d.Below && (n is 0 or > 1024 || Short(d.At + 4) is 0 or > 13)) { odd = true; continue; }
+            if (n is 0 or > 1024) return null;
+            long[] places = [], lengths = [], tiles = [], tileLengths = [];
+            long preview = 0, previewLength = 0;
+            for (int i = 0; i < n; i++)
+            {
+                long e = d.At + 2 + 12L * i;
+                int tag = Short(e), type = Short(e + 2);
+                long count = Int(e + 4);
+                if (type is 0 or > 13) continue; // unknown kinds may be skipped by definition
+                long bytes = sizes[type] * count, data = bytes <= 4 ? e + 8 : Int(e + 8);
+                if (data + bytes > r.Length) return null;
+                end = Math.Max(end, data + bytes);
+                long[] Values() => count > 1 << 20 ? [] : Enumerable.Range(0, (int)count).Select(k => type == 3 ? Short(data + 2L * k) : Int(data + 4L * k)).ToArray();
+                switch (tag)
+                {
+                    case 0x111: places = Values(); break;
+                    case 0x117: lengths = Values(); break;
+                    case 0x144: tiles = Values(); break;
+                    case 0x145: tileLengths = Values(); break;
+                    case 0x201: preview = Int(data); break;
+                    case 0x202: previewLength = Int(data); break;
+                    case 0x14A: foreach (long at in Values()) open.Enqueue((at, false, true)); below = true; break;
+                    case 0x8769: open.Enqueue((Int(data), false, false)); break;
+                    case 0x106: sensor |= Short(data) is 32803 or 34892; break; // colours still as the sensor saw them
+                    case 0x10F when seen.Count == 1: make = r.Text(data, (int)Math.Min(count, 32)).ToUpperInvariant(); break;
+                    case 0x110 when seen.Count == 1: model = r.Text(data, (int)Math.Min(count, 32)).ToUpperInvariant(); break;
+                    case 0xC612: version = true; break;
+                }
+            }
+            end = Math.Max(end, d.At + 6 + 12L * n);
+            foreach (var (at, length) in places.Zip(lengths).Concat(tiles.Zip(tileLengths)).Append((preview, previewLength)))
+            {
+                if (length == 0 || at == uint.MaxValue) continue;
+                if (at < 8 || at + length > r.Length) return null;
+                end = Math.Max(end, at + length);
+                picture = true;
+            }
+            // Only the main directories form a chain; behind the others some cameras leave anything.
+            if (d.Main && Int(d.At + 2 + 12L * n) is > 0 and var next) open.Enqueue((next, true, false));
+        }
+        if (!picture || odd) end = 0;
+        string kind = r[8] == 'C' && r[9] == 'R' && !big ? "cr2" : version ? "dng" : make.StartsWith("PENTAX", StringComparison.Ordinal) || make.StartsWith("RICOH", StringComparison.Ordinal) ? sensor || below ? "pef" : "tif"
+            : !below ? "tif" : make.StartsWith("NIKON", StringComparison.Ordinal) ? model.Contains("COOLPIX") ? "nrw" : "nef" : make.StartsWith("SONY", StringComparison.Ordinal) ? "arw" : make.StartsWith("SAMSUNG", StringComparison.Ordinal) ? "srw" : "tif";
+        return (end, kind);
+    }
+
+    /// <summary>
+    /// Panasonic does not write down how long the raw data are. In the usual packing 7 pixels take 8 bytes, in blocks of 16 KB;
+    /// newer cameras pack differently, and their files are found by name only.
+    /// </summary>
+    private static long? Panasonic(Reader r)
+    {
+        long at = r.UInt(4), width = 0, height = 0, packing = 0, data = 0;
+        int n = r[at] | r[at + 1] << 8;
+        if (n is 0 or > 1024) return null;
+        for (int i = 0; i < n; i++)
+        {
+            long e = at + 2 + 12L * i;
+            int tag = r[e] | r[e + 1] << 8, type = r[e + 2] | r[e + 3] << 8;
+            long value = type == 3 ? r[e + 8] | r[e + 9] << 8 : r.UInt(e + 8);
+            if (tag == 2) width = value; else if (tag == 3) height = value; else if (tag == 0x2D) packing = value; else if (tag == 0x118) data = value;
+        }
+        if (packing != 4 || data < 512 || width is < 500 or > 20_000 || height is < 500 or > 20_000) return null;
+        const long block = 16384;
+        return data + (width * height * 8 / 7 + block - 1) / block * block;
+    }
+
+    /// <summary>Fujifilm: a table at a fixed place says where preview, description and raw data lie.</summary>
+    private static long? Raf(Reader r)
+    {
+        long end = 0;
+        foreach (int at in new[] { 84, 92, 100 })
+        {
+            long from = r.Big(at), length = r.Big(at + 4);
+            if (from < 108 && length > 0 || from + length > r.Length) return null;
+            end = Math.Max(end, from + length);
+        }
+        // Sensors with two kinds of pixels: two pictures, line by line in turn.
+        if (r.Big(84) >= 148 && r.Big(112) is > 0 and var line && r.Big(116) is var step && step > line)
+            foreach (int at in new[] { 100, 128 })
+            {
+                long from = r.Big(at), length = r.Big(at + 4);
+                if (from == 0 || length < line) continue;
+                long last = from + (length / line - 1) * step + line;
+                if (last > r.Length) return null;
+                end = Math.Max(end, last);
+            }
+        return end > 1000 ? end : null;
     }
 
     private static long? Mkv(Reader r)

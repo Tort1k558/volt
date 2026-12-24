@@ -282,10 +282,13 @@ public sealed class FileRecovery : IDisposable
             long room = extents.Sum(e => e.Length);
             if (FileCheck.Measure(format, new ExtentStream(source, extents, room)) is not { } size) continue;
             var own = new List<Extent>();
+            // A little more than the file itself knows of may belong to it; where the next one begins counts from its own end.
+            long end = size;
+            size = Math.Min(size + FileCheck.Margin(format), room);
             long left = size;
             foreach (var e in extents) { if (left <= 0) break; own.Add(e with { Length = Math.Min(e.Length, left) }); left -= e.Length; }
             using var stream = new ExtentStream(source, own, size);
-            string extension = format == "zip" ? FileCheck.ZipKind(stream) : format;
+            string extension = FileCheck.Extension(format, stream);
             bool? complete = FileCheck.Complete(extension, stream);
             int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
             result.Add(new LostFile
@@ -293,7 +296,9 @@ public sealed class FileRecovery : IDisposable
                 Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true,
                 State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
-            skip = (own[^1].Offset + own[^1].Length - volume.ClusterBase + cluster - 1) / cluster;
+            long over = size - end;
+            var last = own[^1];
+            skip = (last.Offset + Math.Max(1, last.Length - over) - volume.ClusterBase + cluster - 1) / cluster;
         }
         return result;
     }
