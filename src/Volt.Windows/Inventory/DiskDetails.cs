@@ -31,6 +31,8 @@ public sealed class DiskDetail
     public List<SmartAttribute> Smart { get; set; } = [];
     public List<string> Volumes { get; set; } = [];
     public bool ReliabilityAvailable { get; set; }
+    /// <summary>The drive's own counters of errors and wear were read. Without them there is only the word of Windows, which calls drives healthy that already lose data.</summary>
+    public bool CountersRead => ReliabilityAvailable || Nvme is not null || Smart.Count > 0;
     public NvmeHealthLog? Nvme { get; set; }
     public int DiskNumber { get; set; } = -1;
 }

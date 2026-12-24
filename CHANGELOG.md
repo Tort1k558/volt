@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.103.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **An error before the window appears no longer leaves an invisible Volt behind.** The process stayed, and because only one Volt runs at a time, every further start did nothing at all. Volt now shows the reason, writes it to `error.log` and ends.
+- **Drives were shown as "Healthy" with a green tick although their error counters had not been read**, which needs administrator rights. Windows calls drives healthy that already lose data. The card now says "Windows: healthy" and "not examined", as the health check already did.
+- "Drive at 100 %" led to a grey button without administrator rights. It now says what is missing.
+
+### Tested
+- The way of a new user on a clean copy without administrator rights. The failed start was provoked in the mode for pictures, which ends by itself now; the message for users was not seen.
+
+### По-русски
+- **Если Volt не смог запуститься, он говорит почему и закрывается.** Раньше оставался невидимый процесс, и повторный запуск ничего не делал.
+- **Диски больше не называются исправными, если их счётчики ошибок не прочитаны**: без прав администратора видно только мнение Windows.
+
 ## [0.102.0-alpha.1] — 2026-12-24
 
 ### Added

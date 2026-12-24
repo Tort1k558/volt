@@ -784,7 +784,7 @@
   "crash.hint.storage": "A critical system process or the storage stack failed: check disk health and the SATA/NVMe drivers.",
   "nav.disks": "Disks",
   "disk.subtitle": "Health, wear and errors as the drives report them.",
-  "disk.needsAdmin": "Detailed SMART, NVMe health and reliability counters need administrator rights.",
+  "disk.needsAdmin": "Without administrator rights only the opinion of Windows is known, and it calls drives healthy that already lose data. The drive's own error counters need these rights.",
   "disk.failed": "Disk details could not be read: {0}",
   "disk.health.healthy": "Healthy",
   "disk.health.warning": "Warning",
@@ -2248,5 +2248,8 @@
   "dbusy.drive": "{0} is {1} % busy, {2} per second",
   "dbusy.hdd": "A hard disk has to move its head for every small piece, so it is fully busy although hardly any data flows. Wait until the program is done or close it. If you work with this folder often, move it to an SSD.",
   "dbusy.paging": "This is the page file: programs need more memory than the PC has. Close the largest ones; the drive itself is not the cause.",
-  "dbusy.other": "Wait until the first program is done, or close it if you do not need it now."
+  "dbusy.other": "Wait until the first program is done, or close it if you do not need it now.",
+  "disk.health.windows": "Windows: healthy",
+  "disk.notRead": "not examined",
+  "dbusy.needsAdmin": "Which program keeps a drive busy can be seen only with administrator rights. Restart Volt with the button and ask again."
 }

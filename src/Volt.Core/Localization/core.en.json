@@ -52,7 +52,7 @@
   "rule.data-gap.message.device": "{0}: no valid data for {1} s from {2} metric(s), for example {3}. Last state: {4}.",
   "rule.data-gap.next": "Check that the source is available: sleep, a busy system or another monitoring tool can interrupt polling.",
   "rule.data-gap.limits": "A gap means Volt has no data for this time. It is not evidence that the device is broken.",
-  "diskhealth.healthy": "Healthy",
+  "diskhealth.healthy": "Windows: healthy",
   "diskhealth.warning": "Warning",
   "diskhealth.critical": "Unhealthy",
   "event.marker": "Marker",

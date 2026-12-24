@@ -43,7 +43,39 @@ public partial class App : Application
     private bool _elevationDeclined;
     private System.Threading.EventWaitHandle? _showSignal;
 
+    private bool _ready;
+
+    /// <summary>
+    /// An error before there is a window must end the program. Otherwise it stays as a process nobody sees, and since only one
+    /// Volt runs at a time, every further start would do nothing at all.
+    /// </summary>
     protected override void OnStartup(StartupEventArgs e)
+    {
+        try { Start(e); _ready = true; }
+        catch (Exception ex) { FailStart(ex, e.Args); }
+    }
+
+    private void FailStart(Exception error, string[] args)
+    {
+        LogError(error);
+        if (args.FirstOrDefault(a => a.StartsWith("--snapshot=", StringComparison.Ordinal)) is { } snapshot)
+        {
+            string dir = snapshot["--snapshot=".Length..].Trim('"');
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "error.txt"), error.ToString());
+        }
+        else if (!args.Any(a => a.StartsWith("--report=", StringComparison.Ordinal)))
+        {
+            // The texts themselves may be what is broken.
+            string text;
+            try { text = Loc.F("app.startFailed", error.GetBaseException().Message); }
+            catch (Exception) { text = "Volt could not start / Volt не удалось запустить:\n" + error.GetBaseException().Message; }
+            MessageBox.Show(text, "Volt", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        Shutdown(1);
+    }
+
+    private void Start(StartupEventArgs e)
     {
         Volt.Windows.Inventory.HealthCheck.ExtraChecks.Add(ResizableBarCheck);
         // Elevated helper mode: change autostart and exit without showing anything.
@@ -123,6 +155,7 @@ if (!reportOnly)
                 return;
             }
         }
+        if (snapshotDir is not null && e.Args.Contains("--snapshot-failstart")) throw new InvalidOperationException("asked for");
         // "--lang=en" overrides the language for this run only (used for screenshots).
         string? langArg = e.Args.FirstOrDefault(a => a.StartsWith("--lang=", StringComparison.Ordinal))?[7..];
         Loc.Instance.SetLanguage(langArg ?? (string.IsNullOrEmpty(settings.Language) ? Localizer.DetectLanguage() : settings.Language));
@@ -137,8 +170,7 @@ if (!reportOnly)
         }
         catch (Exception ex)
         {
-            MessageBox.Show(Loc.F("app.startFailed", ex.Message), "Volt", MessageBoxButton.OK, MessageBoxImage.Error);
-            Shutdown(1);
+            FailStart(ex, e.Args);
             return;
         }
 
@@ -377,9 +409,10 @@ if (!reportOnly)
 
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        e.Handled = true;
+        if (!_ready && _main is null) { FailStart(e.Exception, Environment.GetCommandLineArgs()); return; }
         LogError(e.Exception);
         _main?.ShowBanner(Loc.F("app.error", e.Exception.Message), error: true);
-        e.Handled = true;
     }
 
     protected override void OnExit(ExitEventArgs e)

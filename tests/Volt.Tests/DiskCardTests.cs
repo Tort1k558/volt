@@ -21,7 +21,7 @@ public class DiskCardTests
         Assert.Equal(("bad", Word("critical"), "⛔"), (bad.HealthKind, bad.Health, bad.LifeText));
         var warn = Card(d => d.ReadErrorsUncorrected = 5);
         Assert.Equal(("warn", Word("warning"), "⚠"), (warn.HealthKind, warn.Health, warn.LifeText));
-        var ok = Card(_ => { });
+        var ok = Card(d => d.ReliabilityAvailable = true);
         Assert.Equal(("ok", Word("healthy"), "✓"), (ok.HealthKind, ok.Health, ok.LifeText));
     }
 
@@ -30,5 +30,17 @@ public class DiskCardTests
     {
         Assert.Equal(Volt.Desktop.Infrastructure.Loc.T("disk.noDetails"), Card(_ => { }).NoDetails);
         Assert.Equal("", Card(_ => { }, elevated: false).NoDetails); // the page says it once, at the top
+    }
+
+    /// <summary>Without administrator rights only Windows has spoken; that must not look like an examined drive.</summary>
+    [Fact]
+    public void Only_a_drive_whose_counters_were_read_gets_the_green_tick()
+    {
+        var unread = new Volt.Desktop.ViewModels.DiskCard(new() { Model = "x", Health = "healthy" }, elevated: false);
+        Assert.Equal((Word("windows"), "none", 0d), (unread.Health, unread.HealthKind, unread.LifeLeft));
+        var read = new Volt.Desktop.ViewModels.DiskCard(new() { Model = "x", Health = "healthy", ReliabilityAvailable = true }, elevated: true);
+        Assert.Equal((Word("healthy"), "ok", 100d), (read.Health, read.HealthKind, read.LifeLeft));
+        // What speaks against a drive counts in any case.
+        Assert.Equal("bad", new Volt.Desktop.ViewModels.DiskCard(new() { Model = "x", Health = "critical" }, elevated: false).HealthKind);
     }
 }

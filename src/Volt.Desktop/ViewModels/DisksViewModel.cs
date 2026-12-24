@@ -79,8 +79,10 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public string Title => d.Model;
     public string Subtitle => string.Join(" · ", new[] { d.Interface, d.MediaType, ValueFormatter.Bytes(d.SizeBytes, C), d.Volumes.Count > 0 ? string.Join(" ", d.Volumes) : null, d.Firmware.Length > 0 ? "FW " + d.Firmware : null }.Where(s => !string.IsNullOrEmpty(s)));
     /// <summary>Volt's own judgement in words. Windows alone calls a drive healthy that has already lost data.</summary>
-    public string Health => Loc.T("disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
-    public string HealthSymbol => Verdict.Level switch { HealthLevel.Problem => "⛔", HealthLevel.Warning => "⚠", HealthLevel.Ok => "✓", _ => "?" };
+    public string Health => Loc.T(OnlyWindows ? "disk.health.windows" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
+    /// <summary>Nothing speaks against the drive, but its own counters were not read: no reason for a green tick.</summary>
+    private bool OnlyWindows => Verdict.Level == HealthLevel.Ok && !d.CountersRead;
+    public string HealthSymbol => OnlyWindows ? "?" : Verdict.Level switch { HealthLevel.Problem => "⛔", HealthLevel.Warning => "⚠", HealthLevel.Ok => "✓", _ => "?" };
     public List<InfoRow> Rows
     {
         get
@@ -105,10 +107,10 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     }
     public sealed record Stat(string Label, string Value);
     /// <summary>Remaining life in percent when the drive reports wear; otherwise the ring is full and only its colour speaks.</summary>
-    public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : Verdict.Level is HealthLevel.NotChecked ? 0 : 100;
+    public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : OnlyWindows || Verdict.Level is HealthLevel.NotChecked ? 0 : 100;
     public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol;
-    public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Health;
-    public string HealthKind => Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
+    public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Loc.T(OnlyWindows ? "disk.notRead" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
+    public string HealthKind => OnlyWindows ? "none" : Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
     /// <summary>The four numbers people look for first.</summary>
     public List<Stat> Stats
     {
@@ -135,7 +137,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
         }
     }
     public bool HasProblems => Problems.Count > 0;
-    public string NoDetails => d.ReliabilityAvailable || d.Nvme is not null || d.Smart.Count > 0 || !elevated ? "" : Loc.T("disk.noDetails");
+    public string NoDetails => d.CountersRead || !elevated ? "" : Loc.T("disk.noDetails");
 }
 
 /// <summary>What keeps one drive busy, in words.</summary>
@@ -164,7 +166,7 @@ public sealed class DisksViewModel : PageViewModel
             Main.DiskSpeed.Choose(card.Detail.Volumes.FirstOrDefault()?[..2]);
             Main.Navigate(Main.DiskSpeed);
         });
-        BusyCommand = new RelayCommand(() => _ = FindBusyAsync(), () => Services.Elevated && !Measuring);
+        BusyCommand = new RelayCommand(() => _ = FindBusyAsync(), () => !Measuring);
         RestartAdminCommand = new RelayCommand(() => Main.Overview.RestartElevatedCommand.Execute(null), () => !Services.Elevated);
     }
 
@@ -182,7 +184,8 @@ public sealed class DisksViewModel : PageViewModel
 
     public async Task FindBusyAsync()
     {
-        if (Measuring || !Services.Elevated) return;
+        if (Measuring) return;
+        if (!Services.Elevated) { BusyDrives.Clear(); BusyText = Loc.T("dbusy.needsAdmin"); return; }
         Measuring = true;
         BusyDrives.Clear();
         BusyProgress = 0;
