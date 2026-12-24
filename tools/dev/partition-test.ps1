@@ -1,13 +1,13 @@
 # A partition is gone: do its files come back? Real partitions on virtual disks, deleted or lost with the whole table.
-# Runs on the servers of GitHub only. -Cases: <file system>-<what happens>, "two" = two partitions on one disk.
+# Runs on the servers of GitHub only.
 param([Parameter(Mandatory)][string]$Python, [Parameter(Mandatory)][string]$Cli)
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This attaches disks and runs on the servers of GitHub only.' }
 $env:PYTHONIOENCODING = 'utf-8'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $base = 'C:\t\volt-rec'; New-Item -ItemType Directory $base -Force | Out-Null; $bad = 0
 function Run-DiskScript([string[]]$lines) { $lines | Set-Content "$base\dp.txt" -Encoding ascii; $o = diskpart.exe /s "$base\dp.txt"; if ($LASTEXITCODE) { "diskpart failed: $($o -join ' ')" } }
-foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'ntfs-clean-gpt', 'two-clean', 'ntfs-beginning') {
+foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'ntfs-clean-gpt', 'two-clean', 'ntfs-beginning', 'fat32-first', 'exfat-first') {
     "=== $case"; $fs = ($case -split '-')[0]; $file = "$base\$case.vhd"; $gpt = $case -match 'gpt|two'
-    $parts = if ($fs -eq 'two') { @(@('ntfs', 400), @('exfat', 500)) } else { , @($fs, 600) }
+    $parts = @(); if ($fs -eq 'two') { $parts += , @('ntfs', 400); $parts += , @('exfat', 500) } else { $parts += , @($fs, $(if ($case -match 'beginning') { 1197 } else { 600 })) }
     Run-DiskScript (@("create vdisk file=`"$file`" maximum=1200 type=fixed", 'attach vdisk') + $(if ($gpt) { 'convert gpt' } else { 'convert mbr' }))
     $k = 0
     foreach ($p in $parts) {
@@ -22,6 +22,13 @@ foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'n
     if ($case -match 'beginning') {
         # The first megabytes of the disk are overwritten as well, as by a tool that writes a new system there.
         Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'; $s = [IO.File]::OpenWrite($file); $s.Position = 0; $s.Write((New-Object byte[] (1MB + 8192)), 0, 1MB + 8192); $s.Close(); Run-DiskScript "select vdisk file=`"$file`"", 'attach vdisk'; Start-Sleep 2
+        $disk = (Get-Disk | Where-Object Location -eq $file).Number
+    }
+    if ($case -match 'first') {
+        # Only the very first sector of the partition is gone; the spare header has to do.
+        Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'; $s = [IO.File]::Open($file, 'Open', 'ReadWrite'); $h = New-Object byte[] 512; $at = -1
+        for ($i = 0; $i -lt 8192; $i++) { $s.Position = 512L * $i; $null = $s.Read($h, 0, 512); if ($h[510] -eq 0x55 -and $h[511] -eq 0xAA -and [Text.Encoding]::ASCII.GetString($h, 3, 5) -match 'MSDOS|EXFAT') { $at = $i; break } }
+        "first sector of the partition: $at"; $s.Position = 512L * $at; $s.Write((New-Object byte[] 512), 0, 512); $s.Close(); Run-DiskScript "select vdisk file=`"$file`"", 'attach vdisk'; Start-Sleep 2
         $disk = (Get-Disk | Where-Object Location -eq $file).Number
     }
     Start-Sleep 2; $watch = [Diagnostics.Stopwatch]::StartNew(); $found = @(& $Cli recover partitions | Where-Object { $_ -match "PhysicalDrive$disk\|" })

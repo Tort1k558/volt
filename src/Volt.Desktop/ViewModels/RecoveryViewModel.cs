@@ -152,7 +152,7 @@ public sealed class RecoveryViewModel : PageViewModel
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
     public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " : "") + Loc.T($"rec.chance.{Drive.Chance}.text") + (Drive.Chance is "hdd" or "ssd" or "unknown" && Drive.Root.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? " " + Loc.T("rec.chance.system") : "");
-    public string ChanceKind => Drive?.Chance switch { "locked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" => "ok", "ssd" or "raw" => "warn", _ => "info" };
+    public string ChanceKind => Drive?.Chance switch { "locked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" or "lost" => "ok", "ssd" or "raw" or "gap" => "warn", _ => "info" };
     public bool ByContent { get => _content; set => Set(ref _content, value); }
 
     public override void OnShown() { if (!Running && !HasResult) _ = LoadAsync(); }

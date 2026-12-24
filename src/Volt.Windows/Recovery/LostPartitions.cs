@@ -92,23 +92,53 @@ public static unsafe class LostPartitions
         return found;
     }
 
-    /// <summary>Windows begins partitions at whole megabytes, older systems at sector 63. Small ones of Windows itself come first.</summary>
+    /// <summary>
+    /// Windows begins partitions at whole megabytes, on small disks at 64 KB, and memory cards begin at odd sectors. So every
+    /// sector of the first megabytes is looked at, and then each whole megabyte: small partitions of Windows itself come first.
+    /// </summary>
     private static LostPartition? Beginning(IBlockSource disk, long from, long to)
     {
-        var places = new List<long> { from };
-        if (from == 0) places.Add(63 * 512);
-        for (long at = (from / MiB + 1) * MiB, end = Math.Min(to, from + 1024 * MiB); at < end; at += MiB) places.Add(at);
+        var block = new byte[MiB];
         var header = new byte[512];
-        foreach (long at in places)
+        for (long at = from, near = Math.Min(to, from + 8 * MiB); at < near; at += MiB)
+        {
+            disk.Read(at, block);
+            for (int k = 0; k + 512 <= block.Length; k += 512)
+            {
+                if (block[k + 510] != 0x55 || block[k + 511] != 0xAA) continue;
+                block.AsSpan(k, 512).CopyTo(header);
+                if (Volume(disk, header, at + k, from, to) is { } p) return p;
+            }
+        }
+        for (long at = (from / MiB + 8) * MiB, end = Math.Min(to, from + 1024 * MiB); at < end; at += MiB)
         {
             disk.Read(at, header);
-            if (Described(header) is not { } d || d.Length < 16 * MiB || at + d.Length > to + MiB) continue;
-            long length = Math.Min(d.Length, to - at);
-            try { LostVolume.Open(new PartSource(disk, at, length)); } // the tables must be there as well
-            catch (Exception ex) when (ex is IOException or NotSupportedException or OverflowException or ArgumentException) { continue; }
-            return new(0, at, length, d.FileSystem);
+            if (Volume(disk, header, at, from, to) is { } p) return p;
         }
         return null;
+    }
+
+    /// <summary>The volume a header belongs to: its own place, or a little before it when the header is a spare one.</summary>
+    private static LostPartition? Volume(IBlockSource disk, byte[] header, long at, long from, long to)
+    {
+        if (Described(header) is not { } d || d.Length < 16 * MiB) return null;
+        int sector = d.FileSystem == "exFAT" ? 1 << header[108] : BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(11));
+        // Every header tells where its partition begins on the disk.
+        long told = d.FileSystem == "exFAT" ? BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(64)) : BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(28));
+        told = told is > 0 and < 1L << 50 ? told * sector : -1;
+        bool spare = told >= from && (at - told == 6 * sector || at - told == 12 * sector);
+        if (!spare && told != at && at % (64 << 10) != 0) return null; // left from something else
+        long start = spare ? told : at;
+        if (start + d.Length > to + MiB) return null;
+        var part = new PartSource(disk, start, Math.Min(d.Length, to - start));
+        try
+        {
+            // The tables must be there as well.
+            if (spare) { if (DamagedVolume.BySpareHeader(part) is null) return null; }
+            else LostVolume.Open(part);
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or OverflowException or ArgumentException) { return null; }
+        return new(0, start, part.Length, d.FileSystem);
     }
 
     private static LostPartition? End(IBlockSource disk, long from, long to)
