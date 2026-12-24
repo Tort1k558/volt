@@ -1,0 +1,140 @@
+// How long does File recovery need for the tables of a large memory card? The card exists only in memory: 256 GB with
+// 100 000 files, of which nothing but tables and folders is kept. Reads are counted; a card needs about 0.5 ms for each and
+// delivers 90 MB/s. Run by large-flash.ps1; the assembly is called Volt.Tests to see the internals.
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Text;
+using Volt.Windows.Recovery;
+
+foreach (string kind in args[0].Split(','))
+    foreach (string damage in args[1].Split(','))
+    {
+        using var card = kind == "fat32" ? Cards.Fat32(damage) : Cards.ExFat(damage);
+        GC.Collect(); long before = GC.GetTotalMemory(true); var peak = new Peak();
+        void Step(string name, Action work)
+        {
+            card.Reads = 0; card.Bytes = 0; var w = Stopwatch.StartNew(); work();
+            Console.WriteLine($"  {name,-8} {w.Elapsed.TotalSeconds,6:0.00} s of calculation, {card.Reads,8:N0} reads, {card.Bytes / 1048576.0,7:0} MB, on a card about {w.Elapsed.TotalSeconds + card.Reads * 0.0005 + card.Bytes / 90e6,6:0.0} s");
+        }
+        Console.WriteLine($"{kind}, {damage}:");
+        LostVolume volume = null!; List<LostFile> files = [];
+        Step("open", () => volume = FileRecovery.Open(card));
+        if (args.Length < 3) Step("inspect", () => volume.Inspect(default));
+        Step("list", () => files = volume.Deleted(_ => { }, default));
+        if (kind == "fat32") Console.WriteLine($"  deleted files at their right place: {files.Count(f => !f.Existing && f.Position >= 0 && Cards.Places.TryGetValue(int.Parse(f.Name.AsSpan(1, 7)), out long at) && at == f.Position):N0} of {files.Count(f => !f.Existing):N0}");
+        Console.WriteLine($"  {files.Count:N0} files listed, {files.Count(f => f.Existing):N0} of them existing; memory {(peak.Stop() - before) >> 20} MB at most");
+    }
+
+sealed class Peak
+{
+    private long _most; private volatile bool _stop; private readonly Thread _t;
+    public Peak() { _t = new(() => { while (!_stop) { _most = Math.Max(_most, GC.GetTotalMemory(false)); Thread.Sleep(5); } }) { IsBackground = true }; _t.Start(); }
+    public long Stop() { _stop = true; _t.Join(); return _most; }
+}
+
+sealed class Card(long length) : IBlockSource
+{
+    private readonly Dictionary<long, byte[]> _pages = [];
+    public long Reads, Bytes;
+    public long Length => length;
+    public long BadBytes => 0;
+    public void Read(long offset, Span<byte> buffer)
+    {
+        Reads++; Bytes += buffer.Length; buffer.Clear();
+        for (int at = 0; at < buffer.Length;)
+        {
+            long page = (offset + at) >> 12; int inside = (int)((offset + at) & 4095), n = Math.Min(4096 - inside, buffer.Length - at);
+            if (_pages.TryGetValue(page, out var p)) p.AsSpan(inside, n).CopyTo(buffer[at..]);
+            at += n;
+        }
+    }
+    public void Write(long offset, ReadOnlySpan<byte> data)
+    {
+        for (int at = 0; at < data.Length;)
+        {
+            long page = (offset + at) >> 12; int inside = (int)((offset + at) & 4095), n = Math.Min(4096 - inside, data.Length - at);
+            if (data.Slice(at, n).ContainsAnyExcept((byte)0)) { if (!_pages.TryGetValue(page, out var p)) _pages[page] = p = new byte[4096]; data.Slice(at, n).CopyTo(p.AsSpan(inside)); }
+            at += n;
+        }
+    }
+    public void Dispose() { }
+}
+
+static class Cards
+{
+    private const long Size = 256L << 30;
+    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 0, 0, 1];
+    public static readonly Dictionary<int, long> Places = [];
+    private const int Folders = 500, Files = 100_000, InOne = 20_000; // one folder is as full as that of an action camera
+
+    /// <summary>Calls back for each file: folder, number, clusters, deleted. Every tenth file is in pieces.</summary>
+    private static IEnumerable<(int Folder, int Number, uint Need, bool Deleted, bool Pieces)> Plan(uint clusters)
+    {
+        for (int i = 0; i < Files; i++) yield return (i < InOne ? 0 : 1 + i % (Folders - 1), i, 1 + (uint)(i * 7919L % (clusters / Files * 3 / 2)), i % 10 == 3, i % 10 == 7);
+    }
+
+    public static Card Fat32(string damage)
+    {
+        const int cluster = 32 << 10; var card = new Card(Size); uint sectors = (uint)(Size / 512), clusters = (uint)(Size / cluster), fatSectors = (clusters + 2) * 4 / 512 + 1; long fat = 32 * 512, begin = fat + 2L * fatSectors * 512;
+        clusters = (uint)((Size - begin) / cluster); var table = new uint[clusters + 2]; uint next = 2;
+        var b = new byte[512]; BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(11), 512); b[13] = 64; b[14] = 32; b[16] = 2; BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(32), sectors); BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(36), fatSectors); b[44] = 2; b[510] = 0x55; b[511] = 0xAA; card.Write(0, b);
+        var folders = new (List<uint> Chain, MemoryStream Data)[Folders + 1]; // the last one is the main folder
+        uint Take() { uint c = next++; table[c] = 0x0FFFFFFF; return c; }
+        byte[] Entry(string name, byte attr, uint start, uint size, int second)
+        {
+            var e = new byte[32]; Encoding.ASCII.GetBytes(name).CopyTo(e, 0); e[11] = attr; ushort date = (ushort)((46 << 9) | (1 + second / 86400 % 12) << 5 | 1), time = (ushort)(second / 3600 % 24 << 11 | second / 60 % 60 << 5 | second % 60 / 2);
+            foreach (int at in new[] { 14, 22 }) BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(at), time); foreach (int at in new[] { 16, 18, 24 }) BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(at), date);
+            BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(20), (ushort)(start >> 16)); BinaryPrimitives.WriteUInt16LittleEndian(e.AsSpan(26), (ushort)start); BinaryPrimitives.WriteUInt32LittleEndian(e.AsSpan(28), size); return e;
+        }
+        // Windows enters a file before it writes the content, so a full folder grows in front of that file.
+        void Room(int folder) { var (chain, data) = folders[folder]; if (data.Length == (long)chain.Count * cluster) { uint c = Take(); table[chain[^1]] = c; chain.Add(c); } }
+        void Add(int folder, byte[] e) { Room(folder); folders[folder].Data.Write(e); }
+        folders[Folders] = ([Take()], new());
+        for (int i = 0; i < Folders; i++) { folders[i] = ([Take()], new()); Add(Folders, Entry($"DIR{i:00000}   ", 0x10, folders[i].Chain[0], 0, i)); Add(i, Entry(".          ", 0x10, folders[i].Chain[0], 0, i)); Add(i, Entry("..         ", 0x10, 0, 0, i)); }
+        foreach (var x in Plan(clusters))
+        {
+            Room(x.Folder);
+            uint start = next, last = 0;
+            card.Write(begin + (start - 2L) * cluster, Jpeg);
+            for (uint k = 0; k < x.Need; k++) { if (x.Pieces && k % 16 == 15) next += 3; uint c = next++; if (last != 0) table[last] = c; table[c] = 0x0FFFFFFF; last = c; }
+            var e = Entry($"F{x.Number:0000000}JPG", 0x20, start, x.Need * cluster - 100, x.Number * 7);
+            Places[x.Number] = begin + (start - 2L) * cluster;
+            if (x.Deleted) { e[0] = 0xE5; e[20] = e[21] = 0; for (uint c = start; c is >= 2 and < 0x0FFFFFF0;) { uint n = table[c]; table[c] = 0; c = n; } }
+            Add(x.Folder, e);
+        }
+        foreach (var (chain, data) in folders) { var d = data.ToArray(); for (int i = 0; i < chain.Count; i++) card.Write(begin + (chain[i] - 2L) * cluster, d.AsSpan(Math.Min(d.Length, i * cluster), Math.Max(0, Math.Min(cluster, d.Length - i * cluster)))); }
+        var raw = new byte[table.Length * 4]; Buffer.BlockCopy(table, 0, raw, 0, raw.Length); raw[0] = 0xF8; if (damage is "sound" or "first") card.Write(fat + fatSectors * 512L, raw); if (damage == "sound") card.Write(fat, raw);
+        return card;
+    }
+
+    public static Card ExFat(string damage)
+    {
+        const int shift = 17, cluster = 1 << shift; var card = new Card(Size); const long fat = 1 << 20; long begin = 16L << 20; uint clusters = (uint)((Size - begin) / cluster); var table = new uint[clusters + 2]; var used = new byte[(clusters + 7) / 8]; uint next = 2;
+        uint Take(uint n = 1) { uint c = next; next += n; for (uint k = c; k < next; k++) used[(k - 2) >> 3] |= (byte)(1 << (int)((k - 2) & 7)); return c; }
+        uint map = Take((uint)(used.Length / cluster + 1)), letters = Take(), root = Take(); table[root] = uint.MaxValue;
+        var folders = new (List<uint> Chain, MemoryStream Data)[Folders + 1]; folders[Folders] = ([root], new());
+        byte[] Set(string name, byte attr, uint start, long size, bool whole, int second)
+        {
+            var d = new byte[96]; d[0] = 0x85; d[1] = 2; d[4] = attr; ushort date = (ushort)((46 << 9) | (1 + second / 86400 % 12) << 5 | 1), time = (ushort)(second / 3600 % 24 << 11 | second / 60 % 60 << 5 | second % 60 / 2);
+            for (int at = 8; at < 20; at += 4) { BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(at), time); BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(at + 2), date); }
+            d[32] = 0xC0; d[33] = (byte)(whole ? 3 : 1); d[35] = (byte)name.Length; d[64] = 0xC1; Encoding.Unicode.GetBytes(name).CopyTo(d, 66);
+            BinaryPrimitives.WriteInt64LittleEndian(d.AsSpan(40), size); BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(52), start); BinaryPrimitives.WriteInt64LittleEndian(d.AsSpan(56), size);
+            ushort sum = 0; for (int i = 0; i < 96; i++) if (i is not (2 or 3)) sum = (ushort)((sum << 15 | sum >> 1) + d[i]); BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(2), sum); return d;
+        }
+        var head = new byte[64]; head[0] = 0x81; BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(20), map); BinaryPrimitives.WriteInt64LittleEndian(head.AsSpan(24), used.Length); head[32] = 0x82; BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(52), letters); BinaryPrimitives.WriteInt64LittleEndian(head.AsSpan(56), 5836); folders[Folders].Data.Write(head);
+        long[] length = new long[Folders]; foreach (var x in Plan(clusters)) length[x.Folder] += 96;
+        for (int i = 0; i < Folders; i++) { uint n = (uint)((length[i] + cluster) / cluster), first = Take(); folders[i] = ([first], new()); for (uint k = 1; k < n; k++) { next += 5; uint c = Take(); table[folders[i].Chain[^1]] = c; folders[i].Chain.Add(c); } table[folders[i].Chain[^1]] = uint.MaxValue; folders[Folders].Data.Write(Set($"DIR{i:00000}", 0x10, first, n * (long)cluster, n == 1, i)); }
+        foreach (var x in Plan(clusters))
+        {
+            uint start = next, last = 0;
+            if (x.Pieces) for (uint k = 0; k < x.Need; k++) { if (k % 16 == 15) next += 3; uint c = Take(); if (last != 0) table[last] = c; table[c] = uint.MaxValue; last = c; } else Take(x.Need);
+            var s = Set($"F{x.Number:0000000}.JPG", 0x20, start, x.Need * (long)cluster - 100, !x.Pieces || x.Need < 16, x.Number * 7);
+            if (x.Deleted) { for (int k = 0; k < 96; k += 32) s[k] &= 0x7F; for (uint c = start; c < next; c++) used[(c - 2) >> 3] &= (byte)~(1 << (int)((c - 2) & 7)); }
+            folders[x.Folder].Data.Write(s);
+        }
+        foreach (var (chain, data) in folders) { var d = data.ToArray(); for (int i = 0; i < chain.Count; i++) card.Write(begin + (chain[i] - 2L) * cluster, d.AsSpan(Math.Min(d.Length, i * cluster), Math.Max(0, Math.Min(cluster, d.Length - i * cluster)))); }
+        card.Write(begin + (map - 2L) * cluster, used); var raw = new byte[table.Length * 4]; Buffer.BlockCopy(table, 0, raw, 0, raw.Length); if (damage == "sound") card.Write(fat, raw);
+        var b = new byte[512]; "EXFAT   "u8.CopyTo(b.AsSpan(3)); BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(80), (uint)(fat / 512)); BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(88), (uint)(begin / 512)); BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(92), clusters); BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(96), root); b[108] = 9; b[109] = shift - 9; b[510] = 0x55; b[511] = 0xAA; card.Write(0, b);
+        return card;
+    }
+}

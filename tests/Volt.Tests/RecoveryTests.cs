@@ -405,6 +405,32 @@ public class RecoveryTests
         Assert.All(found, f => Assert.True(f.Guessed && f.State != LostState.Whole)); // it is a guess, and it says so
     }
 
+    /// <summary>On a damaged drive the header may claim anything. Volt must go on searching instead of failing.</summary>
+    [Fact]
+    public void A_header_that_lies_never_ends_the_search()
+    {
+        var (drive, _) = TwoTables();
+        var random = new Random(11);
+        for (int i = 0; i < 400; i++)
+        {
+            var d = drive.ToArray();
+            for (int k = 0; k < 1 + i % 4; k++) d[random.Next(11, 90)] = (byte)random.Next(256);
+            var volume = FileRecovery.Open(new MemorySource(d));
+            volume.Inspect(default);
+            volume.Deleted(_ => { }, default);
+        }
+        for (int i = 0; i < 400; i++)
+        {
+            var d = drive.ToArray();
+            random.NextBytes(d.AsSpan(64, 60));
+            "EXFAT   "u8.CopyTo(d.AsSpan(3));
+            if (i % 2 == 0) (d[108], d[109]) = (9, (byte)random.Next(6));
+            var volume = FileRecovery.Open(new MemorySource(d));
+            volume.Inspect(default);
+            volume.Deleted(_ => { }, default);
+        }
+    }
+
     [Fact]
     public void An_encrypted_drive_is_not_taken_for_a_damaged_one()
     {

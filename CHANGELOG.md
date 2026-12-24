@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.97.0-alpha.1] — 2026-12-24
+
+### Changed
+- **Searching a large FAT32 card for deleted files is many times faster.** Windows erases half of the address when it deletes a file, and Volt looked at every place that remained possible, more than a hundred per file on a card of 256 GB. It now looks first where Windows was writing at that time, which the existing files tell, and stops when the content fits.
+- Without a readable table far less is read to find where a folder goes on.
+
+### Fixed
+- A damaged header with impossible sizes could end the search with an error.
+
+### Tested
+- On a card of 256 GB with 100,000 files that exists only in memory (new: `tools/dev/large-flash.ps1`): 10,500 reads instead of 433,500 for 10,000 deleted files, on a real card about 6 seconds instead of almost 4 minutes by calculation. All 9,999 listed files were at their right place before and after. The inspection for damage takes about a second. 800 headers with random values are a test now. No real card was used.
+
+### По-русски
+- **Поиск удалённых файлов на больших картах FAT32 ускорен во много раз**: по расчёту 6 секунд вместо почти 4 минут на карте 256 ГБ.
+- Повреждённый заголовок с невозможными размерами больше не прерывает поиск ошибкой.
+
 ## [0.96.0-alpha.1] — 2026-12-24
 
 ### Added

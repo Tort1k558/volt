@@ -42,6 +42,10 @@ internal sealed class FatVolume : LostVolume
         if (Clusters is <= 0 or > 0x0FFFFFF5) throw new IOException("The file system header is damaged.");
         _fat32 = Clusters >= 65525;
         _rootCluster = _fat32 ? U32(b, 44) : 0;
+        // A damaged header may claim anything: no more clusters than the table has room for, and no table larger than there can be.
+        long tableBytes = fatSectors * sector, room = (_fat32 ? tableBytes / 4 : Clusters >= 4085 ? tableBytes / 2 : tableBytes * 2 / 3 - 1) - 2;
+        if (room <= 0 || tableBytes > 1L << 30 || _rootOffset > source.Length) throw new IOException("The file system header is damaged.");
+        Clusters = Math.Min(Clusters, room);
 
         // FAT32 may keep only one of the copies up to date.
         bool mirrored = !_fat32 || (b[40] & 0x80) == 0;
@@ -336,6 +340,11 @@ internal sealed class FatVolume : LostVolume
     private bool EntriesAt(uint c, HashSet<uint> taken, byte[] buffer)
     {
         if (!Exists(c) || _fat[c] != 0 || taken.Contains(c)) return false;
+        // The beginning is enough to turn down nearly everything; clusters are up to 64 times as large.
+        Span<byte> head = stackalloc byte[512];
+        Source.Read(Offset(c), head);
+        if (head[0] == '.' || !Entries(head)) return false;
+        if (buffer.Length <= head.Length) { head[..buffer.Length].CopyTo(buffer); return true; }
         Source.Read(Offset(c), buffer);
         // "." begins a folder of its own and never continues another one.
         return buffer[0] != '.' && Entries(buffer);
@@ -493,6 +502,7 @@ internal sealed class FatVolume : LostVolume
         var open = new List<((Item Item, string Path, uint Near) File, List<uint> Places)>();
         var taken = new HashSet<uint>();
         var head = new byte[512];
+        var known = anchors.OrderBy(a => a.Time).ToList();
         void Place((Item Item, string Path, uint Near) file, uint start)
         {
             placed.Add((file, start));
@@ -513,6 +523,17 @@ internal sealed class FatVolume : LostVolume
             string extension = LostFile.ExtensionOf(file.Item.Name);
             var fits = new List<uint>();
             var filled = new List<uint>();
+            // Every candidate costs a read, and a large card has more than a hundred. The files that exist tell where Windows
+            // was writing at that time: when the content there fits the type, the others need not be looked at.
+            if (known.Count > 0 && file.Item.Created is { } then && FileCheck.Knows(extension) && Nearest(known, then) is { } near)
+            {
+                uint close = free.MinBy(c => Math.Abs((long)c - near));
+                if (Math.Abs((long)close - near) < 16384)
+                {
+                    Source.Read(Offset(close), head);
+                    if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close); continue; }
+                }
+            }
             foreach (uint c in free)
             {
                 Source.Read(Offset(c), head);
@@ -651,6 +672,7 @@ internal sealed class ExFatVolume : LostVolume
         ClusterBase = (long)U32(b, 88) << sectorShift;
         Clusters = U32(b, 92);
         _root = U32(b, 96);
+        if (Clusters <= 0 || Clusters * Cluster > source.Length * 1.05 || ClusterBase >= source.Length) throw new IOException("The file system header is damaged.");
         var raw = new byte[(Clusters + 2) * 4];
         for (int at = 0; at < raw.Length; at += 1 << 20) source.Read(fatOffset + at, raw.AsSpan(at, Math.Min(1 << 20, raw.Length - at)));
         _fat = new uint[Clusters + 2];
