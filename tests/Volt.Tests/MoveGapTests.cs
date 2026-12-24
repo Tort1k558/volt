@@ -55,4 +55,21 @@ public class MoveGapTests
         Assert.Equal("saved through the link", File.ReadAllText(Path.Combine(source, "small.txt")));
         Assert.False(Directory.Exists(target));
     });
+
+    /// <summary>Hugging Face fills its folder with links; the button for the move stood there and then refused.</summary>
+    [Fact]
+    public void What_cannot_be_moved_is_known_before_it_is_offered() => With((source, target) =>
+    {
+        Assert.Equal("", FolderMover.Obstacle(source));
+        string link = Path.Combine(source, "inner", "link");
+        FolderMover.CreateJunction(link, Path.GetDirectoryName(target)!);
+        try { Assert.Equal("links", FolderMover.Obstacle(source)); }
+        finally { Directory.Delete(link); }
+        Assert.Equal("missing", FolderMover.Obstacle(source + "-not-there"));
+        var advice = new Volt.Desktop.ViewModels.SpaceAdvice(new("models", "Hugging Face", source, 1L << 30, Obstacle: "links"), null!);
+        Assert.False(advice.CanMove);
+        Assert.False(advice.NoTarget);
+        Assert.False(advice.HasAction);
+        Assert.Contains("HF_HOME", advice.Text);
+    });
 }

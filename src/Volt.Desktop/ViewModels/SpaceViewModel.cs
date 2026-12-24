@@ -41,13 +41,14 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
         "docker" => Loc.T(VirtualDisk.DockerRunning() ? "space.text.docker.running" : "space.text.docker"),
         "pagefile" when owner.PageAdvice is { Kind: "short" } a => Loc.F("space.text.pagefile.short", a.Shortages) + a.Grown,
         "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)) + a.Grown,
+        "models" when finding.Obstacle.Length > 0 => Loc.T("space.error." + finding.Obstacle).TrimEnd(':') + "." + (finding.Name == "Hugging Face" ? " " + Loc.T("space.text.models.hf") : ""),
         "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
         "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
         _ => Loc.T($"space.text.{finding.Kind}"),
     };
 
-    public bool CanMove => finding.Kind == "models" && Targets.Count > 0;
-    public bool NoTarget => finding.Kind == "models" && Targets.Count == 0;
+    public bool CanMove => finding.Kind == "models" && finding.Obstacle.Length == 0 && Targets.Count > 0;
+    public bool NoTarget => finding.Kind == "models" && finding.Obstacle.Length == 0 && Targets.Count == 0;
     public string NoTargetText => Loc.F("space.noTarget", Bytes(finding.Bytes));
     /// <summary>Drives with enough room for this folder.</summary>
     public IReadOnlyList<TargetDrive> Targets => field ??= owner.Drives.Where(d => d.Free >= finding.Bytes + FolderMover.Reserve).ToList();

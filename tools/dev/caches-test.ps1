@@ -5,7 +5,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This clears caches and runs on the 
 $ErrorActionPreference = 'Continue'; $work = 'C:\t\volt-caches'; New-Item -ItemType Directory "$work\p", "$work\w" -Force | Out-Null
 $management = (Select-String "$PSScriptRoot\..\..\Directory.Packages.props" -Pattern 'Include="System\.Management" Version="([^"]+)"').Matches[0].Groups[1].Value
 "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><AssemblyName>Volt.Tests</AssemblyName><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include=`"Volt.Windows`"><HintPath>$Library\Volt.Windows.dll</HintPath></Reference><PackageReference Include=`"System.Management`" Version=`"$management`"/></ItemGroup></Project>" | Set-Content "$work\p\c.csproj" -Encoding utf8
-'foreach (var (n, p, c) in Volt.Windows.Space.SpaceAdvisor.DeveloperCaches()) Console.WriteLine($"{n}|{p}|{c}");' | Set-Content "$work\p\Program.cs" -Encoding utf8
+'if (args.Length > 0) { Console.WriteLine(Volt.Windows.Space.FolderMover.Obstacle(args[0])); return; } foreach (var (n, p, c) in Volt.Windows.Space.SpaceAdvisor.DeveloperCaches()) Console.WriteLine($"{n}|{p}|{c}");' | Set-Content "$work\p\Program.cs" -Encoding utf8
 $b = dotnet build "$work\p\c.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -Unique -First 5 | ForEach-Object Line; exit 1 }
 $known = @{}; & (Get-ChildItem "$work\p\bin" -Recurse -Filter Volt.Tests.exe | Select-Object -First 1).FullName | ForEach-Object { $x = $_ -split '\|'; $known[$x[0]] = @($x[1], $x[2]) }
 Set-Location "$work\w"; $env:COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'
@@ -32,3 +32,10 @@ foreach ($x in $tools) {
     $right = $own.StartsWith($path, [StringComparison]::OrdinalIgnoreCase); $freed = $before -gt 5 -and $after -lt $before * 0.1
     "$(if ($right -and $freed) { 'ok   ' } else { 'WRONG' }) ${name}: $before -> $after MB by '$command' (exit $code)$(if (-not $right) { "; the tool says $own, Volt $path" })$(if (-not $freed) { "; said: $said; filling said: $made" })"
 }
+# A real folder of Hugging Face: is it known beforehand that it cannot be moved?
+python -m pip install --quiet huggingface_hub 2>&1 | Out-Null
+$env:HF_HUB_CACHE = "$work\hub"; $env:PYTHONIOENCODING = 'utf-8'
+python -c "from huggingface_hub import snapshot_download; snapshot_download('hf-internal-testing/tiny-random-bert')" 2>&1 | Out-Null
+$links = @(Get-ChildItem "$work\hub" -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count
+$said = & (Get-ChildItem "$work\p\bin" -Recurse -Filter Volt.Tests.exe | Select-Object -First 1).FullName "$work\hub"
+"$(if ($links -gt 0 -and $said -eq 'links') { 'ok   ' } else { 'WRONG' }) Hugging Face: $links links, Volt says '$said'"

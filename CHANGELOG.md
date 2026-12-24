@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.137.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **"Disk space" no longer offers a move that is refused afterwards.** Folders of models with links inside, as Hugging Face makes them, cannot be moved safely. Volt now says so at once, and how to keep new models on another drive.
+- The command for the cache of uv removed only what was not used. It now clears the cache, as the text promises. For pnpm, which has no such command, the page says that less may be freed than shown.
+- Disks of WSL and Docker count with the room they take and not with their length, which can be larger.
+
+### Tested
+- All seven commands that clear caches are now run for real on the servers of GitHub, and a real folder of Hugging Face is recognised there. A real disk of WSL was not at hand.
+
+### По-русски
+- **Volt не предлагает перенести папку, если перенос всё равно откажется**, например модели Hugging Face, и подсказывает, что делать.
+- Команда очистки кеша uv теперь действительно очищает его.
+
 ## [0.136.0-alpha.1] — 2026-12-24
 
 ### Fixed

@@ -9,7 +9,8 @@ namespace Volt.Windows.Space;
 /// <param name="Name">Program name, for example "ComfyUI"; empty when the kind says it all.</param>
 /// <param name="Reclaimable">Bytes known to be free for the taking inside (Docker build cache), or null.</param>
 /// <param name="Command">Command that clears a re-downloadable cache, or "".</param>
-public sealed record SpaceFinding(string Kind, string Name, string Path, long Bytes, long? Reclaimable = null, string Command = "");
+/// <param name="Obstacle">Why the folder cannot be moved ("links", "cloud", "access"), or "".</param>
+public sealed record SpaceFinding(string Kind, string Name, string Path, long Bytes, long? Reclaimable = null, string Command = "", string Obstacle = "");
 
 /// <summary>
 /// Finds the usual large residents of a full system drive by their well-known locations: AI models, Docker and WSL
@@ -28,7 +29,7 @@ public static class SpaceAdvisor
             token.ThrowIfCancellationRequested();
             if (!path.StartsWith(system, StringComparison.OrdinalIgnoreCase) || FolderMover.IsLink(path)) return;
             long bytes = DiskUsage.Measure(path, token);
-            if (bytes >= Minimum) found.Add(new(kind, name, path, bytes, Command: command));
+            if (bytes >= Minimum) found.Add(new(kind, name, path, bytes, Command: command, Obstacle: kind == "models" ? FolderMover.Obstacle(path) : ""));
         }
 
         foreach (var (name, path) in ModelFolders()) AddFolder("models", name, path);
