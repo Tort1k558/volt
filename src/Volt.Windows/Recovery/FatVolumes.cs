@@ -505,15 +505,16 @@ internal sealed class FatVolume : LostVolume
     private List<((Item Item, string Path, uint Near) File, uint Start)> Locate(List<(Item Item, string Path, uint Near)> files, List<(DateTime Time, uint Start)> anchors, CancellationToken token)
     {
         var placed = new List<((Item, string, uint), uint)>();
-        var open = new List<((Item Item, string Path, uint Near) File, List<uint> Places)>();
+        // Seen: the places are already the best kind there is. Otherwise nobody has looked at them yet.
+        var open = new List<((Item Item, string Path, uint Near) File, List<uint> Places, bool Seen)>();
         var taken = new HashSet<uint>();
         var head = new byte[512];
         var known = anchors.OrderBy(a => a.Time).ToList();
-        void Place((Item Item, string Path, uint Near) file, uint start)
+        void Place((Item Item, string Path, uint Near) file, uint start, List<(DateTime Time, uint Start)> notes)
         {
             placed.Add((file, start));
             if (!Exists(start) || _fat[start] != 0) return;
-            if (file.Item.Created is { } born) anchors.Add((born, start));
+            if (file.Item.Created is { } born) notes.Add((born, start));
             // Only the space next to the start is certain enough to keep others away.
             for (long n = Math.Min(1024, (file.Item.Size + Cluster - 1) / Cluster), c = start; n > 0 && c < _fat.Length; c++) if (_fat[c] == 0) { taken.Add((uint)c); n--; }
         }
@@ -522,58 +523,91 @@ internal sealed class FatVolume : LostVolume
             token.ThrowIfCancellationRequested();
             uint start = file.Item.Start;
             // Only marking an entry as deleted costs it the upper half; in a folder that was dropped whole it is still there.
-            if (!_fat32 || start >> 16 != 0 || !file.Item.Marked || _fat.Length <= 65536) { Place(file, start); continue; }
+            if (!_fat32 || start >> 16 != 0 || !file.Item.Marked || _fat.Length <= 65536) { Place(file, start, anchors); continue; }
             var free = Candidates(start).Where(c => _fat[c] == 0).ToList();
-            if (free.Count == 0) { Place(file, start); continue; }
-            if (free.Count == 1) { Place(file, free[0]); continue; }
+            if (free.Count == 0) { Place(file, start, anchors); continue; }
+            if (free.Count == 1) { Place(file, free[0], anchors); continue; }
             string extension = LostFile.ExtensionOf(file.Item.Name);
             var fits = new List<uint>();
             var filled = new List<uint>();
             // Every candidate costs a read, and a large card has more than a hundred. The files that exist tell where Windows
             // was writing at that time: when the content there fits the type, the others need not be looked at.
-            if (known.Count > 0 && file.Item.Created is { } then && FileCheck.Knows(extension) && Nearest(known, then) is { } near)
+            if (known.Count > 0 && file.Item.Created is { } then && Nearest(known, then)?.Start is { } near)
             {
                 uint close = free.MinBy(c => Math.Abs((long)c - near));
                 if (Math.Abs((long)close - near) < 16384)
                 {
+                    // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
+                    if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
                     Source.Read(Offset(close), head);
-                    if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close); continue; }
+                    if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); continue; }
                 }
             }
             foreach (uint c in free)
             {
-                Source.Read(Offset(c), head);
-                var content = head.AsSpan(0, (int)Math.Min(head.Length, file.Item.Size));
-                if (FileCheck.HeaderFits(extension, head) == true || FileCheck.IsText(extension, content) == true) fits.Add(c);
-                if (content.ContainsAnyExcept((byte)0) && FileCheck.IsText(extension, content) != false) filled.Add(c);
+                var (fit, full) = Look(c, extension, file.Item.Size);
+                if (fit) fits.Add(c);
+                if (full) filled.Add(c);
             }
-            if (fits.Count == 1) Place(file, fits[0]);
-            else open.Add((file, fits.Count > 0 ? fits : filled.Count > 0 ? filled : free));
+            if (fits.Count == 1) Place(file, fits[0], anchors);
+            else open.Add((file, fits.Count > 0 ? fits : filled.Count > 0 ? filled : free, true));
         }
 
-        // The later ones profit from what is known about the earlier ones.
+        // The later ones profit from what is known about the earlier ones. They come in the order of time, so their own notes
+        // stay sorted; putting each into the long list took minutes with hundreds of thousands of files.
         anchors.Sort((x, y) => x.Time.CompareTo(y.Time));
-        foreach (var (file, places) in open.OrderBy(o => o.File.Item.Created ?? DateTime.MaxValue).ToList())
+        var later = new List<(DateTime Time, uint Start)>();
+        foreach (var (file, places, seen) in open.OrderBy(o => o.File.Item.Created ?? DateTime.MaxValue).ToList())
         {
             token.ThrowIfCancellationRequested();
-            var untouched = places.Where(c => !taken.Contains(c)).ToList();
-            uint expected = file.Item.Created is { } born && Nearest(anchors, born) is { } a ? a : file.Near;
-            uint best = (untouched.Count > 0 ? untouched : places).MinBy(c => Math.Abs((long)c - expected));
-            int before = anchors.Count;
-            Place(file, best);
-            if (anchors.Count > before) { var added = anchors[^1]; anchors.RemoveAt(anchors.Count - 1); int at = anchors.FindLastIndex(x => x.Time <= added.Time) + 1; anchors.Insert(at, added); }
+            uint expected = file.Near;
+            if (file.Item.Created is { } born)
+            {
+                var (one, two) = (Nearest(anchors, born), Nearest(later, born));
+                expected = (one is not { } x ? two : two is not { } y || (x.Time - born).Duration() <= (y.Time - born).Duration() ? one : two)?.Start ?? expected;
+            }
+            Place(file, seen ? Best(places, expected) : Search(file, places, expected), later);
         }
         return placed;
+
+        uint Best(List<uint> places, uint expected)
+        {
+            var untouched = places.Where(c => !taken.Contains(c)).ToList();
+            return (untouched.Count > 0 ? untouched : places).MinBy(c => Math.Abs((long)c - expected));
+        }
+        (bool Fits, bool Full) Look(uint c, string extension, long size)
+        {
+            Source.Read(Offset(c), head);
+            var content = head.AsSpan(0, (int)Math.Min(head.Length, size));
+            bool? text = FileCheck.IsText(extension, content);
+            return (FileCheck.HeaderFits(extension, head) == true || text == true, content.ContainsAnyExcept((byte)0) && text != false);
+        }
+        // The same choice as with all places looked at, but from the nearest outwards and only until it is certain: every look
+        // is a read, and there can be more than a hundred places for each of hundreds of thousands of files.
+        uint Search((Item Item, string Path, uint Near) file, List<uint> places, uint expected)
+        {
+            string extension = LostFile.ExtensionOf(file.Item.Name);
+            bool text = FileCheck.IsText(extension, "a"u8) is not null;
+            List<uint> fits = [], filled = [];
+            foreach (uint c in places.OrderBy(c => Math.Abs((long)c - expected)))
+            {
+                var (fit, full) = Look(c, extension, file.Item.Size);
+                if ((text ? fit : full) && !taken.Contains(c)) return c;
+                if (fit) fits.Add(c);
+                if (full) filled.Add(c);
+            }
+            return Best(fits.Count > 0 ? fits : filled.Count > 0 ? filled : places, expected);
+        }
     }
 
-    /// <summary>Start of the file created closest in time.</summary>
-    private static uint? Nearest(List<(DateTime Time, uint Start)> sorted, DateTime time)
+    /// <summary>The file created closest in time.</summary>
+    private static (DateTime Time, uint Start)? Nearest(List<(DateTime Time, uint Start)> sorted, DateTime time)
     {
         if (sorted.Count == 0) return null;
         int low = 0, high = sorted.Count;
         while (low < high) { int mid = (low + high) / 2; if (sorted[mid].Time < time) low = mid + 1; else high = mid; }
-        if (low == sorted.Count) return sorted[^1].Start;
-        return low == 0 || sorted[low].Time - time <= time - sorted[low - 1].Time ? sorted[low].Start : sorted[low - 1].Start;
+        if (low == sorted.Count) return sorted[^1];
+        return low == 0 || sorted[low].Time - time <= time - sorted[low - 1].Time ? sorted[low] : sorted[low - 1];
     }
 
     private List<Extent> Follow(uint start, long size)
