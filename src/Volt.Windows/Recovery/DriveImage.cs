@@ -15,8 +15,8 @@ internal interface ICopySource : IBlockSource
 }
 
 /// <param name="Missing">Bytes that could not be read; zeros stand in their place.</param>
-/// <param name="Stopped">Null when the copy is complete, otherwise "user", "full", "target" or "source".</param>
-/// <param name="Done">Share of the drive that was gone through, 0..1.</param>
+/// <param name="Stopped">Null when the copy is complete, otherwise "user", "full", "target", "source", or "large": there is room, but the file system of the target (FAT32) takes no file of this size. Then nothing is left there.</param>
+/// <param name="Done">Share of the drive that has really been read, 0..1. A drive that disappears is leapt over in great strides at first; that does not count.</param>
 public sealed record ImageResult(string Path, long Missing, string? Stopped, double Done);
 
 public readonly record struct ImageProgress(double Done, long Bytes, long Total, long Missing, bool Retrying);
@@ -56,15 +56,33 @@ public static class DriveImage
         return Copy(source, Path.Combine(folder, $"Volt copy {new string(root.Where(char.IsLetterOrDigit).Take(1).ToArray())}.img"), progress, token);
     }
 
+    /// <summary>
+    /// By what a drive is recognised when it comes back. Its header holds the number it got when it was formatted and never
+    /// changes, apart from a few bytes. More of the beginning must not count: as soon as Windows writes anything to FAT32 or
+    /// exFAT, the table of clusters there changes, and hours of copying would begin anew.
+    /// </summary>
+    /// <returns>The mark, and the one versions up to 0.140 made.</returns>
+    internal static (string Mark, string Earlier) Marks(byte[] first)
+    {
+        static string Hash(ReadOnlySpan<byte> d) => Convert.ToHexString(SHA256.HashData(d))[..16];
+        string earlier = Hash(first);
+        if (LostPartitions.Described(first) is not { } d) return (earlier, earlier);
+        var header = first[..512];
+        if (d.FileSystem == "exFAT") header[106] = header[107] = header[112] = 0; // "in use" and how full it is
+        else if (d.FileSystem == "FAT32") header[65] = 0; // "in use"
+        else if (d.FileSystem == "FAT") header[37] = 0;
+        return (Hash(header), earlier);
+    }
+
     internal static ImageResult Copy(ICopySource source, string path, Action<ImageProgress>? progress, CancellationToken token)
     {
         long length = source.Length;
         var first = new byte[64 << 10];
         source.Read(0, first);
-        string mark = Convert.ToHexString(SHA256.HashData(first))[..16];
+        var (mark, earlier) = Marks(first);
         // An unfinished copy of this very drive goes on; anything else is left alone.
         string stem = path[..^4];
-        for (int i = 2; File.Exists(path) && !(ReadMap(path) is { Complete: false } m && m.Length == length && m.Mark == mark); i++) path = $"{stem} ({i}).img";
+        for (int i = 2; File.Exists(path) && !(ReadMap(path) is { Complete: false } m && m.Length == length && (m.Mark == mark || m.Mark == earlier)); i++) path = $"{stem} ({i}).img";
         var map = ReadMap(path);
         long done = map?.Done ?? 0;
         var todo = map?.Todo.Select(x => (From: x[0], To: x[1])).ToList() ?? [];
@@ -78,7 +96,16 @@ public static class DriveImage
             file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, 1);
             // Empty space of the drive then takes no room in the file (NTFS only).
             DeviceIoControl(file.SafeFileHandle, 0x000900C4, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
-            if (file.Length != length) file.SetLength(length);
+            if (file.Length != length)
+                try { file.SetLength(length); }
+                // FAT32 calls it "disk full" as well when a file gets too large; making room would never help.
+                catch (IOException ex) when (Reason(ex) == "full" && file.Length == 0 && FileRecovery.FreeSpace(Path.GetDirectoryName(Path.GetFullPath(path))!) >= length)
+                {
+                    file.Dispose();
+                    file = null;
+                    File.Delete(path);
+                    return new(path, 0, "large", 0);
+                }
             var buffer = new byte[Chunk];
             source.Closely = false;
             while (done < length)
@@ -125,7 +152,8 @@ public static class DriveImage
             catch (IOException) { /* the target is gone or full; the note from before still holds */ }
             finally { try { file?.Dispose(); } catch (IOException) { } }
         }
-        return new(path, Missing() + Open().Sum(x => x.To - x.From), stopped, (double)done / length);
+        long missing = Missing() + Open().Sum(x => x.To - x.From);
+        return new(path, missing, stopped, stopped is null ? 1 : Math.Clamp((double)(done - missing) / length, 0, 1));
 
         string? Reason(IOException ex) => (ex.HResult & 0xFFFF) is 112 or 39 ? "full" : Directory.Exists(Path.GetDirectoryName(path)) ? null : "target";
         // Until the first pass is through, what it has leapt over is known to the source only.

@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.141.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Copying a failing drive to a FAT32 drive no longer ends in a loop.** FAT32 takes no file above 4 GB and calls that "disk full", so Volt asked to make room, which could never help. It now says what is wrong and leaves nothing behind.
+- The share of the copy counts only what was really read. A drive that disappears is leapt over in great strides at first, and Volt could say 93 % when it had read about 6 %.
+- A drive that comes back is recognised by the part of its header that never changes. Whatever Windows writes to it meanwhile cannot make hours of copying begin anew.
+
+### Tested
+- On virtual disks on the servers of GitHub, now with every change of recovery: the drive is pulled out during the copy (NTFS, FAT32, exFAT), and the target runs full (NTFS, exFAT). The copy goes on where it was, and all 150 files in it are right. A drive that really fails was not at hand.
+
+### По-русски
+- **Копирование неисправного диска на FAT32 больше не заводит в тупик**: Volt объясняет, что такой диск не принимает файлы больше 4 ГБ.
+- Процент копирования честный: считается только то, что действительно прочитано.
+
 ## [0.140.0-alpha.1] — 2026-12-25
 
 ### Fixed

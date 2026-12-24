@@ -127,4 +127,29 @@ public class DriveImageTests
         other[5] ^= 1;
         Assert.EndsWith("(2).img", DriveImage.Copy(new Failing(other), Path.Combine(dir.Path, "a.img"), null, default).Path);
     }
+
+    /// <summary>Windows writes to a drive that comes back; that must not make hours of copying begin anew.</summary>
+    [Theory]
+    [InlineData("EXFAT   ", 106)]
+    [InlineData("MSDOS5.0", 65)]
+    [InlineData("NTFS    ", -1)]
+    public void A_drive_is_recognised_although_windows_has_written_to_it(string system, int changing)
+    {
+        var first = new byte[64 << 10];
+        new Random(2).NextBytes(first.AsSpan(4096));
+        System.Text.Encoding.ASCII.GetBytes(system).CopyTo(first, 3);
+        (first[11], first[12], first[13], first[14], first[16], first[36], first[45], first[72 + 2], first[108], first[109], first[510], first[511]) = (0, 2, 8, 32, 2, 1, 1, 1, 9, 3, 0x55, 0xAA);
+        first[34] = 1; // sectors of FAT32
+        string before = DriveImage.Marks(first).Mark;
+        first[9000]++;
+        if (changing >= 0) first[changing]++;
+        Assert.Equal(before, DriveImage.Marks(first).Mark);
+        first[system.StartsWith('M') ? 67 : system.StartsWith('E') ? 100 : 72 + 2]++; // the number given by formatting
+        Assert.NotEqual(before, DriveImage.Marks(first).Mark);
+        // A copy an older version has begun goes on as well, and a drive nobody can tell is recognised by its whole beginning.
+        var unknown = new byte[64 << 10];
+        Assert.Equal(DriveImage.Marks(unknown).Mark, DriveImage.Marks(unknown).Earlier);
+        unknown[9000]++;
+        Assert.NotEqual(DriveImage.Marks(new byte[64 << 10]).Mark, DriveImage.Marks(unknown).Mark);
+    }
 }

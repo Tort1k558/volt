@@ -237,10 +237,10 @@ public sealed class RecoveryViewModel : PageViewModel
         try
         {
             var r = await work;
-            _savedTo = folder;
+            _savedTo = r.Stopped == "large" ? "" : folder;
             string missing = r.Missing > 0 && r.Stopped is null ? " " + Loc.F("rec.image.missing", ValueFormatter.Bytes(r.Missing, C)) : "";
             Outcome = r.Stopped is null ? Loc.T("rec.image.done") + missing : Loc.F("rec.image.stopped." + r.Stopped, (r.Done * 100).ToString("0", C));
-            UseImage(r.Path);
+            if (r.Stopped != "large") UseImage(r.Path);
         }
         catch (InvalidOperationException) { Outcome = Loc.T("rec.sameDrive"); }
         catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }
