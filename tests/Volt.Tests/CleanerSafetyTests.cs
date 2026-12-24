@@ -55,7 +55,8 @@ public class CleanerSafetyTests : IDisposable
         }
         finally { p.Kill(); p.WaitForExit(); }
         Directory.SetCreationTimeUtc(Path.Combine(Root, "_MEI1234"), DateTime.UtcNow.AddDays(-30));
-        SystemCleaner.Clean([Category]);
+        // Windows or a virus scanner may hold the program for a moment after its end; until then it rightly stays.
+        for (int i = 0; i < 50 && File.Exists(data); i++) { SystemCleaner.Clean([Category]); if (File.Exists(data)) Thread.Sleep(200); }
         Assert.False(File.Exists(data));
         Assert.False(Directory.Exists(Path.Combine(Root, "_MEI1234")));
     }
