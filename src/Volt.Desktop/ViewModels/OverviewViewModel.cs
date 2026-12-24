@@ -277,12 +277,25 @@ public sealed class OverviewViewModel : PageViewModel
     private async Task ReadRoomAsync()
     {
         var volumes = await Task.Run(Volumes);
-        if (Cards.FirstOrDefault(c => c.IsStorage) is not { } card) return;
-        var culture = Loc.Instance.Localizer.Culture;
-        string system = Path.GetPathRoot(Environment.SystemDirectory)!;
+        if (Cards.FirstOrDefault(c => c.IsStorage) is { } card) ShowRoom(card, volumes, Path.GetPathRoot(Environment.SystemDirectory)!, Loc.Instance.Localizer.Culture);
+    }
+
+    /// <summary>Free space of the drives that are there now: a stick that was pulled out disappears, a new one gets its line.</summary>
+    internal static void ShowRoom(OverviewCard card, IReadOnlyList<(string Root, long Free, long Total)> volumes, string system, System.Globalization.CultureInfo culture)
+    {
+        bool System(string root) => root.Equals(system, StringComparison.OrdinalIgnoreCase);
+        foreach (var (root, row) in card.Volumes) row.Visible = volumes.Any(v => v.Root == root);
         foreach (var (root, free, total) in volumes)
-            if (root == system) { card.Headline = ValueFormatter.Bytes(free, culture); card.Bar = 100d * (total - free) / total; }
-            else if (card.Volumes.TryGetValue(root, out var row)) row.Value = ValueFormatter.Bytes(free, culture);
+        {
+            if (System(root)) { card.Headline = ValueFormatter.Bytes(free, culture); card.Bar = 100d * (total - free) / total; continue; }
+            if (!card.Volumes.TryGetValue(root, out var row))
+            {
+                row = new OverviewRow("", MetricRole.None, null, Loc.F("overview.free.on", root.TrimEnd('\\')));
+                card.Rows.Insert(card.Volumes.Count, row); // behind the others about free space, in front of the temperatures
+                card.Volumes[root] = row;
+            }
+            row.Value = ValueFormatter.Bytes(free, culture);
+        }
     }
 
     /// <summary>One line for a drive: what is wrong with it, otherwise its temperature.</summary>
