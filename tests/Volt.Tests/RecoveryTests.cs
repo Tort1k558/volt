@@ -821,4 +821,46 @@ public class RecoveryTests
         Assert.Equal(["newer", "old", "today", "yesterday"], By("newest"));
         Assert.Equal("old", By("largest")[0]);
     }
+
+    [Fact]
+    public void What_came_back_is_not_mixed_with_what_is_there()
+    {
+        string root = Directory.CreateTempSubdirectory("volt-own").FullName;
+        try
+        {
+            Assert.Equal(root, FileRecovery.OwnFolder(root, "Recovered")); // empty: nothing to mix with
+            Directory.CreateDirectory(Path.Combine(root, "Documents"));
+            string own = FileRecovery.OwnFolder(root, "Recovered");
+            Assert.Equal(Path.Combine(root, "Recovered"), own);
+            Directory.CreateDirectory(Path.Combine(own, "Documents"));
+            Assert.Equal(own, FileRecovery.OwnFolder(own, "Recovered")); // going on after a stop stays in the same folder
+            Assert.Equal(own, FileRecovery.OwnFolder(root, "Recovered"));
+            Assert.True(FileRecovery.FreeSpace(root) > 0);
+            Assert.Null(FileRecovery.FreeSpace(Path.Combine(root, "missing")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Damaged_files_lie_apart_and_only_checked_ones_are_called_whole()
+    {
+        string root = Directory.CreateTempSubdirectory("volt-apart").FullName, image = Path.Combine(root, "empty.img"), target = Path.Combine(root, "out");
+        try
+        {
+            File.WriteAllBytes(image, new byte[4096]);
+            using var zipped = new MemoryStream();
+            using (var zip = new ZipArchive(zipped, ZipArchiveMode.Create, true)) zip.CreateEntry("a.txt").Open().Dispose();
+            byte[] good = zipped.ToArray(), raw = Raw("SONY"), bad = [.. good[..30], .. new byte[200]];
+            LostFile F(string name, string folder, byte[] data, LostState state) => new() { Name = name, Folder = folder, Size = data.Length, Source = LostSource.FileTable, State = state, Blocks = new MemorySource(data), Extents = [new(0, data.Length)] };
+            using var recovery = new FileRecovery(image);
+            var result = recovery.Restore([F("good.zip", "A", good, LostState.Whole), F("bad.zip", "A", bad, LostState.Likely), F("only.zip", "B\\C", bad, LostState.Damaged), F("photo.arw", "A", raw, LostState.Whole)], target, keepFolders: true, null, default, "Damaged");
+            Assert.Equal((4, 1, 2, 0), (result.Written, result.Complete, result.Broken, result.Failed)); // nobody can vouch for the raw photo: neither whole nor damaged
+            Assert.Equal(["A\\good.zip", "A\\photo.arw", "Damaged\\A\\bad.zip", "Damaged\\B\\C\\only.zip"], Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(target, f)).Order(StringComparer.Ordinal));
+            Assert.False(Directory.Exists(Path.Combine(target, "B"))); // no empty folder is left behind
+            // The same sound archive, but found by content as a kind that may go on somewhere else.
+            var open = new LostFile { Name = "zip-0001.zip", Size = good.Length, Source = LostSource.Content, State = LostState.Likely, Blocks = new MemorySource(good), Extents = [new(0, good.Length)] };
+            Assert.Equal((1, 0, 0), recovery.Restore([open], target, keepFolders: true, null, default, "Damaged") is var again ? (again.Written, again.Complete, again.Broken) : default);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

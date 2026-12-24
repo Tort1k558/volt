@@ -340,15 +340,30 @@ public sealed class FileRecovery : IDisposable
     /// <summary>Creates the file to be written; replaceable for tests.</summary>
     internal Func<string, Stream> Create { get; set; } = path => new FileStream(path, FileMode.CreateNew, FileAccess.Write);
 
-    public RestoreResult Restore(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token)
+    /// <summary>Room for the user in a folder, also in one on the network, which has no drive letter. Null when nobody tells.</summary>
+    public static long? FreeSpace(string folder) => GetDiskFreeSpaceEx(folder.EndsWith('\\') ? folder : folder + "\\", out ulong free, out _, out _) ? (long)Math.Min(free, long.MaxValue) : null;
+
+    /// <summary>
+    /// The folder itself when it is empty or already holds what was saved before, otherwise a new one inside it: a folder
+    /// "Documents" that came back must not be mixed with the one that is there.
+    /// </summary>
+    public static string OwnFolder(string chosen, string name)
+    {
+        try { if (!Directory.Exists(chosen) || Path.GetFileName(Path.TrimEndingDirectorySeparator(chosen)).Equals(name, StringComparison.OrdinalIgnoreCase) || !Directory.EnumerateFileSystemEntries(chosen).Any()) return chosen; }
+        catch (UnauthorizedAccessException) { }
+        return Path.Combine(chosen, name);
+    }
+
+    /// <param name="damagedFolder">Folder inside the target for files that came back damaged, so that nobody has to open all of them to find those; null = among the others.</param>
+    public RestoreResult Restore(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token, string? damagedFolder = null)
     {
         void Closely(bool on) { foreach (var s in _open.OfType<VolumeSource>()) s.Closely = on; }
         Closely(true);
-        try { return Save(files, target, keepFolders, progress, token); }
+        try { return Save(files, target, keepFolders, progress, token, damagedFolder); }
         finally { Closely(false); }
     }
 
-    private RestoreResult Save(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token)
+    private RestoreResult Save(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token, string? damagedFolder)
     {
         if (Refuses(files, target)) throw new InvalidOperationException("same-drive");
         Directory.CreateDirectory(target);
@@ -386,10 +401,16 @@ public sealed class FileRecovery : IDisposable
                 written++;
                 saved.Add(f);
                 // Zeros stand where the drive could not be read; no check of the type would notice that everywhere.
-                if ((f.Blocks?.BadBytes ?? 0) > unreadable) { broken++; continue; }
-                // The file as a whole decides, not the estimate made before.
-                if (intact == true || intact is null && f.State == LostState.Whole) complete++;
-                else if (intact == false || f.State is LostState.Damaged or LostState.Lost) broken++;
+                // Music and some films may end anywhere: found without a name, nobody knows whether there was more.
+                if (intact == true && f.Source == LostSource.Content && f.State != LostState.Whole) intact = null;
+                bool holes = (f.Blocks?.BadBytes ?? 0) > unreadable;
+                // The file as a whole decides, not the estimate made before. What still existed needs no check of its content.
+                if (!holes && (intact == true || intact is null && f.Source is LostSource.RecycleBin or LostSource.ShadowCopy && f.State == LostState.Whole)) complete++;
+                else if (holes || intact == false || f.State is LostState.Damaged or LostState.Lost)
+                {
+                    broken++;
+                    if (damagedFolder is not null) Aside(path, root, damagedFolder);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or OperationCanceledException)
             {
@@ -403,6 +424,19 @@ public sealed class FileRecovery : IDisposable
             }
         }
         return new(written, complete, broken, failed, done, errors, stopped, large) { Saved = saved };
+    }
+
+    private static void Aside(string path, string root, string damagedFolder)
+    {
+        try
+        {
+            string to = Path.Combine(root, damagedFolder, Path.GetRelativePath(root, path));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Move(path, Unused(to));
+            // Folders that held nothing but damaged files would stay behind empty.
+            for (string? folder = Path.GetDirectoryName(path); folder is not null && folder.Length > root.Length && !Directory.EnumerateFileSystemEntries(folder).Any(); folder = Path.GetDirectoryName(folder)) Directory.Delete(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* then it stays among the others and is only counted */ }
     }
 
     private static readonly HashSet<string> Reserved = new(["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { $"COM{i}", $"LPT{i}" })], StringComparer.OrdinalIgnoreCase);
@@ -431,6 +465,9 @@ public sealed class FileRecovery : IDisposable
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetVolumeNameForVolumeMountPointW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     private static extern bool GetVolumeNameForVolumeMountPoint(string mount, StringBuilder name, int length);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetDiskFreeSpaceEx(string folder, out ulong free, out ulong total, out ulong all);
     [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetVolumePathNameW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
     private static extern bool GetVolumePathName(string path, StringBuilder mount, int length);
 }

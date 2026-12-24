@@ -1920,8 +1920,8 @@
   "rec.space": "There is not enough space: {0} are needed.",
   "rec.saving": "Saving: {0}",
   "rec.saved": "Saved: {0}. Checked and intact: {1}.",
-  "rec.saved.unsure": "Cannot be checked, please open them: {0}.",
-  "rec.saved.broken": "Damaged: {0}.",
+  "rec.saved.unsure": "Could not be checked: {0}, open them yourself.",
+  "rec.saved.broken": "Damaged: {0}, they lie in the folder \"{1}\".",
   "rec.saved.failed": "Not saved: {0} ({1}).",
   "rec.open": "Open folder",
   "rec.state.Whole": "Intact",
@@ -2401,5 +2401,7 @@
   "rec.order.largest": "Largest",
   "rec.deletedAt": "deleted {0}",
   "rec.deletedAfter": "after {0}",
-  "rec.chance.system": "Windows itself writes to this drive all the time, and names of deleted files are gone within minutes: search at once."
+  "rec.chance.system": "Windows itself writes to this drive all the time, and names of deleted files are gone within minutes: search at once.",
+  "rec.folder.own": "Recovered {0}",
+  "rec.folder.damaged": "Damaged"
 }

@@ -39,7 +39,7 @@ public class RestoreTests
     {
         using var dir = new TempDir();
         var (r, _) = Save(dir, new Drive(Data()) { BadFrom = 3 * Size });
-        Assert.Equal((5, 3, 2), (r.Written, r.Complete, r.Broken));
+        Assert.Equal((5, 0, 2), (r.Written, r.Complete, r.Broken)); // the other three are random bytes: nobody can say that they are whole
     }
 
     [Fact]

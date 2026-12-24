@@ -510,8 +510,16 @@ public sealed class RecoveryViewModel : PageViewModel
     // ---- saving ----
     private void ChooseAndSave()
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("rec.target") };
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("rec.target"), InitialDirectory = SuggestedTarget() ?? "" };
         if (dialog.ShowDialog() == true) _ = SaveAsync(dialog.FolderName);
+    }
+
+    /// <summary>Where it went last time, otherwise the drive with the most room that is not the searched one.</summary>
+    private string? SuggestedTarget()
+    {
+        if (_savedTo.Length > 0 && Directory.Exists(_savedTo)) return _savedTo;
+        try { return DriveInfo.GetDrives().Where(d => d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady && !d.Name.Equals(Drive?.Root, StringComparison.OrdinalIgnoreCase)).MaxBy(d => d.AvailableFreeSpace)?.Name; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     internal async Task SaveAsync(string folder)
@@ -522,7 +530,8 @@ public sealed class RecoveryViewModel : PageViewModel
         {
             long need = files.Sum(f => f.Size);
             if (_recovery.Refuses(files, folder)) { Outcome = Loc.T("rec.sameDrive"); return; }
-            if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))!).AvailableFreeSpace < need + (100 << 20)) { Outcome = Loc.F("rec.space", ValueFormatter.Bytes(need, C)); return; }
+            if (FileRecovery.FreeSpace(folder) is { } free && free < need + (100 << 20)) { Outcome = Loc.F("rec.space", ValueFormatter.Bytes(need, C)); return; }
+            folder = FileRecovery.OwnFolder(folder, Loc.F("rec.folder.own", DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { Outcome = Loc.F("rec.failed", ex.Message); return; }
         using var source = new CancellationTokenSource();
@@ -533,20 +542,21 @@ public sealed class RecoveryViewModel : PageViewModel
         Changed();
         long last = 0;
         var recovery = _recovery;
+        string damaged = Loc.T("rec.folder.damaged");
         var work = Task.Run(() => recovery.Restore(files, folder, keepFolders: true, (done, name) =>
         {
             long now = Environment.TickCount64;
             if (now - Interlocked.Read(ref last) < 100) return;
             Interlocked.Exchange(ref last, now);
             Ui(() => { if (!_saving) return; Percent = done * 100; Status = Loc.F("rec.saving", name); });
-        }, source.Token));
+        }, source.Token, damaged));
         _work = work;
         try
         {
             var r = await work;
             _savedTo = folder;
             Outcome = Loc.F("rec.saved", r.Written.ToString("N0", C), r.Complete.ToString("N0", C)) + (r.Written - r.Complete - r.Broken > 0 ? " " + Loc.F("rec.saved.unsure", r.Written - r.Complete - r.Broken) : "")
-                + (r.Broken > 0 ? " " + Loc.F("rec.saved.broken", r.Broken) : "") + (r.Failed > 0 ? " " + Loc.F("rec.saved.failed", r.Failed, r.Errors.FirstOrDefault() ?? "") : "")
+                + (r.Broken > 0 ? " " + Loc.F("rec.saved.broken", r.Broken, damaged) : "") + (r.Failed > 0 ? " " + Loc.F("rec.saved.failed", r.Failed, r.Errors.FirstOrDefault() ?? "") : "")
                 + (r.TooLarge > 0 ? " " + Loc.F("rec.saved.large", r.TooLarge) : "") + (r.Stopped is { } why ? " " + Loc.F("rec.saved.stopped." + why, (files.Count - r.Written - r.Failed).ToString("N0", C)) : "");
             // What is saved is no longer selected: pressing "Save" again goes on with the rest.
             foreach (var f in r.Saved) _selected.Remove(f);

@@ -3,6 +3,25 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.125.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **Recovered files can be saved to a folder on the network.** Volt asked for the free space in a way that needs a drive letter and gave up.
+- "Checked and whole" is said only of files whose content was checked, and of those from the recycle bin and shadow copies. Kinds nobody can check, for example raw photos, had been counted among them when their beginning looked right.
+
+### Changed
+- **Files that came back damaged lie in a folder of their own, "Damaged".** Until now only their number was shown, and they had to be looked for among all others.
+- What is recovered goes into a new folder "Recovered" with the date, unless the chosen one is empty. A "Documents" that came back is no longer mixed with the one that is there.
+- The window for choosing a folder begins at the drive with the most room other than the searched one.
+
+### Tested
+- The whole way from the search to the saved files with made-up drives, one of them a FAT32 stick with a photo that was half overwritten. The network folder was the development PC itself; a real NAS was not at hand. The window for choosing was not opened.
+
+### По-русски
+- **Повреждённые файлы сохраняются отдельно**, в папке «Повреждённые», а не вперемешку с целыми.
+- Найденное сохраняется в свою папку «Восстановленное» с датой и не смешивается с вашими файлами.
+- Сохранять можно и в сетевую папку, раньше это не работало.
+
 ## [0.124.0-alpha.1] — 2026-12-24
 
 ### Added
