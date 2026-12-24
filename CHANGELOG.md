@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.136.0-alpha.1] — 2026-12-24
+
+### Fixed
+- **"Disk space" without administrator rights: files with holes were shown as empty.** Such are images of virtual machines and downloads that are not finished. They now count with what they really take. With administrator rights Volt reads the file table and was right before.
+
+### Tested
+- The sizes are now compared with what Windows says is gone, on a virtual drive full of awkward files, on the servers of GitHub: files with holes, reserved room, NTFS compression, several names for one file, thousands of pieces, hidden streams, links, paths of more than 1000 characters, 20,000 small files. The file table agrees in all of them. Without administrator rights hidden streams are not seen; Explorer does not see them either. The other kind of compression Windows has (CompactOS) could not be tried there.
+
+### По-русски
+- **«Место на диске» без прав администратора** верно показывает образы виртуальных машин и недокачанные файлы. Раньше они могли выглядеть пустыми.
+
 ## [0.135.0-alpha.1] — 2026-12-24
 
 ### Changed
