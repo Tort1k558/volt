@@ -188,14 +188,19 @@ public static class CrashAnalyzer
         }
         string? Find(ulong address) => modules.FirstOrDefault(m => address >= m.Base && address < m.End)?.Name;
 
-        // 1. A parameter that is a code address inside a module (for most bug checks the faulting instruction).
+        // 1. A device that did not wake up or go to sleep: the driver that holds the request. The thread that noticed it has
+        // nothing to do with it, so its stack names nobody.
+        bool power = info.BugCheck == 0x9F;
+        if (power) info.ProbableDriver ??= Holder(new Memory(b), info.Parameters) is { } start && Find(start) is { } holder && !IsWindowsPart(holder) ? holder : null;
+        // 2. A parameter that is a code address inside a module (for most bug checks the faulting instruction).
         foreach (ulong p in info.Parameters)
         {
+            if (info.ProbableDriver is not null || power) break;
             if (p < 0xFFFF800000000000) continue;
             string? m = Find(p);
             if (m is not null && !IsWindowsPart(m)) { info.ProbableDriver = m; break; }
         }
-        // 2. Return addresses on the crashing thread's stack.
+        // 3. Return addresses on the crashing thread's stack.
         if (callStackOffset > 0 && callStackSize > 0 && callStackOffset + callStackSize <= b.Length)
         {
             for (uint o = callStackOffset; o + 8 <= callStackOffset + callStackSize; o += 8)
@@ -209,8 +214,42 @@ public static class CrashAnalyzer
             }
         }
         // Parts of Windows stay in the list for the curious, but are not named as the culprit.
-        info.ProbableDriver ??= info.StackDrivers.FirstOrDefault(m => !IsWindowsPart(m));
+        if (!power) info.ProbableDriver ??= info.StackDrivers.FirstOrDefault(m => !IsWindowsPart(m));
         return info;
+    }
+
+    /// <summary>Pieces of memory Windows has added to the dump, by their address at that time.</summary>
+    private sealed class Memory
+    {
+        private readonly byte[] _dump;
+        private readonly List<(ulong Address, uint Offset, uint Size)> _blocks = [];
+        public Memory(byte[] dump)
+        {
+            const int triage = 0x2000;
+            _dump = dump;
+            uint list = BitConverter.ToUInt32(dump, triage + 120), count = BitConverter.ToUInt32(dump, triage + 124);
+            for (uint i = 0; i < count && i < 100_000 && list > 0 && list + (long)(i + 1) * 16 <= dump.Length; i++)
+            {
+                int at = (int)(list + i * 16);
+                _blocks.Add((BitConverter.ToUInt64(dump, at), BitConverter.ToUInt32(dump, at + 8), BitConverter.ToUInt32(dump, at + 12)));
+            }
+        }
+        public ulong? Pointer(ulong address)
+        {
+            foreach (var (from, offset, size) in _blocks)
+                if (address >= from && address + 8 <= from + size && offset + (long)(address - from) + 8 <= _dump.Length) return BitConverter.ToUInt64(_dump, (int)(offset + (address - from)));
+            return null;
+        }
+    }
+
+    /// <summary>Beginning of the driver that holds a power request too long: request → its present place → device → driver.</summary>
+    private static ulong? Holder(Memory memory, ulong[] parameters)
+    {
+        // The first parameter tells what the others mean; 3 = a device has blocked a request for too long, which is the last one.
+        if (parameters.Length < 4 || parameters[0] != 3) return null;
+        const ulong currentPlace = 0xB8, device = 0x28, driver = 0x08, begins = 0x18;
+        ulong? DriverOf(ulong? d) => d is > 0xFFFF800000000000 and { } x && memory.Pointer(x + driver) is { } o ? memory.Pointer(o + begins) : null;
+        return (memory.Pointer(parameters[3] + currentPlace) is { } place ? DriverOf(memory.Pointer(place + device)) : null) ?? DriverOf(parameters[1]);
     }
 
     /// <summary>Common bug check names; the code itself is always shown too.</summary>

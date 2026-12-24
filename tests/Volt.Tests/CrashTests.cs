@@ -62,6 +62,38 @@ public class CrashTests
         Assert.Equal(["badnet.sys"], c.StackDrivers);
     }
 
+    /// <summary>The thread that notices a stuck device has nothing to do with it; the request leads to the driver that holds it.</summary>
+    [Theory]
+    [InlineData(true, "wifi.sys")]
+    [InlineData(false, null)] // the memory is not in the dump: then nobody is accused, least of all the bystander on the stack
+    public void A_power_failure_names_the_driver_that_holds_the_request(bool memory, string? culprit)
+    {
+        var b = new byte[0x5000];
+        void P(int at, ulong v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        void N(int at, uint v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        System.Text.Encoding.ASCII.GetBytes("PAGEDU64").CopyTo(b, 0);
+        N(0x38, 0x9F); P(0x40, 3); P(0x48, 0xffff900000003000); P(0x58, 0xffff900000001000);
+        const int list = 0x2400, entry = 144, pool = list + 2 * entry, stack = 0x3000, blocks = 0x3800;
+        N(0x2000 + 40, stack); N(0x2000 + 44, 64); N(0x2000 + 48, list); N(0x2000 + 52, 2); N(0x2000 + 56, pool);
+        int name = pool;
+        foreach (var (i, n, at) in new[] { (0, "wifi.sys", 0xfffff80100000000), (1, "bystander.sys", 0xfffff80200000000) })
+        {
+            N(list + i * entry, (uint)name); P(list + i * entry + 56, at); N(list + i * entry + 72, 0x10000);
+            N(name, (uint)n.Length); System.Text.Encoding.Unicode.GetBytes(n).CopyTo(b, name + 4); name += 8 + n.Length * 2;
+        }
+        P(stack, 0xfffff80200000500);
+        if (memory)
+        {
+            N(0x2000 + 120, blocks); N(0x2000 + 124, 4);
+            // request, its place, device, driver: each at its own address, one after the other in the file
+            for (int i = 0; i < 4; i++) { P(blocks + i * 16, 0xffff900000001000 + (ulong)i * 0x1000); N(blocks + i * 16 + 8, (uint)(0x4000 + i * 0x200)); N(blocks + i * 16 + 12, 0x200); }
+            P(0x4000 + 0xB8, 0xffff900000002000); P(0x4200 + 0x28, 0xffff900000003000); P(0x4400 + 0x08, 0xffff900000004000); P(0x4600 + 0x18, 0xfffff80100000000);
+        }
+        var c = CrashAnalyzer.ParseDump(b, "test.dmp", DateTime.UtcNow)!;
+        Assert.Equal(culprit, c.ProbableDriver);
+        Assert.Equal(["bystander.sys"], c.StackDrivers);
+    }
+
     [Fact]
     public void Non_dump_files_are_rejected() => Assert.Null(CrashAnalyzer.ParseDump(new byte[0x3000], "x", DateTime.UtcNow));
 }

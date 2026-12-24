@@ -97,7 +97,7 @@ public sealed partial class CrashesViewModel : PageViewModel
     /// <summary>Shown at the top: whoever comes here after a crash is looking for this one.</summary>
     public StopRow? LastCrash { get; private set; }
     public bool HasLastCrash => LastCrash is not null;
-    public bool HasStops => StopCount > 0;
+    public bool HasStops => StopGroups.Count > 0;
     public string StopSummary => Loc.F("stop.summary", StopCount);
     private RelayCommand? _openRecording;
     public RelayCommand OpenRecordingCommand => _openRecording ??= new RelayCommand(p =>
@@ -130,7 +130,7 @@ public sealed partial class CrashesViewModel : PageViewModel
     private void ShowStops(StopHistory history, List<StopRow> withRecording)
     {
         var culture = Loc.Instance.Localizer.Culture;
-        StopCount = history.Stops.Count;
+        StopCount = history.Stops.Count(s => s.Kind != "wake");
         StopGroups.Clear();
         foreach (var g in history.Stops.GroupBy(s => s.Kind).OrderByDescending(g => g.Count()))
         {

@@ -1,7 +1,7 @@
 """Does Volt read real crash dumps right? Takes dumps people have attached to public issues about drivers and asks the debugger
 of Microsoft for its opinion. Meant for the servers of GitHub: nothing of the dumps is kept or printed but codes and driver names.
 
-  dumps.py <volt-cli.exe> [most]
+  dumps.py <volt-cli.exe> [most] [code, for example 9f: only these]
 """
 import collections, io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
 
@@ -24,7 +24,7 @@ def ask(url, headers=HEAD):
 def links():
     seen = {}
     for repo in REPOS:
-        for words in ('minidump', 'BSOD dmp'):
+        for words in ('DRIVER_POWER_STATE_FAILURE', 'minidump', 'BSOD dmp'):
             d = ask('https://api.github.com/search/issues?per_page=40&q=' + urllib.parse.quote(f'repo:{repo} is:issue {words}')); time.sleep(2.2)
             for i in json.loads(d)['items'] if d else []:
                 texts = [i.get('body') or '']
@@ -51,16 +51,17 @@ def dumps(url):
 
 
 def main():
-    cli, most = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 60
+    cli, most = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 60; only = int(sys.argv[3], 16) if len(sys.argv) > 3 else None
     cdb = next((str(p) for p in pathlib.Path(r'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64').glob('cdb.exe')), None)
     print('debugger:', cdb or 'NOT THERE'); work = pathlib.Path(tempfile.mkdtemp()); sources = {}; hashes = set()
     found = links(); print(len(found), 'attachments in', len(set(found.values())), 'projects')
     per = collections.Counter()
     for url, repo in found.items():
         if len(sources) >= most: break
-        if per[repo] >= 10: continue
+        if per[repo] >= 16: continue
         for b in dumps(url):
-            if hash(b) in hashes or len(sources) >= most or per[repo] >= 10: continue
+            if only and int.from_bytes(b[0x38:0x3C], 'little') & 0x0FFFFFFF != only: continue
+            if hash(b) in hashes or len(sources) >= most or per[repo] >= 16: continue
             hashes.add(hash(b)); per[repo] += 1; name = f'{len(sources):03}.dmp'; (work / name).write_bytes(b); sources[name] = repo
     print(len(sources), 'dumps:', dict(per))
     volt = {}
@@ -81,16 +82,17 @@ def main():
         if not code.startswith('0x'): verdict = 'unread'
         elif ms.get('BUGCHECK_CODE') and int(ms['BUGCHECK_CODE'], 16) & 0x0FFFFFFF != int(code, 16): verdict = 'other code'
         else: verdict = ''
-        verdict = verdict or ('same' if a == b and a else 'both none' if ntos and not b else 'only volt' if ntos else 'only debugger' if not b else 'different')
-        tally[verdict] += 1; print(f'{verdict:14} {repo:44} Microsoft {ms.get("BUGCHECK_CODE", "?"):>6} {image:24} Volt {code} {driver:22} stack [{stack[:110]}]')
+        # For a power failure the image is the bus or Windows' part of the stack; the driver stands in the whole verdict: 0x9F_3_<driver>_...
+        verdict = verdict or ('same' if b and (a == b or code.endswith('9F') and f'_{b}_' in ms.get('FAILURE_BUCKET_ID', '').lower().replace('.sys', '') + '_') else 'both none' if ntos and not b else 'only volt' if ntos else 'only debugger' if not b else 'different')
+        tally[verdict] += 1; print(f'{verdict:14} {repo:44} Microsoft {ms.get("BUGCHECK_CODE", "?"):>6} {image:24} Volt {code} {driver:18} stack [{stack[:80]}] verdict {ms.get("FAILURE_BUCKET_ID", "")}')
     print('SUMMARY', dict(tally)); shutil.rmtree(work, ignore_errors=True)
     # Windows itself must never be blamed, every dump must be read, and where both name a driver it is mostly the same.
     core = [n for n, v in volt.items() if re.search(r'(ntoskrnl|ntkrnlmp|hal|fltmgr|Wdf01000)\.(exe|dll|sys)$', v[1], re.I)]
     wrong = []
-    if len(sources) < 30: wrong.append('too few dumps')
+    if len(sources) < (3 if only else 30): wrong.append('too few dumps')
     if core: wrong.append(f'{len(core)} dumps blame Windows itself')
     if tally['unread'] or tally['other code']: wrong.append('dumps not read or with another code')
-    if tally['same'] < 2 * tally['different']: wrong.append('too often another driver than the debugger says')
+    if not only and tally['same'] < 2 * tally['different']: wrong.append('too often another driver than the debugger says')
     print('WRONG: ' + '; '.join(wrong) if wrong else 'as it should be'); sys.exit(1 if wrong else 0)
 
 
