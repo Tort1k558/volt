@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.119.0-alpha.1] — 2026-12-24
+
+### Changed
+- **"What happened?" on Home is an even grid of nine**, with the most common questions first. The two entries about sound are one: Volt listens first and offers "There is sound, but it crackles" next to its answer.
+- The line about polling interval and number of metrics is gone from Home.
+
+### По-русски
+- **«Что случилось?» на Главной теперь ровная сетка из девяти плиток**, частые вопросы первыми. Две плитки про звук объединены в одну.
+
 ## [0.118.0-alpha.1] — 2026-12-24
 
 ### Added

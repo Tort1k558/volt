@@ -7,7 +7,7 @@
         <StackPanel>
             <WrapPanel Margin="0,0,12,12">
                 <TextBlock Text="{i:T nav.overview}" Style="{StaticResource PageTitle}" Margin="0,0,18,0"/>
-                <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" VerticalAlignment="Center" Visibility="{Binding CollectionState, Converter={StaticResource Visible}}"/>
             </WrapPanel>
 
             <ContentControl Content="{Binding Main.Update}" Focusable="False" Visibility="{Binding Main.Update.Available, Converter={StaticResource Visible}}"/>
@@ -28,15 +28,15 @@
             <Border Style="{StaticResource Card}" Padding="18,14" DataContext="{Binding Main.Trouble}">
                 <StackPanel>
                     <TextBlock Text="{i:T trouble.title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"/>
-                    <ItemsControl ItemsSource="{Binding Choices}" Focusable="False">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl ItemsSource="{Binding Choices}" Focusable="False" Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Padding="14,9" Margin="0,0,8,8" AutomationProperties.Name="{Binding Title}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Title}"/>
-                                    </StackPanel>
+                                <Button Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Padding="14,10" Margin="0,0,8,8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

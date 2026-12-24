@@ -171,9 +171,8 @@ public sealed class OverviewViewModel : PageViewModel
     public RelayCommand RestartElevatedCommand { get; }
 
     public bool Ready => Main.SensorsReady;
-    public string CollectionState => !Main.SensorsReady
-        ? Loc.T("overview.starting")
-        : Loc.F("overview.collecting", Services.Hub.PeriodMs / 1000, Services.Hub.Metrics.Count);
+    /// <summary>Only while the sensors start; how often they are read afterwards stands in Settings.</summary>
+    public string CollectionState => Main.SensorsReady ? "" : Loc.T("overview.starting");
     public bool AccessLimited => Main.SensorsReady && !Services.KernelDriverAvailable;
     public string AccessHint => Services.Elevated ? Loc.T("overview.access.nodriver") : Loc.T("overview.access.notelevated");
 

@@ -26,7 +26,8 @@ public sealed class TroubleViewModel : ObservableObject
         CloseCommand = new RelayCommand(() => Show("", "", []));
     }
 
-    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("crash", "\uE783"), new("heat", "\uE9CA"), new("space", "\uEDA2"), new("disk", "\uE9D9"), new("boot", "\uE7E8"), new("net", "\uE774"), new("nosound", "\uE74F"), new("sound", "\uE767"), new("files", "\uE81C")];
+    /// <summary>Nine in three rows; what is asked most stands first.</summary>
+    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("net", "\uE774"), new("crash", "\uE783"), new("sound", "\uE767"), new("disk", "\uE9D9"), new("space", "\uEDA2"), new("heat", "\uE9CA"), new("boot", "\uE7E8"), new("files", "\uE81C")];
     public RelayCommand ChooseCommand { get; }
     public RelayCommand CloseCommand { get; }
     public string Title { get; private set; } = "";
@@ -52,11 +53,10 @@ public sealed class TroubleViewModel : ObservableObject
             case "space": _main.Space.Tab = 0; _main.Navigate(_main.Space); return;
             case "disk": _main.Navigate(_main.Disks); await _main.Disks.FindBusyAsync(); return;
             case "boot": _main.Optimization.SelectedTab = OptimizationViewModel.StartupTab; _main.Navigate(_main.Optimization); return;
-            case "sound": _main.Navigate(_main.DriverDelay); return;
             case "files": _main.Navigate(_main.Recovery); return;
             case "game": await GameAsync(); return;
             case "heat": await HeatAsync(); return;
-            case "nosound": await SoundAsync(); return;
+            case "sound": await SoundAsync(); return;
             case "net": await NetworkAsync(); return;
         }
     }
@@ -79,11 +79,13 @@ public sealed class TroubleViewModel : ObservableObject
         string program = v.Program.Length > 0 ? FreezeReport.Friendly(v.Program + ".exe") : "";
         var again = new TroubleAction(Loc.T("trouble.nosound.again"), new(() => _ = SoundAsync()), v.Key == "silent");
         // The mixer holds the output of every program, the sound page the default one and its volume.
+        var crackles = Go("trouble.sound.crackles", _main.DriverDelay);
         TroubleAction[] actions = v.Key switch
         {
             "service" => [again],
             "elsewhere" or "programMuted" => [Open("trouble.nosound.mixer", "ms-settings:apps-volume", true), again],
-            "silent" => [again],
+            "silent" => [again, crackles],
+            "arrives" => [Open("trouble.nosound.settings", "ms-settings:sound", true), crackles, again],
             _ => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
         };
         Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default), actions);

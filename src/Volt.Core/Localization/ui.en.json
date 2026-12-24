@@ -44,7 +44,6 @@
   "overview.recordHint": "Start recording, run your game or task, then come back and stop. Events will be shown on the timeline.",
   "overview.markerHint": "Press Ctrl+Alt+M anywhere, even in a game, to mark a moment, for example a stutter.",
   "overview.starting": "Starting sensors…",
-  "overview.collecting": "Collecting: every {0} s, {1} metrics.",
   "overview.access.title": "Some sensors are not available",
   "overview.access.notelevated": "Volt runs without administrator rights, so CPU temperature, power, voltages and motherboard fans cannot be read. Everything else works. To read them, run Volt as administrator with the PawnIO driver installed (pawnio.eu); Volt never installs drivers itself.",
   "overview.access.nodriver": "Volt runs as administrator, but the PawnIO driver is not installed, so CPU temperature, power, voltages and motherboard fans cannot be read. Install PawnIO yourself from pawnio.eu if you need them; Volt never installs drivers itself.",
@@ -1726,7 +1725,7 @@
   "tool.gpu": "Make the graphics card cooler or faster",
   "trouble.title": "What happened?",
   "trouble.game": "Games stutter",
-  "trouble.crash": "Blue screen or a program crashed",
+  "trouble.crash": "Blue screen or crash",
   "trouble.heat": "Hot or noisy",
   "trouble.space": "Not enough disk space",
   "trouble.boot": "Starts slowly",
@@ -1956,7 +1955,7 @@
   "rec.enter": "Open  ›",
   "nav.dpc": "Crackling and hitches",
   "latency.open": "Memory latency  ›",
-  "trouble.sound": "Sound crackles, mouse hitches",
+  "trouble.sound": "Trouble with sound",
   "dpc.tooShort": "Stopped too early for an answer.",
   "dpc.kind.ok": "No long delays",
   "dpc.kind.rare": "Single delay",
@@ -2264,7 +2263,6 @@
   "space.interrupted.later": "Moving {0} had been interrupted and could not be finished yet: {1}. Volt tries again at the next start.",
   "clean.blocked.restart": "Restart the PC first: Windows still needs these files for an update.",
   "space.error.cloud": "This folder is kept in OneDrive. If it became a link, OneDrive would take the files for deleted and remove them online as well:",
-  "trouble.nosound": "No sound",
   "trouble.nosound.listening": "Listening for 3 seconds…",
   "trouble.nosound.failed": "Windows did not answer about sound",
   "trouble.nosound.again": "Listen again",
@@ -2319,5 +2317,6 @@
   "trouble.net.unknown": "Your network does not let measurements through",
   "trouble.net.unknown.text": "The internet works, but test packets are not answered, so nothing can be said about delays.",
   "trouble.net.fine": "Your connection is fine right now",
-  "trouble.net.fine.text": "If a game lags all the same, it is the server of the game or its region. Ask again while it lags."
+  "trouble.net.fine.text": "If a game lags all the same, it is the server of the game or its region. Ask again while it lags.",
+  "trouble.sound.crackles": "There is sound, but it crackles"
 }
