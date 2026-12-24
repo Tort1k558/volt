@@ -7,8 +7,15 @@ using Microsoft.Win32.SafeHandles;
 namespace Volt.Windows.Recovery;
 
 /// <summary>A piece of another source, for example a partition of a disk.</summary>
-public sealed class PartSource(IBlockSource disk, long start, long length) : IBlockSource
+public sealed class PartSource(IBlockSource disk, long start, long length) : IBlockSource, ICopySource
 {
+    private ICopySource? Whole => disk as ICopySource;
+    bool ICopySource.Closely { get => Whole?.Closely ?? false; set { if (Whole is { } w) w.Closely = value; } }
+    IReadOnlyList<(long From, long To)> ICopySource.Dead => Inside(Whole?.Dead);
+    IReadOnlyList<(long From, long To)> ICopySource.Skipped => Inside(Whole?.Skipped);
+    void ICopySource.Assume(IEnumerable<(long From, long To)> dead) => Whole?.Assume(dead.Select(d => (d.From + start, d.To + start)));
+    private List<(long From, long To)> Inside(IReadOnlyList<(long From, long To)>? places) =>
+        places?.Select(p => (From: Math.Max(0, p.From - start), To: Math.Min(length, p.To - start))).Where(p => p.From < p.To).ToList() ?? [];
     public long Length => length;
     public long BadBytes => disk.BadBytes;
     public void Read(long offset, Span<byte> buffer)
@@ -203,8 +210,9 @@ public static unsafe class LostPartitions
     }
 
     /// <summary>Whether a folder lies on this very piece of the disk, for example because a new partition was made there.</summary>
-    internal static bool Covers(LostPartition part, string mount)
+    internal static bool Covers(LostPartition part, string folder)
     {
+        string mount = FileRecovery.Mount(folder);
         var name = new StringBuilder(64);
         if (!GetVolumeNameForVolumeMountPoint(mount, name, name.Capacity)) return false; // on another PC
         using var handle = CreateFile(name.ToString().TrimEnd('\\'), 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);

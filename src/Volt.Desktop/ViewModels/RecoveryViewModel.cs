@@ -121,7 +121,7 @@ public sealed class RecoveryViewModel : PageViewModel
     public RelayCommand CopyCommand { get; }
     public RelayCommand OpenImageCommand { get; }
     /// <summary>Only where it is the better way: reading a sound drive twice would be a waste.</summary>
-    public bool CanCopy => Elevated && Drive is { } d && d.Chance is not ("image" or "locked") && (d.Ailing || d.Chance == "raw");
+    public bool CanCopy => Elevated && Drive is { } d && d.Chance is not ("image" or "locked") && (d.Ailing || d.Chance is "raw" or "lost");
     public RelayCommand StopCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand EnterCommand { get; }
@@ -164,6 +164,7 @@ public sealed class RecoveryViewModel : PageViewModel
             List<DiskDetail> disks;
             try { disks = DiskDetails.Read(); } catch (Exception) { disks = []; }
             var list = new List<RecoveryDrive>();
+            static bool Ailing(DiskDetail? disk) => disk is not null && Volt.Windows.Inventory.DiskVerdict.Of(disk).Level is Volt.Windows.Inventory.HealthLevel.Warning or Volt.Windows.Inventory.HealthLevel.Problem;
             foreach (var d in DriveInfo.GetDrives())
                 try
                 {
@@ -176,7 +177,7 @@ public sealed class RecoveryViewModel : PageViewModel
                     if (d.DriveFormat is not ("NTFS" or "exFAT" or "FAT32" or "FAT")) continue;
                     var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(d.Name[..2], StringComparison.OrdinalIgnoreCase)));
                     string chance = d.DriveType == DriveType.Removable || disk?.Interface == "USB" && disk.MediaType != "HDD" ? "flash" : disk?.MediaType switch { "HDD" => "hdd", "SSD" => "ssd", _ => "unknown" };
-                    list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance, disk is not null && Volt.Windows.Inventory.DiskVerdict.Of(disk).Level is Volt.Windows.Inventory.HealthLevel.Warning or Volt.Windows.Inventory.HealthLevel.Problem));
+                    list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance, Ailing(disk)));
                 }
                 catch (IOException) { /* card reader without a card */ }
                 catch (UnauthorizedAccessException) { }
@@ -184,7 +185,7 @@ public sealed class RecoveryViewModel : PageViewModel
             if (Elevated)
                 foreach (var disk in disks.Where(d => d.DiskNumber >= 0).DistinctBy(d => d.DiskNumber))
                     foreach (var p in LostPartitions.Find(disk.DiskNumber))
-                        list.Add(new(p.Address, disk.Model, p.FileSystem, p.FileSystem.Length > 0 ? "lost" : "gap", Title: Loc.F(p.FileSystem.Length > 0 ? "rec.drive.lost" : "rec.drive.gap", ValueFormatter.Bytes(p.Length, C))));
+                        list.Add(new(p.Address, disk.Model, p.FileSystem, p.FileSystem.Length > 0 ? "lost" : "gap", Ailing(disk), Title: Loc.F(p.FileSystem.Length > 0 ? "rec.drive.lost" : "rec.drive.gap", ValueFormatter.Bytes(p.Length, C))));
             return list;
         });
         if (Running || HasResult) return;

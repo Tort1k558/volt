@@ -77,8 +77,15 @@ jobs:
           dotnet build tools/Volt.Probe -c Release -v q --nologo
           python -m pip install --quiet pillow
           $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
-          ./tools/dev/partition-test.ps1 -Python (Get-Command python).Source -Cli $cli | Tee-Object C:\partitions.log
+          dotnet build src/Volt.Desktop -c Release -v q --nologo
+          Copy-Item (Split-Path (Get-ChildItem src/Volt.Desktop/bin/Release -Recurse -Filter Volt.exe | Select-Object -First 1).FullName) C:\volt -Recurse; Set-Content C:\volt\portable.txt ''
+          ./tools/dev/partition-test.ps1 -Python (Get-Command python).Source -Cli $cli -Volt C:\volt -Pictures C:\pictures | Tee-Object C:\partitions.log
           if (-not (Select-String C:\partitions.log -Pattern '^0 wrong')) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: partition-pictures
+          path: C:\pictures
 
   move:
     name: move folders, killed on the way

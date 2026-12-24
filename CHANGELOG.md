@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.140.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **The search in a copy of a failing drive shows all files.** Until now it listed only the deleted ones, as on a drive that works. But there is no other way to the ordinary files in such a copy, and when a drive is dying they matter most.
+- A lost partition on a failing disk comes with the same warning as any other drive there, and a copy can be made of it first. Partitions often get lost because the disk is dying.
+
+### Tested
+- On the servers of GitHub: a deleted partition was copied into a file, and all 267 files came back from the copy in their places. The page with a lost partition was looked at. A disk that really fails was not at hand; the places that cannot be read are covered by a test.
+
+### По-русски
+- **Поиск в копии неисправного диска показывает все файлы**, а не только удалённые.
+- Пропавший раздел на умирающем диске можно сначала скопировать, и Volt предупреждает о состоянии диска.
+
 ## [0.139.0-alpha.1] — 2026-12-25
 
 ### Added

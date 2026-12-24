@@ -45,6 +45,12 @@ public static class DriveImage
 
     public static ImageResult Copy(string root, string folder, Action<ImageProgress>? progress, CancellationToken token)
     {
+        if (LostPartition.Parse(root) is { } lost)
+        {
+            if (LostPartitions.Covers(lost, folder)) throw new InvalidOperationException("same-drive");
+            using var disk = new VolumeSource(lost.Device);
+            return Copy(new PartSource(disk, lost.Start, lost.Length), Path.Combine(folder, "Volt copy partition.img"), progress, token);
+        }
         if (FileRecovery.SameVolume(root, folder)) throw new InvalidOperationException("same-drive");
         using var source = new VolumeSource(FileRecovery.DeviceOf(root));
         return Copy(source, Path.Combine(folder, $"Volt copy {new string(root.Where(char.IsLetterOrDigit).Take(1).ToArray())}.img"), progress, token);
