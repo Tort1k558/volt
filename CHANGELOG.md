@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.120.0-alpha.1] — 2026-12-24
+
+### Changed
+- **The Storage card on Home shows free space**: the system drive in large, the others below. Before, it showed the total size of all drives, which never changes. Each drive has one line: its temperature, or what is wrong with it.
+- The Memory card has one line, "Requested", instead of three about "commit"; an explanation appears when the mouse rests on it. Its small chart now shows the memory in use, like the number above it; before, it showed the commit charge.
+- The Processor card mentions a performance limit only while Windows holds the processor back.
+
+### Tested
+- Looked at with and without administrator rights, in both languages and themes. A failing drive and a processor held back were not at hand; the line of a failing drive is covered by a test.
+
+### По-русски
+- **Карточка «Накопители» на Главной показывает свободное место**, а не общий размер дисков.
+- В карточке «Память» вместо трёх строк про «commit» одна понятная, с подсказкой.
+
 ## [0.119.0-alpha.1] — 2026-12-24
 
 ### Changed
