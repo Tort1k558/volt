@@ -33,6 +33,9 @@ public static class FolderMover
     /// <summary>Tests run on one drive.</summary>
     [ThreadStatic] internal static bool AllowSameDrive;
 
+    /// <summary>Called when the copy is verified and the original still in its place; for tests.</summary>
+    [ThreadStatic] internal static Action? BeforeSwap;
+
     private sealed record Item(string Relative, long Length, DateTime WriteUtc, FileAttributes Attributes, bool Folder);
 
     public static MoveResult Move(string source, string target, CancellationToken token, IProgress<MoveProgress>? progress = null)
@@ -48,11 +51,20 @@ public static class FolderMover
 
         CopyVerified(source, target, items, token, progress);
         string old = source + OldSuffix;
+        BeforeSwap?.Invoke();
         try { Settle(target); Rename(source, old, 15); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             DeleteTree(target);
             throw new MoveException("busy", ex.Message);
+        }
+        // Until now a program could still save into the folder, and that would be deleted with the original. Under its new name
+        // nobody finds the folder, and no file in it is open, or it could not have been renamed.
+        if (!Unchanged(old, items))
+        {
+            Rename(old, source, 60);
+            DeleteTree(target);
+            throw new MoveException("changed");
         }
         try { CreateJunction(source, target); Settle(source); }
         catch (Exception)
@@ -78,7 +90,15 @@ public static class FolderMover
         string staged = source + BackSuffix;
         CopyVerified(target, staged, items, token, progress);
         Settle(staged);
+        BeforeSwap?.Invoke();
         Directory.Delete(source, recursive: false); // removes the junction only
+        // Whatever was saved through the junction meanwhile is in the target alone.
+        if (!Unchanged(target, items))
+        {
+            CreateJunction(source, target);
+            DeleteTree(staged);
+            throw new MoveException("changed");
+        }
         try { Rename(staged, source, 60); Settle(source); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -308,19 +328,8 @@ public static class FolderMover
             for (int i = 0; i < items.Count; i++)
             {
                 if (items[i].Folder) continue;
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                using (var copy = new FileStream(Path.Combine(partial, items[i].Relative), FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan))
-                {
-                    int read;
-                    while ((read = copy.Read(buffer)) > 0)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        hash.AppendData(buffer, 0, read);
-                        done += read;
-                        Report("verify");
-                    }
-                }
-                if (!hash.GetHashAndReset().AsSpan().SequenceEqual(hashes[i])) throw new MoveException("mismatch", items[i].Relative);
+                byte[] found = HashOnDrive(Path.Combine(partial, items[i].Relative), n => { token.ThrowIfCancellationRequested(); done += n; Report("verify"); });
+                if (!found.AsSpan().SequenceEqual(hashes[i])) throw new MoveException("mismatch", items[i].Relative);
             }
             // Attributes last: a read-only or hidden file could not be written above.
             const FileAttributes kept = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive;
@@ -331,8 +340,7 @@ public static class FolderMover
                 if ((item.Attributes & kept) != 0) File.SetAttributes(path, (item.Folder ? FileAttributes.Directory : 0) | (item.Attributes & kept));
             }
             token.ThrowIfCancellationRequested();
-            static IEnumerable<(string, long, DateTime)> Files(List<Item> list) => list.Where(i => !i.Folder).Select(i => (i.Relative, i.Length, i.WriteUtc)).Order();
-            if (!Files(Snapshot(from)).SequenceEqual(Files(items))) throw new MoveException("changed");
+            if (!Unchanged(from, items)) throw new MoveException("changed");
             Rename(partial, to, 60);
         }
         catch
@@ -340,6 +348,37 @@ public static class FolderMover
             if (Directory.Exists(partial)) DeleteTree(partial);
             throw;
         }
+    }
+
+    private static bool Unchanged(string folder, List<Item> items)
+    {
+        static IEnumerable<(string, long, DateTime)> Files(List<Item> list) => list.Where(i => !i.Folder).Select(i => (i.Relative, i.Length, i.WriteUtc)).Order();
+        try { return Files(Snapshot(folder)).SequenceEqual(Files(items)); }
+        catch (IOException) { return false; } // for example a link that was not there before
+    }
+
+    /// <summary>Reads a file from the drive itself. An ordinary read would be answered from the memory of Windows, which still holds what was just written.</summary>
+    private static unsafe byte[] HashOnDrive(string path, Action<int> read)
+    {
+        const FileOptions noBuffering = (FileOptions)0x20000000;
+        const int size = 1 << 20;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, noBuffering);
+        // Such reads need whole sectors, in memory as well as on the drive.
+        byte* memory = (byte*)NativeMemory.AlignedAlloc(size, 4096);
+        try
+        {
+            for (long at = 0, length = RandomAccess.GetLength(file); at < length;)
+            {
+                int n = RandomAccess.Read(file, new Span<byte>(memory, size), at);
+                if (n <= 0) break;
+                hash.AppendData(new ReadOnlySpan<byte>(memory, n));
+                at += n;
+                read(n);
+            }
+        }
+        finally { NativeMemory.AlignedFree(memory); }
+        return hash.GetHashAndReset();
     }
 
     /// <summary>Deletes a folder without following links. Returns false when something remained.</summary>
