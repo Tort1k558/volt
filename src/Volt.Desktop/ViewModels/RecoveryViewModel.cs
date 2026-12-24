@@ -250,12 +250,13 @@ public sealed class RecoveryViewModel : PageViewModel
     }
 
     /// <summary>A made-up result, for design checks.</summary>
-    internal async Task ShowListAsync(string order)
+    /// <param name="files">Instead of the few usual ones, for measurements.</param>
+    internal async Task ShowListAsync(string order, List<LostFile>? files = null)
     {
         var now = DateTime.UtcNow;
         LostFile F(string name, string folder, long kb, double days, DeletionTime known, LostState state, double age) => new()
         { Name = name, Folder = folder, Size = kb * 1024, Source = LostSource.FileTable, DeletedUtc = now.AddDays(-days), DeletionKnown = known, ModifiedUtc = now.AddDays(-days - age), State = state };
-        _result = new([F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
+        _result = new(files ?? [F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
             F("Report 2026.docx", "Documents\\Work", 312, 0.02, DeletionTime.Minute, LostState.Whole, 3), F("budget.xlsx", "Documents", 88, 2, DeletionTime.Day, LostState.Likely, 40),
             F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], false, true, 0, 0);
         OfferOrders();

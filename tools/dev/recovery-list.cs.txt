@@ -1,0 +1,52 @@
+// How long does the window stand still with very many finds? The real page of File recovery without a window. Run by recovery-list.ps1.
+// args: number of files, longest freeze allowed in ms
+using System.Diagnostics; using System.Windows.Threading; using Volt.Desktop.ViewModels; using Volt.Windows.Recovery;
+int count = int.Parse(args[0]); double most = double.Parse(args[1]); int bad = 0;
+string[] kinds = ["jpg", "txt", "docx", "mp4", "dat", "png", "zip", "log"]; var now = DateTime.UtcNow; var random = new Random(3);
+var files = Enumerable.Range(0, count).Select(i => new LostFile
+{
+    Name = $"a file with a usual name {i}.{kinds[i % 8]}", Folder = $"Users\\somebody\\group {i / 40000}\\folder {i / 1000}", Size = random.Next(1, 5_000_000), Source = LostSource.FileTable,
+    DeletedUtc = now.AddMinutes(-random.Next(500_000)), ModifiedUtc = now.AddMinutes(-random.Next(5_000_000)), State = (LostState)(i % 10 == 0 ? 3 : i % 3),
+}).ToList();
+var thread = new Thread(() =>
+{
+    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+    var page = new RecoveryViewModel(null!); double longest = 0; long last = Stopwatch.GetTimestamp();
+    // Whatever keeps the thread busy delays this tick.
+    var tick = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(2) };
+    tick.Tick += (_, _) => { longest = Math.Max(longest, Stopwatch.GetElapsedTime(last).TotalMilliseconds); last = Stopwatch.GetTimestamp(); }; tick.Start();
+    async Task Do(string what, Func<Task> action, Func<bool> done)
+    {
+        await Task.Delay(300); longest = 0; last = Stopwatch.GetTimestamp(); var clock = Stopwatch.StartNew();
+        await action(); while (!done()) await Task.Delay(5);
+        // What a window asks for afterwards: the rows on the screen, the texts.
+        foreach (var row in page.Rows.Take(40)) { _ = row.Name + row.Place + row.Size + row.Date + row.State + row.Selected; }
+        _ = page.Summary + page.SaveText + page.Limit + page.Explanation; double all = clock.Elapsed.TotalMilliseconds; await Task.Delay(100);
+        if (longest > most) bad++; Console.WriteLine($"{(longest > most ? "SLOW" : "ok  ")} {what,-34} window stood still {longest,6:0} ms, ready after {all,6:0} ms, rows {page.Rows.Count}");
+    }
+    async void Run()
+    {
+        try
+        {
+            Task Now(Action a) { a(); return Task.CompletedTask; }
+            List<LostRow> before = page.Rows; bool Changed() => !ReferenceEquals(before, page.Rows); Task Then(Action a) { before = page.Rows; a(); return Task.CompletedTask; }
+            await Do("the result appears", () => page.ShowListAsync("", files), () => page.Rows.Count > 0);
+            await Do("into a folder", () => Then(() => page.EnterCommand.Execute(page.Rows[0])), Changed);
+            await Do("and up again", () => Then(() => page.UpCommand.Execute(null)), Changed);
+            await Do("choose everything", () => Now(() => page.SelectAllCommand.Execute(null)), () => true);
+            await Do("take one folder out", () => Now(() => page.Rows[0].Selected = false), () => true);
+            await Do("choose nothing", () => Now(() => { page.SelectAllCommand.Execute(null); page.SelectAllCommand.Execute(null); }), () => true);
+            await Do("one letter in the search", () => Then(() => page.FilterText = "7"), Changed);
+            await Do("choose all matches", () => Now(() => page.SelectAllCommand.Execute(null)), () => true);
+            await Do("one file more or less", () => Now(() => page.Rows[5].Selected = false), () => true);
+            await Do("newest first", () => Then(() => page.Order = 2), Changed);
+            await Do("only photos", () => Then(() => page.Kind = 1), Changed);
+            await Do("show the lost ones too", () => Then(() => page.ShowLost = true), Changed);
+        }
+        catch (Exception e) { Console.WriteLine(e); bad++; }
+        Dispatcher.CurrentDispatcher.InvokeShutdown();
+    }
+    Dispatcher.CurrentDispatcher.BeginInvoke(Run); Dispatcher.Run();
+});
+thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+Console.WriteLine($"{count} finds, memory {Environment.WorkingSet >> 20} MB; {bad} too slow"); return bad > 0 ? 1 : 0;
