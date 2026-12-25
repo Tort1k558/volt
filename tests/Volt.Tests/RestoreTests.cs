@@ -51,6 +51,64 @@ public class RestoreTests
         Assert.Equal(["file0.dat", "file1.dat"], Directory.GetFiles(target).Select(Path.GetFileName).Order());
     }
 
+    /// <summary>Pulled out, but Windows goes on saying that it is there; or it has one damaged place and is there indeed.</summary>
+    private sealed class Vanishing : IBlockSource, ICopySource
+    {
+        private readonly byte[] _data;
+        private readonly GentleReader _reader;
+        public int GoneAfter = int.MaxValue, Reads;
+        public long Bad = -1;
+        public Vanishing(byte[] data)
+        {
+            _data = data;
+            _reader = new((offset, buffer) =>
+            {
+                if (++Reads > GoneAfter || Bad >= offset && Bad < offset + buffer.Length) throw new IOException("no");
+                _data.AsSpan((int)offset, buffer.Length).CopyTo(buffer);
+            }, () => true) { Closely = true };
+        }
+        public long Length => _data.Length;
+        public long BadBytes => _reader.Zeros;
+        public void Read(long offset, Span<byte> buffer) => _reader.Read(offset, buffer);
+        public bool Closely { get; set; }
+        public IReadOnlyList<(long From, long To)> Dead => _reader.Dead;
+        public IReadOnlyList<(long From, long To)> Skipped => _reader.Skipped;
+        public void Assume(IEnumerable<(long From, long To)> dead) => _reader.Assume(dead);
+        public IReadOnlyList<(long From, long To)> TakeBack() => _reader.TakeBack();
+        public void MakeSure() => _reader.MakeSure();
+        public void Dispose() { }
+    }
+
+    private static RestoreResult SaveFrom(TempDir dir, Vanishing drive)
+    {
+        string image = Path.Combine(dir.Path, "image");
+        System.IO.File.WriteAllBytes(image, [0]);
+        using var recovery = new FileRecovery(image);
+        return recovery.Restore(Enumerable.Range(0, 5).Select(i => new LostFile { Name = $"file{i}.dat", Size = 8192, Source = LostSource.FileTable, State = LostState.Whole, Blocks = drive, Extents = [new(i * 8192, 8192)] }).ToList(), Path.Combine(dir.Path, "out"), true, null, default);
+    }
+
+    /// <summary>Until now these files were written full of zeros, counted as done and taken off the list.</summary>
+    [Fact]
+    public void Files_read_while_the_drive_disappears_stay_on_the_list()
+    {
+        using var dir = new TempDir();
+        var data = new byte[5 * 8192];
+        new Random(8).NextBytes(data);
+        var r = SaveFrom(dir, new Vanishing(data) { GoneAfter = 2 });
+        Assert.Equal(("source", 2, 0), (r.Stopped, r.Written, r.Broken));
+        Assert.Equal(["file0.dat", "file1.dat"], r.Saved.Select(f => f.Name));
+        Assert.Equal(["file0.dat", "file1.dat"], Directory.GetFiles(Path.Combine(dir.Path, "out")).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public void A_damaged_place_on_a_drive_that_is_there_spoils_one_file_only()
+    {
+        using var dir = new TempDir();
+        var r = SaveFrom(dir, new Vanishing(new byte[5 * 8192]) { Bad = 2 * 8192 + 5000 });
+        Assert.Equal((null, 5, 1), (r.Stopped, r.Written, r.Broken));
+        Assert.Equal(5, r.Saved.Count);
+    }
+
     /// <summary>Takes so many bytes, then fails like a full drive or a FAT32 file that has become too large.</summary>
     private sealed class Limited(string path, int room, int error) : FileStream(path, FileMode.CreateNew, FileAccess.Write)
     {

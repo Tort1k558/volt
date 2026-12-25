@@ -438,6 +438,9 @@ public sealed class FileRecovery : IDisposable
                             progress?.Invoke(Math.Min(1, (double)done / total), f.Name);
                         }
                 }
+                bool holes = (f.Blocks?.BadBytes ?? 0) > unreadable;
+                // Zeros because the drive has just been pulled out are no damage: such a file has to stay on the list.
+                if (holes && f.Blocks is ICopySource drive) drive.MakeSure();
                 using (var check = File.OpenRead(path)) intact = FileCheck.Complete(f.Extension, check);
                 if (f.ModifiedUtc is { } time) File.SetLastWriteTimeUtc(path, time);
                 written++;
@@ -445,7 +448,6 @@ public sealed class FileRecovery : IDisposable
                 // Zeros stand where the drive could not be read; no check of the type would notice that everywhere.
                 // Music and some films may end anywhere: found without a name, nobody knows whether there was more.
                 if (intact == true && f.Source == LostSource.Content && f.State != LostState.Whole) intact = null;
-                bool holes = (f.Blocks?.BadBytes ?? 0) > unreadable;
                 // The file as a whole decides, not the estimate made before. What still existed needs no check of its content.
                 if (!holes && (intact == true || intact is null && f.Source is LostSource.RecycleBin or LostSource.ShadowCopy && f.State == LostState.Whole)) complete++;
                 else if (holes || intact == false || f.State is LostState.Damaged or LostState.Lost)

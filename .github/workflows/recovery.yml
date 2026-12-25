@@ -14,6 +14,7 @@ on:
       - 'tools/dev/recovery-floor.py'
       - 'tools/dev/partition-test.ps1'
       - 'tools/dev/copy-test.ps1'
+      - 'tools/dev/save-pull-test.ps1'
       - '.github/workflows/recovery.yml'
   workflow_dispatch:
 
@@ -104,6 +105,8 @@ jobs:
           $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
           ./tools/dev/copy-test.ps1 -Cli $cli | Tee-Object C:\copy.log
           if (-not (Select-String C:\copy.log -Pattern '^0 wrong')) { exit 1 }
+          ./tools/dev/save-pull-test.ps1 -Cli $cli | Tee-Object C:\pull.log
+          if (-not (Select-String C:\pull.log -Pattern '^0 wrong')) { exit 1 }
 
   move:
     name: move folders, killed on the way

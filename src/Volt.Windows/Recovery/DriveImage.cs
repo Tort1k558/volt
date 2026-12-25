@@ -14,6 +14,8 @@ internal interface ICopySource : IBlockSource
     void Assume(IEnumerable<(long From, long To)> dead);
     /// <summary>Called when the drive has disappeared; see <see cref="GentleReader.TakeBack"/>.</summary>
     IReadOnlyList<(long From, long To)> TakeBack();
+    /// <summary>Ends with <see cref="DriveGoneException"/> when the drive is no longer there, whatever Windows says.</summary>
+    void MakeSure();
 }
 
 /// <param name="Missing">Bytes that could not be read; zeros stand in their place.</param>
