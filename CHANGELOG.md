@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.165.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **"Remove the startup delay for programs" works on Windows 11 24H2.** There it did nothing: Windows no longer waits a fixed time but until the PC has calmed down, and that ends only with a second value. Whoever has applied it is offered it once more; undoing takes back both. Measured on servers of GitHub from the start of the Explorer to the first program: build 20348 11.0 s and 1.0 s with the setting; build 26100 1.9 s without it and with the old one, 1.2 s with the new one. On a PC that is busy after sign-in the difference should be larger; that has not been measured.
+
+### По-русски
+- **«Убрать задержку запуска программ» теперь работает и в Windows 11 24H2**: раньше там она не давала ничего. Кто уже применил её, увидит её в списке ещё раз.
+
 ## [0.164.0-alpha.1] — 2026-12-25
 
 ### Removed
