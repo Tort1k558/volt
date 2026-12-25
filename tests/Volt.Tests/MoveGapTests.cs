@@ -131,6 +131,10 @@ public class MoveGapTests
     private sealed class Last(long total, Action act) : IProgress<MoveProgress>
     {
         private bool _done;
-        public void Report(MoveProgress p) { if (_done || p.Phase != "copy" || p.Done < total) return; _done = true; act(); }
+        public void Report(MoveProgress p) { 
+            if (_done || p.Phase != "copy" || p.Done < total) return;
+            // The report may come while the last file is still open; the one after it comes in any case.
+            try { act(); _done = true; } catch (IOException) { }
+        }
     }
 }

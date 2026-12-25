@@ -52,19 +52,28 @@ public sealed partial class HardwareDetails(Localizer loc)
         or System.Runtime.InteropServices.COMException or System.Security.SecurityException or IOException
         or System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or TimeoutException;
 
+    /// <summary>
+    /// Soon after a start Windows may need longer than four seconds for its first answers. Taking that for "nothing there" left
+    /// two thirds of the page out on a server that had just been started, so whoever stays silent is asked once more, with patience.
+    /// </summary>
     private static void Query(string query, Action<ManagementBaseObject> visit, string scope = @"\\.\root\cimv2")
     {
-        try
-        {
-            using var search = new ManagementObjectSearcher(scope, query,
-                new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), Rewindable = false });
-            using var items = search.Get();
-            foreach (ManagementBaseObject item in items)
+        bool any = false;
+        foreach (int patience in new[] { 4, 25 })
+            try
             {
-                using (item) visit(item);
+                using var search = new ManagementObjectSearcher(scope, query,
+                    new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(patience), Rewindable = false });
+                using var items = search.Get();
+                foreach (ManagementBaseObject item in items)
+                {
+                    any = true;
+                    using (item) visit(item);
+                }
+                return;
             }
-        }
-        catch (Exception e) when (IsProviderError(e)) { System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
+            catch (ManagementException e) when (e.ErrorCode == ManagementStatus.Timedout && !any) { /* once more; what has begun is not told twice */ }
+            catch (Exception e) when (IsProviderError(e)) { System.Diagnostics.Debug.WriteLine(e.GetType().Name); return; }
     }
 
     private static bool Elevated()
