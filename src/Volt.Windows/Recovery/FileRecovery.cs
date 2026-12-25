@@ -343,13 +343,18 @@ public sealed class FileRecovery : IDisposable
             string extension = FileCheck.Extension(format, stream);
             bool? complete = FileCheck.Complete(extension, stream);
             DateTime? taken = null;
-            if (complete != false && PhotoDate.Has(extension))
-                try { taken = PhotoDate.Read(stream, DateTime.Now); } catch (IOException ex) when (ex is not DriveGoneException) { }
+            if (complete != false)
+                try
+                {
+                    if (PhotoDate.Has(extension)) taken = PhotoDate.Read(stream, DateTime.Now) is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Local).ToUniversalTime() : null;
+                    else if (VideoDate.Has(extension)) taken = VideoDate.Read(stream, DateTime.UtcNow);
+                }
+                catch (IOException ex) when (ex is not DriveGoneException) { }
             int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
             result.Add(new LostFile
             {
                 Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true,
-                ModifiedUtc = taken is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Local).ToUniversalTime() : null,
+                ModifiedUtc = taken,
                 State = complete switch { true when !FileCheck.OpenEnded(format) => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
             if (FileCheck.Claimed(format)) continue; // what else begins in there is looked at as well
