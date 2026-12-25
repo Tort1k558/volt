@@ -17,7 +17,6 @@ public sealed class TrayService : IDisposable
     private readonly AppServices _services;
     private readonly Forms.NotifyIcon _icon;
     private readonly Forms.ToolStripMenuItem _recordItem, _markerItem, _saveItem;
-    private readonly Dictionary<string, DateTime> _lastAlert = [];
     private IntPtr _iconHandle;
     private string _lastText = "";
     private DateTime _lastEventCheck = DateTime.UtcNow;
@@ -104,13 +103,14 @@ public sealed class TrayService : IDisposable
         CheckCustomAlerts(metrics, live);
         if (Value(MetricRole.CommitUsed) is { } promised && Value(MetricRole.CommitLimit) is { } limit) WatchMemory(promised, limit);
         WatchSpace();
-        if (cpuTemp >= _services.Settings.AlertCpuTemperature)
-            Alert("cpu", Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0")));
-        if (gpuTemp >= _services.Settings.AlertGpuTemperature)
-            Alert("gpu", Infrastructure.Loc.F("alert.gpuTemp", gpuTemp!.Value.ToString("0")));
+        var now = DateTime.UtcNow;
+        if (_policy.Lasts("cpu", cpuTemp >= _services.Settings.AlertCpuTemperature, now))
+            Show( Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0")));
+        if (_policy.Lasts("gpu", gpuTemp >= _services.Settings.AlertGpuTemperature, now))
+            Show( Infrastructure.Loc.F("alert.gpuTemp", gpuTemp!.Value.ToString("0")));
         for (int i = 0; i < metrics.Count && i < live.Length; i++)
-            if (metrics[i].Role == MetricRole.DiskHealth && live[i].Status == SampleStatus.Ok && live[i].Value >= 1)
-                Alert("disk:" + metrics[i].DeviceKey, Infrastructure.Loc.F("alert.disk", _services.Hub.Devices.FirstOrDefault(d => d.Key == metrics[i].DeviceKey)?.Name ?? ""));
+            if (metrics[i].Role == MetricRole.DiskHealth && live[i].Status == SampleStatus.Ok && live[i].Value >= 1 && _policy.Now("disk:" + metrics[i].DeviceKey, TimeSpan.FromDays(1), now))
+                Show( Infrastructure.Loc.F("alert.disk", _services.Hub.Devices.FirstOrDefault(d => d.Key == metrics[i].DeviceKey)?.Name ?? ""));
 
         if (_services.Settings.AlertHardwareErrors && (DateTime.UtcNow - _lastEventCheck).TotalSeconds >= 60)
         {
@@ -122,9 +122,11 @@ public sealed class TrayService : IDisposable
                 var events = Volt.Windows.Inventory.SystemEventCollector.Collect([a, b], [0, b - a])
                     .Where(e => e.RuleId is "winlog.whea-corrected" or "winlog.whea-fatal" or "winlog.display-reset" or "winlog.disk-error").ToList();
                 if (events.Count == 0) return;
-                var first = events[0];
+                var kinds = events.Select(e => e.RuleId).Distinct().ToList();
                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                    Alert("event:" + first.RuleId, Infrastructure.Loc.T(first.RuleId + ".title"), force: true));
+                {
+                    foreach (string rule in kinds) if (_policy.Now("event:" + rule, AlertPolicy.EventsApart(rule), DateTime.UtcNow)) Show(Infrastructure.Loc.T(rule + ".title"));
+                });
             });
         }
     }
@@ -209,10 +211,10 @@ public sealed class TrayService : IDisposable
         }
     }
 
-    private void Alert(string key, string text, bool force = false)
+    private readonly AlertPolicy _policy = new();
+    private void Alert(string key, string text) { if (_policy.Now(key, AlertPolicy.Apart, DateTime.UtcNow)) Show(text); }
+    private void Show(string text)
     {
-        if (!force && _lastAlert.TryGetValue(key, out var last) && (DateTime.UtcNow - last).TotalMinutes < 10) return;
-        _lastAlert[key] = DateTime.UtcNow;
         if (!_icon.Visible) return;
         _icon.ShowBalloonTip(5000, "Volt", text, Forms.ToolTipIcon.Warning);
     }

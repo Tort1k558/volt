@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.147.0-alpha.1] — 2026-12-25
+
+### Changed
+- **Notifications come only when they say something new.** Heat has to last ten seconds; one reading above the limit was enough before, and processors jump over it for a moment all the time. Heat that simply stays is mentioned again after two hours instead of every ten minutes, a drive with a problem once a day, and corrected hardware errors every six hours instead of up to once a minute.
+- **On battery the second graphics card of a laptop can sleep.** Asking it for its temperature every second keeps it awake; users of other monitoring programs measured 10 to 20 W for that. Volt now leaves it alone while it sleeps, and gives it breaks of half a minute while it has nothing to do. Its values are then missing. When a game wakes the card, or a load test runs, it is asked every second as before. On mains power, and with one graphics card, nothing changes.
+
+### Tested
+- The rules for both are covered by tests. The power state of the card was read on the development PC. **A laptop with two graphics cards was not at hand**, so the saving itself has not been measured. If you have one, please tell whether it helps.
+- In the tray Volt 0.146 took 0.15 % of the processor and 59 MB on the development PC and wrote nothing to the drive (3.5 minutes, all sensors, without recording).
+
+### По-русски
+- **Уведомления не надоедают**: перегрев должен держаться 10 секунд, а об одном и том же Volt не напоминает каждые 10 минут.
+- **На ноутбуке от батареи вторая видеокарта может спать**: Volt больше не будит её опросом датчиков. На живом ноутбуке это пока не проверено.
+
 ## [0.146.0-alpha.1] — 2026-12-25
 
 ### Fixed

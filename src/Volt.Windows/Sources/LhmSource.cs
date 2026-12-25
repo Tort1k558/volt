@@ -61,6 +61,25 @@ public sealed class LhmSource : ISensorSource
     private readonly List<Entry> _entries = [];
     private readonly List<IHardware> _hardware = [];
     private readonly List<Drive> _drives = [];
+
+    // ---- the second graphics card of a laptop ----
+    private IHardware? _second;
+    private string _secondVendor = "";
+    private readonly Volt.Core.Sampling.GraphicsRest _rest = new();
+    /// <summary>Set while something watches over the temperature of the graphics card.</summary>
+    public static volatile bool GraphicsNeeded;
+
+    /// <summary>Next to another graphics unit: every NVIDIA card, and those of AMD that are no part of a processor.</summary>
+    internal static bool IsSecondCard(HardwareType type, string name, int cards) => cards > 1 &&
+        (type == HardwareType.GpuNvidia || type == HardwareType.GpuAmd && (name.Contains(" RX ", StringComparison.OrdinalIgnoreCase) || name.Contains("Radeon Pro ", StringComparison.OrdinalIgnoreCase)));
+
+    private bool Resting()
+    {
+        if (_second is null) return false;
+        bool battery = Volt.Windows.Inventory.InventoryService.OnBattery();
+        double load = _second.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Load && s.Name == "GPU Core")?.Value ?? double.NaN;
+        return !_rest.MayAsk(battery, battery && DevicePower.OfGraphics(_secondVendor) > 0, load, GraphicsNeeded, System.Diagnostics.Stopwatch.GetElapsedTime(0));
+    }
     private BackgroundRefresh? _driveRefresh;
     /// <summary>Drives normally answer within this time; then their values are as fresh as all others.</summary>
     private static readonly TimeSpan DrivePatience = TimeSpan.FromMilliseconds(100);
@@ -113,6 +132,9 @@ public sealed class LhmSource : ISensorSource
         // Equal drives are told apart by their order, which must be the same in every source: by the number of the drive.
         foreach (var hardware in _computer.Hardware.OrderBy(h => h is LibreHardwareMonitor.Hardware.Storage.StorageDevice s ? s.Storage.DriveNumber : int.MinValue))
             AddHardware(hardware, null, cpuCount, diskSeen);
+        var cards = _hardware.Where(h => MapDevice(h.HardwareType) == DeviceKind.Gpu).ToList();
+        _second = cards.FirstOrDefault(h => IsSecondCard(h.HardwareType, h.Name, cards.Count));
+        _secondVendor = _second?.HardwareType == HardwareType.GpuNvidia ? "10DE" : "1002";
         if (_drives.Count > 0)
             _driveRefresh = new BackgroundRefresh("Volt.Drives", () => { foreach (var d in _drives) d.Read(); });
     }
@@ -274,8 +296,10 @@ public sealed class LhmSource : ISensorSource
 
     public void Poll(long tick, ReadingSink sink)
     {
+        bool resting = Resting();
         foreach (var hardware in _hardware)
         {
+            if (resting && hardware == _second) continue;
             try
             {
                 // AMD graphics sensors go through atiadlxx.dll, which graphics-card tuning uses too.
@@ -294,6 +318,7 @@ public sealed class LhmSource : ISensorSource
             // While a drive does not answer, its last temperature still holds for a while, its speed does not.
             if (entry.Drive is not null && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
             if (entry is { Drive.Outdated: true, Kind: MetricKind.Temperature }) { sink.Add(i, SampleStatus.Stale); continue; }
+            if (resting && entry.Sensor.Hardware == _second) { sink.Add(i, SampleStatus.Stale); continue; }
             if (entry.DriverBound && !DriverAvailable)
             {
                 sink.Add(i, SampleStatus.AccessDenied);

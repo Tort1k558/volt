@@ -136,12 +136,14 @@ public sealed class GpuStressPanel : ObservableObject
         }, GpuTemperature);
         _test.Stopped += reason => Application.Current?.Dispatcher.BeginInvoke(() => OnStopped(reason));
         _startedUtc = DateTime.UtcNow;
+        Volt.Windows.Sources.LhmSource.GraphicsNeeded = true;
         try { _test.Start(); }
         catch (Exception ex)
         {
             _test.Dispose();
             _test = null;
             LastReason = GpuStressStop.Error;
+            Volt.Windows.Sources.LhmSource.GraphicsNeeded = false;
             State = Loc.F("stress.failed", ex.Message);
             _owner.Main.ShowBanner(State, error: true);
             _owner.OnGpuStopped();
@@ -154,6 +156,7 @@ public sealed class GpuStressPanel : ObservableObject
 
     private void OnStopped(GpuStressStop reason)
     {
+        Volt.Windows.Sources.LhmSource.GraphicsNeeded = false;
         if (_test is null) return;
         var s = _test.Status();
         Update(s);
