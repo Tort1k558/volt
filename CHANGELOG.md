@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.156.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Cleaning no longer fails when a program keeps a folder in Temp to itself.** One such folder ended the whole analysis with an error. It is now left alone together with what belongs to it, and the rest is cleaned.
+- **Compacting the disk of Docker or WSL can be cancelled.** The button was there, but Volt ignored it until everything was finished. It is still not immediate, because Windows first ends the stage it is in: in the test 9.5 s of 11.7. The disk stays intact. Windows does not tell how far it is, and the page now says both.
+
+### Tested
+- On servers of GitHub a virtual disk is compacted, cancelled at three moments, and Volt is killed at six (`tools/dev/compact-test.ps1`): every file on it is right each time, and compacting again works. It has a Windows file system; a disk of Linux was not at hand.
+
+### По-русски
+- **«Очистка» больше не падает**, если какая-то программа держит папку в Temp: такая папка остаётся целой, остальное чистится.
+- **Сжатие диска Docker и WSL можно отменить**, хотя и не мгновенно. Диск при этом остаётся целым.
+
 ## [0.155.0-alpha.1] — 2026-12-25
 
 ### Fixed

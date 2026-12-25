@@ -248,9 +248,10 @@ public sealed class SpaceViewModel : PageViewModel
         if (advice.Finding.Kind == "docker" && VirtualDisk.DockerRunning()) { Status = Loc.T("space.text.docker.running"); return Task.CompletedTask; }
         return RunAsync(Loc.T("space.confirm.compact"), token =>
         {
+            Ui(() => Phase = Loc.T("space.phase.compact"));
             long freed = VirtualDisk.StopWslAndCompact(advice.Finding.Path, token);
             return freed >= 1 << 20 ? Loc.F("space.done.compact", ValueFormatter.Bytes(freed, Loc.Instance.Localizer.Culture)) : Loc.T("space.done.compactNothing");
-        });
+        }, "space.compact.cancelled");
     }
 
     private async Task MoveAsync(SpaceAdvice advice)
@@ -330,7 +331,7 @@ public sealed class SpaceViewModel : PageViewModel
     }
 
     /// <summary>Asks, runs a long operation off the UI thread and refreshes the list.</summary>
-    private async Task RunAsync(string question, Func<CancellationToken, string> work)
+    private async Task RunAsync(string question, Func<CancellationToken, string> work, string cancelled = "space.move.cancelled")
     {
         if (Busy || !Confirm.Ask(question)) return;
         using var source = new CancellationTokenSource();
@@ -342,7 +343,7 @@ public sealed class SpaceViewModel : PageViewModel
         Raise(nameof(Working));
         string result;
         try { result = await Task.Run(() => work(source.Token)); }
-        catch (OperationCanceledException) { result = Loc.T("space.move.cancelled"); }
+        catch (OperationCanceledException) { result = Loc.T(cancelled); }
         catch (MoveException ex) { result = Loc.T("space.error." + ex.Key) + (ex.Detail.Length > 0 ? " " + ex.Detail : ""); }
         catch (Exception ex) { result = Loc.F("opt.failed", ex.Message); }
         finally

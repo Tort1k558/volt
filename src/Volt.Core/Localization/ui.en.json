@@ -2451,5 +2451,7 @@
   "rec.ailing.unlocked": "It is encrypted but unlocked now: the copy will be readable without a key. Make it before you restart.",
   "space.error.gone": "The drive disappeared on the way. Your files are where they were before. Connect it again; an unfinished copy in its folder VoltMoved can be deleted. Drive:",
   "space.done.restoreGone": "The folder is back: {0}. The other drive disappeared at the end. If a program saved something in the last moment, it is only there: {1}. Have a look before you delete that copy.",
-  "space.error.sourceGone": "The drive with the original folder disappeared. A complete copy is here, do not delete it:"
+  "space.error.sourceGone": "The drive with the original folder disappeared. A complete copy is here, do not delete it:",
+  "space.phase.compact": "Compacting the disk. Windows does not tell how far it is, and cancelling takes a while.",
+  "space.compact.cancelled": "Cancelled. The disk is intact; you can compact it again at any time."
 }

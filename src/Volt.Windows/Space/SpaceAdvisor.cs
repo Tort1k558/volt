@@ -91,7 +91,7 @@ public static class SpaceAdvisor
         string docker = Path.Combine(Known(Environment.SpecialFolder.LocalApplicationData), "Docker", "wsl");
         try
         {
-            if (Directory.Exists(docker)) files.UnionWith(Directory.GetFiles(docker, "*.vhdx", SearchOption.AllDirectories));
+            if (Directory.Exists(docker)) files.UnionWith(Directory.GetFiles(docker, "*.vhdx", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }));
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss");
             foreach (string id in key?.GetSubKeyNames() ?? [])
             {

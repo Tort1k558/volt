@@ -41,19 +41,42 @@ public static class VirtualDisk
             Thread.Sleep(500);
         }
         if (InUse(path)) throw new MoveException("diskBusy");
-        return Compact(path);
+        return Compact(path, token);
     }
 
-    public static long Compact(string path)
+    /// <summary>
+    /// Returns the freed bytes. Cancelling is not immediate: Windows ends its first stage, most of the time, before it listens. The disk stays sound and as large as it was. There is no progress
+    /// to show: for this work Windows answers with the same meaningless number from the first moment on.
+    /// </summary>
+    public static unsafe long Compact(string path, CancellationToken token = default)
     {
+        const int pending = 997, aborted = 995, cancelled = 1223;
+        const uint metaOperations = 0x00200000;
         long before = new FileInfo(path).Length;
         var type = new StorageType { DeviceId = 0, VendorId = new Guid("EC984AEC-A0F9-47e9-901F-71415A66345B") };
-        const uint metaOperations = 0x00200000;
         int error = OpenVirtualDisk(ref type, path, metaOperations, 0, IntPtr.Zero, out var handle);
         using (handle)
         {
-            if (error == 0) error = CompactVirtualDisk(handle, 0, IntPtr.Zero, IntPtr.Zero);
+            if (error != 0) throw new Win32Exception(error);
+            using var done = new ManualResetEvent(false);
+            // Windows writes into it until the work has ended, so it must not move and not go before that.
+            var work = (NativeOverlapped*)NativeMemory.AllocZeroed((nuint)sizeof(NativeOverlapped));
+            try
+            {
+                work->EventHandle = done.SafeWaitHandle.DangerousGetHandle();
+                error = CompactVirtualDisk(handle, 0, IntPtr.Zero, work);
+                bool asked = false;
+                while (error is pending)
+                {
+                    done.WaitOne(200);
+                    if (GetVirtualDiskOperationProgress(handle, work, out var state) is not 0 and var failed) { error = failed; break; }
+                    error = (int)state.Status;
+                    if (error is pending && token.IsCancellationRequested && !asked) asked = CancelIoEx(handle, work);
+                }
+            }
+            finally { NativeMemory.Free(work); }
         }
+        if (error is aborted or cancelled) throw new OperationCanceledException(token);
         if (error != 0) throw new Win32Exception(error);
         return Math.Max(0, before - new FileInfo(path).Length);
     }
@@ -98,5 +121,12 @@ public static class VirtualDisk
     [DllImport("virtdisk.dll", CharSet = CharSet.Unicode)]
     private static extern int OpenVirtualDisk(ref StorageType type, string path, uint access, uint flags, IntPtr parameters, out SafeFileHandle handle);
     [DllImport("virtdisk.dll")]
-    private static extern int CompactVirtualDisk(SafeFileHandle handle, uint flags, IntPtr parameters, IntPtr overlapped);
+    private static extern unsafe int CompactVirtualDisk(SafeFileHandle handle, uint flags, IntPtr parameters, NativeOverlapped* overlapped);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OperationState { public uint Status; public ulong Current, Total; }
+    [DllImport("virtdisk.dll")]
+    private static extern unsafe int GetVirtualDiskOperationProgress(SafeFileHandle handle, NativeOverlapped* overlapped, out OperationState state);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern unsafe bool CancelIoEx(SafeFileHandle handle, NativeOverlapped* overlapped);
 }
