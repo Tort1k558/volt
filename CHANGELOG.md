@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Removed
+- **"Do not let Store apps run in the background" is no longer offered.** Start search and the Snipping Tool are such apps too; users of other programs report that they stop working, and Settings then loses the switch for single apps. Whoever has turned it on with Volt still finds it there and can undo it.
+
+### Changed
+- "Turn off web results in Start search" says that it may have no effect on Windows 11 26H2, and what to do when the search stays empty.
+
 ## [0.183.0-alpha.1] — 2026-12-25
 
 ### Fixed

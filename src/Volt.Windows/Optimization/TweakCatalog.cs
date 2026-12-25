@@ -137,7 +137,9 @@ public static class TweakCatalog
         },
         new RegistryTweak
         {
-            Id = "backgroundapps", Category = "privacy", Recommended = false, Effect = TweakEffect.Immediate, Risk = TweakRisk.Moderate,
+            // Start search and the Snipping Tool are such apps too and stop working for many people, Settings loses the switch for single
+            // apps, and nobody has shown that anything gets faster.
+            Id = "backgroundapps", Category = "privacy", Recommended = false, Retired = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Moderate,
             Values = [new(CurrentUser, $@"{Cu}\BackgroundAccessApplications", "GlobalUserDisabled", 1)],
         },
 

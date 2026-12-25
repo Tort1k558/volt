@@ -2469,5 +2469,6 @@
   "health.gpudriver.none.title": "No driver for the graphics card is installed",
   "health.gpudriver.none.detail": "Windows uses \"{0}\", which only shows a picture. Games and video run on the processor and stutter.",
   "health.gpudriver.none.advice": "Install the driver from the site of AMD, NVIDIA or Intel, or of the maker of your laptop.",
-  "rec.preview.phone": "Windows could not show this picture. For HEIC and AVIF it needs the extensions \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store. An empty preview does not mean that the photo is damaged: save it and open it on the phone, for example."
+  "rec.preview.phone": "Windows could not show this picture. For HEIC and AVIF it needs the extensions \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store. An empty preview does not mean that the photo is damaged: save it and open it on the phone, for example.",
+  "opt.websearch.note": "It works after signing out. On Windows 11 26H2 somebody reports that web results stay all the same. If Start search ever stays empty, undo this first."
 }
