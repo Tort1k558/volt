@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.171.0-alpha.1] — 2026-12-25
+
+### Added
+- **The check of the PC says when no driver for the graphics card is installed.** Windows then uses its "Basic Display Adapter", games run on the processor, and Volt only remarked that the driver was "about 238 months old". This is common after Windows has been installed anew.
+
+### Fixed
+- **Drivers of Windows are no longer dated 2006.** Microsoft gives all of them the same date on purpose, so that a driver of the manufacturer is preferred; people took it for their age. "Drivers" now says "part of Windows". Dates of drivers were also one day early in time zones west of Greenwich.
+
+### По-русски
+- **«Проверка ПК» прямо говорит, если драйвер видеокарты не установлен.** Так бывает после переустановки Windows: картинка есть, а игры тормозят.
+- **Драйверы Windows больше не выглядят драйверами 2006 года**: вместо условной даты написано «часть Windows».
+
 ## [0.170.0-alpha.1] — 2026-12-25
 
 ### Fixed

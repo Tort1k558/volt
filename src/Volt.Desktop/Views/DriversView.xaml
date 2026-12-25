@@ -98,7 +98,7 @@
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="1.2*" MinWidth="130"/>
                 <DataGridTextColumn Header="{i:T drivers.col.version}" Binding="{Binding Version}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" Width="Auto"/>
+                <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" SortMemberPath="Entry.Date" Width="Auto"/>
             </DataGrid.Columns>
         </DataGrid>
     </DockPanel>

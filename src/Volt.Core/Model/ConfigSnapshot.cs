@@ -68,6 +68,20 @@ public sealed class GpuInfo
     public string DriverVersion { get; set; } = "";
     public string DriverDate { get; set; } = "";
     public long DedicatedMemoryBytes { get; set; }
+    /// <summary>"Microsoft Basic Display Adapter": no driver for this card is installed, and it does nothing but show a picture.</summary>
+    public bool BasicDriver { get; set; }
+}
+
+public static class DriverDates
+{
+    /// <summary>
+    /// Microsoft gives every driver that comes with Windows the date 21 June 2006, so that Windows prefers the one of the
+    /// manufacturer. It says nothing about the age.
+    /// </summary>
+    public static bool OfWindows(string date) => date is "2006-06-21" or "2006-06-20" or "2006-06-22";
+
+    /// <summary>"20060621000000.******+***": the day as it stands there. Converting it to local time moves it by a day in half of the world.</summary>
+    public static string Day(string raw) => raw.Length >= 8 && raw.AsSpan(0, 8).IndexOfAnyExceptInRange('0', '9') < 0 ? $"{raw[..4]}-{raw[4..6]}-{raw[6..8]}" : "";
 }
 
 public sealed class DiskInfo

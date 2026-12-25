@@ -1345,7 +1345,7 @@
   "settings.section.alerts": "Alerts",
   "drvupd.pill.catalog": "Microsoft catalog",
   "drvupd.pill.restore": "Restore point first",
-  "drvupd.pill.blocked": "Windows Update blocked by policy — lifted only for the operation",
+  "drvupd.pill.blocked": "Windows Update blocked by policy",
   "drvupd.pill.admin": "Needs administrator",
   "disk.lifeLeft": "life left",
   "disk.hoursShort": "powered on",
@@ -2465,5 +2465,9 @@
   "opt.pf.noRoom": "This does not fit on {0}: there is room for {1} at most. Choose another size or drive.",
   "opt.pf.tight": "At the moment it could grow to {1} at most on {0}: there is no more room.",
   "health.temp.diskLimit.title": "{0} is hot: {1} °C, its own limit is {2} °C",
-  "health.temp.diskLimit.advice": "At this limit, which the drive tells itself, it usually slows down. Improve airflow or add a heatsink to the M.2 drive."
+  "health.temp.diskLimit.advice": "At this limit, which the drive tells itself, it usually slows down. Improve airflow or add a heatsink to the M.2 drive.",
+  "drivers.date.windows": "part of Windows",
+  "health.gpudriver.none.title": "No driver for the graphics card is installed",
+  "health.gpudriver.none.detail": "Windows uses \"{0}\", which only shows a picture. Games and video run on the processor and stutter.",
+  "health.gpudriver.none.advice": "Install the driver from the site of AMD, NVIDIA or Intel, or of the maker of your laptop."
 }

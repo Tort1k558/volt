@@ -304,10 +304,12 @@ public static class HealthCheck
         else items.Add(new("system", "reboot.none", HealthLevel.Ok));
     }
 
-    private static void GpuDriverAge(ConfigSnapshot s, List<HealthItem> items)
+    internal static void GpuDriverAge(ConfigSnapshot s, List<HealthItem> items)
     {
         foreach (var g in s.Gpus)
         {
+            if (g.BasicDriver) { items.Add(new("graphics", "gpudriver.none", HealthLevel.Problem, g.Name)); continue; }
+            if (DriverDates.OfWindows(g.DriverDate)) continue; // that of a virtual machine, for example: its date says nothing
             if (!DateTime.TryParse(g.DriverDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)) continue;
             int days = (int)(DateTime.UtcNow - date).TotalDays;
             if (days > 365) items.Add(new("graphics", "gpudriver.old", HealthLevel.Info, g.Name, g.DriverDate, (days / 30).ToString(CultureInfo.InvariantCulture)));
