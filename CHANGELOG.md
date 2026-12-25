@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.144.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **The check of graphics memory no longer takes the memory of the PC away on integrated graphics.** Such graphics use ordinary memory, and the driver promises about half of it no matter how much is free. Volt took 70 % of that promise. It now leaves at least 1.5 GB or a tenth of the memory to the programs. Cards with their own memory are tested as before.
+- **"Crashes" says since when program crashes are known.** It said "in 30 days", but the log of Windows holds only 20 MB, on the development PC just two days.
+
+### Tested
+- The limit is covered by tests, and the promise was measured with the software adapter of Windows on a server of GitHub: 7.3 of 16 GB. A PC with integrated graphics was not at hand.
+
+### По-русски
+- **Проверка видеопамяти на встроенной графике больше не отбирает память у остальных программ.**
+- «Сбои» честно пишут, с какого дня известны вылеты программ, а не всегда «за 30 дней».
+
 ## [0.143.0-alpha.1] — 2026-12-25
 
 ### Fixed

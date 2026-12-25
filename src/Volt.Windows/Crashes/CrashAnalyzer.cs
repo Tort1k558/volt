@@ -337,6 +337,23 @@ public static class AppCrashes
         return list;
     }
 
+    /// <summary>
+    /// First day the log still knows when it does not reach back over all of <paramref name="days"/>; otherwise null. It holds
+    /// 20 MB, and one program that crashes all the time fills that within two days.
+    /// </summary>
+    public static DateTime? Since(int days = 30)
+    {
+        try
+        {
+            using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(new System.Diagnostics.Eventing.Reader.EventLogQuery("Application", System.Diagnostics.Eventing.Reader.PathType.LogName, "*"));
+            using var oldest = reader.ReadEvent();
+            return Since(oldest?.TimeCreated?.ToUniversalTime(), DateTime.UtcNow, days);
+        }
+        catch (Exception ex) when (ex is System.Diagnostics.Eventing.Reader.EventLogException or UnauthorizedAccessException) { return null; }
+    }
+
+    internal static DateTime? Since(DateTime? oldestUtc, DateTime nowUtc, int days) => oldestUtc > nowUtc.AddDays(-days) ? oldestUtc : null;
+
     public static List<AppCrashGroup> Group(IEnumerable<AppCrash> crashes) =>
         crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant()))
             .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), KindOf(g.First().Module)))

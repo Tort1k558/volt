@@ -68,9 +68,10 @@ public static class PcReport
         sections.Add(crashes);
 
         // Program crashes.
-        var apps = new InfoSection(Loc.T("appcrash.title").TrimEnd(':'), "");
-        var groups = await Task.Run(() => AppCrashes.Group(AppCrashes.Read(30)));
-        if (groups.Count == 0) apps.Add(Loc.T("appcrash.title").TrimEnd(':'), Loc.T("appcrash.none"));
+        var (groups, appsSince) = await Task.Run(() => (AppCrashes.Group(AppCrashes.Read(30)), AppCrashes.Since(30)));
+        string appsTitle = CrashesViewModel.TitleOf(appsSince).TrimEnd(':');
+        var apps = new InfoSection(appsTitle, "");
+        if (groups.Count == 0) apps.Add(appsTitle, Loc.T("appcrash.none"));
         foreach (var g in groups.Take(15))
             apps.Add(Loc.F("appcrash.row", g.App, g.Module, g.Count), Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind));
         sections.Add(apps);

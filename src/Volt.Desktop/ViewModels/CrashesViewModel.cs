@@ -170,6 +170,12 @@ public sealed partial class CrashesViewModel : PageViewModel
     public ObservableCollection<AppCrashRow> AppCrashRows { get; } = [];
     private string _appSummary = "";
     public string AppCrashSummary { get => _appSummary; private set => Set(ref _appSummary, value); }
+    private DateTime? _appsSince;
+    public string AppCrashTitle => TitleOf(_appsSince);
+    public string AppCrashStat => _appsSince is { } from ? Loc.F("crash.stat.apps.since", Day(from)) : Loc.T("crash.stat.apps");
+    /// <param name="since">First day the log knows, when it does not reach back over the 30 days.</param>
+    internal static string TitleOf(DateTime? since) => since is { } from ? Loc.F("appcrash.title.since", Day(from)) : Loc.T("appcrash.title");
+    private static string Day(DateTime utc) => utc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
     public RelayCommand RefreshCommand { get; }
     public RelayCommand RestartAdminCommand { get; }
     public RelayCommand OpenFolderCommand { get; }
@@ -192,7 +198,8 @@ public sealed partial class CrashesViewModel : PageViewModel
         try
         {
             var (crashes, needsAdmin) = await Task.Run(() => (CrashAnalyzer.Read(), CrashAnalyzer.DumpsNeedAdmin()));
-            var appGroups = await Task.Run(() => AppCrashes.Group(AppCrashes.Read(30)));
+            (var appGroups, _appsSince) = await Task.Run(() => (AppCrashes.Group(AppCrashes.Read(30)), AppCrashes.Since(30)));
+            foreach (string p in new[] { nameof(AppCrashTitle), nameof(AppCrashStat) }) Raise(p);
             AppCrashRows.Clear();
             var culture = Loc.Instance.Localizer.Culture;
             foreach (var g in appGroups.Take(10))
