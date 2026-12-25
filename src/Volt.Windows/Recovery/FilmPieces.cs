@@ -19,23 +19,52 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
     private const int MostIndex = 64 << 20;
     private readonly record struct Sample(long At, int Size, bool Hevc, bool Mpeg4);
 
+    public long Size { get; private set; }
+
+    /// <summary>Of a film whose free clusters lie at these places of a drive.</summary>
+    public static FilmPieces On(IBlockSource source, IReadOnlyList<long> places, int cluster, Func<int, bool> begins)
+    {
+        var ahead = new byte[Math.Max(256 << 10, cluster)];
+        long at = -1;
+        return new((n, offset, to, more) =>
+        {
+            long place = places[n] + offset;
+            if (!more) { source.Read(place, to); return; }
+            if (at < 0 || place < at || place + to.Length > at + ahead.Length) source.Read(at = places[n], ahead);
+            if (place + to.Length <= at + ahead.Length) ahead.AsSpan((int)(place - at), to.Length).CopyTo(to); else source.Read(place, to);
+        }, places.Count, cluster, begins);
+    }
+
+    /// <summary>How long the part with the pictures is, as the film tells at its beginning; 0 when it does not.</summary>
+    public long Pictures() => Beginning(long.MaxValue) ?? 0;
+
     public static bool Has(string extension) => extension is "mp4" or "mov" or "m4v" or "lrv" or "3gp" or "insv" or "360";
 
     /// <returns>The numbers of the clusters in the order of the film; one after the other when the index is where it is expected then; null when it cannot be told.</returns>
+    /// <param name="size">Length of the film; 0 = not known, then it is taken from the index and noted in <see cref="Size"/>.</param>
     public int[]? Find(long size, CancellationToken token)
     {
-        int count = (int)((size + cluster - 1) / cluster);
-        if (count < 2 || free < count || Beginning(size) is not { } index) return null;
+        Size = size;
+        if (free < 2 || Beginning(size > 0 ? size : long.MaxValue) is not { } index || index / cluster >= free) return null;
+        long most = size > 0 ? size - index : MostIndex;
         int first = (int)(index / cluster), inside = (int)(index % cluster);
         if (inside > cluster - 8) return null; // the name of the index itself is cut in two
-        if (IsIndex(first, inside, size - index)) return [.. Enumerable.Range(0, count)];
-        int place = -1;
+        int place = IsIndex(first, inside, most) ? first : -1;
         for (int n = first + 1; n < free && place < 0; n++)
         {
             if ((n & 255) == 0) token.ThrowIfCancellationRequested();
-            if (IsIndex(n, inside, size - index)) place = n;
+            if (IsIndex(n, inside, most)) place = n;
         }
-        if (place < 0 || place + count - first > free) return null;
+        if (place < 0) return null;
+        if (size <= 0)
+        {
+            Span<byte> d = stackalloc byte[4];
+            read(place, inside, d, true);
+            Size = size = index + BinaryPrimitives.ReadUInt32BigEndian(d);
+        }
+        int count = (int)((size + cluster - 1) / cluster);
+        if (count < 2 || place + count - first > free) return null;
+        if (place == first) return [.. Enumerable.Range(0, count)];
         var moov = new byte[(int)Math.Min(MostIndex, size - index)];
         for (int done = 0, n = place, at = inside; done < moov.Length; n++, at = 0)
         {
@@ -96,7 +125,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
             if (length == 1) length = BinaryPrimitives.ReadInt64BigEndian(d[8..]);
             if (length < 8 || i == 0 && !d.Slice(4, 4).SequenceEqual("ftyp"u8)) return null;
             at += length;
-            if (d.Slice(4, 4).SequenceEqual("mdat"u8)) return at > 0 && at + 8 < size ? at : null;
+            if (d.Slice(4, 4).SequenceEqual("mdat"u8)) return at > 0 && at < size - 8 ? at : null;
         }
         return null;
     }

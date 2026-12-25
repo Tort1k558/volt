@@ -324,6 +324,7 @@ public sealed class FileRecovery : IDisposable
         int cluster = volume.Cluster, done = 0;
         long skip = 0, told = 0;
         var numbers = new Dictionary<string, int>();
+        var apart = new List<long>();
         foreach (var (at, format) in sweep.Starts)
         {
             token.ThrowIfCancellationRequested();
@@ -332,7 +333,7 @@ public sealed class FileRecovery : IDisposable
             if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
             var extents = Free(volume, at, 8L << 30);
             long room = extents.Sum(e => e.Length);
-            if (FileCheck.Measure(format, new ExtentStream(source, extents, room), token) is not { } size) continue;
+            if (FileCheck.Measure(format, new ExtentStream(source, extents, room), token) is not { } size) { if (format == "mp4") apart.Add(at); continue; }
             var own = new List<Extent>();
             // A little more than the file itself knows of may belong to it; where the next one begins counts from its own end.
             long end = size;
@@ -362,7 +363,51 @@ public sealed class FileRecovery : IDisposable
             var last = own[^1];
             skip = (last.Offset + Math.Max(1, last.Length - over) - volume.ClusterBase + cluster - 1) / cluster;
         }
+        Apart(volume, source, apart, result, numbers, token);
         return result;
+    }
+
+    /// <summary>
+    /// Films that begin but do not go on in one piece, because a camera wrote another one at the same time. The largest come
+    /// first; what they need is out of the way of the others then. What seemed to begin inside of them was a part of them.
+    /// </summary>
+    private static void Apart(LostVolume volume, IBlockSource source, List<long> begins, List<LostFile> result, Dictionary<string, int> numbers, CancellationToken token)
+    {
+        int cluster = volume.Cluster;
+        long Place(long c) => volume.ClusterBase + c * cluster;
+        var starts = begins.ToHashSet();
+        var used = new HashSet<long>();
+        foreach (var f in result) foreach (var e in f.Extents) if (f.State == LostState.Whole && FilmPieces.Has(f.Extension)) for (long o = e.Offset; o < e.Offset + e.Length; o += cluster) used.Add((o - volume.ClusterBase) / cluster);
+        foreach (var (start, length) in begins.Select(b => (b, Length: FilmPieces.On(source, [Place(b)], cluster, _ => false).Pictures())).Where(b => b.Length > 0).OrderByDescending(b => b.Length))
+        {
+            token.ThrowIfCancellationRequested();
+            if (used.Contains(start)) continue;
+            var free = new List<long>();
+            for (long c = start, most = length / cluster * 3 + 4096; c < volume.Clusters && free.Count < most; c++) if (volume.IsFree(c) && !used.Contains(c)) free.Add(c);
+            var film = FilmPieces.On(source, free.ConvertAll(Place), cluster, n => n > 0 && starts.Contains(free[n]));
+            if (film.Find(0, token) is not { } pieces) continue;
+            var own = new List<Extent>();
+            long left = film.Size;
+            foreach (int n in pieces)
+            {
+                long part = Math.Min(left, cluster), at = Place(free[n]);
+                if (own.Count > 0 && own[^1] is var last && last.Offset + last.Length == at) own[^1] = last with { Length = last.Length + part }; else own.Add(new(at, part));
+                left -= part;
+                used.Add(free[n]);
+            }
+            using var stream = new ExtentStream(source, own, film.Size);
+            string extension = FileCheck.Extension("mp4", stream);
+            bool? complete = FileCheck.Complete(extension, stream);
+            DateTime? taken = null;
+            try { taken = VideoDate.Read(stream, DateTime.UtcNow); } catch (IOException ex) when (ex is not DriveGoneException) { }
+            result.RemoveAll(f => f.Extents.Count > 0 && used.Contains((f.Extents[0].Offset - volume.ClusterBase) / cluster) && own.Any(e => f.Extents[0].Offset >= e.Offset && f.Extents[0].Offset < e.Offset + e.Length));
+            int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
+            result.Add(new LostFile
+            {
+                Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = film.Size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true, ModifiedUtc = taken,
+                State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
+            });
+        }
     }
 
     /// <summary>Free clusters from here on; space of existing files in between is left out.</summary>

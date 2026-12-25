@@ -97,6 +97,17 @@ public class FilmPiecesTests
         Assert.Null(Find(drive.Select(c => new byte[Cluster]).ToList(), 0, a.Length));
     }
 
+    /// <summary>After formatting neither name nor length are known.</summary>
+    [Fact]
+    public void The_length_is_found_as_well()
+    {
+        byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);
+        var (drive, placesA, _) = Card(a, b, 32, 8);
+        var film = new FilmPieces((n, offset, to, _) => drive[n].AsSpan(offset, to.Length).CopyTo(to), drive.Count, Cluster, n => n == 32);
+        Assert.Equal(placesA, film.Find(0, default));
+        Assert.Equal(a.Length, film.Size);
+    }
+
     /// <summary>No camera writes like that; what counts is that nothing wrong is claimed.</summary>
     [Fact]
     public void Pieces_smaller_than_a_picture_are_given_up()
