@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **A page file that does not fit on the drive is refused.** Windows accepts such a size and then makes no page file or a small one, so programs have less memory than before. Volt now compares with the free room, counting what the present page file gives back, and says when the largest size could not be reached.
+
 ## [0.168.0-alpha.1] — 2026-12-25
 
 ### Added

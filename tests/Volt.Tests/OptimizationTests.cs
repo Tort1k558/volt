@@ -133,4 +133,16 @@ public class OptimizationTests
         Assert.All(TweakCatalog.Create().Where(t => t.Retired), t => Assert.False(t.Recommended));
         Assert.Equal(["svc.diagtrack", "svc.spooler", "svc.wsearch"], TweakCatalog.Create().Where(t => t.Category == "services" && !t.Retired).Select(t => t.Id));
     }
+
+    /// <summary>Nothing stopped anybody from asking for 32 GB on a drive with 10 GB free.</summary>
+    [Theory]
+    [InlineData("C:", 10, 28)] // 20 GB of the present file come free, 2 GB stay
+    [InlineData("c:", 10, 28)]
+    [InlineData("D:", 10, 8)]
+    [InlineData("D:", 1, 0)]
+    public void Room_for_a_page_file_counts_the_present_one(string drive, int freeGB, int roomGB)
+    {
+        var state = new PageFileState { Usage = [new(@"C:\pagefile.sys", 20 * 1024, 100, 100)] };
+        Assert.Equal(roomGB * 1024, PageFile.RoomMB(state, drive, (long)freeGB << 30));
+    }
 }

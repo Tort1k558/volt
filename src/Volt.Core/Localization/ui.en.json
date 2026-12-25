@@ -2461,5 +2461,7 @@
   "space.hint.unused": "Without Windows and Program Files. AppData also holds parts of programs: find out whose they are before you delete anything.",
   "space.hint.list": "Double-click shows the place in the tree of folders.",
   "opt.telemetry.note": "Windows Settings then say that some settings are managed by your organisation. That is this setting; undoing it removes the line.",
-  "opt.startupdelay.note": "With many startup programs the desktop may stutter more in the first seconds."
+  "opt.startupdelay.note": "With many startup programs the desktop may stutter more in the first seconds.",
+  "opt.pf.noRoom": "This does not fit on {0}: there is room for {1} at most. Choose another size or drive.",
+  "opt.pf.tight": "At the moment it could grow to {1} at most on {0}: there is no more room."
 }

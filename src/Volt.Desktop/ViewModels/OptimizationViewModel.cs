@@ -456,6 +456,15 @@ public sealed class OptimizationViewModel : PageViewModel
         var (initial, maximum) = PageFileMode switch { 1 => _recommended, 2 => (CustomInitial, CustomMaximum), _ => (0, 0) };
         if (PageFileMode == 2 && (maximum < initial || initial < 0)) { Status = Loc.T("opt.pf.invalid"); return; }
         string what = PageFileMode == 0 ? Loc.T("opt.pf.auto") : Loc.F("opt.pf.fixed", drive, $"{initial} MB", $"{maximum} MB");
+        if (PageFileMode != 0 && _pageFile is { } present)
+        {
+            int room;
+            try { room = PageFile.RoomMB(present, drive, new DriveInfo(drive + "\\").TotalFreeSpace); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { Status = Loc.F("opt.failed", ex.Message); return; }
+            string gb = (room / 1024.0).ToString("0.#", Loc.Instance.Localizer.Culture) + " GB";
+            if (initial > room) { Status = Loc.F("opt.pf.noRoom", drive, gb); return; }
+            if (maximum > room) what += "\n\n" + Loc.F("opt.pf.tight", drive, gb);
+        }
         if (MessageBox.Show(Loc.F("opt.pf.confirm", what), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         Busy = true;
         try
