@@ -134,11 +134,11 @@ public class MemoryTestTests
     public void Memory_other_programs_need_is_given_back_and_the_test_goes_on()
     {
         int asked = 0;
-        // Scarce for the first question only.
-        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2, Share = 0.9 }) { Free = () => (Interlocked.Increment(ref asked) == 1 ? 100L << 20 : 8L << 30, 8L << 30) };
+        // The first question is asked at the start; scarce for the second one only.
+        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2, Share = 0.9 }) { Free = () => (Interlocked.Increment(ref asked) == 2 ? 100L << 20 : 8L << 30, 8L << 30) };
         using var done = new ManualResetEventSlim();
         t.Stopped += _ => done.Set();
-        t.Start(640L << 20); // three blocks
+        t.Start(320L << 20); // five blocks
         long before = t.AllocatedBytes + t.Status().ReleasedBytes;
         Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
         var s = t.Status();

@@ -38,7 +38,8 @@ public sealed record MemoryTestStatus(bool Running, int Pass, string Test, doubl
 public sealed class MemoryTest : IDisposable
 {
     public static readonly string[] Tests = ["address", "walking", "inversions", "random", "blockmove", "checkerboard"];
-    private const long BlockBytes = 256L << 20;
+    /// <summary>Small, because memory is given back between two blocks only; all threads together still go far beyond every cache.</summary>
+    private const long BlockBytes = 64L << 20;
 
     private readonly MemoryTestOptions _options;
     /// <summary>Only the thread that is testing a block may give it back.</summary>
@@ -77,7 +78,10 @@ public sealed class MemoryTest : IDisposable
 
     // ---- room for other programs ----
     /// <summary>Less than this and the test gives memory back: it is locked, so Windows cannot move it out of the way.</summary>
-    internal const long LeastFree = 400L << 20, LeastPromise = 1L << 30;
+    internal const long LeastPromise = 1L << 30;
+    private long _leastFree;
+    /// <summary>Half of what was free when the test began: by then something else has started to take it.</summary>
+    internal static long LeastFree(long freeAtStart) => Math.Clamp(freeAtStart / 2, 400L << 20, 1L << 30);
 
     /// <summary>Free memory, and what Windows can still promise to programs (memory and page file together).</summary>
     public static (long Memory, long Promise) FreeNow()
@@ -96,7 +100,7 @@ public sealed class MemoryTest : IDisposable
     {
         lock (_giving)
         {
-            if (Free() is var (memory, promise) && memory >= LeastFree && promise >= LeastPromise) return false;
+            if (Free() is var (memory, promise) && memory >= _leastFree && promise >= LeastPromise) return false;
             if (_blocks.Count(b => !b.Gone) < 2) return false; // something has to be left to test
             block.Free();
             return true;
@@ -133,6 +137,7 @@ public sealed class MemoryTest : IDisposable
             done += size;
         }
         if (_blocks.Count == 0) throw new OutOfMemoryException("No memory could be allocated for the test.");
+        _leastFree = LeastFree(Free().Memory);
         _clock.Start();
         _runner = new Thread(Run) { IsBackground = true, Name = "Volt memory test", Priority = ThreadPriority.BelowNormal };
         _runner.Start();

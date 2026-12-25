@@ -20,4 +20,6 @@ var h = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "hog") { Us
 Console.WriteLine("afterwards the test holds " + (t.AllocatedBytes >> 20) + " MB, errors " + t.Status().Errors + ", still running " + t.Status().Running); t.Stop();
 "@ | Set-Content "$work\Program.cs" -Encoding utf8
 dotnet build "$work\g.csproj" -c Release -v q --nologo | Select-String 'error' | Select-Object -First 5 | ForEach-Object Line
-& (Get-ChildItem "$work\bin" -Recurse -Filter g.exe | Select-Object -First 1).FullName test 2>&1 | ForEach-Object { "GIVE ${Title}: $_" }
+$g = (Get-ChildItem "$work\bin" -Recurse -Filter g.exe | Select-Object -First 1).FullName
+& $g hog | ForEach-Object { "GIVE without a test: $_" }
+& $g test 2>&1 | ForEach-Object { "GIVE ${Title}: $_" }
