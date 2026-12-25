@@ -2474,5 +2474,10 @@
   "mem.room": "About {0} of {1} can be tested now.",
   "mem.covered": "{0} of {1} of the memory were tested.",
   "mem.covered.part": "Only {0} of {1} of the memory were tested, the rest was in use. Close programs and repeat; everything is reached only by a test before Windows starts, such as MemTest86+.",
-  "mem.answer.ok.part": "No errors, but only a part of the memory was tested"
+  "mem.answer.ok.part": "No errors, but only a part of the memory was tested",
+  "crash.hint.monitor": "Probably a program that controls the brightness of monitors: its question to the monitor made Windows crash. Turn that program or function off.",
+  "inv.suspect.monitor": "Program that controls the monitor",
+  "inv.ev.monitor": "Windows crashed in the part that programs use to ask monitors for brightness and abilities, times: {0}.",
+  "inv.step.mon.tools": "Turn off programs that control the brightness of monitors",
+  "inv.step.mon.tools.why": "Reported for Power Display in PowerToys, Seelen UI and mods of Windhawk. Turn the function off or remove the program. Some monitors also let you turn off DDC/CI in their own menu."
 }

@@ -3,6 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.185.0-alpha.1] — 2026-12-26
+
+### Added
+- **"Crashes" recognises blue screens caused by programs that control the brightness of monitors.** Reported for Power Display in PowerToys, Seelen UI and Windhawk: their question to the monitor makes Windows crash with 0x139. Volt took that for damaged memory and sent people to test it; it now names the kind of program. A dump is needed for this.
+
+### Fixed
+- "Crashes" no longer names the kernel of Windows as the guilty driver when it has been started under another name. Seen in a real dump: xNtKrnl.exe was blamed.
+
+### Tested
+- On 89 real dumps from public reports: one answer changed, from the kernel to a driver on the stack, and no other. A dump of a crash caused by asking a monitor was not among them; its signs come from the reports.
+
+### По-русски
+- **«Сбои» узнают синий экран из-за программ, управляющих яркостью монитора** (Power Display в PowerToys, Seelen UI, моды Windhawk), и больше не отправляют проверять память.
+- Ядро Windows, запущенное под другим именем, больше не называется виновным драйвером.
+
 ## [0.184.0-alpha.1] — 2026-12-26
 
 ### Fixed

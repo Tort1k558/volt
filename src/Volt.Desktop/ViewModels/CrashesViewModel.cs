@@ -52,7 +52,7 @@ public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
         : (c.Source == "dump" ? Loc.T("crash.noDriver") : "");
     public string Stack => c.StackDrivers.Count > 1 ? Loc.F("crash.stack", string.Join(", ", c.StackDrivers)) : "";
     public string Parameters => string.Join("  ", c.Parameters.Select(p => $"0x{p:X}"));
-    public string Hint => CrashAnalyzer.HintKey(c.BugCheck) is { } key ? Loc.T(key) : "";
+    public string Hint => CrashAnalyzer.HintKey(c) is { } key ? Loc.T(key) : "";
     public bool HasHint => Hint.Length > 0;
     public bool HasStack => Stack.Length > 0;
 }

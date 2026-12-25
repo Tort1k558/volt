@@ -27,8 +27,10 @@ public class CrashTests
         Assert.Equal(windows, CrashAnalyzer.IsWindowsPart(CrashAnalyzer.FileName(stored)));
     }
 
-    [Fact]
-    public void Synthetic_minidump_resolves_the_faulting_driver()
+    [Theory]
+    [InlineData("ntoskrnl.exe")]
+    [InlineData("xNtKrnl.exe")] // the kernel under another name, from a real dump
+    public void Synthetic_minidump_resolves_the_faulting_driver(string kernel)
     {
         // Minimal PAGEDU64 triage dump: header, triage block at 0x2000, two drivers, a stack with a third-party address.
         var b = new byte[0x4000];
@@ -52,7 +54,7 @@ public class CrashTests
             System.Text.Encoding.Unicode.GetBytes(n).CopyTo(b, name + 4);
             name += 4 + n.Length * 2 + 4;
         }
-        Driver(0, "ntoskrnl.exe", 0xfffff80000000000, 0x1000000);
+        Driver(0, kernel, 0xfffff80000000000, 0x1000000);
         Driver(1, "badnet.sys", 0xfffff80100000000, 0x10000);
         BitConverter.GetBytes(0xfffff80000001000UL).CopyTo(b, stack);
         BitConverter.GetBytes(0xfffff80100000500UL).CopyTo(b, stack + 8);
