@@ -47,8 +47,9 @@ The first step is usually the **Memory test**: close other programs and choose a
 
 1. **Write nothing to that drive** and install nothing on it.
 2. **File recovery** → choose the drive → Search. Every file is judged; pictures and text can be seen before saving.
-3. **Deleted just now?** Choose the order "Recently deleted": on NTFS Volt shows when a file was deleted.
-4. Save to **another** drive or a folder on the network. Damaged files go into a folder of their own, "Damaged".
+3. **Remember the day?** Type it into the search: 2026-07-18 or 2026-07. Pictures found without a name take the day from the photo itself.
+4. **Deleted just now?** Choose the order "Recently deleted": on NTFS Volt shows when a file was deleted.
+5. Save to **another** drive or a folder on the network. Damaged files go into a folder of their own, "Damaged".
 
 On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good. **On the drive with Windows the names of deleted files are gone within minutes**, because programs write to it all the time: search at once.
 

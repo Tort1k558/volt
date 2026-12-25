@@ -3,11 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.175.0-alpha.1] — 2026-12-25
 
 ### Added
 - **File recovery finds files by a day or month**: type 2026-07-18 or 2026-07 into the search. Cameras put thousands of pictures named like IMG_2041 into one folder; the list shows the first 3000, and older ones could not be reached by their date at all.
 - **Pictures found by their content get the day they were taken**, which cameras and phones write into the picture. After formatting many pictures come back without name and date; they can now be sorted and searched by day, and saved files carry that date.
+
+### Tested
+- The day is read from JPEG and TIFF pictures written by Windows, and from made-up data in both byte orders; 20,000 damaged variants do no harm. Pictures of real cameras were not at hand.
+
+### По-русски
+- **В «Восстановлении» можно искать по дню или месяцу**: 18.07.2026 или 07.2026.
+- **Фотографии, найденные после форматирования без имени, получают дату съёмки** из самого снимка.
 
 ## [0.174.0-alpha.1] — 2026-12-25
 
