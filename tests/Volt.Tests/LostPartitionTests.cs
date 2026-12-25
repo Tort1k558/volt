@@ -67,6 +67,7 @@ public class LostPartitionTests
         public IReadOnlyList<(long From, long To)> Dead => [(10, 20), (900, 1050), (1100, 1200), (1400, 1600), (3000, 3100)];
         public IReadOnlyList<(long From, long To)> Skipped => [];
         public void Assume(IEnumerable<(long From, long To)> dead) => Assumed.AddRange(dead);
+        public IReadOnlyList<(long From, long To)> TakeBack() => [];
         public void Read(long offset, Span<byte> buffer) => buffer.Clear();
         public void Dispose() { }
     }

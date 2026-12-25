@@ -97,6 +97,7 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     IReadOnlyList<(long From, long To)> ICopySource.Dead => _reader.Dead;
     IReadOnlyList<(long From, long To)> ICopySource.Skipped => _reader.Skipped;
     void ICopySource.Assume(IEnumerable<(long From, long To)> dead) => _reader.Assume(dead);
+    IReadOnlyList<(long From, long To)> ICopySource.TakeBack() => _reader.TakeBack();
     /// <summary>How many reads at the same time make sense.</summary>
     public int Parallel => _together is null ? 1 : 16;
 

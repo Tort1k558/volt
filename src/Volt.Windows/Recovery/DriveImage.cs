@@ -12,6 +12,8 @@ internal interface ICopySource : IBlockSource
     IReadOnlyList<(long From, long To)> Dead { get; }
     IReadOnlyList<(long From, long To)> Skipped { get; }
     void Assume(IEnumerable<(long From, long To)> dead);
+    /// <summary>Called when the drive has disappeared; see <see cref="GentleReader.TakeBack"/>.</summary>
+    IReadOnlyList<(long From, long To)> TakeBack();
 }
 
 /// <param name="Missing">Bytes that could not be read; zeros stand in their place.</param>
@@ -144,7 +146,13 @@ public static class DriveImage
             }
         }
         catch (OperationCanceledException) { stopped = "user"; }
-        catch (DriveGoneException) { stopped = "source"; }
+        catch (DriveGoneException)
+        {
+            stopped = "source";
+            // What failed while it was disappearing is no damage; the next attempt has to look at it.
+            var again = source.TakeBack();
+            todo = Merge(source.Closely ? todo.Concat(again) : todo.Concat(again.Where(x => x.From < done)));
+        }
         catch (IOException ex) when (file is not null && Reason(ex) is not null) { stopped = Reason(ex); }
         finally
         {
@@ -155,9 +163,16 @@ public static class DriveImage
         long missing = Missing() + Open().Sum(x => x.To - x.From);
         return new(path, missing, stopped, stopped is null ? 1 : Math.Clamp((double)(done - missing) / length, 0, 1));
 
+        static List<(long From, long To)> Merge(IEnumerable<(long From, long To)> places)
+        {
+            var merged = new List<(long From, long To)>();
+            foreach (var p in places.OrderBy(p => p.From))
+                if (merged.Count > 0 && merged[^1].To >= p.From) merged[^1] = (merged[^1].From, Math.Max(merged[^1].To, p.To)); else merged.Add(p);
+            return merged;
+        }
         string? Reason(IOException ex) => (ex.HResult & 0xFFFF) is 112 or 39 ? "full" : Directory.Exists(Path.GetDirectoryName(path)) ? null : "target";
         // Until the first pass is through, what it has leapt over is known to the source only.
-        List<(long From, long To)> Open() => source.Closely ? todo : [.. todo, .. source.Skipped];
+        List<(long From, long To)> Open() => source.Closely ? todo : Merge([.. todo, .. source.Skipped]);
         void Note(bool complete)
         {
             file!.Flush(flushToDisk: true); // first the content, then the note that says it is there
