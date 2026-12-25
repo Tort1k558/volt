@@ -1,0 +1,32 @@
+// Pulls the other drive out at a chosen moment of a move and of the way back. Run by move-pull.ps1. args: disk file, script folder
+using System.Diagnostics; using System.Reflection; using System.Security.Cryptography; using Volt.Windows.Space;
+string disk = args[0], work = args[1], source = Path.Combine(work, "src", "models"), target = @"V:\VoltMoved\models"; int lost = 0;
+void Script(params string[] lines) { string f = Path.Combine(work, "dp.txt"); File.WriteAllLines(f, lines); using var p = Process.Start(new ProcessStartInfo("diskpart.exe", $"/s \"{f}\"") { UseShellExecute = false, RedirectStandardOutput = true })!; string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) Console.WriteLine("diskpart: " + o.Trim()[^Math.Min(150, o.Trim().Length)..]); }
+void Out() => Script($"select vdisk file=\"{disk}\"", "detach vdisk");
+void In() { Script($"select vdisk file=\"{disk}\"", "attach vdisk"); Thread.Sleep(3000); if (!Directory.Exists(@"V:\")) { Script($"select vdisk file=\"{disk}\"", "select partition 1", "assign letter=V"); Thread.Sleep(2000); } }
+var right = new Dictionary<string, string>();
+void Fill() { Directory.CreateDirectory(source); right.Clear(); var r = new Random(3); var b = new byte[3_000_000]; for (int i = 0; i < 120; i++) { r.NextBytes(b); string n = $"file {i}.bin"; File.WriteAllBytes(Path.Combine(source, n), b); right[n] = Convert.ToHexString(SHA256.HashData(b)); } }
+int Good() { int n = 0; foreach (var (name, hash) in right) try { if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(source, name)))) == hash) n++; } catch (IOException) { } return n; }
+void Hook(string name, Action? a) => typeof(FolderMover).GetField(name, BindingFlags.NonPublic | BindingFlags.Static)?.SetValue(null, a);
+foreach (string way in new[] { "move", "back" })
+    foreach (string point in new[] { "copy", "verify", "swap", "delete" })
+    {
+        if (way == "back" && point == "delete" || point == "delete" && typeof(FolderMover).GetField("BeforeDelete", BindingFlags.NonPublic | BindingFlags.Static) is null) continue;
+        if (Directory.Exists(source)) { if (FolderMover.IsLink(source)) Directory.Delete(source); else Directory.Delete(source, true); }
+        foreach (string d in Directory.GetDirectories(Path.Combine(work, "src"))) Directory.Delete(d, true);
+        if (Directory.Exists(@"V:\VoltMoved")) Directory.Delete(@"V:\VoltMoved", true);
+        Directory.CreateDirectory(@"V:\VoltMoved"); Fill();
+        if (way == "back") FolderMover.Move(source, target, default);
+        bool pulled = false; void Pull() { if (!pulled) { pulled = true; Out(); } }
+        Hook("BeforeSwap", point == "swap" ? Pull : null); Hook("BeforeDelete", point == "delete" ? Pull : null);
+        var progress = new Direct(p => { if (p.Phase == point && p.Done > p.Total / 2) Pull(); });
+        string said; try { var r = way == "move" ? FolderMover.Move(source, target, default, progress) : FolderMover.Restore(source, target, default, progress); said = "went through, left over: " + (r.Leftover ?? "nothing"); } catch (Exception e) { said = e.GetType().Name + " " + e.Message.Split('\n')[0]; }
+        Hook("BeforeSwap", null); Hook("BeforeDelete", null);
+        // As long as copying back has not ended, the files are on the other drive and nowhere else.
+        int without = Good(); bool must = way == "move" || point != "copy";
+        In(); string later = ""; try { FolderMover.Recover(source, target); } catch (Exception e) { later = " recover: " + e.Message; }
+        int with = Good(); bool bad = !pulled || must && without != right.Count || with != right.Count; if (bad) lost++;
+        Console.WriteLine($"{(bad ? "LOST " : "ok   ")} {way} pulled at {point}: {without} of {right.Count} files without the drive, {with} when it is back; {said}{later}");
+    }
+Console.WriteLine($"{lost} lost");
+sealed class Direct(Action<MoveProgress> a) : IProgress<MoveProgress> { public void Report(MoveProgress p) => a(p); }

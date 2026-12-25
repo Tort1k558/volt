@@ -305,6 +305,7 @@ public sealed class SpaceViewModel : PageViewModel
         var result = FolderMover.Restore(moved.Source, moved.Target, token, MoveReporter());
         Services.Settings.MovedFolders.Remove(moved);
         Services.Settings.Save();
+        if (result.Gone) return Loc.F("space.done.restoreGone", moved.Source, moved.Target);
         string done = Loc.F("space.done.restore", moved.Source);
         return result.Leftover is null ? done : done + " " + Loc.F("space.leftover", result.Leftover);
     });

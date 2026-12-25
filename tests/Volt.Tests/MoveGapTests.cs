@@ -19,7 +19,7 @@ public class MoveGapTests
         try { test(source, target); }
         finally
         {
-            FolderMover.BeforeSwap = null;
+            FolderMover.BeforeSwap = FolderMover.BeforeDelete = null;
             FolderMover.AllowSameDrive = false;
             if (FolderMover.IsLink(source)) Directory.Delete(source);
             Directory.Delete(root, true);
@@ -72,4 +72,65 @@ public class MoveGapTests
         Assert.False(advice.HasAction);
         Assert.Contains("HF_HOME", advice.Text);
     });
+
+    // ---- the other drive disappears ----
+    private static void Whole(string folder)
+    {
+        Assert.False(FolderMover.IsLink(folder));
+        Assert.Equal(3_000_001, new FileInfo(Path.Combine(folder, "inner", "big.bin")).Length);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(folder, "small.txt")));
+    }
+
+    /// <summary>Until now the good new copy was deleted because the old one "had changed", and with a dead drive that was the last one.</summary>
+    [Fact]
+    public void The_new_copy_stays_when_the_other_drive_disappears_on_the_way_back() => With((source, target) =>
+    {
+        FolderMover.Move(source, target, default);
+        FolderMover.BeforeSwap = () => Directory.Move(target, target + "-unplugged");
+        var r = FolderMover.Restore(source, target, default);
+        Assert.Equal((true, target), (r.Gone, r.Leftover));
+        Whole(source);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_original_stays_when_the_other_drive_disappears_before_it_is_deleted(bool late) => With((source, target) =>
+    {
+        void Unplug() => Directory.Move(target, target + "-unplugged");
+        if (late) FolderMover.BeforeDelete = Unplug; else FolderMover.BeforeSwap = Unplug;
+        Assert.Equal("gone", Assert.Throws<MoveException>(() => FolderMover.Move(source, target, default)).Key);
+        Whole(source);
+        Assert.False(FolderMover.Unfinished(source, target));
+    });
+
+    [Fact]
+    public void A_complete_copy_stays_when_the_other_drive_disappears_during_the_check() => With((source, target) =>
+    {
+        FolderMover.Move(source, target, default);
+        // The last report of "copy" comes when everything has been copied.
+        long total = 3_000_001 + 3;
+        var pull = new Last(total, () => Directory.Move(target, target + "-unplugged"));
+        Assert.True(FolderMover.Restore(source, target, default, pull).Gone);
+        Whole(source);
+    });
+
+    [Fact]
+    public void A_complete_copy_stays_when_the_drive_of_the_original_disappears() => With((source, target) =>
+    {
+        var pull = new Last(3_000_001 + 3, () => Directory.Move(source, source + "-unplugged"));
+        var ex = Assert.Throws<MoveException>(() => FolderMover.Move(source, target, default, pull));
+        Assert.Equal(("sourceGone", target), (ex.Key, ex.Detail));
+        Whole(target);
+        Directory.Move(source + "-unplugged", source);
+        Assert.False(FolderMover.Recover(source, target)); // the original is back: the second copy goes
+        Whole(source);
+        Assert.False(Directory.Exists(target));
+    });
+
+    private sealed class Last(long total, Action act) : IProgress<MoveProgress>
+    {
+        private bool _done;
+        public void Report(MoveProgress p) { if (_done || p.Phase != "copy" || p.Done < total) return; _done = true; act(); }
+    }
 }
