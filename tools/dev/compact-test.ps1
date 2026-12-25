@@ -13,8 +13,9 @@ catch (OperationCanceledException) { Console.WriteLine("cancelled at " + (int)(l
 "@ | Set-Content "$work\p\Program.cs" -Encoding utf8
 $b = dotnet build "$work\p\c.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -First 5; exit 1 }; $exe = (Get-ChildItem "$work\p\bin" -Recurse -Filter c.exe | Select-Object -First 1).FullName
 Run-DiskScript "create vdisk file=`"$base`" maximum=20000 type=expandable", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick label=voltcompact', 'assign letter=V'
-$sha = [Security.Cryptography.SHA256]::Create(); $right = @{}; $r = New-Object Random 2; $data = New-Object byte[] (5MB)
-1..1000 | ForEach-Object { $r.NextBytes($data); [IO.File]::WriteAllBytes("V:\file $_.bin", $data); if ($_ % 4 -eq 0) { $right["file $_.bin"] = [Convert]::ToBase64String($sha.ComputeHash($data)) } }
+$sha = [Security.Cryptography.SHA256]::Create(); $right = @{}; $r = New-Object Random 2; # Windows gives back whole blocks of 32 MB only, so whole stretches are deleted.
+ $data = New-Object byte[] (5MB)
+1..1000 | ForEach-Object { $r.NextBytes($data); [IO.File]::WriteAllBytes("V:\file $_.bin", $data); if ($_ % 200 -lt 25 -or $_ -gt 975) { $right["file $_.bin"] = [Convert]::ToBase64String($sha.ComputeHash($data)) } }
 Get-ChildItem V:\ -Filter '*.bin' | Where-Object { -not $right[$_.Name] } | Remove-Item; Write-VolumeCache V; Optimize-Volume V -ReTrim; Run-DiskScript "select vdisk file=`"$base`"", 'detach vdisk'; Start-Sleep 2
 "file of $([int]((Get-Item $base).Length / 1MB)) MB with $($right.Count) files of 5 MB in it"
 function Look { Run-DiskScript "select vdisk file=`"$disk`"", 'attach vdisk'; Start-Sleep 2; if (-not (Test-Path V:\)) { Run-DiskScript "select vdisk file=`"$disk`"", 'select partition 1', 'assign letter=V'; Start-Sleep 1 }
@@ -29,6 +30,7 @@ foreach ($case in 'whole', 'cancel 30', 'cancel 70', 'kill 10', 'kill 40', 'kill
         $p.WaitForExit(); $said = "killed at $seen %"; Start-Sleep 2
     }
     $state = Look; $again = ''; if ($case -ne 'whole') { $again = "; again: $((& $exe $disk | Where-Object { $_ -notmatch '^P ' })), $(Look)" }
+    if ($case -eq 'whole' -and (Get-Item $disk).Length -gt 0.5 * (Get-Item $base).Length) { 'WRONG hardly anything was freed'; $bad++ }
     $wrong = @([regex]::Matches("$state$again", '(\d+) files right, chkdsk (\d+)') | Where-Object { [int]$_.Groups[1].Value -ne $right.Count -or $_.Groups[2].Value -ne '0' }).Count; if ($wrong) { $bad++ }
     "$(if ($wrong) { 'WRONG' } else { 'ok   ' }) ${case}: $said; $state$again"
 }
