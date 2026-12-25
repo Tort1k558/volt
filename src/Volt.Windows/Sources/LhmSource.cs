@@ -55,7 +55,7 @@ public sealed class LhmSource : ISensorSource
             var speed = count is { } b && _last is { } a ? DriveSpeed.Between(a, b) : null;
             _last = count;
             lock (_lock) _speed = speed;
-            if (_rhythm.Due(now, count)) try { hardware.Update(); } catch (Exception) { /* old values, see Poll */ }
+            if (_rhythm.Due(now, count)) try { if (hardware is not LibreHardwareMonitor.Hardware.Storage.StorageDevice drive || !QuietDrive.Update(drive)) hardware.Update(); } catch (Exception) { /* old values, see Poll */ }
             lock (_lock) _outdated = _rhythm.Outdated(now);
         }
 

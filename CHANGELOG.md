@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.181.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Volt no longer makes games on exFAT drives stutter.** Reading the temperature of an SSD every ten seconds also opened every volume, because the library for sensors reads the partitions anew each time. exFAT then writes out what it holds and lets no program in meanwhile. Volt now asks the drive alone.
+
+### Tested
+- A program looked at a file on an exFAT drive for a minute while another wrote to it, on two servers of GitHub, three times each in random order. With 0.180 it waited 71 to 91 ms at most and more than 30 ms five to seven times; with this version 5 to 9 ms and never. Without Volt it was 4 to 79 ms and none to two times. No real game was tried.
+
+### По-русски
+- **Volt больше не вызывает рывки в играх на дисках с exFAT.** Каждые 10 секунд опрос SSD открывал все тома, и игра застывала на десятые доли секунды.
+
 ## [0.180.0-alpha.1] — 2026-12-25
 
 ### Fixed
