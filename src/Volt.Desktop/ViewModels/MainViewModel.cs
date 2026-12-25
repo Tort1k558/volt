@@ -241,6 +241,23 @@ public sealed class MainViewModel : ObservableObject
     }
     private bool _reportBusy;
 
+    private const int PackAfterDays = 30;
+    /// <summary>Frames of old recordings are packed one recording at a time, and never beside a recording or a game.</summary>
+    private async Task PackOldAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMinutes(2));
+            foreach (long id in Services.Database.SessionsToPack(DateTime.UtcNow.AddDays(-PackAfterDays)))
+            {
+                while (IsRecording || BackgroundRunning || Services.MemoryLow) await Task.Delay(TimeSpan.FromMinutes(1));
+                Services.Database.PackFrames(id);
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
+        }
+        catch (Exception) { /* they stay as they are until the next start */ }
+    }
+
     /// <summary>Deletes recordings older than the retention setting. With <paramref name="ask"/> the user confirms first.</summary>
     public async Task ApplyRetentionAsync(bool ask)
     {
@@ -505,6 +522,7 @@ public sealed class MainViewModel : ObservableObject
         });
 
         try { await ApplyRetentionAsync(ask: false); } catch (Exception) { }
+        _ = Task.Run(PackOldAsync);
         if (Services.Settings.FolderMissing) ShowBanner(Loc.F("db.folderMissing", Services.Settings.DataDirectory), error: true);
         if (Services.Database.InMemory) ShowBanner(Loc.T("db.noRoom"), error: true);
         if (AppServices.BrokenDatabase is { } broken) ShowBanner(Loc.F("db.recovered", System.IO.Path.GetFileName(broken)), error: true);
