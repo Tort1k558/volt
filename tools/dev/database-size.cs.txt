@@ -1,0 +1,32 @@
+// How much room does an hour of recording take? Real tables, made-up values with the noise of real ones. Run by database-size.ps1.
+using System.Diagnostics; using Volt.Core.Analysis; using Volt.Core.Model; using Volt.Storage;
+double Size(VoltDatabase d) => d.SizeBytes() / 1048576.0;
+foreach (int fps in new[] { 60, 144, 240 })
+{
+    string dir = Path.Combine(Path.GetTempPath(), "volt-size-" + fps); if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir);
+    var random = new Random(1); const int seconds = 3600, sensors = 94;
+    using (var db = VoltDatabase.Open(dir))
+    {
+        var metrics = Enumerable.Range(0, sensors).Select(i => new MetricInfo("m" + i, "cpu", "Sensor " + i, MetricKind.Temperature, "°C", "test", MetricRole.None)).ToList();
+        long id = db.CreateSession(new SessionInfo { Name = "size", StartedUtc = DateTime.UtcNow }, [new DeviceInfo("cpu", DeviceKind.Cpu, "CPU")], metrics);
+        double t = 0; int seq = 0;
+        for (int minute = 0; minute < seconds / 60; minute++)
+        {
+            db.AppendFrames(id, seq, Enumerable.Range(0, 60).Select(s => new Frame { Utc = DateTime.UtcNow, OffsetMs = (seq + s) * 1000, Readings = Enumerable.Range(0, sensors).Select(m => new Reading(m, Math.Round(40 + 20 * random.NextDouble(), 2), SampleStatus.Ok)).ToArray() }).ToList()); seq += 60;
+            var rows = new List<VoltDatabase.PresentRow>();
+            while (t < (minute + 1) * 60_000.0) { double ms = 1000.0 / fps * (0.85 + 0.3 * random.NextDouble()); t += ms; rows.Add(new(t, ms, ms * (0.6 + 0.3 * random.NextDouble()), ms * (1.5 + random.NextDouble()), ms * (0.5 + 0.3 * random.NextDouble()))); }
+            db.AppendPresentFrames(id, rows);
+            db.AppendActivity(id, Enumerable.Range(0, 300).Select(k => new ActivitySample((minute * 300 + k) * 200, 200, 30 * random.NextDouble(), 90 * random.NextDouble(), random.Next(5000), random.Next(1 << 20), 10 * random.NextDouble(), "browser", 5 * random.NextDouble())).ToList());
+        }
+        var clock = Stopwatch.StartNew(); var all = db.LoadPresentFrames(id); double load = clock.Elapsed.TotalMilliseconds;
+        Console.WriteLine($"SIZE {fps} fps, {all.Count} frames an hour, read in {load:0} ms, file {Size(db):0.0} MB");
+        // Somebody looks at the list of recordings all the time: how long does he wait at most?
+        db.FinishSession(id, SessionStatus.Completed, 3_600_000); double worst = 0; bool end = false;
+        var reader = new Thread(() => { while (!end) { var w = Stopwatch.StartNew(); db.ListSessions(); worst = Math.Max(worst, w.Elapsed.TotalMilliseconds); Thread.Sleep(2); } }); reader.Start();
+        clock.Restart(); long before = GC.GetTotalMemory(true); bool did = db.PackFrames(id); double took = clock.Elapsed.TotalSeconds; end = true; reader.Join();
+        clock.Restart(); bool same = db.LoadPresentFrames(id).SequenceEqual(all); load = clock.Elapsed.TotalMilliseconds;
+        Console.WriteLine($"SIZE    packed {did} in {took:0.0} s, longest wait of a reader {worst:0} ms, now read in {load:0} ms, the same: {same}");
+    }
+    string file = Path.Combine(dir, "volt.db"); Console.WriteLine($"SIZE    afterwards, whole file {new FileInfo(file).Length / 1048576.0:0.0} MB");
+    Directory.Delete(dir, true);
+}

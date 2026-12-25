@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.149.0-alpha.1] — 2026-12-25
+
+### Changed
+- **Old recordings take less than half the room.** Volt records games by itself and keeps recordings for ever unless told otherwise; at 144 fps and three hours a day that is about 2.7 GB a month. The frames of recordings older than 30 days are now packed, without loss: an hour at 144 fps takes 13 instead of 30 MB. The single frames are removed only after the packed ones have been read back and are the same. It happens in the background, not during a recording, and nothing is deleted. Long recordings also open faster.
+- After a return to a version before this one, packed recordings stay in the database, but that version shows them without frames until the next update.
+
+### Tested
+- With an hour of made-up frames at 60, 144 and 240 fps on a server of GitHub: every frame is the same afterwards (`tools/dev/database-size.ps1`). An end in the middle, a cancelled run, and a recording deleted by an older version are covered by tests.
+
+### По-русски
+- **Старые записи занимают вдвое меньше места**: кадры записей старше 30 дней сжимаются без потерь, ничего не удаляется.
+- Если вернуться на версию старше этой, сжатые записи сохранятся, но показывать их кадры она не сможет.
+
 ## [0.148.0-alpha.1] — 2026-12-25
 
 ### Fixed

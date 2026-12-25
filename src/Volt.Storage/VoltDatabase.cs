@@ -144,6 +144,15 @@ public sealed class VoltDatabase : IDisposable
                 memory_mb REAL NOT NULL);
             CREATE INDEX IF NOT EXISTS ix_gpu_users ON gpu_users(session_id);
             """),
+        // An older build that deletes a recording leaves its row here, and the number may be given to a new recording. The time
+        // of the start tells whether the row still belongs to it.
+        (10, """
+            CREATE TABLE IF NOT EXISTS packed_frames(
+                session_id INTEGER PRIMARY KEY,
+                started_utc TEXT NOT NULL,
+                frames INTEGER NOT NULL,
+                data BLOB NOT NULL);
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -500,11 +509,104 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    // ---- packed frames ----
+    private const string PackedOf = "FROM packed_frames p JOIN sessions s ON s.id=p.session_id AND s.started_utc=p.started_utc WHERE p.session_id=$s";
+    private static double Ms(long us) => us == RawFrame.None ? double.NaN : us / 1000.0;
+
+    /// <summary>The frames of an old recording, or null when they are stored one by one.</summary>
+    private RawFrame[]? Packed(long sessionId)
+    {
+        using var cmd = Command("SELECT p.frames, p.data " + PackedOf);
+        cmd.Parameters.AddWithValue("$s", sessionId);
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? FramePacker.Unpack((byte[])r.GetValue(1), r.GetInt32(0)) : null;
+    }
+
+    private long PackedCount(long sessionId)
+    {
+        using var cmd = Command("SELECT p.frames " + PackedOf);
+        cmd.Parameters.AddWithValue("$s", sessionId);
+        return cmd.ExecuteScalar() is long n ? n : 0;
+    }
+
+    /// <summary>
+    /// Stores the frames of a finished recording in a sixth of the room, without loss. The single rows go only after the packed
+    /// ones have been read back and are the same. Meant for a background thread: the database is locked for moments only.
+    /// </summary>
+    /// <returns>False when there was nothing to do.</returns>
+    public bool PackFrames(long sessionId, CancellationToken token = default)
+    {
+        if (InMemory) return false;
+        bool done;
+        lock (_lock) done = PackedCount(sessionId) > 0;
+        if (!done)
+        {
+            var rows = new List<RawFrame>();
+            // Its own connection: a long recording takes a while, and nobody has to wait for that.
+            using (var own = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FilePath, Pooling = false, Mode = SqliteOpenMode.ReadOnly }.ToString()))
+            {
+                own.Open();
+                using var cmd = own.CreateCommand();
+                cmd.CommandText = "SELECT offset_us, frame_us, gpu_us, latency_us, cpu_us FROM present_frames WHERE session_id=$s ORDER BY offset_us, rowid;";
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                using var r = cmd.ExecuteReader();
+                long Or(int i) => r.IsDBNull(i) ? RawFrame.None : r.GetInt64(i);
+                while (r.Read()) rows.Add(new(r.GetInt64(0), r.GetInt64(1), Or(2), Or(3), Or(4)));
+            }
+            token.ThrowIfCancellationRequested();
+            if (rows.Count == 0) return false;
+            byte[] data = FramePacker.Pack(rows);
+            if (!FramePacker.Unpack(data, rows.Count).AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rows))) return false;
+            Durable(() =>
+            {
+                using var cmd = Command("INSERT OR REPLACE INTO packed_frames(session_id, started_utc, frames, data) SELECT id, started_utc, $n, $d FROM sessions WHERE id=$s;");
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                cmd.Parameters.AddWithValue("$n", rows.Count);
+                cmd.Parameters.AddWithValue("$d", data);
+                cmd.ExecuteNonQuery();
+            });
+        }
+        // In small pieces. When it ends in between, the packed frames count and the rest goes the next time.
+        for (bool any = false; ; any = true)
+        {
+            token.ThrowIfCancellationRequested();
+            lock (_lock)
+            {
+                if (PackedCount(sessionId) == 0) return any; // deleted meanwhile
+                using var cmd = Command("DELETE FROM present_frames WHERE rowid IN (SELECT rowid FROM present_frames WHERE session_id=$s LIMIT 2000);");
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                if (cmd.ExecuteNonQuery() == 0)
+                {
+                    // Now the room goes back to the drive, a little at a time as well.
+                    using var free = Command("PRAGMA freelist_count;");
+                    long pages = Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture);
+                    if (pages > 0) Execute("PRAGMA incremental_vacuum(100);");
+                    // A database from before incremental freeing keeps its pages for later recordings.
+                    if (pages == 0 || Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture) >= pages) return any || !done;
+                }
+            }
+            Thread.Sleep(5);
+        }
+    }
+
+    /// <summary>Finished recordings from before this time whose frames still are single rows.</summary>
+    public List<long> SessionsToPack(DateTime olderThanUtc)
+    {
+        var old = SessionsOlderThan(olderThanUtc);
+        lock (_lock)
+        {
+            using var cmd = Command("SELECT EXISTS(SELECT 1 FROM present_frames WHERE session_id=$s);");
+            var s = cmd.Parameters.Add("$s", SqliteType.Integer);
+            return old.Where(id => { s.Value = id; return (long)cmd.ExecuteScalar()! != 0; }).ToList();
+        }
+    }
+
     public List<PresentRow> LoadPresentFrames(long sessionId)
     {
         Newest(sessionId);
         lock (_lock)
         {
+            if (Packed(sessionId) is { } packed) return packed.Select(p => new PresentRow(p.Offset / 1000.0, p.Frame / 1000.0, Ms(p.Gpu), Ms(p.Latency), Ms(p.Cpu))).ToList();
             var list = new List<PresentRow>();
             using var cmd = Command("SELECT offset_us, frame_us, gpu_us, latency_us, cpu_us FROM present_frames WHERE session_id=$s ORDER BY offset_us;");
             cmd.Parameters.AddWithValue("$s", sessionId);
@@ -523,6 +625,7 @@ public sealed class VoltDatabase : IDisposable
         Newest(sessionId);
         lock (_lock)
         {
+            if (Packed(sessionId) is { } packed) return packed.Select(p => new Volt.Core.Analysis.FrameTiming(p.Offset / 1000.0, p.Frame / 1000.0, Ms(p.Cpu), Ms(p.Gpu))).ToList();
             int count;
             using (var how = Command("SELECT COUNT(*) FROM present_frames WHERE session_id=$s;"))
             {
@@ -664,6 +767,7 @@ public sealed class VoltDatabase : IDisposable
                 c.Parameters.AddWithValue("$s", sessionId);
                 count = (long)c.ExecuteScalar()!;
             }
+            if (PackedCount(sessionId) is > 0 and var packed) count = packed;
             if (count == 0) return null;
             using var q = Command("SELECT frames, json FROM frame_stats WHERE session_id=$s;");
             q.Parameters.AddWithValue("$s", sessionId);
@@ -688,6 +792,7 @@ public sealed class VoltDatabase : IDisposable
     {
         lock (_lock)
         {
+            if (Packed(sessionId) is { } packed) return packed.Select(p => p.Frame / 1000.0).ToList();
             var list = new List<double>();
             using var cmd = Command("SELECT frame_us FROM present_frames WHERE session_id=$s ORDER BY offset_us;");
             cmd.Parameters.AddWithValue("$s", sessionId);
@@ -743,7 +848,7 @@ public sealed class VoltDatabase : IDisposable
             var list = new List<FrameSession>();
             using var cmd = Command("""
                 SELECT s.id, s.name, s.started_utc, s.duration_ms, s.frames_app FROM sessions s
-                WHERE s.kind<>'background' AND EXISTS (SELECT 1 FROM present_frames p WHERE p.session_id=s.id)
+                WHERE s.kind<>'background' AND (EXISTS (SELECT 1 FROM present_frames p WHERE p.session_id=s.id) OR EXISTS (SELECT 1 FROM packed_frames k WHERE k.session_id=s.id AND k.started_utc=s.started_utc))
                 ORDER BY s.started_utc DESC;
                 """);
             using var r = cmd.ExecuteReader();
@@ -1082,7 +1187,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "frame_stats", "activity", "freezes", "gpu_users" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "packed_frames", "frame_stats", "activity", "freezes", "gpu_users" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);
