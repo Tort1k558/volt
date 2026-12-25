@@ -3,10 +3,13 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.163.0-alpha.1] — 2026-12-25
 
 ### Changed
-- **"Long untouched" on the map no longer lists Windows and parts of installed programs.** On the development PC it began with the file table and folders of Photoshop and Docker; whoever deletes those by hand breaks the program. Whole games of Steam stay in the list. The line below the map now fits the chosen view.
+- **"Long untouched" on the map no longer lists Windows and parts of installed programs.** On the development PC it began with the file table and folders of Photoshop and Docker; whoever deletes those by hand breaks the program. Whole games of Steam stay in the list. Parts of programs in AppData cannot be told from leftovers; the line below the list says so.
+
+### По-русски
+- **«Давно не открывались» больше не предлагает Windows и части программ** из Program Files: удалить их вручную значит сломать программу. Давно не запущенные игры Steam остаются в списке.
 
 ## [0.162.0-alpha.1] — 2026-12-25
 
