@@ -107,6 +107,8 @@ public sealed class PresentMonCapture : IDisposable
         {
             if (_watch is null || !Running || !_silence.Switch(Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond, _heard)) return;
             End();
+            // The first frame came while it was being stopped: this way works after all.
+            if (_heard) _silence.Keep();
             Launch();
         }
         finally { Monitor.Exit(_gate); }

@@ -13,6 +13,9 @@ internal sealed class SilenceWatch
     /// <summary>True while frames are not followed to the screen.</summary>
     public bool Plain { get; private set; }
 
+    /// <summary>Takes the last switch back.</summary>
+    public void Keep() => Plain = !Plain;
+
     /// <param name="seconds">Since PresentMon was started the last time.</param>
     /// <param name="heard">Whether it has told of any frame of any program since then.</param>
     /// <returns>True when it has to be started anew in the other way.</returns>
