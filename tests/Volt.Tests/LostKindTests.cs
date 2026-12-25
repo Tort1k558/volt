@@ -52,4 +52,13 @@ public class LostKindTests
         Assert.Equal(["ab=ab", @"abc\d=abc\d"], Open("", "ab", @"abc\d"));
         Assert.Equal(["x=x"], Open("", @"x\one", @"x\on"));
     }
+
+    [Fact]
+    public void Photos_without_a_name_stand_before_little_pictures()
+    {
+        LostFile F(string name, long size, bool unknown = true) => new() { Name = name, Size = size, Folder = unknown ? "" : "Sea", FolderUnknown = unknown, Source = LostSource.Content };
+        LostFile[] files = [F("jpg-0001.jpg", 3000), F("jpg-0002.jpg", 4_000_000), F("jpg-0003.jpg", 900), F("jpg-0004.jpg", 6_000_000), F("b.jpg", 1, false), F("a.jpg", 9, false)];
+        Assert.Equal(["jpg-0004.jpg", "jpg-0002.jpg", "jpg-0001.jpg", "jpg-0003.jpg"], LostFolders.Open(files, LostFolders.Unknown).Files.Select(f => f.Name));
+        Assert.Equal(["b.jpg", "a.jpg"], LostFolders.Open(files, "Sea").Files.Select(f => f.Name)); // a real folder keeps its order
+    }
 }

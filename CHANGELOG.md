@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Files found without a name and place are listed with the largest first.** They came in the order of the drive, so photos were lost among thousands of little pictures of web pages and programs, and only the first 3000 are shown.
+
 ## [0.176.0-alpha.1] — 2026-12-25
 
 ### Added

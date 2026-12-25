@@ -38,7 +38,9 @@ public static class LostFolders
         var result = folders.Select(p => Joined(path, p.Key, p.Value)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         if (largestFirst) result = result.OrderByDescending(g => g.Size).ToList(); // equal ones stay in the order of their names
         if (unknown.Count > 0) result.Add(new("", Unknown, unknown));
-        return (result, direct);
+        // Found by their content they are called jpg-0001 and lie in the order of the drive, a photo among a hundred little pictures
+        // of web pages. Their size is the only thing that tells them apart.
+        return (result, path == Unknown ? direct.OrderByDescending(f => f.Size).ToList() : direct);
     }
 
     /// <summary>
