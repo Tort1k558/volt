@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.166.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **"Turn off tips, suggestions and recommendations" now does what it says.** It promised to stop suggestions in the Settings app but did not set the values for them. It also stops "Let's finish setting up your device" after sign-in, suggested apps that install themselves, and notifications called "Suggested". Whoever has applied it is offered it once more; undoing takes everything back. Applying and undoing is tested; that nothing is suggested any more can only be seen over weeks and has not been observed.
+
+### По-русски
+- **«Отключить советы, предложения и рекомендации» делает всё, что обещает**: теперь и в «Параметрах», а ещё убирает экран «Завершим настройку устройства» и приложения, которые ставятся сами. Кто уже применил настройку, увидит её в списке ещё раз.
+
 ## [0.165.0-alpha.1] — 2026-12-25
 
 ### Fixed

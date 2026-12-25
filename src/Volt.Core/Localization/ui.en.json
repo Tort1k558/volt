@@ -973,7 +973,7 @@
   "opt.adid.title": "Turn off the advertising ID",
   "opt.adid.desc": "Apps cannot use a per-user ID for personalised ads.",
   "opt.suggestions.title": "Turn off tips, suggestions and recommendations",
-  "opt.suggestions.desc": "No suggested apps in Start and Settings, no \"tips\" notifications, no promoted items in Start.",
+  "opt.suggestions.desc": "No suggested apps in Start and Settings, no tips as notifications, no \"Let's finish setting up your device\", and no suggested apps that install themselves.",
   "opt.telemetry.title": "Minimum diagnostic data",
   "opt.telemetry.desc": "Windows sends only the required diagnostic data (the lowest level Windows 11 Pro/Home allow).",
   "opt.backgroundapps.title": "Do not let Store apps run in the background",
