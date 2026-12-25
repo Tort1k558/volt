@@ -472,14 +472,18 @@ internal sealed class FatVolume : LostVolume
             progress(Math.Min(0.8, done / (done + 1.0 + queue.Count + seeds.Count)));
         }
 
-        foreach (var ((item, path, _), start) in Locate(pending, anchors, token))
+        var located = Locate(pending, anchors, token);
+        var films = Films(located.Select(l => (l.Start, l.File.Item.Size, l.File.Item.Name)).ToList(), token);
+        foreach (var ((item, path, _), start) in located)
         {
             bool gone = !Exists(start) || _fat[start] != 0;
             var linked = Linked(start, item.Size);
+            bool guessed = linked is null;
+            linked ??= films.GetValueOrDefault((start, item.Size));
             result.Add(new LostFile
             {
                 Name = item.Name, LetterTold = item.LetterTold, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
-                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = linked is null,
+                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = guessed,
                 Extents = linked is not null ? Join(linked, item.Size) : Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
                 // The start belongs to another file now: where the rest was is unknown.
                 Intact = gone ? 0 : 1,
@@ -608,6 +612,30 @@ internal sealed class FatVolume : LostVolume
         while (low < high) { int mid = (low + high) / 2; if (sorted[mid].Time < time) low = mid + 1; else high = mid; }
         if (low == sorted.Count) return sorted[^1];
         return low == 0 || sorted[low].Time - time <= time - sorted[low - 1].Time ? sorted[low] : sorted[low - 1];
+    }
+
+    /// <summary>
+    /// The clusters of films that were written together with others. The largest come first: what they need is out of the way
+    /// then, and the small copy a camera writes beside each film mostly lies in one piece.
+    /// </summary>
+    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, CancellationToken token)
+    {
+        var found = new Dictionary<(uint, long), List<uint>>();
+        var starts = files.Select(f => f.Start).ToHashSet();
+        var used = new HashSet<uint>();
+        foreach (var (start, size, _) in files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size))
+        {
+            if (used.Contains(start)) continue;
+            // Whatever lies further away than this would take too long to find.
+            long most = size / Cluster * 3 + 4096;
+            var free = new List<uint>();
+            for (uint c = start; Exists(c) && free.Count < most; c++) if (_fat[c] == 0 && !used.Contains(c)) free.Add(c);
+            if (FilmPieces.On(Source, free.ConvertAll(Offset), Cluster, n => n > 0 && starts.Contains(free[n])).Find(size, token) is not { } pieces) continue;
+            var clusters = pieces.Select(n => free[n]).ToList();
+            found[(start, size)] = clusters;
+            used.UnionWith(clusters);
+        }
+        return found;
     }
 
     private List<Extent> Follow(uint start, long size)

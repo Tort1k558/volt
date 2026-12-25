@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.186.0-alpha.1] — 2026-12-26
+
+### Added
+- **File recovery puts films together that were written at the same time as another one.** Action and dash cameras write a large and a small film together, so their pieces alternate on the card. FAT32 forgets the pieces when a file is deleted, and Volt took what lay next: none of three such films came back. It now reads the index inside the film (MP4, MOV, LRV with H.264, H.265 or MPEG-4) and looks where its pictures really begin.
+
+### Tested
+- 36 films written in pairs to a virtual FAT32 drive with H.264, H.265 and MPEG-4, in blocks of 1 and 4 MB, then deleted: 6 came back playable before, 34 now, 26 of them without a single wrong byte. In the others a picture or two are damaged where two pieces meet. NTFS and exFAT remember the pieces, and all their films came back before as well. - The same after a quick format of FAT32 and exFAT, with and without the old folders, H.264 and H.265: 12 of 48 films came back playable before, 47 now, 40 of them without a wrong byte. No card of a real camera was at hand, and none was formatted by a camera.
+
+### По-русски
+- **«Восстановление» собирает видео из кусков**, если камера писала два видео одновременно, как GoPro и регистраторы. Работает после удаления на FAT32 и после быстрого форматирования.
+
 ## [0.185.0-alpha.1] — 2026-12-26
 
 ### Added

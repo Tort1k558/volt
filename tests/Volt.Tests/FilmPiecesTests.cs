@@ -1,0 +1,133 @@
+using System.Buffers.Binary;
+using System.Text;
+using Volt.Windows.Recovery;
+
+namespace Volt.Tests;
+
+public class FilmPiecesTests
+{
+    private const int Cluster = 32 << 10;
+    private static byte[] Box(string name, params byte[][] inside)
+    {
+        var d = new byte[8 + inside.Sum(i => i.Length)];
+        BinaryPrimitives.WriteInt32BigEndian(d, d.Length);
+        Encoding.ASCII.GetBytes(name).CopyTo(d, 4);
+        int at = 8;
+        foreach (var i in inside) { i.CopyTo(d, at); at += i.Length; }
+        return d;
+    }
+    private static byte[] Numbers(params int[] n) { var d = new byte[n.Length * 4]; for (int i = 0; i < n.Length; i++) BinaryPrimitives.WriteInt32BigEndian(d.AsSpan(i * 4), n[i]); return d; }
+
+    /// <summary>A film as cameras write it: pictures of very different size, the index at the end.</summary>
+    private static byte[] Film(int seed, int pictures, int size)
+    {
+        var random = new Random(seed);
+        byte[] type = Box("ftyp", "avc1"u8.ToArray(), new byte[8]);
+        var data = new List<byte[]>();
+        var sizes = new int[pictures]; var places = new int[pictures];
+        int at = type.Length + 8;
+        for (int i = 0; i < pictures; i++)
+        {
+            var p = new byte[size / 2 + random.Next(size)];
+            random.NextBytes(p);
+            BinaryPrimitives.WriteInt32BigEndian(p, p.Length - 4);
+            p[4] = 0x41;
+            (sizes[i], places[i]) = (p.Length, at);
+            at += p.Length;
+            data.Add(p);
+        }
+        byte[] table = Box("stbl", Box("stsd", Numbers(0, 1, 16), "avc1"u8.ToArray(), new byte[8]), Box("stsz", Numbers([0, 0, pictures, .. sizes])), Box("stsc", Numbers(0, 1, 1, 1, 1)), Box("stco", Numbers([0, pictures, .. places])));
+        return [.. type, .. Box("mdat", [.. data]), .. Box("moov", Box("trak", Box("mdia", Box("minf", table))))];
+    }
+
+    /// <summary>Both films grow at the same time, as on the card of a camera.</summary>
+    private static (List<byte[]> Drive, int[] A, int[] B) Card(byte[] a, byte[] b, int blockA, int blockB)
+    {
+        var drive = new List<byte[]>();
+        List<int> placesA = [], placesB = [];
+        void Write(byte[] film, List<int> places, int clusters)
+        {
+            for (int i = 0; i < clusters && (long)places.Count * Cluster < film.Length; i++)
+            {
+                var c = new byte[Cluster];
+                film.AsSpan(places.Count * Cluster, Math.Min(Cluster, film.Length - places.Count * Cluster)).CopyTo(c);
+                places.Add(drive.Count);
+                drive.Add(c);
+            }
+        }
+        while ((long)placesA.Count * Cluster < a.Length || (long)placesB.Count * Cluster < b.Length) { Write(a, placesA, blockA); Write(b, placesB, blockB); }
+        for (int i = 0; i < 40; i++) drive.Add(new byte[Cluster]);
+        return (drive, [.. placesA], [.. placesB]);
+    }
+
+    private static int[]? Find(List<byte[]> drive, int start, long size, params int[] others) =>
+        new FilmPieces((n, offset, to, _) => drive[start + n].AsSpan(offset, to.Length).CopyTo(to), drive.Count - start, Cluster, n => others.Contains(start + n)).Find(size, default)?.Select(n => n + start).ToArray();
+
+    [Theory]
+    [InlineData(32, 8)]
+    [InlineData(128, 16)]
+    public void Two_films_written_together_are_told_apart(int blockA, int blockB)
+    {
+        byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);
+        var (drive, placesA, placesB) = Card(a, b, blockA, blockB);
+        Assert.Equal(placesA, Find(drive, placesA[0], a.Length, placesB[0]));
+        var small = Find(drive, placesB[0], b.Length)!;
+        // Its first cut is not marked by the beginning of another file; the few clusters between two pictures may be guessed wrong.
+        Assert.True(small.Zip(placesB).Count(p => p.First != p.Second) <= placesB.Length / 50 + 1);
+    }
+
+    [Fact]
+    public void Odd_blocks_cost_a_few_pictures_at_most()
+    {
+        byte[] a = Film(3, 400, 90_000), b = Film(4, 400, 14_000);
+        var (drive, placesA, placesB) = Card(a, b, 100, 11);
+        var found = Find(drive, placesA[0], a.Length, placesB[0])!;
+        Assert.InRange(found.Zip(placesA).Count(p => p.First != p.Second), 0, placesA.Length / 50);
+    }
+
+    [Fact]
+    public void What_cannot_be_told_is_left_as_it_was()
+    {
+        byte[] a = Film(5, 100, 60_000);
+        var (whole, places, _) = Card(a, [], 1000, 1);
+        Assert.Equal(places, Find(whole, 0, a.Length)); // one piece
+        var (drive, _, _) = Card(a, Film(6, 100, 9_000), 16, 4);
+        Assert.Null(Find(drive, 0, a.Length + 70 * Cluster)); // another size than the film has
+        Assert.Null(Find([.. drive.Take(places.Length / 2)], 0, a.Length)); // the rest has been written over
+        Assert.Null(Find(drive.Select(c => new byte[Cluster]).ToList(), 0, a.Length));
+    }
+
+    /// <summary>After formatting neither name nor length are known.</summary>
+    [Fact]
+    public void The_length_is_found_as_well()
+    {
+        byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);
+        var (drive, placesA, _) = Card(a, b, 32, 8);
+        var film = new FilmPieces((n, offset, to, _) => drive[n].AsSpan(offset, to.Length).CopyTo(to), drive.Count, Cluster, n => n == 32);
+        Assert.Equal(placesA, film.Find(0, default));
+        Assert.Equal(a.Length, film.Size);
+    }
+
+    /// <summary>No camera writes like that; what counts is that nothing wrong is claimed.</summary>
+    [Fact]
+    public void Pieces_smaller_than_a_picture_are_given_up()
+    {
+        byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);
+        var (drive, placesA, placesB) = Card(a, b, 2, 2);
+        Assert.Null(Find(drive, placesA[0], a.Length, placesB[0]));
+    }
+
+    [Fact]
+    public void Damaged_films_never_throw()
+    {
+        var random = new Random(8);
+        byte[] a = Film(7, 60, 30_000);
+        var (drive, places, _) = Card(a, Film(8, 60, 9_000), 8, 4);
+        for (int i = 0; i < 300; i++)
+        {
+            var bad = drive.Select(c => (byte[])c.Clone()).ToList();
+            foreach (int k in new[] { 0, places[^1], random.Next(bad.Count) }) for (int j = 0; j < 6; j++) bad[k][random.Next(k == 0 ? 60 : Cluster)] = (byte)random.Next(256);
+            _ = Find(bad, 0, a.Length);
+        }
+    }
+}
