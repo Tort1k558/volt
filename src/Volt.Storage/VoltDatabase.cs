@@ -153,6 +153,18 @@ public sealed class VoltDatabase : IDisposable
                 frames INTEGER NOT NULL,
                 data BLOB NOT NULL);
             """),
+        // Highest value and average are what the lists ask for; so nobody has to unpack a year of recordings for them.
+        (11, """
+            CREATE TABLE IF NOT EXISTS packed_readings(
+                session_id INTEGER NOT NULL,
+                ordinal INTEGER NOT NULL,
+                started_utc TEXT NOT NULL,
+                readings INTEGER NOT NULL,
+                highest REAL,
+                average REAL,
+                data BLOB NOT NULL,
+                PRIMARY KEY(session_id, ordinal));
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -471,8 +483,12 @@ public sealed class VoltDatabase : IDisposable
         lock (_lock)
         {
             using var cmd = Command("""
-                SELECT MAX(r.value) FROM readings r JOIN metrics m ON m.session_id=r.session_id AND m.ordinal=r.ordinal
-                WHERE m.metric_key=$k AND r.status=0;
+                SELECT MAX(v) FROM (
+                    SELECT MAX(r.value) AS v FROM readings r JOIN metrics m ON m.session_id=r.session_id AND m.ordinal=r.ordinal
+                    WHERE m.metric_key=$k AND r.status=0
+                    UNION ALL
+                    SELECT MAX(p.highest) FROM packed_readings p JOIN metrics m ON m.session_id=p.session_id AND m.ordinal=p.ordinal
+                    JOIN sessions s ON s.id=p.session_id AND s.started_utc=p.started_utc WHERE m.metric_key=$k);
                 """);
             cmd.Parameters.AddWithValue("$k", metricKey);
             return cmd.ExecuteScalar() is double v ? v : double.NaN;
@@ -575,27 +591,104 @@ public sealed class VoltDatabase : IDisposable
                 if (PackedCount(sessionId) == 0) return any; // deleted meanwhile
                 using var cmd = Command("DELETE FROM present_frames WHERE rowid IN (SELECT rowid FROM present_frames WHERE session_id=$s LIMIT 2000);");
                 cmd.Parameters.AddWithValue("$s", sessionId);
-                if (cmd.ExecuteNonQuery() == 0)
-                {
-                    // Now the room goes back to the drive, a little at a time as well.
-                    using var free = Command("PRAGMA freelist_count;");
-                    long pages = Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture);
-                    if (pages > 0) Execute("PRAGMA incremental_vacuum(100);");
-                    // A database from before incremental freeing keeps its pages for later recordings.
-                    if (pages == 0 || Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture) >= pages) return any || !done;
-                }
+                if (cmd.ExecuteNonQuery() == 0 && !GiveBack()) return any || !done;
             }
             Thread.Sleep(5);
         }
     }
 
-    /// <summary>Finished recordings from before this time whose frames still are single rows.</summary>
+    private bool ReadingsPacked(long sessionId)
+    {
+        using var cmd = Command("SELECT EXISTS(SELECT 1 FROM packed_readings p JOIN sessions s ON s.id=p.session_id AND s.started_utc=p.started_utc WHERE p.session_id=$s);");
+        cmd.Parameters.AddWithValue("$s", sessionId);
+        return (long)cmd.ExecuteScalar()! != 0;
+    }
+
+    /// <summary>The same for the readings of the sensors, one packed row for each sensor.</summary>
+    public bool PackReadings(long sessionId, CancellationToken token = default)
+    {
+        if (InMemory) return false;
+        bool done;
+        lock (_lock) done = ReadingsPacked(sessionId);
+        if (!done)
+        {
+            var packed = new List<(int Ordinal, int Count, object Highest, object Average, byte[] Data)>();
+            using (var own = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FilePath, Pooling = false, Mode = SqliteOpenMode.ReadOnly }.ToString()))
+            {
+                own.Open();
+                var ordinals = new List<(int, object, object)>();
+                using (var cmd = own.CreateCommand())
+                {
+                    // Computed by the database itself, so that they are the same to the last digit.
+                    cmd.CommandText = "SELECT ordinal, MAX(CASE WHEN status=0 THEN value END), AVG(CASE WHEN status=0 THEN value END) FROM readings WHERE session_id=$s GROUP BY ordinal;";
+                    cmd.Parameters.AddWithValue("$s", sessionId);
+                    using var r = cmd.ExecuteReader();
+                    while (r.Read()) ordinals.Add((r.GetInt32(0), r.GetValue(1), r.GetValue(2)));
+                }
+                foreach (var (ordinal, highest, average) in ordinals)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var rows = new List<RawReading>();
+                    using var cmd = own.CreateCommand();
+                    cmd.CommandText = "SELECT seq, value, status FROM readings WHERE session_id=$s AND ordinal=$o ORDER BY seq;";
+                    cmd.Parameters.AddWithValue("$s", sessionId);
+                    cmd.Parameters.AddWithValue("$o", ordinal);
+                    using (var r = cmd.ExecuteReader()) while (r.Read()) rows.Add(new(r.GetInt32(0), r.IsDBNull(1) ? null : r.GetDouble(1), r.GetInt32(2)));
+                    byte[] data = ReadingPacker.Pack(rows);
+                    if (!ReadingPacker.Unpack(data, rows.Count).AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rows))) return false;
+                    packed.Add((ordinal, rows.Count, highest, average, data));
+                }
+            }
+            if (packed.Count == 0) return false;
+            Durable(() =>
+            {
+                using var tx = _connection.BeginTransaction();
+                // Left by an older build under the same number.
+                using (var old = Command("DELETE FROM packed_readings WHERE session_id=$s;", tx)) { old.Parameters.AddWithValue("$s", sessionId); old.ExecuteNonQuery(); }
+                foreach (var p in packed)
+                {
+                    using var cmd = Command("INSERT INTO packed_readings(session_id, ordinal, started_utc, readings, highest, average, data) SELECT id, $o, started_utc, $n, $h, $a, $d FROM sessions WHERE id=$s;", tx);
+                    foreach (var (name, value) in new (string, object)[] { ("$s", sessionId), ("$o", p.Ordinal), ("$n", p.Count), ("$h", p.Highest), ("$a", p.Average), ("$d", p.Data) }) cmd.Parameters.AddWithValue(name, value);
+                    cmd.ExecuteNonQuery();
+                }
+                tx.Commit();
+            });
+        }
+        for (bool any = false; ; any = true)
+        {
+            token.ThrowIfCancellationRequested();
+            lock (_lock)
+            {
+                if (!ReadingsPacked(sessionId)) return any; // deleted meanwhile
+                using var cmd = Command("""
+                    DELETE FROM readings WHERE session_id=$s AND ordinal=(SELECT MIN(ordinal) FROM readings WHERE session_id=$s)
+                    AND seq IN (SELECT seq FROM readings WHERE session_id=$s AND ordinal=(SELECT MIN(ordinal) FROM readings WHERE session_id=$s) LIMIT 2000);
+                    """);
+                cmd.Parameters.AddWithValue("$s", sessionId);
+                if (cmd.ExecuteNonQuery() == 0 && !GiveBack()) return any || !done;
+            }
+            Thread.Sleep(5);
+        }
+    }
+
+    /// <summary>A little of the free room goes back to the drive. False when there is nothing more to give.</summary>
+    private bool GiveBack()
+    {
+        using var free = Command("PRAGMA freelist_count;");
+        long pages = Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture);
+        if (pages == 0) return false;
+        Execute("PRAGMA incremental_vacuum(100);");
+        // A database from before incremental freeing keeps its pages for later recordings.
+        return Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture) < pages;
+    }
+
+    /// <summary>Finished recordings from before this time whose frames or readings still are single rows.</summary>
     public List<long> SessionsToPack(DateTime olderThanUtc)
     {
         var old = SessionsOlderThan(olderThanUtc);
         lock (_lock)
         {
-            using var cmd = Command("SELECT EXISTS(SELECT 1 FROM present_frames WHERE session_id=$s);");
+            using var cmd = Command("SELECT EXISTS(SELECT 1 FROM present_frames WHERE session_id=$s) OR EXISTS(SELECT 1 FROM readings WHERE session_id=$s);");
             var s = cmd.Parameters.Add("$s", SqliteType.Integer);
             return old.Where(id => { s.Value = id; return (long)cmd.ExecuteScalar()! != 0; }).ToList();
         }
@@ -868,7 +961,10 @@ public sealed class VoltDatabase : IDisposable
         var rows = new List<(MetricRole Role, string Device, double Value)>();
         lock (_lock)
         {
-            using var cmd = Command("""
+            using var cmd = Command(ReadingsPacked(sessionId) ? """
+                SELECT m.role, m.device_key, p.average FROM metrics m JOIN packed_readings p ON p.session_id=m.session_id AND p.ordinal=m.ordinal
+                WHERE m.session_id=$s AND m.role<>0;
+                """ : """
                 SELECT m.role, m.device_key, AVG(r.value) FROM metrics m JOIN readings r ON r.session_id=m.session_id AND r.ordinal=m.ordinal
                 WHERE m.session_id=$s AND m.role<>0 AND r.status=0 GROUP BY m.ordinal;
                 """);
@@ -1187,7 +1283,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "packed_frames", "frame_stats", "activity", "freezes", "gpu_users" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "packed_frames", "packed_readings", "frame_stats", "activity", "freezes", "gpu_users" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);
@@ -1350,19 +1446,24 @@ public sealed class VoltDatabase : IDisposable
             var t = metrics.Select(_ => new List<long>()).ToArray();
             var v = metrics.Select(_ => new List<double>()).ToArray();
             var st = metrics.Select(_ => new List<SampleStatus>()).ToArray();
-            using (var cmd = Command("SELECT ordinal, seq, value, status FROM readings WHERE session_id=$id ORDER BY ordinal, seq;"))
+            void Reading(int ordinal, int stored, double? value, SampleStatus status)
+            {
+                if ((uint)ordinal >= (uint)metrics.Count || !seqIndex.TryGetValue(stored, out int seq)) return;
+                bool hasValue = value is not null && status == SampleStatus.Ok;
+                t[ordinal].Add(offsets[seq]);
+                v[ordinal].Add(hasValue ? value!.Value : double.NaN);
+                st[ordinal].Add(hasValue ? SampleStatus.Ok : status == SampleStatus.Ok ? SampleStatus.ReadError : status);
+            }
+            bool packed = ReadingsPacked(sessionId);
+            using (var cmd = Command(packed ? "SELECT ordinal, readings, data FROM packed_readings WHERE session_id=$id ORDER BY ordinal;" : "SELECT ordinal, seq, value, status FROM readings WHERE session_id=$id ORDER BY ordinal, seq;"))
             {
                 cmd.Parameters.AddWithValue("$id", sessionId);
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
                     int ordinal = reader.GetInt32(0);
-                    if ((uint)ordinal >= (uint)metrics.Count || !seqIndex.TryGetValue(reader.GetInt32(1), out int seq)) continue;
-                    var status = (SampleStatus)reader.GetInt32(3);
-                    bool hasValue = !reader.IsDBNull(2) && status == SampleStatus.Ok;
-                    t[ordinal].Add(offsets[seq]);
-                    v[ordinal].Add(hasValue ? reader.GetDouble(2) : double.NaN);
-                    st[ordinal].Add(hasValue ? SampleStatus.Ok : status == SampleStatus.Ok ? SampleStatus.ReadError : status);
+                    if (packed) foreach (var r in ReadingPacker.Unpack((byte[])reader.GetValue(2), reader.GetInt32(1))) Reading(ordinal, r.Seq, r.Value, (SampleStatus)r.Status);
+                    else Reading(ordinal, reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetDouble(2), (SampleStatus)reader.GetInt32(3));
                 }
             }
 

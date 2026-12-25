@@ -67,16 +67,16 @@ internal static class FramePacker
         return rows;
     }
 
-    private static long Signed(ulong v) => (long)(v >> 1) ^ -(long)(v & 1);
+    internal static long Signed(ulong v) => (long)(v >> 1) ^ -(long)(v & 1);
 
-    private static void Write(Stream s, long value, ulong shift = 0)
+    internal static void Write(Stream s, long value, ulong shift = 0)
     {
         ulong v = ((ulong)value << 1 ^ (ulong)(value >> 63)) + shift;
         while (v >= 128) { s.WriteByte((byte)(v | 128)); v >>= 7; }
         s.WriteByte((byte)v);
     }
 
-    private static ulong Read(Stream s)
+    internal static ulong Read(Stream s)
     {
         ulong v = 0;
         for (int shift = 0; shift < 64; shift += 7)
