@@ -19,12 +19,24 @@ public class BadPcTests
         { "an attribute below its limit", HealthLevel.Problem, d => d.Smart = [Smart(5, 900, value: 5)] },
         { "reallocated sectors", HealthLevel.Warning, d => d.Smart = [Smart(5, 8)] },
         { "sectors waiting for reallocation", HealthLevel.Warning, d => d.Smart = [Smart(197, 1)] },
+        { "corrections of a Crucial SSD", HealthLevel.Ok, d => (d.Model, d.MediaType, d.Smart) = ("CT500MX500SSD1", "SSD", [Smart(197, 1)]) },
+        { "corrections of a Micron SSD", HealthLevel.Ok, d => (d.Model, d.MediaType, d.Smart) = ("Micron_1100_MTFDDAK512TBN", "SSD", [Smart(197, 1)]) },
         { "worn out", HealthLevel.Warning, d => d.WearPercent = 96 },
         { "unreadable data", HealthLevel.Warning, d => d.ReadErrorsUncorrected = 3 },
         { "hot in the past", HealthLevel.Ok, d => d.Smart = [Smart(190, 0, value: 40, threshold: 45)] },
         { "cable timeouts", HealthLevel.Ok, d => d.Smart = [Smart(188, 4295032833)] },
         { "half used", HealthLevel.Ok, d => d.WearPercent = 50 },
     };
+
+    /// <summary>The exception is narrow: other counters of these SSDs, and the same counter of every other drive, still warn.</summary>
+    [Theory]
+    [InlineData("CT500MX500SSD1", "SSD", 5)]
+    [InlineData("CT500MX500SSD1", "SSD", 187)]
+    [InlineData("CT500MX500SSD1", "HDD", 197)]
+    [InlineData("Samsung SSD 860 EVO", "SSD", 197)]
+    [InlineData("ST2000DM008", "HDD", 197)]
+    public void Lost_sectors_still_warn(string model, string media, int counter) =>
+        Assert.Equal(HealthLevel.Warning, DiskVerdict.Of(Disk(d => (d.Model, d.MediaType, d.Smart) = (model, media, [Smart(counter, 1)]))).Level);
 
     [Theory]
     [MemberData(nameof(Drives))]
