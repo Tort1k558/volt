@@ -3,10 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.174.0-alpha.1] — 2026-12-25
 
 ### Changed
-- **File recovery is faster on sticks, cards and SSDs that do not tell what they are.** Volt read them as carefully as a hard disk, one place after the other. It now measures a dozen short reads first; only what answers as slowly as a hard disk is treated like one. MEASURED
+- **File recovery on exFAT is faster on sticks, cards and SSDs that do not tell what they are.** Volt read them as carefully as a hard disk, one place after the other. It now measures a dozen short reads first; only what answers as slowly as a hard disk is treated like one.
+- **FAT32 is no longer read at many places at the same time**, which only slowed it down.
+
+### Tested
+- 0.173 and this version in random order, five times each, on four servers of GitHub with virtual drives; both find the same files. exFAT that does not tell its kind: 17.4 s and 12.0 s, on another server 37.5 and 13.8. FAT32 that tells it: 15.4 and 12.1. FAT32 that does not: no difference. exFAT that tells it: 13.1 and 13.7, a little slower. No real stick or card was at hand.
+
+### По-русски
+- **«Восстановление» на exFAT быстрее, если флешка, карта или SSD не сообщает свой тип**: в проверках 12 секунд вместо 17 и 14 вместо 37.
+- FAT32 на дисках, которые называют себя SSD, читается примерно на пятую часть быстрее.
 
 ## [0.173.0-alpha.1] — 2026-12-25
 
