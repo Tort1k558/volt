@@ -23,7 +23,11 @@ public sealed record MemoryError(int Pass, string Test, long Offset, ulong Expec
 }
 
 public sealed record MemoryTestStatus(bool Running, int Pass, string Test, double Progress, long TestedBytes, long LockedBytes, long Errors,
-    IReadOnlyList<MemoryError> Recent, IReadOnlyDictionary<int, long> BitCounts, TimeSpan Elapsed, string? StopReason);
+    IReadOnlyList<MemoryError> Recent, IReadOnlyDictionary<int, long> BitCounts, TimeSpan Elapsed, string? StopReason)
+{
+    /// <summary>Given back during the test because other programs needed memory; not tested to the end.</summary>
+    public long ReleasedBytes { get; init; }
+}
 
 /// <summary>
 /// RAM test in the spirit of MemTest86 inside Windows: address-in-address, walking ones/zeros, moving inversions
@@ -34,10 +38,27 @@ public sealed record MemoryTestStatus(bool Running, int Pass, string Test, doubl
 public sealed class MemoryTest : IDisposable
 {
     public static readonly string[] Tests = ["address", "walking", "inversions", "random", "blockmove", "checkerboard"];
-    private const long BlockBytes = 256L << 20;
+    /// <summary>Small, because memory is given back between two blocks only; all threads together still go far beyond every cache.</summary>
+    private const long BlockBytes = 64L << 20;
 
     private readonly MemoryTestOptions _options;
-    private readonly List<(IntPtr Ptr, long Bytes, bool Locked)> _blocks = [];
+    /// <summary>Only the thread that is testing a block may give it back.</summary>
+    private sealed class Block(IntPtr ptr, long bytes, bool locked)
+    {
+        public IntPtr Ptr => ptr;
+        public long Bytes => bytes;
+        public bool Locked => locked;
+        public volatile bool Gone;
+        public void Free()
+        {
+            if (Gone) return;
+            Gone = true;
+            if (locked) VirtualUnlock(ptr, (nuint)bytes);
+            VirtualFree(ptr, 0, 0x8000);
+        }
+    }
+    private readonly List<Block> _blocks = [];
+    private readonly Lock _giving = new();
     private readonly ConcurrentErrors _errors = new();
     private readonly Volt.Core.Sampling.AwakeClock _clock = new();
     private CancellationTokenSource _cts = new();
@@ -53,7 +74,43 @@ public sealed class MemoryTest : IDisposable
 
     public event Action<string>? Stopped;
 
-    public long AllocatedBytes => _blocks.Sum(b => b.Bytes);
+    public long AllocatedBytes => _blocks.Where(b => !b.Gone).Sum(b => b.Bytes);
+
+    // ---- room for other programs ----
+    /// <summary>Less than this and the test gives memory back: it is locked, so Windows cannot move it out of the way.</summary>
+    internal const long LeastPromise = 1L << 30;
+    private long _leastFree;
+    /// <summary>Half of what was free when the test began: by then something else has started to take it.</summary>
+    internal static long LeastFree(long freeAtStart) => Math.Clamp(freeAtStart / 2, 400L << 20, 1L << 30);
+
+    /// <summary>Free memory, and what Windows can still promise to programs (memory and page file together).</summary>
+    public static (long Memory, long Promise) FreeNow()
+    {
+        var s = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        return GlobalMemoryStatusEx(ref s) ? ((long)s.AvailPhys, (long)s.AvailPage) : (4L << 30, 4L << 30);
+    }
+
+    /// <summary>The most a test may take. Without a page file Windows would otherwise have nothing left to promise, and programs crash.</summary>
+    public static long Most(long memory, long promise) => Math.Max(0, Math.Min(memory - (512L << 20), promise - (1536L << 20)));
+
+    /// <summary>Replaceable for tests.</summary>
+    internal Func<(long Memory, long Promise)> Free { get; init; } = FreeNow;
+
+    private bool GiveBack(Block block)
+    {
+        lock (_giving)
+        {
+            if (Free() is var (memory, promise) && memory >= _leastFree && promise >= LeastPromise) return false;
+            if (_blocks.Count(b => !b.Gone) < 2) return false; // something has to be left to test
+            block.Free();
+            return true;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus { public uint Length, Load; public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirtual, AvailVirtual, AvailExtended; }
+    [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
     /// <summary>Tested memory, so that a test can damage it on purpose.</summary>
     internal IReadOnlyList<(IntPtr Ptr, long Bytes)> Blocks => _blocks.Select(b => (b.Ptr, b.Bytes)).ToList();
 
@@ -64,9 +121,10 @@ public sealed class MemoryTest : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetProcessWorkingSetSizeEx(IntPtr process, nuint min, nuint max, uint flags);
     [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
 
-    public void Start(long availableBytes)
+    /// <param name="mostBytes">Never more than this, whatever the share says.</param>
+    public void Start(long availableBytes, long mostBytes = long.MaxValue)
     {
-        long target = (long)(availableBytes * Math.Clamp(_options.Share, 0.05, 0.9));
+        long target = Math.Min(mostBytes, (long)(availableBytes * Math.Clamp(_options.Share, 0.05, 0.9)));
         // Raise the working set so VirtualLock may keep the blocks in RAM (needs the "lock pages" quota, works elevated).
         SetProcessWorkingSetSizeEx(GetCurrentProcess(), (nuint)(target + (512L << 20)), (nuint)(target + (1024L << 20)), 0);
         for (long done = 0; done + (16L << 20) <= target;)
@@ -75,10 +133,11 @@ public sealed class MemoryTest : IDisposable
             IntPtr p = VirtualAlloc(IntPtr.Zero, (nuint)size, 0x1000 | 0x2000, 0x04); // commit|reserve, read/write
             if (p == IntPtr.Zero) break;
             bool locked = VirtualLock(p, (nuint)size);
-            _blocks.Add((p, size, locked));
+            _blocks.Add(new(p, size, locked));
             done += size;
         }
         if (_blocks.Count == 0) throw new OutOfMemoryException("No memory could be allocated for the test.");
+        _leastFree = LeastFree(Free().Memory);
         _clock.Start();
         _runner = new Thread(Run) { IsBackground = true, Name = "Volt memory test", Priority = ThreadPriority.BelowNormal };
         _runner.Start();
@@ -94,7 +153,7 @@ public sealed class MemoryTest : IDisposable
     }
 
     public MemoryTestStatus Status() => new(_stop is null && _runner is { IsAlive: true }, _pass, _test, _progress, Interlocked.Read(ref _tested),
-        _blocks.Where(b => b.Locked).Sum(b => b.Bytes), _errors.Count, _errors.Recent(), _errors.Bits(), _clock.Elapsed, _stop);
+        _blocks.Where(b => b.Locked && !b.Gone).Sum(b => b.Bytes), _errors.Count, _errors.Recent(), _errors.Bits(), _clock.Elapsed, _stop) { ReleasedBytes = _blocks.Where(b => b.Gone).Sum(b => b.Bytes) };
 
     private void Run()
     {
@@ -130,10 +189,13 @@ public sealed class MemoryTest : IDisposable
         var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, _options.Threads), CancellationToken = _cts.Token };
         Parallel.For(0, _blocks.Count, options, i =>
         {
-            var (ptr, bytes, _) = _blocks[i];
-            long offset = _blocks.Take(i).Sum(b => b.Bytes);
-            unsafe { TestBlock((ulong*)ptr, bytes / 8, test, pass, seed + (ulong)i, offset); }
-            Interlocked.Add(ref _tested, bytes);
+            var block = _blocks[i];
+            if (!block.Gone && !GiveBack(block))
+            {
+                long offset = _blocks.Take(i).Sum(b => b.Bytes);
+                unsafe { TestBlock((ulong*)block.Ptr, block.Bytes / 8, test, pass, seed + (ulong)i, offset); }
+                Interlocked.Add(ref _tested, block.Bytes);
+            }
             _progress = (_step + (double)Interlocked.Increment(ref _blocksDone) / _blocks.Count) / _steps;
         });
     }
@@ -262,11 +324,7 @@ public sealed class MemoryTest : IDisposable
     {
         Finish(_stop ?? "user");
         _runner?.Join(TimeSpan.FromSeconds(30));
-        foreach (var (ptr, bytes, locked) in _blocks)
-        {
-            if (locked) VirtualUnlock(ptr, (nuint)bytes);
-            VirtualFree(ptr, 0, 0x8000);
-        }
+        foreach (var b in _blocks) b.Free();
         _blocks.Clear();
         _cts.Dispose();
     }

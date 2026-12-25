@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.145.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **The memory test gives memory back when other programs need it.** The tested memory is locked, so Windows cannot move it out of the way, and whatever was opened during the test had to share the little that was left. The test now returns memory in pieces of 64 MB, goes on with the rest, and says in the result how much was not tested to the end.
+- Before it begins, the test leaves room not only in the memory but also in what Windows can promise to programs. With a small page file or none it could take all of that, and other programs would have crashed.
+
+### Tested
+- On a server of GitHub with 16 GB, a program asked for 4 GB during the test: it got them after 1.3 s, with 0.144 after 7.7 s in the same run and 29.5 s in another, and after 0.4 s without any test (`tools/dev/memory-give.ps1`). The case without a page file is covered by a test of the calculation only.
+
+### По-русски
+- **«Тест памяти» возвращает память, если она понадобилась другим программам**, и честно пишет, сколько осталось не проверено.
+- Если файл подкачки мал или отключён, тест больше не забирает всё, что Windows может выделить программам.
+
 ## [0.144.0-alpha.1] — 2026-12-25
 
 ### Fixed

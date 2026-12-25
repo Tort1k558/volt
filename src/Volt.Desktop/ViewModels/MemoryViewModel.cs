@@ -53,7 +53,7 @@ public sealed class MemoryViewModel : PageViewModel
         // The first few seconds say nothing about the rest.
         string left = s.Progress > 0.03 && s.Elapsed.TotalSeconds > 10 ? Loc.F("mem.left", Math.Max(1, (int)Math.Round(s.Elapsed.TotalMinutes * (1 - s.Progress) / s.Progress))) : Loc.T("mem.left.unknown");
         MemStatus = (s.Errors > 0 ? Loc.F("mem.running.errors", s.Errors.ToString("N0", Culture)) : Loc.T("mem.running")) + " " + left;
-        RunDetail = Loc.F("oc.mem.running", s.Pass, MemPasses, Loc.T("oc.mem.test." + s.Test), ValueFormatter.Bytes(s.TestedBytes, Culture), s.Errors, s.Elapsed.ToString(@"h\:mm\:ss"));
+        RunDetail = Loc.F("oc.mem.running", s.Pass, MemPasses, Loc.T("oc.mem.test." + s.Test), ValueFormatter.Bytes(s.TestedBytes, Culture), s.Errors, s.Elapsed.ToString(@"h\:mm\:ss")) + (s.ReleasedBytes > 0 ? " " + Loc.F("mem.released", ValueFormatter.Bytes(s.ReleasedBytes, Culture)) : "");
     }
 
     private string _runDetail = "";
@@ -61,7 +61,7 @@ public sealed class MemoryViewModel : PageViewModel
     public bool MemIdle => !MemRunning;
 
     // ---- answer ----
-    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0);
+    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0);
     private (DateTime At, Saved Run)? _last;
     public bool HasAnswer => _last is not null && !MemRunning;
     public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted ? "warn" : "ok";
@@ -71,7 +71,8 @@ public sealed class MemoryViewModel : PageViewModel
         + " " + Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
         + (l.Run.minutes >= 1 ? " " + Loc.F("mem.minutes", l.Run.minutes.ToString("0", Culture)) : "")
         // What Windows may have moved to the drive was not necessarily tested as memory.
-        + (l.Run.locked >= 0 && l.Run.memory > 0 && l.Run.locked < l.Run.memory * 0.9 ? " " + Loc.F("mem.notLocked", ValueFormatter.Bytes(l.Run.memory - l.Run.locked, Culture)) : "");
+        + (l.Run.locked >= 0 && l.Run.memory > 0 && l.Run.locked < l.Run.memory * 0.9 ? " " + Loc.F("mem.notLocked", ValueFormatter.Bytes(l.Run.memory - l.Run.locked, Culture)) : "")
+        + (l.Run.released > 0 ? " " + Loc.F("mem.released", ValueFormatter.Bytes(l.Run.released, Culture)) : "");
     public IReadOnlyList<string> Steps => _last?.Run.errors > 0 ? (Modules.Any(m => m.Above) ? [Loc.T("mem.step.speed"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]
         : [Loc.T("mem.step.xmp"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]) : [];
     public bool HasErrors => MemErrors.Count > 0;
@@ -172,11 +173,13 @@ public sealed class MemoryViewModel : PageViewModel
         MemErrors.Clear();
         try
         {
-            long free = FreeMemory();
+            var (free, promise) = MemoryTest.FreeNow();
+            long most = MemoryTest.Most(free, promise);
+            if (most < 256L << 20) { MemStatus = Loc.T("mem.noRoom"); return; }
             _memTest = new MemoryTest(new MemoryTestOptions { Passes = MemPasses, Share = MemShare });
             _memTest.Stopped += reason => Ui(() => OnMemStopped(reason));
             _memStartedUtc = DateTime.UtcNow;
-            _memTest.Start(free);
+            _memTest.Start(free, most);
             StartNotes();
             MemStatus = Loc.F("oc.mem.allocated", ValueFormatter.Bytes(_memTest.AllocatedBytes, Culture), ValueFormatter.Bytes(_memTest.Status().LockedBytes, Culture));
         }
@@ -207,7 +210,7 @@ public sealed class MemoryViewModel : PageViewModel
         if (s.Errors > 0 || reason == "done")
             try
             {
-                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes }));
+                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes, released = s.ReleasedBytes }));
             }
             catch (Exception) { /* history is optional */ }
         _memTest.Dispose();
@@ -221,16 +224,6 @@ public sealed class MemoryViewModel : PageViewModel
         Raise(nameof(MemRunning));
         RaiseAnswer();
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-    }
-
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct MemoryStatus { public uint Length, Load; public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirtual, AvailVirtual, AvailExtended; }
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
-
-    private static long FreeMemory()
-    {
-        var s = new MemoryStatus { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryStatus>() };
-        return GlobalMemoryStatusEx(ref s) ? (long)s.AvailPhys : 4L << 30;
     }
 
     private static IEnumerable<int> BitsOf(ulong v) => Enumerable.Range(0, 64).Where(b => (v >> b & 1) != 0);

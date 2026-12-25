@@ -128,4 +128,40 @@ public class MemoryTestTests
     [Fact]
     public void An_interrupted_test_is_no_pass() =>
         Assert.Null(Volt.Windows.Crashes.TestHistory.Read([], [new(Start, """{"errors":0,"minutes":40,"interrupted":true}""")], null).LastPassUtc);
+
+    /// <summary>Tested memory is locked: without giving it back, whatever is opened during the test would get no memory.</summary>
+    [Fact]
+    public void Memory_other_programs_need_is_given_back_and_the_test_goes_on()
+    {
+        int asked = 0;
+        // The first question is asked at the start; scarce for the second one only.
+        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2, Share = 0.9 }) { Free = () => (Interlocked.Increment(ref asked) == 2 ? 100L << 20 : 8L << 30, 8L << 30) };
+        using var done = new ManualResetEventSlim();
+        t.Stopped += _ => done.Set();
+        t.Start(320L << 20); // five blocks
+        long before = t.AllocatedBytes + t.Status().ReleasedBytes;
+        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
+        var s = t.Status();
+        Assert.Equal(("done", 0L), (s.StopReason, s.Errors));
+        Assert.True(s.ReleasedBytes > 0 && s.ReleasedBytes + t.AllocatedBytes == before);
+        Assert.Equal(1, s.Progress, 6);
+    }
+
+    [Fact]
+    public void Something_is_always_left_to_test()
+    {
+        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2 }) { Free = () => (0, 0) };
+        using var done = new ManualResetEventSlim();
+        t.Stopped += _ => done.Set();
+        t.Start(400L << 20);
+        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
+        Assert.True(t.AllocatedBytes > 0 && t.Status().Errors == 0);
+    }
+
+    [Theory]
+    [InlineData(16, 30, 15.5)]
+    [InlineData(16, 10, 8.5)] // no page file: the promise ends before the memory
+    [InlineData(1, 0.5, 0)]
+    public void Room_for_other_programs_stays(double memory, double promise, double most) =>
+        Assert.Equal(most, MemoryTest.Most((long)(memory * (1L << 30)), (long)(promise * (1L << 30))) / (double)(1L << 30), 3);
 }
