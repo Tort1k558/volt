@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.151.0-alpha.1] — 2026-12-25
+
+### Changed
+- **The PC report says first what matters.** For forums and support: the PC in one line, whom Volt suspects behind the crashes and why, and the problems it has found. Until now dozens of lines about caches and sockets came first, and the suspects were missing. The full configuration is folded away at the end.
+
+### Fixed
+- **Names of people and PCs are cut out of the report.** It promised to hold none, but took the names of devices as they are: a printer on the network carries the name of another PC, headphones that of their owner. Your account, your PC, personal and network folders are now replaced by "•••", printers are left out, and recordings are listed by program instead of by the name you gave them. The names of other people cannot be recognised, so have a look before you send it. The same goes for "My PC" when it is saved or copied.
+- The report no longer says that there were no blue screens "in the last year" when the log of Windows only reaches back some days.
+
+### Tested
+- With a report made on the development PC: no serial numbers of its parts, no personal folder, no network path in it. The rules are covered by tests.
+
+### По-русски
+- **В отчёте о ПК сначала главное**: какой ПК, кого Volt подозревает в сбоях и почему, какие проблемы нашёл.
+- **Ваше имя, имя ПК, личные и сетевые папки вырезаются из отчёта.** Чужие имена Volt не узнает, поэтому просмотрите отчёт перед отправкой.
+
 ## [0.150.0-alpha.1] — 2026-12-25
 
 ### Changed

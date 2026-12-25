@@ -10,8 +10,8 @@ using Volt.Windows.Inventory;
 namespace Volt.Desktop.Services;
 
 /// <summary>
-/// One self-contained HTML file about the PC for forums and support: configuration, health check, disks, blue screens,
-/// the latest benchmark, recent recordings and changes made through Volt. No serial numbers, names or paths.
+/// One self-contained HTML file about the PC for forums and support. What is wrong comes first, in a few lines; the full
+/// configuration is folded away at the end. No serial numbers, names or paths.
 /// </summary>
 public static class PcReport
 {
@@ -21,8 +21,10 @@ public static class PcReport
         var culture = Loc.Instance.Localizer.Culture;
         var sections = new List<InfoSection>();
 
-        // Configuration: the same sections as the System page.
-        sections.AddRange((await Task.Run(main.SystemPage.BuildSections)).Where(s => s.Rows.Count > 0));
+        // Configuration: the same sections as the System page. Printers say nothing about faults, but often whose they are.
+        var configuration = (await Task.Run(main.SystemPage.BuildSections)).ToList();
+        string printer = Loc.Instance.Localizer.Has("device.cat.Printer") ? Loc.T("device.cat.Printer") : "Printer";
+        foreach (var s in configuration) s.Rows.RemoveAll(row => row.Name == printer);
 
         // Health check.
         var health = new InfoSection(Loc.T("nav.health"), "");
@@ -33,8 +35,21 @@ public static class PcReport
             try { drivers = DriverInventory.Read(); } catch (Exception) { }
             return HealthCheck.Run(snapshot, drivers);
         });
-        foreach (var row in items.OrderByDescending(i => i.Level).Select(i => new HealthRow(i)))
+        var rows = items.OrderBy(i => i.Level switch { HealthLevel.Problem => 0, HealthLevel.Warning => 1, HealthLevel.Info => 2, HealthLevel.Ok => 3, _ => 4 }).Select(i => new HealthRow(i)).ToList();
+        foreach (var row in rows)
             health.Add($"{row.Symbol} {row.Title}", string.Join(" ", new[] { row.Detail, row.Advice }.Where(s => s.Length > 0)) is { Length: > 0 } d ? d : row.LevelText);
+
+        // The first thing a helper wants to know.
+        var list = await Task.Run(() => CrashAnalyzer.Read());
+        var first = new InfoSection(Loc.T("report.pc.main"), "");
+        first.Add(Loc.T("report.pc.pc"), string.Join(" · ", new[] { snapshot.Cpu.Name }.Concat(snapshot.Gpus.Select(g => g.Name)).Append(Core.Localization.ValueFormatter.Bytes(snapshot.RamTotalBytes, culture)).Append(snapshot.Board.Product).Where(s => s.Trim().Length > 0)));
+        foreach (var suspect in await Task.Run(() => main.Crashes.Investigate(list)))
+            first.Add($"{suspect.Label}: {suspect.Title}", string.Join(" ", suspect.Evidence.Select(e => e.Text)));
+        foreach (var row in rows.Where(r => r.Item.Level is HealthLevel.Problem or HealthLevel.Warning)) first.Add($"{row.Symbol} {row.Title}", row.Detail is { Length: > 0 } d ? d : row.LevelText);
+        int stops = await Task.Run(() => StopHistory.Read().Stops.Count(s => s.Kind != "wake"));
+        if (list.Count + stops > 0) first.Add(Loc.T("nav.crashes"), Loc.F("report.pc.crashes", list.Count, stops));
+        if (first.Rows.Count == 1) first.Add(Loc.T("nav.health"), Loc.T("report.pc.nothing"));
+        sections.Add(first);
         sections.Add(health);
 
         // Disks.
@@ -61,8 +76,7 @@ public static class PcReport
 
         // Blue screens.
         var crashes = new InfoSection(Loc.T("nav.crashes"), "");
-        var list = await Task.Run(() => CrashAnalyzer.Read());
-        if (list.Count == 0) crashes.Add(Loc.T("nav.crashes"), Loc.T("crash.none"));
+        if (list.Count == 0) crashes.Add(Loc.T("nav.crashes"), await Task.Run(CrashAnalyzer.LogBegins) is { } from && from > DateTime.UtcNow.AddDays(-360) ? Loc.F("report.pc.noCrashes", from.ToLocalTime().ToString("d", culture)) : Loc.T("crash.none"));
         foreach (var c in list.Take(20))
             crashes.Add(c.TimeUtc.ToLocalTime().ToString("g", culture), $"{c.Code} {CrashAnalyzer.Name(c.BugCheck)} — {Loc.T("crash.driver")}: {c.ProbableDriver ?? (c.Source == "dump" ? Loc.T("crash.noDriver") : Loc.T("crash.noDump"))}");
         sections.Add(crashes);
@@ -91,7 +105,7 @@ public static class PcReport
         {
             var s = new InfoSection(Loc.T("nav.sessions"), "");
             foreach (var x in sessions)
-                s.Add(x.StartedUtc.ToLocalTime().ToString("g", culture), $"{x.Name} · {Core.Localization.ValueFormatter.Duration(x.DurationMs)} · {Loc.F("report.eventsCount", x.EventCount)}");
+                s.Add(x.StartedUtc.ToLocalTime().ToString("g", culture), $"{Game(x.Id)} · {Core.Localization.ValueFormatter.Duration(x.DurationMs)} · {Loc.F("report.eventsCount", x.EventCount)}");
             sections.Add(s);
         }
 
@@ -106,26 +120,40 @@ public static class PcReport
         }
         sections.Add(changes);
 
-        return Html(sections);
+        return Html(sections, configuration.Where(s => s.Rows.Count > 0).ToList());
+
+        // The name of a recording is what the user has typed; the program tells enough.
+        string Game(long id) => services.Database.FramesApp(id) is { Length: > 0 } app ? app : "—";
     }
 
-    private static string Html(List<InfoSection> sections)
+    private static string Html(List<InfoSection> sections, List<InfoSection> configuration)
     {
-        static string E(string s) => WebUtility.HtmlEncode(s);
+        static string E(string s) => WebUtility.HtmlEncode(PrivateData.Clean(s));
         var sb = new StringBuilder();
-        sb.Append("<!DOCTYPE html><html lang=\"").Append(E(Loc.Instance.Language)).Append("\"><head><meta charset=\"utf-8\"><title>Volt — ").Append(E(Loc.T("report.pc.title"))).Append("</title><style>")
+        sb.Append("<!DOCTYPE html><html lang=\"").Append(E(Loc.Instance.Language)).Append("\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Volt — ").Append(E(Loc.T("report.pc.title"))).Append("</title><style>")
           .Append(":root{color-scheme:light dark}body{font:14px/1.5 \"Segoe UI\",system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px}")
-          .Append("h2{border-bottom:1px solid #8888;padding-bottom:4px;margin-top:28px}table{border-collapse:collapse;width:100%}")
-          .Append("th,td{text-align:left;vertical-align:top;padding:3px 8px;border-bottom:1px solid #8884}th{width:32%;font-weight:600;opacity:.85}nav a{margin-right:12px}")
+          .Append("h2,summary{font-size:1.3em;font-weight:600;border-bottom:1px solid #8888;padding-bottom:4px;margin:28px 0 0}summary{cursor:pointer;margin-top:12px;font-size:1.1em}table{border-collapse:collapse;width:100%}")
+          .Append("th,td{text-align:left;vertical-align:top;padding:3px 8px;border-bottom:1px solid #8884;overflow-wrap:anywhere}th{width:32%;font-weight:600;opacity:.85}.first{border:1px solid #8886;border-radius:10px;padding:4px 16px 12px;font-size:15px}.first h2{margin-top:8px}")
           .Append("</style></head><body><h1>Volt — ").Append(E(Loc.T("report.pc.title"))).Append("</h1><p>")
-          .Append(E(Loc.F("report.pc.created", DateTime.Now.ToString("f", Loc.Instance.Localizer.Culture), AppServices.AppVersion))).Append("</p><nav>");
-        for (int i = 0; i < sections.Count; i++) sb.Append("<a href=\"#s").Append(i).Append("\">").Append(E(sections[i].Title)).Append("</a>");
-        sb.Append("</nav>");
+          .Append(E(Loc.F("report.pc.created", DateTime.Now.ToString("f", Loc.Instance.Localizer.Culture), AppServices.AppVersion))).Append("</p>");
+        void Table(InfoSection s)
+        {
+            sb.Append("<table>");
+            foreach (var r in s.Rows) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
+            sb.Append("</table>");
+        }
         for (int i = 0; i < sections.Count; i++)
         {
-            sb.Append("<h2 id=\"s").Append(i).Append("\">").Append(E(sections[i].Title)).Append("</h2><table>");
-            foreach (var r in sections[i].Rows) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
-            sb.Append("</table>");
+            sb.Append(i == 0 ? "<div class=\"first\"><h2>" : "<h2>").Append(E(sections[i].Title)).Append("</h2>");
+            Table(sections[i]);
+            if (i == 0) sb.Append("</div>");
+        }
+        sb.Append("<h2>").Append(E(Loc.T("report.pc.details"))).Append("</h2>");
+        foreach (var s in configuration)
+        {
+            sb.Append("<details><summary>").Append(E(s.Title)).Append("</summary>");
+            Table(s);
+            sb.Append("</details>");
         }
         sb.Append("<p>").Append(E(Loc.T("report.privacy"))).Append("</p></body></html>");
         return sb.ToString();
