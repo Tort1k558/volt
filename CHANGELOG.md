@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **No more false warnings about healthy SSDs of Crucial and Micron.** Their counter 197 goes to 1 and back several times a week. On hard disks the same number means sectors about to be lost, and Volt judged it like that everywhere.
+- **The memory test tells how much of the memory it has tested.** It said "passed" and how much was written altogether, but not that, say, only 11 of 24 GB were reached because the rest was in use. Before the start it now tells how much can be tested at this moment, and a test of less than 60 % is no longer called passed.
 
 ### Removed
 - **"Do not let Store apps run in the background" is no longer offered.** Start search and the Snipping Tool are such apps too; users of other programs report that they stop working, and Settings then loses the switch for single apps. Whoever has turned it on with Volt still finds it there and can undo it.

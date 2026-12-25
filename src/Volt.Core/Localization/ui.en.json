@@ -2470,5 +2470,9 @@
   "health.gpudriver.none.detail": "Windows uses \"{0}\", which only shows a picture. Games and video run on the processor and stutter.",
   "health.gpudriver.none.advice": "Install the driver from the site of AMD, NVIDIA or Intel, or of the maker of your laptop.",
   "rec.preview.phone": "Windows could not show this picture. For HEIC and AVIF it needs the extensions \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store. An empty preview does not mean that the photo is damaged: save it and open it on the phone, for example.",
-  "opt.websearch.note": "It works after signing out. On Windows 11 26H2 somebody reports that web results stay all the same. If Start search ever stays empty, undo this first."
+  "opt.websearch.note": "It works after signing out. On Windows 11 26H2 somebody reports that web results stay all the same. If Start search ever stays empty, undo this first.",
+  "mem.room": "About {0} of {1} can be tested now.",
+  "mem.covered": "{0} of {1} of the memory were tested.",
+  "mem.covered.part": "Only {0} of {1} of the memory were tested, the rest was in use. Close programs and repeat; everything is reached only by a test before Windows starts, such as MemTest86+.",
+  "mem.answer.ok.part": "No errors, but only a part of the memory was tested"
 }

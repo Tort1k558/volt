@@ -40,13 +40,14 @@ public sealed class MemoryViewModel : PageViewModel
 
     public override void OnShown()
     {
+        LookForRoom();
         if (!_loaded) _ = LoadAsync();
     }
 
     public override bool TicksHidden => true;
     public override void OnTick()
     {
-        if (_memTest is null) return;
+        if (_memTest is null) { LookForRoom(); return; }
         var s = _memTest.Status();
         MemProgress = s.Progress * 100;
         Raise(nameof(MemProgress));
@@ -61,14 +62,30 @@ public sealed class MemoryViewModel : PageViewModel
     public bool MemIdle => !MemRunning;
 
     // ---- answer ----
-    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0);
+    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0, long total = 0);
+
+    // ---- how much of the memory ----
+    /// <summary>Below this "no errors" says little: the bad place may lie in the part that was in use.</summary>
+    internal static bool Partly(long tested, long total) => total > 0 && tested > 0 && tested < total * 0.6;
+    internal static string Covered(long tested, long total) => total <= 0 || tested <= 0 ? ""
+        : " " + Loc.F(Partly(tested, total) ? "mem.covered.part" : "mem.covered", ValueFormatter.Bytes(tested, Culture), ValueFormatter.Bytes(total, Culture));
+    private string _room = "";
+    /// <summary>What a test could reach at this moment; it grows while programs are being closed.</summary>
+    public string Room { get => _room; private set => Set(ref _room, value); }
+    private void LookForRoom()
+    {
+        var (free, promise) = MemoryTest.FreeNow();
+        long total = MemoryTest.Total(), reach = MemoryTest.Target(free, MemoryTest.Most(free, promise), MemShare);
+        Room = MemRunning || total <= 0 ? "" : Loc.F("mem.room", ValueFormatter.Bytes(reach, Culture), ValueFormatter.Bytes(total, Culture));
+    }
     private (DateTime At, Saved Run)? _last;
     public bool HasAnswer => _last is not null && !MemRunning;
     public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted ? "warn" : "ok";
     public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : l.Run.interrupted ? "mem.badge.cut" : "mem.badge.ok");
-    public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T("mem.answer.ok");
+    public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T(Partly(l.Run.memory, l.Run.total) ? "mem.answer.ok.part" : "mem.answer.ok");
     public string AnswerText => _last is not { } l ? "" : (l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short"))
         + " " + Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
+        + (l.Run.errors > 0 ? "" : Covered(l.Run.memory, l.Run.total))
         + (l.Run.minutes >= 1 ? " " + Loc.F("mem.minutes", l.Run.minutes.ToString("0", Culture)) : "")
         // What Windows may have moved to the drive was not necessarily tested as memory.
         + (l.Run.locked >= 0 && l.Run.memory > 0 && l.Run.locked < l.Run.memory * 0.9 ? " " + Loc.F("mem.notLocked", ValueFormatter.Bytes(l.Run.memory - l.Run.locked, Culture)) : "")
@@ -158,7 +175,7 @@ public sealed class MemoryViewModel : PageViewModel
         if (_note.Take(DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64), keep: true) is not { } cut) return null;
         var e = cut.Entry;
         string text = e.Errors > 0 ? Loc.F("mem.answer.bad", e.Errors.ToString("N0", Culture)) : Loc.F("mem.answer.cut", e.Pass, e.Passes);
-        try { Services.Database.SaveRunDurable(MemoryRunKind, e.StartedUtc, text, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = e.Errors, bytesTested = e.Tested, minutes = e.Minutes, memory = e.Memory, interrupted = cut.PcWentDown, pass = e.Pass, passes = e.Passes })); }
+        try { Services.Database.SaveRunDurable(MemoryRunKind, e.StartedUtc, text, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = e.Errors, bytesTested = e.Tested, minutes = e.Minutes, memory = e.Memory, interrupted = cut.PcWentDown, pass = e.Pass, passes = e.Passes, total = MemoryTest.Total() })); }
         catch (Exception) { /* history is optional */ }
         _note.Clear(); // only now: the PC may go down again at any moment
         return text + ". " + Loc.T(e.Errors > 0 ? "mem.answer.bad.text" : "mem.answer.cut.text");
@@ -180,6 +197,7 @@ public sealed class MemoryViewModel : PageViewModel
             _memTest.Stopped += reason => Ui(() => OnMemStopped(reason));
             _memStartedUtc = DateTime.UtcNow;
             _memTest.Start(free, most);
+            Room = "";
             StartNotes();
             MemStatus = Loc.F("oc.mem.allocated", ValueFormatter.Bytes(_memTest.AllocatedBytes, Culture), ValueFormatter.Bytes(_memTest.Status().LockedBytes, Culture));
         }
@@ -210,7 +228,7 @@ public sealed class MemoryViewModel : PageViewModel
         if (s.Errors > 0 || reason == "done")
             try
             {
-                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes, released = s.ReleasedBytes }));
+                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes, released = s.ReleasedBytes, total = MemoryTest.Total() }));
             }
             catch (Exception) { /* history is optional */ }
         _memTest.Dispose();

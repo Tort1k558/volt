@@ -15,6 +15,7 @@
                             <Button Content="{i:T oc.mem.start}" Command="{Binding StartMemCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="180" Margin="0,0,8,0" AutomationProperties.AutomationId="StartMemTest" Visibility="{Binding MemIdle, Converter={StaticResource Visible}}"/>
                             <Button Content="{i:T common.stop}" Command="{Binding StopMemCommand}" MinWidth="180" Margin="0,0,8,0" Visibility="{Binding MemRunning, Converter={StaticResource Visible}}"/>
                         </WrapPanel>
+                        <TextBlock Text="{Binding Room}" Style="{StaticResource Muted}" Margin="0,8,0,0" Visibility="{Binding Room, Converter={StaticResource Visible}}"/>
                         <ProgressBar Value="{Binding MemProgress, Mode=OneWay}" Maximum="100" Height="6" Margin="0,14,0,0" Visibility="{Binding MemRunning, Converter={StaticResource Visible}}"/>
                         <TextBlock Text="{Binding MemStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0" Visibility="{Binding MemStatus, Converter={StaticResource Visible}}"/>
                         <TextBlock Text="{Binding RunDetail}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0" Visibility="{Binding RunDetail, Converter={StaticResource Visible}}"/>
