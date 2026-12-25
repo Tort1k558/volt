@@ -89,7 +89,8 @@ public sealed class RecoveryViewModel : PageViewModel
         return minutes < 1 ? Loc.T("rec.left.soon") : minutes < 60 ? Loc.F("rec.left.minutes", (int)Math.Round(minutes)) : (int)minutes % 60 < 5 ? Loc.F("rec.left.hour", (int)minutes / 60) : Loc.F("rec.left.hours", (int)minutes / 60, (int)minutes % 60 / 5 * 5);
     }
     private Task _work = Task.CompletedTask;
-    private readonly HashSet<LostFile> _selected = [];
+    private int _chosen;
+    private long _chosenBytes;
     private RecoveryDrive? _drive;
     private LostRow? _current;
     private List<LostRow> _rows = [];
@@ -113,10 +114,10 @@ public sealed class RecoveryViewModel : PageViewModel
         }, () => !Running);
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
         FinishCommand = new RelayCommand(() => { _finish?.Cancel(); Raise(nameof(CanFinish)); Raise(nameof(StopText)); CommandManager.InvalidateRequerySuggested(); }, () => CanFinish);
-        SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); Select(Shown, all); foreach (var row in _rows) row.Refresh(); }, () => _rows.Count > 0 && !Running);
+        SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !f.Chosen); Select(Shown, all); foreach (var row in _rows) row.Refresh(); }, () => _rows.Count > 0 && !Running);
         EnterCommand = new RelayCommand(p => { if ((p as LostRow ?? Current)?.Folder is { } folder) { _above.Push(_path); Go(folder.Path); } });
         UpCommand = new RelayCommand(() => Go(_above.TryPop(out string? above) ? above : LostFolders.Parent(_path)), () => CanGoUp);
-        SaveCommand = new RelayCommand(ChooseAndSave, () => _selected.Count > 0 && !Running);
+        SaveCommand = new RelayCommand(ChooseAndSave, () => _chosen > 0 && !Running);
         OpenCommand = new RelayCommand(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_savedTo}\"")), () => _savedTo.Length > 0);
         AgainCommand = new RelayCommand(Reset, () => !Running);
     }
@@ -340,7 +341,7 @@ public sealed class RecoveryViewModel : PageViewModel
         _recovery?.Dispose();
         _recovery = null;
         _result = null;
-        _selected.Clear();
+        (_chosen, _chosenBytes) = (0, 0);
         _rows = [];
         Shown = [];
         _path = "";
@@ -441,17 +442,24 @@ public sealed class RecoveryViewModel : PageViewModel
         Current = _rows.FirstOrDefault();
     }
 
-    public bool IsSelected(LostFile f) => _selected.Contains(f);
+    public bool IsSelected(LostFile f) => f.Chosen;
     public bool? SelectedIn(LostFolder folder)
     {
-        if (_selected.Count == 0) return false;
+        if (_chosen == 0) return false;
         bool any = false, all = true;
-        foreach (var f in folder.Files) { if (_selected.Contains(f)) any = true; else all = false; if (any && !all) return null; }
+        foreach (var f in folder.Files) { if (f.Chosen) any = true; else all = false; if (any && !all) return null; }
         return any;
     }
-    public void Select(IReadOnlyList<LostFile> files, bool on) { foreach (var f in files) if (on) _selected.Add(f); else _selected.Remove(f); RaiseSelection(); }
+    public void Select(IReadOnlyList<LostFile> files, bool on) { foreach (var f in files) Choose(f, on); RaiseSelection(); }
+    private void Choose(LostFile f, bool on)
+    {
+        if (f.Chosen == on) return;
+        f.Chosen = on;
+        _chosen += on ? 1 : -1;
+        _chosenBytes += on ? f.Size : -f.Size;
+    }
     private void RaiseSelection() { Raise(nameof(SaveText)); CommandManager.InvalidateRequerySuggested(); }
-    public string SaveText => _selected.Count == 0 ? Loc.T("rec.save") : Loc.F("rec.save.n", _selected.Count.ToString("N0", C), ValueFormatter.Bytes(_selected.Sum(f => f.Size), C));
+    public string SaveText => _chosen == 0 ? Loc.T("rec.save") : Loc.F("rec.save.n", _chosen.ToString("N0", C), ValueFormatter.Bytes(_chosenBytes, C));
 
     // ---- preview ----
     public LostRow? Current { get => _current; set { if (Set(ref _current, value)) _ = PreviewAsync(value?.File); } }
@@ -557,8 +565,8 @@ public sealed class RecoveryViewModel : PageViewModel
 
     internal async Task SaveAsync(string folder)
     {
-        if (_recovery is null || Running) return;
-        var files = _selected.ToList();
+        if (_recovery is null || _result is null || Running) return;
+        var files = _result.Files.Where(f => f.Chosen).ToList();
         try
         {
             long need = files.Sum(f => f.Size);
@@ -593,7 +601,7 @@ public sealed class RecoveryViewModel : PageViewModel
                 + (r.Broken > 0 ? " " + Loc.F("rec.saved.broken", r.Broken, damaged) : "") + (r.Failed > 0 ? " " + Loc.F("rec.saved.failed", r.Failed, r.Errors.FirstOrDefault() ?? "") : "")
                 + (r.TooLarge > 0 ? " " + Loc.F("rec.saved.large", r.TooLarge) : "") + (r.Stopped is { } why ? " " + Loc.F("rec.saved.stopped." + why, (files.Count - r.Written - r.Failed).ToString("N0", C)) : "");
             // What is saved is no longer selected: pressing "Save" again goes on with the rest.
-            foreach (var f in r.Saved) _selected.Remove(f);
+            foreach (var f in r.Saved) Choose(f, false);
             foreach (var row in _rows) row.Refresh();
         }
         catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }

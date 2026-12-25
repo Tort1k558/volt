@@ -52,6 +52,8 @@ public sealed class LostFile
     public bool Encrypted { get; init; }
 
     internal IBlockSource? Blocks { get; init; }
+    /// <summary>To be saved. A mark here and not a set of files: choosing half a million of them happens while the window waits.</summary>
+    public bool Chosen { get; set; }
     internal IReadOnlyList<Extent> Extents { get; set; } = [];
     internal RecordContent? InRecord { get; init; }
     internal long Valid { get; init; } = long.MaxValue;
