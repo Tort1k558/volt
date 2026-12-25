@@ -415,7 +415,7 @@ public sealed class RecoveryViewModel : PageViewModel
     /// <summary>Without words to look for the result is shown folder by folder, otherwise as one list.</summary>
     private bool Browsing => string.IsNullOrWhiteSpace(FilterText) && OrderKey.Length == 0;
     public bool CanGoUp => HasResult && Browsing && _path.Length > 0;
-    public string PathText => !HasResult ? "" : !Browsing ? Loc.T("rec.path.search") : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? Loc.T("rec.path.top") : "\\" + _path;
+    public string PathText => !HasResult ? "" : !Browsing ? Loc.F("rec.path.search", _matches.ToString("N0", C)) : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? Loc.T("rec.path.top") : "\\" + _path;
     private void Go(string path) { _path = path; _ = FilterAsync(); }
 
     private async Task FilterAsync()
