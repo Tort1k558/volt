@@ -47,6 +47,13 @@ internal static class RecoverCli
             Console.WriteLine($"found {r.Files.Count} in {clock.ElapsedMilliseconds} ms; trim {r.Trim}, rotating {r.Rotating}, shadow copies {r.ShadowCopies}, unreadable {r.BadBytes}, damaged records {r.BrokenRecords}, table damaged {r.TableDamaged}, folders lost {r.BrokenFolders}, system files left out {r.Hidden}, memory {Environment.WorkingSet >> 20} MB");
             if (flags.Contains("stats")) { long seen = GC.GetTotalMemory(false) >> 20, needed = GC.GetTotalMemory(true) >> 20; GC.Collect(2, GCCollectionMode.Aggressive, true, true); Console.WriteLine($"managed {seen} MB, needed {needed} MB, whole program after cleaning {Environment.WorkingSet >> 20} MB"); }
             foreach (var g in r.Files.GroupBy(f => (f.Source, f.State)).OrderBy(g => g.Key)) Console.WriteLine($"  {g.Key.Source} {g.Key.State}: {g.Count()}");
+            // Without names or places: how much of the list is worth looking at?
+            if (flags.Contains("stats"))
+                foreach (var g in r.Files.Where(f => f.Source == LostSource.FileTable).GroupBy(f => f.Kind).OrderByDescending(g => g.Count()))
+                {
+                    string By(Func<LostFile, string> of) => string.Join(", ", g.GroupBy(of).OrderByDescending(x => x.Count()).Take(9).Select(x => $"{x.Key} {x.Count()}"));
+                    Console.WriteLine($"  KIND {g.Key} {g.Count()}: {By(f => f.State.ToString())}; zeros {g.Count(f => f.Zeros)}; folder unknown {g.Count(f => f.FolderUnknown)}; under 4 KB {g.Count(f => f.Size < 4096)}; types {By(f => f.Extension.Length is > 0 and < 7 ? f.Extension : "(other)")}");
+                }
             if (flags.Contains("stats"))
                 foreach (var g in r.Files.GroupBy(f => f.Kind + " | " + (f.FolderUnknown ? "(unknown)" : string.Join('\\', f.Folder.Split('\\').Take(4)))).OrderByDescending(g => g.Count()).Take(25)) Console.WriteLine($"  {g.Count(),8} {g.Key}");
             // Only numbers, no names: enough to judge how much of the finds by content is clutter.
