@@ -9,8 +9,16 @@ $target = Join-Path $dir "PresentMon.exe"
 New-Item -ItemType Directory -Force $dir | Out-Null
 if ((Test-Path $target) -and ((Get-FileHash $target -Algorithm SHA256).Hash -eq $sha256)) { Write-Output "PresentMon $version already present"; return }
 $url = "https://github.com/GameTechDev/PresentMon/releases/download/v$version/PresentMon-$version-x64.exe"
-Invoke-WebRequest $url -OutFile $target -UseBasicParsing
+# A server that is overloaded for a moment must not end the build of a release.
+function Get-File([string]$from, [string]$to) {
+    for ($i = 1; ; $i++) {
+        try { Invoke-WebRequest $from -OutFile $to -UseBasicParsing; return }
+        catch { if ($i -ge 5) { throw }; Write-Host "Attempt $i failed: $($_.Exception.Message)"; Start-Sleep (5 * $i) }
+    }
+}
+
+Get-File $url $target
 $actual = (Get-FileHash $target -Algorithm SHA256).Hash
 if ($actual -ne $sha256) { Remove-Item $target; throw "PresentMon hash mismatch: $actual" }
-Invoke-WebRequest "https://raw.githubusercontent.com/GameTechDev/PresentMon/v$version/LICENSE.txt" -OutFile (Join-Path $dir "LICENSE.txt") -UseBasicParsing
+Get-File "https://raw.githubusercontent.com/GameTechDev/PresentMon/v$version/LICENSE.txt" (Join-Path $dir "LICENSE.txt")
 Write-Output "PresentMon $version downloaded"
