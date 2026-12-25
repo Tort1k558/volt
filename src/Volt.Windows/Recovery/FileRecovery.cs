@@ -448,12 +448,18 @@ public sealed class FileRecovery : IDisposable
         finally { Closely(false); }
     }
 
+    /// <summary>
+    /// Making a file takes time however small it is. Counted by bytes alone, ten thousand little files before some films promised
+    /// five times as long as it took; measured on servers of GitHub, with this much for each file it fitted best.
+    /// </summary>
+    private const long PerFile = 64 << 10;
+
     private RestoreResult Save(IReadOnlyList<LostFile> files, string target, bool keepFolders, Action<double, string>? progress, CancellationToken token, string? damagedFolder)
     {
         if (Refuses(files, target)) throw new InvalidOperationException("same-drive");
         Directory.CreateDirectory(target);
         string root = Path.GetFullPath(target);
-        long total = Math.Max(1, files.Sum(f => f.Size)), done = 0;
+        long total = Math.Max(1, files.Sum(f => f.Size + PerFile)), passed = 0, done = 0;
         int written = 0, complete = 0, broken = 0, failed = 0, large = 0;
         string? stopped = null;
         var saved = new List<LostFile>();
@@ -463,6 +469,7 @@ public sealed class FileRecovery : IDisposable
         {
             if (token.IsCancellationRequested) { stopped = "user"; break; }
             string? path = null;
+            long copied = 0;
             try
             {
                 long unreadable = f.Blocks?.BadBytes ?? 0;
@@ -486,7 +493,8 @@ public sealed class FileRecovery : IDisposable
                             token.ThrowIfCancellationRequested();
                             to.Write(buffer, 0, n);
                             done += n;
-                            progress?.Invoke(Math.Min(1, (double)done / total), f.Name);
+                            copied += n;
+                            progress?.Invoke((double)(passed + Math.Min(copied, f.Size)) / total, f.Name);
                         }
                 }
                 bool holes = (f.Blocks?.BadBytes ?? 0) > unreadable;
@@ -517,6 +525,8 @@ public sealed class FileRecovery : IDisposable
                 if ((ex.HResult & 0xFFFF) == 223) large++;
                 if (errors.Count < 20) errors.Add($"{f.Name}: {ex.Message}");
             }
+            passed += f.Size + PerFile; // also when it failed: there is nothing left to do for it
+            progress?.Invoke((double)passed / total, f.Name);
         }
         return new(written, complete, broken, failed, done, errors, stopped, large) { Saved = saved };
     }

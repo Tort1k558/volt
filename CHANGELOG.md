@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **The time left while saving no longer promises many times too much when little files come first.** Only bytes were counted, but making a file takes time however small it is. Files that could not be saved now count as done too.
+
 ## [0.178.0-alpha.1] — 2026-12-25
 
 ### Changed
