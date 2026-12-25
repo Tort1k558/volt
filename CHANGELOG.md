@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.152.0-alpha.1] — 2026-12-25
+
+### Added
+- **Before any advice to change something in the BIOS, Volt now tells you to find your BitLocker recovery key** when the Windows drive is encrypted. Windows may ask for it at the next start, and whoever does not have it loses access to everything on the drive. Many PCs are encrypted without their owners knowing. The note stands in the plan on "Crashes", at the memory test and in the check of the PC.
+- **"Drive speed" says why a drive is not faster.** When an NVMe drive could do PCIe 4.0 ×4 and runs at 3.0 or at two lanes, Volt names both. When a drive is slower than usual and encrypted with BitLocker, it says that this costs speed.
+
+### Fixed
+- Cleaning removes only folders it has emptied itself. A folder that was empty before takes no room, and a program may count on finding it. "Low" in the temporary folder always stays.
+
+### Tested
+- On the development PC: two encrypted drives and one without encryption are told apart, and the slower link of its NVMe drive is read. How much encryption costs has not been measured.
+
+### По-русски
+- **Перед советом менять что-то в BIOS Volt просит найти ключ восстановления BitLocker**, если диск с Windows зашифрован. Без ключа можно потерять доступ ко всем данным.
+- «Скорость дисков» объясняет причину: диск подключён медленнее, чем умеет, или зашифрован.
+- «Очистка» убирает только те папки, которые опустошила сама.
+
 ## [0.151.0-alpha.1] — 2026-12-25
 
 ### Changed

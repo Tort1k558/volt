@@ -139,7 +139,7 @@ public class MemoryTestTests
         using var done = new ManualResetEventSlim();
         t.Stopped += _ => done.Set();
         t.Start(320L << 20); // five blocks
-        long before = t.AllocatedBytes + t.Status().ReleasedBytes;
+        long before = t.Blocks.Sum(b => b.Bytes); // all of them, given back or not; two separate sums could miss one in between
         Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
         var s = t.Status();
         Assert.Equal(("done", 0L), (s.StopReason, s.Errors));

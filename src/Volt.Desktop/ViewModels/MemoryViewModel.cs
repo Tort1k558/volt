@@ -67,14 +67,14 @@ public sealed class MemoryViewModel : PageViewModel
     public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted ? "warn" : "ok";
     public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : l.Run.interrupted ? "mem.badge.cut" : "mem.badge.ok");
     public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T("mem.answer.ok");
-    public string AnswerText => _last is not { } l ? "" : (l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short"))
+    public string AnswerText => _last is not { } l ? "" : (l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short"))
         + " " + Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
         + (l.Run.minutes >= 1 ? " " + Loc.F("mem.minutes", l.Run.minutes.ToString("0", Culture)) : "")
         // What Windows may have moved to the drive was not necessarily tested as memory.
         + (l.Run.locked >= 0 && l.Run.memory > 0 && l.Run.locked < l.Run.memory * 0.9 ? " " + Loc.F("mem.notLocked", ValueFormatter.Bytes(l.Run.memory - l.Run.locked, Culture)) : "")
         + (l.Run.released > 0 ? " " + Loc.F("mem.released", ValueFormatter.Bytes(l.Run.released, Culture)) : "");
-    public IReadOnlyList<string> Steps => _last?.Run.errors > 0 ? (Modules.Any(m => m.Above) ? [Loc.T("mem.step.speed"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]
-        : [Loc.T("mem.step.xmp"), Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]) : [];
+    public IReadOnlyList<string> Steps => _last?.Run.errors > 0 ? (Modules.Any(m => m.Above) ? [Loc.T("mem.step.speed") + BiosNote.Text, Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]
+        : [Loc.T("mem.step.xmp") + BiosNote.Text, Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]) : [];
     public bool HasErrors => MemErrors.Count > 0;
 
     private void LoadLast()

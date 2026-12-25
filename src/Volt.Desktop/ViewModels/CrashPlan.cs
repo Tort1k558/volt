@@ -8,13 +8,19 @@ using Volt.Windows.Optimization;
 
 namespace Volt.Desktop.ViewModels;
 
+/// <summary>With BitLocker Windows may ask for the recovery key after changes in the BIOS. Whoever does not have it then loses everything on the drive.</summary>
+internal static class BiosNote
+{
+    public static string Text => DriveEncryption.AsksForKey ? " " + Loc.T("bios.bitlocker") : "";
+}
+
 /// <summary>One step of the plan with the user's mark and, for changes, what happened to the crashes since.</summary>
 public sealed class CrashStepRow(int number, CrashStep step, DateTime? doneUtc, StepOutcome? outcome, CrashesViewModel owner) : ObservableObject
 {
     public int Number => number;
     public CrashStep Step => step;
     public string Title => Loc.T($"inv.step.{step.Id}");
-    public string Why => Loc.T($"inv.step.{step.Id}.why");
+    public string Why => Loc.T($"inv.step.{step.Id}.why") + (step.Id is "mem.rated" or "mem.defaults" or "cpu.defaults" ? BiosNote.Text : "");
     public bool Done
     {
         get => doneUtc is not null;

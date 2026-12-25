@@ -9,7 +9,7 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record SpeedDrive(string Letter, string Model, string Interface, string Media, long Free)
+public sealed record SpeedDrive(string Letter, string Model, string Interface, string Media, long Free, int Number = -1)
 {
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     public override string ToString() => string.Join("  ·  ", new[] { Letter, Model, string.Join(" ", new[] { Media, Interface }.Where(s => s.Length > 0)), Loc.F("ds.free", ValueFormatter.Bytes(Free, C)) }.Where(s => s.Length > 0));
@@ -85,7 +85,16 @@ public sealed class DiskSpeedViewModel : PageViewModel
     private string Verdict => _result is null || _measured is null ? "" : DiskSpeed.Judge(_measured.Interface, _measured.Media, _result);
     public string VerdictKind => Verdict switch { "ok" => "ok", "unknown" => "info", _ => "warn" };
     public string VerdictTitle => Verdict.Length == 0 ? "" : Loc.T($"ds.verdict.{Verdict}");
-    public string VerdictText => Verdict.Length == 0 ? "" : Verdict == "busy" ? Loc.F("ds.verdict.busy.text", _result!.Lines.Max(l => l.Read?.OthersMBps ?? 0).ToString("N0", C)) : Loc.T($"ds.verdict.{Verdict}.text");
+    private (PciLinkInfo? Link, bool Encrypted) _circumstances;
+    /// <summary>What Windows knows about why this drive is not faster.</summary>
+    internal static string Cause(string verdict, PciLinkInfo? link, bool encrypted)
+    {
+        static string Name(int speed, int width) => $"{PciLinkInfo.Generation(speed)} ×{width}";
+        string text = link is { } l && (l.CurrentSpeed < l.MaxSpeed || l.CurrentWidth < l.MaxWidth) ? " " + Loc.F("ds.link", Name(l.MaxSpeed, l.MaxWidth), Name(l.CurrentSpeed, l.CurrentWidth)) : "";
+        return text + (encrypted && verdict is "slow" or "slowSmall" && encrypted ? " " + Loc.T("ds.encrypted") : "");
+    }
+    public string VerdictText => Verdict.Length == 0 ? "" : Text + Cause(Verdict, _circumstances.Link, _circumstances.Encrypted);
+    private string Text => Verdict == "busy" ? Loc.F("ds.verdict.busy.text", _result!.Lines.Max(l => l.Read?.OthersMBps ?? 0).ToString("N0", C)) : Loc.T($"ds.verdict.{Verdict}.text");
     public string Compared
     {
         get
@@ -120,7 +129,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
             {
                 string letter = d.Name[..2];
                 var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(letter, StringComparison.OrdinalIgnoreCase)));
-                return new SpeedDrive(letter, disk?.Model ?? "", disk?.Interface ?? "", disk?.MediaType ?? "", d.AvailableFreeSpace);
+                return new SpeedDrive(letter, disk?.Model ?? "", disk?.Interface ?? "", disk?.MediaType ?? "", d.AvailableFreeSpace, disk?.DiskNumber ?? -1);
             }).ToList();
         });
         if (Running) return;
@@ -160,7 +169,9 @@ public sealed class DiskSpeedViewModel : PageViewModel
         _work = work;
         try
         {
-            _result = await work;
+            var result = await work;
+            _circumstances = await Task.Run(() => (drive.Interface == "NVMe" ? LinkOf(drive.Number) : null, DriveEncryption.Protected(drive.Letter + "\\") == true));
+            _result = result;
             _lines = _result.Lines;
             Status = "";
             try { Services.Database.SaveRun(RunKind, started, $"{drive.Model} {drive.Letter}", JsonSerializer.Serialize(new Stored(drive.Model, drive.Letter, _result))); } catch (Exception) { /* history is optional */ }
@@ -174,6 +185,18 @@ public sealed class DiskSpeedViewModel : PageViewModel
             RaiseAll();
             CommandManager.InvalidateRequerySuggested();
         }
+    }
+
+    private static PciLinkInfo? LinkOf(int number)
+    {
+        if (number < 0) return null;
+        try
+        {
+            using var s = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", $"SELECT PNPDeviceID FROM Win32_DiskDrive WHERE Index={number}");
+            using var found = s.Get();
+            return found.Cast<System.Management.ManagementObject>().Select(o => PciLink.OfDrive(o["PNPDeviceID"]?.ToString() ?? "")).FirstOrDefault();
+        }
+        catch (System.Management.ManagementException) { return null; }
     }
 
     private void Advance(DiskSpeedProgress p)
