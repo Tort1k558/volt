@@ -173,6 +173,7 @@ public sealed class LhmSource : ISensorSource
             IsPsuEnabled = false,
         };
         lock (Volt.Core.NativeGate.AmdDisplayLibrary) _computer.Open();
+        QuietDrive.StopListening();
 
         int cpuCount = _computer.Hardware.Count(h => h.HardwareType == HardwareType.Cpu);
         var diskSeen = new Dictionary<string, int>();

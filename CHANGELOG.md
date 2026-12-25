@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Optical drives recognise a new disc while Volt runs.** The library for sensors opened the drive whenever a disc was put in or taken out, and after taking out never closed it again. Volt does not need what it finds there and no longer lets it listen. Up to 0.180 it also opened the drive every ten seconds.
+
 ## [0.181.0-alpha.1] — 2026-12-25
 
 ### Fixed

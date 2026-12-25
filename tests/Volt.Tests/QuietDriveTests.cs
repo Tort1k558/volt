@@ -29,4 +29,30 @@ public class QuietDriveTests
         }
         finally { computer.Close(); }
     }
+
+    /// <summary>"The disc in drive C has been taken out", two hundred times: the library kept a handle for each.</summary>
+    [Fact]
+    public void Discs_that_come_and_go_leave_nothing_open()
+    {
+        var computer = new Computer { IsStorageEnabled = true };
+        try
+        {
+            computer.Open();
+            Assert.True(QuietDrive.StopListening());
+            var window = (IntPtr)typeof(DiskInfoToolkit.StorageManager).GetField("_HiddenWindowHwnd", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+            int[] volume = [20, 2, 0, 1 << 2, 0]; // DEV_BROADCAST_VOLUME of drive C
+            var pinned = System.Runtime.InteropServices.GCHandle.Alloc(volume, System.Runtime.InteropServices.GCHandleType.Pinned);
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            int before = me.HandleCount;
+            for (int i = 0; i < 200; i++) SendMessage(window, 0x219, 0x8004, pinned.AddrOfPinnedObject()); // WM_DEVICECHANGE, DBT_DEVICEREMOVECOMPLETE
+            Thread.Sleep(1500);
+            pinned.Free();
+            me.Refresh();
+            Assert.InRange(me.HandleCount - before, -10_000, 150); // other tests run at the same time
+        }
+        finally { computer.Close(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 }
