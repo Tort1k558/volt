@@ -3,10 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.176.0-alpha.1] — 2026-12-25
 
 ### Added
 - **Films found by their content get the day they were taken** as well (MP4, MOV, 3GP, and raw pictures of Canon in CR3), so they can be sorted and searched by day like photos. Some cameras write their local time where the format wants universal time; the day may then be the neighbouring one.
+
+### Tested
+- With MP4, MOV and 3GP files written by ffmpeg, the date at the beginning and at the end of the file: right in six of six, and none where none was written. CR3 was not tested.
+
+### По-русски
+- **Видео, найденные без имени, тоже получают дату съёмки** (MP4, MOV, 3GP). Некоторые камеры пишут местное время вместо гринвичского, тогда день может оказаться соседним.
 
 ## [0.175.0-alpha.1] — 2026-12-25
 
