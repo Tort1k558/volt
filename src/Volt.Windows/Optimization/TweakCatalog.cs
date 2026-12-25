@@ -200,17 +200,6 @@ public static class TweakCatalog
         return key?.GetValue(name) is { } v && int.TryParse(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), out int now) && now >= 0 && now <= wanted;
     }
 
-    public static bool HasBattery()
-    {
-        try
-        {
-            using var s = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name FROM Win32_Battery");
-            using var c = s.Get();
-            return c.Count > 0;
-        }
-        catch (Exception) { return false; }
-    }
-
     /// <summary>A printer that is not one of the virtual ones Windows installs (PDF, XPS, OneNote, Fax).</summary>
     public static bool HasRealPrinter()
     {

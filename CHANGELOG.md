@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.167.0-alpha.1] — 2026-12-25
 
 ### Fixed
 - **"Turn off background recording" no longer forbids recordings started by hand.** Windows has two switches, one for the capture of the last minutes and one for recording at all, and Volt used the second. It now uses the first, and says nothing when it is off already, as it is unless somebody has turned it on. Whoever has applied the old setting can undo it.
@@ -11,6 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - The power plan "High performance" is no longer recommended. It surely raises power and temperature at idle; that games gain from it has not been measured.
+
+### По-русски
+- **«Отключить фоновую запись Game Bar» больше не запрещает запись вручную** (Win+Alt+R). Кто применил старый вариант, может его отменить.
+- Volt не советует включать игровой режим, если он и так включён, и больше не рекомендует план «Высокая производительность»: польза для игр не измерена.
 
 ## [0.166.0-alpha.1] — 2026-12-25
 
