@@ -21,7 +21,7 @@ public class SharedMemoryTests(ITestOutputHelper output)
     {
         var (free, total) = SharedMemory.Now();
         Assert.InRange(free, 1, total * 4);
-        using var gpu = new GpuDevice(GpuDevice.SoftwareAdapter()!);
+        using var gpu = GpuDevice.Create(GpuDevice.SoftwareAdapter()!);
         long promised = gpu.AvailableVideoMemory();
         output.WriteLine($"promised {promised / (double)GB:0.0} GB, free {free / (double)GB:0.0} of {total / (double)GB:0.0} GB, before {promised * 0.7 / GB:0.0} GB, now {SharedMemory.Target(promised, 0.7, true, free, total) / (double)GB:0.0} GB");
     }
