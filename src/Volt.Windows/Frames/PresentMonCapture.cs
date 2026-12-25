@@ -26,6 +26,18 @@ public sealed class PresentMonCapture : IDisposable
     private readonly object _lock = new();
     private readonly Queue<(long Seq, PresentFrame Frame)> _recent = new();
     private long _seq;
+    private readonly object _gate = new();
+    private readonly SilenceWatch _silence = new();
+    private Timer? _watch;
+    private int? _processId;
+    private long _started;
+    private volatile bool _heard;
+
+    /// <summary>PresentMon only works here without following frames to the screen: no time of the graphics card, no delay.</summary>
+    public bool Plain => _silence.Plain && _heard;
+    /// <summary>Where PresentMon is, and how often silence is looked for; replaceable for tests.</summary>
+    internal Func<string?> Find { get; init; } = Locate;
+    internal double SecondsPerSecond { get; init; } = 1;
 
     public static string? Locate()
     {
@@ -77,8 +89,32 @@ public sealed class PresentMonCapture : IDisposable
 
     public bool Start(int? processId = null)
     {
-        if (Running) return true;
-        string? exe = Locate();
+        lock (_gate)
+        {
+            if (Running) return true;
+            _processId = processId;
+            if (!Launch()) return false;
+            var every = TimeSpan.FromSeconds(3 / SecondsPerSecond);
+            _watch ??= new Timer(_ => Listen(), null, every, every);
+            return true;
+        }
+    }
+
+    private void Listen()
+    {
+        if (_heard || !Monitor.TryEnter(_gate)) return;
+        try
+        {
+            if (_watch is null || !Running || !_silence.Switch(Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond, _heard)) return;
+            End();
+            Launch();
+        }
+        finally { Monitor.Exit(_gate); }
+    }
+
+    private bool Launch()
+    {
+        string? exe = Find();
         if (exe is null) { LastError = "missing"; return false; }
         StopStaleSessions();
         var args = new List<string>
@@ -86,7 +122,8 @@ public sealed class PresentMonCapture : IDisposable
             "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name", $"Volt_{Environment.ProcessId}",
             "--v2_metrics", "--qpc_time_ms", "--no_track_input", "--set_circular_buffer_size", EventBuffer.ToString(CultureInfo.InvariantCulture),
         };
-        if (processId is { } pid) { args.Add("--process_id"); args.Add(pid.ToString(CultureInfo.InvariantCulture)); }
+        if (_silence.Plain) { args.Add("--no_track_display"); args.Add("--no_track_gpu"); }
+        if (_processId is { } pid) { args.Add("--process_id"); args.Add(pid.ToString(CultureInfo.InvariantCulture)); }
         var info = new ProcessStartInfo(exe)
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -103,6 +140,8 @@ public sealed class PresentMonCapture : IDisposable
         }
         if (_process is null) return false;
         _stopping = false;
+        _heard = false;
+        _started = Stopwatch.GetTimestamp();
         // It needs little time, but needs it regularly, also next to a game that takes all it can get.
         try { _process.PriorityClass = ProcessPriorityClass.AboveNormal; } catch (Exception) { /* works without */ }
         _process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && e.Data.Contains("error", StringComparison.OrdinalIgnoreCase)) LastError = e.Data.Trim(); };
@@ -132,6 +171,7 @@ public sealed class PresentMonCapture : IDisposable
             while (!_stopping && (line = process.StandardOutput.ReadLine()) is not null)
             {
                 var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
+                if (f is not null) _heard = true;
                 if (f is null || !chains.Accept(f.Value.ProcessId, Address(line, chainCol), f.Value.QpcMs)) continue;
                 lock (_lock)
                 {
@@ -192,6 +232,16 @@ public sealed class PresentMonCapture : IDisposable
 
     public void Stop()
     {
+        lock (_gate)
+        {
+            _watch?.Dispose();
+            _watch = null;
+            End();
+        }
+    }
+
+    private void End()
+    {
         _stopping = true;
         var p = _process;
         _process = null;
@@ -203,7 +253,7 @@ public sealed class PresentMonCapture : IDisposable
         // Killing PresentMon leaves its real-time ETW session running; ask a second instance to close it.
         try
         {
-            string? exe = Locate();
+            string? exe = Find();
             if (exe is null) return;
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             foreach (string a in new[] { "--terminate_existing_session", "--session_name", $"Volt_{Environment.ProcessId}" }) info.ArgumentList.Add(a);

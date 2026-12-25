@@ -162,6 +162,7 @@
   "device.kind.Frames": "Frames",
   "device.kind.Network": "Network",
   "source.frames.ok": "Frame rate through PresentMon while recording or with the overlay",
+  "source.frames.plain": "Frame rate through PresentMon; on this Windows it cannot tell the time of the graphics card and the delay to the screen",
   "source.frames.missing": "PresentMon.exe is not next to Volt.exe: frame rate is unavailable",
   "rule.frame-stutter.name": "Frame time spikes",
   "rule.frame-stutter.title": "Stutter",

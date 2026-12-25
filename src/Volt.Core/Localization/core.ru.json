@@ -162,6 +162,7 @@
   "device.kind.Frames": "Кадры",
   "device.kind.Network": "Сеть",
   "source.frames.ok": "Частота кадров через PresentMon во время записи или с оверлеем",
+  "source.frames.plain": "Частота кадров через PresentMon; время видеокарты и задержку до экрана он на этой Windows не сообщает",
   "source.frames.missing": "PresentMon.exe нет рядом с Volt.exe: частота кадров недоступна",
   "rule.frame-stutter.name": "Скачки времени кадра",
   "rule.frame-stutter.title": "Подтормаживание",

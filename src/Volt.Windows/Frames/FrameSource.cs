@@ -50,7 +50,7 @@ public sealed class FrameSource : ISensorSource
     public string Name => SourceName;
     public SourceStatus Status => PresentMonCapture.Locate() is null
         ? new SourceStatus(Name, SourceHealth.Limited, "source.frames.missing")
-        : new SourceStatus(Name, SourceHealth.Ok, "source.frames.ok");
+        : _capture.Plain ? new SourceStatus(Name, SourceHealth.Limited, "source.frames.plain") : new SourceStatus(Name, SourceHealth.Ok, "source.frames.ok");
     public IReadOnlyList<DeviceInfo> Devices { get; } = [new DeviceInfo(DeviceKey, DeviceKind.Frames, "Frames")];
     public IReadOnlyList<MetricInfo> Metrics { get; } =
     [
