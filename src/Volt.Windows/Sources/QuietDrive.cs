@@ -43,6 +43,24 @@ internal static class QuietDrive
         return true;
     }
 
+    private static readonly FieldInfo? Listener = typeof(DiskInfoToolkit.StorageManager).GetField("_HiddenWindowHwnd", Any);
+
+    /// <summary>
+    /// The library also listens for drives that come and go. When a disc is put into an optical drive it opens the drive, and when
+    /// one is taken out it opens it and never closes it again; Windows then does not recognise the next disc. Volt does not use
+    /// what it finds: the drives are listed anew whenever the sensors are opened. So its hidden window no longer reacts.
+    /// </summary>
+    public static bool StopListening()
+    {
+        IntPtr window = IntPtr.Zero;
+        // It is made by a thread of its own soon after the first use.
+        if (Listener is null || !SpinWait.SpinUntil(() => (window = (IntPtr)Listener.GetValue(null)!) != IntPtr.Zero, 3000)) return false;
+        var usual = NativeLibrary.GetExport(NativeLibrary.Load("user32.dll"), "DefWindowProcW");
+        return SetWindowLongPtr(window, -4, usual) != IntPtr.Zero; // GWLP_WNDPROC
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
     [DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = CharSet.Unicode, SetLastError = true)]
