@@ -3,6 +3,7 @@
 # Makes a virtual drive with a letter, so it runs on the servers of GitHub only. Ends with "0 wrong".
 param([Parameter(Mandatory)][string]$Cli, [string]$Letter = 'W', [int]$MostSeconds = 45)
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This makes a drive with a letter and runs on the servers of GitHub only.' }
+$ErrorActionPreference = 'Continue' # ffprobe complains about damaged pictures, which are to be expected here
 $work = "$(if ((Get-PSDrive D -ErrorAction SilentlyContinue).Free -gt (Get-PSDrive C).Free) { 'D:' } else { 'C:' })\t\volt-film"; $disk = "$work\d.vhd"; $wrong = 0
 New-Item -ItemType Directory "$work\films", "$work\tool" -Force | Out-Null
 foreach ($try in 1..3) { if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { break }; choco install ffmpeg -y --no-progress | Out-Null; $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ";$env:Path" }
