@@ -2430,5 +2430,7 @@
   "stop.wake": "Did not wake from hibernation",
   "stop.wake.advice": "Windows could not go on from where it was and started anew, so open programs were lost. The power supply is hardly to blame. If it happens again, update the BIOS and the driver of the drive, or turn off hibernation and fast startup in \"Windows settings\".",
   "appcrash.title.since": "Program crashes since {0}:",
-  "crash.stat.apps.since": "program crashes since {0}"
+  "crash.stat.apps.since": "program crashes since {0}",
+  "mem.released": "Other programs needed memory, so {0} were given back and not tested to the end.",
+  "mem.noRoom": "There is too little free memory for a test. Close other programs and try again."
 }
