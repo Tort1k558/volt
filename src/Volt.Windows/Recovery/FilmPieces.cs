@@ -55,7 +55,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
             if (Fits(samples[i], shift)) { for (int k = sure; k <= at; k++) result[k] = k + shift; sure = Math.Max(sure, at + 1); continue; }
             int next = -1;
             for (int s = shift + 1; s <= last && next < 0; s++)
-                if (Fits(samples[i], s) && (i + 1 >= samples.Count || Fits(samples[i + 1], s))) next = s;
+                if (Fits(samples[i], s, ahead: true) && (i + 1 >= samples.Count || Fits(samples[i + 1], s))) next = s;
             // The last picture of a piece has no neighbour there; one or two damaged ones do not matter either.
             if (next < 0) { if (++missed > 2 + samples.Count / 20) return null; continue; }
             int cut = Cut(sure, at, shift);
@@ -109,12 +109,12 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         return d[4..].SequenceEqual("moov"u8) && BinaryPrimitives.ReadUInt32BigEndian(d) is >= 100 and var length && length <= most;
     }
 
-    private bool Fits(Sample s, int shift)
+    private bool Fits(Sample s, int shift, bool ahead = false)
     {
         int number = (int)(s.At / cluster) + shift;
         if (number >= free) return false;
         Span<byte> d = stackalloc byte[6];
-        read(number, (int)(s.At % cluster), d, false);
+        read(number, (int)(s.At % cluster), d, ahead);
         if (s.Mpeg4) return d[0] == 0 && d[1] == 0 && d[2] == 1 && d[3] is 0xB0 or 0xB3 or 0xB6;
         // Every part of a picture begins with its length; it cannot be longer than the picture.
         uint length = BinaryPrimitives.ReadUInt32BigEndian(d);

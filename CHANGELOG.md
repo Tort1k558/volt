@@ -6,7 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **File recovery puts films together that were written at the same time as another one.** Action and dash cameras write a large and a small film together, so their pieces alternate on the card. FAT32 forgets the pieces when a file is deleted, and Volt took what lay next: none of three such films came back. It now reads the index inside the film (MP4, MOV, LRV with H.264, H.265 or MPEG-4) and looks where its pictures really begin. MEASURED
+- **File recovery puts films together that were written at the same time as another one.** Action and dash cameras write a large and a small film together, so their pieces alternate on the card. FAT32 forgets the pieces when a file is deleted, and Volt took what lay next: none of three such films came back. It now reads the index inside the film (MP4, MOV, LRV with H.264, H.265 or MPEG-4) and looks where its pictures really begin.
+
+### Tested
+- 36 films written in pairs to a virtual FAT32 drive with H.264, H.265 and MPEG-4, in blocks of 1 and 4 MB, then deleted: 6 came back playable before, 34 now, 26 of them without a single wrong byte. In the others a picture or two are damaged where two pieces meet. NTFS and exFAT remember the pieces, and all their films came back before as well. No card of a real camera was at hand, and a card formatted in the camera is not covered yet.
 
 ## [0.185.0-alpha.1] — 2026-12-26
 
