@@ -28,6 +28,8 @@ public class DriveCauseTests
     {
         _ = DriveEncryption.Protected(Path.GetPathRoot(Environment.SystemDirectory)!);
         Assert.Null(DriveEncryption.Protected(@"?:\"));
+        // With a wrong name every drive would silently count as not encrypted.
+        Assert.Equal(0, DriveEncryption.PSGetPropertyKeyFromName(DriveEncryption.Property, out _));
         Assert.Null(PciLink.OfDrive("nonsense"));
     }
 }

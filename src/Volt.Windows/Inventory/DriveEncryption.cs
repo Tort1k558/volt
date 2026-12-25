@@ -14,7 +14,7 @@ public static class DriveEncryption
         {
             var id = typeof(IShellItem2).GUID;
             if (SHCreateItemFromParsingName(root, IntPtr.Zero, ref id, out item) != 0 || item is null) return null;
-            var key = new Key { Set = new Guid("2d152b40-ca39-40db-b2cc-573725b2fec5"), Id = 105 }; // System.Volume.BitLockerProtection
+            if (PSGetPropertyKeyFromName(Property, out var key) != 0) return null;
             return item.GetInt32(ref key, out int state) != 0 ? null : state switch { 1 or 3 => true, 2 or 4 or 5 => false, _ => null };
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException) { return null; }
@@ -25,7 +25,8 @@ public static class DriveEncryption
     /// <summary>After changes in the BIOS Windows may then ask for the recovery key at the next start.</summary>
     public static bool AsksForKey => SystemDrive.Value;
 
-    [StructLayout(LayoutKind.Sequential)] private struct Key { public Guid Set; public uint Id; }
+    internal const string Property = "System.Volume.BitLockerProtection";
+    [StructLayout(LayoutKind.Sequential)] internal struct Key { public Guid Set; public uint Id; }
 
     [ComImport, Guid("7e9fb0d3-919f-4307-ab2e-9b1860310c93"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellItem2
@@ -35,6 +36,9 @@ public static class DriveEncryption
         void GetPropertyStore(); void GetPropertyStoreWithCreateObject(); void GetPropertyStoreForKeys(); void GetPropertyDescriptionList(); void Update(); void GetProperty(); void GetClsid(); void GetFileTime();
         [PreserveSig] int GetInt32(ref Key key, out int value);
     }
+
+    [DllImport("propsys.dll", CharSet = CharSet.Unicode)]
+    internal static extern int PSGetPropertyKeyFromName(string name, out Key key);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IShellItem2? item);
