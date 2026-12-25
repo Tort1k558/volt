@@ -1,5 +1,5 @@
 # Does Volt grow while it stays in the tray? Needs administrator rights (all sensors, as most users run it).
-# Polls four times as often as usual, so an hour here is about four in life. One line a minute.
+# One line a minute. -PeriodMs below 1000 does nothing: Volt never polls more often than once a second.
 param([Parameter(Mandatory)][string]$Volt, [int]$Minutes = 40, [int]$PeriodMs = 250, [string]$Log = "$env:TEMP\volt-growth.log")
 . "$PSScriptRoot\quiet.ps1"
 $work = "$env:TEMP\volt-growth"; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item $Log -ErrorAction SilentlyContinue

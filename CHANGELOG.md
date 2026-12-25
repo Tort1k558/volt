@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.148.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Sensors that stay silent after sleep come back by themselves.** With programs on the same sensor library, temperatures and clocks of the processor often disappear after sleep, or all fans show 0, until the program is started again. Volt now remembers what worked before the sleep. If something of it is silent for 15 seconds, the processor and the board are opened anew, three times at most. Drives and graphics cards are left alone.
+
+### Tested
+- On the development PC the processor and the board were opened anew three times in a row: all 50 of their sensors came back each time, within about 0.1 s, and the memory did not grow (`volt-cli reopen`). When to do it is covered by tests. **The failure after a real sleep has not been seen here.**
+
+### По-русски
+- **Датчики, замолчавшие после сна ПК, возвращаются сами**, без перезапуска Volt. Настоящего такого сбоя под рукой не было.
+
 ## [0.147.0-alpha.1] — 2026-12-25
 
 ### Changed
