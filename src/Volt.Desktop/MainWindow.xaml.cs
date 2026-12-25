@@ -9,16 +9,16 @@ public partial class MainWindow : Window
 {
     private const int HotkeyId = 0x5600, OverlayHotkeyId = 0x5601, FreezeHotkeyId = 0x5602;
     private const int WM_HOTKEY = 0x0312;
-    private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     private HwndSource? _source;
-    private bool _hotkeyRegistered;
+    private readonly HashSet<int> _keys = [];
 
     public MainWindow()
     {
         InitializeComponent();
         SizeChanged += (_, _) => UpdateLayoutMode();
         SourceInitialized += OnSourceInitialized;
-        Closed += (_, _) => UnregisterHotkey();
+        Closed += (_, _) => TakeKeys(false);
         // Ctrl+1…9 in the preview phase, so lists and text boxes cannot swallow it.
         PreviewKeyDown += (_, e) =>
         {
@@ -107,30 +107,35 @@ public partial class MainWindow : Window
         _source?.AddHook(WndProc);
         if (Vm is { } vm)
         {
-            if (vm.Services.Settings.MarkerHotkey) RegisterHotkey();
-            vm.Settings.HotkeyChanged += on => { if (on) RegisterHotkey(); else UnregisterHotkey(); };
+            TakeKeys(vm.Services.Settings.MarkerHotkey);
+            vm.Settings.HotkeyChanged += TakeKeys;
+            vm.KeysChanged += () => TakeKeys(vm.Services.Settings.MarkerHotkey);
         }
         UpdateLayoutMode();
     }
 
-    /// <summary>Ctrl+Alt+M places a marker while recording, even when a game has focus.</summary>
-    private void RegisterHotkey()
+    /// <summary>
+    /// A key Volt takes works in no other program, and Volt sits in the tray all day. So each is taken only while it is of use:
+    /// Ctrl+Alt+M while recording and Ctrl+Alt+O while a game runs; editors for programmers use both for other things.
+    /// </summary>
+    private void TakeKeys(bool on)
     {
-        if (_hotkeyRegistered || _source is null) return;
-        _hotkeyRegistered = RegisterHotKey(_source.Handle, HotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4D);
-        RegisterHotKey(_source.Handle, OverlayHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x4F); // Ctrl+Alt+O
-        bool freeze = RegisterHotKey(_source.Handle, FreezeHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x46); // Ctrl+Alt+F
-        if (Vm is { } vm) vm.Freeze.HotkeyFailed = !freeze;
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => TakeKeys(on)); return; }
+        if (_source is null) return;
+        var (marker, overlay) = Vm is { } vm ? MainViewModel.UsefulKeys(vm.IsRecording, vm.OverlayVisible, vm.WatchesGames, vm.GameRuns) : (false, false);
+        Take(HotkeyId, on && marker, MOD_CONTROL | MOD_ALT, 0x4D);
+        Take(OverlayHotkeyId, on && overlay, MOD_CONTROL | MOD_ALT, 0x4F);
+        bool freeze = Take(FreezeHotkeyId, on, MOD_CONTROL | MOD_ALT | MOD_SHIFT, 0x46);
+        if (Vm is { } model) model.Freeze.HotkeyFailed = !freeze;
     }
 
-    private void UnregisterHotkey()
+    private bool Take(int id, bool wanted, uint modifiers, uint key)
     {
-        if (!_hotkeyRegistered || _source is null) return;
-        UnregisterHotKey(_source.Handle, HotkeyId);
-        UnregisterHotKey(_source.Handle, OverlayHotkeyId);
-        UnregisterHotKey(_source.Handle, FreezeHotkeyId);
-        if (Vm is { } vm) vm.Freeze.HotkeyFailed = true;
-        _hotkeyRegistered = false;
+        if (wanted == _keys.Contains(id)) return wanted;
+        if (!wanted) { UnregisterHotKey(_source!.Handle, id); _keys.Remove(id); return false; }
+        if (!RegisterHotKey(_source!.Handle, id, modifiers | MOD_NOREPEAT, key)) return false;
+        _keys.Add(id);
+        return true;
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

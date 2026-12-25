@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Volt in the tray no longer takes key combinations away from other programs.** It held Ctrl+Alt+M and Ctrl+Alt+O all the time, which editors like IntelliJ and PyCharm use for "Extract method" and "Optimise imports". It now takes them only while they are of use: the marker while recording, the overlay while a game runs or the overlay is shown. Finding out why a program hung is now **Ctrl+Alt+Shift+F** instead of Ctrl+Alt+F.
+
 ### Fixed
 - **A page file that does not fit on the drive is refused.** Windows accepts such a size and then makes no page file or a small one, so programs have less memory than before. Volt now compares with the free room, counting what the present page file gives back, and says when the largest size could not be reached.
 
