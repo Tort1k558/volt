@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Removed
+- **Eight services are no longer offered in "Windows settings"**, seven of them recommended until now: WAP push, maps, link tracking, remote registry, retail demo, sharing of Windows Media Player, fax and Xbox game saves. They do not run unless something needs them, or take one megabyte; turning them off speeds up nothing and can only break something. Whoever has turned one off with Volt still finds it there and can undo it.
+
+### Changed
+- Two settings say what they bring along: limiting diagnostic data makes Windows Settings speak of "your organisation", and stopping Store apps in the background may keep the Snipping Tool from opening.
+
 ## [0.163.0-alpha.1] — 2026-12-25
 
 ### Changed

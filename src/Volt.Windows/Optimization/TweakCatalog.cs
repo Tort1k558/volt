@@ -156,20 +156,21 @@ public static class TweakCatalog
         },
         new UpdatePauseTweak { Id = "wupause", Category = "security", Risk = TweakRisk.Moderate, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         new ServiceTweak { Id = "svc.diagtrack", Category = "services", Service = "DiagTrack", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
-        new ServiceTweak { Id = "svc.dmwappush", Category = "services", Service = "dmwappushservice", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
-        new ServiceTweak { Id = "svc.mapsbroker", Category = "services", Service = "MapsBroker", DesiredStart = 3, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart },
-        new ServiceTweak { Id = "svc.trkwks", Category = "services", Service = "TrkWks", DesiredStart = 3, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart },
-        new ServiceTweak { Id = "svc.remoteregistry", Category = "services", Service = "RemoteRegistry", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
-        new ServiceTweak { Id = "svc.retaildemo", Category = "services", Service = "RetailDemo", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
-        new ServiceTweak { Id = "svc.wmpnetwork", Category = "services", Service = "WMPNetworkSvc", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
-        new ServiceTweak { Id = "svc.fax", Category = "services", Service = "Fax", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        // Services that do not run unless something needs them, or take one megabyte: turning them off speeds up nothing and can only break something.
+        new ServiceTweak { Id = "svc.dmwappush", Category = "services", Service = "dmwappushservice", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.mapsbroker", Category = "services", Service = "MapsBroker", DesiredStart = 3, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Restart },
+        new ServiceTweak { Id = "svc.trkwks", Category = "services", Service = "TrkWks", DesiredStart = 3, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Restart },
+        new ServiceTweak { Id = "svc.remoteregistry", Category = "services", Service = "RemoteRegistry", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.retaildemo", Category = "services", Service = "RetailDemo", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.wmpnetwork", Category = "services", Service = "WMPNetworkSvc", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
+        new ServiceTweak { Id = "svc.fax", Category = "services", Service = "Fax", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         new ServiceTweak
         {
             Id = "svc.spooler", Category = "services", Service = "Spooler", DesiredStart = 3, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Restart,
             Risk = TweakRisk.Moderate, Applicable = () => !HasRealPrinter(),
         },
         new ServiceTweak { Id = "svc.wsearch", Category = "services", Service = "WSearch", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
-        new ServiceTweak { Id = "svc.xbox", Category = "services", Service = "XblGameSave", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
+        new ServiceTweak { Id = "svc.xbox", Category = "services", Service = "XblGameSave", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
     ];
 
     /// <summary>Whether the present value already goes at least as far as Volt would.</summary>
