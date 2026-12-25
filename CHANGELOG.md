@@ -3,6 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.157.0-alpha.1] — 2026-12-25
+
+### Added
+- **File recovery looks into the bins of all accounts on the drive.** On a drive from an old PC, or after Windows has been installed anew, deleted files lie complete in the bin of an account that no longer exists. The Explorer does not show them, and until now Volt did not either. Needs administrator rights.
+
+### Fixed
+- **File recovery shows the whole recycle bin of a failing drive.** For every deleted file Windows keeps a note with its name. When one of these notes could not be read, Volt left out everything after it. Each file now stands for itself.
+- **Files in the bin whose note is lost are listed too.** The Explorer does not show them although they are complete. They appear with the name they have in the bin and the right type.
+
+### Tested
+- With bins made for the tests in the way Windows keeps them. On the development PC three bins of accounts that do not exist there were found, all empty, and two deleted things without their note.
+
+### По-русски
+- **«Восстановление» находит удалённое в корзинах всех учётных записей**, даже тех, которых уже нет: на диске от старого ПК или после переустановки Windows.
+- **Показываются и файлы, у которых потерялась записка с именем**: Проводник их не видит. Одна нечитаемая записка больше не скрывает остальную корзину.
+
 ## [0.156.0-alpha.1] — 2026-12-25
 
 ### Fixed
