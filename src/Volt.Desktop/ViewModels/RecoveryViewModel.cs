@@ -422,13 +422,12 @@ public sealed class RecoveryViewModel : PageViewModel
     {
         if (_result is not { } result) return;
         int number = ++_filterNumber;
-        var words = FilterText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var search = new LostSearch(FilterText, C);
         string kind = Kinds[Kind], path = _path, order = OrderKey;
         bool browse = Browsing, lost = ShowLost;
         var (shown, folders, files) = await Task.Run(() =>
         {
-            var all = result.Files.Where(f => (lost || f.State != LostState.Lost) && (kind.Length == 0 || f.Kind == kind)
-                && words.All(w => f.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || f.Folder.Contains(w, StringComparison.CurrentCultureIgnoreCase)));
+            var all = result.Files.Where(f => (lost || f.State != LostState.Lost) && (kind.Length == 0 || f.Kind == kind) && search.Fits(f));
             if (!browse) { var list = Sorted(all, order).ToList(); return (list, new List<LostFolder>(), list); }
             var (inside, direct) = LostFolders.Open(all, path, largestFirst: kind.Length > 0);
             return (inside.SelectMany(g => g.Files).Concat(direct).ToList(), inside, direct);
