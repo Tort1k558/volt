@@ -76,7 +76,7 @@ public static class PcReport
 
         // Blue screens.
         var crashes = new InfoSection(Loc.T("nav.crashes"), "");
-        if (list.Count == 0) crashes.Add(Loc.T("nav.crashes"), Loc.T("crash.none"));
+        if (list.Count == 0) crashes.Add(Loc.T("nav.crashes"), await Task.Run(CrashAnalyzer.LogBegins) is { } from && from > DateTime.UtcNow.AddDays(-360) ? Loc.F("report.pc.noCrashes", from.ToLocalTime().ToString("d", culture)) : Loc.T("crash.none"));
         foreach (var c in list.Take(20))
             crashes.Add(c.TimeUtc.ToLocalTime().ToString("g", culture), $"{c.Code} {CrashAnalyzer.Name(c.BugCheck)} — {Loc.T("crash.driver")}: {c.ProbableDriver ?? (c.Source == "dump" ? Loc.T("crash.noDriver") : Loc.T("crash.noDump"))}");
         sections.Add(crashes);

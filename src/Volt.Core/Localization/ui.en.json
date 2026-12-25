@@ -2441,5 +2441,6 @@
   "report.pc.pc": "PC",
   "report.pc.crashes": "Blue screens: {0}, sudden stops: {1}, as far back as the log of Windows reaches.",
   "report.pc.nothing": "Volt found nothing wrong among what it checks.",
-  "report.pc.details": "Full configuration"
+  "report.pc.details": "Full configuration",
+  "report.pc.noCrashes": "No blue screens since {0}; the log of Windows does not reach back further."
 }
