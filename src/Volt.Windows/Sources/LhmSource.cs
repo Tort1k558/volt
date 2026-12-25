@@ -109,8 +109,39 @@ public sealed class LhmSource : ISensorSource
         return (entries.Count(e => e.Now is not null), entries.Count);
     }
 
+    /// <summary>After the driver of an NVIDIA card has been restarted.</summary>
+    /// <returns>True when a card of NVIDIA was found again.</returns>
+    private bool OpenCardsAnew()
+    {
+        if (_computer is null) return false;
+        static bool Card(HardwareType t) => MapDevice(t) == DeviceKind.Gpu;
+        lock (Volt.Core.NativeGate.AmdDisplayLibrary)
+        {
+            _hardware.RemoveAll(h => Card(h.HardwareType));
+            try
+            {
+                _computer.IsGpuEnabled = false;
+                _computer.IsGpuEnabled = true;
+            }
+            catch (Exception) { /* there is another attempt */ }
+            var found = new Dictionary<string, ISensor>(StringComparer.Ordinal);
+            foreach (var h in _computer.Hardware.Where(h => Card(h.HardwareType)).ToList())
+            {
+                _hardware.Add(h);
+                try { h.Update(); } catch (Exception) { /* its sensors stay without values */ }
+                foreach (var s in h.Sensors) found[s.Identifier.ToString()] = s;
+                if (_secondAtFirst is not null && h.Identifier.ToString() == _secondAtFirst.Identifier.ToString()) _second = h;
+            }
+            foreach (var e in _entries.Where(e => Card(e.Sensor.Hardware.HardwareType))) e.Now = found.GetValueOrDefault(e.Sensor.Identifier.ToString());
+        }
+        return _hardware.Any(h => h.HardwareType == HardwareType.GpuNvidia);
+    }
+
     // ---- the second graphics card of a laptop ----
     private IHardware? _second;
+    /// <summary>The same card as the entries know it, also after it has been opened anew.</summary>
+    private IHardware? _secondAtFirst;
+    private CardWatch? _nvidia;
     private string _secondVendor = "";
     private readonly Volt.Core.Sampling.GraphicsRest _rest = new();
     /// <summary>Set while something watches over the temperature of the graphics card.</summary>
@@ -183,6 +214,8 @@ public sealed class LhmSource : ISensorSource
         var cards = _hardware.Where(h => MapDevice(h.HardwareType) == DeviceKind.Gpu).ToList();
         _second = cards.FirstOrDefault(h => IsSecondCard(h.HardwareType, h.Name, cards.Count));
         _secondVendor = _second?.HardwareType == HardwareType.GpuNvidia ? "10DE" : "1002";
+        _secondAtFirst = _second;
+        if (cards.Any(h => h.HardwareType == HardwareType.GpuNvidia)) _nvidia = new(() => CardWatch.Luids("VEN_10DE"));
         if (_drives.Count > 0)
             _driveRefresh = new BackgroundRefresh("Volt.Drives", () => { foreach (var d in _drives) d.Read(); });
     }
@@ -348,9 +381,16 @@ public sealed class LhmSource : ISensorSource
         if (_wake.Woke(System.Diagnostics.Stopwatch.GetElapsedTime(0), awake))
             foreach (var e in _entries) e.BeforeSleep = (e.Good, e.Turned);
         if (_wake.OpenAnew(Missing(), awake)) OpenAnew();
-        bool resting = Resting();
+        bool resting = Resting(), left = false;
+        if (_nvidia is not null)
+            switch (_nvidia.Look(System.Diagnostics.Stopwatch.GetElapsedTime(0)))
+            {
+                case CardWatch.Advice.Leave: left = true; break;
+                case CardWatch.Advice.OpenAnew: _nvidia.Opened(OpenCardsAnew()); break;
+            }
         foreach (var hardware in _hardware)
         {
+            if (left && hardware.HardwareType == HardwareType.GpuNvidia) continue;
             if (resting && hardware == _second) continue;
             try
             {
@@ -371,7 +411,7 @@ public sealed class LhmSource : ISensorSource
             // While a drive does not answer, its last temperature still holds for a while, its speed does not.
             if (entry.Drive is not null && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
             if (entry is { Drive.Outdated: true, Kind: MetricKind.Temperature }) { sink.Add(i, SampleStatus.Stale); continue; }
-            if (resting && entry.Sensor.Hardware == _second) { sink.Add(i, SampleStatus.Stale); continue; }
+            if (resting && entry.Sensor.Hardware == _secondAtFirst || left && entry.Sensor.Hardware.HardwareType == HardwareType.GpuNvidia) { sink.Add(i, SampleStatus.Stale); continue; }
             if (entry.DriverBound && !DriverAvailable)
             {
                 sink.Add(i, SampleStatus.AccessDenied);

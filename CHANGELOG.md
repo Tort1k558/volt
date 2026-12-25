@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Updating the driver of an NVIDIA card should no longer end Volt.** The library for sensors keeps using what the old driver gave it, which is reported to end the whole program. Volt now notices that the driver has gone, leaves the card alone and opens it anew when the driver has been back for five seconds. Its sensors come back without restarting Volt.
+
 ## [0.182.0-alpha.1] — 2026-12-25
 
 ### Fixed
