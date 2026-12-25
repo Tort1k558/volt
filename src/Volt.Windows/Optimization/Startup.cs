@@ -121,14 +121,30 @@ public static class StartupManager
             if (p.Length != 5) continue;
             using var key = all!.OpenSubKey(full);
             string name = key?.GetValue("DisplayName") as string ?? "";
-            if (name.StartsWith('@'))
+            if (Resource(full, name) is { } source)
             {
                 var text = new char[512];
-                name = SHLoadIndirectString(name, text, text.Length, IntPtr.Zero) == 0 ? new string(text, 0, Math.Max(0, Array.IndexOf(text, '\0'))) : "";
+                name = SHLoadIndirectString(source, text, text.Length, IntPtr.Zero) == 0 ? new string(text, 0, Math.Max(0, Array.IndexOf(text, '\0'))) : "";
             }
             names[$"{p[0]}_{p[4]}"] = name.Length > 0 && !name.StartsWith("ms-resource", StringComparison.OrdinalIgnoreCase) ? name : p[0];
         }
         return names;
+    }
+
+    /// <summary>
+    /// Most packages give a reference instead of a name: "ms-resource:AppName". Windows only follows it with the full name of the
+    /// package and the whole path; otherwise it returns the reference itself and calls that a success.
+    /// </summary>
+    /// <returns>What to ask for; null when the text is the name already.</returns>
+    internal static string? Resource(string package, string name)
+    {
+        const string prefix = "ms-resource:";
+        if (name.StartsWith('@')) return name;
+        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        string key = name[prefix.Length..], id = package.Split('_')[0];
+        string path = key.StartsWith("///", StringComparison.Ordinal) ? $"//{id}/{key[3..]}" : key.StartsWith("//", StringComparison.Ordinal) ? key
+            : key.StartsWith('/') ? $"//{id}{key}" : key.Contains('/') ? $"//{id}/{key}" : $"//{id}/Resources/{key}";
+        return $"@{{{package}?{prefix}{path}}}";
     }
 
     [System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

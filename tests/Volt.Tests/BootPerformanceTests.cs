@@ -36,4 +36,11 @@ public class BootPerformanceTests
     [InlineData("Steam", "\"C:\\Program Files (x86)\\Steam\\steam.exe\"", @"E:\Games\cs2.exe", false)]
     public void A_slow_program_is_matched_to_its_start_up_entry(string entry, string command, string path, bool expected) =>
         Assert.Equal(expected, new BootDegrader("", 1, 5, 5, path).BelongsTo(entry, command));
+
+    /// <summary>Servers and "light" editions of Windows have no log of starts; Volt asked for rights it already had.</summary>
+    [Fact]
+    public void With_administrator_rights_nobody_is_asked_for_them()
+    {
+        if (Environment.IsPrivilegedProcess) Assert.NotNull(BootPerformance.Read());
+    }
 }

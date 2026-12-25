@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.173.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Startup shows apps from the Microsoft Store by their names**: "Phone Link" instead of "Microsoft.YourPhone".
+- The check of the PC no longer asks for administrator rights to show the time of starting when Windows keeps no such measurements at all.
+
+### Tested
+- The first reading after a start was compared with later ones on twelve servers of GitHub that had just been started: the check of the PC, drives, drivers, displays and the summary were complete every time, only slower (up to nine seconds).
+
+### По-русски
+- **Приложения из Store в автозагрузке названы по-человечески**: «Связь с телефоном» вместо «Microsoft.YourPhone».
+- «Проверка ПК» не просит права администратора, если Windows вообще не измеряла время запуска.
+
 ## [0.172.0-alpha.1] — 2026-12-25
 
 ### Changed

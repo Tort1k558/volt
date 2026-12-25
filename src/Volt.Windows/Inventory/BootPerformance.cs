@@ -68,6 +68,7 @@ public static class BootPerformance
             }
             return (boots.OrderByDescending(b => b.TimeUtc).ToList(), Summarize(raw));
         }
+        catch (EventLogNotFoundException) { return ([], []); } // this Windows keeps no such log; administrator rights would not help
         catch (UnauthorizedAccessException) { return null; }
         catch (EventLogException) { return null; }
     }
