@@ -9,6 +9,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - File recovery tells how many files fit the search. Nobody could see how many pictures a day had.
 - While files are being saved, File recovery tells how long it will still take, as it does for the search. When there is not enough room, it says how much is free.
 
+### Fixed
+- **An empty preview of HEIC and AVIF photos is explained.** Windows shows them only with extensions from the Microsoft Store. Without them the place stayed empty, as if every photo of an iPhone were damaged.
+
 ## [0.177.0-alpha.1] — 2026-12-25
 
 ### Changed

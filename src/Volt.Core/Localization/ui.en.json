@@ -2468,5 +2468,6 @@
   "drivers.date.windows": "part of Windows",
   "health.gpudriver.none.title": "No driver for the graphics card is installed",
   "health.gpudriver.none.detail": "Windows uses \"{0}\", which only shows a picture. Games and video run on the processor and stutter.",
-  "health.gpudriver.none.advice": "Install the driver from the site of AMD, NVIDIA or Intel, or of the maker of your laptop."
+  "health.gpudriver.none.advice": "Install the driver from the site of AMD, NVIDIA or Intel, or of the maker of your laptop.",
+  "rec.preview.phone": "Windows could not show this picture. For HEIC and AVIF it needs the extensions \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store. An empty preview does not mean that the photo is damaged: save it and open it on the phone, for example."
 }

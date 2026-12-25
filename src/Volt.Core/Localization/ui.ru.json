@@ -2468,5 +2468,6 @@
   "drivers.date.windows": "часть Windows",
   "health.gpudriver.none.title": "Драйвер видеокарты не установлен",
   "health.gpudriver.none.detail": "Windows использует «{0}», он только выводит картинку. Игры и видео считает процессор, и всё тормозит.",
-  "health.gpudriver.none.advice": "Установите драйвер с сайта AMD, NVIDIA или Intel, для ноутбука — с сайта его производителя."
+  "health.gpudriver.none.advice": "Установите драйвер с сайта AMD, NVIDIA или Intel, для ноутбука — с сайта его производителя.",
+  "rec.preview.phone": "Windows не смогла показать этот снимок. Для HEIC и AVIF ей нужны расширения «HEIF Image Extensions» и «HEVC Video Extensions» из Microsoft Store. Пустой просмотр не значит, что фото повреждено: сохраните его и откройте, например, на телефоне."
 }

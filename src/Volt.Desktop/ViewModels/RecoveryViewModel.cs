@@ -512,6 +512,12 @@ public sealed class RecoveryViewModel : PageViewModel
                 from.CopyTo(copy);
                 copy.Position = 0;
                 try { return (Decode(copy), ""); }
+                catch (Exception) when (file.Extension is "heic" or "heif" or "avif")
+                {
+                    // Windows needs an extension for these, and without it an empty place looks as if the photo were lost.
+                    var begin = copy.GetBuffer().AsSpan(0, (int)Math.Min(4096, copy.Length));
+                    return (null, FileCheck.HeaderFits(file.Extension, begin) == true ? Loc.T("rec.preview.phone") : "");
+                }
                 catch (Exception) when (EmbeddedPicture.Expected(file.Extension))
                 {
                     // Windows does not know this camera. The small picture inside would be faster every time, but it lies in
