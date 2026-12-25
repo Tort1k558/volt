@@ -19,7 +19,7 @@ public class DriveHeatTests
     {
         int n = 30;
         var data = Session([Sensor("Composite Temperature", MetricRole.DiskTemperature), Sensor(DriveHeat.LimitSensor, MetricRole.None)], Regular(n),
-            [Enumerable.Repeat(temperature, n).ToArray(), Enumerable.Repeat(limit, n).ToArray()]);
+            [Enumerable.Repeat<double?>(temperature, n).ToArray(), Enumerable.Repeat<double?>(limit, n).ToArray()]);
         var (events, _) = RuleEngine.Run(data, [new HighTemperatureRule()]);
         Assert.Equal(hot, events.Count == 1);
     }
