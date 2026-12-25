@@ -55,6 +55,17 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
         lock (_lock) { _doubt.Clear(); Interlocked.Exchange(ref _doubted, 0); }
     }
 
+    /// <summary>Something could not be read just now: is it the place, or is the drive gone? Ends with <see cref="DriveGoneException"/> when it is.</summary>
+    public void MakeSure()
+    {
+        long good = Interlocked.Read(ref _good);
+        bool there = alive();
+        if (there && good >= 0) try { read(good, new byte[Smallest]); } catch (IOException) { there = false; }
+        if (there) return;
+        TakeBack();
+        throw new DriveGoneException();
+    }
+
     /// <summary>After the drive has disappeared: what was given up since the last good read has not been looked at at all.</summary>
     public IReadOnlyList<(long From, long To)> TakeBack()
     {

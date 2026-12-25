@@ -34,6 +34,7 @@ public class DriveImageTests
         public IReadOnlyList<(long From, long To)> Skipped => _reader.Skipped;
         public void Assume(IEnumerable<(long From, long To)> dead) => _reader.Assume(dead);
         public IReadOnlyList<(long From, long To)> TakeBack() => _reader.TakeBack();
+        public void MakeSure() => _reader.MakeSure();
         public void Dispose() { }
     }
 

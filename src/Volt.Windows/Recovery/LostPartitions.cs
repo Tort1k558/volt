@@ -15,6 +15,7 @@ public sealed class PartSource(IBlockSource disk, long start, long length) : IBl
     IReadOnlyList<(long From, long To)> ICopySource.Skipped => Inside(Whole?.Skipped);
     void ICopySource.Assume(IEnumerable<(long From, long To)> dead) => Whole?.Assume(dead.Select(d => (d.From + start, d.To + start)));
     IReadOnlyList<(long From, long To)> ICopySource.TakeBack() => Inside(Whole?.TakeBack());
+    void ICopySource.MakeSure() => Whole?.MakeSure();
     private List<(long From, long To)> Inside(IReadOnlyList<(long From, long To)>? places) =>
         places?.Select(p => (From: Math.Max(0, p.From - start), To: Math.Min(length, p.To - start))).Where(p => p.From < p.To).ToList() ?? [];
     public long Length => length;
