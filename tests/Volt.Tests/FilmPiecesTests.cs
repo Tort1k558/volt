@@ -108,6 +108,35 @@ public class FilmPiecesTests
         Assert.Equal(a.Length, film.Size);
     }
 
+    private sealed class Counting(byte[] data) : IBlockSource
+    {
+        public long Bytes;
+        public long Length => data.Length;
+        public long BadBytes => 0;
+        public void Read(long offset, Span<byte> buffer) { Bytes += buffer.Length; new MemorySource(data).Read(offset, buffer); }
+        public void Dispose() { }
+    }
+
+    /// <summary>Ten films of 2 GB whose index was gone took 77 seconds: each one read the same gigabytes again.</summary>
+    [Fact]
+    public void A_place_is_read_once_however_many_films_look_for_their_index()
+    {
+        var data = new byte[64 << 20];
+        "moov"u8.CopyTo(data.AsSpan(40 << 20 | 104));
+        var source = new Counting(data);
+        var search = new FilmSearch(source, 0, Cluster, null, TimeSpan.FromMinutes(1));
+        var places = Enumerable.Range(0, data.Length / Cluster).Select(i => (long)i * Cluster).ToList();
+        Assert.Equal((40 << 20) / Cluster, search.Next(places, 1, 100));
+        for (int i = 0; i < 50; i++) Assert.Equal(-1, search.Next(places, 1, 8 + i));
+        Assert.Equal(data.Length, source.Bytes);
+        // What the thorough search has found on its way is used without reading anything.
+        var all = new List<long>();
+        FilmSearch.Collect(data, 0, all);
+        Assert.Equal((40 << 20) / Cluster, new FilmSearch(source, 0, Cluster, all, TimeSpan.FromMinutes(1)).Next(places, 1, 100));
+        Assert.Equal(data.Length, source.Bytes);
+        Assert.Equal(-1, new FilmSearch(source, 0, Cluster, null, TimeSpan.Zero).Next(places, 1, 100)); // out of time
+    }
+
     /// <summary>No camera writes like that; what counts is that nothing wrong is claimed.</summary>
     [Fact]
     public void Pieces_smaller_than_a_picture_are_given_up()

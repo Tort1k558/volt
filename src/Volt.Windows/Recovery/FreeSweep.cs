@@ -18,6 +18,9 @@ internal sealed class FreeSweep
     /// <summary>Places that look like lists of contents of NTFS folders, which name the folders inside.</summary>
     public List<long> Indexes { get; } = [];
 
+    /// <summary>Indexes of films, see <see cref="FilmSearch"/>; in the order of the drive.</summary>
+    public List<long> Films { get; } = [];
+
     // Traces whose clusters need not agree with the present ones. They are looked for in every sector.
     /// <summary>First clusters of FAT folders; a folder knows its own number.</summary>
     public List<(long Offset, uint Own)> FatFolders { get; } = [];
@@ -87,6 +90,7 @@ internal sealed class FreeSweep
             if (!any) continue;
             var chunk = buffer.AsSpan(0, count * cluster);
             source.Read(begin, chunk);
+            FilmSearch.Collect(chunk, begin, sweep.Films);
             for (int i = 0; i < count; i++)
             {
                 bool free = volume.IsFree(first + i);
