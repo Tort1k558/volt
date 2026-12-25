@@ -144,7 +144,10 @@ public sealed class FileRecovery : IDisposable
 
         // A file that a shadow copy still has complete need not be shown a second time as a deleted record.
         var better = files.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        table.RemoveAll(f => better.Contains(Key(f)));
+        // The size first: a key for each of half a million files is a lot of text for nothing.
+        var sizes = files.Select(f => f.Size).ToHashSet();
+        table.RemoveAll(f => sizes.Contains(f.Size) && better.Contains(Key(f)));
+        Tidy();
         Assess(volume, table, _image ? 8 : drive?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep);
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
@@ -155,7 +158,17 @@ public sealed class FileRecovery : IDisposable
             volume.NameFound(content);
             files.AddRange(content);
         }
+        Tidy();
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged, sweep?.Share ?? 1);
+    }
+
+    /// <summary>
+    /// Reading a table of a million records leaves several times as much rubbish as results, and with plenty of memory in the PC
+    /// .NET does not hurry to clear it. The finds stay on the page for a long time, so the rest is given back to the PC.
+    /// </summary>
+    private static void Tidy()
+    {
+        if (GC.GetTotalMemory(forceFullCollection: false) > 100L << 20) GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
     /// <summary>The volume as it is, by its spare header, or as an unknown one.</summary>

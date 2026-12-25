@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.158.0-alpha.1] — 2026-12-25
+
+### Changed
+- **File recovery gives memory back after the search.** On the development PC (470,000 finds) the program took 857 MB when the search had ended, although the finds need 226. Now it is 275 MB, and 703 instead of 856 at the peak.
+- **The search on NTFS is faster on SSDs with a large file table.** Volt read a portion, worked on it and only then asked for the next, so drive and processor waited for each other. The next portions are now read meanwhile. On the development PC, whose table is 5.4 GB large, the search takes 17.3 s instead of 21.
+
+### Tested
+- Volt 0.148 stayed in the tray of a server of GitHub for five and a half hours: 57 MB after half an hour, 62 after one hour, 58 at the end, and 26 s of processor time in all. An earlier check was said to run at four times the usual pace; that was wrong, Volt never polls more often than once a second. The server has no sensors of a processor or graphics card.
+
+### По-русски
+- **«Восстановление» после поиска возвращает память**: на диске с 470 тысячами находок остаётся 275 МБ вместо 857.
+- **Поиск на NTFS быстрее**, если таблица файлов большая: 17 секунд вместо 21.
+
 ## [0.157.0-alpha.1] — 2026-12-25
 
 ### Added
