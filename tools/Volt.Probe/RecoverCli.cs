@@ -45,6 +45,7 @@ internal static class RecoverCli
             var r = recovery.Scan(new() { ByContent = flags.Contains("content"), ShadowCopies = !flags.Contains("noshadow"), SystemFiles = flags.Contains("all") }, new Steps(clock), default, finish.Token);
             Console.WriteLine($"searched {r.Share:P1} of the drive");
             Console.WriteLine($"found {r.Files.Count} in {clock.ElapsedMilliseconds} ms; trim {r.Trim}, rotating {r.Rotating}, shadow copies {r.ShadowCopies}, unreadable {r.BadBytes}, damaged records {r.BrokenRecords}, table damaged {r.TableDamaged}, folders lost {r.BrokenFolders}, system files left out {r.Hidden}, memory {Environment.WorkingSet >> 20} MB");
+            if (flags.Contains("stats")) { long seen = GC.GetTotalMemory(false) >> 20, needed = GC.GetTotalMemory(true) >> 20; GC.Collect(2, GCCollectionMode.Aggressive, true, true); Console.WriteLine($"managed {seen} MB, needed {needed} MB, whole program after cleaning {Environment.WorkingSet >> 20} MB"); }
             foreach (var g in r.Files.GroupBy(f => (f.Source, f.State)).OrderBy(g => g.Key)) Console.WriteLine($"  {g.Key.Source} {g.Key.State}: {g.Count()}");
             if (flags.Contains("stats"))
                 foreach (var g in r.Files.GroupBy(f => f.Kind + " | " + (f.FolderUnknown ? "(unknown)" : string.Join('\\', f.Folder.Split('\\').Take(4)))).OrderByDescending(g => g.Count()).Take(25)) Console.WriteLine($"  {g.Count(),8} {g.Key}");
