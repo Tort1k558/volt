@@ -131,6 +131,7 @@ public class OptimizationTests
         Assert.All(TweakCatalog.Create().GroupBy(t => t.Id), g => Assert.Single(g));
         // A setting without an effect is never recommended; whoever has applied one still finds it.
         Assert.All(TweakCatalog.Create().Where(t => t.Retired), t => Assert.False(t.Recommended));
+        Assert.True(TweakCatalog.Create().Single(t => t.Id == "backgroundapps").Retired); // breaks Start search and the Snipping Tool
         Assert.Equal(["svc.diagtrack", "svc.spooler", "svc.wsearch"], TweakCatalog.Create().Where(t => t.Category == "services" && !t.Retired).Select(t => t.Id));
     }
 

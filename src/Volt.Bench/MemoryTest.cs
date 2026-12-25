@@ -90,6 +90,16 @@ public sealed class MemoryTest : IDisposable
         return GlobalMemoryStatusEx(ref s) ? ((long)s.AvailPhys, (long)s.AvailPage) : (4L << 30, 4L << 30);
     }
 
+    /// <summary>All memory Windows has; 0 when it does not tell.</summary>
+    public static long Total()
+    {
+        var s = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        return GlobalMemoryStatusEx(ref s) ? (long)s.TotalPhys : 0;
+    }
+
+    /// <summary>What a test started now would take.</summary>
+    public static long Target(long free, long most, double share) => Math.Max(0, Math.Min(most, (long)(free * Math.Clamp(share, 0.05, 0.9))));
+
     /// <summary>The most a test may take. Without a page file Windows would otherwise have nothing left to promise, and programs crash.</summary>
     public static long Most(long memory, long promise) => Math.Max(0, Math.Min(memory - (512L << 20), promise - (1536L << 20)));
 
@@ -124,7 +134,7 @@ public sealed class MemoryTest : IDisposable
     /// <param name="mostBytes">Never more than this, whatever the share says.</param>
     public void Start(long availableBytes, long mostBytes = long.MaxValue)
     {
-        long target = Math.Min(mostBytes, (long)(availableBytes * Math.Clamp(_options.Share, 0.05, 0.9)));
+        long target = Target(availableBytes, mostBytes, _options.Share);
         // Raise the working set so VirtualLock may keep the blocks in RAM (needs the "lock pages" quota, works elevated).
         SetProcessWorkingSetSizeEx(GetCurrentProcess(), (nuint)(target + (512L << 20)), (nuint)(target + (1024L << 20)), 0);
         for (long done = 0; done + (16L << 20) <= target;)

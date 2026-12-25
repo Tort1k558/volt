@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.184.0-alpha.1] — 2026-12-26
+
+### Fixed
+- **No more false warnings about healthy SSDs of Crucial and Micron.** Their counter 197 goes to 1 and back several times a week. On hard disks the same number means sectors about to be lost, and Volt judged it like that everywhere.
+- **The memory test tells how much of the memory it has tested.** It said "passed" and how much was written altogether, but not that, say, only 11 of 24 GB were reached because the rest was in use. Before the start it now tells how much can be tested at this moment, and a test of less than 60 % is no longer called passed.
+
+### Removed
+- **"Do not let Store apps run in the background" is no longer offered.** Start search and the Snipping Tool are such apps too; users of other programs report that they stop working, and Settings then loses the switch for single apps. Whoever has turned it on with Volt still finds it there and can undo it.
+
+### Changed
+- "Turn off web results in Start search" says that it may have no effect on Windows 11 26H2, and what to do when the search stays empty.
+
+### По-русски
+- **«Тест памяти» говорит, какую часть памяти он может проверить и проверил.** Если меньше 60 %, он больше не пишет «Память прошла проверку».
+- **Нет ложной тревоги об исправных SSD Crucial и Micron** из-за счётчика 197.
+- «Запретить фоновую работу приложений Store» больше не предлагается: это ломает поиск в «Пуске» и «Ножницы».
+
 ## [0.183.0-alpha.1] — 2026-12-25
 
 ### Fixed

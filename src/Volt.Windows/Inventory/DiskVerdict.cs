@@ -13,6 +13,13 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
     private static bool AboutHeat(SmartAttribute a) => a.Id is 190 or 194;
     private const int NvmeHeatBit = 0x02;
 
+    /// <summary>
+    /// Counter 197 is "sectors waiting for reallocation" on hard disks. SSDs of Crucial and Micron count corrections in progress
+    /// there: it goes to 1 and back to 0 several times a week on a healthy drive. Data really lost shows in 5, 187 and 198.
+    /// </summary>
+    internal static bool CountsCorrections(DiskDetail d) => d.MediaType == "SSD"
+        && System.Text.RegularExpressions.Regex.IsMatch(d.Model, @"^(Crucial|Micron|MTFD|CT\d+\w*SSD)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     public static DiskVerdict Of(DiskDetail d)
     {
         var failing = new List<DiskReason>();
@@ -26,7 +33,7 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
             if (n.MediaErrors > 0) warning.Add(new("mediaErrors", n.MediaErrors));
         }
         foreach (var a in d.Smart.Where(a => a.Failing && !AboutHeat(a))) failing.Add(new("failing", a.Id, a.Name));
-        foreach (var a in d.Smart.Where(a => a.Concerning)) warning.Add(new("counter", a.Name, a.Raw));
+        foreach (var a in d.Smart.Where(a => a.Concerning && !(a.Id == 197 && CountsCorrections(d)))) warning.Add(new("counter", a.Name, a.Raw));
         if (d.WearPercent >= 90) warning.Add(new("wear", d.WearPercent.Value));
         if (d.ReadErrorsUncorrected > 0) warning.Add(new("readErrors", d.ReadErrorsUncorrected.Value));
         if (d.Health == "warning") warning.Add(new("windowsWarning"));
