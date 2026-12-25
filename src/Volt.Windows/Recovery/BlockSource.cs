@@ -63,7 +63,14 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
 {
     private const int Align = 4096;
     private readonly SafeFileHandle _handle;
+    /// <summary>
+    /// For many reads at the same time, on drives that gain from it. Ordinary handles do one after the other, and opening a
+    /// volume again and again is no way out: Windows empties its caches each time, which took a second each on exFAT.
+    /// </summary>
+    private SafeFileHandle? _together;
+    private readonly bool _jumps;
     private readonly string _device;
+    private volatile bool _atOnce;
     private readonly GentleReader _reader;
 
     /// <param name="device">"\\.\D:", "\\?\Volume{...}" or "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1"; no backslash at the end.</param>
@@ -71,40 +78,37 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     {
         _device = device;
         _reader = new(Raw, Alive);
-        // The kind of drive can be asked without the right to read. Opening for reading makes Windows empty its caches, which takes
-        // more than a second on a full drive, so it is done once and at once in the right way.
-        using (var ask = CreateFile(device, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero)) Rotating = !ask.IsInvalid && Query(ask, 7) is { } told ? told != 0 : null;
-        const uint overlapped = 0x40000000;
-        // Many at the same time even when the kind is unknown: whether that is used is decided after measuring.
-        Together = Rotating != true;
-        _handle = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, Together ? overlapped : 0, IntPtr.Zero);
+        _handle = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
         if (_handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); _handle.Dispose(); throw new IOException($"The drive could not be opened (error {error})."); }
-        if (TellLength() is not { } length)
+        long length = 0;
+        if (!DeviceIoControl(_handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero) || length <= 0)
         {
             int error = Marshal.GetLastWin32Error();
             _handle.Dispose();
             throw new IOException($"The drive did not tell its size (error {error}).");
         }
         Length = length;
+        Rotating = Query(_handle, 7) is { } told ? told != 0 : null;
+        _jumps = Rotating ?? Measured();
         if (Rotating == false) Gap = 4 << 10;
-        else if (Rotating is null) _single = Measured();
     }
 
-    /// <summary>For many reads at the same time, on drives that gain from it. Ordinary handles do one after the other.</summary>
-    private bool Together { get; }
-    private readonly bool _single;
-
-    /// <summary>Null when it cannot be asked any more: the drive is gone.</summary>
-    private long? TellLength()
+    /// <summary>
+    /// Set while many places are read at the same time. For one after the other the ordinary handle is faster: reading the tables
+    /// of a FAT32 drive took 15 % longer with the other one, which is therefore opened only when it is needed.
+    /// </summary>
+    public bool AtOnce
     {
-        long length = 0;
-        if (!Together) return DeviceIoControl(_handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero) && length > 0 ? length : null;
-        // A handle for many reads at the same time wants to be told where to report the end.
-        using var done = new ManualResetEvent(false);
-        var state = new NativeOverlapped { EventHandle = done.SafeWaitHandle.DangerousGetHandle() };
-        bool ok = DeviceIoControl(_handle, 0x0007405C, null, 0, &length, 8, out _, (IntPtr)(&state));
-        if (!ok && Marshal.GetLastWin32Error() == 997) ok = GetOverlappedResult(_handle, &state, out _, true);
-        return ok && length > 0 ? length : null;
+        get => _atOnce;
+        set
+        {
+            if (value && !_jumps && _together is null)
+            {
+                var handle = CreateFile(_device, 0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // overlapped
+                if (handle.IsInvalid) handle.Dispose(); else _together = handle;
+            }
+            _atOnce = value && _together is not null;
+        }
     }
 
     public long Length { get; }
@@ -117,17 +121,10 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     IReadOnlyList<(long From, long To)> ICopySource.TakeBack() => _reader.TakeBack();
     void ICopySource.MakeSure() => _reader.MakeSure();
     /// <summary>How many reads at the same time make sense.</summary>
-    public int Parallel => Together && !_single ? 16 : 1;
+    public int Parallel => _jumps ? 1 : 16;
 
     /// <summary>True when Windows tells the drive which space is free: deleted data is then usually gone at once.</summary>
-    public bool? Trim
-    {
-        get
-        {
-            using var ask = CreateFile(_device, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
-            return !ask.IsInvalid && Query(ask, 8) is { } b ? b != 0 : null;
-        }
-    }
+    public bool? Trim => Query(_handle, 8) is { } b ? b != 0 : null;
     /// <summary>Null when the drive does not tell; usual for sticks and memory cards.</summary>
     public bool? Rotating { get; }
 
@@ -199,24 +196,27 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
 
     private void Raw(long offset, Span<byte> buffer)
     {
+        var handle = _atOnce ? _together! : _handle;
         for (int done = 0; done < buffer.Length;)
         {
-            int n = RandomAccess.Read(_handle, buffer[done..], offset + done);
+            int n = RandomAccess.Read(handle, buffer[done..], offset + done);
             if (n <= 0) { buffer[done..].Clear(); return; }
             done += n;
         }
     }
 
-    private bool Alive() => TellLength() is not null;
+    private bool Alive()
+    {
+        long length = 0;
+        return DeviceIoControl(_handle, 0x0007405C, null, 0, &length, 8, out _, IntPtr.Zero);
+    }
 
-    public void Dispose() => _handle.Dispose();
+    public void Dispose() { _together?.Dispose(); _handle.Dispose(); }
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, void* input, uint inputSize, void* output, uint outputSize, out uint returned, IntPtr overlapped);
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetOverlappedResult(SafeFileHandle handle, NativeOverlapped* state, out uint bytes, [MarshalAs(UnmanagedType.Bool)] bool wait);
 }
 
 /// <summary>A piece of a file; Offset -1 = a hole that reads as zeros.</summary>
