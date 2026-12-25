@@ -60,6 +60,21 @@ public class UndoTests : IDisposable
         }
     }
 
+    /// <summary>A setting got a second value in a later version. Left behind alone, "WaitForIdleState" makes programs start ten seconds later.</summary>
+    [Fact]
+    public void A_note_of_an_older_version_takes_back_the_newer_value_too()
+    {
+        RegistryTweak Tweak(params string[] names) => new() { Id = "x", Category = "test", Values = names.Select(n => new RegistryTweak.Value(RegistryHive.CurrentUser, _root + @"\Serialize", n, 0)).ToList() };
+        Registry.CurrentUser.DeleteSubKeyTree(_root, throwOnMissingSubKey: false);
+        var original = Dump();
+        string note = Tweak("Delay").Capture();
+        Tweak("Delay").Apply();
+        Assert.Equal(TweakState.NotApplied, Tweak("Delay", "Idle").Read()); // offered once more
+        Tweak("Delay", "Idle").Apply();
+        Tweak("Delay", "Idle").Restore(note);
+        Assert.Equal(original, Dump());
+    }
+
     [Theory]
     [InlineData("VRROptimizeEnable=0;", "VRROptimizeEnable=1;SwapEffectUpgradeEnable=1;AutoHDREnable=1;", "VRROptimizeEnable=1;AutoHDREnable=1;")]
     [InlineData("SwapEffectUpgradeEnable=0;", "SwapEffectUpgradeEnable=1;AutoHDREnable=1;", "SwapEffectUpgradeEnable=0;AutoHDREnable=1;")]

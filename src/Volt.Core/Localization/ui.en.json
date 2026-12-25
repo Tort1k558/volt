@@ -961,7 +961,7 @@
   "opt.faststartup.desc": "Shut down really shuts Windows down, so drivers start fresh. Often fixes devices that misbehave after power-on and dual-boot problems.",
   "opt.faststartup.note": "Cold boot becomes a few seconds longer.",
   "opt.startupdelay.title": "Remove the startup delay for programs",
-  "opt.startupdelay.desc": "Windows waits about 10 seconds after sign-in before starting startup programs; this removes the wait.",
+  "opt.startupdelay.desc": "After sign-in Windows holds startup programs back: for 10 seconds, or in new versions until the PC has calmed down. This starts them at once.",
   "opt.menudelay.title": "Faster menus",
   "opt.menudelay.desc": "Submenus open after 100 ms instead of 400 ms.",
   "opt.animations.title": "Turn off window animations",
@@ -2460,5 +2460,6 @@
   "space.mft": "list of all files, cannot be made smaller",
   "space.hint.unused": "Without Windows and Program Files. AppData also holds parts of programs: find out whose they are before you delete anything.",
   "space.hint.list": "Double-click shows the place in the tree of folders.",
-  "opt.telemetry.note": "Windows Settings then say that some settings are managed by your organisation. That is this setting; undoing it removes the line."
+  "opt.telemetry.note": "Windows Settings then say that some settings are managed by your organisation. That is this setting; undoing it removes the line.",
+  "opt.startupdelay.note": "With many startup programs the desktop may stutter more in the first seconds."
 }

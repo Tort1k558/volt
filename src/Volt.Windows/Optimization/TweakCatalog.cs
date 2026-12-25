@@ -63,7 +63,9 @@ public static class TweakCatalog
         new RegistryTweak
         {
             Id = "startupdelay", Category = "interface", Recommended = true, Effect = TweakEffect.Restart,
-            Values = [new(CurrentUser, $@"{Cu}\Explorer\Serialize", "StartupDelayInMSec", 0)],
+            // Measured on servers of GitHub: older builds wait 10 s, and the first value ends that. Since Windows 11 24H2 the Explorer
+            // waits until the PC has calmed down, and only both together end it; the second alone brings the 10 s back.
+            Values = [new(CurrentUser, $@"{Cu}\Explorer\Serialize", "StartupDelayInMSec", 0), new(CurrentUser, $@"{Cu}\Explorer\Serialize", "WaitForIdleState", 0)],
         },
         new RegistryTweak
         {

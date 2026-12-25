@@ -151,6 +151,12 @@ public sealed class RegistryTweak : Tweak
             };
             key.SetValue(s.Name, data, s.Kind);
         }
+        // Noted by an older version that did not set this value yet: left behind alone it could do harm.
+        foreach (var v in Values.Where(v => !all.Any(s => s.Hive == v.Hive && s.Name.Equals(v.Name, StringComparison.OrdinalIgnoreCase) && s.Path.Equals(v.Path, StringComparison.OrdinalIgnoreCase))))
+        {
+            using var key = Root(v.Hive).OpenSubKey(v.Path, writable: true);
+            if (Same(key?.GetValue(v.Name), v.Data)) key!.DeleteValue(v.Name, throwOnMissingValue: false);
+        }
         foreach (var s in all) RemoveNewKeys(s.Hive, s.Path, s.NewKey);
         AfterChange?.Invoke();
     }
