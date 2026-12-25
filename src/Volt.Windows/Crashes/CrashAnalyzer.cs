@@ -186,8 +186,8 @@ public static class CrashAnalyzer
             string moduleName = Encoding.Unicode.GetString(b, (int)nameOffset + 4, chars * 2);
             if (dllBase != 0 && size != 0) modules.Add(new Module(dllBase, dllBase + size, FileName(moduleName)));
         }
-        // Windows lists its kernel first. Some PCs start one with another name, which is no driver either.
-        string kernel = modules.Count > 0 ? modules[0].Name : "";
+        // Windows lists its kernel first. Some PCs start one with another name, which is no driver either; drivers do not end in .exe.
+        string kernel = modules.Count > 0 && modules[0].Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? modules[0].Name : "";
         bool OfWindows(string module) => module == kernel || IsWindowsPart(module);
         string? Find(ulong address) => modules.FirstOrDefault(m => address >= m.Base && address < m.End)?.Name;
 
