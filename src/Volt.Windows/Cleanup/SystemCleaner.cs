@@ -273,11 +273,13 @@ public static class SystemCleaner
         var open = new Stack<DirectoryInfo>([root]);
         while (open.TryPop(out var folder))
         {
-            List<FileInfo> files;
+            // Files and folders in one go: asking for them one after the other reads every folder twice.
+            var files = new List<FileInfo>();
             try
             {
-                files = folder.EnumerateFiles(c.Pattern, options).ToList();
-                if (c.Recursive) foreach (var d in folder.EnumerateDirectories("*", options)) open.Push(d);
+                foreach (var entry in folder.EnumerateFileSystemInfos("*", options))
+                    if (entry is FileInfo f) { if (c.Pattern == "*" || System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(c.Pattern, f.Name)) files.Add(f); }
+                    else if (c.Recursive) open.Push((DirectoryInfo)entry);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

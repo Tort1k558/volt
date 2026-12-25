@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.161.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Cleaning finds its files faster.** Since 0.156 every folder was read twice. On the development PC, with 200,000 files in Temp, listing them takes 6.5 s instead of 13.2.
+
+### Tested
+- What cleaning promises was compared with what the files really occupy on the development PC, without deleting anything: 13,500 MB promised for Temp, 36 MB of it in use at that moment, no hard links.
+
+### По-русски
+- **«Очистка» снова быстро находит файлы**: с версии 0.156 каждая папка читалась дважды. На ПК с 200 тысячами временных файлов — 6,5 секунды вместо 13.
+
 ## [0.160.0-alpha.1] — 2026-12-25
 
 ### Changed
