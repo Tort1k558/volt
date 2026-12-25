@@ -54,14 +54,7 @@ public static class SoftwareInventory
 
         void Query(string scope, string sql, Action<ManagementBaseObject> visit)
         {
-            try
-            {
-                using var search = new ManagementObjectSearcher(scope, sql,
-                    new System.Management.EnumerationOptions { Timeout = TimeSpan.FromSeconds(5), Rewindable = false });
-                using var result = search.Get();
-                foreach (ManagementBaseObject o in result)
-                    using (o) visit(o);
-            }
+            try { PatientQuery.Run(scope, sql, visit); }
             catch (Exception e) when (e is ManagementException or UnauthorizedAccessException or TimeoutException or System.Runtime.InteropServices.COMException) { }
         }
         Query(@"\\.\root\cimv2", "SELECT DisplayName, StartMode, State FROM Win32_Service", o =>

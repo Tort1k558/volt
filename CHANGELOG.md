@@ -3,14 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.172.0-alpha.1] — 2026-12-25
 
 ### Changed
 - **"My PC" shows the characteristics sooner.** Volt asked Windows about processor, board, memory, drives, network and the rest one after the other; it now asks at the same time: on two servers of GitHub 0.6 and 0.4 s instead of 0.95 and 0.7.
 
 ### Fixed
-- **Soon after a start "My PC" no longer leaves out most of the characteristics.** Windows needs longer for its first answers then, and Volt took silence for "nothing there". On six servers that had just been started the old version found 33 or 34 facts instead of 119 to 123 in three cases; the new one found all of them in six of six. The very first reading can take up to nine seconds.
+- **Soon after a start "My PC" no longer leaves out most of the characteristics.** Windows needs longer for its first answers then, and Volt took silence for "nothing there". On six servers that had just been started the old version found 33 or 34 facts instead of 119 to 123 in three cases; the new one found all of them in six of six. The very first reading can take up to nine seconds. The lists of services and tasks are asked for in the same way.
 - "Cleaning" no longer shows the same amount twice.
+
+### По-русски
+- **Сразу после включения ПК «Характеристики» больше не открываются почти пустыми.** Windows в это время отвечает медленно, а Volt принимал молчание за отсутствие данных.
+- Характеристики читаются быстрее, а «Очистка» не показывает одно число дважды.
 
 ## [0.171.0-alpha.1] — 2026-12-25
 
