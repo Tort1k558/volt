@@ -50,16 +50,7 @@ public static class DriverInventory
                     string name = (item["DeviceName"]?.ToString() ?? "").Trim();
                     string version = (item["DriverVersion"]?.ToString() ?? "").Trim();
                     if (name.Length == 0 || version.Length == 0) continue;
-                    string date = "";
-                    try
-                    {
-                        string raw = item["DriverDate"]?.ToString() ?? "";
-                        if (raw.Length >= 8) date = ManagementDateTimeConverter.ToDateTime(raw).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    }
-                    catch (Exception)
-                    {
-                        // unknown date
-                    }
+                    string date = Volt.Core.Model.DriverDates.Day(item["DriverDate"]?.ToString() ?? "");
                     problems.TryGetValue(name, out int code);
                     listed.Add(name);
                     entries.Add(new DriverEntry(name, (item["DeviceClass"]?.ToString() ?? "").Trim(), (item["DriverProviderName"]?.ToString() ?? "").Trim(),

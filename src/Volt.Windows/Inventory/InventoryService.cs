@@ -145,7 +145,7 @@ public static class InventoryService
     {
         var memoryByName = ReadGpuMemoryFromRegistry();
         var gpus = new List<GpuInfo>();
-        foreach (var item in Query("SELECT Name, DriverVersion, DriverDate, AdapterRAM FROM Win32_VideoController"))
+        foreach (var item in Query("SELECT Name, DriverVersion, DriverDate, AdapterRAM, InfFilename FROM Win32_VideoController"))
         {
             using (item)
             {
@@ -157,8 +157,9 @@ public static class InventoryService
                 {
                     Name = name,
                     DriverVersion = Text(item, "DriverVersion"),
-                    DriverDate = Date(item, "DriverDate"),
+                    DriverDate = DriverDates.Day(Text(item, "DriverDate")),
                     DedicatedMemoryBytes = memory,
+                    BasicDriver = Text(item, "InfFilename").Equals("display.inf", StringComparison.OrdinalIgnoreCase),
                 });
             }
         }

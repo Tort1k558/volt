@@ -47,7 +47,7 @@ public sealed class DriverUpdatesPanel : ObservableObject
     public bool NeedsAdmin => !_main.Services.Elevated;
     public bool Blocked => DriverUpdater.BlockedByPolicy();
     public string GpuName => _main.Services.Snapshot().LargestGpu()?.Name ?? "";
-    public string GpuText => _main.Services.Snapshot().LargestGpu() is { } g ? Loc.F("drvupd.gpu", g.Name, g.DriverVersion, g.DriverDate) : "";
+    public string GpuText => _main.Services.Snapshot().LargestGpu() is { } g ? Loc.F("drvupd.gpu", g.Name, g.DriverVersion, Volt.Core.Model.DriverDates.OfWindows(g.DriverDate) ? Loc.T("drivers.date.windows") : g.DriverDate) : "";
 
     /// <summary>When Windows Update is blocked by policy the user agrees to lift it for this operation only.</summary>
     private bool AskLift() => !Blocked || Confirm.Ask(Loc.T("drvupd.liftConfirm"));

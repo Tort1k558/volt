@@ -13,7 +13,7 @@ public sealed class DriverRow(DriverEntry entry)
     public string Class => Entry.Class;
     public string Provider => Entry.Provider;
     public string Version => Entry.Version;
-    public string Date => Entry.Date;
+    public string Date => Volt.Core.Model.DriverDates.OfWindows(Entry.Date) ? Loc.T("drivers.date.windows") : Entry.Date;
     public string Symbol => !Attention ? "✓" : Entry.Disabled ? "○" : "⚠";
     /// <summary>What is wrong, under the name of the device; empty when it works.</summary>
     public string Problem
