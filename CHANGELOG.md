@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.180.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Frame rates also where PresentMon stays silent.** For Windows 11 26H2 it is reported that PresentMon starts and never tells of a frame as long as it follows them to the screen. When Volt hears nothing for 15 seconds it now starts PresentMon without that, and goes back when this does not help. The time of the graphics card and the delay to the screen are missing then, and "Sensors" says so.
+
+### Tested
+- On two servers of GitHub, where PresentMon is silent in the same way, with a game made for tests: no frame before, about 2900 in 29 seconds now, the first after 17. Their times add up to the time that has passed (0.04 % off), and a stutter of 171 ms is seen. Windows 11 26H2 itself was not at hand.
+
+### По-русски
+- **Частота кадров видна и там, где PresentMon молчит.** Так бывает на Windows 11 26H2. Volt сам переключает его в простой режим; времени видеокарты и задержки до экрана тогда нет.
+
 ## [0.179.0-alpha.1] — 2026-12-25
 
 ### Fixed
