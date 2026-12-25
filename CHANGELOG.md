@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Films found by their content get the day they were taken** as well (MP4, MOV, 3GP, and raw pictures of Canon in CR3), so they can be sorted and searched by day like photos. Some cameras write their local time where the format wants universal time; the day may then be the neighbouring one.
+
 ## [0.175.0-alpha.1] — 2026-12-25
 
 ### Added
