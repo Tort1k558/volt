@@ -127,7 +127,14 @@ public sealed class HealthViewModel : PageViewModel
                 if (v.Status != SampleStatus.Ok) continue;
                 string t = v.Value.ToString("0", CultureInfo.InvariantCulture);
                 if (m.Role == MetricRole.CpuTemperature && v.Value >= 85) extra.Add(new("temperature", "temp.cpuHigh", HealthLevel.Warning, t));
-                if (m.Role == MetricRole.DiskTemperature && v.Value >= 60) extra.Add(new("temperature", "temp.diskHigh", HealthLevel.Warning, device, t));
+                if (m.Role == MetricRole.DiskTemperature)
+                {
+                    double own = double.NaN;
+                    for (int k = 0; k < hub.Metrics.Count && k < live.Length; k++)
+                        if (hub.Metrics[k].DeviceKey == m.DeviceKey && hub.Metrics[k].Name == Volt.Core.Diagnostics.DriveHeat.LimitSensor && live[k].Status == SampleStatus.Ok) own = Volt.Core.Diagnostics.DriveHeat.Limit(live[k].Value);
+                    if (double.IsNaN(own)) { if (v.Value >= Volt.Core.Diagnostics.DriveHeat.Usual) extra.Add(new("temperature", "temp.diskHigh", HealthLevel.Warning, device, t)); }
+                    else if (v.Value >= own - 5) extra.Add(new("temperature", "temp.diskLimit", HealthLevel.Warning, device, t, own.ToString("0", CultureInfo.InvariantCulture)));
+                }
                 if (m.Role == MetricRole.GpuHotspot && v.Value >= 100) extra.Add(new("temperature", "temp.gpuHigh", HealthLevel.Warning, device, t));
             }
             if (!Services.KernelDriverAvailable) extra.Add(new("temperature", "temp.unavailable", HealthLevel.NotChecked));

@@ -333,7 +333,7 @@ public sealed class LhmSource : ISensorSource
                 if (name == (vendorGpuMemory ? "GPU Memory Total" : "D3D Dedicated Memory Total")) return MetricRole.GpuMemoryTotal;
                 return MetricRole.None;
             case (DeviceKind.Storage, SensorType.Temperature):
-                return MetricRole.DiskTemperature;
+                return Volt.Core.Diagnostics.DriveHeat.IsLimit(name) ? MetricRole.None : MetricRole.DiskTemperature;
             case (_, SensorType.Fan):
                 return MetricRole.FanSpeed;
             default:

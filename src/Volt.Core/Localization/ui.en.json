@@ -2463,5 +2463,7 @@
   "opt.telemetry.note": "Windows Settings then say that some settings are managed by your organisation. That is this setting; undoing it removes the line.",
   "opt.startupdelay.note": "With many startup programs the desktop may stutter more in the first seconds.",
   "opt.pf.noRoom": "This does not fit on {0}: there is room for {1} at most. Choose another size or drive.",
-  "opt.pf.tight": "At the moment it could grow to {1} at most on {0}: there is no more room."
+  "opt.pf.tight": "At the moment it could grow to {1} at most on {0}: there is no more room.",
+  "health.temp.diskLimit.title": "{0} is hot: {1} °C, its own limit is {2} °C",
+  "health.temp.diskLimit.advice": "At this limit, which the drive tells itself, it usually slows down. Improve airflow or add a heatsink to the M.2 drive."
 }

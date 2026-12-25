@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.170.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **No more false alarms about warm NVMe drives.** Volt called every drive hot from 60 °C on, and in recordings from 70. NVMe drives tell their own limit: two on servers of GitHub say 69 and 76 °C. The check of the PC now warns 5 °C below that limit and names it, and recordings are judged by it too. For drives that tell nothing everything stays as it was.
+
+### По-русски
+- **Нет ложных тревог о тёплых NVMe-дисках**: Volt судит по границе, которую сообщает сам диск, а не по общим 60 °C, и называет её.
+
 ## [0.169.0-alpha.1] — 2026-12-25
 
 ### Changed
