@@ -3,12 +3,12 @@ using System.Runtime.InteropServices;
 namespace Volt.Windows.Sources;
 
 /// <summary>
-/// Notices that the driver of a graphics card has been restarted, as every driver update does. The library for sensors goes on with
-/// what it got from the old one, and inside the library of NVIDIA that ends the whole program; no "catch" helps. So the card is
-/// left alone from the moment its driver goes until it has been back for a while, and is then opened anew.
+/// Notices that a device has been started anew behind the back of the library for sensors, which goes on with what it got from the
+/// old one. Inside the library of NVIDIA that ends the whole program after a driver update, and no "catch" helps; a battery whose
+/// tag has changed shows its old charge for ever. So the device is left alone until it has been back for a while, and is then opened anew.
 /// </summary>
-/// <param name="started">Something that is different after every start of the driver; empty while it is gone.</param>
-internal sealed class CardWatch(Func<string> started)
+/// <param name="started">Something that is different after every start; empty while it is gone.</param>
+internal sealed class RestartWatch(Func<string> started)
 {
     internal static readonly TimeSpan Settle = TimeSpan.FromSeconds(5), Longest = TimeSpan.FromMinutes(1);
 
@@ -42,12 +42,8 @@ internal sealed class CardWatch(Func<string> started)
     /// <summary>The LUIDs of the display adapters whose device path contains this. Windows gives a new one at every start of the driver.</summary>
     public static string Luids(string device)
     {
-        var arrival = new Guid("1CA05180-A699-450A-9A0C-DE4FBE3DDD89"); // GUID_DISPLAY_DEVICE_ARRIVAL
-        if (CM_Get_Device_Interface_List_Size(out uint length, ref arrival, null, 0) != 0 || length < 2) return "";
-        var buffer = new char[length];
-        if (CM_Get_Device_Interface_List(ref arrival, null, buffer, length, 0) != 0) return "";
         var found = new List<string>();
-        foreach (string path in new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string path in Devices(new("1CA05180-A699-450A-9A0C-DE4FBE3DDD89"))) // GUID_DISPLAY_DEVICE_ARRIVAL
         {
             if (!path.Contains(device, StringComparison.OrdinalIgnoreCase)) continue;
             var open = new OpenAdapter { Name = path };
@@ -58,6 +54,35 @@ internal sealed class CardWatch(Func<string> started)
         }
         return string.Join(' ', found.Order(StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// The tags of the batteries. Windows gives a battery a new one whenever something about it has changed, not only when it was
+    /// exchanged, and answers no question with the old one.
+    /// </summary>
+    public static string BatteryTags()
+    {
+        var found = new List<string>();
+        foreach (string path in Devices(new("72631E54-78A4-11D0-BCF7-00AA00B7B32A"))) // GUID_DEVICE_BATTERY
+        {
+            using var battery = CreateFile(path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            uint wait = 0;
+            if (!battery.IsInvalid && DeviceIoControl(battery, 0x294040, ref wait, 4, out uint tag, 4, out _, IntPtr.Zero) && tag != 0) found.Add(tag.ToString("X")); // IOCTL_BATTERY_QUERY_TAG
+        }
+        return string.Join(' ', found);
+    }
+
+    private static string[] Devices(Guid kind)
+    {
+        if (CM_Get_Device_Interface_List_Size(out uint length, ref kind, null, 0) != 0 || length < 2) return [];
+        var buffer = new char[length];
+        return CM_Get_Device_Interface_List(ref kind, null, buffer, length, 0) != 0 ? [] : new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, ref uint input, uint inputSize, out uint output, uint outputSize, out uint returned, IntPtr overlapped);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct OpenAdapter { [MarshalAs(UnmanagedType.LPWStr)] public string Name; public uint Handle; public uint Low; public int High; }

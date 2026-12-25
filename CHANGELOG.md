@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **Updating the driver of an NVIDIA card should no longer end Volt.** The library for sensors keeps using what the old driver gave it, which is reported to end the whole program. Volt now notices that the driver has gone, leaves the card alone and opens it anew when the driver has been back for five seconds. Its sensors come back without restarting Volt.
+- **The charge of a laptop battery no longer stays the same for hours.** Windows sometimes gives a battery a new tag, and the library went on asking with the old one until Volt was started again; every such question also sent a message about the power supply to all programs. Volt now looks every ten seconds and opens the battery anew.
 
 ## [0.182.0-alpha.1] — 2026-12-25
 
