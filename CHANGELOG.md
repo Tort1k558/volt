@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **"My PC" shows the characteristics sooner.** Volt asked Windows about processor, board, memory, drives, network and the rest one after the other; it now asks at the same time. MEASURED
+
 ## [0.171.0-alpha.1] — 2026-12-25
 
 ### Added

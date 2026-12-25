@@ -597,7 +597,6 @@
   "clean.clean": "Clean selected",
   "clean.analyzing": "Analysing…",
   "clean.cleaning": "Cleaning…",
-  "clean.analyzed": "Can be freed: {0}",
   "clean.done": "Freed {0}: {1} files deleted, {2} in use were skipped.",
   "clean.failed": "Cleanup failed: {0}",
   "clean.files": "{0} files",

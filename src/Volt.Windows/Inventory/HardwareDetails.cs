@@ -25,15 +25,28 @@ public sealed partial class HardwareDetails(Localizer loc)
 
     public static HardwareDetails Read(Localizer loc)
     {
-        var result = new HardwareDetails(loc);
-        foreach (Action read in new Action[] { result.Processor, result.Topology, result.Board, result.Memory, result.Graphics,
-                     result.Storage, result.Monitors, result.Network, result.Audio, result.Usb, result.Windows })
+        // Windows answers each of these questions slowly and without needing the processor, so they are asked at the same time.
+        // Every part has its own list; joined in this order the result is the same as one after the other.
+        var parts = Parts.Select(read => Task.Run(() =>
         {
-            try { read(); }
+            var part = new HardwareDetails(loc);
+            try { read(part); }
             catch (Exception e) when (IsProviderError(e)) { System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
+            return part;
+        })).ToArray();
+        var result = new HardwareDetails(loc);
+        foreach (var part in parts)
+        {
+            var p = part.GetAwaiter().GetResult();
+            result.Facts.AddRange(p.Facts);
+            result.Slots.AddRange(p.Slots);
+            result.SlotCount += p.SlotCount;
         }
         return result;
     }
+
+    internal static readonly Action<HardwareDetails>[] Parts = [d => d.Processor(), d => d.Topology(), d => d.Board(), d => d.Memory(), d => d.Graphics(),
+        d => d.Storage(), d => d.Monitors(), d => d.Network(), d => d.Audio(), d => d.Usb(), d => d.Windows()];
 
     private static bool IsProviderError(Exception e) => e is ManagementException or UnauthorizedAccessException
         or System.Runtime.InteropServices.COMException or System.Security.SecurityException or IOException
