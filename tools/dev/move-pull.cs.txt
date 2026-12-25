@@ -22,8 +22,8 @@ foreach (string way in new[] { "move", "back" })
         var progress = new Direct(p => { if (p.Phase == point && p.Done > p.Total / 2) Pull(); });
         string said; try { var r = way == "move" ? FolderMover.Move(source, target, default, progress) : FolderMover.Restore(source, target, default, progress); said = "went through, left over: " + (r.Leftover ?? "nothing"); } catch (Exception e) { said = e.GetType().Name + " " + e.Message.Split('\n')[0]; }
         Hook("BeforeSwap", null); Hook("BeforeDelete", null);
-        // Copying back had not ended: then the files are on the other drive and nowhere else.
-        int without = Good(); bool must = way == "move" || point == "swap";
+        // As long as copying back has not ended, the files are on the other drive and nowhere else.
+        int without = Good(); bool must = way == "move" || point != "copy";
         In(); string later = ""; try { FolderMover.Recover(source, target); } catch (Exception e) { later = " recover: " + e.Message; }
         int with = Good(); bool bad = !pulled || must && without != right.Count || with != right.Count; if (bad) lost++;
         Console.WriteLine($"{(bad ? "LOST " : "ok   ")} {way} pulled at {point}: {without} of {right.Count} files without the drive, {with} when it is back; {said}{later}");

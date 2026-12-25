@@ -60,6 +60,7 @@ public static class FolderMover
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             bool there = There(target, items);
+            if (there && !There(source, items)) throw new MoveException("sourceGone", target);
             DeleteTree(target);
             throw there ? new MoveException("busy", ex.Message) : new MoveException("gone", Path.GetPathRoot(target)!);
         }
@@ -67,6 +68,7 @@ public static class FolderMover
         // nobody finds the folder, and no file in it is open, or it could not have been renamed.
         if (!Unchanged(old, items))
         {
+            if (!There(old, items)) throw new MoveException("sourceGone", target);
             Rename(old, source, 60);
             DeleteTree(target);
             throw new MoveException("changed");
@@ -113,7 +115,7 @@ public static class FolderMover
     /// <summary>For the message: did it end because a drive is no longer there?</summary>
     private static bool Lost(IOException ex, string path)
     {
-        if ((ex.HResult & 0xFFFF) is 21 or 433 or 1006 or 1167) return true;
+        if ((ex.HResult & 0xFFFF) is 21 or 433 or 1006 or 1167 && ex.Message.Contains("'" + Path.GetPathRoot(path), StringComparison.OrdinalIgnoreCase)) return true;
         try { return !new DriveInfo(Path.GetPathRoot(path)!).IsReady; } catch (ArgumentException) { return false; }
     }
 
@@ -392,7 +394,8 @@ public static class FolderMover
                 if ((item.Attributes & kept) != 0) File.SetAttributes(path, (item.Folder ? FileAttributes.Directory : 0) | (item.Attributes & kept));
             }
             token.ThrowIfCancellationRequested();
-            if (!Unchanged(from, items)) throw new MoveException("changed");
+            // When the drive it came from is gone, this is the last copy: it gets its name and stays.
+            if (!Unchanged(from, items) && There(from, items)) throw new MoveException("changed");
             Rename(partial, to, 60);
         }
         catch (Exception ex)

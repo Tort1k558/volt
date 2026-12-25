@@ -103,4 +103,34 @@ public class MoveGapTests
         Whole(source);
         Assert.False(FolderMover.Unfinished(source, target));
     });
+
+    [Fact]
+    public void A_complete_copy_stays_when_the_other_drive_disappears_during_the_check() => With((source, target) =>
+    {
+        FolderMover.Move(source, target, default);
+        // The last report of "copy" comes when everything has been copied.
+        long total = 3_000_001 + 3;
+        var pull = new Last(total, () => Directory.Move(target, target + "-unplugged"));
+        Assert.True(FolderMover.Restore(source, target, default, pull).Gone);
+        Whole(source);
+    });
+
+    [Fact]
+    public void A_complete_copy_stays_when_the_drive_of_the_original_disappears() => With((source, target) =>
+    {
+        var pull = new Last(3_000_001 + 3, () => Directory.Move(source, source + "-unplugged"));
+        var ex = Assert.Throws<MoveException>(() => FolderMover.Move(source, target, default, pull));
+        Assert.Equal(("sourceGone", target), (ex.Key, ex.Detail));
+        Whole(target);
+        Directory.Move(source + "-unplugged", source);
+        Assert.False(FolderMover.Recover(source, target)); // the original is back: the second copy goes
+        Whole(source);
+        Assert.False(Directory.Exists(target));
+    });
+
+    private sealed class Last(long total, Action act) : IProgress<MoveProgress>
+    {
+        private bool _done;
+        public void Report(MoveProgress p) { if (_done || p.Phase != "copy" || p.Done < total) return; _done = true; act(); }
+    }
 }

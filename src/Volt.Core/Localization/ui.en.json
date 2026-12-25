@@ -2450,5 +2450,6 @@
   "rec.chance.lostlocked.text": "An encrypted partition was here; its entry is gone. No program can find files in it while it is locked, so Volt does not search. Do not create or format anything there. If the entry of the partition is brought back, for example with TestDisk, Windows asks for the password or the recovery key, and the files can be opened again.",
   "rec.ailing.unlocked": "It is encrypted but unlocked now: the copy will be readable without a key. Make it before you restart.",
   "space.error.gone": "The drive disappeared on the way. Your files are where they were before. Connect it again; an unfinished copy in its folder VoltMoved can be deleted. Drive:",
-  "space.done.restoreGone": "The folder is back: {0}. The other drive disappeared at the end. If a program saved something in the last moment, it is only there: {1}. Have a look before you delete that copy."
+  "space.done.restoreGone": "The folder is back: {0}. The other drive disappeared at the end. If a program saved something in the last moment, it is only there: {1}. Have a look before you delete that copy.",
+  "space.error.sourceGone": "The drive with the original folder disappeared. A complete copy is here, do not delete it:"
 }
