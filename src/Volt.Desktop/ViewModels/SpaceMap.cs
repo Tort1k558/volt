@@ -135,7 +135,9 @@ public sealed class SpaceMapPanel : ObservableObject
     public SpaceNode? SelectedNode => Selected?.Node;
     private long _reserved;
     public string Summary => _message.Length > 0 ? _message : _progress is null ? Loc.T("space.startHint") :
-        Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped) + (_report is not null && _reserved >= 100 * DiskUsage.MiB ? " " + Loc.F("space.reserved", ValueFormatter.Bytes(_reserved, Loc.Instance.Localizer.Culture)) : "");
+        Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped);
+    /// <summary>Below the map: what it does not show, and how to use it.</summary>
+    public string Hint => (_report is not null && _reserved >= 100 * DiskUsage.MiB ? Loc.F("space.reserved", ValueFormatter.Bytes(_reserved, Loc.Instance.Localizer.Culture)) + "\n" : "") + Loc.T("space.hint");
     public string Results => _report is null || IsTree ? "" : IsGrown ? GrownText : Rows.Count == 0 ? Loc.T("space.empty") :
         Loc.F("space.found", Rows.Count, ValueFormatter.Bytes(Rows.Sum(r => r.Node!.Bytes), Loc.Instance.Localizer.Culture));
 
@@ -311,6 +313,7 @@ public sealed class SpaceMapPanel : ObservableObject
             _progress = _report.Totals;
             // Only a whole drive is compared with what Windows calls used.
             _reserved = _report.Root.Name.Length <= 3 ? ReservedSpace.Of(_report.Root.Name) : 0;
+            Raise(nameof(Hint));
         }
         catch (OperationCanceledException) { _message = Loc.T("space.cancelled"); }
         catch (Exception ex) { _message = Loc.F("opt.failed", ex.Message); }

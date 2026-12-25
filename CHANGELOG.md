@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - **The map of folders says where the missing gigabytes are.** Windows keeps room for its updates that counts as used although no file lies there. On the development PC it is 5.3 GB, exactly what the sum of all files fell short of what Windows calls used; on drives without such a reserve both agree. The file `$MFT` is explained too: it is the list of all files.
 
+### Fixed
+- **Dates from the future are not believed on the map.** One file saved with a wrong clock gave the year 2030 to every folder above it, and could hide that nobody had opened them for years.
+
 ## [0.161.0-alpha.1] — 2026-12-25
 
 ### Fixed

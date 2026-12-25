@@ -2456,6 +2456,6 @@
   "space.compact.cancelled": "Cancelled. The disk is intact; you can compact it again at any time.",
   "rec.path.top": "Whole drive",
   "rec.modifiedAt": "changed {0}",
-  "space.reserved": "Windows keeps another {0} for its updates; no files lie there.",
+  "space.reserved": "Not on the map: {0} that Windows keeps for its updates.",
   "space.mft": "list of all files, cannot be made smaller"
 }
