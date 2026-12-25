@@ -416,7 +416,7 @@ public sealed class PerfLimitRule : IRule
 
 /// <summary>
 /// A temperature stayed at or above a high level for at least 10 s: CPU 95 °C, GPU hot spot 105 °C, GPU edge 90 °C,
-/// drive 70 °C. These are project thresholds near typical vendor limits. The rule states the temperature only and
+/// drive 70 °C unless it tells its own limit. These are project thresholds near typical vendor limits. The rule states the temperature only and
 /// never claims that throttling happened.
 /// </summary>
 public sealed class HighTemperatureRule : IRule
@@ -437,6 +437,8 @@ public sealed class HighTemperatureRule : IRule
         foreach (var s in temps)
         {
             double threshold = ThresholdFor(s.Metric.Role);
+            if (s.Metric.Role == MetricRole.DiskTemperature && data.Series.FirstOrDefault(x => x.Metric.DeviceKey == s.Metric.DeviceKey && x.Metric.Name == DriveHeat.LimitSensor) is { } own)
+                for (int i = 0; i < own.Count; i++) if (own.S[i] == SampleStatus.Ok && DriveHeat.Limit(own.V[i]) is var told && !double.IsNaN(told)) { threshold = told; break; }
             foreach (var run in SeriesRuns.Find(data, s, v => v >= threshold, MinDuration))
             {
                 var ev = new SessionEvent
