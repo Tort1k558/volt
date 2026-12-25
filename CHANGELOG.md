@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **File recovery finds files by a day or month**: type 2026-07-18 or 2026-07 into the search. Cameras put thousands of pictures named like IMG_2041 into one folder; the list shows the first 3000, and older ones could not be reached by their date at all.
+
 ## [0.174.0-alpha.1] — 2026-12-25
 
 ### Changed
