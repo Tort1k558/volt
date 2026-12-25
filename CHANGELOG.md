@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.150.0-alpha.1] — 2026-12-25
+
+### Changed
+- **Old recordings take a fifth of the room.** After the frames, the readings of the sensors are now packed as well in recordings older than 30 days: an hour at 144 fps takes 6 MB, with 0.149 it was 13 and before that 30. Again without loss, in the background, and the single readings go only after the packed ones have been read back and are the same.
+- After a return to an older version, packed recordings stay in the database, but that version shows them without frames and readings until the next update.
+
+### Tested
+- With an hour of made-up data at 60, 144 and 240 fps on a server of GitHub. Values, averages and records are compared for equality; missing readings, an end in the middle, and a recording deleted by an older version are covered by tests.
+
+### По-русски
+- **Старые записи занимают в 5 раз меньше места**: теперь без потерь сжимаются и показания датчиков. Ничего не удаляется.
+
 ## [0.149.0-alpha.1] — 2026-12-25
 
 ### Changed
