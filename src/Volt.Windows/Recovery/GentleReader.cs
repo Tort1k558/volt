@@ -21,6 +21,61 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
     private volatile bool _any;
     private long _zeros;
 
+    // ---- a drive that is gone without anybody saying so ----
+    /// <summary>
+    /// Given up since the last read that went well. For some seconds after a drive has been pulled out, Windows still says it
+    /// is there while every read fails; all of this may be perfectly fine.
+    /// </summary>
+    private readonly List<(long From, long To)> _doubt = [];
+    private long _good = -1, _doubted;
+    private const long ProbeEvery = 1 << 20;
+
+    private void Went(long offset)
+    {
+        Interlocked.Exchange(ref _good, offset);
+        if (Interlocked.Read(ref _doubted) == 0) return;
+        lock (_lock) { _doubt.Clear(); Interlocked.Exchange(ref _doubted, 0); }
+    }
+
+    private void Doubt(long from, long to)
+    {
+        long before, now;
+        lock (_lock)
+        {
+            before = _doubted;
+            now = before + to - from;
+            Interlocked.Exchange(ref _doubted, now);
+            if (_doubt.Count > 0 && _doubt[^1].To == from) _doubt[^1] = (_doubt[^1].From, to); else _doubt.Add((from, to));
+        }
+        if (before / ProbeEvery == now / ProbeEvery || Interlocked.Read(ref _good) < 0) return;
+        // A place that was fine a moment ago: when it fails as well, it is not the place.
+        try { read(Interlocked.Read(ref _good), new byte[Smallest]); }
+        catch (IOException) { throw new DriveGoneException(); }
+        // It is there, so the damage is real. A drive that keeps disappearing must not be sent over the same dead zone for ever.
+        lock (_lock) { _doubt.Clear(); Interlocked.Exchange(ref _doubted, 0); }
+    }
+
+    /// <summary>After the drive has disappeared: what was given up since the last good read has not been looked at at all.</summary>
+    public IReadOnlyList<(long From, long To)> TakeBack()
+    {
+        lock (_lock)
+        {
+            var back = _doubt.ToList();
+            foreach (var (from, to) in back)
+            {
+                foreach (var (a, b) in _dead.Where(d => d.Key < to && d.Value > from).Select(d => (d.Key, d.Value)).ToList())
+                {
+                    _dead.Remove(a);
+                    if (a < from) _dead[a] = from;
+                    if (b > to) _dead[to] = b;
+                }
+            }
+            _doubt.Clear();
+            Interlocked.Exchange(ref _doubted, 0);
+            return back;
+        }
+    }
+
     /// <summary>Set while files are saved: places that were leapt over get their one close look.</summary>
     public bool Closely { get; set; }
 
@@ -49,12 +104,13 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
 
     private void Try(long offset, Span<byte> buffer)
     {
-        try { read(offset, buffer); return; }
+        try { read(offset, buffer); Went(offset); return; }
         catch (IOException) { if (!alive()) throw new DriveGoneException(); }
         bool closely = Closely;
         if (buffer.Length <= (closely ? Smallest : Coarse) || !closely && RunBefore(offset) >= Zone)
         {
             Mark(closely || buffer.Length <= Smallest ? _dead : _skipped, offset, offset + buffer.Length);
+            Doubt(offset, offset + buffer.Length);
             Give(buffer);
             return;
         }

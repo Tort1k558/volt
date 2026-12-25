@@ -10,8 +10,9 @@ using Volt.Windows.Recovery;
 
 namespace Volt.Desktop.ViewModels;
 
-/// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it), locked (BitLocker) or image (a copy in a file).</param>
-public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false, string Title = "")
+/// <param name="Chance">hdd, flash, ssd, unknown, raw (Windows cannot open it), locked (BitLocker), lost, lostlocked, gap or image (a copy in a file).</param>
+/// <param name="Encrypted">BitLocker, but unlocked at the moment: what Volt reads is already readable.</param>
+public sealed record RecoveryDrive(string Root, string Model, string FileSystem, string Chance, bool Ailing = false, string Title = "", bool Encrypted = false)
 {
     public override string ToString() => string.Join("  ·  ", new[] { Title.Length > 0 ? Title : Root.TrimEnd('\\'), Model, FileSystem }.Where(s => s.Length > 0));
 }
@@ -100,7 +101,7 @@ public sealed class RecoveryViewModel : PageViewModel
 
     public RecoveryViewModel(MainViewModel main) : base(main)
     {
-        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Drive.Chance != "locked" && (Elevated || Drive.Chance == "image"));
+        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Drive.Chance is not ("locked" or "lostlocked") && (Elevated || Drive.Chance == "image"));
         CopyCommand = new RelayCommand(ChooseAndCopy, () => !Running && CanCopy);
         OpenImageCommand = new RelayCommand(() =>
         {
@@ -121,7 +122,7 @@ public sealed class RecoveryViewModel : PageViewModel
     public RelayCommand CopyCommand { get; }
     public RelayCommand OpenImageCommand { get; }
     /// <summary>Only where it is the better way: reading a sound drive twice would be a waste.</summary>
-    public bool CanCopy => Elevated && Drive is { } d && d.Chance is not ("image" or "locked") && (d.Ailing || d.Chance is "raw" or "lost");
+    public bool CanCopy => Elevated && Drive is { } d && d.Chance is not ("image" or "locked" or "lostlocked") && (d.Ailing || d.Chance is "raw" or "lost");
     public RelayCommand StopCommand { get; }
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand EnterCommand { get; }
@@ -151,8 +152,8 @@ public sealed class RecoveryViewModel : PageViewModel
         set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind), nameof(CanCopy) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
-    public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " : "") + Loc.T($"rec.chance.{Drive.Chance}.text") + (Drive.Chance is "hdd" or "ssd" or "unknown" && Drive.Root.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? " " + Loc.T("rec.chance.system") : "");
-    public string ChanceKind => Drive?.Chance switch { "locked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" or "lost" => "ok", "ssd" or "raw" or "gap" => "warn", _ => "info" };
+    public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " + (Drive.Encrypted ? Loc.T("rec.ailing.unlocked") + " " : "") : "") + Loc.T($"rec.chance.{Drive.Chance}.text") + (Drive.Chance is "hdd" or "ssd" or "unknown" && Drive.Root.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? " " + Loc.T("rec.chance.system") : "");
+    public string ChanceKind => Drive?.Chance switch { "locked" or "lostlocked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" or "lost" => "ok", "ssd" or "raw" or "gap" => "warn", _ => "info" };
     public bool ByContent { get => _content; set => Set(ref _content, value); }
 
     public override void OnShown() { if (!Running && !HasResult) _ = LoadAsync(); }
@@ -177,7 +178,7 @@ public sealed class RecoveryViewModel : PageViewModel
                     if (d.DriveFormat is not ("NTFS" or "exFAT" or "FAT32" or "FAT")) continue;
                     var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(d.Name[..2], StringComparison.OrdinalIgnoreCase)));
                     string chance = d.DriveType == DriveType.Removable || disk?.Interface == "USB" && disk.MediaType != "HDD" ? "flash" : disk?.MediaType switch { "HDD" => "hdd", "SSD" => "ssd", _ => "unknown" };
-                    list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance, Ailing(disk)));
+                    list.Add(new(d.Name, disk?.Model ?? "", d.DriveFormat, chance, Ailing(disk), Encrypted: Volt.Windows.Inventory.DriveEncryption.Protected(d.Name) == true));
                 }
                 catch (IOException) { /* card reader without a card */ }
                 catch (UnauthorizedAccessException) { }
@@ -185,7 +186,7 @@ public sealed class RecoveryViewModel : PageViewModel
             if (Elevated)
                 foreach (var disk in disks.Where(d => d.DiskNumber >= 0).DistinctBy(d => d.DiskNumber))
                     foreach (var p in LostPartitions.Find(disk.DiskNumber))
-                        list.Add(new(p.Address, disk.Model, p.FileSystem, p.FileSystem.Length > 0 ? "lost" : "gap", Ailing(disk), Title: Loc.F(p.FileSystem.Length > 0 ? "rec.drive.lost" : "rec.drive.gap", ValueFormatter.Bytes(p.Length, C))));
+                        list.Add(new(p.Address, disk.Model, p.FileSystem, p.FileSystem switch { "" => "gap", "BitLocker" => "lostlocked", _ => "lost" }, Ailing(disk), Title: Loc.F(p.FileSystem.Length > 0 ? "rec.drive.lost" : "rec.drive.gap", ValueFormatter.Bytes(p.Length, C))));
             return list;
         });
         if (Running || HasResult) return;

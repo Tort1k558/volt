@@ -12,12 +12,12 @@ public class DriveImageTests
         private readonly byte[] _data;
         private readonly (long From, long To)[] _bad;
         private readonly GentleReader _reader;
-        public int GoneAfter = int.MaxValue, Reads;
+        public int GoneAfter = int.MaxValue, Reads, SaidAfter;
         public readonly Dictionary<long, int> Dying = [];
         public Failing(byte[] data, params (long, long)[] bad)
         {
             (_data, _bad) = (data, bad);
-            _reader = new(Raw, () => Reads <= GoneAfter);
+            _reader = new(Raw, () => Reads <= (long)GoneAfter + SaidAfter);
         }
         private void Raw(long offset, Span<byte> buffer)
         {
@@ -33,6 +33,7 @@ public class DriveImageTests
         public IReadOnlyList<(long From, long To)> Dead => _reader.Dead;
         public IReadOnlyList<(long From, long To)> Skipped => _reader.Skipped;
         public void Assume(IEnumerable<(long From, long To)> dead) => _reader.Assume(dead);
+        public IReadOnlyList<(long From, long To)> TakeBack() => _reader.TakeBack();
         public void Dispose() { }
     }
 
@@ -107,6 +108,30 @@ public class DriveImageTests
         Assert.True(times > 1 || reads == 60);
         Same(data, path, bad);
         Assert.Equal(3 * Mb + 4096, r.Missing);
+    }
+
+    /// <summary>
+    /// Seen with a real volume on a server: Windows went on saying that the drive was there, 47 MB were noted as dead, and the
+    /// next attempt with the sound drive never looked at them.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 100_000)]
+    [InlineData(5, 100_000)]
+    [InlineData(5, 40)]
+    [InlineData(9, 300)]
+    [InlineData(9, 3)]
+    public void What_fails_while_the_drive_disappears_is_no_damage(int reads, int saidAfter)
+    {
+        using var dir = new TempDir();
+        string path = Path.Combine(dir.Path, "a.img");
+        var data = Data(40);
+        (long, long)[] bad = [(2 * Mb, 2 * Mb + 4096)];
+        var r = DriveImage.Copy(new Failing(data, bad) { GoneAfter = reads, SaidAfter = saidAfter }, path, null, default);
+        Assert.Equal("source", r.Stopped);
+        Assert.InRange(r.Done, 0, 0.95);
+        r = DriveImage.Copy(new Failing(data, bad), path, null, default);
+        Assert.Equal((path, null, 4096L), (r.Path, r.Stopped, r.Missing));
+        Same(data, path, bad);
     }
 
     [Fact]

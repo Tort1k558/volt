@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.153.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Copying a failing drive no longer loses sound places when the drive disappears.** For some seconds after a drive has gone, Windows still says that it is there while every read fails. Volt could note these places as dead and never look at them again, even when the drive came back healthy. In one check 47 MB and 12 of 150 files were lost that way. Volt now reads a place that was fine a moment ago: when that fails as well, the whole drive is gone, and what failed meanwhile is read again the next time. Real damage is still not tried twice.
+- **A stick locked with BitLocker is called locked.** From outside it looks like FAT32, and Volt took it for a broken drive that has to be read for hours.
+- **A lost partition that was encrypted with BitLocker is recognised.** Volt called it "room without a partition" and offered to read it for hours, although nothing can be found in it while it is locked. It now says so, and what can help.
+
+### Changed
+- For a failing drive that is encrypted but unlocked, Volt advises to make the copy before the next restart: it is then readable without a key.
+
+### Tested
+- The drive is pulled out during the copy, 36 times on servers of GitHub (NTFS, FAT32, exFAT): all files are right each time. Encrypted drives are covered by tests with made-up headers only.
+
+### По-русски
+- **Копирование неисправного диска больше не теряет целые места**, если диск отключился посреди работы.
+- Заблокированная флешка с BitLocker и пропавший зашифрованный раздел распознаются. Раньше Volt предлагал часами читать их впустую.
+
 ## [0.152.0-alpha.1] — 2026-12-25
 
 ### Added

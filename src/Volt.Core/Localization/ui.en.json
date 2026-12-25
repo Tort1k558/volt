@@ -2445,5 +2445,8 @@
   "report.pc.noCrashes": "No blue screens since {0}; the log of Windows does not reach back further.",
   "bios.bitlocker": "First find your BitLocker recovery key (aka.ms/myrecoverykey, or \"Manage BitLocker\" in Windows): the Windows drive is encrypted, and after changes in the BIOS Windows may ask for it.",
   "ds.link": "This drive can do {0} but runs at {1}: the slot or the board sets the limit. If the board has a faster slot, move the drive there.",
-  "ds.encrypted": "The drive is encrypted with BitLocker. That costs speed, small data most of all."
+  "ds.encrypted": "The drive is encrypted with BitLocker. That costs speed, small data most of all.",
+  "rec.chance.lostlocked": "Encrypted with BitLocker",
+  "rec.chance.lostlocked.text": "An encrypted partition was here; its entry is gone. No program can find files in it while it is locked, so Volt does not search. Do not create or format anything there. If the entry of the partition is brought back, for example with TestDisk, Windows asks for the password or the recovery key, and the files can be opened again.",
+  "rec.ailing.unlocked": "It is encrypted but unlocked now: the copy will be readable without a key. Make it before you restart."
 }

@@ -14,6 +14,7 @@ public sealed class PartSource(IBlockSource disk, long start, long length) : IBl
     IReadOnlyList<(long From, long To)> ICopySource.Dead => Inside(Whole?.Dead);
     IReadOnlyList<(long From, long To)> ICopySource.Skipped => Inside(Whole?.Skipped);
     void ICopySource.Assume(IEnumerable<(long From, long To)> dead) => Whole?.Assume(dead.Select(d => (d.From + start, d.To + start)));
+    IReadOnlyList<(long From, long To)> ICopySource.TakeBack() => Inside(Whole?.TakeBack());
     private List<(long From, long To)> Inside(IReadOnlyList<(long From, long To)>? places) =>
         places?.Select(p => (From: Math.Max(0, p.From - start), To: Math.Min(length, p.To - start))).Where(p => p.From < p.To).ToList() ?? [];
     public long Length => length;
@@ -32,7 +33,7 @@ public sealed class PartSource(IBlockSource disk, long start, long length) : IBl
 /// Room on a disk that no partition covers. After a partition was deleted, or the table of partitions got lost, the files are
 /// usually all there, but Windows shows neither a letter nor a folder.
 /// </summary>
-/// <param name="FileSystem">What was recognised there, "" when nothing was.</param>
+/// <param name="FileSystem">What was recognised there, "" when nothing was, "BitLocker" when it is encrypted: then nothing can be read there.</param>
 public sealed record LostPartition(int Disk, long Start, long Length, string FileSystem)
 {
     private const string Prefix = @"\\.\PhysicalDrive";
@@ -128,6 +129,13 @@ public static unsafe class LostPartitions
     /// <summary>The volume a header belongs to: its own place, or a little before it when the header is a spare one.</summary>
     private static LostPartition? Volume(IBlockSource disk, byte[] header, long at, long from, long to)
     {
+        if (LockedVolumeException.Begins(header))
+        {
+            if (at % (64 << 10) != 0) return null;
+            // Its header does not always tell the size; then it is taken to reach to the end of the free room.
+            long size = BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(40)) is > 0 and < 1L << 41 and var sectors ? sectors * BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(11)) : 0;
+            return new(0, at, size >= 16 * MiB && at + size <= to + MiB ? Math.Min(size, to - at) : to - at, "BitLocker");
+        }
         if (Described(header) is not { } d || d.Length < 16 * MiB) return null;
         int sector = d.FileSystem == "exFAT" ? 1 << header[108] : BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(11));
         // Every header tells where its partition begins on the disk.
