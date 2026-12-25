@@ -114,6 +114,14 @@ public static class TweakCatalog
                 new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 0),
                 new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SoftLandingEnabled", 0),
                 new(CurrentUser, $@"{Cu}\Explorer\Advanced", "Start_IrisRecommendations", 0),
+                // Suggested content in the Settings app.
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SubscribedContent-338393Enabled", 0),
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SubscribedContent-353694Enabled", 0),
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SubscribedContent-353696Enabled", 0),
+                // Suggested apps that install themselves, "Let's finish setting up your device", and notifications called "Suggested".
+                new(CurrentUser, $@"{Cu}\ContentDeliveryManager", "SilentInstalledAppsEnabled", 0),
+                new(CurrentUser, $@"{Cu}\UserProfileEngagement", "ScoobeSystemSettingEnabled", 0),
+                new(CurrentUser, $@"{Cu}\Notifications\Settings\Windows.SystemToast.Suggested", "Enabled", 0),
             ],
         },
         new RegistryTweak
