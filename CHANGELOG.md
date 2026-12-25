@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.154.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Files being saved while the searched drive disappears are no longer written full of zeros.** For a moment after a drive has gone, Windows still says that it is there. Volt saved up to five files with zeros in them, called them damaged and took them off the list, so that saving again did not bring them back. After every file with holes Volt now makes sure that the drive is really there. If it is not, the file is not kept and stays on the list.
+
+### Tested
+- With 3000 deleted files on a real volume that is pulled out while they are being saved (`tools/dev/save-pull-test.ps1`, on servers of GitHub, now with every change of recovery): 0.153 left wrong files in 12 of 15 cases, this version in none of 15.
+
+### По-русски
+- **Если диск отключился во время сохранения найденных файлов, они больше не портятся**: недочитанный файл не записывается и остаётся в списке, его можно сохранить снова.
+
 ## [0.153.0-alpha.1] — 2026-12-25
 
 ### Fixed
