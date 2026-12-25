@@ -252,6 +252,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 while (IsRecording || Services.MemoryLow) await Task.Delay(TimeSpan.FromMinutes(1));
                 Services.Database.PackFrames(id);
+                Services.Database.PackReadings(id);
                 await Task.Delay(TimeSpan.FromSeconds(2));
             }
         }
