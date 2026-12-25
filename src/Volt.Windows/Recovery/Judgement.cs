@@ -24,9 +24,10 @@ internal static class Judgement
         public volatile bool Content;
     }
 
-    public static void Run(LostVolume volume, List<LostFile> files, Dictionary<LostFile, long> claimed, FreeSweep? sweep, int parallel, Action<double> progress, CancellationToken token)
+    public static void Run(LostVolume volume, List<LostFile> files, Dictionary<LostFile, long> claimed, FreeSweep? sweep, int parallel, Action<double> progress, CancellationToken token, int gap = 0)
     {
         var clock = Stopwatch.StartNew();
+        if (gap <= 0) gap = parallel == 1 ? 512 << 10 : 4 << 10; // see VolumeSource.Gap
         var looks = new Look?[files.Count];
         var threads = new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = token };
         var first = new List<Place>();
@@ -73,9 +74,6 @@ internal static class Judgement
                 });
             }
             places.Sort((a, b) => a.Offset.CompareTo(b.Offset));
-            // A hard disk reads over a gap faster than it jumps. An SSD is fastest with exact requests: on a SATA one reading over
-            // 24 KB took twice as long as over 4 KB.
-            int gap = parallel == 1 ? 512 << 10 : 4 << 10;
             var runs = new List<(int From, int To)>();
             long end = 0;
             for (int i = 0, from = 0; i <= places.Count; i++)
