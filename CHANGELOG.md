@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Cleaning finds its files faster.** Since 0.156 every folder was read twice. MEASURED
+
 ## [0.160.0-alpha.1] — 2026-12-25
 
 ### Changed
