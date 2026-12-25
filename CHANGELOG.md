@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **"Videos" in File recovery are videos.** Texts in TypeScript end in `.ts` like films of dash cameras and television recordings, and on the PC of a programmer they filled the list by the hundred thousand. They now count as "Other"; films are told by their size. Ready-made packages of Python, Gradle, Maven and others are left out like those of Node.js.
+
 ## [0.158.0-alpha.1] — 2026-12-25
 
 ### Changed

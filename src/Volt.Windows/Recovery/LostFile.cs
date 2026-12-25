@@ -68,9 +68,15 @@ public sealed class LostFile
     internal static string ExtensionOf(string name) => Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
 
     /// <summary>photo, video, music, document, archive or other.</summary>
-    /// <remarks>Messages of Outlook share their extension with small text files of many programs.</remarks>
-    public string Kind => _kind ??= Extension == "msg" && Size >= 4096 ? "document" : KindOf(Extension);
+    /// <remarks>Messages of Outlook share their extension with small text files of many programs. What was found by its content is what it is called.</remarks>
+    public string Kind => _kind ??= Extension == "msg" && Size >= 4096 ? "document" : Source == LostSource.Content ? KindOf(Extension) : KindOf(Extension, Size);
     private string? _kind;
+    /// <summary>
+    /// ".ts" and ".mts" are films, but on the PC of a programmer there are a hundred thousand texts in TypeScript for each of them.
+    /// Films consist of packets of 188 or 192 bytes and are never tiny.
+    /// </summary>
+    internal static string KindOf(string extension, long size) =>
+        extension is "ts" or "mts" && size < 1 << 20 && (size < 64 << 10 || size % 188 != 0 && size % 192 != 0) ? "other" : KindOf(extension);
     internal static string KindOf(string extension) => extension switch
     {
         "jpg" or "jpeg" or "jfif" or "png" or "gif" or "bmp" or "webp" or "heic" or "heif" or "raf" or "orf" or "rw2" or "nrw" or "sr2" or "pef" or "srw" or "tif" or "tiff" or "raw" or "cr2" or "cr3" or "nef" or "arw" or "dng" or "psd" or "psb" or "svg" or "avif" => "photo",
