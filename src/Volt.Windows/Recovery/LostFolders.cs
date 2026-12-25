@@ -35,10 +35,27 @@ public static class LostFolders
             if (!lookup.TryGetValue(name, out var list)) lookup[name] = list = [];
             list.Add(f);
         }
-        var result = folders.Select(p => new LostFolder(p.Key, path.Length == 0 ? p.Key : path + "\\" + p.Key, p.Value)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var result = folders.Select(p => Joined(path, p.Key, p.Value)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         if (largestFirst) result = result.OrderByDescending(g => g.Size).ToList(); // equal ones stay in the order of their names
         if (unknown.Count > 0) result.Add(new("", Unknown, unknown));
         return (result, direct);
+    }
+
+    /// <summary>
+    /// A folder that holds nothing but one other folder is no place to stop at: "Users\\anna\\Pictures" is one line and one click.
+    /// </summary>
+    private static LostFolder Joined(string path, string name, List<LostFile> files)
+    {
+        string start = path.Length == 0 ? name : path + "\\" + name;
+        var common = files[0].Folder.AsSpan();
+        foreach (var f in files)
+        {
+            var other = f.Folder.AsSpan();
+            while (common.Length > start.Length && !(other.StartsWith(common, StringComparison.OrdinalIgnoreCase) && (other.Length == common.Length || other[common.Length] == '\\')))
+                common = common[..common.LastIndexOf('\\')];
+            if (common.Length <= start.Length) return new(name, start, files);
+        }
+        return common.Length <= start.Length ? new(name, start, files) : new(common[(path.Length == 0 ? 0 : path.Length + 1)..].ToString(), common.ToString(), files);
     }
 
     public static string Parent(string path) => path.LastIndexOf('\\') is > 0 and var cut ? path[..cut] : "";
