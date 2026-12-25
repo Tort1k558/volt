@@ -3,10 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.159.0-alpha.1] — 2026-12-25
 
 ### Fixed
 - **"Videos" in File recovery are videos.** Texts in TypeScript end in `.ts` like films of dash cameras and television recordings, and on the PC of a programmer they filled the list by the hundred thousand. They now count as "Other"; films are told by their size. Ready-made packages of Python, Gradle, Maven and others are left out like those of Node.js.
+
+### Changed
+- When a type is chosen in File recovery, the largest folders come first: real photos take much room, the thousand little pictures of web pages hardly any. SVG drawings count as "Other".
+
+### Tested
+- On the development PC: 24 videos instead of 268,851, 226,000 finds instead of 469,000, and 195 MB of memory after the search instead of 275. What left the list was mostly overwritten for good.
+
+### По-русски
+- **В «Видео» теперь видео**, а не тексты программ TypeScript с тем же расширением `.ts`. Список короче, памяти нужно меньше.
+- **Если выбран тип, сверху самые большие папки**: настоящие фотографии не теряются среди картинок сайтов.
 
 ## [0.158.0-alpha.1] — 2026-12-25
 

@@ -12,7 +12,8 @@ public static class LostFolders
     public const string Unknown = "?";
 
     /// <summary>Subfolders with everything below them, and the files directly in the folder.</summary>
-    public static (List<LostFolder> Folders, List<LostFile> Files) Open(IEnumerable<LostFile> files, string path)
+    /// <param name="largestFirst">Whoever looks for photos finds them on top then, and the thousand little pictures of web pages below.</param>
+    public static (List<LostFolder> Folders, List<LostFile> Files) Open(IEnumerable<LostFile> files, string path, bool largestFirst = false)
     {
         var folders = new Dictionary<string, List<LostFile>>(StringComparer.OrdinalIgnoreCase);
         var lookup = folders.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -35,6 +36,7 @@ public static class LostFolders
             list.Add(f);
         }
         var result = folders.Select(p => new LostFolder(p.Key, path.Length == 0 ? p.Key : path + "\\" + p.Key, p.Value)).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (largestFirst) result = result.OrderByDescending(g => g.Size).ToList(); // equal ones stay in the order of their names
         if (unknown.Count > 0) result.Add(new("", Unknown, unknown));
         return (result, direct);
     }

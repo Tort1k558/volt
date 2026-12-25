@@ -425,7 +425,7 @@ public sealed class RecoveryViewModel : PageViewModel
             var all = result.Files.Where(f => (lost || f.State != LostState.Lost) && (kind.Length == 0 || f.Kind == kind)
                 && words.All(w => f.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || f.Folder.Contains(w, StringComparison.CurrentCultureIgnoreCase)));
             if (!browse) { var list = Sorted(all, order).ToList(); return (list, new List<LostFolder>(), list); }
-            var (inside, direct) = LostFolders.Open(all, path);
+            var (inside, direct) = LostFolders.Open(all, path, largestFirst: kind.Length > 0);
             return (inside.SelectMany(g => g.Files).Concat(direct).ToList(), inside, direct);
         });
         if (number != _filterNumber) return; // something newer was asked for

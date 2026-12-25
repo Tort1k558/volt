@@ -27,4 +27,16 @@ public class LostKindTests
     [InlineData(@"code\tool\src", false)]
     [InlineData(@"Photos\venv trip", false)]
     public void Ready_made_packages_are_not_personal(string folder, bool system) => Assert.Equal(system, LostVolume.IsSystem(folder, "a.py"));
+
+    [Fact]
+    public void The_folder_with_the_most_in_it_comes_first_when_a_kind_is_chosen()
+    {
+        LostFile F(string folder, long size, bool unknown = false) => new() { Name = "a.jpg", Folder = folder, Size = size, FolderUnknown = unknown, Source = LostSource.FileTable };
+        LostFile[] files = [F("cache", 10), F("cache", 20), F("Sea", 5_000_000), F("album", 10), F("", 9_000_000, unknown: true), F("Brother", 10)];
+        Assert.Equal(["album", "Brother", "cache", "Sea", ""], LostFolders.Open(files, "").Folders.Select(f => f.Name));
+        Assert.Equal(["Sea", "cache", "album", "Brother", ""], LostFolders.Open(files, "", largestFirst: true).Folders.Select(f => f.Name));
+    }
+
+    [Fact]
+    public void A_drawing_for_programs_is_no_photo() => Assert.Equal("other", LostFile.KindOf("svg", 5000));
 }
