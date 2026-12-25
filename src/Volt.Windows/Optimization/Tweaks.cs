@@ -22,6 +22,8 @@ public abstract class Tweak
     public TweakRisk Risk { get; init; }
     /// <summary>Selected by default as a recommendation.</summary>
     public bool Recommended { get; init; }
+    /// <summary>Turned out to change nothing worth having. Shown only to those who have applied it, so that they can undo it.</summary>
+    public bool Retired { get; init; }
     public bool NeedsAdmin { get; init; }
     public TweakEffect Effect { get; init; }
 

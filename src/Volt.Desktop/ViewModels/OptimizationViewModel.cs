@@ -175,7 +175,7 @@ public sealed class OptimizationViewModel : PageViewModel
     {
         Journal = new OptimizationJournal(Path.Combine(Services.DataDirectory, "optimization-journal.json"));
         // Settings that need the most care come last.
-        foreach (var t in TweakCatalog.Create().OrderBy(t => t.Category switch { "services" => 1, "security" => 2, _ => 0 })) Rows.Add(new TweakRow(t, this));
+        foreach (var t in TweakCatalog.Create().Where(t => !t.Retired || Journal.Find(t.Id) is not null).OrderBy(t => t.Category switch { "services" => 1, "security" => 2, _ => 0 })) Rows.Add(new TweakRow(t, this));
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.Filter = o => ShowSettled || o is TweakRow { Settled: false };
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(TweakRow.CategoryTitle)));

@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.164.0-alpha.1] — 2026-12-25
+
+### Removed
+- **Eight services are no longer offered in "Windows settings"**, seven of them recommended until now: WAP push, maps, link tracking, remote registry, retail demo, sharing of Windows Media Player, fax and Xbox game saves. They do not run unless something needs them, or take one megabyte; turning them off speeds up nothing and can only break something. Whoever has turned one off with Volt still finds it there and can undo it.
+
+### Changed
+- Two settings say what they bring along: limiting diagnostic data makes Windows Settings speak of "your organisation", and stopping Store apps in the background may keep the Snipping Tool from opening.
+
+### По-русски
+- **«Настройка Windows» больше не предлагает отключить восемь служб**, от которых ПК не станет быстрее: они и так не запущены или занимают один мегабайт. Уже отключённое через Volt можно вернуть, как раньше.
+- Две настройки честно предупреждают о последствиях: надпись «управляется организацией» и «Ножницы».
+
 ## [0.163.0-alpha.1] — 2026-12-25
 
 ### Changed

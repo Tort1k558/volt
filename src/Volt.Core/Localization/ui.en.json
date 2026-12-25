@@ -978,7 +978,7 @@
   "opt.telemetry.desc": "Windows sends only the required diagnostic data (the lowest level Windows 11 Pro/Home allow).",
   "opt.backgroundapps.title": "Do not let Store apps run in the background",
   "opt.backgroundapps.desc": "Store apps (Mail, Weather, Xbox…) stop working while closed.",
-  "opt.backgroundapps.note": "Their notifications and live tiles stop updating until opened.",
+  "opt.backgroundapps.note": "Their notifications and updates do not arrive while they are closed. The Snipping Tool (Win+Shift+S) may stop opening.",
   "opt.svc.diagtrack.title": "Connected User Experiences and Telemetry (DiagTrack)",
   "opt.svc.diagtrack.desc": "Sends diagnostic data to Microsoft. Disabling it does not affect updates or Store.",
   "opt.svc.dmwappush.title": "WAP Push routing (dmwappushservice)",
@@ -986,7 +986,7 @@
   "opt.svc.mapsbroker.title": "Downloaded Maps Manager → manual",
   "opt.svc.mapsbroker.desc": "Starts only when the Maps app needs it, instead of at every boot.",
   "opt.svc.trkwks.title": "Distributed Link Tracking Client → manual",
-  "opt.svc.trkwks.desc": "Keeps shortcuts working across computers in a domain network; not needed on a home PC.",
+  "opt.svc.trkwks.desc": "Finds the target of a shortcut again after the file has been moved. Takes about 1 MB.",
   "opt.svc.remoteregistry.title": "Remote Registry",
   "opt.svc.remoteregistry.desc": "Lets other computers edit this PC's registry. Disabled by default on Windows 11; keep it off for security.",
   "opt.svc.retaildemo.title": "Retail Demo",
@@ -2459,5 +2459,6 @@
   "space.reserved": "Not on the map: {0} that Windows keeps for its updates.",
   "space.mft": "list of all files, cannot be made smaller",
   "space.hint.unused": "Without Windows and Program Files. AppData also holds parts of programs: find out whose they are before you delete anything.",
-  "space.hint.list": "Double-click shows the place in the tree of folders."
+  "space.hint.list": "Double-click shows the place in the tree of folders.",
+  "opt.telemetry.note": "Windows Settings then say that some settings are managed by your organisation. That is this setting; undoing it removes the line."
 }
