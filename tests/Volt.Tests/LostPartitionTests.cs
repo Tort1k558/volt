@@ -70,4 +70,47 @@ public class LostPartitionTests
         public void Read(long offset, Span<byte> buffer) => buffer.Clear();
         public void Dispose() { }
     }
+
+    // ---- BitLocker ----
+    private static byte[] Encrypted(bool stick, long sectors = 0)
+    {
+        var b = new byte[512];
+        System.Text.Encoding.ASCII.GetBytes(stick ? "MSWIN4.1" : "-FVE-FS-").CopyTo(b, 3);
+        // A stick looks like FAT32 to everybody who does not look closer.
+        (b[12], b[13], b[14], b[16], b[34], b[36], b[44], b[510], b[511]) = (2, 8, 32, 2, 1, 1, 2, 0x55, 0xAA);
+        BitConverter.GetBytes(sectors).CopyTo(b, 40);
+        if (stick) new Guid("4967d63b-2e29-4ad8-8399-f6a339e3d001").ToByteArray().CopyTo(b, 424);
+        return b;
+    }
+
+    /// <summary>Until now such room was "without a partition", and Volt read noise for hours.</summary>
+    [Theory]
+    [InlineData(false, 0, 99)]
+    [InlineData(false, 40, 40)]
+    [InlineData(true, 0, 99)]
+    public void An_encrypted_partition_is_recognised(bool stick, int told, int expected)
+    {
+        var data = new byte[100 * MB];
+        Encrypted(stick, told * MB / 512).CopyTo(data, 1 * MB);
+        var p = Assert.Single(LostPartitions.Find(new MemorySource(data), [(0, 100 * MB)]));
+        Assert.Equal(("BitLocker", 1 * MB, expected * MB), (p.FileSystem, p.Start, p.Length));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_locked_drive_is_locked_and_not_broken(bool stick)
+    {
+        var data = new byte[20 * MB];
+        Encrypted(stick).CopyTo(data, 0);
+        Assert.Throws<LockedVolumeException>(() => LostVolume.Open(new MemorySource(data)));
+    }
+
+    [Fact]
+    public void An_ordinary_stick_is_not_taken_for_an_encrypted_one()
+    {
+        var b = Encrypted(stick: true);
+        b[430]++;
+        Assert.False(LockedVolumeException.Begins(b));
+    }
 }

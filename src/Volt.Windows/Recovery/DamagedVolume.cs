@@ -6,6 +6,14 @@ namespace Volt.Windows.Recovery;
 public sealed class LockedVolumeException : IOException
 {
     public LockedVolumeException() : base("The drive is locked by BitLocker.") { }
+
+    private static readonly byte[] Mark = new Guid("4967d63b-2e29-4ad8-8399-f6a339e3d001").ToByteArray();
+
+    /// <summary>
+    /// The first sector of a drive encrypted with BitLocker. Sticks (BitLocker To Go) pretend to be FAT32 with a small program
+    /// inside, so that old versions of Windows can open them; only the mark further on tells the truth.
+    /// </summary>
+    public static bool Begins(ReadOnlySpan<byte> sector) => sector.Slice(3, 8).SequenceEqual("-FVE-FS-"u8) || sector.Slice(3, 8).SequenceEqual("MSWIN4.1"u8) && sector.Slice(424, 16).SequenceEqual(Mark);
 }
 
 /// <summary>

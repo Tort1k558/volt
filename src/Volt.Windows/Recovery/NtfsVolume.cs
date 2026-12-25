@@ -79,11 +79,11 @@ internal abstract class LostVolume(IBlockSource source)
     {
         var boot = new byte[512];
         source.Read(0, boot);
+        if (LockedVolumeException.Begins(boot)) throw new LockedVolumeException();
         string name = Encoding.ASCII.GetString(boot, 3, 8);
         if (name == "NTFS    ") return new NtfsVolume(source, boot);
         if (name == "EXFAT   ") return new ExFatVolume(source, boot, trusted: true);
         if (boot[510] == 0x55 && boot[511] == 0xAA && FatVolume.Looks(boot)) return new FatVolume(source, boot);
-        if (name == "-FVE-FS-") throw new LockedVolumeException();
         throw new NotSupportedException("This file system is not supported.");
     }
 }
