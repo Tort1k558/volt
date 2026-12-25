@@ -23,4 +23,14 @@ public class AppCrashTests
 
     [Fact]
     public void Real_log_can_be_read() => Assert.NotNull(AppCrashes.Read(30));
+
+    /// <summary>Seen on the development PC: "in 30 days" stood above crashes of two days, more the log did not hold.</summary>
+    [Fact]
+    public void The_period_is_only_as_long_as_the_log()
+    {
+        var now = new DateTime(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(now.AddDays(-2), AppCrashes.Since(now.AddDays(-2), now, 30));
+        Assert.Null(AppCrashes.Since(now.AddDays(-31), now, 30));
+        Assert.Null(AppCrashes.Since(null, now, 30));
+    }
 }

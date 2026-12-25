@@ -2376,7 +2376,7 @@
   "health.crash.stops.advice": "\"Crashes\" shows when it happened and what to check first.",
   "health.crash.blue.title": "Blue screens in the last 30 days: {0}",
   "health.crash.blue.advice": "\"Crashes\" names the likely cause and the next steps.",
-  "health.crash.gpu.title": "Programs crashed in the graphics driver: {0} in 30 days",
+  "health.crash.gpu.title": "Programs crashed in the graphics driver lately: {0}",
   "health.crash.gpu.advice": "Remove any overclocking of the graphics card and update its driver.",
   "health.crash.none.title": "No blue screens or sudden shutdowns lately",
   "disk.smart.title": "All values of the drive (SMART)",
@@ -2428,5 +2428,7 @@
   "rec.chance.gap.text": "There is no partition here, and nothing tells what was here before. Volt will read all of it and look for tables and files; that can take hours.",
   "rec.image.stopped.large": "That drive takes no files of this size, although it has room: it is probably formatted as FAT32, where 4 GB is the limit. Choose another drive, or format that one as NTFS or exFAT if nothing on it is needed.",
   "stop.wake": "Did not wake from hibernation",
-  "stop.wake.advice": "Windows could not go on from where it was and started anew, so open programs were lost. The power supply is hardly to blame. If it happens again, update the BIOS and the driver of the drive, or turn off hibernation and fast startup in \"Windows settings\"."
+  "stop.wake.advice": "Windows could not go on from where it was and started anew, so open programs were lost. The power supply is hardly to blame. If it happens again, update the BIOS and the driver of the drive, or turn off hibernation and fast startup in \"Windows settings\".",
+  "appcrash.title.since": "Program crashes since {0}:",
+  "crash.stat.apps.since": "program crashes since {0}"
 }

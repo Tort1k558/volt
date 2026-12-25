@@ -83,7 +83,7 @@
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
-                            <TextBlock Text="{i:T crash.stat.apps}" Style="{StaticResource Muted}" FontSize="12"/>
+                            <TextBlock Text="{Binding AppCrashStat}" Style="{StaticResource Muted}" FontSize="12"/>
                         </StackPanel>
                     </WrapPanel>
                     <ProgressBar IsIndeterminate="True" Height="3" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
@@ -216,9 +216,9 @@
                     </ItemsControl>
                 </StackPanel>
             </Expander>
-            <Expander Style="{StaticResource RowCard}" Tag="{i:T appcrash.title}">
+            <Expander Style="{StaticResource RowCard}" Tag="{Binding AppCrashTitle}">
                 <Expander.Header>
-                    <TextBlock><Run Text="{i:T appcrash.title}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding AppCrashSummary, Mode=OneWay}"/></TextBlock>
+                    <TextBlock><Run Text="{Binding AppCrashTitle, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="  "/><Run Text="{Binding AppCrashSummary, Mode=OneWay}"/></TextBlock>
                 </Expander.Header>
                 <StackPanel Margin="4,6,0,0">
                     <ItemsControl ItemsSource="{Binding AppCrashRows}" Focusable="False">
