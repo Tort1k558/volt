@@ -42,7 +42,7 @@ jobs:
   growth:
     if: inputs.minutes != '0'
     runs-on: windows-latest
-    timeout-minutes: 240
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - name: Watch Volt in the tray
