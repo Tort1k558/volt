@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.179.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **The time left while saving no longer promises many times too much when little files come first.** Only bytes were counted, but making a file takes time however small it is. Files that could not be saved now count as done too.
+
+### Tested
+- 100,000 little files and 24 GB of large ones saved to virtual drives on servers of GitHub. Little files first, exFAT, after a quarter of the time: 161 s were left, 1260 were told before and 232 now. Large files first, NTFS, half way: 62 s were left, 34 were told before and 57 now. It is still a rough guess and more often too short than too long, because Windows takes data into memory first and writes them later.
+
+### По-русски
+- **«Осталось около…» при сохранении больше не завышает время в несколько раз**, когда первыми идут тысячи мелких файлов. Прогноз всё ещё приблизительный.
+
 ## [0.178.0-alpha.1] — 2026-12-25
 
 ### Changed
