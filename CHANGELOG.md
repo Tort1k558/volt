@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **"Long untouched" on the map no longer lists Windows and parts of installed programs.** On the development PC it began with the file table and folders of Photoshop and Docker; whoever deletes those by hand breaks the program. Whole games of Steam stay in the list. The line below the map now fits the chosen view.
+
 ## [0.162.0-alpha.1] — 2026-12-25
 
 ### Added

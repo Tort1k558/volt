@@ -46,7 +46,8 @@ public sealed record SpaceReport(SpaceProgress Totals, SpaceNode Root, DateTime 
 
     /// <summary>
     /// Items without activity for the given days. Only the topmost match of a branch is returned: a folder and its own
-    /// subfolder never appear side by side, so the sizes can be added up.
+    /// subfolder never appear side by side, so the sizes can be added up. Windows and parts of installed programs are left
+    /// out: whoever deletes those by hand breaks them.
     /// </summary>
     public List<SpaceNode> Unused(int days, long minimumBytes)
     {
@@ -57,10 +58,22 @@ public sealed record SpaceReport(SpaceProgress Totals, SpaceNode Root, DateTime 
         {
             var node = stack.Pop();
             if (node.Bytes < minimumBytes) continue;
-            if (node.ActivityUtc <= limit) found.Add(node);
+            if (node.ActivityUtc <= limit && !BelongsToPrograms(node)) found.Add(node);
             else foreach (var child in node.Children) stack.Push(child);
         }
         return found.OrderByDescending(n => n.Bytes).Take(DiskUsage.Limit).ToList();
+    }
+
+    private static readonly string[] Installed = ["Windows", "Program Files", "Program Files (x86)", "ProgramData", "System Volume Information", "Recovery", "Boot", "EFI", "pagefile.sys", "swapfile.sys", "hiberfil.sys"];
+
+    /// <summary>A whole game of Steam is shown all the same: Steam can remove it, and it is what people look for.</summary>
+    private static bool BelongsToPrograms(SpaceNode node)
+    {
+        string path = node.Path;
+        if (path.Length < 4 || path[1] != ':') return false;
+        string top = path[3..].Split('\\', 2)[0];
+        if (!top.StartsWith('$') && !Installed.Contains(top, StringComparer.OrdinalIgnoreCase)) return false;
+        return !(node.Folder && System.IO.Path.GetDirectoryName(path)!.EndsWith("\\steamapps\\common", StringComparison.OrdinalIgnoreCase));
     }
 }
 

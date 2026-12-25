@@ -2457,5 +2457,7 @@
   "rec.path.top": "Whole drive",
   "rec.modifiedAt": "changed {0}",
   "space.reserved": "Not on the map: {0} that Windows keeps for its updates.",
-  "space.mft": "list of all files, cannot be made smaller"
+  "space.mft": "list of all files, cannot be made smaller",
+  "space.hint.unused": "Without Windows and installed programs: those are removed in the settings of Windows, not by hand.",
+  "space.hint.list": "Double-click shows the place in the tree of folders."
 }
