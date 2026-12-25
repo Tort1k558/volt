@@ -31,7 +31,7 @@ public sealed class HealthRow(HealthItem item)
     public string Title => Codes.Length == 0 ? Loc.F($"health.{Item.Key}.title", Item.Args)
         : Loc.F($"health.{Item.Key}.title", Item.Args[0], string.Join(", ", $"{Item.Args[1]}".Split(", ").Select(n => IsCode(n) ? Loc.T("health.devices.unknown") : n).Distinct()));
     public string Detail => Codes.Length > 0 ? Loc.F("health.devices.unknown.detail", string.Join(", ", Codes)) : Item.Reasons.Count > 0 ? string.Join("\n", Item.Reasons.Select(DiskCard.Explain)) : Text("detail");
-    public string Advice => Text("advice");
+    public string Advice => (Text("advice")) + (Item.Key is "ram.slow" or "ram.aboveCrashes" or "rebar.off" ? BiosNote.Text : "");
     public bool HasAdvice => Advice.Length > 0;
     public bool IsWarning => Item.Level is HealthLevel.Warning or HealthLevel.Problem;
     /// <summary>Pill colour: ok, info, warn, bad, none.</summary>

@@ -82,6 +82,18 @@ public static class PciLink
         return result is null ? null : result with { BehindInternalSwitch = internalSwitch };
     }
 
+    /// <summary>
+    /// The link of an NVMe drive itself: what it could do and what it does. The slower end decides, so the maximum of the slot
+    /// is not taken into account here.
+    /// </summary>
+    /// <param name="diskId">Win32_DiskDrive.PNPDeviceID; the drive hangs on its own controller.</param>
+    public static PciLinkInfo? OfDrive(string diskId)
+    {
+        string id = diskId;
+        for (int i = 0; i < 4 && id.Length > 0 && !id.StartsWith("PCI\\", StringComparison.OrdinalIgnoreCase); i++) id = ParentDeviceId(id);
+        return id.StartsWith("PCI\\", StringComparison.OrdinalIgnoreCase) && CM_Locate_DevNodeW(out uint dev, id, 0) == 0 ? ReadNode(dev) : null;
+    }
+
     private static PciLinkInfo? ReadNode(uint dev)
     {
         int? Get(uint pid)

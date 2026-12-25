@@ -2442,5 +2442,8 @@
   "report.pc.crashes": "Blue screens: {0}, sudden stops: {1}, as far back as the log of Windows reaches.",
   "report.pc.nothing": "Volt found nothing wrong among what it checks.",
   "report.pc.details": "Full configuration",
-  "report.pc.noCrashes": "No blue screens since {0}; the log of Windows does not reach back further."
+  "report.pc.noCrashes": "No blue screens since {0}; the log of Windows does not reach back further.",
+  "bios.bitlocker": "First find your BitLocker recovery key (aka.ms/myrecoverykey, or \"Manage BitLocker\" in Windows): the Windows drive is encrypted, and after changes in the BIOS Windows may ask for it.",
+  "ds.link": "This drive can do {0} but runs at {1}: the slot or the board sets the limit. If the board has a faster slot, move the drive there.",
+  "ds.encrypted": "The drive is encrypted with BitLocker. That costs speed, small data most of all."
 }
