@@ -1,25 +1,9 @@
 namespace Volt.Windows.Recovery;
 
 /// <summary>What lies directly in one folder of the search result.</summary>
-/// <remarks>Counted once and where the folder is made, in the background: one folder may hold every find, half a million of them.</remarks>
-public sealed class LostFolder
+public sealed record LostFolder(string Name, string Path, List<LostFile> Files)
 {
-    public LostFolder(string name, string path, List<LostFile> files)
-    {
-        (Name, Path, Files) = (name, path, files);
-        foreach (var f in files)
-        {
-            Size += f.Size;
-            if (f.State == LostState.Lost) Lost++; else if (f.State == LostState.Damaged) Damaged++;
-        }
-    }
-
-    public string Name { get; }
-    public string Path { get; }
-    public List<LostFile> Files { get; }
-    public long Size { get; }
-    public int Lost { get; }
-    public int Damaged { get; }
+    public long Size => Files.Sum(f => f.Size);
 }
 
 public static class LostFolders
