@@ -115,7 +115,8 @@ public sealed class GpuStressTest : IDisposable
             var blocks = new List<(ID3D11Buffer Buffer, ID3D11UnorderedAccessView View)>();
             if (_options.Vram)
             {
-                long target = (long)(gpu.AvailableVideoMemory() * Math.Clamp(_options.VramShare, 0.1, 0.9));
+                var (free, total) = SharedMemory.Now();
+                long target = SharedMemory.Target(gpu.AvailableVideoMemory(), _options.VramShare, gpu.Info.Integrated, free, total);
                 try
                 {
                     for (long allocated = 0; (blocks.Count == 0 || allocated + VramBlock <= target) && blocks.Count < VramBlocks; allocated += VramBlock)
