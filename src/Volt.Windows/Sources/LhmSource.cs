@@ -24,6 +24,12 @@ public sealed class LhmSource : ISensorSource
             "Read Rate" => s => s.ReadBytes, "Write Rate" => s => s.WriteBytes, _ => null,
         };
         public bool EverValid { get; set; }
+        /// <summary>Replaced when the sensors are opened anew; null when it was not there any more.</summary>
+        public ISensor? Now { get; set; } = Sensor;
+        /// <summary>Its value was good at the last poll, and for a fan: it turned.</summary>
+        public bool Good { get; set; }
+        public bool Turned { get; set; }
+        public (bool Good, bool Turned) BeforeSleep { get; set; }
     }
 
     /// <summary>
@@ -61,6 +67,47 @@ public sealed class LhmSource : ISensorSource
     private readonly List<Entry> _entries = [];
     private readonly List<IHardware> _hardware = [];
     private readonly List<Drive> _drives = [];
+
+    // ---- waking up ----
+    private readonly Volt.Core.Sampling.WakeWatch _wake = new();
+
+    /// <summary>Of what worked before the sleep something is silent, or every fan of the board seems to stand still.</summary>
+    private bool Missing()
+    {
+        var own = _entries.Where(e => e.DriverBound && e.Drive is null).ToList();
+        var turned = own.Where(e => e.BeforeSleep.Turned).ToList();
+        return own.Any(e => e.BeforeSleep.Good && !e.Good) || turned.Count > 0 && turned.All(e => !e.Turned);
+    }
+
+    /// <summary>
+    /// Opens the processor and the board anew. Drives and graphics cards stay as they are: they answer after sleep, and closing
+    /// the library of AMD in between disturbs the tuning.
+    /// </summary>
+    /// <returns>Sensors found again, and all there were.</returns>
+    public (int Found, int All) OpenAnew()
+    {
+        if (_computer is null) return default;
+        static bool Ours(HardwareType t) => MapDevice(t) is DeviceKind.Cpu or DeviceKind.Motherboard;
+        _hardware.RemoveAll(h => Ours(h.HardwareType));
+        try
+        {
+            (_computer.IsCpuEnabled, _computer.IsMotherboardEnabled) = (false, false);
+            (_computer.IsCpuEnabled, _computer.IsMotherboardEnabled) = (true, true);
+        }
+        catch (Exception) { /* what is missing stays missing; there is another attempt */ }
+        var found = new Dictionary<string, ISensor>(StringComparer.Ordinal);
+        void Add(IHardware h)
+        {
+            _hardware.Add(h);
+            try { h.Update(); } catch (Exception) { /* its sensors stay without values */ }
+            foreach (var s in h.Sensors) found[s.Identifier.ToString()] = s;
+            foreach (var sub in h.SubHardware) Add(sub);
+        }
+        foreach (var h in _computer.Hardware.Where(h => Ours(h.HardwareType)).ToList()) Add(h);
+        var entries = _entries.Where(e => e.Drive is null && Ours(e.Sensor.Hardware.HardwareType)).ToList();
+        foreach (var e in entries) e.Now = found.GetValueOrDefault(e.Sensor.Identifier.ToString());
+        return (entries.Count(e => e.Now is not null), entries.Count);
+    }
 
     // ---- the second graphics card of a laptop ----
     private IHardware? _second;
@@ -296,6 +343,10 @@ public sealed class LhmSource : ISensorSource
 
     public void Poll(long tick, ReadingSink sink)
     {
+        var awake = TimeSpan.FromTicks(Volt.Core.Sampling.AwakeClock.Now());
+        if (_wake.Woke(System.Diagnostics.Stopwatch.GetElapsedTime(0), awake))
+            foreach (var e in _entries) e.BeforeSleep = (e.Good, e.Turned);
+        if (_wake.OpenAnew(Missing(), awake)) OpenAnew();
         bool resting = Resting();
         foreach (var hardware in _hardware)
         {
@@ -315,6 +366,7 @@ public sealed class LhmSource : ISensorSource
         for (int i = 0; i < _entries.Count; i++)
         {
             var entry = _entries[i];
+            (entry.Good, entry.Turned) = (false, false);
             // While a drive does not answer, its last temperature still holds for a while, its speed does not.
             if (entry.Drive is not null && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
             if (entry is { Drive.Outdated: true, Kind: MetricKind.Temperature }) { sink.Add(i, SampleStatus.Stale); continue; }
@@ -326,7 +378,7 @@ public sealed class LhmSource : ISensorSource
             }
 
             float? raw;
-            try { raw = entry.Speed is { } own && entry.Drive!.Speed is { } speed ? (float)own(speed) : entry.Sensor.Value; }
+            try { raw = entry.Speed is { } own && entry.Drive!.Speed is { } speed ? (float)own(speed) : entry.Now?.Value; }
             catch (Exception) { raw = null; }
 
             if (raw is null || !float.IsFinite(raw.Value))
@@ -342,6 +394,7 @@ public sealed class LhmSource : ISensorSource
                 continue;
             }
             entry.EverValid = true;
+            (entry.Good, entry.Turned) = (true, entry.Kind == MetricKind.FanSpeed && value > 0);
             sink.Add(i, value);
         }
     }

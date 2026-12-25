@@ -220,6 +220,24 @@ if (args.Length > 0 && args[0] == "opt-selftest")
 }
 if (args.Length > 0 && args[0] == "record") return Serve.Record(args);
 if (args.Length > 0 && args[0] == "serve") return Serve.Prometheus(args);
+if (args.Length > 0 && args[0] == "reopen")
+{
+    // What Volt does when sensors stay silent after sleep: are they all there again? Only reads.
+    using var source = new Volt.Windows.Sources.LhmSource();
+    source.Open();
+    int Good() { var sink = new Volt.Core.Sampling.ReadingSink(); sink.Begin(0, source.Metrics.Count); source.Poll(0, sink); return sink.ToArrayAndClear().Count(r => r.IsOk); }
+    for (int i = 0; i < 3; i++) { Good(); Thread.Sleep(1000); }
+    Console.WriteLine($"sensors {source.Metrics.Count}, with values {Good()}, driver {source.DriverAvailable}");
+    for (int i = 0; i < 3; i++)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (found, all) = source.OpenAnew();
+        double ms = clock.Elapsed.TotalMilliseconds;
+        Thread.Sleep(1000); Good(); Thread.Sleep(1000);
+        Console.WriteLine($"opened anew in {ms:0} ms: processor and board {found} of {all}, all sensors with values {Good()}, memory {Environment.WorkingSet >> 20} MB");
+    }
+    return 0;
+}
 if (args.Length > 0 && args[0] == "crash")
 {
     foreach (string f in Directory.GetFiles(args[1], "*.dmp"))
