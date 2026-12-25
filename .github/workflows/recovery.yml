@@ -14,6 +14,7 @@ on:
       - 'tools/dev/recovery-floor.py'
       - 'tools/dev/partition-test.ps1'
       - 'tools/dev/copy-test.ps1'
+      - 'tools/dev/move-pull.*'
       - 'tools/dev/save-pull-test.ps1'
       - '.github/workflows/recovery.yml'
   workflow_dispatch:
@@ -126,3 +127,5 @@ jobs:
           $library = Split-Path (Get-ChildItem src/Volt.Windows/bin/Release -Recurse -Filter Volt.Windows.dll | Select-Object -First 1).FullName
           ./tools/dev/move-kill.ps1 -Library $library -Other 'D:\' -Rounds 40 | Tee-Object move.log
           if (-not (Select-String move.log -Pattern 'wrong or not clean 0$') -or -not (Select-String move.log -Pattern 'left behind: 0')) { exit 1 }
+          ./tools/dev/move-pull.ps1 -Library $library | Tee-Object pull.log
+          if (-not (Select-String pull.log -Pattern '^0 lost')) { exit 1 }

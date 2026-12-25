@@ -19,7 +19,7 @@ public class MoveGapTests
         try { test(source, target); }
         finally
         {
-            FolderMover.BeforeSwap = null;
+            FolderMover.BeforeSwap = FolderMover.BeforeDelete = null;
             FolderMover.AllowSameDrive = false;
             if (FolderMover.IsLink(source)) Directory.Delete(source);
             Directory.Delete(root, true);
@@ -71,5 +71,36 @@ public class MoveGapTests
         Assert.False(advice.NoTarget);
         Assert.False(advice.HasAction);
         Assert.Contains("HF_HOME", advice.Text);
+    });
+
+    // ---- the other drive disappears ----
+    private static void Whole(string folder)
+    {
+        Assert.False(FolderMover.IsLink(folder));
+        Assert.Equal(3_000_001, new FileInfo(Path.Combine(folder, "inner", "big.bin")).Length);
+        Assert.Equal("one", File.ReadAllText(Path.Combine(folder, "small.txt")));
+    }
+
+    /// <summary>Until now the good new copy was deleted because the old one "had changed", and with a dead drive that was the last one.</summary>
+    [Fact]
+    public void The_new_copy_stays_when_the_other_drive_disappears_on_the_way_back() => With((source, target) =>
+    {
+        FolderMover.Move(source, target, default);
+        FolderMover.BeforeSwap = () => Directory.Move(target, target + "-unplugged");
+        var r = FolderMover.Restore(source, target, default);
+        Assert.Equal((true, target), (r.Gone, r.Leftover));
+        Whole(source);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_original_stays_when_the_other_drive_disappears_before_it_is_deleted(bool late) => With((source, target) =>
+    {
+        void Unplug() => Directory.Move(target, target + "-unplugged");
+        if (late) FolderMover.BeforeDelete = Unplug; else FolderMover.BeforeSwap = Unplug;
+        Assert.Equal("gone", Assert.Throws<MoveException>(() => FolderMover.Move(source, target, default)).Key);
+        Whole(source);
+        Assert.False(FolderMover.Unfinished(source, target));
     });
 }

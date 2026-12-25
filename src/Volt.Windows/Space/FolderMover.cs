@@ -17,7 +17,8 @@ public sealed class MoveException(string key, string detail = "") : IOException(
 public sealed record MoveProgress(string Phase, long Done, long Total);
 
 /// <param name="Leftover">Old copy that could not be deleted completely, or null.</param>
-public sealed record MoveResult(long Bytes, string? Leftover);
+/// <param name="Gone">The drive with the old copy disappeared at the very end; what was saved there in the last moment is only there.</param>
+public sealed record MoveResult(long Bytes, string? Leftover, bool Gone = false);
 
 /// <summary>
 /// Moves a folder to another drive and leaves a junction at the old path, so programs keep working. The original is
@@ -35,6 +36,9 @@ public static class FolderMover
 
     /// <summary>Called when the copy is verified and the original still in its place; for tests.</summary>
     [ThreadStatic] internal static Action? BeforeSwap;
+
+    /// <summary>Called when the link stands and the original is about to be deleted; for tests.</summary>
+    [ThreadStatic] internal static Action? BeforeDelete;
 
     private sealed record Item(string Relative, long Length, DateTime WriteUtc, FileAttributes Attributes, bool Folder);
 
@@ -55,8 +59,9 @@ public static class FolderMover
         try { Settle(target); Rename(source, old, 15); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            bool there = There(target, items);
             DeleteTree(target);
-            throw new MoveException("busy", ex.Message);
+            throw there ? new MoveException("busy", ex.Message) : new MoveException("gone", Path.GetPathRoot(target)!);
         }
         // Until now a program could still save into the folder, and that would be deleted with the original. Under its new name
         // nobody finds the folder, and no file in it is open, or it could not have been renamed.
@@ -74,7 +79,42 @@ public static class FolderMover
             DeleteTree(target);
             throw;
         }
+        BeforeDelete?.Invoke();
+        // The original is the only copy anybody can reach as long as the other drive does not answer.
+        if (!There(target, items))
+        {
+            Directory.Delete(source, recursive: false);
+            Rename(old, source, 60);
+            throw new MoveException("gone", Path.GetPathRoot(target)!);
+        }
         return new(items.Sum(i => i.Length), DeleteTree(old) ? null : old);
+    }
+
+    /// <summary>
+    /// Whether the drive really gives something of this folder. Names alone prove nothing: for some seconds after a drive has
+    /// been pulled out Windows answers from memory.
+    /// </summary>
+    private static unsafe bool There(string folder, List<Item> items)
+    {
+        try
+        {
+            if (!Directory.Exists(folder)) return false;
+            if (items.Where(i => !i.Folder && i.Length > 0).MaxBy(i => i.Length) is not { } largest) return true;
+            using var file = File.OpenHandle(Path.Combine(folder, largest.Relative), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, (FileOptions)0x20000000);
+            byte* memory = (byte*)NativeMemory.AlignedAlloc(4096, 4096);
+            try { return RandomAccess.Read(file, new Span<byte>(memory, 4096), 0) >= 0; }
+            finally { NativeMemory.AlignedFree(memory); }
+        }
+        catch (FileNotFoundException) { return Directory.Exists(folder); } // deleted by a program, which is a change and no loss of the drive
+        catch (IOException ex) { return (ex.HResult & 0xFFFF) is 32 or 33; } // in use by a program
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>For the message: did it end because a drive is no longer there?</summary>
+    private static bool Lost(IOException ex, string path)
+    {
+        if ((ex.HResult & 0xFFFF) is 21 or 433 or 1006 or 1167) return true;
+        try { return !new DriveInfo(Path.GetPathRoot(path)!).IsReady; } catch (ArgumentException) { return false; }
     }
 
     /// <summary>Brings a moved folder back: the junction is replaced by the real files and the copy on the other drive is removed.</summary>
@@ -93,7 +133,9 @@ public static class FolderMover
         BeforeSwap?.Invoke();
         Directory.Delete(source, recursive: false); // removes the junction only
         // Whatever was saved through the junction meanwhile is in the target alone.
-        if (!Unchanged(target, items))
+        bool unchanged = Unchanged(target, items), gone = !unchanged && !There(target, items);
+        // Without the other drive the new copy is the only one: it has to stay, whatever may have been saved over there.
+        if (!unchanged && !gone)
         {
             CreateJunction(source, target);
             DeleteTree(staged);
@@ -103,12 +145,14 @@ public static class FolderMover
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The files on the other drive are still complete: point to them again.
-            if (Directory.Exists(source)) return new(items.Sum(i => i.Length), target); // back in place, only not certain to be on the drive yet
+            if (Directory.Exists(source)) return new(items.Sum(i => i.Length), target, gone); // back in place, only not certain to be on the drive yet
+            // If they are not, the new copy waits under its other name, and the next start puts it in place.
+            if (gone || !There(target, items)) throw new MoveException("busy", ex.Message);
             CreateJunction(source, target);
             DeleteTree(staged);
             throw new MoveException("busy", ex.Message);
         }
-        return new(items.Sum(i => i.Length), DeleteTree(target) ? null : target);
+        return new(items.Sum(i => i.Length), !gone && DeleteTree(target) ? null : target, gone);
     }
 
     /// <summary>Something of an unfinished move is lying around. Only looks, so it can be asked at every start.</summary>
@@ -351,9 +395,11 @@ public static class FolderMover
             if (!Unchanged(from, items)) throw new MoveException("changed");
             Rename(partial, to, 60);
         }
-        catch
+        catch (Exception ex)
         {
             if (Directory.Exists(partial)) DeleteTree(partial);
+            if (ex is IOException lost and not MoveException)
+                foreach (string side in new[] { to, from }) if (Lost(lost, side)) throw new MoveException("gone", Path.GetPathRoot(side)!);
             throw;
         }
     }
@@ -396,7 +442,10 @@ public static class FolderMover
         var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true, RecurseSubdirectories = false };
         void Visit(string folder)
         {
-            foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options).ToList())
+            List<FileSystemInfo> entries;
+            try { entries = new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options).ToList(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { all = false; return; } // the drive is gone, for example
+            foreach (var info in entries)
             {
                 try
                 {
