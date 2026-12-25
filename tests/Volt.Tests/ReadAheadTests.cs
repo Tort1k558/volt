@@ -24,8 +24,8 @@ public class ReadAheadTests
     private sealed class Gone : MemoryStream
     {
         public Gone() : base(new byte[10_000]) { }
-        public override int Read(Span<byte> buffer) => Position >= 3000 ? throw new DriveGoneException() : base.Read(buffer);
-        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        // The span version of a derived stream comes back to this one.
+        public override int Read(byte[] buffer, int offset, int count) => Position >= 3000 ? throw new DriveGoneException() : base.Read(buffer, offset, count);
     }
 
     [Fact]

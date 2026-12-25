@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **File recovery gives memory back after the search.** On the development PC (470,000 finds) the program took 857 MB when the search had ended, although the finds need 226. Now it is 275 MB, and 703 instead of 856 at the peak.
+- **The search on NTFS is faster on SSDs with a large file table.** Volt read a portion, worked on it and only then asked for the next, so drive and processor waited for each other. The next portions are now read meanwhile. On the development PC, whose table is 5.4 GB large, the search takes 17.3 s instead of 21.
 
 ## [0.157.0-alpha.1] — 2026-12-25
 
