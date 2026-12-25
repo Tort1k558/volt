@@ -32,7 +32,7 @@ public static class VirtualDisk
     }
 
     /// <summary>Stops every WSL distribution, waits for the disk to be released and compacts it. Returns the freed bytes.</summary>
-    public static long StopWslAndCompact(string path, CancellationToken token, Action<double>? progress = null)
+    public static long StopWslAndCompact(string path, CancellationToken token)
     {
         Shell.Run("wsl.exe", "--shutdown", throwOnError: false);
         for (int i = 0; i < 60 && InUse(path); i++)
@@ -41,14 +41,14 @@ public static class VirtualDisk
             Thread.Sleep(500);
         }
         if (InUse(path)) throw new MoveException("diskBusy");
-        return Compact(path, token, progress);
+        return Compact(path, token);
     }
 
     /// <summary>
-    /// Returns the freed bytes. Cancelling ends it at once; the disk stays sound, and what has been freed until then is freed.
+    /// Returns the freed bytes. Cancelling takes some seconds; the disk stays sound and as large as it was. There is no progress
+    /// to show: for this work Windows answers with the same meaningless number from the first moment on.
     /// </summary>
-    /// <param name="progress">0 to 1.</param>
-    public static unsafe long Compact(string path, CancellationToken token = default, Action<double>? progress = null)
+    public static unsafe long Compact(string path, CancellationToken token = default)
     {
         const int pending = 997, aborted = 995, cancelled = 1223;
         const uint metaOperations = 0x00200000;
@@ -71,7 +71,6 @@ public static class VirtualDisk
                     done.WaitOne(200);
                     if (GetVirtualDiskOperationProgress(handle, work, out var state) is not 0 and var failed) { error = failed; break; }
                     error = (int)state.Status;
-                    if (error is pending && state.Total > 0) progress?.Invoke(Math.Clamp((double)state.Current / state.Total, 0, 1));
                     if (error is pending && token.IsCancellationRequested && !asked) asked = CancelIoEx(handle, work);
                 }
             }

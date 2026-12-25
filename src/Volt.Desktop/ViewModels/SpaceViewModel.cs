@@ -248,7 +248,8 @@ public sealed class SpaceViewModel : PageViewModel
         if (advice.Finding.Kind == "docker" && VirtualDisk.DockerRunning()) { Status = Loc.T("space.text.docker.running"); return Task.CompletedTask; }
         return RunAsync(Loc.T("space.confirm.compact"), token =>
         {
-            long freed = VirtualDisk.StopWslAndCompact(advice.Finding.Path, token, p => Ui(() => { Progress = p * 100; Phase = Loc.F("space.phase.compact", (p * 100).ToString("0", Loc.Instance.Localizer.Culture)); }));
+            Ui(() => Phase = Loc.T("space.phase.compact"));
+            long freed = VirtualDisk.StopWslAndCompact(advice.Finding.Path, token);
             return freed >= 1 << 20 ? Loc.F("space.done.compact", ValueFormatter.Bytes(freed, Loc.Instance.Localizer.Culture)) : Loc.T("space.done.compactNothing");
         }, "space.compact.cancelled");
     }

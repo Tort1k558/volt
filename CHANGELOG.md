@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Compacting the disk of Docker or WSL can really be cancelled.** The button was there, but nothing happened before Windows had finished. The disk stays intact. Windows does not tell how far it is, and the page now says so.
+
+### Tested
+- On servers of GitHub a virtual disk is compacted, cancelled at three moments, and Volt is killed at six (`tools/dev/compact-test.ps1`): every file on it is right each time, and compacting again works. It has a Windows file system; a disk of Linux was not at hand.
+
 ## [0.155.0-alpha.1] — 2026-12-25
 
 ### Fixed
