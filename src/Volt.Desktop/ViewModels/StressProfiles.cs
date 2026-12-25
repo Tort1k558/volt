@@ -30,6 +30,7 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
         if (host && cpuErrors > 0) return ("bad", "cpuErrors");
         if (Gpu && gpuErrors > 0) return ("bad", "gpuErrors");
         if ((host && cpu == StressStopReason.Temperature) || (Gpu && gpu == GpuStressStop.Temperature)) return ("warn", "hot");
+        if ((host && cpu == StressStopReason.SensorLost) || (Gpu && gpu == GpuStressStop.SensorLost)) return ("warn", "sensor");
         if (host && cpu == StressStopReason.OutOfMemory) return ("warn", "memory");
         if ((host && cpu is StressStopReason.Error or StressStopReason.None)
             || (Gpu && gpu is GpuStressStop.Error or GpuStressStop.None or GpuStressStop.Failed)) return ("warn", "partial");

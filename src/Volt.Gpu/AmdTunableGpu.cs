@@ -60,7 +60,7 @@ public sealed class AmdTunableGpu(AmdTuning tuning, GpuAdapterInfo adapter, Func
 
         TuneOutcome Outcome() => test.Status().ComputeErrors > 0 ? TuneOutcome.Errors : reason switch
         {
-            GpuStressStop.Error => TuneOutcome.Errors, GpuStressStop.DeviceLost or GpuStressStop.Failed => TuneOutcome.DriverReset, GpuStressStop.Temperature => TuneOutcome.TooHot, _ => TuneOutcome.Ok,
+            GpuStressStop.Error => TuneOutcome.Errors, GpuStressStop.DeviceLost or GpuStressStop.Failed => TuneOutcome.DriverReset, GpuStressStop.Temperature => TuneOutcome.TooHot, GpuStressStop.SensorLost => TuneOutcome.Cancelled, _ => TuneOutcome.Ok,
         };
         static TuneRun Bad(TuneOutcome o) => new(o, 0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
         TuneRun? Wait(TimeSpan time)

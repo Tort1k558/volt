@@ -23,6 +23,8 @@ public class StabilityTests
     [InlineData(StressStopReason.Temperature, GpuStressStop.User, 0, 0, "hot")]
     [InlineData(StressStopReason.User, GpuStressStop.Temperature, 0, 0, "hot")]
     [InlineData(StressStopReason.OutOfMemory, GpuStressStop.User, 0, 0, "memory")]
+    [InlineData(StressStopReason.SensorLost, GpuStressStop.User, 0, 0, "sensor")]
+    [InlineData(StressStopReason.User, GpuStressStop.SensorLost, 0, 0, "sensor")]
     [InlineData(StressStopReason.User, GpuStressStop.User, 0, 0, "stopped")]
     [InlineData(StressStopReason.TimeLimit, GpuStressStop.TimeLimit, 1, 0, "cpuErrors")]
     [InlineData(StressStopReason.TimeLimit, GpuStressStop.TimeLimit, 0, 1, "gpuErrors")]

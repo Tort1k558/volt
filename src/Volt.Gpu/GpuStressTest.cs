@@ -17,7 +17,7 @@ public sealed class GpuStressOptions
     public bool Bursts { get; init; }
 }
 
-public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed }
+public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed, SensorLost }
 
 public sealed class GpuStressStatus
 {
@@ -56,12 +56,14 @@ public sealed class GpuStressTest : IDisposable
     private volatile GpuStressStop _stop;
     private string? _detail;
     private double? _lastTemperature;
+    private readonly Volt.Core.Sampling.TemperatureGuard _guard;
 
     public GpuStressTest(GpuAdapterInfo adapter, GpuStressOptions options, Func<double?>? temperature = null)
     {
         _adapter = adapter;
         _options = options;
         _temperature = temperature ?? (() => null);
+        _guard = new(options.TemperatureLimit, Volt.Core.Sampling.TemperatureGuard.Silence);
     }
 
     public event Action<GpuStressStop>? Stopped;
@@ -219,7 +221,8 @@ public sealed class GpuStressTest : IDisposable
                     double? t = null;
                     try { t = _temperature(); } catch (Exception) { }
                     _lastTemperature = t;
-                    if (t >= _options.TemperatureLimit) Finish(GpuStressStop.Temperature);
+                    var answer = _guard.Check(t, _clock.Elapsed);
+                    if (answer != Volt.Core.Sampling.GuardAnswer.GoOn) Finish(answer == Volt.Core.Sampling.GuardAnswer.TooHot ? GpuStressStop.Temperature : GpuStressStop.SensorLost);
                 }
             }
 

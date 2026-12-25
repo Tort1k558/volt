@@ -2432,5 +2432,9 @@
   "appcrash.title.since": "Program crashes since {0}:",
   "crash.stat.apps.since": "program crashes since {0}",
   "mem.released": "Other programs needed memory, so {0} were given back and not tested to the end.",
-  "mem.noRoom": "There is too little free memory for a test. Close other programs and try again."
+  "mem.noRoom": "There is too little free memory for a test. Close other programs and try again.",
+  "stress.stop.SensorLost": "Stopped: the temperature could no longer be read.",
+  "gpustress.stop.SensorLost": "Stopped: the temperature could no longer be read.",
+  "stab.v.sensor": "Stopped: the temperature is unknown",
+  "stab.v.sensor.advice": "The sensor fell silent under load, and without it Volt cannot protect the PC from heat. Restart Volt and try again. If it happens again, close other monitoring programs."
 }

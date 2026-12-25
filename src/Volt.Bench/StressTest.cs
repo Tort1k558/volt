@@ -15,6 +15,8 @@ public sealed class StressOptions
     public bool StopOnError { get; init; } = true;
     /// <summary>Stops the test when the reported CPU temperature reaches this value, °C.</summary>
     public double TemperatureLimit { get; init; } = 95;
+    /// <summary>The test ends when a temperature that was known is missing for this long.</summary>
+    public TimeSpan SensorSilence { get; init; } = Volt.Core.Sampling.TemperatureGuard.Silence;
     public int Threads { get; init; } = Environment.ProcessorCount;
     /// <summary>
     /// Only one core works at a time and therefore boosts to its highest clock. Too low a voltage shows here first; under
@@ -25,7 +27,7 @@ public sealed class StressOptions
     public TimeSpan? CoreTime { get; init; }
 }
 
-public enum StressStopReason { None = 0, User = 1, TimeLimit = 2, Error = 3, Temperature = 4, OutOfMemory = 5 }
+public enum StressStopReason { None = 0, User = 1, TimeLimit = 2, Error = 3, Temperature = 4, OutOfMemory = 5, SensorLost = 6 }
 
 /// <param name="Core">Physical core counted from 0 as in the BIOS; -1 = unknown.</param>
 public sealed record StressError(DateTime Utc, string Worker, string Kind, string Detail, int Core = -1);
@@ -314,6 +316,7 @@ public sealed class StressTest : IDisposable
 
     private void Watchdog(CancellationToken token)
     {
+        var guard = new Volt.Core.Sampling.TemperatureGuard(_options.TemperatureLimit, _options.SensorSilence);
         while (!token.WaitHandle.WaitOne(500))
         {
             if (_clock.Elapsed >= _options.Duration)
@@ -324,9 +327,9 @@ public sealed class StressTest : IDisposable
             double? t = null;
             try { t = _temperature(); } catch (Exception) { /* no sensor */ }
             _lastTemperature = t;
-            if (t is { } celsius && celsius >= _options.TemperatureLimit)
+            if (guard.Check(t, _clock.Elapsed) is var answer && answer != Volt.Core.Sampling.GuardAnswer.GoOn)
             {
-                RequestStop(StressStopReason.Temperature);
+                RequestStop(answer == Volt.Core.Sampling.GuardAnswer.TooHot ? StressStopReason.Temperature : StressStopReason.SensorLost);
                 break;
             }
         }

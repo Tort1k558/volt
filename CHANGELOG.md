@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.146.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Load tests end when the temperature can no longer be read.** The temperature limit protects nothing when the sensor falls silent during the test, and until now the load simply went on. After ten seconds without a temperature that was known before, Volt stops and says why. This applies to the processor, the graphics card and automatic tuning. Without any sensor from the beginning everything stays as it was: Volt warns and runs.
+- **Old values no longer pass for present ones when reading the sensors hangs.** Volt compared the age of a value with the last reading and not with the clock, so the last temperature would have stayed "fresh" for ever, on every page and for the temperature limit. After five seconds without any reading, values now count as outdated.
+
+### Tested
+- With sensors that fall silent on purpose: the processor load really ends. For the graphics card the same rule is used, but such a run was not made. A sensor that really hangs was not at hand.
+
+### По-русски
+- **Проверки под нагрузкой останавливаются, если температура перестала читаться**: без датчика лимит перегрева не защищает.
+- Если опрос датчиков завис, Volt больше не выдаёт старые значения за текущие.
+
 ## [0.145.0-alpha.1] — 2026-12-25
 
 ### Fixed
