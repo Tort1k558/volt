@@ -84,11 +84,23 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
             throw new IOException($"The drive did not tell its size (error {error}).");
         }
         Length = length;
-        if (Rotating != false) return;
-        const uint overlapped = 0x40000000;
-        _together = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, overlapped, IntPtr.Zero);
+        Rotating = Query(_handle, 7) is { } told ? told != 0 : null;
+        if (Rotating == true) return;
+        // Measured on servers of GitHub. FAT32 gains nothing from many reads at the same time and is read a quarter to a half slower
+        // that way. exFAT gains a third and more, so there it is worth finding out what the drive is when it does not tell.
+        var begin = new byte[Align];
+        try { RandomAccess.Read(_handle, begin, 0); } catch (IOException) { return; }
+        var kind = KindOf(begin);
+        if (kind == "fat" || Rotating is null && (kind != "exfat" || Measured())) return;
+        if (Rotating == false) Gap = 4 << 10;
+        // Now and not when it is needed: opening empties the caches of Windows, and later there would be something in them.
+        _together = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // overlapped
         if (_together.IsInvalid) { _together.Dispose(); _together = null; }
     }
+
+    /// <summary>"exfat", "fat" or "" for everything else, by the first sector.</summary>
+    internal static string KindOf(ReadOnlySpan<byte> sector) => sector.Slice(3, 8).SequenceEqual("EXFAT   "u8) ? "exfat"
+        : sector.Slice(82, 5).SequenceEqual("FAT32"u8) || sector.Slice(54, 3).SequenceEqual("FAT"u8) ? "fat" : "";
 
     public long Length { get; }
     public long BadBytes => _reader.Zeros;
@@ -103,14 +115,54 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     public int Parallel => _together is null ? 1 : 16;
 
     /// <summary>True when Windows tells the drive which space is free: deleted data is then usually gone at once.</summary>
-    public bool? Trim => Query(8) is { } b ? b != 0 : null;
-    public bool? Rotating => Query(7) is { } b ? b != 0 : null;
+    public bool? Trim => Query(_handle, 8) is { } b ? b != 0 : null;
+    /// <summary>Null when the drive does not tell; usual for sticks and memory cards.</summary>
+    public bool? Rotating { get; }
 
-    private byte? Query(uint property)
+    /// <summary>
+    /// It pays to read over a gap of this size instead of asking twice. Half a megabyte for a hard disk, whose heads have to
+    /// move; an SSD is fastest with exact requests: on a SATA one reading over 24 KB took twice as long as over 4 KB.
+    /// </summary>
+    public int Gap { get; private set; } = 512 << 10;
+
+    /// <summary>A dozen short reads all over the drive, and one long: heads need ten milliseconds for each, a stick less than two.</summary>
+    /// <returns>True when it behaves like a hard disk, or when something went wrong: then the careful way is right.</returns>
+    private bool Measured()
+    {
+        const int reads = 12, large = 4 << 20;
+        if (Length < 64L << 20) return true;
+        try
+        {
+            var times = new double[reads];
+            var buffer = new byte[large];
+            for (int i = 0; i < reads; i++)
+            {
+                // Not one after the other, so that no cache of the drive helps.
+                long at = Length / (reads + 1) * (i * 5 % reads + 1) / Align * Align, began = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (RandomAccess.Read(_handle, buffer.AsSpan(0, Align), at) <= 0) return true;
+                times[i] = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+            }
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            int n = RandomAccess.Read(_handle, buffer, Length / 2 / Align * Align);
+            (bool jumps, Gap) = Judge(times, n / Math.Max(0.01, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds));
+            return jumps;
+        }
+        catch (IOException) { return true; } // it may be failing; nothing more is tried
+    }
+
+    /// <param name="bytesPerMs">Speed of a long read.</param>
+    internal static (bool Jumps, int Gap) Judge(double[] times, double bytesPerMs)
+    {
+        double usual = times.Order().ElementAt(times.Length / 2);
+        // In the time of one request so much could have been read on.
+        return usual > 4 ? (true, 512 << 10) : (false, (int)Math.Clamp(usual * bytesPerMs, 4 << 10, 128 << 10) / Align * Align);
+    }
+
+    private static byte? Query(SafeFileHandle device, uint property)
     {
         uint* query = stackalloc uint[3] { property, 0, 0 };
         byte* answer = stackalloc byte[12];
-        return DeviceIoControl(_handle, 0x002D1400, query, 12, answer, 12, out uint got, IntPtr.Zero) && got >= 9 ? answer[8] : null;
+        return DeviceIoControl(device, 0x002D1400, query, 12, answer, 12, out uint got, IntPtr.Zero) && got >= 9 ? answer[8] : null;
     }
 
     public void Read(long offset, Span<byte> buffer)

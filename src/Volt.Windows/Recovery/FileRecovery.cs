@@ -148,7 +148,7 @@ public sealed class FileRecovery : IDisposable
         var sizes = files.Select(f => f.Size).ToHashSet();
         table.RemoveAll(f => sizes.Contains(f.Size) && better.Contains(Key(f)));
         Tidy();
-        Assess(volume, table, _image ? 8 : drive?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep);
+        Assess(volume, table, _image ? 8 : drive?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep, drive?.Gap ?? 0);
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
         volume.SearchUnclaimed = true;
@@ -291,7 +291,7 @@ public sealed class FileRecovery : IDisposable
     }
 
     // ---- judgement ----
-    internal static void Assess(LostVolume volume, List<LostFile> files, int parallel, Action<double> progress, CancellationToken token, FreeSweep? sweep = null)
+    internal static void Assess(LostVolume volume, List<LostFile> files, int parallel, Action<double> progress, CancellationToken token, FreeSweep? sweep = null, int gap = 0)
     {
         // Two lost files can claim the same place: the one written last is what is there now.
         var claims = files.SelectMany(f => f.Extents.Where(e => e.Offset >= 0).Select(e => (e.Offset, End: e.Offset + e.Length, File: f))).OrderBy(c => c.Offset).ToList();
@@ -313,7 +313,7 @@ public sealed class FileRecovery : IDisposable
             active.Add(c);
         }
 
-        Judgement.Run(volume, files, covered, sweep, parallel, progress, token);
+        Judgement.Run(volume, files, covered, sweep, parallel, progress, token, gap);
     }
 
     // ---- content of the free space ----
