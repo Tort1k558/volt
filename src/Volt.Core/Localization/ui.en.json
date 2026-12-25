@@ -1914,7 +1914,7 @@
   "rec.save.n": "Save {0} ({1})…",
   "rec.target": "Where to save? Choose another drive",
   "rec.sameDrive": "Choose a folder on another drive: saving here could overwrite the very files you want back.",
-  "rec.space": "There is not enough space: {0} are needed.",
+  "rec.space": "There is not enough room there: {0} are needed, {1} are free. Choose another drive or fewer files.",
   "rec.saving": "Saving: {0}",
   "rec.saved": "Saved: {0}. Checked and intact: {1}.",
   "rec.saved.unsure": "Could not be checked: {0}, open them yourself.",
@@ -1926,7 +1926,7 @@
   "rec.state.Damaged": "Damaged",
   "rec.state.Lost": "Lost",
   "rec.place.unknown": "Folder unknown",
-  "rec.place.content": "Found by content, the name is lost",
+  "rec.place.content": "by its content",
   "rec.why.bin": "It is still in the recycle bin.",
   "rec.why.shadow": "A shadow copy of Windows still has it.",
   "rec.why.whole": "Its place is untouched and the beginning fits the type.",
@@ -1941,7 +1941,7 @@
   "rec.folder.count": "Files: {0}",
   "rec.folder.about": "Can be saved: {0}, damaged: {1}.",
   "rec.folder.lost": "Lost: {0}.",
-  "rec.path.search": "Files from all folders",
+  "rec.path.search": "From all folders: {0}",
   "rec.up": "Up",
   "rec.enter": "Open  ›",
   "nav.dpc": "Crackling and hitches",
@@ -2468,5 +2468,6 @@
   "drivers.date.windows": "part of Windows",
   "health.gpudriver.none.title": "No driver for the graphics card is installed",
   "health.gpudriver.none.detail": "Windows uses \"{0}\", which only shows a picture. Games and video run on the processor and stutter.",
-  "health.gpudriver.none.advice": "Install the driver from the site of AMD, NVIDIA or Intel, or of the maker of your laptop."
+  "health.gpudriver.none.advice": "Install the driver from the site of AMD, NVIDIA or Intel, or of the maker of your laptop.",
+  "rec.preview.phone": "Windows could not show this picture. For HEIC and AVIF it needs the extensions \"HEIF Image Extensions\" and \"HEVC Video Extensions\" from the Microsoft Store. An empty preview does not mean that the photo is damaged: save it and open it on the phone, for example."
 }

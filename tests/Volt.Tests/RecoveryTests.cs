@@ -934,6 +934,20 @@ public class RecoveryTests
         Assert.Empty(Volt.Desktop.ViewModels.RecoveryViewModel.Load(F("b.jpg", screen)).Text);
     }
 
+    /// <summary>Without its extension Windows opens no HEIC, and the empty preview looked as if every photo of an iPhone were lost.</summary>
+    [Theory]
+    [InlineData("a.heic", "heic", true)]
+    [InlineData("a.avif", "avif", true)]
+    [InlineData("a.heic", "\0\0\0\0", false)] // its beginning is gone: nothing to be hopeful about
+    public void An_empty_preview_of_a_phone_picture_is_explained(string name, string brand, bool explained)
+    {
+        var data = new byte[5000];
+        if (brand[0] != '\0') { data[3] = 24; System.Text.Encoding.ASCII.GetBytes("ftyp" + brand).CopyTo(data, 4); }
+        var (picture, text) = Volt.Desktop.ViewModels.RecoveryViewModel.Load(new LostFile { Name = name, Size = data.Length, Source = LostSource.FileTable, Blocks = new MemorySource(data), Extents = [new(0, data.Length)] });
+        Assert.Null(picture);
+        Assert.Equal(explained, text.Length > 0);
+    }
+
     /// <summary>Saving to the searched drive overwrites what is to be saved. A share of this PC is the same drive in disguise.</summary>
     [Fact]
     public void The_searched_drive_is_recognised_behind_a_share()

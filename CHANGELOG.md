@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.178.0-alpha.1] — 2026-12-25
+
+### Changed
+- File recovery tells how many files fit the search. Nobody could see how many pictures a day had.
+- While files are being saved, File recovery tells how long it will still take, as it does for the search. When there is not enough room, it says how much is free.
+
+### Fixed
+- **An empty preview of HEIC and AVIF photos is explained.** Windows shows them only with extensions from the Microsoft Store. Without them the place stayed empty, as if every photo of an iPhone were damaged.
+
+### Tested
+- The page was drawn on a server of GitHub with made-up finds and a real HEIC file, on a Windows without the extensions for it. The time left was drawn with made-up numbers, not measured during a long saving.
+- The check of a list with half a million finds measured the first start of a fresh server and failed now and then. It now warms up first; the limit is the same.
+
+### По-русски
+- **Пустой просмотр фото с iPhone (HEIC) и AVIF объясняется**: Windows нужны для них расширения из Microsoft Store, само фото может быть целым.
+- Видно, сколько файлов подошло под поиск, сколько осталось до конца сохранения и сколько места свободно, если его не хватает.
+
 ## [0.177.0-alpha.1] — 2026-12-25
 
 ### Changed

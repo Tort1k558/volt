@@ -415,7 +415,7 @@ public sealed class RecoveryViewModel : PageViewModel
     /// <summary>Without words to look for the result is shown folder by folder, otherwise as one list.</summary>
     private bool Browsing => string.IsNullOrWhiteSpace(FilterText) && OrderKey.Length == 0;
     public bool CanGoUp => HasResult && Browsing && _path.Length > 0;
-    public string PathText => !HasResult ? "" : !Browsing ? Loc.T("rec.path.search") : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? Loc.T("rec.path.top") : "\\" + _path;
+    public string PathText => !HasResult ? "" : !Browsing ? Loc.F("rec.path.search", _matches.ToString("N0", C)) : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? Loc.T("rec.path.top") : "\\" + _path;
     private void Go(string path) { _path = path; _ = FilterAsync(); }
 
     private async Task FilterAsync()
@@ -512,6 +512,12 @@ public sealed class RecoveryViewModel : PageViewModel
                 from.CopyTo(copy);
                 copy.Position = 0;
                 try { return (Decode(copy), ""); }
+                catch (Exception) when (file.Extension is "heic" or "heif" or "avif")
+                {
+                    // Windows needs an extension for these, and without it an empty place looks as if the photo were lost.
+                    var begin = copy.GetBuffer().AsSpan(0, (int)Math.Min(4096, copy.Length));
+                    return (null, FileCheck.HeaderFits(file.Extension, begin) == true ? Loc.T("rec.preview.phone") : "");
+                }
                 catch (Exception) when (EmbeddedPicture.Expected(file.Extension))
                 {
                     // Windows does not know this camera. The small picture inside would be faster every time, but it lies in
@@ -557,15 +563,16 @@ public sealed class RecoveryViewModel : PageViewModel
         {
             long need = files.Sum(f => f.Size);
             if (_recovery.Refuses(files, folder)) { Outcome = Loc.T("rec.sameDrive"); return; }
-            if (FileRecovery.FreeSpace(folder) is { } free && free < need + (100 << 20)) { Outcome = Loc.F("rec.space", ValueFormatter.Bytes(need, C)); return; }
+            if (FileRecovery.FreeSpace(folder) is { } free && free < need + (100 << 20)) { Outcome = Loc.F("rec.space", ValueFormatter.Bytes(need, C), ValueFormatter.Bytes(free, C)); return; }
             folder = FileRecovery.OwnFolder(folder, Loc.F("rec.folder.own", DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { Outcome = Loc.F("rec.failed", ex.Message); return; }
         using var source = new CancellationTokenSource();
         _run = source;
         _saving = true;
-        Outcome = _savedTo = "";
+        Outcome = _savedTo = Left = "";
         Percent = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         Changed();
         long last = 0;
         var recovery = _recovery;
@@ -575,7 +582,7 @@ public sealed class RecoveryViewModel : PageViewModel
             long now = Environment.TickCount64;
             if (now - Interlocked.Read(ref last) < 100) return;
             Interlocked.Exchange(ref last, now);
-            Ui(() => { if (!_saving) return; Percent = done * 100; Status = Loc.F("rec.saving", name); });
+            Ui(() => { if (!_saving) return; Percent = done * 100; Status = Loc.F("rec.saving", name); Left = LeftText(clock.Elapsed, done); });
         }, source.Token, damaged));
         _work = work;
         try
@@ -590,7 +597,7 @@ public sealed class RecoveryViewModel : PageViewModel
             foreach (var row in _rows) row.Refresh();
         }
         catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }
-        finally { _run = null; _saving = false; Status = ""; Changed(); }
+        finally { _run = null; _saving = false; Status = Left = ""; Changed(); }
     }
 
     /// <summary>Selects everything that can be saved (tests).</summary>
