@@ -39,4 +39,17 @@ public class LostKindTests
 
     [Fact]
     public void A_drawing_for_programs_is_no_photo() => Assert.Equal("other", LostFile.KindOf("svg", 5000));
+
+    private static List<string> Open(string path, params string[] folders) =>
+        LostFolders.Open(folders.Select(f => new LostFile { Name = "a", Folder = f, Source = LostSource.FileTable }), path).Folders.Select(f => $"{f.Name}={f.Path}").ToList();
+
+    [Fact]
+    public void Folders_with_nothing_but_one_folder_in_them_are_one_step()
+    {
+        Assert.Equal([@"Users\anna\Pictures=Users\anna\Pictures"], Open("", @"Users\anna\Pictures\Sea", @"users\Anna\Pictures\Snow", @"Users\anna\Pictures"));
+        Assert.Equal([@"Sea\2025=Users\anna\Pictures\Sea\2025", @"Snow=Users\anna\Pictures\Snow"], Open(@"Users\anna\Pictures", @"Users\anna\Pictures\Sea\2025", @"Users\anna\Pictures\Snow"));
+        Assert.Equal(["a=a"], Open("", "a", @"a\b\c")); // something lies directly in it
+        Assert.Equal(["ab=ab", @"abc\d=abc\d"], Open("", "ab", @"abc\d"));
+        Assert.Equal(["x=x"], Open("", @"x\one", @"x\on"));
+    }
 }

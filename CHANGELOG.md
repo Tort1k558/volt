@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Fewer clicks to the finds in File recovery.** Folders that hold nothing but one other folder are shown as one line, like `Users\anna\Pictures`, and opened with one click.
+- In the order "Newest" the list shows when a file was last changed, which is what it is sorted by. It showed the time of deletion, and looked unsorted. The top of the folders is called "Whole drive" instead of `\`.
+
 ## [0.159.0-alpha.1] — 2026-12-25
 
 ### Fixed

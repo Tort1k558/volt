@@ -47,7 +47,8 @@ public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewMode
         : file!.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown")) : "\\" + file.Folder;
     public string Size { get; } = ValueFormatter.Bytes(folder?.Size ?? file!.Size, C);
     /// <summary>When it was deleted, if anybody knows, otherwise when it was last changed.</summary>
-    public string Date => file?.DeletedUtc is { } gone ? DeletedText(gone.ToLocalTime(), file.DeletionKnown, DateTime.Now, C) : file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
+    /// <remarks>In the order of the last change the list would look unsorted next to dates of deletion.</remarks>
+    public string Date => owner.ByChange ? file?.ModifiedUtc is { } changed ? Loc.F("rec.modifiedAt", changed.ToLocalTime().ToString("d", C)) : "" : file?.DeletedUtc is { } gone ? DeletedText(gone.ToLocalTime(), file.DeletionKnown, DateTime.Now, C) : file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
     internal static string DeletedText(DateTime at, DeletionTime known, DateTime now, System.Globalization.CultureInfo culture) => known == DeletionTime.NotBefore ? Loc.F("rec.deletedAfter", at.ToString("d", culture))
         : Loc.F("rec.deletedAt", known == DeletionTime.Minute && at.Date == now.Date ? at.ToString("t", culture) : at.ToString("d", culture));
     public string State => file is null ? "" : Loc.T("rec.state." + file.State);
@@ -96,6 +97,8 @@ public sealed class RecoveryViewModel : PageViewModel
     private bool _content, _lost, _saving;
     private int _kind, _matches, _previewNumber, _filterNumber;
     private string _path = "";
+    /// <summary>The way that led here; one step can go several folders deep.</summary>
+    private readonly Stack<string> _above = new();
     private double _percent;
     private BitmapSource? _picture;
 
@@ -111,8 +114,8 @@ public sealed class RecoveryViewModel : PageViewModel
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
         FinishCommand = new RelayCommand(() => { _finish?.Cancel(); Raise(nameof(CanFinish)); Raise(nameof(StopText)); CommandManager.InvalidateRequerySuggested(); }, () => CanFinish);
         SelectAllCommand = new RelayCommand(() => { bool all = Shown.Any(f => !_selected.Contains(f)); Select(Shown, all); foreach (var row in _rows) row.Refresh(); }, () => _rows.Count > 0 && !Running);
-        EnterCommand = new RelayCommand(p => { if ((p as LostRow ?? Current)?.Folder is { } folder) Go(folder.Path); });
-        UpCommand = new RelayCommand(() => Go(LostFolders.Parent(_path)), () => CanGoUp);
+        EnterCommand = new RelayCommand(p => { if ((p as LostRow ?? Current)?.Folder is { } folder) { _above.Push(_path); Go(folder.Path); } });
+        UpCommand = new RelayCommand(() => Go(_above.TryPop(out string? above) ? above : LostFolders.Parent(_path)), () => CanGoUp);
         SaveCommand = new RelayCommand(ChooseAndSave, () => _selected.Count > 0 && !Running);
         OpenCommand = new RelayCommand(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_savedTo}\"")), () => _savedTo.Length > 0);
         AgainCommand = new RelayCommand(Reset, () => !Running);
@@ -341,6 +344,7 @@ public sealed class RecoveryViewModel : PageViewModel
         _rows = [];
         Shown = [];
         _path = "";
+        _above.Clear();
         _filterNumber++;
         Current = null;
         Status = Outcome = _savedTo = "";
@@ -368,6 +372,7 @@ public sealed class RecoveryViewModel : PageViewModel
     /// <summary>"Recently deleted" is offered only when the time is known for at least one file. The list itself stays: a new one would clear the choice in the box.</summary>
     public ObservableCollection<OrderChoice> OrderChoices { get; } = [new(""), new("newest"), new("largest")];
     public int Order { get => _order; set { if (value >= 0 && Set(ref _order, value)) _ = FilterAsync(); } }
+    internal bool ByChange => OrderKey == "newest";
     private string OrderKey => _order < OrderChoices.Count ? OrderChoices[_order].Key : "";
     private void OfferOrders()
     {
@@ -410,7 +415,7 @@ public sealed class RecoveryViewModel : PageViewModel
     /// <summary>Without words to look for the result is shown folder by folder, otherwise as one list.</summary>
     private bool Browsing => string.IsNullOrWhiteSpace(FilterText) && OrderKey.Length == 0;
     public bool CanGoUp => HasResult && Browsing && _path.Length > 0;
-    public string PathText => !HasResult ? "" : !Browsing ? Loc.T("rec.path.search") : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : "\\" + _path;
+    public string PathText => !HasResult ? "" : !Browsing ? Loc.T("rec.path.search") : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? Loc.T("rec.path.top") : "\\" + _path;
     private void Go(string path) { _path = path; _ = FilterAsync(); }
 
     private async Task FilterAsync()
