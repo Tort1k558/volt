@@ -71,6 +71,9 @@ public sealed class RecoveryViewModel : PageViewModel
 
     private FileRecovery? _recovery;
     private RecoveryResult? _result;
+    /// <summary>Counted once in the background; the window asks for them again and again.</summary>
+    private int _listedLost;
+    private bool _deletionKnown;
     private CancellationTokenSource? _run, _finish;
     private bool _sweeping;
     /// <summary>Reading the drive takes hours; what has been found so far can be shown at any time.</summary>
@@ -266,9 +269,9 @@ public sealed class RecoveryViewModel : PageViewModel
         var now = DateTime.UtcNow;
         LostFile F(string name, string folder, long kb, double days, DeletionTime known, LostState state, double age) => new()
         { Name = name, Folder = folder, Size = kb * 1024, Source = LostSource.FileTable, DeletedUtc = now.AddDays(-days), DeletionKnown = known, ModifiedUtc = now.AddDays(-days - age), State = state };
-        _result = new(files ?? [F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
+        await TakeAsync(new(files ?? [F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
             F("Report 2026.docx", "Documents\\Work", 312, 0.02, DeletionTime.Minute, LostState.Whole, 3), F("budget.xlsx", "Documents", 88, 2, DeletionTime.Day, LostState.Likely, 40),
-            F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], false, true, 0, 0);
+            F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], false, true, 0, 0));
         OfferOrders();
         await CountKindsAsync();
         _order = Math.Max(0, OrderChoices.ToList().FindIndex(o => o.Key == order));
@@ -321,7 +324,7 @@ public sealed class RecoveryViewModel : PageViewModel
             var found = await work;
             // The surest finds first, then the newest. A million entries take a moment, so not on this thread.
             await Task.Run(() => found.Files.Sort((a, b) => a.State != b.State ? a.State.CompareTo(b.State) : Nullable.Compare(b.DeletedUtc ?? b.ModifiedUtc, a.DeletedUtc ?? a.ModifiedUtc)));
-            _result = found;
+            await TakeAsync(found);
             _recovery = recovery;
             Status = "";
             OfferOrders();
@@ -374,11 +377,17 @@ public sealed class RecoveryViewModel : PageViewModel
     public int Order { get => _order; set { if (value >= 0 && Set(ref _order, value)) _ = FilterAsync(); } }
     internal bool ByChange => OrderKey == "newest";
     private string OrderKey => _order < OrderChoices.Count ? OrderChoices[_order].Key : "";
+    private async Task TakeAsync(RecoveryResult result)
+    {
+        (_listedLost, _deletionKnown) = await Task.Run(() => (result.Files.Count(f => f.State == LostState.Lost), result.Files.Any(f => f.DeletedUtc is not null)));
+        _result = result;
+    }
+
     private void OfferOrders()
     {
         _order = 0;
         Raise(nameof(Order));
-        bool known = _result?.Files.Any(f => f.DeletedUtc is not null) == true, offered = OrderChoices[1].Key == "deleted";
+        bool known = _result is not null && _deletionKnown, offered = OrderChoices[1].Key == "deleted";
         if (known && !offered) OrderChoices.Insert(1, new("deleted"));
         else if (!known && offered) OrderChoices.RemoveAt(1);
     }
@@ -398,7 +407,7 @@ public sealed class RecoveryViewModel : PageViewModel
         get
         {
             if (_result is null) return "";
-            int listed = _result.Files.Count(f => f.State == LostState.Lost), lost = listed + _result.LostUnlisted;
+            int listed = _listedLost, lost = listed + _result.LostUnlisted;
             string s = Loc.F("rec.summary", (_result.Files.Count - listed).ToString("N0", C), lost.ToString("N0", C));
             if (_result.Hidden > 0) s += " " + Loc.F("rec.summary.hidden", _result.Hidden.ToString("N0", C));
             if (_result.BadBytes > 0) s += " " + Loc.T("rec.summary.bad");
@@ -459,7 +468,7 @@ public sealed class RecoveryViewModel : PageViewModel
     public string PreviewText { get => _text; private set => Set(ref _text, value); }
     private string AboutFolder(LostFolder g)
     {
-        int whole = g.Files.Count(f => f.State is LostState.Whole or LostState.Likely), damaged = g.Files.Count(f => f.State == LostState.Damaged), lost = g.Files.Count - whole - damaged;
+        int damaged = g.Damaged, lost = g.Lost, whole = g.Files.Count - damaged - lost;
         return Loc.F("rec.folder.about", whole.ToString("N0", C), damaged.ToString("N0", C)) + (lost > 0 ? " " + Loc.F("rec.folder.lost", lost.ToString("N0", C)) : "");
     }
     public string Explanation => About + (Current?.File is { LetterTold: true } ? "\n\n" + Loc.T("rec.why.letter") : "");

@@ -61,4 +61,12 @@ public class LostKindTests
         Assert.Equal(["jpg-0004.jpg", "jpg-0002.jpg", "jpg-0001.jpg", "jpg-0003.jpg"], LostFolders.Open(files, LostFolders.Unknown).Files.Select(f => f.Name));
         Assert.Equal(["b.jpg", "a.jpg"], LostFolders.Open(files, "Sea").Files.Select(f => f.Name)); // a real folder keeps its order
     }
+
+    [Fact]
+    public void A_folder_knows_what_it_holds()
+    {
+        LostFile F(long size, LostState state) => new() { Name = "a.jpg", Folder = "Sea\\2026", Size = size, State = state, Source = LostSource.FileTable };
+        var folder = Assert.Single(LostFolders.Open([F(1, LostState.Whole), F(20, LostState.Likely), F(300, LostState.Damaged), F(4000, LostState.Lost), F(50000, LostState.Lost)], "").Folders);
+        Assert.Equal((5, 54321L, 1, 2), (folder.Files.Count, folder.Size, folder.Damaged, folder.Lost));
+    }
 }
