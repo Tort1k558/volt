@@ -14,4 +14,16 @@ public class DriveKindTests
     [InlineData(3, 400, false, 128)]
     public void Sticks_are_told_from_hard_disks_by_their_answers(double ms, double megabytesPerSecond, bool jumps, int gapKB) =>
         Assert.Equal((jumps, gapKB << 10), VolumeSource.Judge(Times(ms), megabytesPerSecond * 1000));
+
+    [Theory]
+    [InlineData(3, "EXFAT   ", "exfat")]
+    [InlineData(82, "FAT32   ", "fat")]
+    [InlineData(54, "FAT16   ", "fat")]
+    [InlineData(3, "NTFS    ", "")]
+    public void The_file_system_decides_how_a_drive_is_read(int at, string mark, string kind)
+    {
+        var sector = new byte[512];
+        System.Text.Encoding.ASCII.GetBytes(mark).CopyTo(sector, at);
+        Assert.Equal(kind, VolumeSource.KindOf(sector));
+    }
 }

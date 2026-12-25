@@ -148,9 +148,7 @@ public sealed class FileRecovery : IDisposable
         var sizes = files.Select(f => f.Size).ToHashSet();
         table.RemoveAll(f => sizes.Contains(f.Size) && better.Contains(Key(f)));
         Tidy();
-        if (drive is not null) drive.AtOnce = true;
         Assess(volume, table, _image ? 8 : drive?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep, drive?.Gap ?? 0);
-        if (drive is not null) drive.AtOnce = false;
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
         volume.SearchUnclaimed = true;

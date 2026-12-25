@@ -68,7 +68,6 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     /// volume again and again is no way out: Windows empties its caches each time, which took a second each on exFAT.
     /// </summary>
     private readonly SafeFileHandle? _together;
-    private volatile bool _atOnce;
     private readonly GentleReader _reader;
 
     /// <param name="device">"\\.\D:", "\\?\Volume{...}" or "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1"; no backslash at the end.</param>
@@ -86,18 +85,22 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
         }
         Length = length;
         Rotating = Query(_handle, 7) is { } told ? told != 0 : null;
-        if (Rotating ?? Measured()) return;
+        if (Rotating == true) return;
+        // Measured on servers of GitHub. FAT32 gains nothing from many reads at the same time and is read a quarter to a half slower
+        // that way. exFAT gains a third and more, so there it is worth finding out what the drive is when it does not tell.
+        var begin = new byte[Align];
+        try { RandomAccess.Read(_handle, begin, 0); } catch (IOException) { return; }
+        var kind = KindOf(begin);
+        if (kind == "fat" || Rotating is null && (kind != "exfat" || Measured())) return;
         if (Rotating == false) Gap = 4 << 10;
         // Now and not when it is needed: opening empties the caches of Windows, and later there would be something in them.
         _together = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // overlapped
         if (_together.IsInvalid) { _together.Dispose(); _together = null; }
     }
 
-    /// <summary>
-    /// Set while many places are read at the same time. For one after the other the ordinary handle is faster: reading the tables
-    /// of a FAT32 drive took 15 % longer with the other one.
-    /// </summary>
-    public bool AtOnce { get => _atOnce; set => _atOnce = value && _together is not null; }
+    /// <summary>"exfat", "fat" or "" for everything else, by the first sector.</summary>
+    internal static string KindOf(ReadOnlySpan<byte> sector) => sector.Slice(3, 8).SequenceEqual("EXFAT   "u8) ? "exfat"
+        : sector.Slice(82, 5).SequenceEqual("FAT32"u8) || sector.Slice(54, 3).SequenceEqual("FAT"u8) ? "fat" : "";
 
     public long Length { get; }
     public long BadBytes => _reader.Zeros;
@@ -184,7 +187,7 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
 
     private void Raw(long offset, Span<byte> buffer)
     {
-        var handle = _atOnce ? _together! : _handle;
+        var handle = _together ?? _handle;
         for (int done = 0; done < buffer.Length;)
         {
             int n = RandomAccess.Read(handle, buffer[done..], offset + done);

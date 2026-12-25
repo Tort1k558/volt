@@ -490,7 +490,6 @@ internal sealed class NtfsVolume : LostVolume
         int nextSweep = portion, swept = 0;
         var continued = new Dictionary<long, List<Entry>>();
         long total = Math.Min(TableBytes, _table.Sum(e => e.Length)) / _record;
-        if (Source is VolumeSource { Parallel: > 1 } many) many.AtOnce = true;
         using var table = new ReadAhead(() => new ExtentStream(Source, _table, total * _record), total * _record, Math.Max(4 << 20, _record) / _record * _record, (Source as VolumeSource)?.Parallel > 1 ? 4 : 1);
         for (long number = 0; number < total;)
         {
