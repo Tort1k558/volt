@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **File recovery puts films together that were written at the same time as another one.** Action and dash cameras write a large and a small film together, so their pieces alternate on the card. FAT32 forgets the pieces when a file is deleted, and Volt took what lay next: none of three such films came back. It now reads the index inside the film (MP4, MOV, LRV with H.264, H.265 or MPEG-4) and looks where its pictures really begin. MEASURED
+
 ## [0.185.0-alpha.1] — 2026-12-26
 
 ### Added

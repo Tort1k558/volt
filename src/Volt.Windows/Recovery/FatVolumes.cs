@@ -472,10 +472,13 @@ internal sealed class FatVolume : LostVolume
             progress(Math.Min(0.8, done / (done + 1.0 + queue.Count + seeds.Count)));
         }
 
-        foreach (var ((item, path, _), start) in Locate(pending, anchors, token))
+        var located = Locate(pending, anchors, token);
+        var starts = located.Select(l => l.Start).ToHashSet();
+        foreach (var ((item, path, _), start) in located)
         {
             bool gone = !Exists(start) || _fat[start] != 0;
             var linked = Linked(start, item.Size);
+            if (linked is null && !gone && FilmPieces.Has(LostFile.ExtensionOf(item.Name))) linked = Film(start, item.Size, starts, token);
             result.Add(new LostFile
             {
                 Name = item.Name, LetterTold = item.LetterTold, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
@@ -608,6 +611,17 @@ internal sealed class FatVolume : LostVolume
         while (low < high) { int mid = (low + high) / 2; if (sorted[mid].Time < time) low = mid + 1; else high = mid; }
         if (low == sorted.Count) return sorted[^1];
         return low == 0 || sorted[low].Time - time <= time - sorted[low - 1].Time ? sorted[low] : sorted[low - 1];
+    }
+
+    /// <summary>The clusters of a film that was written together with another one; null when it lies in one piece or cannot be told.</summary>
+    private List<uint>? Film(uint start, long size, HashSet<uint> starts, CancellationToken token)
+    {
+        // The other film is usually much smaller. Whatever lies further away than this would take too long to find.
+        long most = size / Cluster * 3 + 4096;
+        var free = new List<uint>();
+        for (uint c = start; Exists(c) && free.Count < most; c++) if (_fat[c] == 0) free.Add(c);
+        var pieces = new FilmPieces((n, offset, to) => Source.Read(Offset(free[n]) + offset, to), free.Count, Cluster, n => n > 0 && starts.Contains(free[n])).Find(size, token);
+        return pieces?.Select(n => free[n]).ToList();
     }
 
     private List<Extent> Follow(uint start, long size)
