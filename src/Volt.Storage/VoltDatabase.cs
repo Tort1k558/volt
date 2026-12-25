@@ -573,10 +573,17 @@ public sealed class VoltDatabase : IDisposable
             lock (_lock)
             {
                 if (PackedCount(sessionId) == 0) return any; // deleted meanwhile
-                using var cmd = Command("DELETE FROM present_frames WHERE rowid IN (SELECT rowid FROM present_frames WHERE session_id=$s LIMIT 5000);");
+                using var cmd = Command("DELETE FROM present_frames WHERE rowid IN (SELECT rowid FROM present_frames WHERE session_id=$s LIMIT 2000);");
                 cmd.Parameters.AddWithValue("$s", sessionId);
-                if (cmd.ExecuteNonQuery() == 0) { Execute("PRAGMA incremental_vacuum(2000);"); return any || !done; }
-                Execute("PRAGMA incremental_vacuum(200);");
+                if (cmd.ExecuteNonQuery() == 0)
+                {
+                    // Now the room goes back to the drive, a little at a time as well.
+                    using var free = Command("PRAGMA freelist_count;");
+                    long pages = Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture);
+                    if (pages > 0) Execute("PRAGMA incremental_vacuum(100);");
+                    // A database from before incremental freeing keeps its pages for later recordings.
+                    if (pages == 0 || Convert.ToInt64(free.ExecuteScalar(), CultureInfo.InvariantCulture) >= pages) return any || !done;
+                }
             }
             Thread.Sleep(5);
         }
