@@ -557,15 +557,16 @@ public sealed class RecoveryViewModel : PageViewModel
         {
             long need = files.Sum(f => f.Size);
             if (_recovery.Refuses(files, folder)) { Outcome = Loc.T("rec.sameDrive"); return; }
-            if (FileRecovery.FreeSpace(folder) is { } free && free < need + (100 << 20)) { Outcome = Loc.F("rec.space", ValueFormatter.Bytes(need, C)); return; }
+            if (FileRecovery.FreeSpace(folder) is { } free && free < need + (100 << 20)) { Outcome = Loc.F("rec.space", ValueFormatter.Bytes(need, C), ValueFormatter.Bytes(free, C)); return; }
             folder = FileRecovery.OwnFolder(folder, Loc.F("rec.folder.own", DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { Outcome = Loc.F("rec.failed", ex.Message); return; }
         using var source = new CancellationTokenSource();
         _run = source;
         _saving = true;
-        Outcome = _savedTo = "";
+        Outcome = _savedTo = Left = "";
         Percent = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         Changed();
         long last = 0;
         var recovery = _recovery;
@@ -575,7 +576,7 @@ public sealed class RecoveryViewModel : PageViewModel
             long now = Environment.TickCount64;
             if (now - Interlocked.Read(ref last) < 100) return;
             Interlocked.Exchange(ref last, now);
-            Ui(() => { if (!_saving) return; Percent = done * 100; Status = Loc.F("rec.saving", name); });
+            Ui(() => { if (!_saving) return; Percent = done * 100; Status = Loc.F("rec.saving", name); Left = LeftText(clock.Elapsed, done); });
         }, source.Token, damaged));
         _work = work;
         try
@@ -590,7 +591,7 @@ public sealed class RecoveryViewModel : PageViewModel
             foreach (var row in _rows) row.Refresh();
         }
         catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }
-        finally { _run = null; _saving = false; Status = ""; Changed(); }
+        finally { _run = null; _saving = false; Status = Left = ""; Changed(); }
     }
 
     /// <summary>Selects everything that can be saved (tests).</summary>

@@ -1914,7 +1914,7 @@
   "rec.save.n": "Save {0} ({1})…",
   "rec.target": "Where to save? Choose another drive",
   "rec.sameDrive": "Choose a folder on another drive: saving here could overwrite the very files you want back.",
-  "rec.space": "There is not enough space: {0} are needed.",
+  "rec.space": "There is not enough room there: {0} are needed, {1} are free. Choose another drive or fewer files.",
   "rec.saving": "Saving: {0}",
   "rec.saved": "Saved: {0}. Checked and intact: {1}.",
   "rec.saved.unsure": "Could not be checked: {0}, open them yourself.",

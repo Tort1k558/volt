@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - File recovery tells how many files fit the search. Nobody could see how many pictures a day had.
+- While files are being saved, File recovery tells how long it will still take, as it does for the search. When there is not enough room, it says how much is free.
 
 ## [0.177.0-alpha.1] — 2026-12-25
 
