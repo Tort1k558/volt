@@ -67,16 +67,13 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     /// For many reads at the same time, on drives that gain from it. Ordinary handles do one after the other, and opening a
     /// volume again and again is no way out: Windows empties its caches each time, which took a second each on exFAT.
     /// </summary>
-    private SafeFileHandle? _together;
-    private readonly bool _jumps;
-    private readonly string _device;
+    private readonly SafeFileHandle? _together;
     private volatile bool _atOnce;
     private readonly GentleReader _reader;
 
     /// <param name="device">"\\.\D:", "\\?\Volume{...}" or "\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1"; no backslash at the end.</param>
     public VolumeSource(string device)
     {
-        _device = device;
         _reader = new(Raw, Alive);
         _handle = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
         if (_handle.IsInvalid) { int error = Marshal.GetLastWin32Error(); _handle.Dispose(); throw new IOException($"The drive could not be opened (error {error})."); }
@@ -89,27 +86,18 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
         }
         Length = length;
         Rotating = Query(_handle, 7) is { } told ? told != 0 : null;
-        _jumps = Rotating ?? Measured();
+        if (Rotating ?? Measured()) return;
         if (Rotating == false) Gap = 4 << 10;
+        // Now and not when it is needed: opening empties the caches of Windows, and later there would be something in them.
+        _together = CreateFile(device, 0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // overlapped
+        if (_together.IsInvalid) { _together.Dispose(); _together = null; }
     }
 
     /// <summary>
     /// Set while many places are read at the same time. For one after the other the ordinary handle is faster: reading the tables
-    /// of a FAT32 drive took 15 % longer with the other one, which is therefore opened only when it is needed.
+    /// of a FAT32 drive took 15 % longer with the other one.
     /// </summary>
-    public bool AtOnce
-    {
-        get => _atOnce;
-        set
-        {
-            if (value && !_jumps && _together is null)
-            {
-                var handle = CreateFile(_device, 0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero); // overlapped
-                if (handle.IsInvalid) handle.Dispose(); else _together = handle;
-            }
-            _atOnce = value && _together is not null;
-        }
-    }
+    public bool AtOnce { get => _atOnce; set => _atOnce = value && _together is not null; }
 
     public long Length { get; }
     public long BadBytes => _reader.Zeros;
@@ -121,7 +109,7 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
     IReadOnlyList<(long From, long To)> ICopySource.TakeBack() => _reader.TakeBack();
     void ICopySource.MakeSure() => _reader.MakeSure();
     /// <summary>How many reads at the same time make sense.</summary>
-    public int Parallel => _jumps ? 1 : 16;
+    public int Parallel => _together is null ? 1 : 16;
 
     /// <summary>True when Windows tells the drive which space is free: deleted data is then usually gone at once.</summary>
     public bool? Trim => Query(_handle, 8) is { } b ? b != 0 : null;

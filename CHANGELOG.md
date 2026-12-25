@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **File recovery is faster on sticks, cards and SSDs that do not tell what they are.** Volt read them as carefully as a hard disk, one place after the other. It now measures a dozen short reads first; only what answers as slowly as a hard disk is treated like one. MEASURED
+
 ## [0.173.0-alpha.1] — 2026-12-25
 
 ### Fixed
