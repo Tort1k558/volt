@@ -45,7 +45,7 @@ public static class VirtualDisk
     }
 
     /// <summary>
-    /// Returns the freed bytes. Cancelling takes some seconds; the disk stays sound and as large as it was. There is no progress
+    /// Returns the freed bytes. Cancelling is not immediate: Windows ends its first stage, most of the time, before it listens. The disk stays sound and as large as it was. There is no progress
     /// to show: for this work Windows answers with the same meaningless number from the first moment on.
     /// </summary>
     public static unsafe long Compact(string path, CancellationToken token = default)

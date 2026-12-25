@@ -7,7 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **Cleaning no longer fails when a program keeps a folder in Temp to itself.** One such folder ended the whole analysis with an error. It is now left alone together with what belongs to it, and the rest is cleaned.
-- **Compacting the disk of Docker or WSL can really be cancelled.** The button was there, but nothing happened before Windows had finished. The disk stays intact. Windows does not tell how far it is, and the page now says so.
+- **Compacting the disk of Docker or WSL can be cancelled.** The button was there, but Volt ignored it until everything was finished. It is still not immediate, because Windows first ends the stage it is in: in the test 9.5 s of 11.7. The disk stays intact. Windows does not tell how far it is, and the page now says both.
 
 ### Tested
 - On servers of GitHub a virtual disk is compacted, cancelled at three moments, and Volt is killed at six (`tools/dev/compact-test.ps1`): every file on it is right each time, and compacting again works. It has a Windows file system; a disk of Linux was not at hand.
