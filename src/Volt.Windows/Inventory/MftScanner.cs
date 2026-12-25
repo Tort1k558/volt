@@ -247,7 +247,7 @@ public static unsafe class MftScanner
             {
                 var v = Value(a);
                 if (v.Length >= 32)
-                    foreach (int o in new ReadOnlySpan<int>([0, 8, 24])) activity = Math.Max(activity, BinaryPrimitives.ReadInt64LittleEndian(v[o..]));
+                    activity = FileDates.Newest(BinaryPrimitives.ReadInt64LittleEndian(v), BinaryPrimitives.ReadInt64LittleEndian(v[8..]), BinaryPrimitives.ReadInt64LittleEndian(v[24..]), DateTime.UtcNow.ToFileTimeUtc());
             }
             else if (type == AttrList) partOnly = true;
             else if (type == AttrName && resident)

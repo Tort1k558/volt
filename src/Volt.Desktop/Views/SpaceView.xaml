@@ -227,7 +227,7 @@
                     </DockPanel>
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
                         <Button DockPanel.Dock="Right" Content="{i:T space.reveal}" Command="{Binding RevealCommand}"/>
-                        <TextBlock Text="{i:T space.hint}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock Text="{Binding Hint}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap"/>
                     </DockPanel>
                     <Grid Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
                         <Grid.ColumnDefinitions>

@@ -60,7 +60,7 @@ internal static unsafe class FolderReader
         // few, so Windows is asked about each, and about everything else that seems to take nothing; not about files in the
         // cloud, for which that is true. Up to about 1 KB lies in the file table itself.
         if (!folder && ((attributes & FileAttributes.SparseFile) != 0 || allocated == 0 && length > 1024) && ((int)attributes & 0x441000) == 0 && OnDrive(Path.Combine(folderPath, name.ToString())) is { } real) allocated = real;
-        list.Add(new(folder || allocated >= DiskUsage.MiB ? name.ToString() : null, folder, (attributes & FileAttributes.ReparsePoint) != 0, length, allocated, Time(e, 96), Math.Max(Time(e, 8), Math.Max(Time(e, 16), Time(e, 24)))));
+        list.Add(new(folder || allocated >= DiskUsage.MiB ? name.ToString() : null, folder, (attributes & FileAttributes.ReparsePoint) != 0, length, allocated, Time(e, 96), FileDates.Newest(Time(e, 8), Time(e, 24), Time(e, 16), DateTime.UtcNow.ToFileTimeUtc())));
     }
 
     /// <summary>What a file takes on the drive; null when Windows does not tell.</summary>
@@ -75,8 +75,8 @@ internal static unsafe class FolderReader
         .Select(i =>
         {
             long length = i is FileInfo f ? f.Length : 0;
-            var times = new[] { i.CreationTimeUtc, i.LastWriteTimeUtc, i.LastAccessTimeUtc }.Max();
-            return new FolderEntry(i.Name, i is DirectoryInfo, (i.Attributes & FileAttributes.ReparsePoint) != 0, length, length, 0, times.Year > 1601 ? times.ToFileTimeUtc() : 0);
+            static long Ticks(DateTime t) => t.Year > 1601 ? t.ToFileTimeUtc() : 0;
+            return new FolderEntry(i.Name, i is DirectoryInfo, (i.Attributes & FileAttributes.ReparsePoint) != 0, length, length, 0, FileDates.Newest(Ticks(i.CreationTimeUtc), Ticks(i.LastWriteTimeUtc), Ticks(i.LastAccessTimeUtc), DateTime.UtcNow.ToFileTimeUtc()));
         }).ToList();
 
     private static Exception Error(int code, string path) => code is 5 or 1314 ? new UnauthorizedAccessException(path) : new IOException($"{path}: error {code}", unchecked((int)0x80070000 | code));
