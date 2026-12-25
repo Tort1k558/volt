@@ -3,6 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.155.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Moving a folder back no longer deletes a complete copy when the other drive disappears.** Volt first copies the folder back and checks it, then looks whether anything has changed on the other drive. When that drive did not answer any more, Volt took this for a change and deleted the new copy. The files were still on the other drive, but if it had died for good, they would have been lost. A complete copy now stays, whichever drive disappears.
+- Before the original is deleted after a move, Volt reads from the new drive once more. If it does not answer, everything goes back to where it was.
+- When a drive disappears on the way, the message says so, names the drive, and says where the files are.
+
+### Tested
+- On servers of GitHub a real volume is pulled out at seven moments of a move and of the way back (`tools/dev/move-pull.ps1`, now with every change of recovery and moving). 0.154 deleted the complete copy in two of them; this version keeps all files in all seven.
+
+### По-русски
+- **При возврате перенесённой папки готовая копия больше не удаляется, если другой диск пропал.** Если бы тот диск умер насовсем, файлы были бы потеряны.
+- Перед удалением оригинала Volt ещё раз читает файлы с нового диска.
+
 ## [0.154.0-alpha.1] — 2026-12-25
 
 ### Fixed
