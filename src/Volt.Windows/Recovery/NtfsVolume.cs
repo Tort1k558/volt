@@ -16,7 +16,8 @@ internal abstract class LostVolume(IBlockSource source)
     public bool AlsoExisting { get; set; }
 
     private static readonly string[] SystemRoots = ["Windows", "Windows.old", "ProgramData", "Program Files", "Program Files (x86)", "System Volume Information", "$Extend", "$WinREAgent", "$WINDOWS.~BT", "Recovery", "PerfLogs"];
-    private static readonly string[] SystemParts = ["\\AppData\\", "\\node_modules\\", "\\.git\\", "\\__pycache__\\", "\\.vs\\", "\\.cache\\", "\\.nuget\\", "\\obj\\", "\\Temp\\", "\\shadercache\\"];
+    private static readonly string[] SystemParts = ["\\AppData\\", "\\node_modules\\", "\\.git\\", "\\__pycache__\\", "\\.vs\\", "\\.cache\\", "\\.nuget\\", "\\obj\\", "\\Temp\\", "\\shadercache\\",
+        "\\site-packages\\", "\\dist-packages\\", "\\.venv\\", "\\.gradle\\", "\\.m2\\", "\\.pnpm-store\\", "\\.yarn\\"];
 
     /// <summary>Files nobody has made by hand.</summary>
     internal static bool IsSystem(string folder, string name)
@@ -581,7 +582,7 @@ internal sealed class NtfsVolume : LostVolume
                 }
                 bool drop = OnlyPersonal && (final || place.Known || IsSystemAnywhere(place.Path, file.Name)) && (IsSystem(place.Path, file.Name)
                     // Without its folder nobody can tell whose file it was; then only the usual kinds of personal files are listed.
-                    || !place.Known && LostFile.KindOf(LostFile.ExtensionOf(file.Name)) == "other");
+                    || !place.Known && LostFile.KindOf(LostFile.ExtensionOf(file.Name), file.Size) == "other");
                 if (drop) { Hidden++; continue; }
                 if (final)
                 {
