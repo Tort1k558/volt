@@ -183,28 +183,53 @@ public sealed class FileRecovery : IDisposable
         try { folders = WindowsIdentity.GetCurrent().User is { } user && Directory.Exists(Path.Combine(bin, user.Value)) ? [Path.Combine(bin, user.Value)] : Directory.Exists(bin) && root.Length > 3 ? [bin] : []; }
         catch (Exception) { return list; }
         foreach (string folder in folders)
-            try
-            {
-                var sizes = new DirectoryInfo(folder).EnumerateFiles("$R*").ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
-                foreach (string info in Directory.EnumerateFiles(folder, "$I*"))
-                {
-                    if (RecycleInfo.Parse(File.ReadAllBytes(info)) is not { } r) continue;
-                    string content = Path.Combine(folder, "$R" + Path.GetFileName(info)[2..]);
-                    string relative = r.Path.Length > 2 && r.Path[1] == ':' ? r.Path[2..].Trim('\\') : r.Path.Trim('\\');
-                    if (sizes.TryGetValue(Path.GetFileName(content), out var single)) Add(single, Path.GetFileName(relative), Path.GetDirectoryName(relative) ?? "", r.DeletedUtc, info);
-                    else if (Directory.Exists(content))
-                        foreach (var f in new DirectoryInfo(content).EnumerateFiles("*", new System.IO.EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 }))
-                            Add(f, f.Name, Path.Combine(relative, Path.GetDirectoryName(Path.GetRelativePath(content, f.FullName)) ?? ""), r.DeletedUtc, null);
-                }
-            }
+            try { list.AddRange(BinFolder(folder)); }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
         return list;
+    }
+
+    /// <summary>
+    /// The bin of one user. For every deleted thing there are two: "$R..." is the thing itself, "$I..." a note with its name and
+    /// place. Each stands for itself: one that cannot be read must not hide the others. Without a readable note the Explorer does
+    /// not show a thing at all; here it is listed under the name it has in the bin.
+    /// </summary>
+    internal static List<LostFile> BinFolder(string folder)
+    {
+        var list = new List<LostFile>();
+        var there = new DirectoryInfo(folder).EnumerateFileSystemInfos("$R*").ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (string note in Directory.EnumerateFiles(folder, "$I*").ToList())
+        {
+            string name = "$R" + Path.GetFileName(note)[2..];
+            if (!there.TryGetValue(name, out var thing)) continue;
+            (string Path, long Size, DateTime? DeletedUtc)? read = null;
+            try { read = RecycleInfo.Parse(File.ReadAllBytes(note)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (read is not { } r) continue;
+            there.Remove(name);
+            string relative = r.Path.Length > 2 && r.Path[1] == ':' ? r.Path[2..].Trim('\\') : r.Path.Trim('\\');
+            Take(thing, relative, r.DeletedUtc, note, known: true);
+        }
+        foreach (var thing in there.Values) Take(thing, thing.Name, null, null, known: false);
+        return list;
+
+        void Take(FileSystemInfo thing, string relative, DateTime? deleted, string? note, bool known)
+        {
+            if (thing is FileInfo single) { Add(single, Path.GetFileName(relative), Path.GetDirectoryName(relative) ?? "", deleted, note, known); return; }
+            var open = new Stack<DirectoryInfo>([(DirectoryInfo)thing]);
+            while (open.TryPop(out var d))
+                try
+                {
+                    foreach (var entry in d.EnumerateFileSystemInfos("*", new System.IO.EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }))
+                        if (entry is FileInfo f) Add(f, f.Name, Path.Combine(relative, Path.GetDirectoryName(Path.GetRelativePath(thing.FullName, f.FullName)) ?? ""), deleted, null, known);
+                        else if ((entry.Attributes & FileAttributes.ReparsePoint) == 0) open.Push((DirectoryInfo)entry); // a link would lead to files that were never deleted
+                }
+                catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
 
         // Size and date come with the listing of the folder; asking for every file would take a minute on a hard disk.
-        void Add(FileInfo f, string name, string folder, DateTime? deleted, string? info)
+        void Add(FileInfo f, string name, string place, DateTime? deleted, string? note, bool known) => list.Add(new LostFile
         {
-            list.Add(new LostFile { Name = name, Folder = folder, Size = f.Length, ModifiedUtc = f.LastWriteTimeUtc, DeletedUtc = deleted, Source = LostSource.RecycleBin, State = LostState.Whole, LivePath = f.FullName, InfoPath = info });
-        }
+            Name = name, Folder = place, FolderUnknown = !known, Size = f.Length, ModifiedUtc = f.LastWriteTimeUtc, DeletedUtc = deleted, Source = LostSource.RecycleBin, State = LostState.Whole, LivePath = f.FullName, InfoPath = note,
+        });
     }
 
     // ---- shadow copies ----
