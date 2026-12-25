@@ -148,12 +148,14 @@ public static class TweakCatalog
         {
             Id = "memintegrity", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Restart,
             AlreadyInEffect = () => DeviceGuardState.Read().Hvci == false,
+            Refused = () => DeviceGuardState.Read().Hvci == true && DeviceGuardState.RestartedSince(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity"),
             Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", 0)],
         },
         new RegistryTweak
         {
             Id = "vbs", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Restart,
             AlreadyInEffect = () => DeviceGuardState.Read().Vbs == false,
+            Refused = () => DeviceGuardState.Read().Vbs == true && DeviceGuardState.RestartedSince(@"SYSTEM\CurrentControlSet\Control\DeviceGuard"),
             Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\DeviceGuard", "EnableVirtualizationBasedSecurity", 0)],
         },
         new RegistryTweak

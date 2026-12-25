@@ -116,6 +116,22 @@ public sealed class UpdatePauseTweak : Tweak
 /// <summary>What Windows actually runs (Win32_DeviceGuard): VBS status and the security services in use.</summary>
 public static class DeviceGuardState
 {
+    /// <summary>
+    /// Whether Windows has been restarted after the key was last written. Before that a changed setting has had no chance yet;
+    /// afterwards a protection that still runs is locked by the firmware or demanded by something else.
+    /// </summary>
+    internal static bool RestartedSince(string path)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(path);
+        return key is not null && LastWrite(key) is { } written && written < DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+    }
+
+    internal static DateTime? LastWrite(RegistryKey key) =>
+        RegQueryInfoKey(key.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out long time) == 0 ? DateTime.FromFileTimeUtc(time) : null;
+
+    [System.Runtime.InteropServices.DllImport("advapi32.dll", EntryPoint = "RegQueryInfoKeyW")]
+    private static extern int RegQueryInfoKey(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, IntPtr type, IntPtr typeLength, IntPtr reserved, IntPtr keys, IntPtr longestKey, IntPtr longestType, IntPtr values, IntPtr longestName, IntPtr longestValue, IntPtr security, out long lastWrite);
+
     /// <summary>(VbsRunning, HvciRunning); null values when Windows does not say.</summary>
     public static (bool? Vbs, bool? Hvci) Read()
     {

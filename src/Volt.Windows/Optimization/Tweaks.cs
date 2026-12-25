@@ -50,6 +50,8 @@ public sealed class RegistryTweak : Tweak
     public Func<bool>? Applicable { get; init; }
     /// <summary>When it returns true, the desired effect is already in place whatever the registry says.</summary>
     public Func<bool>? AlreadyInEffect { get; init; }
+    /// <summary>When it returns true, the values are set and Windows does not follow them.</summary>
+    public Func<bool>? Refused { get; init; }
 
     internal static RegistryKey Root(RegistryHive hive) => RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
 
@@ -87,7 +89,7 @@ public sealed class RegistryTweak : Tweak
             var current = key?.GetValue(v.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
             if (!Same(current, v.Data)) return TweakState.NotApplied;
         }
-        return TweakState.Applied;
+        return Refused?.Invoke() == true ? TweakState.NotApplied : TweakState.Applied;
     }
 
     internal static bool Same(object? current, object desired) => current switch
