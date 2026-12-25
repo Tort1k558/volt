@@ -300,7 +300,7 @@ public sealed partial class SystemViewModel : PageViewModel
         foreach (var s in Sections)
         {
             sb.AppendLine().AppendLine("== " + s.Title + " ==");
-            foreach (var r in s.Rows) sb.AppendLine($"{r.ReportLabel}: {r.Value}");
+            foreach (var r in s.Rows) sb.AppendLine(Volt.Desktop.Services.PrivateData.Clean($"{r.ReportLabel}: {r.Value}"));
         }
         return sb.ToString();
     }
@@ -331,7 +331,7 @@ public sealed partial class SystemViewModel : PageViewModel
 
     private string AsHtml()
     {
-        static string E(string s) => WebUtility.HtmlEncode(s);
+        static string E(string s) => WebUtility.HtmlEncode(Volt.Desktop.Services.PrivateData.Clean(s));
         var sb = new StringBuilder();
         sb.Append("<!DOCTYPE html><html lang=\"").Append(E(Loc.Instance.Language)).Append("\"><head><meta charset=\"utf-8\"><title>Volt — ").Append(E(Loc.T("nav.system"))).Append("</title><style>")
           .Append(":root{color-scheme:light dark}body{font:14px/1.5 \"Segoe UI\",system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px}h2{border-bottom:1px solid #8888;padding-bottom:4px;margin-top:28px}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:3px 8px;border-bottom:1px solid #8884}th{width:32%;font-weight:600;opacity:.8}")

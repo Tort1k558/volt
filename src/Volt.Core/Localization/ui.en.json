@@ -1065,7 +1065,7 @@
   "games.col.date": "Date",
   "games.col.duration": "Length",
   "report.pc.button": "PC report…",
-  "report.pc.hint": "One HTML file with configuration, health check, disks, blue screens, the latest benchmark and recordings — for forums and support. No serial numbers, user or computer names.",
+  "report.pc.hint": "One HTML file for forums and support: what is wrong comes first, then details and the configuration. Without serial numbers and without your name and the name of the PC.",
   "report.pc.title": "PC report",
   "report.pc.created": "Created {0} with Volt {1}.",
   "report.pc.building": "Building the PC report…",
@@ -2436,5 +2436,10 @@
   "stress.stop.SensorLost": "Stopped: the temperature could no longer be read.",
   "gpustress.stop.SensorLost": "Stopped: the temperature could no longer be read.",
   "stab.v.sensor": "Stopped: the temperature is unknown",
-  "stab.v.sensor.advice": "The sensor fell silent under load, and without it Volt cannot protect the PC from heat. Restart Volt and try again. If it happens again, close other monitoring programs."
+  "stab.v.sensor.advice": "The sensor fell silent under load, and without it Volt cannot protect the PC from heat. Restart Volt and try again. If it happens again, close other monitoring programs.",
+  "report.pc.main": "What matters",
+  "report.pc.pc": "PC",
+  "report.pc.crashes": "Blue screens: {0}, sudden stops: {1}, as far back as the log of Windows reaches.",
+  "report.pc.nothing": "Volt found nothing wrong among what it checks.",
+  "report.pc.details": "Full configuration"
 }

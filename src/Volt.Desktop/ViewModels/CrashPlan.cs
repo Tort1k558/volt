@@ -93,6 +93,14 @@ public sealed partial class CrashesViewModel
         };
     }
 
+    /// <summary>Suspects with evidence for the report, without the page.</summary>
+    internal List<CrashSuspectCard> Investigate(List<CrashInfo> crashes)
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        if (crashes.Count == 0) return [];
+        return CrashInvestigator.Build(crashes, ReadFacts()).Take(3).Select((s, i) => new CrashSuspectCard(s, i == 0, s.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList(), [])).ToList();
+    }
+
     private string ReadInnocent()
     {
         try
