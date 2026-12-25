@@ -127,7 +127,7 @@ public sealed class CleanerViewModel : PageViewModel
                 Segments.Add(new Volt.Desktop.Controls.ShareSegment(r.Name, total == 0 ? 0 : r.Bytes / (double)total, colors[k++]));
             long rest = total - Segments.Sum(s => (long)(s.Share * total));
             if (rest > total / 100) Segments.Add(new Volt.Desktop.Controls.ShareSegment(Loc.T("clean.other"), rest / (double)total, "MutedTextBrush"));
-            Status = Loc.F("clean.analyzed", ValueFormatter.Bytes(total, Loc.Instance.Localizer.Culture));
+            Status = ""; // the large number above says it
         }
         catch (Exception ex)
         {

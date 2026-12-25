@@ -345,6 +345,7 @@ if (!reportOnly)
                                     _main.Space.Map.Toggle(row);
                             _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
                         }
+                        if (p == "system") for (int i = 0; i < 80 && _main.SystemPage.Loading; i++) await Task.Delay(500);
                         if (p == "health") for (int i = 0; i < 80 && (_main.Health.Busy || _main.Health.Rows.Count == 0); i++) await Task.Delay(500); // a picture of "Checking…" shows nothing
                         // "--snapshot-expand": open what is folded and fold what is open; "--snapshot-scroll=<px>": look further down.
                         if (e.Args.Contains("--snapshot-expand")) { await Task.Delay(800); foreach (var x in Parts<System.Windows.Controls.Expander>(window).ToList()) x.IsExpanded = !x.IsExpanded; }
