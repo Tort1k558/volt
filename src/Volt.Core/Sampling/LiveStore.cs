@@ -35,6 +35,11 @@ public sealed class LiveStore
     private Slot[] _slots = [];
     private long _lastOffsetMs;
     private int _periodMs = 1000;
+    private long _lastAppend;
+    /// <summary>Time without sleep in 100 ns steps; replaceable for tests.</summary>
+    internal Func<long> Clock { get; set; } = AwakeClock.Now;
+    /// <summary>A poll that takes this long hangs.</summary>
+    internal const int StalledMs = 5000;
 
     public long LastOffsetMs { get { lock (_lock) return _lastOffsetMs; } }
     public long FrameCount { get; private set; }
@@ -54,6 +59,7 @@ public sealed class LiveStore
         {
             _periodMs = periodMs;
             _lastOffsetMs = frame.OffsetMs;
+            _lastAppend = Clock();
             FrameCount++;
             foreach (var r in frame.Readings)
             {
@@ -84,6 +90,8 @@ public sealed class LiveStore
         lock (_lock)
         {
             var result = new LiveValue[_slots.Length];
+            // When the poll itself hangs no new frame comes, and compared with the last one every value would stay fresh for ever.
+            bool stalled = (Clock() - _lastAppend) / 10_000 > Math.Max(StalledMs, 3L * _periodMs);
             for (int i = 0; i < _slots.Length; i++)
             {
                 var s = _slots[i];
@@ -91,7 +99,7 @@ public sealed class LiveStore
                 double value = s.Last;
                 // No fresh reading for more than three periods: show it as stale instead of repeating the old value.
                 long limit = 3L * Math.Max(_periodMs, s.IntervalMs);
-                if (s.Reported && status == SampleStatus.Ok && _lastOffsetMs - s.LastSeenMs > limit)
+                if (s.Reported && status == SampleStatus.Ok && (stalled || _lastOffsetMs - s.LastSeenMs > limit))
                 {
                     status = SampleStatus.Stale;
                     value = double.NaN;
