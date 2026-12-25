@@ -489,16 +489,16 @@ internal sealed class NtfsVolume : LostVolume
         int nextSweep = portion, swept = 0;
         var continued = new Dictionary<long, List<Entry>>();
         long total = Math.Min(TableBytes, _table.Sum(e => e.Length)) / _record;
-        var table = new ExtentStream(Source, _table, total * _record);
-        var buffer = new byte[Math.Max(4 << 20, _record)];
+        using var table = new ReadAhead(() => new ExtentStream(Source, _table, total * _record), total * _record, Math.Max(4 << 20, _record) / _record * _record, (Source as VolumeSource)?.Parallel > 1 ? 4 : 1);
         for (long number = 0; number < total;)
         {
             token.ThrowIfCancellationRequested();
-            int bytes = (int)Math.Min(buffer.Length / _record * (long)_record, (total - number) * _record);
-            table.ReadExactly(buffer, 0, bytes);
-            for (int i = 0; i < bytes; i += _record, number++)
+            var loaded = table.Next();
+            // Checking a record puts its last bytes back in place, so it has to be written to.
+            var buffer = System.Runtime.InteropServices.MemoryMarshal.AsMemory(loaded).Span;
+            for (int i = 0; i < buffer.Length; i += _record, number++)
             {
-                var record = buffer.AsSpan(i, _record);
+                var record = buffer.Slice(i, _record);
                 if (!Valid(record)) { if (IsBroken(number)) damaged++; continue; }
                 ushort flags = BinaryPrimitives.ReadUInt16LittleEndian(record[22..]), sequence = BinaryPrimitives.ReadUInt16LittleEndian(record[16..]);
                 bool used = (flags & 1) != 0, folder = (flags & 2) != 0;
