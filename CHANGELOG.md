@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **The quick search on FAT32 is quick again when films have been written over.** Since 0.186 every such film read gigabytes in search of its index: ten films of 2 GB took 77 seconds instead of one, and on a card behind USB it would have been many minutes. Every place is now read once for all films, for 30 seconds at most, and the thorough search does it on its way.
+- Where PresentMon stays silent at first, the frame rate could be missing for up to two minutes more when the first frame came at the very moment Volt gave up waiting. Found by a test that failed on a slow server.
 
 ### Tested
 - Ten films of 2 GB without an index on a virtual FAT32 drive: 77 seconds with 0.186, 11 now, 1 with 0.185, which could not put films together. The films of the tests for 0.186 come back exactly as they did then: 34 of 36 deleted ones and 47 of 48 after formatting are playable.

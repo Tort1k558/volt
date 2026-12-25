@@ -19,6 +19,17 @@ public class SilenceWatchTests
         Assert.True(w.Switch(121, false));
     }
 
+    [Fact]
+    public void A_way_that_worked_in_the_last_moment_is_kept()
+    {
+        var w = new SilenceWatch();
+        Assert.True(w.Switch(16, false));
+        Assert.True(w.Switch(16, false)); // too slow by a hair
+        w.Keep();
+        Assert.True(w.Plain);
+        Assert.False(w.Switch(10, false)); // and it gets its time again
+    }
+
     /// <summary>A stand-in for PresentMon that, as on Windows 11 26H2, only speaks when it need not follow frames to the screen.</summary>
     [Theory]
     [InlineData("--no_track_display", true)]
@@ -41,6 +52,8 @@ public class SilenceWatchTests
             capture.FrameReceived += f => frame.TrySetResult(f);
             Assert.True(capture.Start());
             Assert.Equal(42, (await frame.Task.WaitAsync(TimeSpan.FromSeconds(60))).ProcessId);
+            // A frame that comes in the moment of switching takes the switch back, which needs a moment itself.
+            for (int i = 0; i < 100 && capture.Plain != plain; i++) await Task.Delay(100);
             Assert.Equal(plain, capture.Plain);
         }
         finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
