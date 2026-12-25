@@ -24,6 +24,7 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 1. Open **Crashes**: the main suspect, the evidence and steps in order. Sudden stops without a blue screen are listed separately.
 2. Follow the steps, change one thing at a time and mark it as done: Volt tracks whether the crashes stopped.
+   **Before you change anything in the BIOS, save your BitLocker recovery key** ([aka.ms/myrecoverykey](https://aka.ms/myrecoverykey) or "Manage BitLocker"). Many PCs are encrypted without their owners knowing; Windows may ask for the key after a change, and without it the data is out of reach. Volt warns you when the Windows drive is encrypted.
 3. **Keep Volt running.** It remembers the last minutes, so after a crash you see temperatures, load, memory and power drawn right before it.
 
 **The PC goes off or restarts without a blue screen?** Compare the recordings of several such cases. If it goes off at peak power, the power supply is the first suspect; if at idle, the mains, the socket and the cables.
@@ -36,7 +37,7 @@ The first step is usually the **Memory test**: close other programs and choose a
 
 1. **Home → All checks**: memory speed, channels, graphics card link, monitor, drives, devices with errors.
 2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors.
-3. **Drive speed** tells whether the result is normal for that kind of drive.
+3. **Drive speed** tells whether the result is normal for that kind of drive, and names the reason when Windows knows it: a slower connection than the drive can use, or encryption.
 
 ## 5. Sound crackles, the mouse hitches
 
@@ -53,7 +54,9 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **Formatted by mistake?** Turn on "Search thoroughly": quick formatting does not erase the files themselves. On a large drive this takes hours, but you need not wait for the end: "Show what was found" stops reading and shows what there is. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
 
-**A whole partition is gone or was deleted?** Do not make a new one in its place. Start Volt as administrator: in File recovery it stands among the drives as "Lost partition". Volt lists all of its files; save them to another drive.
+**A whole partition is gone or was deleted?** Do not make a new one in its place. Start Volt as administrator: in File recovery it stands among the drives as "Lost partition". Volt lists all of its files; save them to another drive. In a partition encrypted with BitLocker nothing can be found, and Volt says so.
+
+**The drive disappeared while files were being saved?** Connect it and press "Save" again: what was not finished is still on the list.
 
 **Windows wants to format the drive or calls it RAW?** Do not agree. Choose the drive in File recovery: Volt tries to read it by itself. If the drive clicks, disappears or reads very slowly, every minute may be its last: take the most important data to a professional at once. If you go on by yourself, press "Copy the drive first…": the drive is read once, and you can search in the copy as often as you like. If it disappears in the middle, choose the same folder later and the copy goes on. It needs as much room on another drive as this one is large.
 
@@ -71,7 +74,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 ## 8. Ask for help on a forum
 
-- **Home → All checks → PC report…** is one HTML file with configuration, checks, drives and blue screens. It contains no serial numbers, user name or computer name.
+- **Home → All checks → PC report…** is one HTML file: what matters first, then details and the configuration. It contains no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, cannot be recognised: have a look before you send it.
 - Report about a game: recording → "…" → HTML. A chart: right-click → "Save as PNG…".
 
 ## Keyboard shortcuts
