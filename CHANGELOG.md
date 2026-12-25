@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **The quick search on FAT32 is quick again when films have been written over.** Since 0.186 every such film read gigabytes in search of its index: ten films of 2 GB took 77 seconds instead of one, and on a card behind USB it would have been many minutes. Every place is now read once for all films, for 30 seconds at most, and the thorough search does it on its way. MEASURED
+
 ## [0.186.0-alpha.1] — 2026-12-26
 
 ### Added

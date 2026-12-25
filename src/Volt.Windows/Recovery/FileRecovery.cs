@@ -125,7 +125,7 @@ public sealed class FileRecovery : IDisposable
         var sweep = thorough || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token, finish) : null;
         volume.SearchUnclaimed = false; // whether a deleted file has been written over is a different question
         if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
-        if (sweep is not null) (volume.Stray, volume.StrayIndexes) = (sweep.Folders, sweep.Indexes);
+        if (sweep is not null) (volume.Stray, volume.StrayIndexes, volume.FilmIndexes) = (sweep.Folders, sweep.Indexes, sweep.Films);
         var table = volume.Deleted(p => progress?.Report(new("table", p, files.Count)), token);
         if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
         {
@@ -136,6 +136,7 @@ public sealed class FileRecovery : IDisposable
         if (sweep is not null)
             foreach (var earlier in Former(source, sweep, volume))
             {
+                earlier.FilmIndexes = sweep.Films;
                 var present = table.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 table.AddRange(earlier.Deleted(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
             }
@@ -363,7 +364,7 @@ public sealed class FileRecovery : IDisposable
             var last = own[^1];
             skip = (last.Offset + Math.Max(1, last.Length - over) - volume.ClusterBase + cluster - 1) / cluster;
         }
-        Apart(volume, source, apart, result, numbers, token);
+        Apart(volume, source, apart, sweep, result, numbers, token);
         return result;
     }
 
@@ -371,20 +372,22 @@ public sealed class FileRecovery : IDisposable
     /// Films that begin but do not go on in one piece, because a camera wrote another one at the same time. The largest come
     /// first; what they need is out of the way of the others then. What seemed to begin inside of them was a part of them.
     /// </summary>
-    private static void Apart(LostVolume volume, IBlockSource source, List<long> begins, List<LostFile> result, Dictionary<string, int> numbers, CancellationToken token)
+    private static void Apart(LostVolume volume, IBlockSource source, List<long> begins, FreeSweep sweep, List<LostFile> result, Dictionary<string, int> numbers, CancellationToken token)
     {
         int cluster = volume.Cluster;
         long Place(long c) => volume.ClusterBase + c * cluster;
         var starts = begins.ToHashSet();
         var used = new HashSet<long>();
+        var search = new FilmSearch(source, volume.ClusterBase, cluster, sweep.Films, FilmSearch.Thorough);
         foreach (var f in result) foreach (var e in f.Extents) if (f.State == LostState.Whole && FilmPieces.Has(f.Extension)) for (long o = e.Offset; o < e.Offset + e.Length; o += cluster) used.Add((o - volume.ClusterBase) / cluster);
         foreach (var (start, length) in begins.Select(b => (b, Length: FilmPieces.On(source, [Place(b)], cluster, _ => false).Pictures())).Where(b => b.Length > 0).OrderByDescending(b => b.Length))
         {
             token.ThrowIfCancellationRequested();
+            if (search.Tired) break;
             if (used.Contains(start)) continue;
             var free = new List<long>();
             for (long c = start, most = length / cluster * 3 + 4096; c < volume.Clusters && free.Count < most; c++) if (volume.IsFree(c) && !used.Contains(c)) free.Add(c);
-            var film = FilmPieces.On(source, free.ConvertAll(Place), cluster, n => n > 0 && starts.Contains(free[n]));
+            var film = FilmPieces.On(source, free.ConvertAll(Place), cluster, n => n > 0 && starts.Contains(free[n]), search);
             if (film.Find(0, token) is not { } pieces) continue;
             var own = new List<Extent>();
             long left = film.Size;

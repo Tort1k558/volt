@@ -623,14 +623,16 @@ internal sealed class FatVolume : LostVolume
         var found = new Dictionary<(uint, long), List<uint>>();
         var starts = files.Select(f => f.Start).ToHashSet();
         var used = new HashSet<uint>();
+        var search = new FilmSearch(Source, ClusterBase, Cluster, FilmIndexes, FilmIndexes is null ? FilmSearch.Quick : FilmSearch.Thorough);
         foreach (var (start, size, _) in files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size))
         {
+            if (search.Tired) break;
             if (used.Contains(start)) continue;
             // Whatever lies further away than this would take too long to find.
             long most = size / Cluster * 3 + 4096;
             var free = new List<uint>();
             for (uint c = start; Exists(c) && free.Count < most; c++) if (_fat[c] == 0 && !used.Contains(c)) free.Add(c);
-            if (FilmPieces.On(Source, free.ConvertAll(Offset), Cluster, n => n > 0 && starts.Contains(free[n])).Find(size, token) is not { } pieces) continue;
+            if (FilmPieces.On(Source, free.ConvertAll(Offset), Cluster, n => n > 0 && starts.Contains(free[n]), search).Find(size, token) is not { } pieces) continue;
             var clusters = pieces.Select(n => free[n]).ToList();
             found[(start, size)] = clusters;
             used.UnionWith(clusters);

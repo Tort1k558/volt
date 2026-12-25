@@ -14,6 +14,8 @@ internal abstract class LostVolume(IBlockSource source)
     public int Hidden { get; protected set; }
     /// <summary>List existing files as well: Windows cannot open this volume.</summary>
     public bool AlsoExisting { get; set; }
+    /// <summary>Set after going through the whole drive: where indexes of films lie.</summary>
+    internal List<long>? FilmIndexes { get; set; }
 
     private static readonly string[] SystemRoots = ["Windows", "Windows.old", "ProgramData", "Program Files", "Program Files (x86)", "System Volume Information", "$Extend", "$WinREAgent", "$WINDOWS.~BT", "Recovery", "PerfLogs"];
     private static readonly string[] SystemParts = ["\\AppData\\", "\\node_modules\\", "\\.git\\", "\\__pycache__\\", "\\.vs\\", "\\.cache\\", "\\.nuget\\", "\\obj\\", "\\Temp\\", "\\shadercache\\",
