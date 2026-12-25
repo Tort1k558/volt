@@ -33,4 +33,15 @@ public class StoreStartupTests
 
     [Fact]
     public void Reading_never_throws() => _ = StartupManager.Read();
+
+    /// <summary>"Microsoft.YourPhone" stood in the list instead of "Phone Link".</summary>
+    [Theory]
+    [InlineData("ms-resource:AppName", "@{P.App_1_x64__abc?ms-resource://P.App/Resources/AppName}")]
+    [InlineData("ms-resource://P.App/Core/Resources/Name", "@{P.App_1_x64__abc?ms-resource://P.App/Core/Resources/Name}")]
+    [InlineData("ms-resource:///Resources/Name", "@{P.App_1_x64__abc?ms-resource://P.App/Resources/Name}")]
+    [InlineData("ms-resource:/Files/Name", "@{P.App_1_x64__abc?ms-resource://P.App/Files/Name}")]
+    [InlineData("ms-resource:Strings/Name", "@{P.App_1_x64__abc?ms-resource://P.App/Strings/Name}")]
+    [InlineData("@{x?ms-resource://y}", "@{x?ms-resource://y}")]
+    [InlineData("Claude", null)]
+    public void A_reference_to_a_name_is_completed(string name, string? asked) => Assert.Equal(asked, StartupManager.Resource("P.App_1_x64__abc", name));
 }

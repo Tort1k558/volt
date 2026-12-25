@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Startup shows apps from the Microsoft Store by their names**: "Phone Link" instead of "Microsoft.YourPhone".
 - The check of the PC no longer asks for administrator rights to show the time of starting when Windows keeps no such measurements at all.
 
 ### Tested
