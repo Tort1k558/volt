@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Volt no longer makes games on exFAT drives stutter.** Reading the temperature of an SSD every ten seconds also opened every volume, because the library for sensors reads the partitions anew each time. exFAT then writes out what it holds and lets no program in meanwhile. Volt now asks the drive alone. MEASURED
+
 ## [0.180.0-alpha.1] — 2026-12-25
 
 ### Fixed
