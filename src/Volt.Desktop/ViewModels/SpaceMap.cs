@@ -104,7 +104,7 @@ public sealed class SpaceMapPanel : ObservableObject
     public bool Idle => !Busy;
     public bool HasReport => _report is not null;
     /// <summary>0 = folders as a tree, 1 = largest files, 2 = not used for a long time, 3 = what grew since an earlier scan.</summary>
-    public int Mode { get => _mode; set { if (value is >= 0 and <= 3 && Set(ref _mode, value)) { Raise(nameof(IsTree)); Raise(nameof(IsUnused)); Raise(nameof(IsGrown)); Fill(); } } }
+    public int Mode { get => _mode; set { if (value is >= 0 and <= 3 && Set(ref _mode, value)) { Raise(nameof(IsTree)); Raise(nameof(IsUnused)); Raise(nameof(IsGrown)); Raise(nameof(Hint)); Fill(); } } }
     public bool IsTree => Mode == 0;
     public bool IsUnused => Mode == 2;
     public bool IsGrown => Mode == 3;
@@ -137,7 +137,7 @@ public sealed class SpaceMapPanel : ObservableObject
     public string Summary => _message.Length > 0 ? _message : _progress is null ? Loc.T("space.startHint") :
         Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped);
     /// <summary>Below the map: what it does not show, and how to use it.</summary>
-    public string Hint => (_report is not null && _reserved >= 100 * DiskUsage.MiB ? Loc.F("space.reserved", ValueFormatter.Bytes(_reserved, Loc.Instance.Localizer.Culture)) + "\n" : "") + Loc.T("space.hint");
+    public string Hint => (_report is not null && _reserved >= 100 * DiskUsage.MiB ? Loc.F("space.reserved", ValueFormatter.Bytes(_reserved, Loc.Instance.Localizer.Culture)) + "\n" : "") + Loc.T(IsTree ? "space.hint" : IsUnused ? "space.hint.unused" : "space.hint.list");
     public string Results => _report is null || IsTree ? "" : IsGrown ? GrownText : Rows.Count == 0 ? Loc.T("space.empty") :
         Loc.F("space.found", Rows.Count, ValueFormatter.Bytes(Rows.Sum(r => r.Node!.Bytes), Loc.Instance.Localizer.Culture));
 
