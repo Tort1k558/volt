@@ -51,6 +51,8 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
         // A place that was fine a moment ago: when it fails as well, it is not the place.
         try { read(Interlocked.Read(ref _good), new byte[Smallest]); }
         catch (IOException) { throw new DriveGoneException(); }
+        // It is there, so the damage is real. A drive that keeps disappearing must not be sent over the same dead zone for ever.
+        lock (_lock) { _doubt.Clear(); Interlocked.Exchange(ref _doubted, 0); }
     }
 
     /// <summary>After the drive has disappeared: what was given up since the last good read has not been looked at at all.</summary>
