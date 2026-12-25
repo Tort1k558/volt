@@ -237,7 +237,6 @@ public static class SystemCleaner
         var now = DateTime.UtcNow;
         var options = new EnumerationOptions
         {
-            RecurseSubdirectories = c.Recursive,
             IgnoreInaccessible = true,
             AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System,
             ReturnSpecialDirectories = false,
@@ -247,9 +246,8 @@ public static class SystemCleaner
             if (!Directory.Exists(root)) continue;
             var rootInfo = new DirectoryInfo(root);
             if ((rootInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-            IEnumerable<FileInfo> files;
-            try { files = rootInfo.EnumerateFiles(c.Pattern, options); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var files = Walk(rootInfo, c, options, held);
             if (c.MinAgeHours <= 0)
             {
                 foreach (var f in files) { cancellation.ThrowIfCancellationRequested(); yield return f; }
@@ -259,9 +257,34 @@ public static class SystemCleaner
             {
                 cancellation.ThrowIfCancellationRequested();
                 // Files directly in the folder stand alone; what lies in a folder belongs together.
+                if (held.Contains(group.Key)) continue;
                 if (group.Key.Length > 0 && group.Any(f => !Old(f, now, c.MinAgeHours))) continue;
                 foreach (var f in group) if (Old(f, now, c.MinAgeHours)) yield return f;
             }
+        }
+    }
+
+    /// <summary>
+    /// One folder after the other, so that a single one that cannot be opened does not end everything.
+    /// </summary>
+    /// <param name="held">Receives the first folder below the root when a program keeps something in it to itself: it is in use.</param>
+    private static IEnumerable<FileInfo> Walk(DirectoryInfo root, CleanCategory c, EnumerationOptions options, HashSet<string> held)
+    {
+        var open = new Stack<DirectoryInfo>([root]);
+        while (open.TryPop(out var folder))
+        {
+            List<FileInfo> files;
+            try
+            {
+                files = folder.EnumerateFiles(c.Pattern, options).ToList();
+                if (c.Recursive) foreach (var d in folder.EnumerateDirectories("*", options)) open.Push(d);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if ((ex.HResult & 0xFFFF) is 32 or 33) held.Add(TopFolder([root.FullName], Path.Combine(folder.FullName, "x")));
+                continue;
+            }
+            foreach (var f in files) yield return f;
         }
     }
 

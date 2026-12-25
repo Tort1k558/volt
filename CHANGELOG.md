@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Cleaning no longer fails when a program keeps a folder in Temp to itself.** One such folder ended the whole analysis with an error. It is now left alone together with what belongs to it, and the rest is cleaned.
 - **Compacting the disk of Docker or WSL can really be cancelled.** The button was there, but nothing happened before Windows had finished. The disk stays intact. Windows does not tell how far it is, and the page now says so.
 
 ### Tested

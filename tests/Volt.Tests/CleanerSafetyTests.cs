@@ -77,6 +77,26 @@ public class CleanerSafetyTests : IDisposable
         Assert.True(Directory.Exists(Root));
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle OpenFolder(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+
+    /// <summary>One such folder in Temp ended the whole analysis with an error.</summary>
+    [Fact]
+    public void A_folder_a_program_keeps_to_itself_is_left_alone_and_the_rest_is_cleaned()
+    {
+        string beside = Make(@"tool\library.dat", 30, 30), inside = Make(@"tool\locked\data.bin", 30, 30), rubbish = Make(@"old\rubbish.tmp", 30, 30);
+        using (var hold = OpenFolder(Path.GetDirectoryName(inside)!, 0x80000000, 0, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero))
+        {
+            Assert.False(hold.IsInvalid);
+            Assert.Equal(1, SystemCleaner.Analyze([Category], elevated: false).Single().Files);
+            SystemCleaner.Clean([Category]);
+        }
+        Assert.True(File.Exists(beside) && File.Exists(inside)); // a program works in this folder
+        Assert.False(File.Exists(rubbish));
+        SystemCleaner.Clean([Category]);
+        Assert.False(File.Exists(inside));
+    }
+
     private static void Junction(string link, string target)
     {
         using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false })!;
