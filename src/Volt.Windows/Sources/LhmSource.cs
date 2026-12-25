@@ -109,8 +109,50 @@ public sealed class LhmSource : ISensorSource
         return (entries.Count(e => e.Now is not null), entries.Count);
     }
 
+    /// <summary>After the driver of an NVIDIA card has been restarted.</summary>
+    /// <returns>True when a card of NVIDIA was found again.</returns>
+    private bool OpenCardsAnew()
+    {
+        lock (Volt.Core.NativeGate.AmdDisplayLibrary) Reopen(DeviceKind.Gpu, (c, on) => c.IsGpuEnabled = on);
+        if (_secondAtFirst is not null) _second = _hardware.Find(h => h.Identifier.ToString() == _secondAtFirst.Identifier.ToString()) ?? _second;
+        return _hardware.Any(h => h.HardwareType == HardwareType.GpuNvidia);
+    }
+
+    private bool OpenBatteriesAnew()
+    {
+        Reopen(DeviceKind.Battery, (c, on) => c.IsBatteryEnabled = on);
+        return _hardware.Any(h => h.HardwareType == HardwareType.Battery);
+    }
+
+    private void Reopen(DeviceKind kind, Action<Computer, bool> enable)
+    {
+        if (_computer is null) return;
+        _hardware.RemoveAll(h => MapDevice(h.HardwareType) == kind);
+        try
+        {
+            enable(_computer, false);
+            enable(_computer, true);
+        }
+        catch (Exception) { /* there is another attempt */ }
+        var found = new Dictionary<string, ISensor>(StringComparer.Ordinal);
+        foreach (var h in _computer.Hardware.Where(h => MapDevice(h.HardwareType) == kind).ToList())
+        {
+            _hardware.Add(h);
+            try { h.Update(); } catch (Exception) { /* its sensors stay without values */ }
+            foreach (var s in h.Sensors) found[s.Identifier.ToString()] = s;
+        }
+        foreach (var e in _entries.Where(e => MapDevice(e.Sensor.Hardware.HardwareType) == kind)) e.Now = found.GetValueOrDefault(e.Sensor.Identifier.ToString());
+    }
+
     // ---- the second graphics card of a laptop ----
     private IHardware? _second;
+    /// <summary>The same card as the entries know it, also after it has been opened anew.</summary>
+    private IHardware? _secondAtFirst;
+    private RestartWatch? _nvidia, _battery;
+    /// <summary>The battery is looked at seldom: its charge changes slowly.</summary>
+    private const int BatteryEverySeconds = 10;
+    private TimeSpan _batteryLooked;
+    private bool _batteryLeft;
     private string _secondVendor = "";
     private readonly Volt.Core.Sampling.GraphicsRest _rest = new();
     /// <summary>Set while something watches over the temperature of the graphics card.</summary>
@@ -183,6 +225,9 @@ public sealed class LhmSource : ISensorSource
         var cards = _hardware.Where(h => MapDevice(h.HardwareType) == DeviceKind.Gpu).ToList();
         _second = cards.FirstOrDefault(h => IsSecondCard(h.HardwareType, h.Name, cards.Count));
         _secondVendor = _second?.HardwareType == HardwareType.GpuNvidia ? "10DE" : "1002";
+        _secondAtFirst = _second;
+        if (cards.Any(h => h.HardwareType == HardwareType.GpuNvidia)) _nvidia = new(() => RestartWatch.Luids("VEN_10DE"));
+        if (_hardware.Any(h => h.HardwareType == HardwareType.Battery)) _battery = new(RestartWatch.BatteryTags);
         if (_drives.Count > 0)
             _driveRefresh = new BackgroundRefresh("Volt.Drives", () => { foreach (var d in _drives) d.Read(); });
     }
@@ -348,9 +393,25 @@ public sealed class LhmSource : ISensorSource
         if (_wake.Woke(System.Diagnostics.Stopwatch.GetElapsedTime(0), awake))
             foreach (var e in _entries) e.BeforeSleep = (e.Good, e.Turned);
         if (_wake.OpenAnew(Missing(), awake)) OpenAnew();
-        bool resting = Resting();
+        bool resting = Resting(), left = false;
+        if (_nvidia is not null)
+            switch (_nvidia.Look(System.Diagnostics.Stopwatch.GetElapsedTime(0)))
+            {
+                case RestartWatch.Advice.Leave: left = true; break;
+                case RestartWatch.Advice.OpenAnew: _nvidia.Opened(OpenCardsAnew()); break;
+            }
+        var clock = System.Diagnostics.Stopwatch.GetElapsedTime(0);
+        if (_battery is not null && (clock - _batteryLooked).TotalSeconds >= BatteryEverySeconds)
+        {
+            _batteryLooked = clock;
+            var advice = _battery.Look(clock);
+            _batteryLeft = advice == RestartWatch.Advice.Leave;
+            if (advice == RestartWatch.Advice.OpenAnew) _battery.Opened(OpenBatteriesAnew());
+        }
         foreach (var hardware in _hardware)
         {
+            if (_batteryLeft && hardware.HardwareType == HardwareType.Battery) continue;
+            if (left && hardware.HardwareType == HardwareType.GpuNvidia) continue;
             if (resting && hardware == _second) continue;
             try
             {
@@ -371,7 +432,7 @@ public sealed class LhmSource : ISensorSource
             // While a drive does not answer, its last temperature still holds for a while, its speed does not.
             if (entry.Drive is not null && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
             if (entry is { Drive.Outdated: true, Kind: MetricKind.Temperature }) { sink.Add(i, SampleStatus.Stale); continue; }
-            if (resting && entry.Sensor.Hardware == _second) { sink.Add(i, SampleStatus.Stale); continue; }
+            if (resting && entry.Sensor.Hardware == _secondAtFirst || left && entry.Sensor.Hardware.HardwareType == HardwareType.GpuNvidia || _batteryLeft && entry.Sensor.Hardware.HardwareType == HardwareType.Battery) { sink.Add(i, SampleStatus.Stale); continue; }
             if (entry.DriverBound && !DriverAvailable)
             {
                 sink.Add(i, SampleStatus.AccessDenied);

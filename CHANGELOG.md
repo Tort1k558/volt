@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.183.0-alpha.1] — 2026-12-25
+
+### Fixed
+- **Updating the driver of an NVIDIA card should no longer end Volt.** The library for sensors keeps using what the old driver gave it, which is reported to end the whole program. Volt now notices that the driver has gone, leaves the card alone and opens it anew when the driver has been back for five seconds. Its sensors come back without restarting Volt.
+- **The charge of a laptop battery no longer stays the same for hours.** Windows sometimes gives a battery a new tag, and the library went on asking with the old one until Volt was started again; every such question also sent a message about the power supply to all programs. Volt now looks every ten seconds and opens the battery anew.
+
+### Tested
+- On two servers of GitHub the virtual graphics card was switched off, on and restarted: every start was noticed, a look costs 0.1 ms. Neither a card of NVIDIA nor a laptop was at hand, so the crash itself and the return of the sensors were not seen.
+
+### По-русски
+- **Обновление драйвера NVIDIA больше не должно ронять Volt**: он замечает перезапуск драйвера, не трогает карту и потом открывает её заново.
+- **Заряд батареи ноутбука больше не должен застывать**, когда Windows меняет её метку.
+
 ## [0.182.0-alpha.1] — 2026-12-25
 
 ### Fixed
