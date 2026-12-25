@@ -1,4 +1,4 @@
-﻿using Volt.Windows.Optimization;
+using Volt.Windows.Optimization;
 
 namespace Volt.Tests;
 
@@ -20,5 +20,31 @@ public class SecurityTweakTests
         _ = DeviceGuardState.Read();
         _ = UpdatePauseTweak.PausedUntil();
         foreach (var t in TweakCatalog.Create().Where(t => t.Category == "security")) _ = t.Read();
+    }
+
+    /// <summary>The text promised it, but only the value in the registry was looked at.</summary>
+    [Theory]
+    [InlineData(false, TweakState.Applied)]
+    [InlineData(true, TweakState.NotApplied)]
+    public void A_setting_windows_does_not_follow_is_not_called_done(bool refused, TweakState expected)
+    {
+        string path = @"Software\Volt.Tests\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var tweak = new RegistryTweak { Id = "x", Category = "test", Values = [new(Microsoft.Win32.RegistryHive.CurrentUser, path, "a", 0)], Refused = () => refused };
+            Assert.Equal(TweakState.NotApplied, tweak.Read());
+            tweak.Apply();
+            Assert.Equal(expected, tweak.Read());
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path)!;
+            Assert.InRange(DeviceGuardState.LastWrite(key)!.Value, DateTime.UtcNow.AddMinutes(-2), DateTime.UtcNow.AddMinutes(1));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+    }
+
+    [Fact]
+    public void Keys_of_the_running_windows_are_older_than_its_start_or_not() // never throws, whatever is there
+    {
+        Assert.False(DeviceGuardState.RestartedSince(@"SOFTWARE\Volt.Tests\missing"));
+        _ = DeviceGuardState.RestartedSince(@"SYSTEM\CurrentControlSet\Control\DeviceGuard");
     }
 }

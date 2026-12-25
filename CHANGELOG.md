@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Turning off VBS or memory integrity is no longer called done when Windows does not follow.** Volt looked at the value in the registry only. When the protection still runs after a restart, because the firmware locks it, the setting is now shown as not done, as its text has always promised. Tested with a pretended refusal; a PC with such a lock was not at hand.
+
 ## [0.167.0-alpha.1] — 2026-12-25
 
 ### Fixed

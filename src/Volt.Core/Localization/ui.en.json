@@ -1213,7 +1213,7 @@
   "opt.memintegrity.note": "Malicious or vulnerable drivers can then run unchecked. Some anti-cheat systems (Valorant, FACEIT) may ask for it.",
   "opt.vbs.title": "Turn off virtualization-based security (VBS)",
   "opt.vbs.desc": "Switches off the hypervisor layer used by Memory integrity and Credential Guard. Same gain and risk as above; WSL2, Hyper-V and Windows Sandbox keep working.",
-  "opt.vbs.note": "If VBS is locked by firmware (UEFI lock), it stays on; Volt then shows it as not applied.",
+  "opt.vbs.note": "If VBS is locked by the firmware (UEFI lock), it keeps running; after the restart Volt then shows it as not done.",
   "opt.smartscreen.title": "Turn off SmartScreen",
   "opt.smartscreen.desc": "No \"Windows protected your PC\" warning for downloaded programs.",
   "opt.smartscreen.note": "You lose a check against known malicious downloads.",
