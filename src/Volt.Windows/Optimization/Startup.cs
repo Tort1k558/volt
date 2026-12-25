@@ -8,7 +8,11 @@ public sealed class StartupItem
     /// <summary>Registry value or file name; also the key in StartupApproved, so it is never changed.</summary>
     public string Name { get; init; } = "";
     /// <summary>Name for people: without ".lnk".</summary>
-    public string DisplayName => Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Name[..^4] : Name;
+    public string DisplayName => Title.Length > 0 ? Title : Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Name[..^4] : Name;
+    /// <summary>Name of an app from the Microsoft Store; the other fields then hold its internal names.</summary>
+    internal string Title { get; init; } = "";
+    /// <summary>Its startup is kept in a key of its own instead of StartupApproved.</summary>
+    internal bool Packaged { get; init; }
     public string Command { get; init; } = "";
     /// <summary>HKCU Run, HKLM Run, HKLM Run32, Startup (user), Startup (all users).</summary>
     public string Location { get; init; } = "";
@@ -77,8 +81,58 @@ public static class StartupManager
         }
         FromFolder(Environment.SpecialFolder.Startup, RegistryHive.CurrentUser, "Startup");
         FromFolder(Environment.SpecialFolder.CommonStartup, RegistryHive.LocalMachine, "Startup (all users)");
+        try { list.AddRange(ReadPackaged(SystemAppData, PackageNames())); } catch (Exception) { /* unreadable key */ }
         return list.OrderBy(i => !i.Enabled).ThenBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
+
+    // ---- apps from the Microsoft Store ----
+    private const string AppModel = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel", SystemAppData = AppModel + @"\SystemAppData";
+
+    /// <summary>
+    /// They ask Windows to be started and do not stand in the Run keys. State: 1 = turned off by the user, 2 = on. 0 = the app has
+    /// never asked, 3 and 4 = decided by a policy; those are left out.
+    /// </summary>
+    internal static List<StartupItem> ReadPackaged(string root, IReadOnlyDictionary<string, string> names)
+    {
+        var list = new List<StartupItem>();
+        using var all = Registry.CurrentUser.OpenSubKey(root);
+        foreach (string family in all?.GetSubKeyNames() ?? [])
+        {
+            using var package = all!.OpenSubKey(family);
+            foreach (string task in package?.GetSubKeyNames() ?? [])
+            {
+                using var key = package!.OpenSubKey(task);
+                if (key?.GetValue("State") is not int state || state is not (1 or 2) || !names.TryGetValue(family, out string? title)) continue; // without a name it has been removed
+                list.Add(new StartupItem { Name = task, Title = title, Command = family, Location = "Microsoft Store", Packaged = true, ApprovedHive = RegistryHive.CurrentUser, ApprovedKey = $@"{root}\{family}\{task}", Enabled = state == 2 });
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Installed packages: "Name_PublisherId" and the name for people.</summary>
+    private static Dictionary<string, string> PackageNames()
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var all = Registry.CurrentUser.OpenSubKey(AppModel + @"\Repository\Packages");
+        foreach (string full in all?.GetSubKeyNames() ?? [])
+        {
+            // Name_Version_Architecture_Resource_PublisherId
+            var p = full.Split('_');
+            if (p.Length != 5) continue;
+            using var key = all!.OpenSubKey(full);
+            string name = key?.GetValue("DisplayName") as string ?? "";
+            if (name.StartsWith('@'))
+            {
+                var text = new char[512];
+                name = SHLoadIndirectString(name, text, text.Length, IntPtr.Zero) == 0 ? new string(text, 0, Math.Max(0, Array.IndexOf(text, '\0'))) : "";
+            }
+            names[$"{p[0]}_{p[4]}"] = name.Length > 0 && !name.StartsWith("ms-resource", StringComparison.OrdinalIgnoreCase) ? name : p[0];
+        }
+        return names;
+    }
+
+    [System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SHLoadIndirectString(string source, [System.Runtime.InteropServices.Out] char[] text, int length, IntPtr reserved);
 
     /// <summary>Task Manager's format: 12 bytes, the first one even (02/06) = enabled, odd (03/07) = disabled; absent = enabled.</summary>
     internal static bool IsEnabled(RegistryHive hive, string approvedKey, string name)
@@ -97,6 +151,16 @@ public static class StartupManager
 
     public static void SetEnabled(StartupItem item, bool enabled)
     {
+        if (item.Packaged)
+        {
+            // What Task Manager writes. A key that has gone belonged to an app that has been removed.
+            using var app = Registry.CurrentUser.OpenSubKey(item.ApprovedKey, writable: true) ?? throw new IOException(item.DisplayName);
+            app.SetValue("State", enabled ? 2 : 1, RegistryValueKind.DWord);
+            if (enabled) app.SetValue("UserEnabledStartupOnce", 1, RegistryValueKind.DWord);
+            else app.SetValue("LastDisabledTime", DateTimeOffset.UtcNow.ToUnixTimeSeconds(), RegistryValueKind.QWord);
+            item.Enabled = enabled;
+            return;
+        }
         using var key = RegistryKey.OpenBaseKey(item.ApprovedHive, RegistryView.Registry64).CreateSubKey(item.ApprovedKey, writable: true);
         key.SetValue(item.Name, Encode(enabled, DateTime.UtcNow), RegistryValueKind.Binary);
         item.Enabled = enabled;

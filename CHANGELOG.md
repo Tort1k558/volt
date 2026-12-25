@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Startup programs now include apps from the Microsoft Store**, such as Teams, WhatsApp or Phone Link. They keep their startup in another place, so Volt did not list them, and they went on starting although everything in the list was off.
+
 ### Fixed
 - **Turning off VBS or memory integrity is no longer called done when Windows does not follow.** Volt looked at the value in the registry only. When the protection still runs after a restart, because the firmware locks it, the setting is now shown as not done, as its text has always promised. Tested with a pretended refusal; a PC with such a lock was not at hand.
 
