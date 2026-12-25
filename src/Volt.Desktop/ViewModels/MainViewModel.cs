@@ -250,7 +250,7 @@ public sealed class MainViewModel : ObservableObject
             await Task.Delay(TimeSpan.FromMinutes(2));
             foreach (long id in Services.Database.SessionsToPack(DateTime.UtcNow.AddDays(-PackAfterDays)))
             {
-                while (IsRecording || BackgroundRunning || Services.MemoryLow) await Task.Delay(TimeSpan.FromMinutes(1));
+                while (IsRecording || Services.MemoryLow) await Task.Delay(TimeSpan.FromMinutes(1));
                 Services.Database.PackFrames(id);
                 await Task.Delay(TimeSpan.FromSeconds(2));
             }

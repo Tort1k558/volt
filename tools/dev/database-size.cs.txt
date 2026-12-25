@@ -1,5 +1,6 @@
 // How much room does an hour of recording take? Real tables, made-up values with the noise of real ones. Run by database-size.ps1.
-using System.Diagnostics; using System.IO.Compression; using Microsoft.Data.Sqlite; using Volt.Core.Analysis; using Volt.Core.Model; using Volt.Storage;
+using System.Diagnostics; using Volt.Core.Analysis; using Volt.Core.Model; using Volt.Storage;
+double Size(VoltDatabase d) => d.SizeBytes() / 1048576.0;
 foreach (int fps in new[] { 60, 144, 240 })
 {
     string dir = Path.Combine(Path.GetTempPath(), "volt-size-" + fps); if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir);
@@ -18,12 +19,14 @@ foreach (int fps in new[] { 60, 144, 240 })
             db.AppendActivity(id, Enumerable.Range(0, 300).Select(k => new ActivitySample((minute * 300 + k) * 200, 200, 30 * random.NextDouble(), 90 * random.NextDouble(), random.Next(5000), random.Next(1 << 20), 10 * random.NextDouble(), "browser", 5 * random.NextDouble())).ToList());
         }
         var clock = Stopwatch.StartNew(); var all = db.LoadPresentFrames(id); double load = clock.Elapsed.TotalMilliseconds;
-        // Differences of whole microseconds, column by column, then deflate.
-        var raw = new MemoryStream(); void Column(Func<VoltDatabase.PresentRow, double> pick) { long last = 0; foreach (var r in all) { long now = (long)Math.Round(pick(r) * 1000), d = now - last; last = now; ulong z = (ulong)(d << 1 ^ d >> 63); while (z >= 128) { raw.WriteByte((byte)(z | 128)); z >>= 7; } raw.WriteByte((byte)z); } }
-        Column(r => r.FrameMs); Column(r => r.GpuMs); Column(r => r.LatencyMs); Column(r => r.CpuMs); var packed = new MemoryStream(); using (var z = new DeflateStream(packed, CompressionLevel.Optimal, true)) { raw.Position = 0; raw.CopyTo(z); }
-        Console.WriteLine($"SIZE {fps} fps, {all.Count} frames an hour: read in {load:0} ms; frames packed {packed.Length / 1048576.0:0.0} MB ({(double)packed.Length / all.Count:0.0} bytes each)");
+        Console.WriteLine($"SIZE {fps} fps, {all.Count} frames an hour, read in {load:0} ms, file {Size(db):0.0} MB");
+        // Somebody looks at the list of recordings all the time: how long does he wait at most?
+        db.FinishSession(id, SessionStatus.Completed, 3_600_000); double worst = 0; bool end = false;
+        var reader = new Thread(() => { while (!end) { var w = Stopwatch.StartNew(); db.ListSessions(); worst = Math.Max(worst, w.Elapsed.TotalMilliseconds); Thread.Sleep(2); } }); reader.Start();
+        clock.Restart(); long before = GC.GetTotalMemory(true); bool did = db.PackFrames(id); double took = clock.Elapsed.TotalSeconds; end = true; reader.Join();
+        clock.Restart(); bool same = db.LoadPresentFrames(id).SequenceEqual(all); load = clock.Elapsed.TotalMilliseconds;
+        Console.WriteLine($"SIZE    packed {did} in {took:0.0} s, longest wait of a reader {worst:0} ms, now read in {load:0} ms, the same: {same}");
     }
-    string file = Path.Combine(dir, "volt.db"); Console.WriteLine($"SIZE {fps} fps, whole file {new FileInfo(file).Length / 1048576.0:0.0} MB");
-    using (var c = new SqliteConnection($"Data Source={file};Pooling=False")) { c.Open(); using var q = c.CreateCommand(); q.CommandText = "SELECT name, SUM(pgsize) FROM dbstat GROUP BY name ORDER BY 2 DESC LIMIT 6"; try { using var r = q.ExecuteReader(); while (r.Read()) Console.WriteLine($"SIZE    {r.GetString(0),-24} {r.GetInt64(1) / 1048576.0:0.0} MB"); } catch (SqliteException e) { Console.WriteLine("SIZE no dbstat: " + e.Message); } }
+    string file = Path.Combine(dir, "volt.db"); Console.WriteLine($"SIZE    afterwards, whole file {new FileInfo(file).Length / 1048576.0:0.0} MB");
     Directory.Delete(dir, true);
 }
