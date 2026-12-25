@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - **"Crashes" recognises blue screens caused by programs that control the brightness of monitors.** Reported for Power Display in PowerToys, Seelen UI and Windhawk: their question to the monitor makes Windows crash with 0x139. Volt took that for damaged memory and sent people to test it; it now names the kind of program. A dump is needed for this.
 
+### Fixed
+- "Crashes" no longer names the kernel of Windows as the guilty driver when it has been started under another name. Seen in a real dump: xNtKrnl.exe was blamed.
+
 ## [0.184.0-alpha.1] — 2026-12-26
 
 ### Fixed

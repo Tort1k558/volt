@@ -186,19 +186,22 @@ public static class CrashAnalyzer
             string moduleName = Encoding.Unicode.GetString(b, (int)nameOffset + 4, chars * 2);
             if (dllBase != 0 && size != 0) modules.Add(new Module(dllBase, dllBase + size, FileName(moduleName)));
         }
+        // Windows lists its kernel first. Some PCs start one with another name, which is no driver either.
+        string kernel = modules.Count > 0 ? modules[0].Name : "";
+        bool OfWindows(string module) => module == kernel || IsWindowsPart(module);
         string? Find(ulong address) => modules.FirstOrDefault(m => address >= m.Base && address < m.End)?.Name;
 
         // 1. A device that did not wake up or go to sleep: the driver that holds the request. The thread that noticed it has
         // nothing to do with it, so its stack names nobody.
         bool power = info.BugCheck == 0x9F;
-        if (power) info.ProbableDriver ??= Holder(new Memory(b), info.Parameters) is { } start && Find(start) is { } holder && !IsWindowsPart(holder) ? holder : null;
+        if (power) info.ProbableDriver ??= Holder(new Memory(b), info.Parameters) is { } start && Find(start) is { } holder && !OfWindows(holder) ? holder : null;
         // 2. A parameter that is a code address inside a module (for most bug checks the faulting instruction).
         foreach (ulong p in info.Parameters)
         {
             if (info.ProbableDriver is not null || power) break;
             if (p < 0xFFFF800000000000) continue;
             string? m = Find(p);
-            if (m is not null && !IsWindowsPart(m)) { info.ProbableDriver = m; break; }
+            if (m is not null && !OfWindows(m)) { info.ProbableDriver = m; break; }
         }
         // 3. Return addresses on the crashing thread's stack.
         if (callStackOffset > 0 && callStackSize > 0 && callStackOffset + callStackSize <= b.Length)
@@ -208,13 +211,13 @@ public static class CrashAnalyzer
                 ulong v = BitConverter.ToUInt64(b, (int)o);
                 if (v < 0xFFFF800000000000) continue;
                 string? m = Find(v);
-                if (m is null || CoreModules.Contains(m) || info.StackDrivers.Contains(m, StringComparer.OrdinalIgnoreCase)) continue;
+                if (m is null || m == kernel || CoreModules.Contains(m) || info.StackDrivers.Contains(m, StringComparer.OrdinalIgnoreCase)) continue;
                 info.StackDrivers.Add(m);
                 if (info.StackDrivers.Count >= 8) break;
             }
         }
         // Parts of Windows stay in the list for the curious, but are not named as the culprit.
-        if (!power) info.ProbableDriver ??= info.StackDrivers.FirstOrDefault(m => !IsWindowsPart(m));
+        if (!power) info.ProbableDriver ??= info.StackDrivers.FirstOrDefault(m => !OfWindows(m));
         return info;
     }
 
