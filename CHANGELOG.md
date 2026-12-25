@@ -8,13 +8,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 - File recovery tells how many files fit the search. Nobody could see how many pictures a day had.
 - While files are being saved, File recovery tells how long it will still take, as it does for the search. When there is not enough room, it says how much is free.
+- Choosing everything among half a million finds holds the window for 31 ms instead of 120 (middle of five runs on each of three servers).
 
 ### Fixed
 - **An empty preview of HEIC and AVIF photos is explained.** Windows shows them only with extensions from the Microsoft Store. Without them the place stayed empty, as if every photo of an iPhone were damaged.
 
 ### Tested
 - The page was drawn on a server of GitHub with made-up finds and a real HEIC file, on a Windows without the extensions for it. The time left was drawn with made-up numbers, not measured during a long saving.
-- The check of a list with half a million finds measured the first start of a fresh server and failed now and then. It now warms up first; the limit is the same.
+- The check of a list with half a million finds measured the first start of a fresh server and failed now and then. It now warms up first; the limit is the same. After that it found the slow choice above.
 
 ### По-русски
 - **Пустой просмотр фото с iPhone (HEIC) и AVIF объясняется**: Windows нужны для них расширения из Microsoft Store, само фото может быть целым.
