@@ -61,6 +61,22 @@ public class CleanerSafetyTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Root, "_MEI1234")));
     }
 
+    /// <summary>Another program deleted a folder of a database server, which then did not start any more.</summary>
+    [Fact]
+    public void Folders_that_were_empty_before_and_the_one_for_programs_with_few_rights_stay()
+    {
+        string waiting = Path.Combine(Root, "server", "tmp"), low = Path.Combine(Root, "Low"), emptied = Path.GetDirectoryName(Make(@"rubbish\deep\old.tmp", 30, 30))!;
+        Directory.CreateDirectory(waiting);
+        Directory.CreateDirectory(Path.Combine(Root, "rubbish", "beside"));
+        string inLow = Make(@"Low\old.tmp", 30, 30);
+        foreach (string d in new[] { waiting, Path.GetDirectoryName(waiting)!, low, emptied, Path.GetDirectoryName(emptied)!, Path.Combine(Root, "rubbish", "beside") }) Directory.SetCreationTimeUtc(d, DateTime.UtcNow.AddDays(-30));
+        SystemCleaner.Clean([Category]);
+        Assert.True(Directory.Exists(waiting));
+        Assert.True(Directory.Exists(low) && !File.Exists(inLow));
+        Assert.False(Directory.Exists(Path.Combine(Root, "rubbish")));
+        Assert.True(Directory.Exists(Root));
+    }
+
     private static void Junction(string link, string target)
     {
         using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false })!;

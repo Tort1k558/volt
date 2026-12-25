@@ -178,6 +178,7 @@ public static class SystemCleaner
             var units = EnumerateTargets(c, cancellation).ToList().GroupBy(f => c.MinAgeHours > 0 && TopFolder(c.Roots, f.FullName) is { Length: > 0 } top ? top : f.FullName, StringComparer.OrdinalIgnoreCase);
             listed?.Invoke();
             var real = c.Roots.Select(SafeDelete.RealPath).OfType<string>().ToList();
+            var emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var unit in units)
             {
                 cancellation.ThrowIfCancellationRequested();
@@ -185,13 +186,23 @@ public static class SystemCleaner
                 if (unit.Count() > 1 && unit.Any(InUse)) { result.Skipped += unit.Count(); continue; }
                 foreach (var f in unit)
                 {
-                    if (SafeDelete.File(f.FullName, real)) { result.FreedBytes += f.Length; result.Deleted++; }
+                    if (SafeDelete.File(f.FullName, real)) { result.FreedBytes += f.Length; result.Deleted++; emptied.Add(TopPath(c.Roots, f.FullName)); }
                     else result.Skipped++;
                 }
             }
-            RemoveEmpty(folders);
+            // A folder that was empty before takes no room, and a program may count on finding it. "Low" belongs to programs with
+            // few rights; made anew by anybody else it would lack the permission they need.
+            RemoveEmpty(folders.Where(d => TopPath(c.Roots, Path.Combine(d, "x")) is { Length: > 0 } top && emptied.Contains(top) && !Path.GetFileName(top).Equals("Low", StringComparison.OrdinalIgnoreCase)));
         }
         return result;
+    }
+
+    /// <summary>Full path of the first folder below its root that contains the file; "" for files directly in the root.</summary>
+    private static string TopPath(IEnumerable<string> roots, string file)
+    {
+        foreach (string root in roots)
+            if (TopFolder([root], file) is { Length: > 0 } top) return Path.Combine(root, top);
+        return "";
     }
 
     /// <summary>First folder below the category root that contains the file; files directly in the root form one group ("").</summary>
