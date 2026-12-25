@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **"Turn off background recording" no longer forbids recordings started by hand.** Windows has two switches, one for the capture of the last minutes and one for recording at all, and Volt used the second. It now uses the first, and says nothing when it is off already, as it is unless somebody has turned it on. Whoever has applied the old setting can undo it.
+- Game Mode is on in Windows unless it has been turned off. "Windows settings" advised to turn it on although the check of the PC rightly called it on.
+
+### Changed
+- The power plan "High performance" is no longer recommended. It surely raises power and temperature at idle; that games gain from it has not been measured.
+
 ## [0.166.0-alpha.1] — 2026-12-25
 
 ### Fixed

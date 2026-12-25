@@ -19,12 +19,16 @@ public static class TweakCatalog
         new RegistryTweak
         {
             Id = "gamedvr", Category = "gaming", Recommended = true, Effect = TweakEffect.Immediate,
-            Values = [new(CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 0), new(CurrentUser, $@"{Cu}\GameDVR", "AppCaptureEnabled", 0)],
+            // "Record what happened" only. AppCaptureEnabled would forbid recordings started by hand as well. Windows has it off unless
+            // somebody has turned it on.
+            Values = [new(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled", 0)],
+            AlreadyInEffect = () => Number(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled") is null or 0 || Number(CurrentUser, $@"{Cu}\GameDVR", "AppCaptureEnabled") == 0,
         },
         new RegistryTweak
         {
             Id = "gamemode", Category = "gaming", Recommended = true, Effect = TweakEffect.Immediate,
             Values = [new(CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1)],
+            AlreadyInEffect = () => Number(CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled") is null, // on unless turned off
         },
         new DirectXSettingTweak { Id = "windowedopt", Category = "gaming", Recommended = true, Effect = TweakEffect.Immediate, Setting = "SwapEffectUpgradeEnable", Desired = "1" },
         new RegistryTweak
@@ -50,7 +54,7 @@ public static class TweakCatalog
         },
 
         // ---- power ----
-        new PowerPlanTweak { Id = "powerplan", Category = "power", Recommended = !HasBattery(), Effect = TweakEffect.Immediate },
+        new PowerPlanTweak { Id = "powerplan", Category = "power", Recommended = false, Effect = TweakEffect.Immediate },
         new HibernationTweak { Id = "hibernate", Category = "power", Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Moderate },
         new RegistryTweak
         {
@@ -182,6 +186,12 @@ public static class TweakCatalog
         new ServiceTweak { Id = "svc.wsearch", Category = "services", Service = "WSearch", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
         new ServiceTweak { Id = "svc.xbox", Category = "services", Service = "XblGameSave", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
     ];
+
+    private static int? Number(RegistryHive hive, string path, string name)
+    {
+        using var key = RegistryTweak.Root(hive).OpenSubKey(path);
+        return key?.GetValue(name) as int?;
+    }
 
     /// <summary>Whether the present value already goes at least as far as Volt would.</summary>
     internal static bool LowEnough(RegistryHive hive, string path, string name, int wanted)
