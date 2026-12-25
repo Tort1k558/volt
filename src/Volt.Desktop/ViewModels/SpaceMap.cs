@@ -23,7 +23,7 @@ public sealed class SpaceTreeRow(SpaceNode? node, SpaceNode owner, long bytes, i
     public bool Expanded { get => _expanded; set { if (Set(ref _expanded, value)) Raise(nameof(Chevron)); } }
     public string Chevron => !CanExpand ? "" : Expanded ? "\uE70D" : "\uE76C";
     public string Glyph => change is not null ? (change.Folder ? "\uE8B7" : "\uE8A5") : node is null ? "\uE712" : node.Folder ? "\uE8B7" : "\uE8A5";
-    public string Name => change is not null ? (Path.GetFileName(change.Path) is { Length: > 0 } n ? n : change.Path) : node?.Name ?? Loc.T("space.rest");
+    public string Name => change is not null ? (Path.GetFileName(change.Path) is { Length: > 0 } n ? n : change.Path) : node is { Name: "$MFT", Parent.Parent: null } ? "$MFT · " + Loc.T("space.mft") : node?.Name ?? Loc.T("space.rest");
     public string FullPath => change?.Path ?? node?.Path ?? owner.Path;
     public bool ShowPath => flat;
     public bool IsRest => node is null && change is null;
@@ -133,8 +133,9 @@ public sealed class SpaceMapPanel : ObservableObject
         set { if (Set(ref _selected, value)) { Raise(nameof(SelectedNode)); CommandManager.InvalidateRequerySuggested(); } }
     }
     public SpaceNode? SelectedNode => Selected?.Node;
+    private long _reserved;
     public string Summary => _message.Length > 0 ? _message : _progress is null ? Loc.T("space.startHint") :
-        Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped);
+        Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped) + (_report is not null && _reserved >= 100 * DiskUsage.MiB ? " " + Loc.F("space.reserved", ValueFormatter.Bytes(_reserved, Loc.Instance.Localizer.Culture)) : "");
     public string Results => _report is null || IsTree ? "" : IsGrown ? GrownText : Rows.Count == 0 ? Loc.T("space.empty") :
         Loc.F("space.found", Rows.Count, ValueFormatter.Bytes(Rows.Sum(r => r.Node!.Bytes), Loc.Instance.Localizer.Culture));
 
@@ -308,6 +309,8 @@ public sealed class SpaceMapPanel : ObservableObject
             Raise(nameof(SinceChoices));
             Raise(nameof(SinceIndex));
             _progress = _report.Totals;
+            // Only a whole drive is compared with what Windows calls used.
+            _reserved = _report.Root.Name.Length <= 3 ? ReservedSpace.Of(_report.Root.Name) : 0;
         }
         catch (OperationCanceledException) { _message = Loc.T("space.cancelled"); }
         catch (Exception ex) { _message = Loc.F("opt.failed", ex.Message); }

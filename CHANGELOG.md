@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **The map of folders says where the missing gigabytes are.** Windows keeps room for its updates that counts as used although no file lies there. On the development PC it is 5.3 GB, exactly what the sum of all files fell short of what Windows calls used; on drives without such a reserve both agree. The file `$MFT` is explained too: it is the list of all files.
+
 ## [0.161.0-alpha.1] — 2026-12-25
 
 ### Fixed
