@@ -289,6 +289,16 @@ public static class CrashAnalyzer
         _ => "",
     };
 
+    /// <summary>
+    /// A program asked a monitor for its brightness or abilities (DDC/CI), and the answer overran a buffer inside Windows. Reported
+    /// for PowerToys Power Display, Seelen UI and a mod of Windhawk, always like this: 0x139 with 2 (stack cookie) and win32kfull
+    /// at the top of the stack. No driver and no memory is at fault.
+    /// </summary>
+    public static bool FromMonitorQuery(CrashInfo c) => c.BugCheck == 0x139 && c.Parameters is [2, ..] && c.ProbableDriver is null
+        && "win32kfull.sys".Equals(c.StackDrivers.FirstOrDefault(), StringComparison.OrdinalIgnoreCase);
+
+    public static string? HintKey(CrashInfo c) => FromMonitorQuery(c) ? "crash.hint.monitor" : HintKey(c.BugCheck);
+
     /// <summary>Localisation key with a short, honest hint for a bug check, or null.</summary>
     public static string? HintKey(uint code) => code switch
     {

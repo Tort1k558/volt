@@ -56,7 +56,7 @@ public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnly
     public string Kind => Main ? "bad" : "warn";
     public string Glyph => Suspect.Id switch
     {
-        "memory" => "\uE964", "driver" => "\uE90F", "storage" => "\uEDA2", "gpu" => "\uE7F4", "cpu" => "\uE950", _ => "\uE945",
+        "memory" => "\uE964", "driver" => "\uE90F", "storage" => "\uEDA2", "gpu" or "monitor" => "\uE7F4", "cpu" => "\uE950", _ => "\uE945",
     };
 }
 

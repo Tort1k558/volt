@@ -92,4 +92,25 @@ public class KnownCulpritTests
 
     [Fact]
     public void Broken_records_are_skipped() => Assert.Equal(0, TestHistory.Read([new(Day, "{"), new(Day, "[]")], [], null).MemoryErrors);
+
+    private static CrashInfo Asked(ulong first, string top, string? driver = null) => new() { BugCheck = 0x139, TimeUtc = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), Parameters = [first, 0xFFFFA00012345678, 0, 0], StackDrivers = [top, "win32k.sys"], ProbableDriver = driver };
+
+    /// <summary>PowerToys, Seelen UI and Windhawk ask monitors for their brightness; Volt sent their users to test the memory.</summary>
+    [Fact]
+    public void A_question_to_a_monitor_is_not_blamed_on_the_memory()
+    {
+        var suspects = CrashInvestigator.Build([Asked(2, "win32kfull.sys"), Asked(2, "win32kfull.sys")], WithDumps);
+        Assert.Equal(["monitor"], suspects.Select(s => s.Id));
+        Assert.Equal("crash.hint.monitor", CrashAnalyzer.HintKey(Asked(2, "win32kfull.sys")));
+    }
+
+    [Fact]
+    public void Other_damaged_structures_still_point_to_the_memory()
+    {
+        Assert.Equal("memory", Top(WithDumps, Asked(3, "win32kfull.sys"))); // a damaged list, not an overrun
+        Assert.Equal("memory", Top(WithDumps, Asked(2, "tcpip.sys")));
+        Assert.Equal("driver", Top(WithDumps, Asked(2, "win32kfull.sys", "bad.sys")));
+        Assert.Equal("memory", Top(WithDumps, C(0x139))); // only the log of Windows, no dump
+        Assert.Equal("crash.hint.memory", CrashAnalyzer.HintKey(C(0x139)));
+    }
 }

@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **"Crashes" recognises blue screens caused by programs that control the brightness of monitors.** Reported for Power Display in PowerToys, Seelen UI and Windhawk: their question to the monitor makes Windows crash with 0x139. Volt took that for damaged memory and sent people to test it; it now names the kind of program. A dump is needed for this.
+
 ## [0.184.0-alpha.1] — 2026-12-26
 
 ### Fixed

@@ -69,7 +69,7 @@ public static class CrashInvestigator
 
         // Memory: damaged data in unrelated places.
         {
-            var damaged = crashes.Where(c => Corruption.Contains(c.BugCheck)).ToList();
+            var damaged = crashes.Where(c => Corruption.Contains(c.BugCheck) && !CrashAnalyzer.FromMonitorQuery(c)).ToList();
             int hibernation = crashes.Count(HibernationCorruption), store = Count(0x154);
             int score = damaged.Count * 2 + hibernation * 2 + store + (facts.TestErrors > 0 ? 6 : 0) + (scattered ? namedCrashes * 2 : 0);
             var evidence = new List<CrashEvidence>();
@@ -110,6 +110,11 @@ public static class CrashInvestigator
             if (facts.Dumps == 0 && named.Count == 0) { evidence.Add(new("noDumps")); steps.Add(new("drv.dumps", "", false)); }
             steps.Add(new("drv.update", "nav.drivers", true));
             Add("driver", score, evidence, steps);
+        }
+
+        {
+            int asked = crashes.Count(CrashAnalyzer.FromMonitorQuery);
+            Add("monitor", asked * 4, [new("monitor", asked)], [new("mon.tools", "", true)]);
         }
 
         // Storage: data that came back wrong or not at all.
