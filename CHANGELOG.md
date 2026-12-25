@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **File recovery looks into the bins of all accounts on the drive.** On a drive from an old PC, or after Windows has been installed anew, deleted files lie complete in the bin of an account that no longer exists. The Explorer does not show them, and until now Volt did not either. Needs administrator rights.
+
 ### Fixed
 - **File recovery shows the whole recycle bin of a failing drive.** For every deleted file Windows keeps a note with its name. When one of these notes could not be read, Volt left out everything after it. Each file now stands for itself.
 - **Files in the bin whose note is lost are listed too.** The Explorer does not show them although they are complete. They appear with the name they have in the bin and the right type.

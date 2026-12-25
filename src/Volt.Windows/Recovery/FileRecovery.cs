@@ -175,16 +175,20 @@ public sealed class FileRecovery : IDisposable
     private static string Key(LostFile f) => $"{f.Folder}\\{f.Name}|{f.Size}|{f.ModifiedUtc?.Ticks}";
 
     // ---- recycle bin ----
-    private static List<LostFile> Bin(string root)
+    /// <summary>
+    /// The bins of all accounts, the present one first. On a drive from another PC, or after Windows has been installed anew, what
+    /// was deleted lies in the bin of an account that no longer exists, and the Explorer does not show it.
+    /// </summary>
+    internal static List<LostFile> Bin(string root)
     {
         var list = new List<LostFile>();
-        string bin = Path.Combine(root, "$Recycle.Bin");
-        IEnumerable<string> folders;
-        try { folders = WindowsIdentity.GetCurrent().User is { } user && Directory.Exists(Path.Combine(bin, user.Value)) ? [Path.Combine(bin, user.Value)] : Directory.Exists(bin) && root.Length > 3 ? [bin] : []; }
-        catch (Exception) { return list; }
+        string bin = Path.Combine(root, "$Recycle.Bin"), present = WindowsIdentity.GetCurrent().User?.Value ?? "";
+        List<string> folders;
+        try { folders = Directory.Exists(bin) ? [.. Directory.EnumerateDirectories(bin, "S-*").OrderByDescending(d => Path.GetFileName(d).Equals(present, StringComparison.OrdinalIgnoreCase)), bin] : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return list; }
         foreach (string folder in folders)
             try { list.AddRange(BinFolder(folder)); }
-            catch (IOException) { } catch (UnauthorizedAccessException) { }
+            catch (IOException) { } catch (UnauthorizedAccessException) { } // without administrator rights the others are closed
         return list;
     }
 

@@ -60,4 +60,18 @@ public class BinTests
         File.Delete(Path.Combine(dir.Path, "$RDDDDDD.txt"));
         Assert.Single(Found(dir.Path));
     }
+
+    [Fact]
+    public void The_bins_of_accounts_that_no_longer_exist_are_searched_too()
+    {
+        using var dir = new TempDir();
+        string bin = Path.Combine(dir.Path, "$Recycle.Bin"), me = Path.Combine(bin, System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value), former = Path.Combine(bin, "S-1-5-21-1-2-3-1001");
+        Directory.CreateDirectory(former);
+        Directory.CreateDirectory(me);
+        Put(former, "AAAAAA.txt", @"D:\old PC.txt");
+        Put(me, "BBBBBB.txt", @"D:\mine.txt");
+        Put(bin, "CCCCCC.txt", @"D:\stick.txt");
+        Assert.Equal(["mine.txt", "old PC.txt", "stick.txt"], FileRecovery.Bin(dir.Path).Select(f => f.Name));
+        Assert.Empty(FileRecovery.Bin(Path.Combine(dir.Path, "nothing")));
+    }
 }
