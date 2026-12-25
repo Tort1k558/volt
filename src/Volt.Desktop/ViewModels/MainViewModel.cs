@@ -295,6 +295,12 @@ public sealed class MainViewModel : ObservableObject
     }
     public RelayCommand OpenPanelCommand { get; }
     public bool OverlayVisible => _overlay is not null;
+    /// <summary>Which of the keys that work everywhere are of use at the moment has changed.</summary>
+    public event Action? KeysChanged;
+    internal bool WatchesGames => _games is not null;
+    internal bool GameRuns => _games?.CurrentGame is not null;
+    /// <summary>When Volt does not look for games it cannot know, and the key for the overlay stays.</summary>
+    internal static (bool Marker, bool Overlay) UsefulKeys(bool recording, bool overlayVisible, bool watchesGames, bool gameRuns) => (recording, overlayVisible || gameRuns || !watchesGames);
     public void ApplyOverlaySettings() => _overlay?.ApplySettings();
 
     /// <summary>0 for checks that must not show anything on the desktop.</summary>
@@ -317,6 +323,7 @@ public sealed class MainViewModel : ObservableObject
             Services.ReleaseCapture();
         }
         Raise(nameof(OverlayVisible));
+        KeysChanged?.Invoke();
         Overlay.OnVisibleChanged();
     }
     public BackgroundRecording Background { get; }
@@ -577,14 +584,15 @@ public sealed class MainViewModel : ObservableObject
         if (needed && _games is null)
         {
             _games = new GameWatcher(() => Services.Settings.ExtraGames);
-            _games.GameStarted += (game, pid) => Ui(() => OnGameStarted(game, pid));
-            _games.GameStopped += game => Ui(() => OnGameStopped(game));
+            _games.GameStarted += (game, pid) => Ui(() => { KeysChanged?.Invoke(); OnGameStarted(game, pid); });
+            _games.GameStopped += game => Ui(() => { OnGameStopped(game); KeysChanged?.Invoke(); });
         }
         else if (!needed && _games is not null)
         {
             _games.Dispose();
             _games = null;
         }
+        KeysChanged?.Invoke();
     }
 
     private async void OnGameStarted(string game, int pid)
@@ -778,6 +786,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(RecordingTime));
         Raise(nameof(RecordButtonText));
         Services.NotifyRecordingChanged();
+        KeysChanged?.Invoke();
         Settings.OnRecordingChanged();
         CommandRefresh();
     }

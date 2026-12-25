@@ -75,6 +75,16 @@ public static class PageFile
     public static string Advice(long allocatedMB, long ramMB, double mostPromisedMB, int shortages) =>
         shortages >= 2 ? "short" : double.IsFinite(mostPromisedMB) && allocatedMB >= Recommend(ramMB, mostPromisedMB).InitialMB * 1.5 + 2048 ? "spare" : "needed";
 
+    /// <summary>Room that stays free on the drive.</summary>
+    public const int KeepFreeMB = 2048;
+
+    /// <summary>
+    /// How large a page file can become on a drive. What the present one takes there is free again after the restart. A size that
+    /// does not fit is not refused by Windows: it makes no page file or a small one, and programs then have less memory than before.
+    /// </summary>
+    public static int RoomMB(PageFileState state, string drive, long freeBytes) => (int)Math.Clamp((freeBytes >> 20)
+        + state.Usage.Where(u => u.Path.StartsWith(drive[..2], StringComparison.OrdinalIgnoreCase)).Sum(u => (long)u.AllocatedMB) - KeepFreeMB, 0, int.MaxValue);
+
     public static string Capture() => JsonSerializer.Serialize(Read());
 
     /// <summary>"System managed by Windows" — Microsoft's default and recommendation.</summary>

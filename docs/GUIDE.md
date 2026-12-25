@@ -84,7 +84,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 | Ctrl+K / Ctrl+F | Search pages, sensors, settings and actions |
 | Ctrl+1 … Ctrl+9 | Go to a section of the side bar |
 | Alt+← | Back |
-| Ctrl+Alt+F | Explain why a program just froze |
+| Ctrl+Alt+Shift+F | Explain why a program just froze |
 | Ctrl+R | Start / stop recording |
 | Ctrl+M, Ctrl+Alt+M | Marker in the recording (the second also works from a game) |
 | Ctrl+Alt+O | Overlay over the game |

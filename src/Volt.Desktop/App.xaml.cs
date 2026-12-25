@@ -367,6 +367,8 @@ if (!reportOnly)
             return;
         }
         if (!minimized) window.Show();
+        // Without a handle nobody receives the keys that work everywhere: started into the tray, Volt did not answer to them until its window was opened once.
+        else new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
         _main.Tray = new TrayService(_services,
             open: () => { window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); },
             toggleRecording: _main.ToggleRecording,

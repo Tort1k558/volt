@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.169.0-alpha.1] — 2026-12-25
+
+### Changed
+- **Volt in the tray no longer takes key combinations away from other programs.** It held Ctrl+Alt+M and Ctrl+Alt+O all the time, which editors like IntelliJ and PyCharm use for "Extract method" and "Optimise imports". It now takes them only while they are of use: the marker while recording, the overlay while a game runs or the overlay is shown. Finding out why a program hung is now **Ctrl+Alt+Shift+F** instead of Ctrl+Alt+F.
+
+### Fixed
+- **Ctrl+Alt+O and Ctrl+Alt+M work when Volt has started into the tray.** After a start with Windows no key worked until the window had been opened once, so the overlay could not be called from a game.
+- **A page file that does not fit on the drive is refused.** Windows accepts such a size and then makes no page file or a small one, so programs have less memory than before. Volt now compares with the free room, counting what the present page file gives back, and says when the largest size could not be reached.
+
+### Tested
+- On a server of GitHub another program asked for the keys while Volt was in the tray, while a game ran, was recorded and had ended: they were taken only when they should be. 0.168 held none after a start into the tray, and all three once its window had been shown.
+
+### По-русски
+- **Ctrl+Alt+O и Ctrl+Alt+M работают, даже если Volt запустился сразу в трей**: раньше сначала нужно было открыть его окно.
+- **Volt больше не отбирает эти сочетания у других программ**: занимает их только во время игры или записи. Причину зависания теперь выясняет Ctrl+Alt+Shift+F.
+- Файл подкачки, который не поместится на диск, назначить нельзя.
+
 ## [0.168.0-alpha.1] — 2026-12-25
 
 ### Added
