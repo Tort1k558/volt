@@ -473,16 +473,17 @@ internal sealed class FatVolume : LostVolume
         }
 
         var located = Locate(pending, anchors, token);
-        var starts = located.Select(l => l.Start).ToHashSet();
+        var films = Films(located.Select(l => (l.Start, l.File.Item.Size, l.File.Item.Name)).ToList(), token);
         foreach (var ((item, path, _), start) in located)
         {
             bool gone = !Exists(start) || _fat[start] != 0;
             var linked = Linked(start, item.Size);
-            if (linked is null && !gone && FilmPieces.Has(LostFile.ExtensionOf(item.Name))) linked = Film(start, item.Size, starts, token);
+            bool guessed = linked is null;
+            linked ??= films.GetValueOrDefault((start, item.Size));
             result.Add(new LostFile
             {
                 Name = item.Name, LetterTold = item.LetterTold, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
-                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = linked is null,
+                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = guessed,
                 Extents = linked is not null ? Join(linked, item.Size) : Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
                 // The start belongs to another file now: where the rest was is unknown.
                 Intact = gone ? 0 : 1,
@@ -613,15 +614,36 @@ internal sealed class FatVolume : LostVolume
         return low == 0 || sorted[low].Time - time <= time - sorted[low - 1].Time ? sorted[low] : sorted[low - 1];
     }
 
-    /// <summary>The clusters of a film that was written together with another one; null when it lies in one piece or cannot be told.</summary>
-    private List<uint>? Film(uint start, long size, HashSet<uint> starts, CancellationToken token)
+    /// <summary>
+    /// The clusters of films that were written together with others. The largest come first: what they need is out of the way
+    /// then, and the small copy a camera writes beside each film mostly lies in one piece.
+    /// </summary>
+    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, CancellationToken token)
     {
-        // The other film is usually much smaller. Whatever lies further away than this would take too long to find.
-        long most = size / Cluster * 3 + 4096;
-        var free = new List<uint>();
-        for (uint c = start; Exists(c) && free.Count < most; c++) if (_fat[c] == 0) free.Add(c);
-        var pieces = new FilmPieces((n, offset, to) => Source.Read(Offset(free[n]) + offset, to), free.Count, Cluster, n => n > 0 && starts.Contains(free[n])).Find(size, token);
-        return pieces?.Select(n => free[n]).ToList();
+        var found = new Dictionary<(uint, long), List<uint>>();
+        var starts = files.Select(f => f.Start).ToHashSet();
+        var used = new HashSet<uint>();
+        var ahead = new byte[256 << 10];
+        foreach (var (start, size, _) in files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size))
+        {
+            if (used.Contains(start)) continue;
+            // Whatever lies further away than this would take too long to find.
+            long most = size / Cluster * 3 + 4096, at = -1;
+            var free = new List<uint>();
+            for (uint c = start; Exists(c) && free.Count < most; c++) if (_fat[c] == 0 && !used.Contains(c)) free.Add(c);
+            void Read(int n, int offset, Span<byte> to, bool more)
+            {
+                long place = Offset(free[n]) + offset;
+                if (!more) { Source.Read(place, to); return; }
+                if (at < 0 || place < at || place + to.Length > at + ahead.Length) Source.Read(at = place / Cluster * Cluster, ahead);
+                if (place + to.Length <= at + ahead.Length) ahead.AsSpan((int)(place - at), to.Length).CopyTo(to); else Source.Read(place, to);
+            }
+            if (new FilmPieces(Read, free.Count, Cluster, n => n > 0 && starts.Contains(free[n])).Find(size, token) is not { } pieces) continue;
+            var clusters = pieces.Select(n => free[n]).ToList();
+            found[(start, size)] = clusters;
+            used.UnionWith(clusters);
+        }
+        return found;
     }
 
     private List<Extent> Follow(uint start, long size)

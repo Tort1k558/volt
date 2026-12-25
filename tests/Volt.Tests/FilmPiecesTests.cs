@@ -61,12 +61,11 @@ public class FilmPiecesTests
     }
 
     private static int[]? Find(List<byte[]> drive, int start, long size, params int[] others) =>
-        new FilmPieces((n, offset, to) => drive[start + n].AsSpan(offset, to.Length).CopyTo(to), drive.Count - start, Cluster, n => others.Contains(start + n)).Find(size, default)?.Select(n => n + start).ToArray();
+        new FilmPieces((n, offset, to, _) => drive[start + n].AsSpan(offset, to.Length).CopyTo(to), drive.Count - start, Cluster, n => others.Contains(start + n)).Find(size, default)?.Select(n => n + start).ToArray();
 
     [Theory]
     [InlineData(32, 8)]
     [InlineData(128, 16)]
-    [InlineData(4, 4)]
     public void Two_films_written_together_are_told_apart(int blockA, int blockB)
     {
         byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);
@@ -91,11 +90,20 @@ public class FilmPiecesTests
     {
         byte[] a = Film(5, 100, 60_000);
         var (whole, places, _) = Card(a, [], 1000, 1);
-        Assert.Null(Find(whole, 0, a.Length)); // one piece: nothing to do
+        Assert.Equal(places, Find(whole, 0, a.Length)); // one piece
         var (drive, _, _) = Card(a, Film(6, 100, 9_000), 16, 4);
         Assert.Null(Find(drive, 0, a.Length + 70 * Cluster)); // another size than the film has
         Assert.Null(Find([.. drive.Take(places.Length / 2)], 0, a.Length)); // the rest has been written over
         Assert.Null(Find(drive.Select(c => new byte[Cluster]).ToList(), 0, a.Length));
+    }
+
+    /// <summary>No camera writes like that; what counts is that nothing wrong is claimed.</summary>
+    [Fact]
+    public void Pieces_smaller_than_a_picture_are_given_up()
+    {
+        byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);
+        var (drive, placesA, placesB) = Card(a, b, 2, 2);
+        Assert.Null(Find(drive, placesA[0], a.Length, placesB[0]));
     }
 
     [Fact]

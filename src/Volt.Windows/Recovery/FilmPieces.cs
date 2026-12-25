@@ -14,20 +14,21 @@ namespace Volt.Windows.Recovery;
 /// <param name="begins">Whether another file begins in the free cluster with this number.</param>
 internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, Func<int, bool> begins)
 {
-    public delegate void Reader(int number, int offset, Span<byte> to);
+    /// <param name="ahead">The clusters behind it are wanted next.</param>
+    public delegate void Reader(int number, int offset, Span<byte> to, bool ahead);
     private const int MostIndex = 64 << 20;
     private readonly record struct Sample(long At, int Size, bool Hevc, bool Mpeg4);
 
     public static bool Has(string extension) => extension is "mp4" or "mov" or "m4v" or "lrv" or "3gp" or "insv" or "360";
 
-    /// <returns>The numbers of the clusters in the order of the film; null when it lies in one piece, or when it cannot be told.</returns>
+    /// <returns>The numbers of the clusters in the order of the film; one after the other when the index is where it is expected then; null when it cannot be told.</returns>
     public int[]? Find(long size, CancellationToken token)
     {
         int count = (int)((size + cluster - 1) / cluster);
         if (count < 2 || free < count || Beginning(size) is not { } index) return null;
         int first = (int)(index / cluster), inside = (int)(index % cluster);
         if (inside > cluster - 8) return null; // the name of the index itself is cut in two
-        if (IsIndex(first, inside, size - index)) return null; // where it is expected: one piece, as guessed
+        if (IsIndex(first, inside, size - index)) return [.. Enumerable.Range(0, count)];
         int place = -1;
         for (int n = first + 1; n < free && place < 0; n++)
         {
@@ -39,7 +40,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         for (int done = 0, n = place, at = inside; done < moov.Length; n++, at = 0)
         {
             int part = Math.Min(cluster - at, moov.Length - done);
-            read(n, at, moov.AsSpan(done, part));
+            read(n, at, moov.AsSpan(done, part), true);
             done += part;
         }
         var samples = Samples(moov, index);
@@ -90,7 +91,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         long at = 0;
         for (int i = 0; i < 12 && at + 16 <= cluster; i++)
         {
-            read(0, (int)at, d);
+            read(0, (int)at, d, false);
             long length = BinaryPrimitives.ReadUInt32BigEndian(d);
             if (length == 1) length = BinaryPrimitives.ReadInt64BigEndian(d[8..]);
             if (length < 8 || i == 0 && !d.Slice(4, 4).SequenceEqual("ftyp"u8)) return null;
@@ -104,7 +105,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
     {
         if (number >= free) return false;
         Span<byte> d = stackalloc byte[8];
-        read(number, inside, d);
+        read(number, inside, d, true);
         return d[4..].SequenceEqual("moov"u8) && BinaryPrimitives.ReadUInt32BigEndian(d) is >= 100 and var length && length <= most;
     }
 
@@ -113,7 +114,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         int number = (int)(s.At / cluster) + shift;
         if (number >= free) return false;
         Span<byte> d = stackalloc byte[6];
-        read(number, (int)(s.At % cluster), d);
+        read(number, (int)(s.At % cluster), d, false);
         if (s.Mpeg4) return d[0] == 0 && d[1] == 0 && d[2] == 1 && d[3] is 0xB0 or 0xB3 or 0xB6;
         // Every part of a picture begins with its length; it cannot be longer than the picture.
         uint length = BinaryPrimitives.ReadUInt32BigEndian(d);
