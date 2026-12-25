@@ -169,7 +169,7 @@ public class PackedFramesTests
         long id = WithReadings(db), other = WithReadings(db, DateTime.UtcNow, add: -30);
         string before = Text(db, id);
         var averages = db.RoleAverages(id);
-        double[] most = ["single", "hundredths", "double", "mostly-missing"].Select(db.MaxValue).ToArray();
+        double[] most = new[] { "single", "hundredths", "double", "mostly-missing" }.Select(db.MaxValue).ToArray();
         Assert.True(double.IsNaN(db.MaxValue("never")));
         Assert.Equal([id], db.SessionsToPack(DateTime.UtcNow.AddDays(-30)));
         Assert.True(db.PackReadings(id));
@@ -177,7 +177,7 @@ public class PackedFramesTests
         Assert.True((long)Raw(db, $"SELECT COUNT(*) FROM readings WHERE session_id={other}")! > 0);
         Assert.Equal(before, Text(db, id));
         Assert.Equal(averages, db.RoleAverages(id));
-        Assert.Equal(most, ["single", "hundredths", "double", "mostly-missing"].Select(db.MaxValue).ToArray());
+        Assert.Equal(most, new[] { "single", "hundredths", "double", "mostly-missing" }.Select(db.MaxValue).ToArray());
         Assert.True(double.IsNaN(db.MaxValue("never")));
         Assert.Empty(db.SessionsToPack(DateTime.UtcNow.AddDays(-30)));
         Assert.False(db.PackReadings(id));
