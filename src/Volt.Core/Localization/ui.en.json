@@ -1796,7 +1796,7 @@
   "overlay.colors": "Colours",
   "overlay.colors.text": "High temperatures and full memory turn yellow, then red.",
   "overlay.sampleGame": "Sample game",
-  "overlay.note": "Values without a sensor are left out. Without a running game the frames in the preview are made up. Exclusive full-screen games draw over the overlay; use borderless mode there.",
+  "overlay.note": "Values without a sensor are left out. Without a running game the frames in the preview are made up. Exclusive full-screen games draw over the overlay; use borderless mode there. With G-Sync or FreeSync, the monitor may go to its highest refresh rate while an overlay of this kind is shown: then hide it. Recording works without it.",
   "overlay.unit.ms": " ms",
   "overlay.unit.ghz": " GHz",
   "overlay.unit.mhz": " MHz",
@@ -2479,5 +2479,6 @@
   "inv.suspect.monitor": "Program that controls the monitor",
   "inv.ev.monitor": "Windows crashed in the part that programs use to ask monitors for brightness and abilities, times: {0}.",
   "inv.step.mon.tools": "Turn off programs that control the brightness of monitors",
-  "inv.step.mon.tools.why": "Reported for Power Display in PowerToys, Seelen UI and mods of Windhawk. Turn the function off or remove the program. Some monitors also let you turn off DDC/CI in their own menu."
+  "inv.step.mon.tools.why": "Reported for Power Display in PowerToys, Seelen UI and mods of Windhawk. Turn the function off or remove the program. Some monitors also let you turn off DDC/CI in their own menu.",
+  "crash.stat.apps.mostly": "mostly {0}"
 }

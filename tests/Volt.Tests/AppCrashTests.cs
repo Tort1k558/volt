@@ -33,4 +33,16 @@ public class AppCrashTests
         Assert.Null(AppCrashes.Since(now.AddDays(-31), now, 30));
         Assert.Null(AppCrashes.Since(null, now, 30));
     }
+
+    [Theory]
+    [InlineData(346, 157, "browser.exe")]
+    [InlineData(5, 5, "")] // half is not most
+    [InlineData(3, 1, "")] // so few that the list says it better
+    public void The_program_behind_most_crashes_is_named(int browser, int script, string expected)
+    {
+        var t = new DateTime(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc);
+        // The same program in two modules counts as one.
+        Assert.Equal(expected, AppCrashes.Mostly([new("script.exe", "a.dll", script, t, "app"), new("browser.exe", "b.dll", browser - 1, t, "app"), new("Browser.exe", "c.dll", 1, t, "app")]));
+        Assert.Equal("", AppCrashes.Mostly([]));
+    }
 }
