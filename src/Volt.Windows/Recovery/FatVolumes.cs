@@ -246,7 +246,7 @@ internal sealed class FatVolume : LostVolume
                 if (_fat[c] != 0) break;
                 broken++;
                 Source.Read(Offset(c), part);
-                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, visited) ?? NextEntries(c, visited);
+                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, c, visited) ?? NextEntries(c, visited);
                 if (part[Cluster - 32] != 0 && Further(c) is { } loose && (next is null || loose < next)) next = loose;
                 _fat[c] = next ?? End;
                 if (next is null) break;
@@ -332,7 +332,7 @@ internal sealed class FatVolume : LostVolume
         }
         Source.Read(Offset(start), part);
         stream.Write(part);
-        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, taken) ?? NextEntries(c, taken)) is { } next;)
+        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, c, taken) ?? NextEntries(c, taken)) is { } next;)
         {
             taken.Add(next);
             part = new byte[Cluster];
@@ -343,9 +343,21 @@ internal sealed class FatVolume : LostVolume
         return stream.ToArray();
     }
 
+    /// <summary>Clusters that are no part of a folder. Many folders look for their next part in the same places.</summary>
+    private System.Collections.BitArray? _noEntries;
+
     private bool EntriesAt(uint c, HashSet<uint> taken, byte[] buffer)
     {
         if (!Exists(c) || _fat[c] != 0 || taken.Contains(c)) return false;
+        _noEntries ??= new(_fat.Length);
+        if (_noEntries[(int)c]) return false;
+        bool found = LooksLikeEntries(c, buffer);
+        if (!found) _noEntries[(int)c] = true;
+        return found;
+    }
+
+    private bool LooksLikeEntries(uint c, byte[] buffer)
+    {
         // The beginning is enough to turn down nearly everything; clusters are up to 64 times as large.
         Span<byte> head = stackalloc byte[512];
         Source.Read(Offset(c), head);
@@ -360,7 +372,7 @@ internal sealed class FatVolume : LostVolume
     /// When a folder is full, Windows takes the next free cluster for it: the one behind the file written last. Of several
     /// matches the one whose first file was created closest in time to the last file here belongs to this folder.
     /// </summary>
-    private uint? Continuation(byte[] part, HashSet<uint> taken)
+    private uint? Continuation(byte[] part, uint folder, HashSet<uint> taken)
     {
         var last = new List<(uint Start, long Clusters, DateTime Created)>();
         for (int at = Cluster - 32; at >= 0 && last.Count < 3; at -= 32)
@@ -374,7 +386,9 @@ internal sealed class FatVolume : LostVolume
         (TimeSpan Apart, uint Cluster)? best = null;
         foreach (var (start, clusters, born) in last)
         {
-            foreach (uint place in Candidates(start))
+            // The folder itself lies where Windows was writing at that time, so the nearest candidate is nearly always the one.
+            foreach (uint place in Candidates(start).OrderBy(c => Math.Abs((long)c - folder)))
+            {
                 for (long c = Math.Max(2, place + clusters - 2), end = place + clusters + 64; c < end && c < _fat.Length; c++)
                 {
                     if (!EntriesAt((uint)c, taken, buffer)) continue;
@@ -384,6 +398,8 @@ internal sealed class FatVolume : LostVolume
                     var apart = (time - born).Duration();
                     if (best is null || apart < best.Value.Apart) best = (apart, (uint)c);
                 }
+                if (best is { } sure && sure.Apart < TimeSpan.FromSeconds(10)) break;
+            }
             if (best is not null) break;
         }
         return best?.Cluster;
