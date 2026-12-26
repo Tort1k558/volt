@@ -6,7 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **File recovery brings back pictures that were written after others had been deleted.** They lie in the gaps, in pieces, and FAT32 forgets the pieces: none of 29 such pictures on a card with 207 came back, 21 do now. Pictures that are whole are recognised by their beginning and end; a newer one has gone around them. Where a JPEG goes on is found by following its data: it has to end at its last byte with all its blocks, and there must be one way only. PNG, ZIP, Office documents and PDF are put together from two pieces by their end.
+- **File recovery brings back pictures that were written after others had been deleted.** They lie in the gaps, in pieces, and FAT32 forgets the pieces: none of 29 such pictures on a card with 207 came back, 27 do now. Pictures that are whole are recognised by their beginning and end; a newer one has gone around them. A JPEG in up to four pieces is put together backwards from its end and accepted when its data can be followed to the last byte with all blocks, and in one way only. PNG, ZIP, Office documents and PDF are put together from two pieces by their end.
 
 ## [0.191.0-alpha.1] — 2026-12-26
 
