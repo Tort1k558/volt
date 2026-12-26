@@ -5,6 +5,8 @@ param([Parameter(Mandatory)][string]$Cli, [string]$Letter = 'W', [int]$MostSecon
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This makes a drive with a letter and runs on the servers of GitHub only.' }
 $ErrorActionPreference = 'Continue' # ffprobe complains about damaged pictures, which are to be expected here
 $work = "$(if ((Get-PSDrive D -ErrorAction SilentlyContinue).Free -gt (Get-PSDrive C).Free) { 'D:' } else { 'C:' })\t\volt-film"; $disk = "$work\d.vhd"; $wrong = 0
+# On the second drive of some servers a formatted virtual disk comes back full of zeros, like an SSD; the fixed ones lie on C:.
+$fixed = 'C:\t\volt-film'; New-Item -ItemType Directory $fixed -Force | Out-Null
 New-Item -ItemType Directory "$work\films", "$work\tool" -Force | Out-Null
 foreach ($try in 1..3) { if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { break }; choco install ffmpeg -y --no-progress | Out-Null; $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ";$env:Path" }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { 'ffmpeg could not be installed'; exit 1 }
@@ -29,7 +31,7 @@ else // to: ten films of 2 GB that tell where their index should be, and it is n
 "@ | Set-Content "$work\tool\Program.cs"
 dotnet build "$work\tool" -c Release -v q --nologo | Select-String ' error ' | Select-Object -First 3
 $tool = (Get-ChildItem "$work\tool\bin" -Recurse -Filter p.exe | Select-Object -First 1).FullName; $folder = "${Letter}:\DCIM\100GOPRO"
-function New-Drive([int]$megabytes, [string]$kind) { Run-DiskScript "create vdisk file=`"$disk`" maximum=$megabytes type=$kind", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary', 'format fs=fat32 quick', "assign letter=$Letter"; New-Item -ItemType Directory $folder -Force | Out-Null }
+function New-Drive([int]$megabytes, [string]$kind) { $script:disk = "$(if ($kind -eq 'fixed') { $fixed } else { $work })\d.vhd"; Run-DiskScript "create vdisk file=`"$disk`" maximum=$megabytes type=$kind", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary', 'format fs=fat32 quick', "assign letter=$Letter"; New-Item -ItemType Directory $folder -Force | Out-Null }
 function Remove-Drive { Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $disk -Force -ErrorAction SilentlyContinue }
 try {
     foreach ($codec in 'libx264', 'libx265') {
@@ -51,5 +53,5 @@ try {
     $w = [Diagnostics.Stopwatch]::StartNew(); $o = & $Cli recover "${Letter}:\" noshadow 2>&1 | ForEach-Object { "$_" }; $s = [Math]::Round($w.Elapsed.TotalSeconds, 1)
     $good = $s -le $MostSeconds -and ($o -match '^found 10 '); if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) ten films of 2 GB without an index: $s s, at most $MostSeconds; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', '')"
 }
-finally { Remove-Drive; Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+finally { Remove-Drive; Remove-Item $work, $fixed -Recurse -Force -ErrorAction SilentlyContinue }
 "$wrong wrong"

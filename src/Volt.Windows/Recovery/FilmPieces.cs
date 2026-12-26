@@ -80,23 +80,27 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         if (samples.Count < 4) return null;
 
         var result = new int[count];
-        int shift = 0, sure = 0, last = place - first, missed = 0;
+        int shift = 0, sure = 0, last = place - first, missed = 0, jump = 32;
         for (int i = 0; i < samples.Count; i++)
         {
             token.ThrowIfCancellationRequested();
             int at = (int)(samples[i].At / cluster);
             if (Fits(samples[i], shift)) { for (int k = sure; k <= at; k++) result[k] = k + shift; sure = Math.Max(sure, at + 1); continue; }
-            int next = -1;
+            int next = -1, alone = -1;
             for (int s = shift + 1; s <= last && next < 0; s++)
             {
                 if ((s & 255) == 0 && tired?.Invoke() == true) return null;
-                if (Fits(samples[i], s, ahead: true) && (i + 1 >= samples.Count || Fits(samples[i + 1], s))) next = s;
+                if (!Fits(samples[i], s, ahead: true)) continue;
+                if (i + 1 >= samples.Count || Fits(samples[i + 1], s)) next = s;
+                // The last picture of a piece has no neighbour there. By chance hardly anything looks like a picture, so one that is
+                // about as far away as the piece before was is taken alone; small pieces consist of little else.
+                else if (alone < 0 && s - shift <= jump * 2) alone = s;
             }
-            // The last picture of a piece has no neighbour there; one or two damaged ones do not matter either.
+            if (alone > 0 && (next < 0 || alone < next)) next = alone;
             if (next < 0) { if (++missed > 2 + samples.Count / 20) return null; continue; }
             int cut = Cut(sure, at, shift);
             for (int k = sure; k <= at; k++) result[k] = k + (k < cut ? shift : next);
-            (sure, shift) = (at + 1, next);
+            (sure, shift, jump) = (at + 1, next, Math.Max(32, next - shift));
         }
         if (sure <= first)
         {
