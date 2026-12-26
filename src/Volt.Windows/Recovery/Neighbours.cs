@@ -80,10 +80,10 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
             return _open.Remove(file);
         }
         // The newest first: where it lies, an older one is gone. Each one found may be in the way of another or show where its rest begins.
-        bool more = _open.Count > 0;
-        for (int round = 0; more && round < 12; round++)
+        // What needs many pieces is looked at only when nothing simpler is left: it takes long, and many of these files are gone.
+        for (int middles = _open.Count > 0 ? 0 : 3, round = 0; middles <= 2 && round < 40; round++)
         {
-            more = false;
+            bool more = false;
             var files = _open.Where(f => f.Written is not null && !Taken.Contains(f.Start)).OrderByDescending(f => f.Written).ToList();
             foreach (var file in files)
             {
@@ -103,8 +103,9 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
             {
                 token.ThrowIfCancellationRequested();
                 if (_clock.Elapsed >= patience) return found;
-                if (FileCheck.KnowsEnd(file.Extension) && (Trail(file, gaps, out bool sure) ?? (sure ? null : InTwo(file, gaps))) is { } own) more |= Settle(file, own);
+                if (FileCheck.KnowsEnd(file.Extension) && (Trail(file, gaps, middles, out bool sure) ?? (sure || middles > 0 ? null : InTwo(file, gaps))) is { } own) more |= Settle(file, own);
             }
+            middles = more ? 0 : middles + 1;
         }
         return found;
     }
@@ -144,8 +145,9 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     }
 
     /// <summary>A picture in any number of pieces: at the end of each one its data say in which gap it goes on.</summary>
+    /// <param name="middles">How many pieces lie between the first and the last.</param>
     /// <param name="sure">The picture could be followed, so there is nothing to guess when this finds nothing.</param>
-    private List<uint>? Trail(Lost file, List<(uint From, uint To)> gaps, out bool sure)
+    private List<uint>? Trail(Lost file, List<(uint From, uint To)> gaps, int middles, out bool sure)
     {
         sure = false;
         if (!Picture(file)) return null;
@@ -160,15 +162,14 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         List<uint>? answer = null;
         int left = 20_000, ways = 0;
         var used = new HashSet<uint> { file.Start + 1 };
-        // The fewest pieces first: with one such way there is no need for a stranger explanation.
-        for (int middles = 0; middles <= 2 && ways == 0 && left > 0; middles++) Search(state, middles);
+        Search(state, middles);
         return left > 0 && ways == 1 ? answer : null;
 
-        void Search(JpegTrail.State from, int middles)
+        void Search(JpegTrail.State from, int between)
         {
             long rest = need - own.Count;
             int before = own.Count;
-            if (middles == 0) foreach (var (first, to) in gaps)
+            if (between == 0) foreach (var (first, to) in gaps)
             {
                 if (used.Contains(first) || to - first < rest) continue;
                 foreach (uint at in to - first > rest ? [first, (uint)(to - rest)] : new[] { first })
@@ -183,7 +184,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
                     own.RemoveRange(before, own.Count - before);
                 }
             }
-            if (middles == 0) return;
+            if (between == 0) return;
             // A piece in the middle fills its gap.
             foreach (var (first, to) in gaps)
             {
@@ -193,7 +194,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
                 for (uint c = first; c < to; c++) own.Add(c);
                 var s = from;
                 trail.Forget();
-                if (trail.Go(ref s, (long)own.Count * cluster) == JpegTrail.Outcome.Reached) { used.Add(first); Search(s, middles - 1); used.Remove(first); }
+                if (trail.Go(ref s, (long)own.Count * cluster) == JpegTrail.Outcome.Reached) { used.Add(first); Search(s, between - 1); used.Remove(first); }
                 own.RemoveRange(before, own.Count - before);
             }
         }
