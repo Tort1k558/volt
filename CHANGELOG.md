@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Reasons for stutters: a program in the background that runs inside of python, java, dotnet or node is named by its folder, too, and two of them no longer count as one. The game itself is still never opened.
+
 ## [0.200.0-alpha.1] — 2026-12-26
 
 ### Fixed

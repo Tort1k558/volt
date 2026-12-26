@@ -6,8 +6,9 @@ namespace Volt.Windows.Frames;
 
 /// <summary>
 /// Samples what the game and all other programs do several times a second while frames are recorded: processor time,
-/// drive reads and page reads. One call returns the counters of every process (the same source Task Manager uses); no
-/// process is opened, so anti-cheat software has nothing to object to and no administrator rights are needed.
+/// drive reads and page reads. One call returns the counters of every process (the same source Task Manager uses). The game
+/// is never opened, so anti-cheat software has nothing to object to, and no administrator rights are needed. Only python, java
+/// and the like are asked once for their path, because their own name does not tell which program it is.
 /// </summary>
 public sealed unsafe class ActivitySampler : IDisposable
 {
@@ -79,7 +80,7 @@ public sealed unsafe class ActivitySampler : IDisposable
             if (pid != 0) // 0 is the idle process
             {
                 // A process keeps its name; reading it once per process keeps the sample cheap.
-                string name = _previous.TryGetValue(pid, out var known) ? known.Name : new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2);
+                string name = _previous.TryGetValue(pid, out var known) ? known.Name : Named(pid, new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2), pid == target);
                 current[pid] = new Counters(*(long*)(p + 40) + *(long*)(p + 48), *(uint*)(p + 16), *(long*)(p + 232), name);
                 if (pid == target)
                     for (uint i = 0, n = *(uint*)(p + 4); i < n; i++)
@@ -117,6 +118,16 @@ public sealed unsafe class ActivitySampler : IDisposable
         return new ActivitySample(now, span, Math.Clamp((g.Cpu - g0.Cpu) / all * 100, 0, 100), Math.Clamp(busiest, 0, 100), Math.Max(0, (long)g.Faults - g0.Faults),
             Math.Max(0, g.Read - g0.Read), Math.Clamp(other, 0, 100), topName, Math.Clamp(top, 0, 100));
     }
+
+    private static string Named(long pid, string name, bool game)
+    {
+        if (game || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return name;
+        string plain = name[..^4], shown = ProgramNames.Shown((int)pid, plain);
+        return ReferenceEquals(shown, plain) ? name : shown;
+    }
+
+    /// <summary>Names of the programs seen last.</summary>
+    internal IEnumerable<string> Names => _previous.Values.Select(c => c.Name);
 
     public void Dispose()
     {
