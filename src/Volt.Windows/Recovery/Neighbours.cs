@@ -160,14 +160,15 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         List<uint>? answer = null;
         int left = 20_000, ways = 0;
         var used = new HashSet<uint> { file.Start + 1 };
-        Search(state, 2);
+        // The fewest pieces first: with one such way there is no need for a stranger explanation.
+        for (int middles = 0; middles <= 2 && ways == 0 && left > 0; middles++) Search(state, middles);
         return left > 0 && ways == 1 ? answer : null;
 
         void Search(JpegTrail.State from, int middles)
         {
             long rest = need - own.Count;
             int before = own.Count;
-            foreach (var (first, to) in gaps)
+            if (middles == 0) foreach (var (first, to) in gaps)
             {
                 if (used.Contains(first) || to - first < rest) continue;
                 foreach (uint at in to - first > rest ? [first, (uint)(to - rest)] : new[] { first })
