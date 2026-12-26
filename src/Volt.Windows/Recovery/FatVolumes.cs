@@ -628,14 +628,20 @@ internal sealed class FatVolume : LostVolume
         {
             if (search.Tired) break;
             if (used.Contains(start)) continue;
-            // Whatever lies further away than this would take too long to find.
-            long most = size / Cluster * 3 + 4096;
+            long reach = FilmPieces.Reach(size / Cluster);
             var free = new List<uint>();
-            for (uint c = start; Exists(c) && free.Count < most; c++) if (_fat[c] == 0 && !used.Contains(c)) free.Add(c);
-            if (FilmPieces.On(Source, free.ConvertAll(Offset), Cluster, n => n > 0 && starts.Contains(free[n]), search).Find(size, token) is not { } pieces) continue;
-            var clusters = pieces.Select(n => free[n]).ToList();
+            int origin = 0;
+            for (uint c = (uint)Math.Max(2, start - reach); Exists(c) && c < start + reach; c++)
+            {
+                if (c == start) origin = free.Count;
+                if (_fat[c] == 0 && !used.Contains(c)) free.Add(c);
+            }
+            var film = FilmPieces.On(Source, free.ConvertAll(Offset), origin, Cluster, n => free[n] != start && starts.Contains(free[n]), search);
+            if (film.Find(size, token) is not { } pieces) continue;
+            uint At(int n) => free[(n + origin) % free.Count];
+            var clusters = pieces.Select(At).ToList();
             found[(start, size)] = clusters;
-            used.UnionWith(clusters);
+            used.UnionWith(pieces.Where(n => !film.Doubtful.Contains(n)).Select(At));
         }
         return found;
     }

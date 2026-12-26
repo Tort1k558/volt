@@ -137,6 +137,44 @@ public class FilmPiecesTests
         Assert.Equal(-1, new FilmSearch(source, 0, Cluster, null, TimeSpan.Zero).Next(places, 1, 100)); // out of time
     }
 
+    /// <summary>
+    /// Seen on a card with 60 films: Windows puts the later pieces far away and sometimes in front of the beginning, and another
+    /// film has its index at the same place inside a cluster.
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { 5000, 100 })]        // further than three times the film
+    [InlineData(new[] { 100, 5000 })]        // forward, then back in front of the beginning
+    [InlineData(new[] { 100, 200 })]         // both in front
+    [InlineData(new[] { 9000, 5000 })]       // ahead, then back, but still behind the beginning
+    public void Pieces_lie_anywhere(int[] later)
+    {
+        byte[] a = Film(1, 120, 60_000), other = Film(9, 120, 60_000);
+        const int start = 3000; int count = (a.Length + Cluster - 1) / Cluster;
+        int[] cuts = [0, 32, 80, count], begin = [start, .. later];
+        var random = new Random(3);
+        var drive = Enumerable.Range(0, 12_000).Select(_ => Array.Empty<byte>()).ToArray();
+        var expected = new int[count];
+        for (int p = 0; p < 3; p++) for (int k = cuts[p]; k < cuts[p + 1]; k++)
+        {
+            expected[k] = begin[p] + k - cuts[p];
+            var c = new byte[Cluster]; a.AsSpan(k * Cluster, Math.Min(Cluster, a.Length - k * Cluster)).CopyTo(c); drive[expected[k]] = c;
+        }
+        // The foreign index comes first on the way.
+        int inside = a.AsSpan().LastIndexOf("moov"u8) - 4, from = other.AsSpan().LastIndexOf("moov"u8) - 4;
+        var strange = new byte[Cluster]; other.AsSpan(from, Math.Min(other.Length - from, Cluster - inside % Cluster)).CopyTo(strange.AsSpan(inside % Cluster)); drive[start + 1000] = strange;
+        var data = new byte[(long)drive.Length * Cluster];
+        for (int i = 0; i < drive.Length; i++) drive[i].CopyTo(data, (long)i * Cluster);
+        var source = new MemorySource(data);
+        var places = Enumerable.Range(0, drive.Length).Select(i => (long)i * Cluster).ToList();
+        foreach (bool known in new[] { false, true })
+        {
+            List<long>? all = null; if (known) FilmSearch.Collect(data, 0, all = []);
+            var film = FilmPieces.On(source, places, start, Cluster, _ => false, new FilmSearch(source, 0, Cluster, all, TimeSpan.FromMinutes(5)));
+            Assert.Equal(expected, film.Find(known ? 0 : a.Length, default)?.Select(n => (n + start) % places.Count));
+            Assert.Equal(a.Length, film.Size);
+        }
+    }
+
     /// <summary>No camera writes like that; what counts is that nothing wrong is claimed.</summary>
     [Fact]
     public void Pieces_smaller_than_a_picture_are_given_up()

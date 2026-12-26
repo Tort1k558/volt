@@ -21,20 +21,22 @@ internal sealed class FilmSearch(IBlockSource source, long clusterBase, int clus
     public bool Tired => _clock.Elapsed > patience;
 
     /// <param name="places">Free clusters of the drive, in order.</param>
+    /// <param name="until">Only clusters before this one; 0 = all.</param>
     /// <returns>The next of these clusters, from this one on, that has an index at this offset; -1 when there is none.</returns>
-    public int Next(List<long> places, int from, int inside)
+    public int Next(List<long> places, int from, int inside, int until = 0)
     {
-        if (from >= places.Count) return -1;
-        long first = places[from] + inside;
+        if (until <= 0) until = places.Count;
+        if (from >= until) return -1;
+        long first = places[from] + inside, final = places[until - 1] + inside;
         if (known is not null)
         {
             int i = known.BinarySearch(first);
-            for (i = i < 0 ? ~i : i; i < known.Count && known[i] <= places[^1] + inside; i++) if (places.BinarySearch(known[i] - inside) is >= 0 and var n) return n;
+            for (i = i < 0 ? ~i : i; i < known.Count && known[i] <= final; i++) if (places.BinarySearch(known[i] - inside) is >= 0 and var n) return n;
             return -1;
         }
-        for (long b = (places[from] - clusterBase) / _block, last = (places[^1] - clusterBase) / _block; b <= last && !Tired; b++)
+        for (long b = (places[from] - clusterBase) / _block, last = (final - clusterBase) / _block; b <= last && !Tired; b++)
             foreach (long at in In(b, places))
-                if (at >= first && places.BinarySearch(at - inside) is >= 0 and var n) return n;
+                if (at >= first && at <= final && places.BinarySearch(at - inside) is >= 0 and var n) return n;
         return -1;
     }
 
