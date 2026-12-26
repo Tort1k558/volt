@@ -15,10 +15,11 @@ function Run-DiskScript([string[]]$lines) { $lines | Set-Content "$work\dp.txt" 
 @"
 FileStream New(string path) => new(path, FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.WriteThrough);
 if (args[0] == "pairs") // from, to, KB at once: both films grow at the same time, each as fast as its size demands
-    foreach (string i in Directory.GetFiles(args[1], "GX*.MP4").Order().Select(f => Path.GetFileNameWithoutExtension(f)[2..]))
+    foreach (string large in Directory.GetFiles(args[1], "GX*").Order())
     {
-        using var a = File.OpenRead(Path.Combine(args[1], "GX" + i + ".MP4")); using var b = File.OpenRead(Path.Combine(args[1], "GL" + i + ".LRV"));
-        using var x = New(Path.Combine(args[2], "GX" + i + ".MP4")); using var y = New(Path.Combine(args[2], "GL" + i + ".LRV"));
+        string i = Path.GetFileNameWithoutExtension(large)[2..];
+        using var a = File.OpenRead(large); using var b = File.OpenRead(Path.Combine(args[1], "GL" + i + ".LRV"));
+        using var x = New(Path.Combine(args[2], Path.GetFileName(large))); using var y = New(Path.Combine(args[2], "GL" + i + ".LRV"));
         long block = long.Parse(args[3]) << 10; var p = new byte[block]; var q = new byte[(int)Math.Max(65536, block * b.Length / a.Length / 65536 * 65536)]; int n, m;
         do { n = a.Read(p); x.Write(p, 0, n); m = b.Read(q); y.Write(q, 0, m); } while (n + m > 0);
     }
