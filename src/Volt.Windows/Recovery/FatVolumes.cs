@@ -472,7 +472,8 @@ internal sealed class FatVolume : LostVolume
                 // In use although no folder leads to it: the folder above has lost its list.
                 folder = !_former && _fat[seed] != 0 ? (Nameless(++nameless), Chain(seed), false, seed) : (Nameless(++nameless), DeletedFolder(seed, visited), true, seed);
             }
-            foreach (var item in Items(folder.Data, folder.Deleted))
+            // Two deleted folders may have been in the same place one after the other: what lies there belongs to the later one.
+            foreach (var item in Items(folder.Data, folder.Deleted).OrderByDescending(i => i.Folder && i.Deleted ? i.Created ?? DateTime.MinValue : DateTime.MaxValue))
             {
                 uint start = item.Start;
                 if (!item.Deleted && start != 0 && item.Created is { } born) anchors.Add((born, start));
@@ -1123,6 +1124,13 @@ internal sealed class ExFatVolume : LostVolume
                 folder = (Nameless(++nameless), joined.ToArray(), !_rootLost && (_former || Unused(seed - 2)));
             }
             var d = folder.Data;
+            var gone = new List<(DateTime Created, string Name, uint Start, long Size, bool Contiguous)>();
+            void Enter(string name, uint start, long size, bool contiguous, bool deleted)
+            {
+                if (!Exists(start) || !visited.Add(start) || deleted && !IsFree(start - 2)) return;
+                if (stray.Count > 0) foreach (var e in Follow(start, Math.Min(size, 64 << 20), contiguous).Extents) for (long o = e.Offset; o < e.Offset + e.Length; o += Cluster) visited.Add((uint)((o - ClusterBase) / Cluster + 2));
+                queue.Enqueue((folder.Path.Length == 0 ? name : folder.Path + "\\" + name, Data(start, size, contiguous, deleted), deleted));
+            }
             for (int at = 0; at + 96 <= d.Length; at += 32)
             {
                 if (d[at] == 0) break;
@@ -1138,9 +1146,8 @@ internal sealed class ExFatVolume : LostVolume
                 at += more * 32;
                 if ((set[4] & 0x10) != 0)
                 {
-                    if (!Exists(start) || !visited.Add(start) || deleted && !IsFree(start - 2)) continue;
-                    if (stray.Count > 0) foreach (var e in Follow(start, Math.Min(size, 64 << 20), contiguous).Extents) for (long o = e.Offset; o < e.Offset + e.Length; o += Cluster) visited.Add((uint)((o - ClusterBase) / Cluster + 2));
-                    queue.Enqueue((folder.Path.Length == 0 ? name : folder.Path + "\\" + name, Data(start, size, contiguous, deleted), deleted));
+                    if (deleted) gone.Add(((FatVolume.Date(U16(set, 10), U16(set, 8)) ?? DateTime.MinValue).AddMilliseconds(set[20] < 200 ? set[20] * 10 : 0), name, start, size, contiguous));
+                    else Enter(name, start, size, contiguous, false);
                     continue;
                 }
                 if (!deleted && !AlsoExisting && !strayed || size <= 0 || !Exists(start)) continue;
@@ -1155,6 +1162,8 @@ internal sealed class ExFatVolume : LostVolume
                     Blocks = Source, Extents = extents, Guessed = guessed, Intact = covered < size ? (double)covered / size : 1,
                 });
             }
+            // Of two that were in the same place one after the other, what lies there belongs to the later one.
+            foreach (var g in gone.OrderByDescending(g => g.Created)) Enter(g.Name, g.Start, g.Size, g.Contiguous, true);
             progress(Math.Min(0.99, done / (done + 1.0 + queue.Count + seeds.Count)));
         }
         return result;

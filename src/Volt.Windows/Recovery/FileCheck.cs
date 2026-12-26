@@ -86,6 +86,9 @@ public static partial class FileCheck
 
     public static bool Knows(string extension) => Expected(extension) is not null;
 
+    /// <summary>Types with checksums of all their content, so that a wrong piece cannot be overlooked.</summary>
+    public static bool HasSums(string extension) => Expected(extension) is "zip" or "png";
+
     /// <summary>Types whose last bytes are always the same.</summary>
     public static bool KnowsEnd(string extension) => Expected(extension) is "jpg" or "png" or "zip" or "pdf";
 
@@ -133,6 +136,7 @@ public static partial class FileCheck
         string? format = Detect(head);
         if (HeaderFits(extension, head) == false) return false;
         if (format == "zip" && Expected(extension) == "zip") return ZipIntact(stream);
+        if (format == "png" && extension == "png") return PngIntact(stream);
         // The places of all pieces are known, but nothing tells whether the raw data in them are still the right ones.
         if (format is "tiff" or "orf")
         {
@@ -168,6 +172,32 @@ public static partial class FileCheck
 
     private static readonly HashSet<string> Structured = ["jpg", "png", "gif", "webp", "wav", "avi", "mp4", "7z", "mkv", "sqlite", "bmp"];
 
+    /// <summary>Every part of a PNG carries a checksum.</summary>
+    private static bool PngIntact(Stream stream)
+    {
+        stream.Position = 8;
+        Span<byte> head = stackalloc byte[8];
+        var buffer = new byte[1 << 16];
+        while (stream.ReadAtLeast(head, 8, throwOnEndOfStream: false) == 8)
+        {
+            long left = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(head);
+            if (left > stream.Length - stream.Position - 4) return false;
+            var crc = new Crc32();
+            crc.Append(head[4..]);
+            while (left > 0)
+            {
+                int n = stream.Read(buffer, 0, (int)Math.Min(left, buffer.Length));
+                if (n == 0) return false;
+                crc.Append(buffer.AsSpan(0, n));
+                left -= n;
+            }
+            bool last = head[4..].SequenceEqual("IEND"u8);
+            if (stream.ReadAtLeast(head[..4], 4, throwOnEndOfStream: false) < 4 || System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(head) != crc.GetCurrentHashAsUInt32()) return false;
+            if (last) return true;
+        }
+        return false;
+    }
+
     private static bool ZipIntact(Stream stream)
     {
         try
@@ -175,7 +205,9 @@ public static partial class FileCheck
             stream.Position = 0;
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
             var buffer = new byte[1 << 16];
-            foreach (var entry in zip.Entries)
+            // The header in front of each part costs next to nothing and gives most wrong pieces away; then the small parts.
+            foreach (var entry in zip.Entries) if (!entry.IsEncrypted) entry.Open().Dispose();
+            foreach (var entry in zip.Entries.OrderBy(e => e.CompressedLength))
             {
                 if (entry.IsEncrypted) continue;
                 using var s = entry.Open();

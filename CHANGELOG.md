@@ -3,6 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.194.0-alpha.1] — 2026-12-26
+
+### Added
+- File recovery puts documents of Word and Excel, archives and PNG pictures together from up to four pieces on FAT32, not only two. They carry checksums of their content, so a wrong piece cannot be overlooked.
+
+### Fixed
+- A PNG picture counts as intact only when its checksums are right; until now only its structure was looked at.
+- File recovery on FAT32 and exFAT: when a folder had been deleted and a new one made in its place, the files of the new one came back under the name of the old one.
+
+### Tested
+- 566 documents, archives and pictures on a virtual FAT32 drive filled by Windows, some of them in the gaps of deleted ones, then all deleted; compared byte by byte. Of 48 in two to four pieces 43 come back, 28 before; none of 8 in more pieces does. All 510 in one piece come back as before. The quick search took 11.5 seconds there instead of 4.5.
+- Searching 0, 2, 5, 15 and 40 seconds after deleting finds everything on FAT32, exFAT and NTFS.
+
+### По-русски
+- **«Восстановление» собирает документы Word и Excel, архивы и PNG из кусков (до четырёх)** на FAT32: 43 из 48 вместо 28.
+- Файлы новой папки больше не возвращаются под именем старой, которая была на том же месте.
+
 ## [0.193.0-alpha.1] — 2026-12-26
 
 ### Fixed

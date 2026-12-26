@@ -153,13 +153,21 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     private List<uint>? Trail(Lost file, List<(uint From, uint To)> gaps, int middles, out bool sure)
     {
         sure = false;
-        if (!Picture(file)) return null;
+        bool picture = Picture(file), sums = FileCheck.HasSums(file.Extension);
+        if (!picture && !sums) return null;
         long need = (file.Size + cluster - 1) / cluster;
         var own = First(file, gaps, need);
-        var trail = new JpegTrail(source, offset, cluster, own, file.Size);
-        if (own.Count >= need || !trail.Begin(out var state)) return null;
+        if (own.Count >= need) return null;
+        JpegTrail? trail = null;
+        JpegTrail.State state = default;
+        if (picture)
+        {
+            trail = new(source, offset, cluster, own, file.Size);
+            if (!trail.Begin(out state)) return null;
+            sure = true;
+            if (trail.Go(ref state, (long)own.Count * cluster) != JpegTrail.Outcome.Reached) return null;
+        }
         sure = true;
-        if (trail.Go(ref state, (long)own.Count * cluster) != JpegTrail.Outcome.Reached) return null;
         // Data of another picture may look right for long, because decoding falls into step again. What counts is the whole: the
         // picture has to end at its very last byte, with all its blocks, and there must be one way only to get there. The mark of
         // the end never occurs inside of the data, so the few places that have it at the right offset are where the last piece ends.
@@ -195,14 +203,37 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
             token.ThrowIfCancellationRequested();
             if (ways > 1 || _clock.Elapsed >= patience) { ways = 2; return; }
             foreach (var (at, length) in pieces) for (uint k = 0; k < length; k++) own.Add(at + k);
-            var s = state;
-            trail.Forget();
-            if (trail.Go(ref s, file.Size) == JpegTrail.Outcome.Finished && s.At == file.Size) { ways++; answer = [.. own]; }
+            bool right;
+            if (trail is not null)
+            {
+                var s = state;
+                trail.Forget();
+                right = trail.Go(ref s, file.Size) == JpegTrail.Outcome.Finished && s.At == file.Size;
+            }
+            else right = Sums(file, own); // archives and PNG carry checksums of all they hold
+            if (right) { ways++; answer = [.. own]; }
             own.RemoveRange(first, own.Count - first);
         }
     }
 
-    private Dictionary<int, List<uint>>? _ends;
+    private bool Sums(Lost file, List<uint> own)
+    {
+        var pieces = new List<Extent>();
+        long left = file.Size;
+        foreach (uint c in own)
+        {
+            long at = offset(c), length = Math.Min(left, cluster);
+            if (pieces.Count > 0 && pieces[^1] is var last && last.Offset + last.Length == at) pieces[^1] = last with { Length = last.Length + length }; else pieces.Add(new(at, length));
+            left -= length;
+        }
+        using var stream = new ExtentStream(source, pieces, file.Size);
+        return FileCheck.Complete(file.Extension, stream) == true;
+    }
+
+    /// <summary>By which mark a file ends and how many bytes before its end that begins.</summary>
+    private static (int Mark, int Before) EndOf(Lost file) => Picture(file) ? (0, 2) : file.Extension == "png" ? (1, 8) : (2, 22);
+    private static readonly byte[][] Marks = [[0xFF, 0xD9], [.. "IEND"u8, 0xAE, 0x42, 0x60, 0x82], [0x50, 0x4B, 5, 6]];
+    private Dictionary<(int Mark, int Inside), List<uint>>? _ends;
 
     /// <summary>Clusters where a picture of this size may end. The space without a known owner is read once for this, small gaps first.</summary>
     private List<uint> EndsOf(Lost file, List<(uint From, uint To)> gaps)
@@ -219,16 +250,20 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
                     int n = (int)Math.Min(to - c, chunk.Length / cluster);
                     var data = chunk.AsSpan(0, n * cluster);
                     source.Read(offset(c), data);
-                    for (int at = 0; data[at..].IndexOf((ReadOnlySpan<byte>)[0xFF, 0xD9]) is >= 0 and var next; at += next + 2)
-                    {
-                        int inside = (at + next) % cluster;
-                        if (!_ends.TryGetValue(inside, out var here)) _ends[inside] = here = [];
-                        here.Add(c + (uint)((at + next) / cluster));
-                    }
+                    for (int mark = 0; mark < Marks.Length; mark++)
+                        for (int at = 0; data[at..].IndexOf(Marks[mark]) is >= 0 and var next; at += next + 2)
+                        {
+                            int inside = (at + next) % cluster;
+                            if (!_ends.TryGetValue((mark, inside), out var here)) _ends[(mark, inside)] = here = [];
+                            here.Add(c + (uint)((at + next) / cluster));
+                        }
                     c += (uint)n;
                 }
         }
-        return _ends.GetValueOrDefault((int)((file.Size - 2) % cluster)) ?? [];
+        var (kind, before) = EndOf(file);
+        // The mark may lie in the cluster before the last one.
+        uint later = (uint)((file.Size - 1) / cluster - (file.Size - before) / cluster);
+        return _ends.GetValueOrDefault((kind, (int)((file.Size - before) % cluster)))?.ConvertAll(c => c + later) ?? [];
     }
 
     /// <summary>The file fills the gap it begins in, and its rest lies at one edge of another gap: where its end is, and nowhere else.</summary>

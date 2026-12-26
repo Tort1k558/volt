@@ -36,5 +36,13 @@ foreach ($case in @('fat32', 'deleted'), @('fat32', 'formatted'), @('exfat', 'de
     $cut | Where-Object { -not $right[$_.Name] } | Select-Object -First 6 | ForEach-Object { "      missing $($_.Name), $($pieces[$_.Name]) pieces" }
     Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $disk, "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
 }
+# A folder is deleted, a new one takes its place and is deleted as well: whose name do the pictures get?
+foreach ($fs in 'fat32', 'exfat') {
+    Run-DiskScript "create vdisk file=`"$disk`" maximum=600 type=fixed", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary', "format fs=$fs quick", "assign letter=$Letter"
+    foreach ($name in 'Summer', 'Winter') { New-Item -ItemType Directory "${Letter}:\$name" | Out-Null; $all | Select-Object -First 10 | ForEach-Object { Copy-Item $_.FullName "${Letter}:\$name\" }; Write-VolumeCache $Letter; Start-Sleep 3; Remove-Item "${Letter}:\$name" -Recurse -Force; Write-VolumeCache $Letter; Start-Sleep 3 }
+    & $Cli recover "${Letter}:\" "$work\out" noshadow 2>&1 | Out-Null; $names = @(Get-ChildItem "$work\out\files" -Recurse -File -ErrorAction SilentlyContinue | Group-Object { $_.Directory.Name } | ForEach-Object { "$($_.Name) $($_.Count)" })
+    $good = $names.Count -eq 1 -and $names[0] -eq 'Winter 10'; if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) $fs, two folders in one place: $($names -join ', ')"
+    Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $disk, "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
+}
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 "$wrong wrong"

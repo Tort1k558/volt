@@ -128,6 +128,60 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_changed_byte_in_a_png_is_noticed()
+    {
+        var pixels = new byte[200 * 200 * 3];
+        new Random(1).NextBytes(pixels);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(200, 200, 96, 96, System.Windows.Media.PixelFormats.Bgr24, null, pixels, 600)));
+        using var m = new MemoryStream();
+        encoder.Save(m);
+        byte[] png = m.ToArray();
+        Assert.True(FileCheck.Complete("png", new MemoryStream(png)));
+        png[png.Length / 2] ^= 1;
+        Assert.False(FileCheck.Complete("png", new MemoryStream(png)));
+        Assert.False(FileCheck.Complete("png", new MemoryStream(png[..(png.Length / 2)])));
+    }
+
+    /// <summary>Documents of Office are archives with a checksum for each part.</summary>
+    [Fact]
+    public void A_document_in_three_pieces_is_told_by_its_checksums()
+    {
+        const int clusters = 400;
+        var data = new byte[clusters * Cluster];
+        var r = new Random(5);
+        r.NextBytes(data);
+        byte[] Document(int size)
+        {
+            using var m = new MemoryStream();
+            using (var z = new System.IO.Compression.ZipArchive(m, System.IO.Compression.ZipArchiveMode.Create, true))
+                foreach (string name in new[] { "[Content_Types].xml", "word/document.xml", "word/media/image1.png" })
+                {
+                    var part = new byte[size / 3];
+                    r.NextBytes(part);
+                    using var e = z.CreateEntry(name).Open();
+                    e.Write(part);
+                }
+            return m.ToArray();
+        }
+        var files = new List<Neighbours.Lost>();
+        List<uint> Put(byte[] content, IEnumerable<uint> at, int hour)
+        {
+            var own = at.Take((content.Length + Cluster - 1) / Cluster).ToList();
+            for (int i = 0; i < own.Count; i++) content.AsSpan(i * Cluster, Math.Min(Cluster, content.Length - i * Cluster)).CopyTo(data.AsSpan((int)own[i] * Cluster));
+            files.Add(new(own[0], content.Length, "docx", Day.AddHours(hour)));
+            return own;
+        }
+        // Whole ones at 10, 40 and 70 with gaps of different size behind them; the late one takes the largest gap first.
+        uint a = Put(Document(20 * Cluster), Row(10, 40), 1)[^1] + 1, b = Put(Document(20 * Cluster), Row(a + 9, 40), 1)[^1] + 1, c = Put(Document(20 * Cluster), Row(b + 14, 40), 1)[^1] + 1;
+        var late = Put(Document(30 * Cluster), [.. Row(b, 14), .. Row(a, 9), .. Row(c, 60)], 9);
+        Assert.InRange(late.Count, 24, 80);
+        var n = new Neighbours(new MemorySource(data), clusters, Cluster, x => x < clusters, x => (long)x * Cluster, TimeSpan.FromMinutes(1), default, TimeSpan.FromMinutes(1));
+        n.FindWhole(files);
+        Assert.Equal(late, n.GoAround().GetValueOrDefault((files[^1].Start, files[^1].Size)));
+    }
+
+    [Fact]
     public void A_foreign_piece_gives_itself_away()
     {
         byte[] one = Jpeg(1, 300, 300), other = Jpeg(2, 500, 200);
