@@ -546,7 +546,7 @@ internal sealed class FatVolume : LostVolume
         var placed = new List<((Item, string, uint), uint)>();
         // Seen: the places are already the best kind there is. Otherwise nobody has looked at them yet.
         var open = new List<((Item Item, string Path, uint Near) File, List<uint> Places, bool Seen)>();
-        var taken = new HashSet<uint>();
+        var taken = new ClusterSet(_fat.Length);
         var head = new byte[512];
         var known = anchors.OrderBy(a => a.Time).ToList();
         void Place((Item Item, string Path, uint Near) file, uint start, List<(DateTime Time, uint Start)> notes)
@@ -663,11 +663,11 @@ internal sealed class FatVolume : LostVolume
     /// The clusters of films that were written together with others. The largest come first: what they need is out of the way
     /// then, and the small copy a camera writes beside each film mostly lies in one piece.
     /// </summary>
-    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, HashSet<uint> taken, CancellationToken token)
+    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, ClusterSet taken, CancellationToken token)
     {
         var found = new Dictionary<(uint, long), List<uint>>();
         var starts = files.Select(f => f.Start).ToHashSet();
-        var used = new HashSet<uint>(taken);
+        var used = taken.Copy();
         var search = new FilmSearch(Source, ClusterBase, Cluster, FilmIndexes, FilmPatience ?? (FilmIndexes is null ? FilmSearch.Quick : FilmSearch.Thorough), token, OnFilms);
         var films = files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size).ToList();
         // Those in one piece are recognised at once, and what they need is out of the way of the others then.

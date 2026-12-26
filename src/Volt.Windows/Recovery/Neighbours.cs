@@ -15,11 +15,12 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     public readonly record struct Lost(uint Start, long Size, string Extension, DateTime? Written);
 
     /// <summary>Clusters whose owner is certain.</summary>
-    public HashSet<uint> Taken { get; } = [];
+    public ClusterSet Taken { get; } = new(clusters);
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<Lost> _open = [];
     private long _told = 1000;
-    private readonly Dictionary<uint, DateTime?> _owner = [];
+    /// <summary>First and last cluster of what is certain, and when it was written.</summary>
+    private readonly List<(uint From, uint To, DateTime? Written)> _owners = [];
     private List<(Lost File, uint End)> _runs = [];
     private bool[] _seen = [];
     private readonly Dictionary<uint, List<int>> _begins = [];
@@ -295,13 +296,13 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     private void Take(Lost file, List<uint> own)
     {
         Taken.UnionWith(own);
-        foreach (uint c in own) _owner[c] = file.Written;
+        for (int i = 0, from = 0; i < own.Count; i++)
+            if (i == own.Count - 1 || own[i + 1] != own[i] + 1) { _owners.Add((own[from], own[i], file.Written)); from = i + 1; }
     }
 
     private bool NewerThanAll(Lost file, List<uint> around)
     {
-        for (uint c = around[0]; c < around[^1]; c++) if (_owner.TryGetValue(c, out var written) && !(written < file.Written)) return false;
-        return true;
+        return !_owners.Exists(o => o.From < around[^1] && o.To > around[0] && !(o.Written < file.Written));
     }
 
     /// <summary>Its last cluster when it lies in one piece; the first when there is not enough room.</summary>
