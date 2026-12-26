@@ -41,15 +41,16 @@ public class RemnantTests
     }
 
     [Theory]
-    [InlineData("jpg", false)]
-    [InlineData("jpg", true)]
-    [InlineData("gif", false)]
-    [InlineData("gif", true)]
-    public void A_remnant_is_given_up_soon(string format, bool text)
+    [InlineData("jpg", "zeros")]
+    [InlineData("jpg", "text")]
+    [InlineData("jpg", "erased")]
+    [InlineData("gif", "zeros")]
+    [InlineData("gif", "text")]
+    public void A_remnant_is_given_up_soon(string format, string behind)
     {
         byte[] whole = Picture(format == "jpg" ? new JpegBitmapEncoder() : new GifBitmapEncoder(), 400, 300, false);
         Assert.Equal(whole.Length, FileCheck.Measure(format, new MemoryStream(whole)));
-        var rest = new Endless(whole[..(whole.Length / 3)], at => text ? (byte)(97 + at * 7 % 25) : (byte)0);
+        var rest = new Endless(whole[..(whole.Length / 3)], at => behind switch { "text" => (byte)(97 + at * 7 % 25), "erased" => 0xFF, _ => 0 });
         FileCheck.Measure(format, rest);
         Assert.InRange(rest.Read_, 1, 10 << 20);
     }

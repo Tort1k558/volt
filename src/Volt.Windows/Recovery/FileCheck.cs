@@ -318,12 +318,15 @@ public static partial class FileCheck
             // Compressed data hold a 0xFF every few hundred bytes; only a picture of one colour goes without for long, and even one of
             // 100 megapixels ends within 2 MB. Behind a remnant there may be gigabytes of zeros or text.
             const int without = 8 << 20;
-            while (true)
+            for (int filled = 0; ;)
             {
                 long next = r.Find([0xFF], at, Math.Min(at + without, 200 << 20));
                 if (next < 0) return null;
                 at = next;
-                if (r[at + 1] is not (0 or 0xFF or >= 0xD0 and <= 0xD7)) break;
+                byte after = r[at + 1];
+                if (after is not (0 or 0xFF or >= 0xD0 and <= 0xD7)) break;
+                filled = after == 0xFF ? filled + 1 : 0;
+                if (filled > 4096) return null; // erased flash memory reads like this
                 at++;
             }
         }
