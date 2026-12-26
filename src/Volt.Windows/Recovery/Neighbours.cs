@@ -73,21 +73,81 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     public Dictionary<(uint, long), List<uint>> GoAround()
     {
         var found = new Dictionary<(uint, long), List<uint>>();
-        // The newest first: where it lies, an older one is gone. A second time, because each one found may be in the way of another.
-        for (int round = 0; round < 2; round++)
-            foreach (var file in _open.Where(f => f.Written is not null).OrderByDescending(f => f.Written).ToList())
+        bool Settle(Lost file, List<uint> own)
+        {
+            found[(file.Start, file.Size)] = own;
+            Take(file, own);
+            return _open.Remove(file);
+        }
+        // The newest first: where it lies, an older one is gone. Each one found may be in the way of another or show where its rest begins.
+        bool more = _open.Count > 0;
+        for (int round = 0; more && round < 12; round++)
+        {
+            more = false;
+            var files = _open.Where(f => f.Written is not null && !Taken.Contains(f.Start)).OrderByDescending(f => f.Written).ToList();
+            foreach (var file in files)
             {
                 token.ThrowIfCancellationRequested();
                 if (_clock.Elapsed >= patience) return found;
-                if (Taken.Contains(file.Start) || Around(file) is not { } around) continue;
-                if (around[^1] - around[0] == around.Count - 1) continue; // nothing was in the way
+                if (Taken.Contains(file.Start) || Around(file) is not { } around || around[^1] - around[0] == around.Count - 1) continue; // nothing was in the way
                 bool? ends = Ends(file, around);
                 if (ends == false || ends is null && !NewerThanAll(file, around) || !Begins(file)) continue;
-                found[(file.Start, file.Size)] = around;
-                Take(file, around);
-                _open.Remove(file);
+                more |= Settle(file, around);
             }
+            // Cameras fill a card from gap to gap. Windows takes the largest gap first and puts the rest into another one.
+            var alive = files.Where(f => !Taken.Contains(f.Start) && Begins(f)).DistinctBy(f => f.Start).ToList();
+            // Files nobody argued with have an owner as well: their ends must not be taken for others.
+            if (alive.Exists(f => FileCheck.KnowsEnd(f.Extension))) for (int i = 0; i < _runs.Count; i++) Whole(i);
+            var gaps = Gaps(alive.Select(f => f.Start).ToHashSet());
+            foreach (var file in alive)
+            {
+                token.ThrowIfCancellationRequested();
+                if (_clock.Elapsed >= patience) return found;
+                if (FileCheck.KnowsEnd(file.Extension) && InTwo(file, gaps) is { } own) more |= Settle(file, own);
+            }
+        }
         return found;
+    }
+
+    /// <summary>Stretches of space whose owner is not known: first cluster and the one behind the last.</summary>
+    private List<(uint From, uint To)> Gaps(HashSet<uint> begins)
+    {
+        var gaps = new List<(uint, uint)>();
+        uint from = 0;
+        for (uint c = 2; c <= clusters; c++)
+        {
+            bool open = c < clusters && free(c) && !Taken.Contains(c) && !begins.Contains(c);
+            if (open && from == 0) from = c;
+            if (!open && from != 0) { gaps.Add((from, c)); from = 0; }
+        }
+        return gaps;
+    }
+
+    /// <summary>The file fills the gap it begins in, and its rest lies at one edge of another gap: where its end is, and nowhere else.</summary>
+    private List<uint>? InTwo(Lost file, List<(uint From, uint To)> gaps)
+    {
+        long need = (file.Size + cluster - 1) / cluster;
+        var own = new List<uint> { file.Start };
+        int next = gaps.BinarySearch((file.Start + 1, 0));
+        next = next < 0 ? ~next : next;
+        if (next < gaps.Count && gaps[next].From == file.Start + 1) for (uint c = gaps[next].From; c < gaps[next].To && own.Count < need; c++) own.Add(c);
+        long rest = need - own.Count;
+        if (rest <= 0) return null;
+        uint? place = null;
+        foreach (var (from, to) in gaps)
+        {
+            if (to - from < rest || from == file.Start + 1 && own.Count > 1) continue;
+            foreach (uint at in to - from == rest ? new[] { from } : [from, (uint)(to - rest)])
+            {
+                token.ThrowIfCancellationRequested();
+                if (!Ends(file, i => i < own.Count ? own[i] : at + (uint)(i - own.Count), (int)need)) continue;
+                if (place is not null) return null; // it could be either
+                place = at;
+            }
+        }
+        if (place is not { } start) return null;
+        for (uint k = 0; k < rest; k++) own.Add(start + k);
+        return own;
     }
 
     private static bool Older(Lost one, Lost than) => one.Written is { } a && than.Written is { } b && a < b;
@@ -127,13 +187,14 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         return FileCheck.HeaderFits(file.Extension, head) != false && head.AsSpan().ContainsAnyExcept((byte)0);
     }
 
-    private bool? Ends(Lost file, List<uint> own)
+    private bool? Ends(Lost file, List<uint> own) => FileCheck.KnowsEnd(file.Extension) && file.Size >= 64 ? Ends(file, i => own[i], own.Count) : null;
+
+    private bool Ends(Lost file, Func<int, uint> at, int count)
     {
-        if (!FileCheck.KnowsEnd(file.Extension) || file.Size < 64) return null;
         int inside = (int)((file.Size - 1) % cluster) + 1, length = Math.Min(64, inside);
         var tail = new byte[64];
-        source.Read(offset(own[^1]) + inside - length, tail.AsSpan(64 - length));
-        if (length < 64) source.Read(offset(own[^2]) + cluster - (64 - length), tail.AsSpan(0, 64 - length));
+        source.Read(offset(at(count - 1)) + inside - length, tail.AsSpan(64 - length));
+        if (length < 64) source.Read(offset(at(count - 2)) + cluster - (64 - length), tail.AsSpan(0, 64 - length));
         return FileCheck.EndFits(file.Extension, tail);
     }
 }

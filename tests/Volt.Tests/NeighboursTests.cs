@@ -17,7 +17,7 @@ public class NeighboursTests
 
         public uint[] Write(uint[] places, int hour, string extension = "jpg")
         {
-            var content = new byte[places.Length * Cluster - 1000];
+            var content = new byte[places.Length * Cluster - 1000 - hour * 16]; // every picture ends at another place inside its last cluster
             _random.NextBytes(content);
             if (extension == "jpg") { new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }.CopyTo(content, 0); new byte[] { 0xFF, 0xD9 }.CopyTo(content, content.Length - 2); }
             for (int i = 0; i < places.Length; i++) content.AsSpan(i * Cluster, Math.Min(Cluster, content.Length - i * Cluster)).CopyTo(Data.AsSpan((int)places[i] * Cluster));
@@ -60,6 +60,22 @@ public class NeighboursTests
         Assert.Equal(late, card.Of(card.Solve(), 2));
     }
 
+    /// <summary>As Windows did it on a real FAT32: the largest gap first, and the rest at the edge of another one.</summary>
+    [Fact]
+    public void Windows_takes_the_largest_gap_and_puts_the_rest_elsewhere()
+    {
+        var card = new Card(200);
+        for (uint i = 0; i < 8; i++) card.Write(Row(10 + i * 10, 10), (int)i); // 10..89, of which the second, fourth and seventh go
+        var small = card.Write(Row(20, 4), 20);
+        var first = card.Write([.. Row(70, 10), .. Row(24, 3)], 21); // behind the one before
+        var second = card.Write([.. Row(40, 10), .. Row(27, 3)], 22); // and behind the first: known only when that is found
+        var found = card.Solve();
+        Assert.Equal(first, card.Of(found, 9));
+        Assert.Equal(second, card.Of(found, 10));
+        Assert.Null(card.Of(found, 8));
+        Assert.Equal(small[0], card.Files[8].Start);
+    }
+
     /// <summary>Raw pictures have no recognisable end: only their order in time counts.</summary>
     [Fact]
     public void Types_without_an_end_rely_on_the_time()
@@ -81,7 +97,7 @@ public class NeighboursTests
         var card = new Card(100);
         card.Write(Row(10, 5), 1);
         card.Write([.. Row(7, 3), .. Row(15, 3)], 9);
-        card.Data[17 * Cluster + Cluster - 1001] = 0; // its end has been written over
+        card.Data.AsSpan(17 * Cluster + 2000, 1200).Clear(); // its end has been written over
         Assert.Empty(card.Solve());
         Assert.Empty(card.Solve(TimeSpan.Zero)); // no time
     }
