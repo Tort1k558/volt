@@ -40,19 +40,29 @@ public class QuietDriveTests
             computer.Open();
             Assert.True(QuietDrive.StopListening());
             var window = (IntPtr)typeof(DiskInfoToolkit.StorageManager).GetField("_HiddenWindowHwnd", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+            Assert.Equal(System.Runtime.InteropServices.NativeLibrary.GetExport(System.Runtime.InteropServices.NativeLibrary.Load("user32.dll"), "DefWindowProcW"), GetWindowLongPtr(window, -4));
             int[] volume = [20, 2, 0, 1 << 2, 0]; // DEV_BROADCAST_VOLUME of drive C
             var pinned = System.Runtime.InteropServices.GCHandle.Alloc(volume, System.Runtime.InteropServices.GCHandleType.Pinned);
             using var me = System.Diagnostics.Process.GetCurrentProcess();
-            int before = me.HandleCount;
-            for (int i = 0; i < 200; i++) SendMessage(window, 0x219, 0x8004, pinned.AddrOfPinnedObject()); // WM_DEVICECHANGE, DBT_DEVICEREMOVECOMPLETE
-            Thread.Sleep(1500);
+            // Other tests run at the same time and open things as well. What the library kept, it kept every time.
+            var more = new List<int>();
+            while (more.Count < 3 && !more.Exists(m => m < 150))
+            {
+                me.Refresh();
+                int before = me.HandleCount;
+                for (int i = 0; i < 200; i++) SendMessage(window, 0x219, 0x8004, pinned.AddrOfPinnedObject()); // WM_DEVICECHANGE, DBT_DEVICEREMOVECOMPLETE
+                Thread.Sleep(1500);
+                me.Refresh();
+                more.Add(me.HandleCount - before);
+            }
             pinned.Free();
-            me.Refresh();
-            Assert.InRange(me.HandleCount - before, -10_000, 150); // other tests run at the same time
+            Assert.True(more.Exists(m => m < 150), string.Join(", ", more));
         }
         finally { computer.Close(); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
     private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
 }
