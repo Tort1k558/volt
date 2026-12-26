@@ -575,12 +575,10 @@ internal sealed class FatVolume : LostVolume
             // was writing at that time: when the content there fits the type, the others need not be looked at.
             if (file.Item.Created is { } then && Hint(then, free) is { } close)
             {
-                {
-                    // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
-                    if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
-                    Source.Read(Offset(close), head);
-                    if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); before = (then, close); continue; }
-                }
+                // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
+                if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
+                Source.Read(Offset(close), head);
+                if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); before = (then, close); continue; }
             }
             foreach (uint c in free)
             {

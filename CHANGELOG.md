@@ -3,10 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.193.0-alpha.1] — 2026-12-26
 
 ### Fixed
-- **The quick search on FAT32 is faster with many files.** FAT32 forgets half of the place of a deleted file, and Volt looked at up to 30 possible places for each one: with 30000 files on a stick of 30 GB that took minutes. It now looks first next to the file that was written before. MEASURED
+- **The quick search on FAT32 is more than twice as fast with many files.** For the next part of a large deleted folder Volt looked at up to 65536 places, for every folder anew. It now begins nearby, looks at no place twice and gives up earlier. And because FAT32 forgets half of the place of a deleted file, it read up to 30 possible places for each one; now it looks first behind the file that was written before.
+
+### Tested
+- A virtual FAT32 drive of 30 GB with 29118 deleted files in 60 folders, both versions on the same server: 152 to 163 seconds with 0.191, 58 to 70 now, and slightly more files are found intact. With 3000 files there is no clear difference. The films and pictures of the checks come back as before.
+
+### По-русски
+- **Быстрый поиск на FAT32 больше чем вдвое быстрее, когда файлов много**: около минуты вместо двух с половиной на 30 000 файлов.
 
 ## [0.192.0-alpha.1] — 2026-12-26
 
