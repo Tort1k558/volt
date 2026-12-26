@@ -63,6 +63,13 @@ public class GameRulesTests
             Assert.Equal("Test Game", Volt.Windows.ProgramNames.Game(p.Id, "javaw"));
             Assert.Equal("Test Game (javaw)", Volt.Windows.ProgramNames.Shown(p.Id, "javaw"));
             Assert.Equal("ping", Volt.Windows.ProgramNames.Game(p.Id, "ping")); // no host: nothing is looked up
+            using var others = new Volt.Windows.Frames.ActivitySampler(() => Environment.ProcessId);
+            others.Sample();
+            Assert.Contains("Test Game (javaw)", others.Names);
+            using var asGame = new Volt.Windows.Frames.ActivitySampler(() => p.Id);
+            asGame.Sample();
+            Assert.DoesNotContain("Test Game (javaw)", asGame.Names); // the game itself is never opened
+            Assert.Contains("javaw.exe", asGame.Names, StringComparer.OrdinalIgnoreCase);
         }
         finally
         {

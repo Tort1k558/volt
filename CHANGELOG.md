@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.201.0-alpha.1] — 2026-12-26
+
+### Changed
+- Reasons for stutters: a program in the background that runs inside of python, java, dotnet or node is named by its folder, too, and two of them no longer count as one. The game itself is still never opened.
+
+### Tested
+- With a real process named "javaw", as a program in the background and as the game. On a PC with 270 processes, 17 of them of this kind, a look takes 2.8 to 2.9 ms as before, and the first one of a recording less than 1 ms more.
+
+### По-русски
+- **Причины рывков** тоже называют программу, а не `python` или `java`, внутри которых она работает. Две разные программы больше не считаются одной.
+
 ## [0.200.0-alpha.1] — 2026-12-26
 
 ### Fixed
