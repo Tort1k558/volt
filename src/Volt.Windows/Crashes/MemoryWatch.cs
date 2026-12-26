@@ -61,15 +61,15 @@ public sealed class MemoryWatch
     /// <summary>The program with the most memory that is not in front: something the player can close without leaving the game.</summary>
     public static (string Name, double GB)? LargestBesides(int front)
     {
-        (string, long)? best = null;
+        (string Name, long, int Id)? best = null;
         foreach (var p in Process.GetProcesses())
             using (p)
                 try
                 {
                     if (p.Id == front || p.Id == Environment.ProcessId || p.ProcessName is "dwm" or "explorer" or "System" or "svchost" or "csrss" or "Memory Compression") continue;
-                    if (best is null || p.PagedMemorySize64 > best.Value.Item2) best = (p.ProcessName, p.PagedMemorySize64);
+                    if (best is null || p.PagedMemorySize64 > best.Value.Item2) best = (p.ProcessName, p.PagedMemorySize64, p.Id);
                 }
                 catch (Exception) { /* it has just ended */ }
-        return best is { } b ? (b.Item1, b.Item2 / (double)(1L << 30)) : null;
+        return best is { } b ? (ProgramNames.Shown(b.Id, b.Name), b.Item2 / (double)(1L << 30)) : null;
     }
 }

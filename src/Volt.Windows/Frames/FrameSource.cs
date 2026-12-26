@@ -113,7 +113,7 @@ public sealed class FrameSource : ISensorSource
     public string NameOf(int pid)
     {
         if (_names.TryGetValue(pid, out string? name)) return name;
-        try { using var p = Process.GetProcessById(pid); name = p.ProcessName; }
+        try { using var p = Process.GetProcessById(pid); name = ProgramNames.Game(pid, p.ProcessName); }
         catch (Exception) { return Exited; }
         if (_names.Count > 500) _names.Clear();
         _names[pid] = name;

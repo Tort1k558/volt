@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.200.0-alpha.1] — 2026-12-26
+
+### Fixed
+- **Games that run inside of dotnet or java are told apart.** tModLoader, Minecraft and others were all recorded as "dotnet" or "javaw", and the history compared one game with another. They bear the name of their folder in Steam, Epic, GOG, Xbox or EA now, and Minecraft its own. Older recordings keep the name they have; rules made for "javaw" or "dotnet" still count.
+- Programs that hold video memory or memory are named the same way: "ComfyUI (python)" instead of "python". This is shown on the PC only and is in no report.
+
+### Tested
+- A real process with the name "javaw" in a folder of a game library, and the paths of tModLoader and Minecraft. No recording of these games themselves was made.
+
+### По-русски
+- **Игры, которые работают внутри `dotnet` или `java`, больше не сливаются в одну.** tModLoader, Minecraft и другие записывались как «dotnet» или «javaw», и история сравнивала разные игры между собой. Старые записи сохраняют прежнее имя, правила для «javaw» и «dotnet» продолжают действовать.
+- Программы, которые держат видеопамять или память, названы так же: «ComfyUI (python)» вместо «python».
+
 ## [0.199.0-alpha.1] — 2026-12-26
 
 ### Changed
