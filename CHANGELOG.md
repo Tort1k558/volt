@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **The thorough search gives up on remnants of JPEG and GIF pictures soon.** When empty space or text followed the beginning of a picture, Volt read on until some other data came, if need be for gigabytes. It now stops after 8 MB without a sign of a picture.
+
 ## [0.196.0-alpha.1] — 2026-12-26
 
 ### Fixed
