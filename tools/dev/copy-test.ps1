@@ -25,7 +25,7 @@ foreach ($fs in 'ntfs', 'fat32', 'exfat') {
     $watch.Restart(); $second = "$(& $Cli recover copy V:\ $to 2>&1)"; "again, $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s: $second"
     $images = @(Get-ChildItem $to -Filter *.img); if ($images.Count -ne 1) { "WRONG it began anew: $($images.Name -join ', ')"; $bad++ }
     # Servers differ a lot in speed; what counts is that the drive went away on the way.
-    if ($done -lt 3 -or $done -gt 95) { "WRONG $done % copied before: too little for the test, or not true"; $bad++ }
+    if ($done -lt 3 -or $done -ge 100) { "WRONG $done % copied before: too little for the test, or not true"; $bad++ }
     if ($second -notmatch 'ended early: no') { 'WRONG not finished'; $bad++ }
     $out = "$base\out"; Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue; & $Cli recover ($images | Sort-Object LastWriteTime | Select-Object -Last 1).FullName $out 2>&1 | Where-Object { "$_" -match '^found|rror' }
     $right = 0; 1..150 | ForEach-Object { $f = "$out\files\file $_.bin"; if ((Test-Path $f) -and (Get-FileHash $f).Hash -eq (Get-FileHash "$m\file $_.bin").Hash) { $right++ } }

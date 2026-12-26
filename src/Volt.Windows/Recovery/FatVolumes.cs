@@ -246,7 +246,7 @@ internal sealed class FatVolume : LostVolume
                 if (_fat[c] != 0) break;
                 broken++;
                 Source.Read(Offset(c), part);
-                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, visited) ?? NextEntries(c, visited);
+                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, c, visited) ?? NextEntries(c, visited);
                 if (part[Cluster - 32] != 0 && Further(c) is { } loose && (next is null || loose < next)) next = loose;
                 _fat[c] = next ?? End;
                 if (next is null) break;
@@ -332,7 +332,7 @@ internal sealed class FatVolume : LostVolume
         }
         Source.Read(Offset(start), part);
         stream.Write(part);
-        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, taken) ?? NextEntries(c, taken)) is { } next;)
+        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, c, taken) ?? NextEntries(c, taken)) is { } next;)
         {
             taken.Add(next);
             part = new byte[Cluster];
@@ -343,9 +343,21 @@ internal sealed class FatVolume : LostVolume
         return stream.ToArray();
     }
 
+    /// <summary>Clusters that are no part of a folder. Many folders look for their next part in the same places.</summary>
+    private System.Collections.BitArray? _noEntries;
+
     private bool EntriesAt(uint c, HashSet<uint> taken, byte[] buffer)
     {
         if (!Exists(c) || _fat[c] != 0 || taken.Contains(c)) return false;
+        _noEntries ??= new(_fat.Length);
+        if (_noEntries[(int)c]) return false;
+        bool found = LooksLikeEntries(c, buffer);
+        if (!found) _noEntries[(int)c] = true;
+        return found;
+    }
+
+    private bool LooksLikeEntries(uint c, byte[] buffer)
+    {
         // The beginning is enough to turn down nearly everything; clusters are up to 64 times as large.
         Span<byte> head = stackalloc byte[512];
         Source.Read(Offset(c), head);
@@ -360,7 +372,7 @@ internal sealed class FatVolume : LostVolume
     /// When a folder is full, Windows takes the next free cluster for it: the one behind the file written last. Of several
     /// matches the one whose first file was created closest in time to the last file here belongs to this folder.
     /// </summary>
-    private uint? Continuation(byte[] part, HashSet<uint> taken)
+    private uint? Continuation(byte[] part, uint folder, HashSet<uint> taken)
     {
         var last = new List<(uint Start, long Clusters, DateTime Created)>();
         for (int at = Cluster - 32; at >= 0 && last.Count < 3; at -= 32)
@@ -374,7 +386,9 @@ internal sealed class FatVolume : LostVolume
         (TimeSpan Apart, uint Cluster)? best = null;
         foreach (var (start, clusters, born) in last)
         {
-            foreach (uint place in Candidates(start))
+            // The folder itself lies where Windows was writing at that time, so the nearest candidate is nearly always the one.
+            foreach (uint place in Candidates(start).OrderBy(c => Math.Abs((long)c - folder)))
+            {
                 for (long c = Math.Max(2, place + clusters - 2), end = place + clusters + 64; c < end && c < _fat.Length; c++)
                 {
                     if (!EntriesAt((uint)c, taken, buffer)) continue;
@@ -384,17 +398,29 @@ internal sealed class FatVolume : LostVolume
                     var apart = (time - born).Duration();
                     if (best is null || apart < best.Value.Apart) best = (apart, (uint)c);
                 }
+                if (best is { } sure && sure.Apart < TimeSpan.FromSeconds(10)) break;
+            }
             if (best is not null) break;
         }
         return best?.Cluster;
     }
 
+    private readonly System.Diagnostics.Stopwatch _further = new();
+
     private uint? NextEntries(uint after, HashSet<uint> taken)
     {
-        const int reach = 65536;
-        var buffer = new byte[Cluster];
-        for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
-        return null;
+        // Where there is no next part, all of this is read for nothing. With many such folders the quick search looks nearby only;
+        // the thorough one has seen every folder on its way.
+        int reach = FilmIndexes is null && _further.Elapsed > TimeSpan.FromSeconds(8) ? 2048 : 65536;
+        _further.Start();
+        try { return Look(); } finally { _further.Stop(); }
+
+        uint? Look()
+        {
+            var buffer = new byte[Cluster];
+            for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
+            return null;
+        }
     }
 
     private static DateTime? Created(ReadOnlySpan<byte> e) => Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0);
@@ -530,7 +556,10 @@ internal sealed class FatVolume : LostVolume
             // Only the space next to the start is certain enough to keep others away.
             for (long n = Math.Min(1024, (file.Item.Size + Cluster - 1) / Cluster), c = start; n > 0 && c < _fat.Length; c++) if (_fat[c] == 0) { taken.Add((uint)c); n--; }
         }
-        foreach (var file in files)
+        // Files are written one behind the other. In the order of time the place of the one before tells where to look first; without
+        // that every file costs a read for each of its candidates, which took minutes with 30000 files.
+        (DateTime Time, uint Start)? before = null;
+        foreach (var file in files.OrderBy(x => x.Item.Created ?? DateTime.MaxValue))
         {
             token.ThrowIfCancellationRequested();
             uint start = file.Item.Start;
@@ -544,16 +573,12 @@ internal sealed class FatVolume : LostVolume
             var filled = new List<uint>();
             // Every candidate costs a read, and a large card has more than a hundred. The files that exist tell where Windows
             // was writing at that time: when the content there fits the type, the others need not be looked at.
-            if (known.Count > 0 && file.Item.Created is { } then && Nearest(known, then)?.Start is { } near)
+            if (file.Item.Created is { } then && Hint(then, free) is { } close)
             {
-                uint close = free.MinBy(c => Math.Abs((long)c - near));
-                if (Math.Abs((long)close - near) < 16384)
-                {
-                    // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
-                    if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
-                    Source.Read(Offset(close), head);
-                    if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); continue; }
-                }
+                // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
+                if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
+                Source.Read(Offset(close), head);
+                if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); before = (then, close); continue; }
             }
             foreach (uint c in free)
             {
@@ -561,7 +586,7 @@ internal sealed class FatVolume : LostVolume
                 if (fit) fits.Add(c);
                 if (full) filled.Add(c);
             }
-            if (fits.Count == 1) Place(file, fits[0], anchors);
+            if (fits.Count == 1) { Place(file, fits[0], anchors); if (file.Item.Created is { } when) before = (when, fits[0]); }
             else open.Add((file, fits.Count > 0 ? fits : filled.Count > 0 ? filled : free, true));
         }
 
@@ -582,6 +607,17 @@ internal sealed class FatVolume : LostVolume
         }
         return placed;
 
+        // Never behind the file written before: Windows likes to begin at every 65536th cluster, where all candidates look alike.
+        uint? Hint(DateTime time, List<uint> places)
+        {
+            const int far = 16384;
+            var exists = known.Count > 0 ? Nearest(known, time) : null;
+            if (before is { } b && !(exists is { } e && (e.Time - time).Duration() < (b.Time - time).Duration()))
+                return places.Where(c => c > b.Start && c - b.Start < far && !taken.Contains(c)).Select(c => (uint?)c).Min();
+            if (exists?.Start is not { } near) return null;
+            uint close = places.MinBy(c => Math.Abs((long)c - near));
+            return Math.Abs((long)close - near) < far ? close : null;
+        }
         uint Best(List<uint> places, uint expected)
         {
             var untouched = places.Where(c => !taken.Contains(c)).ToList();
