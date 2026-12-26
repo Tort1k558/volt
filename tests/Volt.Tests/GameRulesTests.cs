@@ -51,6 +51,28 @@ public class GameRulesTests
     public void A_game_inside_of_a_host_has_its_own_name(string path, string game) => Assert.Equal(game, Volt.Windows.ProgramNames.GameOf(path));
 
     [Fact]
+    public void A_running_program_is_named_by_its_folder()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "volt-names-" + Guid.NewGuid().ToString("N")), folder = Path.Combine(root, "steamapps", "common", "Test Game", "jre", "bin");
+        Directory.CreateDirectory(folder);
+        string exe = Path.Combine(folder, "javaw.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), exe);
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true })!;
+        try
+        {
+            Assert.Equal("Test Game", Volt.Windows.ProgramNames.Game(p.Id, "javaw"));
+            Assert.Equal("Test Game (javaw)", Volt.Windows.ProgramNames.Shown(p.Id, "javaw"));
+            Assert.Equal("ping", Volt.Windows.ProgramNames.Game(p.Id, "ping")); // no host: nothing is looked up
+        }
+        finally
+        {
+            p.Kill();
+            p.WaitForExit(5000);
+            for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+        }
+    }
+
+    [Fact]
     public void Rules_made_under_the_old_name_still_count()
     {
         var s = new AppSettings { AutoRecordGames = true };
