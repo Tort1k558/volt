@@ -9,8 +9,8 @@ namespace Volt.Windows.Recovery;
 /// </summary>
 /// <param name="free">Whether the cluster exists and belongs to no existing file.</param>
 /// <param name="offset">Place of a cluster on the drive.</param>
-/// <param name="hard">Until when files in three and more pieces are tried; null = as long as there is patience.</param>
-internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster, Func<uint, bool> free, Func<uint, long> offset, TimeSpan patience, CancellationToken token, TimeSpan? hard = null, Action<double>? progress = null)
+/// <param name="reading">How long space without an owner is read in search of the ends of pictures.</param>
+internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster, Func<uint, bool> free, Func<uint, long> offset, TimeSpan patience, CancellationToken token, TimeSpan reading, Action<double>? progress = null)
 {
     public readonly record struct Lost(uint Start, long Size, string Extension, DateTime? Written);
 
@@ -86,7 +86,6 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         for (int middles = _open.Count > 0 ? 0 : 3, round = 0; middles <= 2 && round < 40; round++)
         {
             bool more = false;
-            if (middles > 0 && _clock.Elapsed >= (hard ?? patience)) return found;
             var files = _open.Where(f => f.Written is not null && !Taken.Contains(f.Start)).OrderByDescending(f => f.Written).ToList();
             foreach (var file in files)
             {
@@ -105,7 +104,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
             foreach (var file in alive)
             {
                 token.ThrowIfCancellationRequested();
-                if (_clock.Elapsed >= (middles > 0 ? hard ?? patience : patience)) return found;
+                if (_clock.Elapsed >= patience) return found;
                 if (_clock.ElapsedMilliseconds >= _told) { _told = _clock.ElapsedMilliseconds + 200; progress?.Invoke(Math.Min(1, _clock.Elapsed / patience)); }
                 if (FileCheck.KnowsEnd(file.Extension) && (Trail(file, gaps, middles, out bool sure) ?? (sure || middles > 0 ? null : InTwo(file, gaps))) is { } own) more |= Settle(file, own);
             }
@@ -162,46 +161,74 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         sure = true;
         if (trail.Go(ref state, (long)own.Count * cluster) != JpegTrail.Outcome.Reached) return null;
         // Data of another picture may look right for long, because decoding falls into step again. What counts is the whole: the
-        // picture has to end at its very last byte, with all its blocks, and there must be one way only to get there.
+        // picture has to end at its very last byte, with all its blocks, and there must be one way only to get there. The mark of
+        // the end never occurs inside of the data, so the few places that have it at the right offset are where the last piece ends.
         List<uint>? answer = null;
-        int left = 20_000, ways = 0;
-        var used = new HashSet<uint> { file.Start + 1 };
-        Search(state, middles);
-        return left > 0 && ways == 1 ? answer : null;
-
-        void Search(JpegTrail.State from, int between)
+        int ways = 0, first = own.Count;
+        long rest = need - first;
+        foreach (uint end in EndsOf(file, gaps))
         {
-            long rest = need - own.Count;
-            int before = own.Count;
-            if (between == 0) foreach (var (first, to) in gaps)
+            int g = gaps.FindIndex(x => x.From <= end && end < x.To);
+            if (g < 0 || gaps[g].From == file.Start + 1) continue;
+            long room = end - gaps[g].From + 1, between = rest - room;
+            if (middles == 0) { if (between <= 0) Try((end - (uint)rest + 1, rest)); continue; }
+            if (between <= 0) continue;
+            for (int h = 0; h < gaps.Count && ways < 2; h++)
             {
-                if (used.Contains(first) || to - first < rest) continue;
-                foreach (uint at in to - first > rest ? [first, (uint)(to - rest)] : new[] { first })
+                long length = gaps[h].To - gaps[h].From;
+                if (h == g || gaps[h].From == file.Start + 1) continue;
+                if (middles == 1)
                 {
-                    if (--left <= 0 || ways > 1) return;
-                    token.ThrowIfCancellationRequested();
-                    if (!Ends(file, i => i < before ? own[i] : at + (uint)(i - before), (int)need)) continue;
-                    for (uint k = 0; k < rest; k++) own.Add(at + k);
-                    var s = from;
-                    trail.Forget();
-                    if (trail.Go(ref s, file.Size) == JpegTrail.Outcome.Finished && s.At >= file.Size - 64) { ways++; answer = [.. own]; }
-                    own.RemoveRange(before, own.Count - before);
+                    if (length < between) continue;
+                    Try((gaps[h].From, between), (gaps[g].From, room));
+                    if (length > between) Try((gaps[h].To - (uint)between, between), (gaps[g].From, room));
                 }
-            }
-            if (between == 0) return;
-            // A piece in the middle fills its gap.
-            foreach (var (first, to) in gaps)
-            {
-                if (used.Contains(first) || to - first >= rest) continue;
-                if (--left <= 0 || ways > 1 || _clock.Elapsed >= (hard ?? patience)) return;
-                token.ThrowIfCancellationRequested();
-                for (uint c = first; c < to; c++) own.Add(c);
-                var s = from;
-                trail.Forget();
-                if (trail.Go(ref s, (long)own.Count * cluster) == JpegTrail.Outcome.Reached) { used.Add(first); Search(s, between - 1); used.Remove(first); }
-                own.RemoveRange(before, own.Count - before);
+                else if (length < between)
+                    for (int k = 0; k < gaps.Count && ways < 2; k++)
+                        if (k != h && k != g && gaps[k].From != file.Start + 1 && gaps[k].To - gaps[k].From == between - length) Try((gaps[h].From, length), (gaps[k].From, between - length), (gaps[g].From, room));
             }
         }
+        return ways == 1 ? answer : null;
+
+        void Try(params (uint At, long Length)[] pieces)
+        {
+            token.ThrowIfCancellationRequested();
+            if (ways > 1 || _clock.Elapsed >= patience) { ways = 2; return; }
+            foreach (var (at, length) in pieces) for (uint k = 0; k < length; k++) own.Add(at + k);
+            var s = state;
+            trail.Forget();
+            if (trail.Go(ref s, file.Size) == JpegTrail.Outcome.Finished && s.At == file.Size) { ways++; answer = [.. own]; }
+            own.RemoveRange(first, own.Count - first);
+        }
+    }
+
+    private Dictionary<int, List<uint>>? _ends;
+
+    /// <summary>Clusters where a picture of this size may end. The space without a known owner is read once for this, small gaps first.</summary>
+    private List<uint> EndsOf(Lost file, List<(uint From, uint To)> gaps)
+    {
+        if (_ends is null)
+        {
+            _ends = [];
+            var chunk = new byte[Math.Max(cluster, 4 << 20)];
+            var until = _clock.Elapsed + reading;
+            foreach (var (from, to) in gaps.OrderBy(g => g.To - g.From))
+                for (uint c = from; c < to && _clock.Elapsed < until; )
+                {
+                    token.ThrowIfCancellationRequested();
+                    int n = (int)Math.Min(to - c, chunk.Length / cluster);
+                    var data = chunk.AsSpan(0, n * cluster);
+                    source.Read(offset(c), data);
+                    for (int at = 0; data[at..].IndexOf((ReadOnlySpan<byte>)[0xFF, 0xD9]) is >= 0 and var next; at += next + 2)
+                    {
+                        int inside = (at + next) % cluster;
+                        if (!_ends.TryGetValue(inside, out var here)) _ends[inside] = here = [];
+                        here.Add(c + (uint)((at + next) / cluster));
+                    }
+                    c += (uint)n;
+                }
+        }
+        return _ends.GetValueOrDefault((int)((file.Size - 2) % cluster)) ?? [];
     }
 
     /// <summary>The file fills the gap it begins in, and its rest lies at one edge of another gap: where its end is, and nowhere else.</summary>

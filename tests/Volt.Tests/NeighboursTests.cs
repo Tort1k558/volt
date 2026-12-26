@@ -28,7 +28,7 @@ public class NeighboursTests
 
         public Dictionary<(uint, long), List<uint>> Solve(TimeSpan? patience = null)
         {
-            var n = new Neighbours(new MemorySource(Data), (uint)clusters, Cluster, c => c < clusters && !InUse.Contains(c), c => (long)c * Cluster, patience ?? TimeSpan.FromMinutes(1), default);
+            var n = new Neighbours(new MemorySource(Data), (uint)clusters, Cluster, c => c < clusters && !InUse.Contains(c), c => (long)c * Cluster, patience ?? TimeSpan.FromMinutes(1), default, TimeSpan.FromMinutes(1));
             n.FindWhole(Files);
             return n.GoAround();
         }
@@ -121,7 +121,7 @@ public class NeighboursTests
         int size = (large.Length + Cluster - 1) / Cluster;
         Assert.InRange(size, 24, 250);
         var cut = Put(large, [.. Row(neighbours[1], 9), .. Row(neighbours[0], 12), .. Row(neighbours[3], 300)], 9);
-        var n = new Neighbours(new MemorySource(data), clusters, Cluster, c => c < clusters, c => (long)c * Cluster, TimeSpan.FromMinutes(1), default);
+        var n = new Neighbours(new MemorySource(data), clusters, Cluster, c => c < clusters, c => (long)c * Cluster, TimeSpan.FromMinutes(1), default, TimeSpan.FromMinutes(1));
         // Something contiguous has to be disputed for the search to begin: the large one runs through its neighbours.
         n.FindWhole(files);
         Assert.Equal(cut, n.GoAround().GetValueOrDefault((files[^1].Start, files[^1].Size)));
