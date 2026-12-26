@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.189.0-alpha.1] — 2026-12-26
+
+### Fixed
+- **File recovery brings back the films of a full card.** With three pairs of films nearly all came back, with thirty pairs 12 of 60 did not: Windows puts the later pieces hundreds of megabytes away and sometimes in front of the beginning. Volt now looks in both directions and makes sure that an index belongs to the film.
+- Films put together from pieces are no longer called damaged, or found twice, because two of them share a few clusters where the cut is not certain.
+
+### Tested
+- A virtual FAT32 card of 4 GB with 60 films written in pairs: 60 play after deleting and 60 after a quick format, 48 and 49 before. With every third pair kept, 37 of 40 deleted ones play. This card is now a part of the permanent checks. No card of a real camera was at hand.
+
+### По-русски
+- **«Восстановление» возвращает видео и с заполненной карты**: 60 из 60 вместо 48. Куски теперь ищутся дальше и в обе стороны.
+- Собранные видео больше не помечаются повреждёнными зря и не показываются дважды.
+
 ## [0.188.0-alpha.1] — 2026-12-26
 
 ### Changed

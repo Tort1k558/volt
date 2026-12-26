@@ -305,6 +305,8 @@ public sealed class FileRecovery : IDisposable
             {
                 if (a.File == c.File) continue;
                 if (a.File.Existing || c.File.Existing) continue; // the map of free space says it better
+                // What they share are a few clusters where the cut was not certain. That costs a picture and not the film.
+                if (a.File.Pieced && c.File.Pieced) continue;
                 var older = a.File.Newest <= c.File.Newest ? a.File : c.File;
                 // Both pieces only guessed and written at the same time: where one file begins the other cannot go on, so the
                 // guess that runs over the beginning is the wrong one.
@@ -380,23 +382,30 @@ public sealed class FileRecovery : IDisposable
         var used = new HashSet<long>();
         var search = new FilmSearch(source, volume.ClusterBase, cluster, sweep.Films, FilmSearch.Thorough);
         foreach (var f in result) foreach (var e in f.Extents) if (f.State == LostState.Whole && FilmPieces.Has(f.Extension)) for (long o = e.Offset; o < e.Offset + e.Length; o += cluster) used.Add((o - volume.ClusterBase) / cluster);
-        foreach (var (start, length) in begins.Select(b => (b, Length: FilmPieces.On(source, [Place(b)], cluster, _ => false).Pictures())).Where(b => b.Length > 0).OrderByDescending(b => b.Length))
+        foreach (var (start, length) in begins.Select(b => (b, Length: FilmPieces.On(source, [Place(b)], 0, cluster, _ => false).Pictures())).Where(b => b.Length > 0).OrderByDescending(b => b.Length))
         {
             token.ThrowIfCancellationRequested();
             if (search.Tired) break;
             if (used.Contains(start)) continue;
             var free = new List<long>();
-            for (long c = start, most = length / cluster * 3 + 4096; c < volume.Clusters && free.Count < most; c++) if (volume.IsFree(c) && !used.Contains(c)) free.Add(c);
-            var film = FilmPieces.On(source, free.ConvertAll(Place), cluster, n => n > 0 && starts.Contains(free[n]), search);
+            int origin = 0;
+            long reach = FilmPieces.Reach(length / cluster);
+            for (long c = Math.Max(0, start - reach); c < volume.Clusters && c < start + reach; c++)
+            {
+                if (c == start) origin = free.Count;
+                if (volume.IsFree(c) && !used.Contains(c)) free.Add(c);
+            }
+            var film = FilmPieces.On(source, free.ConvertAll(Place), origin, cluster, n => free[n] != start && starts.Contains(free[n]), search);
+            long At(int n) => free[(n + origin) % free.Count];
             if (film.Find(0, token) is not { } pieces) continue;
             var own = new List<Extent>();
             long left = film.Size;
             foreach (int n in pieces)
             {
-                long part = Math.Min(left, cluster), at = Place(free[n]);
+                long part = Math.Min(left, cluster), at = Place(At(n));
                 if (own.Count > 0 && own[^1] is var last && last.Offset + last.Length == at) own[^1] = last with { Length = last.Length + part }; else own.Add(new(at, part));
                 left -= part;
-                used.Add(free[n]);
+                if (!film.Doubtful.Contains(n)) used.Add(At(n));
             }
             using var stream = new ExtentStream(source, own, film.Size);
             string extension = FileCheck.Extension("mp4", stream);
@@ -407,7 +416,7 @@ public sealed class FileRecovery : IDisposable
             int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
             result.Add(new LostFile
             {
-                Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = film.Size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true, ModifiedUtc = taken,
+                Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = film.Size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true, Pieced = true, ModifiedUtc = taken,
                 State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
         }

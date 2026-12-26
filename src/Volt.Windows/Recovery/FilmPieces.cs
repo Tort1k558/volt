@@ -10,7 +10,7 @@ namespace Volt.Windows.Recovery;
 /// every picture begins and how long it is. Where no picture begins at the expected place, the film goes on somewhere further.
 /// </summary>
 /// <param name="read">Reads from the free cluster with this number in the list, beginning at an offset inside it.</param>
-/// <param name="free">How many free clusters there are, counted from the first one of the film; they are in the order of the drive.</param>
+/// <param name="free">How many free clusters there are, counted from the first one of the film; they are in the order of the drive, and those before the film follow at the end.</param>
 /// <param name="begins">Whether another file begins in the free cluster with this number.</param>
 /// <param name="candidate">The next cluster, from this one on, that may hold the index at this offset, or -1; null = look into every one.</param>
 /// <param name="tired">Whether it has taken too long already.</param>
@@ -18,23 +18,41 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
 {
     /// <param name="ahead">The clusters behind it are wanted next.</param>
     public delegate void Reader(int number, int offset, Span<byte> to, bool ahead);
-    private const int MostIndex = 64 << 20;
+    private const int MostIndex = 64 << 20, Near = 8192;
     private readonly record struct Sample(long At, int Size, bool Hevc, bool Mpeg4);
 
     public long Size { get; private set; }
 
-    /// <summary>Of a film whose free clusters lie at these places of a drive.</summary>
-    public static FilmPieces On(IBlockSource source, List<long> places, int cluster, Func<int, bool> begins, FilmSearch? search = null)
+    /// <summary>How far from its beginning the pieces of a film are looked for. Windows puts them up to 65536 clusters away, also in front.</summary>
+    public static long Reach(long clusters) => clusters * 3 + 131072;
+
+    /// <summary>Clusters where a cut had to be guessed; they may belong to another film.</summary>
+    public HashSet<int> Doubtful { get; } = [];
+
+    /// <summary>Of a film that begins at one of these free places of a drive, which are in order.</summary>
+    public static FilmPieces On(IBlockSource source, List<long> places, int origin, int cluster, Func<int, bool> begins, FilmSearch? search = null)
     {
+        int Place(int n) => n + origin < places.Count ? n + origin : n + origin - places.Count;
+        int Candidate(int from, int inside)
+        {
+            if (from >= places.Count) return -1;
+            int at = Place(from);
+            if (at >= origin)
+            {
+                if (search!.Next(places, at, inside) is >= 0 and var ahead) return ahead - origin;
+                at = 0;
+            }
+            return search!.Next(places, at, inside, origin) is >= 0 and var behind ? behind - origin + places.Count : -1;
+        }
         var ahead = new byte[Math.Max(256 << 10, cluster)];
         long at = -1;
         return new((n, offset, to, more) =>
         {
-            long place = places[n] + offset;
+            long place = places[Place(n)] + offset;
             if (!more) { source.Read(place, to); return; }
-            if (at < 0 || place < at || place + to.Length > at + ahead.Length) source.Read(at = places[n], ahead);
+            if (at < 0 || place < at || place + to.Length > at + ahead.Length) source.Read(at = places[Place(n)], ahead);
             if (place + to.Length <= at + ahead.Length) ahead.AsSpan((int)(place - at), to.Length).CopyTo(to); else source.Read(place, to);
-        }, places.Count, cluster, begins, search is null ? null : (from, inside) => search.Next(places, from, inside), search is null ? null : () => search.Tired);
+        }, places.Count, cluster, n => begins(Place(n)), search is null ? null : Candidate, search is null ? null : () => search.Tired);
     }
 
     /// <summary>How long the part with the pictures is, as the film tells at its beginning; 0 when it does not.</summary>
@@ -52,12 +70,15 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         int first = (int)(index / cluster), inside = (int)(index % cluster);
         if (inside > cluster - 8) return null; // the name of the index itself is cut in two
         int place = IsIndex(first, inside, most) ? first : -1;
-        for (int n = first + 1; place < 0; n++)
+        List<Sample> samples = [];
+        // The last piece may lie right behind the first one, with those between them further away.
+        for (int n = 1; place < 0; n++)
         {
             if (candidate is not null) n = candidate(n, inside);
             if (n < 0 || n >= free) break;
             if ((n & 255) == 0) token.ThrowIfCancellationRequested();
-            if (IsIndex(n, inside, most)) place = n;
+            // Another film may have its index at the same place inside a cluster.
+            if (IsIndex(n, inside, most) && Index(n, inside, index) is { } own) (place, samples) = (n, own);
         }
         if (place < 0) return null;
         if (size <= 0)
@@ -69,38 +90,37 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         int count = (int)((size + cluster - 1) / cluster);
         if (count < 2 || place + count - first > free) return null;
         if (place == first) return [.. Enumerable.Range(0, count)];
-        var moov = new byte[(int)Math.Min(MostIndex, size - index)];
-        for (int done = 0, n = place, at = inside; done < moov.Length; n++, at = 0)
-        {
-            int part = Math.Min(cluster - at, moov.Length - done);
-            read(n, at, moov.AsSpan(done, part), true);
-            done += part;
-        }
-        var samples = Samples(moov, index);
-        if (samples.Count < 4) return null;
-
         var result = new int[count];
-        int shift = 0, sure = 0, last = place - first, missed = 0;
+        int shift = 0, sure = 0, last = place - first, missed = 0, far = 3;
         for (int i = 0; i < samples.Count; i++)
         {
             token.ThrowIfCancellationRequested();
             int at = (int)(samples[i].At / cluster);
             if (Fits(samples[i], shift)) { for (int k = sure; k <= at; k++) result[k] = k + shift; sure = Math.Max(sure, at + 1); continue; }
-            int next = -1;
-            for (int s = shift + 1; s <= last && next < 0; s++)
+            bool Both(int s, bool ahead) => Fits(samples[i], s, ahead) && (i + 1 >= samples.Count || Fits(samples[i + 1], s));
+            // The piece with the index is known, and mostly it is the next one.
+            int next = shift != last && Both(last, false) ? last : int.MinValue;
+            // Then what follows on the drive, and only then what lies in front.
+            int here = Math.Max(0, at + shift), near = Math.Min(free, here + Near);
+            for (int p = here + 1; next == int.MinValue && p < (far > 0 ? free : near); p++)
             {
-                if ((s & 255) == 0 && tired?.Invoke() == true) return null;
-                if (Fits(samples[i], s, ahead: true) && (i + 1 >= samples.Count || Fits(samples[i + 1], s))) next = s;
+                if ((p & 255) == 0 && tired?.Invoke() == true) return null;
+                if (Both(p - at, true)) next = p - at;
+            }
+            for (int p = 0; far > 0 && next == int.MinValue && p < here; p++)
+            {
+                if ((p & 255) == 0 && tired?.Invoke() == true) return null;
+                if (Both(p - at, true)) next = p - at;
             }
             // The last picture of a piece has no neighbour there; one or two damaged ones do not matter either.
-            if (next < 0) { if (++missed > 2 + samples.Count / 20) return null; continue; }
-            int cut = Cut(sure, at, shift);
+            if (next == int.MinValue) { far--; if (++missed > 2 + samples.Count / 20) return null; continue; }
+            int cut = Cut(sure, at, shift, next);
             for (int k = sure; k <= at; k++) result[k] = k + (k < cut ? shift : next);
             (sure, shift) = (at + 1, next);
         }
         if (sure <= first)
         {
-            int cut = shift == last ? first : Cut(sure, first, shift);
+            int cut = shift == last ? first : Cut(sure, first, shift, last);
             for (int k = sure; k < first; k++) result[k] = k + (k < cut ? shift : last);
             sure = first;
         }
@@ -112,8 +132,10 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
     /// The cut lies somewhere between two pictures. It is certain where another file begins; otherwise programs write in blocks
     /// of a power of two, so the roundest place is the likeliest. A wrong choice spoils one picture.
     /// </summary>
-    private int Cut(int from, int to, int shift)
+    private int Cut(int from, int to, int shift, int next)
     {
+        from = Math.Max(from, -next);
+        for (int k = from; k <= to; k++) { Doubtful.Add(k + shift); Doubtful.Add(k + next); }
         for (int k = from; k <= to; k++) if (k + shift < free && begins(k + shift)) return k;
         int best = to;
         for (int k = from; k <= to; k++) if (k > 0 && BitOperations.TrailingZeroCount(k) >= BitOperations.TrailingZeroCount(best)) best = k;
@@ -148,7 +170,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
     private bool Fits(Sample s, int shift, bool ahead = false)
     {
         int number = (int)(s.At / cluster) + shift;
-        if (number >= free) return false;
+        if (number < 0 || number >= free) return false;
         Span<byte> d = stackalloc byte[6];
         read(number, (int)(s.At % cluster), d, ahead);
         if (s.Mpeg4) return d[0] == 0 && d[1] == 0 && d[2] == 1 && d[3] is 0xB0 or 0xB3 or 0xB6;
@@ -159,6 +181,24 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
     }
 
     // ---- the index ----
+    /// <summary>The pictures of the index at this place; null when it cannot be the one of a film whose pictures end here.</summary>
+    private List<Sample>? Index(int place, int inside, long end)
+    {
+        Span<byte> d = stackalloc byte[4];
+        read(place, inside, d, true);
+        var moov = new byte[Math.Min(MostIndex, BinaryPrimitives.ReadUInt32BigEndian(d))];
+        for (int done = 0, n = place, at = inside; done < moov.Length; n++, at = 0)
+        {
+            if (n >= free) return null;
+            int part = Math.Min(cluster - at, moov.Length - done);
+            read(n, at, moov.AsSpan(done, part), true);
+            done += part;
+        }
+        var samples = Samples(moov, end);
+        // A second of sound or other data may follow the last picture.
+        return samples.Count >= 4 && samples[^1].At + samples[^1].Size >= end - Math.Max(2 << 20, end / 10) ? samples : null;
+    }
+
     private List<Sample> Samples(byte[] moov, long end)
     {
         var all = new List<Sample>();
@@ -184,7 +224,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
                     for (int k = 0; k < here && sample < n; k++, sample++)
                     {
                         int size = same > 0 ? same : U(moov, sizes.From + 12 + sample * 4);
-                        if (size < 0) return [];
+                        if (size < 0 || at > end) return []; // of another film
                         if (size > 8 && at > 0 && at + size <= end && at % cluster <= cluster - 6) all.Add(new(at, size, hevc, mpeg4));
                         at += size;
                     }
