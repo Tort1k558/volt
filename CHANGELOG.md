@@ -3,10 +3,16 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.197.0-alpha.1] — 2026-12-26
 
 ### Fixed
 - **The thorough search gives up on remnants of JPEG and GIF pictures soon.** When empty space or text followed the beginning of a picture, Volt read on until some other data came, if need be for gigabytes. It now stops after 8 MB without a sign of a picture.
+
+### Tested
+- Beginnings of files of 18 formats with 8 GB of random data, text, zeros or 0xFF behind them. JPEG read more than 5 GB before it was stopped after 20 seconds, and GIF all 8; both take a few megabytes now (GIF 64 before 0xFF). RTF reads 256 MB when text follows; the others give up at once. The files that come back from the five drives of the comparison are the same.
+
+### По-русски
+- **Тщательный поиск больше не застревает на остатках фото**: за обрывком JPEG или GIF он мог читать пустое место гигабайтами.
 
 ## [0.196.0-alpha.1] — 2026-12-26
 
