@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.196.0-alpha.1] — 2026-12-26
+
+### Fixed
+- **The thorough search no longer spends most of its time on remnants of PDF documents.** Behind each one whose end had been written over it read up to 512 MB in search of the end, byte by byte: 33 of them took 87 of 97 seconds. The marks are now collected while the drive is read anyway.
+
+### Tested
+- 4550 files on virtual drives of 9 GB, quickly formatted, both versions on the same server: 60 seconds with 0.191 and 15 now on NTFS, 86 and 22 on FAT32 with clusters of 32 KB, with the same files back except one on FAT32. Where there are no such remnants, as on exFAT, nothing changes. This comparison with an older version, byte by byte on five drives, is now a part of the permanent checks; it would have caught the mistake of 0.193.
+
+### По-русски
+- **Тщательный поиск до четырёх раз быстрее**, если на диске есть остатки PDF: раньше на них уходило почти всё время.
+
 ## [0.195.0-alpha.1] — 2026-12-26
 
 ### Fixed

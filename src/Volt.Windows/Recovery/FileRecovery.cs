@@ -341,7 +341,7 @@ public sealed class FileRecovery : IDisposable
             if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
             var extents = Free(volume, at, 8L << 30);
             long room = extents.Sum(e => e.Length);
-            if (FileCheck.Measure(format, new ExtentStream(source, extents, room), token) is not { } size) { if (format == "mp4") apart.Add(at); continue; }
+            if (FileCheck.Measure(format, new ExtentStream(source, extents, room), token, format == "pdf" && sweep.Share >= 1 ? Within(sweep.PdfEnds, extents) : null) is not { } size) { if (format == "mp4") apart.Add(at); continue; }
             var own = new List<Extent>();
             // A little more than the file itself knows of may belong to it; where the next one begins counts from its own end.
             long end = size;
@@ -373,6 +373,18 @@ public sealed class FileRecovery : IDisposable
         }
         Apart(volume, source, apart, sweep, result, numbers, token);
         return result;
+    }
+
+    /// <summary>Which of these places lie in the pieces of a file, counted from its beginning.</summary>
+    internal static IEnumerable<long> Within(List<long> places, IReadOnlyList<Extent> pieces)
+    {
+        long before = 0;
+        foreach (var e in pieces)
+        {
+            int i = places.BinarySearch(e.Offset);
+            for (i = i < 0 ? ~i : i; i < places.Count && places[i] < e.Offset + e.Length; i++) yield return before + places[i] - e.Offset;
+            before += e.Length;
+        }
     }
 
     /// <summary>
