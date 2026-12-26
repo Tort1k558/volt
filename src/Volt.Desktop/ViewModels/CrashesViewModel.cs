@@ -205,7 +205,7 @@ public sealed partial class CrashesViewModel : PageViewModel
             AppCrashRows.Clear();
             var culture = Loc.Instance.Localizer.Culture;
             foreach (var g in appGroups.Take(10))
-                AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.App, g.Module.Length > 0 ? g.Module : "?", g.Count),
+                AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.Shown, g.Module.Length > 0 ? g.Module : "?", g.Count),
                     Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind), g.ModuleKind == "gpu"));
             AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
             _shortage = await Task.Run(() => MemoryShortages.Report(MemoryShortages.Read(), DateTime.UtcNow, MemoryShortages.LimitNow()));
