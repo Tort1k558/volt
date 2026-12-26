@@ -10,8 +10,8 @@ foreach ($fs in 'ntfs', 'fat32', 'exfat') {
     $r = New-Object Random 5; $b = New-Object byte[] (4MB); 1..150 | ForEach-Object { $r.NextBytes($b); [IO.File]::WriteAllBytes("$m\file $_.bin", $b) }
     Write-VolumeCache V -ErrorAction SilentlyContinue; Start-Sleep 2
     $p = Start-Process $Cli -ArgumentList 'recover', 'copy', 'V:\', "`"$to`"" -PassThru -NoNewWindow -RedirectStandardOutput "$base\1.txt" -RedirectStandardError "$base\1e.txt"; $null = $p.Handle
-    # Out it goes as soon as a good part has been copied.
-    for ($i = 0; $i -lt 600 -and -not $p.HasExited; $i++) { $have = (Get-ChildItem $to -Filter *.img -ErrorAction SilentlyContinue | Select-Object -First 1).Length; if ($have -gt 1GB) { break }; Start-Sleep -Milliseconds 50 }
+    # Out it goes as soon as a good part has been copied. The length of the copy tells nothing: it grows in leaps.
+    for ($i = 0; $i -lt 600 -and -not $p.HasExited; $i++) { $have = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -ErrorAction SilentlyContinue).WriteTransferCount; if ($have -gt 350MB) { break }; Start-Sleep -Milliseconds 50 }
     $watch = [Diagnostics.Stopwatch]::StartNew(); Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'
     if (-not $p.WaitForExit(120000)) { $p.Kill(); 'WRONG the copy did not notice within two minutes'; $bad++ }
     $first = "$(Get-Content "$base\1.txt", "$base\1e.txt")"; "after pulling out, $([int]$watch.Elapsed.TotalSeconds) s: $first"

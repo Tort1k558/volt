@@ -31,7 +31,7 @@ else // to: ten films of 2 GB that tell where their index should be, and it is n
 "@ | Set-Content "$work\tool\Program.cs"
 dotnet build "$work\tool" -c Release -v q --nologo | Select-String ' error ' | Select-Object -First 3
 $tool = (Get-ChildItem "$work\tool\bin" -Recurse -Filter p.exe | Select-Object -First 1).FullName; $folder = "${Letter}:\DCIM\100GOPRO"
-function New-Drive([int]$megabytes, [string]$kind) { $script:disk = "$(if ($kind -eq 'fixed') { $fixed } else { $work })\d.vhd"; Run-DiskScript "create vdisk file=`"$disk`" maximum=$megabytes type=$kind", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary', 'format fs=fat32 quick', "assign letter=$Letter"; New-Item -ItemType Directory $folder -Force | Out-Null }
+function New-Drive([int]$megabytes, [string]$kind, [string]$unit = '') { $script:disk = "$(if ($kind -eq 'fixed') { $fixed } else { $work })\d.vhd"; Run-DiskScript "create vdisk file=`"$disk`" maximum=$megabytes type=$kind", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary', "format fs=fat32 $unit quick", "assign letter=$Letter"; New-Item -ItemType Directory $folder -Force | Out-Null }
 function Remove-Drive { Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $disk -Force -ErrorAction SilentlyContinue }
 try {
     foreach ($codec in 'libx264', 'libx265') {
@@ -49,6 +49,17 @@ try {
             Remove-Drive; Remove-Item "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
+    # A card of 32 GB: clusters of 32 KB and sound. FAT32 forgets half of the place there, and 0.190 found no .LRV film again.
+    Remove-Item "$work\films\*"
+    foreach ($i in 10..15) {
+        ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=20,noise=alls=60:allf=t:all_seed=$i" -f lavfi -i "anoisesrc=duration=20:sample_rate=48000:seed=$i" -c:v libx264 -preset ultrafast -b:v 60M -c:a aac "$work\films\GX0100$i.mp4"
+        ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=20,noise=alls=40:allf=t:all_seed=$(100 + $i)" -f lavfi -i "anoisesrc=duration=20:sample_rate=48000:seed=$(100 + $i)" -c:v libx264 -preset ultrafast -b:v 4M -c:a aac -f mp4 "$work\films\GL0100$i.LRV"
+    }
+    New-Drive 31000 'expandable' 'unit=32k'; & $tool pairs "$work\films" $folder 4096; Write-VolumeCache $Letter; Start-Sleep 2; Remove-Item "$folder\*"; Write-VolumeCache $Letter; Start-Sleep 2
+    $o = & $Cli recover "${Letter}:\" "$work\out" noshadow 2>&1 | ForEach-Object { "$_" }; $back = @(Get-ChildItem "$work\out\files" -Recurse -File -ErrorAction SilentlyContinue)
+    $plays = 0; foreach ($f in $back) { $n = "$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 $f.FullName 2>$null)" -replace '\D', ''; if ($n -and [int]$n -ge 590) { $plays++ } }
+    $good = $plays -eq 12 -and @($back | Where-Object { $_.Name -cmatch '^GX0100\d\d\.mp4$|^GL0100\d\d\.LRV$' }).Count -eq 12; if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) card of 32 GB, deleted: $plays of 12 films play; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', ''); $(($back | Select-Object -First 3 | ForEach-Object Name) -join ', ')"
+    Remove-Drive; Remove-Item "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
     # A full card: Windows puts the later pieces far away, also in front of the beginning. 0.187 brought 48 of these 60 back.
     Remove-Item "$work\films\*"
     foreach ($i in 10..39) {
