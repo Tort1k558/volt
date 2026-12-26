@@ -86,6 +86,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [0.194.0-alpha.1] — 2026-12-26
 
+> **Do not use this version for file recovery on FAT32:** its quick search can miss more than half of the files of large folders. Fixed in 0.195.
+
 ### Added
 - File recovery puts documents of Word and Excel, archives and PNG pictures together from up to four pieces on FAT32, not only two. They carry checksums of their content, so a wrong piece cannot be overlooked.
 
@@ -102,6 +104,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Файлы новой папки больше не возвращаются под именем старой, которая была на том же месте.
 
 ## [0.193.0-alpha.1] — 2026-12-26
+
+> **Do not use this version for file recovery on FAT32:** its quick search can miss more than half of the files of large folders. Fixed in 0.195.
 
 ### Fixed
 - **The quick search on FAT32 is more than twice as fast with many files.** For the next part of a large deleted folder Volt looked at up to 65536 places, for every folder anew. It now begins nearby, looks at no place twice and gives up earlier. And because FAT32 forgets half of the place of a deleted file, it read up to 30 possible places for each one; now it looks first behind the file that was written before.
