@@ -473,7 +473,8 @@ internal sealed class FatVolume : LostVolume
         }
 
         var located = Locate(pending, anchors, token);
-        var neighbours = new Neighbours(Source, (uint)_fat.Length, Cluster, c => Exists(c) && _fat[c] == 0, Offset, TimeSpan.FromSeconds(20), token);
+        var neighbours = new Neighbours(Source, (uint)_fat.Length, Cluster, c => Exists(c) && _fat[c] == 0, Offset,
+            TimeSpan.FromSeconds(FilmIndexes is null ? 20 : 60), token, FilmIndexes is null ? TimeSpan.FromSeconds(6) : null, OnFilms);
         neighbours.FindWhole(located.Where(l => Exists(l.Start) && _fat[l.Start] == 0 && Linked(l.Start, l.File.Item.Size) is null)
             .Select(l => new Neighbours.Lost(l.Start, l.File.Item.Size, LostFile.ExtensionOf(l.File.Item.Name), l.File.Item.Created ?? l.File.Item.Modified)));
         var films = Films(located.Select(l => (l.Start, l.File.Item.Size, l.File.Item.Name)).ToList(), neighbours.Taken, token);

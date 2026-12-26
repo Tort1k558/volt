@@ -9,7 +9,8 @@ namespace Volt.Windows.Recovery;
 /// </summary>
 /// <param name="free">Whether the cluster exists and belongs to no existing file.</param>
 /// <param name="offset">Place of a cluster on the drive.</param>
-internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster, Func<uint, bool> free, Func<uint, long> offset, TimeSpan patience, CancellationToken token)
+/// <param name="hard">Until when files in three and more pieces are tried; null = as long as there is patience.</param>
+internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster, Func<uint, bool> free, Func<uint, long> offset, TimeSpan patience, CancellationToken token, TimeSpan? hard = null, Action<double>? progress = null)
 {
     public readonly record struct Lost(uint Start, long Size, string Extension, DateTime? Written);
 
@@ -17,6 +18,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     public HashSet<uint> Taken { get; } = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<Lost> _open = [];
+    private long _told = 1000;
     private readonly Dictionary<uint, DateTime?> _owner = [];
     private List<(Lost File, uint End)> _runs = [];
     private bool[] _seen = [];
@@ -84,6 +86,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         for (int middles = _open.Count > 0 ? 0 : 3, round = 0; middles <= 2 && round < 40; round++)
         {
             bool more = false;
+            if (middles > 0 && _clock.Elapsed >= (hard ?? patience)) return found;
             var files = _open.Where(f => f.Written is not null && !Taken.Contains(f.Start)).OrderByDescending(f => f.Written).ToList();
             foreach (var file in files)
             {
@@ -102,7 +105,8 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
             foreach (var file in alive)
             {
                 token.ThrowIfCancellationRequested();
-                if (_clock.Elapsed >= patience) return found;
+                if (_clock.Elapsed >= (middles > 0 ? hard ?? patience : patience)) return found;
+                if (_clock.ElapsedMilliseconds >= _told) { _told = _clock.ElapsedMilliseconds + 200; progress?.Invoke(Math.Min(1, _clock.Elapsed / patience)); }
                 if (FileCheck.KnowsEnd(file.Extension) && (Trail(file, gaps, middles, out bool sure) ?? (sure || middles > 0 ? null : InTwo(file, gaps))) is { } own) more |= Settle(file, own);
             }
             middles = more ? 0 : middles + 1;
@@ -189,7 +193,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
             foreach (var (first, to) in gaps)
             {
                 if (used.Contains(first) || to - first >= rest) continue;
-                if (--left <= 0 || ways > 1 || _clock.Elapsed >= patience) return;
+                if (--left <= 0 || ways > 1 || _clock.Elapsed >= (hard ?? patience)) return;
                 token.ThrowIfCancellationRequested();
                 for (uint c = first; c < to; c++) own.Add(c);
                 var s = from;
