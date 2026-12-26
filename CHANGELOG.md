@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.195.0-alpha.1] — 2026-12-26
+
+### Fixed
+- **File recovery on FAT32 finds the files of large folders again.** Since 0.193 the quick search gave up looking for the next part of a deleted folder after some seconds. With many files in folders on a drive with small clusters it found 2940 of 7178 files. It looks as far as before now and reads in large pieces instead. Who has searched with 0.193 or 0.194 and missed files should search again.
+
+### Tested
+- A virtual FAT32 drive of 16 GB with clusters of 4 KB, 6000 files deleted with their 20 folders and some deleted before: 7178 files found, as many as with 0.191 (7178) and not 2940 as with 0.194. It took 22 and 22 seconds on the same server where 0.191 took 58. A smaller drive like this is now a part of the permanent checks.
+
+### По-русски
+- **Исправлена серьёзная ошибка 0.193 и 0.194: быстрый поиск на FAT32 мог потерять больше половины файлов из больших папок.** Если вы искали этими версиями и чего-то не нашли, повторите поиск.
+
 ## [0.194.0-alpha.1] — 2026-12-26
 
 ### Added

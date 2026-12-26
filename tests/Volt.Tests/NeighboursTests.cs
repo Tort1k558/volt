@@ -128,6 +128,18 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_set_of_clusters_takes_one_bit_for_each()
+    {
+        var set = new ClusterSet(8_000_000);
+        set.UnionWith([2, 9, 7_999_999]);
+        var copy = set.Copy();
+        set.Add(100);
+        Assert.Equal([2u, 9, 100, 7_999_999], new uint[] { 2, 3, 9, 100, 101, 7_999_999, 8_000_000, uint.MaxValue }.Where(set.Contains));
+        Assert.False(copy.Contains(100));
+        Assert.True(copy.Contains(9));
+    }
+
+    [Fact]
     public void A_changed_byte_in_a_png_is_noticed()
     {
         var pixels = new byte[200 * 200 * 3];

@@ -405,22 +405,35 @@ internal sealed class FatVolume : LostVolume
         return best?.Cluster;
     }
 
-    private readonly System.Diagnostics.Stopwatch _further = new();
-
+    /// <summary>
+    /// The next cluster of entries, wherever it is within reach. Giving up earlier loses the rest of the folder: 0.193 did after some
+    /// seconds and found 2940 files of 7178. Each place is looked at once for all folders, and small clusters are read many at a time.
+    /// </summary>
     private uint? NextEntries(uint after, HashSet<uint> taken)
     {
-        // Where there is no next part, all of this is read for nothing. With many such folders the quick search looks nearby only;
-        // the thorough one has seen every folder on its way.
-        int reach = FilmIndexes is null && _further.Elapsed > TimeSpan.FromSeconds(8) ? 2048 : 65536;
-        _further.Start();
-        try { return Look(); } finally { _further.Stop(); }
-
-        uint? Look()
+        const int reach = 65536;
+        var buffer = new byte[Cluster];
+        int many = Cluster <= 8192 ? (1 << 20) / Cluster : 1;
+        byte[]? chunk = null;
+        _noEntries ??= new(_fat.Length);
+        for (uint c = after + 1; Exists(c) && c < after + reach; c++)
         {
-            var buffer = new byte[Cluster];
-            for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
-            return null;
+            if (_fat[c] != 0 || _noEntries[(int)c] || taken.Contains(c)) continue;
+            if (many > 1)
+            {
+                chunk ??= new byte[many * Cluster];
+                int n = (int)Math.Min(many, _fat.Length - (long)c);
+                Source.Read(Offset(c), chunk.AsSpan(0, n * Cluster));
+                for (int k = 0; k < n; k++)
+                {
+                    var head = chunk.AsSpan(k * Cluster, 512);
+                    if (_fat[c + (uint)k] == 0 && (head[0] == '.' || !Entries(head))) _noEntries[(int)c + k] = true;
+                }
+                if (_noEntries[(int)c]) continue;
+            }
+            if (EntriesAt(c, taken, buffer)) return c;
         }
+        return null;
     }
 
     private static DateTime? Created(ReadOnlySpan<byte> e) => Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0);
@@ -546,7 +559,7 @@ internal sealed class FatVolume : LostVolume
         var placed = new List<((Item, string, uint), uint)>();
         // Seen: the places are already the best kind there is. Otherwise nobody has looked at them yet.
         var open = new List<((Item Item, string Path, uint Near) File, List<uint> Places, bool Seen)>();
-        var taken = new HashSet<uint>();
+        var taken = new ClusterSet(_fat.Length);
         var head = new byte[512];
         var known = anchors.OrderBy(a => a.Time).ToList();
         void Place((Item Item, string Path, uint Near) file, uint start, List<(DateTime Time, uint Start)> notes)
@@ -663,11 +676,11 @@ internal sealed class FatVolume : LostVolume
     /// The clusters of films that were written together with others. The largest come first: what they need is out of the way
     /// then, and the small copy a camera writes beside each film mostly lies in one piece.
     /// </summary>
-    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, HashSet<uint> taken, CancellationToken token)
+    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, ClusterSet taken, CancellationToken token)
     {
         var found = new Dictionary<(uint, long), List<uint>>();
         var starts = files.Select(f => f.Start).ToHashSet();
-        var used = new HashSet<uint>(taken);
+        var used = taken.Copy();
         var search = new FilmSearch(Source, ClusterBase, Cluster, FilmIndexes, FilmPatience ?? (FilmIndexes is null ? FilmSearch.Quick : FilmSearch.Thorough), token, OnFilms);
         var films = files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size).ToList();
         // Those in one piece are recognised at once, and what they need is out of the way of the others then.
