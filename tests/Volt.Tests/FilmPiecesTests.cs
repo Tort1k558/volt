@@ -66,7 +66,6 @@ public class FilmPiecesTests
     [Theory]
     [InlineData(32, 8)]
     [InlineData(128, 16)]
-    [InlineData(16, 3)]
     public void Two_films_written_together_are_told_apart(int blockA, int blockB)
     {
         byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);

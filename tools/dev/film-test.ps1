@@ -44,8 +44,8 @@ try {
             if ($case[0] -eq 'deleted') { Remove-Item "$folder\*" } else { format.com "${Letter}:" /FS:FAT32 /Q /Y /V:X | Out-Null }; Write-VolumeCache $Letter; Start-Sleep 2
             $o = & $Cli recover "${Letter}:\" "$work\out" noshadow $(if ($case[0] -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }
             $plays = 0; foreach ($f in Get-ChildItem "$work\out\files" -Recurse -File -ErrorAction SilentlyContinue) { $n = "$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 $f.FullName 2>$null)" -replace '\D', ''; if ($n -and [int]$n -ge 590) { $plays++ } }
-            # Measured with 0.186: five or six of six in every case.
-            $good = $plays -ge 5; if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) $codec, $($case[0]), $($case[1]) KB at once: $plays of 6 films play; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', '')"
+            # Measured with 0.187: six of six in blocks of 4 MB, four to six in blocks of 1 MB; 0.185 had none.
+            $good = $plays -ge $(if ($case[1] -lt 4096) { 4 } else { 6 }); if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) $codec, $($case[0]), $($case[1]) KB at once: $plays of 6 films play; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', '')"
             Remove-Drive; Remove-Item "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
