@@ -3,12 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.190.0-alpha.1] — 2026-12-26
 
 ### Fixed
 - **The quick search says when it had no time for films in pieces**, how many they are, and that the thorough search takes longer for them. On a slow card they were just shown as damaged.
 - Putting films together is a step of its own with a moving bar, and stops at once when the search is stopped. The bar stood still for up to 30 seconds.
 - Films in one piece are recognised first, so that the search for the pieces of the others is shorter.
+
+### Tested
+- The card with 60 films from the checks: with only 0.3 seconds for it, 40 films are reported as not put together; with the usual time all 60 play, deleted as well as formatted. A slow card behind USB was not at hand.
+
+### По-русски
+- **Быстрый поиск говорит, если не успел собрать видео из кусков**, и советует тщательный.
+- Сборка видео видна отдельным шагом с полоской и останавливается сразу.
 
 ## [0.189.0-alpha.1] — 2026-12-26
 
