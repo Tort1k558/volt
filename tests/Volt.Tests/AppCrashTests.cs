@@ -45,4 +45,32 @@ public class AppCrashTests
         Assert.Equal(expected, AppCrashes.Mostly([new("script.exe", "a.dll", script, t, "app"), new("browser.exe", "b.dll", browser - 1, t, "app"), new("Browser.exe", "c.dll", 1, t, "app")]));
         Assert.Equal("", AppCrashes.Mostly([]));
     }
+
+    [Theory]
+    [InlineData(@"C:\Program Files (x86)\Steam\steamapps\common\tModLoader\dotnet\dotnet.exe", "tModLoader")]
+    [InlineData(@"D:\Games\Some Game\jre\bin\javaw.exe", "Some Game")]
+    [InlineData(@"C:\Users\Anna\Desktop\my-bot\.venv\Scripts\python.exe", "my-bot")]
+    [InlineData(@"C:\Users\Anna\AppData\Local\Programs\Python\Python312\python.exe", "")]
+    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", "")]
+    [InlineData(@"C:\Users\Anna\python.exe", "")] // never the name of a user
+    [InlineData(@"C:\Users\Anna\Desktop\python.exe", "")]
+    [InlineData(@"C:\Games\Quake\quake.exe", "")] // its own name says it
+    [InlineData("", "")]
+    public void The_program_inside_of_a_host_is_named(string path, string owner) => Assert.Equal(owner, AppCrashes.OwnerOf(path));
+
+    [Fact]
+    public void Two_programs_in_the_same_host_stay_apart()
+    {
+        var t = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
+        var g = AppCrashes.Group([new(t, "dotnet.exe", "coreclr.dll", "c0000005", "tModLoader"), new(t, "dotnet.exe", "coreclr.dll", "c0000005", "tModLoader"), new(t, "dotnet.exe", "coreclr.dll", "c0000005")]);
+        Assert.Equal(["tModLoader (dotnet.exe)", "dotnet.exe"], g.Select(x => x.Shown));
+        Assert.All(g, x => Assert.Equal("dotnet.exe", x.App));
+    }
+
+    [Theory]
+    [InlineData("c06d007e", "missing")]
+    [InlineData("0xC06D007F", "missing")]
+    [InlineData("c0000005", "system")]
+    public void A_missing_library_is_told(string code, string kind) =>
+        Assert.Equal(kind, Assert.Single(AppCrashes.Group([new(DateTime.UtcNow, "browser.exe", "KERNELBASE.dll", code)])).ModuleKind);
 }

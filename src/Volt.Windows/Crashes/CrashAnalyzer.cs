@@ -319,10 +319,15 @@ public static class CrashAnalyzer
 }
 
 /// <summary>A program crash from the Application log (event 1000): program, faulting module and exception code.</summary>
-public sealed record AppCrash(DateTime TimeUtc, string App, string Module, string Exception);
+/// <param name="Owner">For programs that only run others (dotnet, python, java): the folder of the one they ran, or "".</param>
+public sealed record AppCrash(DateTime TimeUtc, string App, string Module, string Exception, string Owner = "");
 
 /// <summary>Program crashes grouped by program and faulting module, with the kind of module.</summary>
-public sealed record AppCrashGroup(string App, string Module, int Count, DateTime LastUtc, string ModuleKind);
+public sealed record AppCrashGroup(string App, string Module, int Count, DateTime LastUtc, string ModuleKind, string Owner = "")
+{
+    /// <summary>For the page only: the folder may bear a private name, so reports use <see cref="App"/>.</summary>
+    public string Shown => Owner.Length > 0 ? $"{Owner} ({App})" : App;
+}
 
 public static class AppCrashes
 {
@@ -342,7 +347,8 @@ public static class AppCrashes
                     var p = e.Properties;
                     if (p.Count < 7) continue;
                     list.Add(new AppCrash(e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue, p[0].Value?.ToString() ?? "", p[3].Value?.ToString() ?? "",
-                        p[6].Value is { } code ? (code is uint u ? $"0x{u:X8}" : code.ToString() ?? "") : ""));
+                        p[6].Value is { } code ? (code is uint u ? $"0x{u:X8}" : code.ToString() ?? "") : "",
+                        p.Count > 10 ? OwnerOf(p[10].Value?.ToString() ?? "") : ""));
                 }
             }
         }
@@ -371,14 +377,42 @@ public static class AppCrashes
     public static string Mostly(IReadOnlyList<AppCrashGroup> groups)
     {
         int all = groups.Sum(g => g.Count);
-        var top = groups.GroupBy(g => g.App, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.First().App, Count: g.Sum(x => x.Count))).OrderByDescending(g => g.Count).FirstOrDefault();
+        var top = groups.GroupBy(g => g.Shown, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.First().Shown, Count: g.Sum(x => x.Count))).OrderByDescending(g => g.Count).FirstOrDefault();
         return all >= 5 && top.Count * 2 > all ? top.Name : "";
     }
 
     public static List<AppCrashGroup> Group(IEnumerable<AppCrash> crashes) =>
-        crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant()))
-            .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), KindOf(g.First().Module)))
+        crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant(), Owner: c.Owner.ToLowerInvariant(), Missing: LibraryMissing(c.Exception)))
+            .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), g.Key.Missing ? "missing" : KindOf(g.First().Module), g.First().Owner))
             .OrderByDescending(g => g.Count).ThenByDescending(g => g.LastUtc).ToList();
+
+    /// <summary>Codes of delayed loading: the library was not found, or it lacks the function.</summary>
+    internal static bool LibraryMissing(string code) =>
+        (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? code[2..] : code).ToUpperInvariant() is "C06D007E" or "C06D007F";
+
+    private static readonly HashSet<string> Hosts = new(["dotnet.exe", "python.exe", "pythonw.exe", "java.exe", "javaw.exe", "node.exe"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Inner = new(["bin", "scripts", "venv", ".venv", "env", "runtime", "runtimes", "shared", "x64", "x86", "win64", "win32", "windows-x64", "lib", "tools", "app", "resources", "host"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Outer = new(["program files", "program files (x86)", "programdata", "appdata", "local", "locallow", "roaming", "programs", "packages", "desktop", "documents", "downloads", "windows", "system32"], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Many games and programs run inside of dotnet, python or java, and "dotnet.exe crashes" tells nobody which one. The folder
+    /// does. Nothing is returned when it is the common installation, and never the name of a user.
+    /// </summary>
+    internal static string OwnerOf(string path)
+    {
+        string[] parts = path.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3 || !Hosts.Contains(parts[^1])) return "";
+        int common = Array.FindIndex(parts, p => p.Equals("common", StringComparison.OrdinalIgnoreCase));
+        if (common > 0 && parts[common - 1].Equals("steamapps", StringComparison.OrdinalIgnoreCase) && common + 2 < parts.Length) return parts[common + 1];
+        for (int i = parts.Length - 2; i > 0; i--)
+        {
+            string p = parts[i];
+            if (Outer.Contains(p) || parts[i - 1].Equals("Users", StringComparison.OrdinalIgnoreCase) || p.Equals("Users", StringComparison.OrdinalIgnoreCase)) return "";
+            bool runtime = Inner.Contains(p) || new[] { "python", "java", "jre", "jdk", "dotnet", "node", "openjdk", "zulu", "temurin" }.Any(r => p.StartsWith(r, StringComparison.OrdinalIgnoreCase));
+            if (!runtime && p.Any(char.IsLetter)) return p;
+        }
+        return "";
+    }
 
     /// <summary>
     /// "gpu" for user-mode graphics driver modules (AMD, NVIDIA, Intel), "system" for core Windows modules, "app" otherwise.

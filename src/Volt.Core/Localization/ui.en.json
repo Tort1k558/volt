@@ -2482,5 +2482,6 @@
   "inv.step.mon.tools.why": "Reported for Power Display in PowerToys, Seelen UI and mods of Windhawk. Turn the function off or remove the program. Some monitors also let you turn off DDC/CI in their own menu.",
   "crash.stat.apps.mostly": "mostly {0}",
   "rec.step.films": "Putting files together from their pieces…",
-  "rec.summary.films": "There was no time to put these films together from their pieces: {0}. The thorough search takes longer for them."
+  "rec.summary.films": "There was no time to put these films together from their pieces: {0}. The thorough search takes longer for them.",
+  "appcrash.kind.missing": "a library (DLL) it needs was not found: reinstall the program"
 }

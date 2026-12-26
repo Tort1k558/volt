@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Crashes: a program that runs inside of dotnet, python, java or node is named by its folder, "tModLoader (dotnet.exe)" instead of "dotnet.exe". The report for others leaves the folder out, for it may bear a private name.
+- Crashes: when a program ended because a library was not found, Volt says so.
+
 ## [0.198.0-alpha.1] — 2026-12-26
 
 ### Changed
