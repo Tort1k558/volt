@@ -916,6 +916,26 @@ public class RecoveryTests
         Assert.False(FileCheck.HeaderFits(extension, new byte[512]));
     }
 
+    /// <summary>A folder was deleted, a new one made in its place and deleted as well: its files came back under the name of the old one.</summary>
+    [Theory]
+    [InlineData(1, 5, "_EWER")]
+    [InlineData(5, 1, "_LDER")]
+    public void Of_two_folders_in_one_place_the_later_one_gives_the_name(int older, int newer, string expected)
+    {
+        var fat = new Fat16();
+        byte[] zip = Zip();
+        fat.Write(50, [.. Entry(".          ", 0x10, 50, 0), .. Entry("..         ", 0x10, 0, 0), .. Entry("LETTER  ZIP", 0x20, 70, zip.Length)]);
+        fat.Write(70, zip);
+        foreach (var (name, day) in new[] { ("OLDER      ", older), ("NEWER      ", newer) })
+        {
+            fat.Deleted(name, 50, 0);
+            int at = 21 * 512 + (name[0] == 'O' ? 0 : 32);
+            fat.Data[at + 11] = 0x10;
+            BinaryPrimitives.WriteUInt16LittleEndian(fat.Data.AsSpan(at + 16), (ushort)(46 << 9 | 12 << 5 | day));
+        }
+        Assert.Equal(expected, Assert.Single(fat.Scan()).Folder);
+    }
+
     [Fact]
     public void A_wiped_camera_card_gives_back_the_usual_names()
     {
