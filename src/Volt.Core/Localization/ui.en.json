@@ -2161,7 +2161,7 @@
   "overlay.memoryLow": "⚠ memory is running out",
   "rec.summary.broken": "{0} records of the file table are damaged; files from them are missing here. The thorough search looks for them by content and gives names back where that is certain.",
   "stop.restart": "Restarted without a trace",
-  "stop.restart.advice": "It was starting again within a minute. If the lights go out, a PC usually stays dark for longer. If you did not press Reset, suspect the power supply, then processor and memory: remove overclock and undervolt first.",
+  "stop.restart.advice": "It was starting again within a minute. If the lights go out, a PC usually stays dark for longer. If you did not press Reset, suspect the power supply, then processor and memory: remove overclock and undervolt first. If it began recently, first update or remove programs that read sensors or control fans: Fan Control 290 restarted PCs with DDR5 memory like this, 291 has it fixed.",
   "stop.dark.seconds": "back after {0} s",
   "stop.dark.minutes": "off for {0} min",
   "stop.dark.hours": "off for {0} h",
