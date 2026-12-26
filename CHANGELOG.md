@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Crashes: when the PC restarted without a trace, Volt now also names programs that read sensors or control fans. Fan Control 290 restarted PCs with DDR5 memory like this, and people looked for the fault in their power supply and cables. Volt itself uses an older library that does not touch the chips in question; a test keeps the faulty one out.
+
 ## [0.197.0-alpha.1] — 2026-12-26
 
 ### Fixed
