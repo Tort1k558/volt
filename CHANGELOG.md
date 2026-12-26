@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **File recovery brings back pictures that were taken after others had been deleted.** They lie in the gaps, around the pictures that stayed, and FAT32 forgets the pieces: none of 29 such pictures on a card with 207 came back. Volt now recognises the whole ones by their beginning and end and knows that a newer picture has gone around them. The same holds for documents and archives.
+
 ## [0.191.0-alpha.1] — 2026-12-26
 
 ### Fixed
