@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **File recovery brings back the films of a full card.** With three pairs of films nearly all came back, with thirty pairs 12 of 60 did not: Windows puts the later pieces hundreds of megabytes away and sometimes in front of the beginning. Volt now looks in both directions and makes sure that an index belongs to the film.
+- Films put together from pieces are no longer called damaged, or found twice, because two of them share a few clusters where the cut is not certain.
+
 ## [0.188.0-alpha.1] — 2026-12-26
 
 ### Changed

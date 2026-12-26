@@ -305,6 +305,8 @@ public sealed class FileRecovery : IDisposable
             {
                 if (a.File == c.File) continue;
                 if (a.File.Existing || c.File.Existing) continue; // the map of free space says it better
+                // What they share are a few clusters where the cut was not certain. That costs a picture and not the film.
+                if (a.File.Pieced && c.File.Pieced) continue;
                 var older = a.File.Newest <= c.File.Newest ? a.File : c.File;
                 // Both pieces only guessed and written at the same time: where one file begins the other cannot go on, so the
                 // guess that runs over the beginning is the wrong one.
@@ -414,7 +416,7 @@ public sealed class FileRecovery : IDisposable
             int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
             result.Add(new LostFile
             {
-                Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = film.Size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true, ModifiedUtc = taken,
+                Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = film.Size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true, Pieced = true, ModifiedUtc = taken,
                 State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
         }

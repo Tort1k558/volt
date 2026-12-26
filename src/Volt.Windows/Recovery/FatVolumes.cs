@@ -483,7 +483,7 @@ internal sealed class FatVolume : LostVolume
             result.Add(new LostFile
             {
                 Name = item.Name, LetterTold = item.LetterTold, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
-                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = guessed,
+                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = guessed, Pieced = guessed && linked is not null,
                 Extents = linked is not null ? Join(linked, item.Size) : Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
                 // The start belongs to another file now: where the rest was is unknown.
                 Intact = gone ? 0 : 1,

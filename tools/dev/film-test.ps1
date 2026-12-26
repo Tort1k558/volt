@@ -15,10 +15,10 @@ function Run-DiskScript([string[]]$lines) { $lines | Set-Content "$work\dp.txt" 
 @"
 FileStream New(string path) => new(path, FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.WriteThrough);
 if (args[0] == "pairs") // from, to, KB at once: both films grow at the same time, each as fast as its size demands
-    for (int i = 1; i <= 3; i++)
+    foreach (string i in Directory.GetFiles(args[1], "GX*.MP4").Order().Select(f => Path.GetFileNameWithoutExtension(f)[2..]))
     {
-        using var a = File.OpenRead(Path.Combine(args[1], "GX01000" + i + ".MP4")); using var b = File.OpenRead(Path.Combine(args[1], "GL01000" + i + ".LRV"));
-        using var x = New(Path.Combine(args[2], "GX01000" + i + ".MP4")); using var y = New(Path.Combine(args[2], "GL01000" + i + ".LRV"));
+        using var a = File.OpenRead(Path.Combine(args[1], "GX" + i + ".MP4")); using var b = File.OpenRead(Path.Combine(args[1], "GL" + i + ".LRV"));
+        using var x = New(Path.Combine(args[2], "GX" + i + ".MP4")); using var y = New(Path.Combine(args[2], "GL" + i + ".LRV"));
         long block = long.Parse(args[3]) << 10; var p = new byte[block]; var q = new byte[(int)Math.Max(65536, block * b.Length / a.Length / 65536 * 65536)]; int n, m;
         do { n = a.Read(p); x.Write(p, 0, n); m = b.Read(q); y.Write(q, 0, m); } while (n + m > 0);
     }
@@ -44,10 +44,25 @@ try {
             if ($case[0] -eq 'deleted') { Remove-Item "$folder\*" } else { format.com "${Letter}:" /FS:FAT32 /Q /Y /V:X | Out-Null }; Write-VolumeCache $Letter; Start-Sleep 2
             $o = & $Cli recover "${Letter}:\" "$work\out" noshadow $(if ($case[0] -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }
             $plays = 0; foreach ($f in Get-ChildItem "$work\out\files" -Recurse -File -ErrorAction SilentlyContinue) { $n = "$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 $f.FullName 2>$null)" -replace '\D', ''; if ($n -and [int]$n -ge 590) { $plays++ } }
-            # Measured with 0.187: six of six in blocks of 4 MB, four to six in blocks of 1 MB; 0.185 had none.
-            $good = $plays -ge $(if ($case[1] -lt 4096) { 4 } else { 6 }); if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) $codec, $($case[0]), $($case[1]) KB at once: $plays of 6 films play; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', '')"
+            # Every film once: a surplus is a film that was found twice.
+            $good = $plays -ge $(if ($case[1] -lt 4096) { 5 } else { 6 }) -and ($o -match '^found 6 '); if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) $codec, $($case[0]), $($case[1]) KB at once: $plays of 6 films play; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', '')"
             Remove-Drive; Remove-Item "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
         }
+    }
+    # A full card: Windows puts the later pieces far away, also in front of the beginning. 0.187 brought 48 of these 60 back.
+    Remove-Item "$work\films\*"
+    foreach ($i in 10..39) {
+        $s = 5 + ($i * 7) % 17
+        ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=$s,noise=alls=40:allf=t:all_seed=$i" -c:v libx264 -preset ultrafast -b:v 24M "$work\films\GX0100$i.MP4"
+        ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=30:duration=$s,noise=alls=40:allf=t:all_seed=$(100 + $i)" -c:v libx264 -preset ultrafast -b:v 4M -f mp4 "$work\films\GL0100$i.LRV"
+    }
+    foreach ($how in 'deleted', 'formatted') {
+        New-Drive 4000 'fixed'; & $tool pairs "$work\films" $folder 4096; Write-VolumeCache $Letter; Start-Sleep 2
+        if ($how -eq 'deleted') { Remove-Item "$folder\*" } else { format.com "${Letter}:" /FS:FAT32 /Q /Y /V:X | Out-Null }; Write-VolumeCache $Letter; Start-Sleep 2
+        $o = & $Cli recover "${Letter}:\" "$work\out" noshadow $(if ($how -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }
+        $plays = 0; foreach ($f in Get-ChildItem "$work\out\files" -Recurse -File -ErrorAction SilentlyContinue) { $n = "$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 $f.FullName 2>$null)" -replace '\D', ''; if ($n -and [int]$n -ge 145) { $plays++ } }
+        $good = $plays -ge 57 -and ($o -match '^found 60 '); if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) full card, ${how}: $plays of 60 films play; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', ''); $((($o | Where-Object { $_ -match '^\s+(FileTable|Content) ' }) | ForEach-Object { $_.Trim() }) -join ', ')"
+        Remove-Drive; Remove-Item "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
     }
     New-Drive 30000 'expandable'; & $tool lost $folder; Remove-Item "$folder\*"; Write-VolumeCache $Letter; Start-Sleep 2
     $w = [Diagnostics.Stopwatch]::StartNew(); $o = & $Cli recover "${Letter}:\" noshadow 2>&1 | ForEach-Object { "$_" }; $s = [Math]::Round($w.Elapsed.TotalSeconds, 1)
