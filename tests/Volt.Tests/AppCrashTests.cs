@@ -56,7 +56,7 @@ public class AppCrashTests
     [InlineData(@"C:\Users\Anna\Desktop\python.exe", "")]
     [InlineData(@"C:\Games\Quake\quake.exe", "")] // its own name says it
     [InlineData("", "")]
-    public void The_program_inside_of_a_host_is_named(string path, string owner) => Assert.Equal(owner, AppCrashes.OwnerOf(path));
+    public void The_program_inside_of_a_host_is_named(string path, string owner) => Assert.Equal(owner, Volt.Windows.ProgramNames.OwnerOf(path));
 
     [Fact]
     public void Two_programs_in_the_same_host_stay_apart()

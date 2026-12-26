@@ -125,7 +125,7 @@ public sealed class GameWatcher : IDisposable
             }
             if (chosen is not { } game) return;
             _currentPid = game.Pid;
-            CurrentGame = GameRules.NameOf(game.Path);
+            CurrentGame = Volt.Windows.ProgramNames.GameOf(game.Path) is { Length: > 0 } inner ? inner : GameRules.NameOf(game.Path);
             GameStarted?.Invoke(CurrentGame, game.Pid);
         }
         catch (Exception)
@@ -152,19 +152,7 @@ public sealed class GameWatcher : IDisposable
         return list;
     }
 
-    internal static string? PathOf(int pid)
-    {
-        const uint limitedInformation = 0x1000;
-        IntPtr process = OpenProcess(limitedInformation, false, pid);
-        if (process == IntPtr.Zero) return null;
-        try
-        {
-            var text = new char[1024];
-            int length = text.Length;
-            return QueryFullProcessImageName(process, 0, text, ref length) ? new string(text, 0, length) : null;
-        }
-        finally { CloseHandle(process); }
-    }
+    internal static string? PathOf(int pid) => Volt.Windows.ProgramNames.PathOf(pid);
 
     private static bool Runs(int pid)
     {
@@ -183,7 +171,4 @@ public sealed class GameWatcher : IDisposable
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
-    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
-    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, [Out] char[] name, ref int length);
 }

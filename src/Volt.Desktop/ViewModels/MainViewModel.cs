@@ -597,7 +597,8 @@ public sealed class MainViewModel : ObservableObject
 
     private async void OnGameStarted(string game, int pid)
     {
-        bool record = Services.Settings.ShouldRecord(game), overlay = Services.Settings.ShouldShowOverlay(game);
+        string file = GameRules.NameOf(GameWatcher.PathOf(pid) ?? game);
+        bool record = Services.Settings.ShouldRecord(game, file), overlay = Services.Settings.ShouldShowOverlay(game, file);
         // A recording started by hand has not found its game yet: this is it.
         if (IsRecording && !_autoRecording && Services.Frames.TargetOpen) Services.Frames.FixedTarget = pid;
         if (!record && !overlay) return;

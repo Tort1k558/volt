@@ -38,4 +38,26 @@ public class GameRulesTests
         Assert.All(GameWatcher.Programs(), p => Assert.True(Path.IsPathRooted(p.Path)));
         Assert.DoesNotContain("", GameRules.WindowsList());
     }
+
+    [Theory]
+    [InlineData(@"C:\Program Files (x86)\Steam\steamapps\common\tModLoader\dotnet\dotnet.exe", "tModLoader")]
+    [InlineData(@"E:\SteamLibrary\steamapps\common\Project Zomboid\jre64\bin\javaw.exe", "Project Zomboid")]
+    [InlineData(@"C:\Users\Anna\AppData\Local\Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime\java-runtime-delta\windows-x64\java-runtime-delta\bin\javaw.exe", "Minecraft")]
+    [InlineData(@"C:\Users\Anna\AppData\Roaming\.minecraft\runtime\jre-legacy\bin\javaw.exe", "Minecraft")]
+    [InlineData(@"C:\Users\Anna\Desktop\secret project\.venv\Scripts\python.exe", "")] // goes into reports: no folders of the user
+    [InlineData(@"C:\Program Files (x86)\Steam\steamapps\common\Dota 2\game\bin\win64\dota2.exe", "")] // its own name is known everywhere
+    [InlineData(@"C:\Program Files\dotnet\dotnet.exe", "")]
+    [InlineData("", "")]
+    public void A_game_inside_of_a_host_has_its_own_name(string path, string game) => Assert.Equal(game, Volt.Windows.ProgramNames.GameOf(path));
+
+    [Fact]
+    public void Rules_made_under_the_old_name_still_count()
+    {
+        var s = new AppSettings { AutoRecordGames = true };
+        s.GameProfiles["javaw"] = new GameProfile { Record = false };
+        Assert.False(s.ShouldRecord("Minecraft", "javaw"));
+        Assert.True(s.ShouldRecord("dota2", "dota2"));
+        s.GameProfiles["Minecraft"] = new GameProfile { Record = true };
+        Assert.True(s.ShouldRecord("Minecraft", "javaw"));
+    }
 }

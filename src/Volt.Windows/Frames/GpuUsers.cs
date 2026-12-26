@@ -69,7 +69,7 @@ public sealed class GpuUsers(Func<int?> game) : IDisposable
     {
         if (id == Environment.ProcessId) return null;
         if (known.TryGetValue(id, out string? name)) return name;
-        try { using var p = Process.GetProcessById(id); name = p.ProcessName; }
+        try { using var p = Process.GetProcessById(id); name = ProgramNames.Shown(id, p.ProcessName); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; }
         return known[id] = name;
     }

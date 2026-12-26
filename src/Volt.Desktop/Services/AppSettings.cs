@@ -74,8 +74,10 @@ public sealed class AppSettings
     private Dictionary<string, GameProfile> _gameProfiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Effective rule: the game's own choice if set, otherwise the global switch.</summary>
-    public bool ShouldRecord(string game) => GameProfiles.TryGetValue(game, out var p) && p.Record is { } r ? r : AutoRecordGames;
-    public bool ShouldShowOverlay(string game) => GameProfiles.TryGetValue(game, out var p) && p.Overlay is { } o ? o : OverlayOnGame;
+    /// <param name="file">Name of the executable: rules made for "javaw" before 0.200 still count for Minecraft.</param>
+    public bool ShouldRecord(string game, string file = "") => ProfileOf(game, file)?.Record ?? AutoRecordGames;
+    public bool ShouldShowOverlay(string game, string file = "") => ProfileOf(game, file)?.Overlay ?? OverlayOnGame;
+    private GameProfile? ProfileOf(string game, string file) => GameProfiles.TryGetValue(game, out var own) ? own : GameProfiles.GetValueOrDefault(file);
     /// <summary>User-defined alerts on any sensor.</summary>
     public List<CustomAlert> CustomAlerts { get; set; } = [];
     /// <summary>Host for the optional ping measurement; empty = off (Volt then sends nothing over the network).</summary>
