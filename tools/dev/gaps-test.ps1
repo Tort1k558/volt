@@ -36,6 +36,15 @@ foreach ($case in @('fat32', 'deleted'), @('fat32', 'formatted'), @('exfat', 'de
     $cut | Where-Object { -not $right[$_.Name] } | Select-Object -First 6 | ForEach-Object { "      missing $($_.Name), $($pieces[$_.Name]) pieces" }
     Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $disk, "$work\out" -Recurse -Force -ErrorAction SilentlyContinue
 }
+# Many files in few folders on small clusters: each folder lies in pieces far apart. 0.193 lost more than half of the files like that.
+Run-DiskScript "create vdisk file=`"$disk`" maximum=8000 type=expandable", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary', 'format fs=fat32 unit=4096 quick', "assign letter=$Letter"
+$block = New-Object byte[] 1500000; $random = New-Object Random 2; $random.NextBytes($block); $block[0] = 0xFF; $block[1] = 0xD8; $block[2] = 0xFF; $block[3] = 0xE0
+function Fill([int]$from, [int]$to) { for ($i = $from; $i -lt $to; $i++) { $d = "${Letter}:\F$([Math]::Floor($i / 400))"; if ($i % 400 -eq 0) { New-Item -ItemType Directory $d | Out-Null }; $s = [IO.File]::Create(('{0}\A{1:000000}.JPG' -f $d, $i)); $s.Write($block, 0, $random.Next(400000, 1500000)); $s.Close() } }
+Fill 0 3200; Write-VolumeCache $Letter; Start-Sleep 5; for ($i = 0; $i -lt 3200; $i += 3) { Remove-Item ('{0}:\F{1}\A{2:000000}.JPG' -f $Letter, [Math]::Floor($i / 400), $i) }; Write-VolumeCache $Letter; Start-Sleep 5; Fill 3200 4400; Write-VolumeCache $Letter; Start-Sleep 20
+$there = @(Get-ChildItem "${Letter}:\F*" -Directory | ForEach-Object { Get-ChildItem $_.FullName -File }).Count; Remove-Item "${Letter}:\F*" -Recurse -Force; Write-VolumeCache $Letter; Start-Sleep 10
+$watch = [Diagnostics.Stopwatch]::StartNew(); $o = & $Cli recover "${Letter}:\" noshadow 2>&1 | ForEach-Object { "$_" }; $found = if ("$o" -match 'found (\d+) in') { [int]$Matches[1] } else { 0 }
+$good = $there -gt 3000 -and $found -ge $there; if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) folders in pieces: $there files were deleted with their folders, $found found in $([int]$watch.Elapsed.TotalSeconds) s"
+Run-DiskScript "select vdisk file=`"$disk`"", 'detach vdisk'; Start-Sleep 1; Remove-Item $disk -Force -ErrorAction SilentlyContinue
 # A folder is deleted, a new one takes its place and is deleted as well: whose name do the pictures get?
 foreach ($fs in 'fat32', 'exfat') {
     Run-DiskScript "create vdisk file=`"$disk`" maximum=600 type=fixed", "select vdisk file=`"$disk`"", 'attach vdisk', 'create partition primary', "format fs=$fs quick", "assign letter=$Letter"

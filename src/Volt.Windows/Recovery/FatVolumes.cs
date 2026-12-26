@@ -405,22 +405,35 @@ internal sealed class FatVolume : LostVolume
         return best?.Cluster;
     }
 
-    private readonly System.Diagnostics.Stopwatch _further = new();
-
+    /// <summary>
+    /// The next cluster of entries, wherever it is within reach. Giving up earlier loses the rest of the folder: 0.193 did after some
+    /// seconds and found 2940 files of 7178. Each place is looked at once for all folders, and small clusters are read many at a time.
+    /// </summary>
     private uint? NextEntries(uint after, HashSet<uint> taken)
     {
-        // Where there is no next part, all of this is read for nothing. With many such folders the quick search looks nearby only;
-        // the thorough one has seen every folder on its way.
-        int reach = FilmIndexes is null && _further.Elapsed > TimeSpan.FromSeconds(8) ? 2048 : 65536;
-        _further.Start();
-        try { return Look(); } finally { _further.Stop(); }
-
-        uint? Look()
+        const int reach = 65536;
+        var buffer = new byte[Cluster];
+        int many = Cluster <= 8192 ? (1 << 20) / Cluster : 1;
+        byte[]? chunk = null;
+        _noEntries ??= new(_fat.Length);
+        for (uint c = after + 1; Exists(c) && c < after + reach; c++)
         {
-            var buffer = new byte[Cluster];
-            for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
-            return null;
+            if (_fat[c] != 0 || _noEntries[(int)c] || taken.Contains(c)) continue;
+            if (many > 1)
+            {
+                chunk ??= new byte[many * Cluster];
+                int n = (int)Math.Min(many, _fat.Length - (long)c);
+                Source.Read(Offset(c), chunk.AsSpan(0, n * Cluster));
+                for (int k = 0; k < n; k++)
+                {
+                    var head = chunk.AsSpan(k * Cluster, 512);
+                    if (_fat[c + (uint)k] == 0 && (head[0] == '.' || !Entries(head))) _noEntries[(int)c + k] = true;
+                }
+                if (_noEntries[(int)c]) continue;
+            }
+            if (EntriesAt(c, taken, buffer)) return c;
         }
+        return null;
     }
 
     private static DateTime? Created(ReadOnlySpan<byte> e) => Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0);
