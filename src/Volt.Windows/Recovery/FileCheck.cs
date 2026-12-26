@@ -205,7 +205,9 @@ public static partial class FileCheck
             stream.Position = 0;
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
             var buffer = new byte[1 << 16];
-            foreach (var entry in zip.Entries)
+            // The header in front of each part costs next to nothing and gives most wrong pieces away; then the small parts.
+            foreach (var entry in zip.Entries) if (!entry.IsEncrypted) entry.Open().Dispose();
+            foreach (var entry in zip.Entries.OrderBy(e => e.CompressedLength))
             {
                 if (entry.IsEncrypted) continue;
                 using var s = entry.Open();
