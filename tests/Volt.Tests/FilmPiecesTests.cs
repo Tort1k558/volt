@@ -146,6 +146,7 @@ public class FilmPiecesTests
     [InlineData(new[] { 100, 5000 })]        // forward, then back in front of the beginning
     [InlineData(new[] { 100, 200 })]         // both in front
     [InlineData(new[] { 9000, 5000 })]       // ahead, then back, but still behind the beginning
+    [InlineData(new[] { 5000, 3033 })]       // the last piece right behind the first one
     public void Pieces_lie_anywhere(int[] later)
     {
         byte[] a = Film(1, 120, 60_000), other = Film(9, 120, 60_000);

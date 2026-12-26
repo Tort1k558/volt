@@ -71,7 +71,8 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         if (inside > cluster - 8) return null; // the name of the index itself is cut in two
         int place = IsIndex(first, inside, most) ? first : -1;
         List<Sample> samples = [];
-        for (int n = first + 1; place < 0; n++)
+        // The last piece may lie right behind the first one, with those between them further away.
+        for (int n = 1; place < 0; n++)
         {
             if (candidate is not null) n = candidate(n, inside);
             if (n < 0 || n >= free) break;
