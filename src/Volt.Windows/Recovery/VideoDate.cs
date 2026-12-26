@@ -10,7 +10,7 @@ internal static class VideoDate
 {
     private static readonly DateTime Beginning = new(1904, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    public static bool Has(string extension) => extension is "mp4" or "mov" or "m4v" or "3gp" or "cr3";
+    public static bool Has(string extension) => extension is "mp4" or "mov" or "m4v" or "3gp" or "cr3" or "lrv" or "lrf" or "insv" or "360";
 
     /// <returns>UTC, as the format demands. Some cameras write their local time instead, which cannot be told from it: the day may then be the neighbouring one.</returns>
     public static DateTime? Read(Stream film, DateTime nowUtc)

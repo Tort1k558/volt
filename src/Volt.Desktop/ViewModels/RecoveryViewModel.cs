@@ -521,7 +521,7 @@ public sealed class RecoveryViewModel : PageViewModel
                 from.CopyTo(copy);
                 copy.Position = 0;
                 try { return (Decode(copy), ""); }
-                catch (Exception) when (file.Extension is "heic" or "heif" or "avif")
+                catch (Exception) when (file.Extension is "heic" or "heif" or "hif" or "avif")
                 {
                     // Windows needs an extension for these, and without it an empty place looks as if the photo were lost.
                     var begin = copy.GetBuffer().AsSpan(0, (int)Math.Min(4096, copy.Length));

@@ -26,7 +26,13 @@ internal static partial class FirstLetter
             var n = names[i];
             if (!n.Headless) continue;
             char letter = n.Folder ? CameraFolder(n.Text) : Numbered(n.Text) is { } tail && seen.TryGetValue(tail, out char known) ? known : Camera(n.Text);
-            if (letter != '\0') found[i] = n.Text.Any(char.IsAsciiLetterLower) ? char.ToLowerInvariant(letter) : letter;
+            if (letter != '\0') {
+                // "GX010001.mp4": the case of the name counts, and that of the ending only when the name has no letters.
+                int dot = n.Text.LastIndexOf('.');
+                string own = dot > 1 ? n.Text[1..dot] : n.Text[1..];
+                if (!own.Any(char.IsAsciiLetter)) own = n.Text;
+                found[i] = own.Any(char.IsAsciiLetterLower) ? char.ToLowerInvariant(letter) : letter;
+            }
         }
         return found;
     }
@@ -46,7 +52,7 @@ internal static partial class FirstLetter
         return Nikon().IsMatch(tail) ? 'D' // DSC_0001, DSC00001, DSCF0001, DSCN0001, DJI_0001
             : Canon().IsMatch(tail) ? 'I' // IMG_0001, IMAG0001
             : CanonFilm().IsMatch(tail) ? 'M' // MVI_0001
-            : GoPro().IsMatch(tail) ? 'G' // GOPR0001, GH010001, GX010001
+            : GoPro().IsMatch(tail) ? 'G' // GOPR0001, GH010001, GX010001, GL010001
             : Panasonic().IsMatch(tail) ? 'P' : '\0'; // P1010001
     }
 
@@ -56,7 +62,7 @@ internal static partial class FirstLetter
     [GeneratedRegex(@"^(SC(_|\d|F|N)\d{4}|JI_\d{4})$")] private static partial Regex Nikon();
     [GeneratedRegex(@"^(MG_|MAG)\d{4}$")] private static partial Regex Canon();
     [GeneratedRegex(@"^VI_\d{4}$")] private static partial Regex CanonFilm();
-    [GeneratedRegex(@"^(OPR\d{4}|[HX]\d{6})$")] private static partial Regex GoPro();
+    [GeneratedRegex(@"^(OPR\d{4}|[HLX]\d{6})$")] private static partial Regex GoPro();
     [GeneratedRegex(@"^1\d{6}$")] private static partial Regex Panasonic();
     [GeneratedRegex(@"^\d\d[A-Z0-9_]{5}$")] private static partial Regex Dcf();
 }
