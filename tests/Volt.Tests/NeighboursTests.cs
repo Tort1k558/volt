@@ -3,7 +3,7 @@ using Volt.Windows.Recovery;
 
 namespace Volt.Tests;
 
-public class NeighboursTests
+public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const int Cluster = 4096;
     private static readonly DateTime Day = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -150,6 +150,75 @@ public class NeighboursTests
             var trail = new JpegTrail(new MemorySource(bad), c => c * 512L, 512, [.. Row(0, (bad.Length + 511) / 512)], bad.Length);
             if (trail.Begin(out var state)) trail.Go(ref state, bad.Length);
         }
+    }
+
+    /// <summary>
+    /// A drive that Windows has filled over and over: every third picture goes, new ones take the gaps, the largest first. Nearly half
+    /// of what is left lies in pieces. What counts most is that no picture is put together wrongly.
+    /// </summary>
+    [Fact]
+    public void On_a_very_broken_drive_answers_are_right_or_missing()
+    {
+        const int size = 512, clusters = 40_000;
+        int two = 0, twoRight = 0, wrong = 0, whole = 0, cut = 0, right = 0;
+        for (int seed = 1; seed <= 4; seed++)
+        {
+            var r = new Random(seed);
+            var data = new byte[clusters * size];
+            var owner = new int[clusters];
+            Array.Fill(owner, -1);
+            var files = new List<(Neighbours.Lost File, uint[] Own)>();
+            uint hint = 5;
+            List<(uint From, uint Length)> Free()
+            {
+                var l = new List<(uint, uint)>();
+                uint s = 0;
+                for (uint c = 2; c <= clusters; c++) { bool f = c < clusters && owner[c] < 0; if (f && s == 0) s = c; if (!f && s != 0) { l.Add((s, c - s)); s = 0; } }
+                return l;
+            }
+            bool Write(int i)
+            {
+                byte[] b = Jpeg(seed * 10_000 + i, r.Next(160, 290), r.Next(160, 290));
+                uint need = (uint)((b.Length + size - 1) / size);
+                if (Free().Sum(x => x.Length) < need + 200) return false;
+                var own = new List<uint>();
+                while (own.Count < need)
+                {
+                    uint left = need - (uint)own.Count;
+                    var free = Free();
+                    var fit = free.Where(x => x.Length >= left).OrderBy(x => x.From >= hint ? 0 : 1).ThenBy(x => x.From).ToList();
+                    var (from, length) = fit.Count > 0 ? (fit[0].From, left) : free.MaxBy(x => x.Length);
+                    for (uint k = 0; k < length; k++) { own.Add(from + k); owner[from + k] = i; }
+                    hint = from + length;
+                }
+                for (int k = 0; k < own.Count; k++) { data.AsSpan((int)own[k] * size, size).Clear(); b.AsSpan(k * size, Math.Min(size, b.Length - k * size)).CopyTo(data.AsSpan((int)own[k] * size)); }
+                files.Add((new(own[0], b.Length, "jpg", Day.AddSeconds(i)), [.. own]));
+                return true;
+            }
+            int n = 0;
+            while (Write(n)) n++;
+            var gone = new HashSet<int>();
+            for (int i = 2; i < n; i += 3) { gone.Add(i); foreach (uint c in files[i].Own) owner[c] = -1; }
+            while (Write(n)) n++;
+            var s = new Neighbours(new MemorySource(data), clusters, size, c => c < clusters, c => (long)c * size, TimeSpan.FromMinutes(2), default, TimeSpan.FromMinutes(1));
+            s.FindWhole(files.Select(f => f.File));
+            var found = s.GoAround();
+            for (int i = 0; i < n; i++)
+            {
+                if (gone.Contains(i)) continue;
+                var (file, own) = files[i];
+                int pieces = 1 + own.Zip(own.Skip(1)).Count(x => x.Second != x.First + 1);
+                found.TryGetValue((file.Start, file.Size), out var got);
+                if (pieces == 1) { if (got is not null) whole++; continue; }
+                cut++;
+                bool same = got is not null && got.SequenceEqual(own);
+                if (same) right++; else if (got is not null) wrong++;
+                if (pieces == 2) { two++; if (same) twoRight++; }
+            }
+        }
+        string all = $"in pieces {cut}: right {right}, wrong {wrong}; of two pieces {twoRight} of {two}; whole ones changed {whole}";
+        Assert.True(cut > 200 && whole == 0 && wrong <= cut / 100 && twoRight >= two * 0.95 && right >= cut * 0.8, all);
+        output.WriteLine(all);
     }
 
     /// <summary>Raw pictures have no recognisable end: only their order in time counts.</summary>
