@@ -5,7 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- File recovery puts documents of Word and Excel, archives and PNG pictures together from up to four pieces on FAT32, not only two. They carry checksums of their content, so a wrong piece cannot be overlooked. MEASURED
+
 ### Fixed
+- A PNG picture counts as intact only when its checksums are right; until now only its structure was looked at.
 - File recovery on FAT32 and exFAT: when a folder had been deleted and a new one made in its place, the files of the new one came back under the name of the old one.
 
 ## [0.193.0-alpha.1] — 2026-12-26
