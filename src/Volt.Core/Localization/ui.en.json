@@ -1796,7 +1796,7 @@
   "overlay.colors": "Colours",
   "overlay.colors.text": "High temperatures and full memory turn yellow, then red.",
   "overlay.sampleGame": "Sample game",
-  "overlay.note": "Values without a sensor are left out. Without a running game the frames in the preview are made up. Exclusive full-screen games draw over the overlay; use borderless mode there.",
+  "overlay.note": "Values without a sensor are left out. Without a running game the frames in the preview are made up. Exclusive full-screen games draw over the overlay; use borderless mode there. With G-Sync or FreeSync, the monitor may go to its highest refresh rate while an overlay of this kind is shown: then hide it. Recording works without it.",
   "overlay.unit.ms": " ms",
   "overlay.unit.ghz": " GHz",
   "overlay.unit.mhz": " MHz",

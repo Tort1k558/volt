@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 - "Crashes" names the program behind most of the program crashes next to their number. On a real PC it said 507, which looked like a fault of the PC; 346 of them were one browser.
 - "Turn off web results in Start search" is no longer recommended, only offered: it is reported to do nothing on Windows 11 26H2.
+- The page of the overlay tells that G-Sync and FreeSync may stop working while it is shown. That is reported for the overlay of PresentMon, a window above the game like that of Volt; it was not measured with Volt.
 
 ## [0.187.0-alpha.1] — 2026-12-26
 
