@@ -31,7 +31,7 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 **Games simply close?** Look for "Windows ran out of memory" on Crashes: the modules may be fine while the page file is too small.
 
-The first step is usually the **Memory test**: close other programs and choose at least 4 passes. A single error settles the question.
+Most often the first step is the **Memory test**: restart the PC, open nothing else, start Volt as administrator and choose at least 4 passes, better 10 overnight. The line "About … can be tested now" tells how much of the memory it will reach. A single error settles the matter. When there are none and the crashes go on, use MemTest86+ from a USB stick: it also reaches the part Windows occupies.
 
 ## 4. Check a PC after building, buying or overclocking
 
@@ -54,6 +54,8 @@ The first step is usually the **Memory test**: close other programs and choose a
 On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good. **On the drive with Windows the names of deleted files are gone within minutes**, because programs write to it all the time: search at once.
 
 **Formatted by mistake?** Turn on "Search thoroughly": quick formatting does not erase the files themselves. On a large drive this takes hours, but you need not wait for the end: "Show what was found" stops reading and shows what there is. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
+
+**Films or pictures of a camera, dash camera or drone are gone?** Take the card out and do not use it any more. Begin with the ordinary search; when Volt says that there was no time to put films together from their pieces, turn on the thorough one. Look through pictures and films from FAT32 that are not judged "Intact" after saving them: a frame or a part of a picture may be damaged.
 
 **A whole partition is gone or was deleted?** Do not make a new one in its place. Start Volt as administrator: in File recovery it stands among the drives as "Lost partition". Volt lists all of its files; save them to another drive. In a partition encrypted with BitLocker nothing can be found, and Volt says so.
 
