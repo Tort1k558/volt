@@ -91,7 +91,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
                 if (_clock.Elapsed >= patience) return found;
                 if (Taken.Contains(file.Start) || Around(file) is not { } around || around[^1] - around[0] == around.Count - 1) continue; // nothing was in the way
                 bool? ends = Ends(file, around);
-                if (ends == false || ends is null && !NewerThanAll(file, around) || !Begins(file)) continue;
+                if (ends == false || ends is null && !NewerThanAll(file, around) || !Begins(file) || Right(file, around) == false) continue;
                 more |= Settle(file, around);
             }
             // Cameras fill a card from gap to gap. Windows takes the largest gap first and puts the rest into another one.
@@ -103,7 +103,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
             {
                 token.ThrowIfCancellationRequested();
                 if (_clock.Elapsed >= patience) return found;
-                if (FileCheck.KnowsEnd(file.Extension) && InTwo(file, gaps) is { } own) more |= Settle(file, own);
+                if (FileCheck.KnowsEnd(file.Extension) && (Trail(file, gaps, out bool sure) ?? (sure ? null : InTwo(file, gaps))) is { } own) more |= Settle(file, own);
             }
         }
         return found;
@@ -123,14 +123,86 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         return gaps;
     }
 
-    /// <summary>The file fills the gap it begins in, and its rest lies at one edge of another gap: where its end is, and nowhere else.</summary>
-    private List<uint>? InTwo(Lost file, List<(uint From, uint To)> gaps)
+    private static bool Picture(Lost file) => file.Extension is "jpg" or "jpeg" or "jfif" or "mpo" or "insp" or "thm";
+
+    /// <summary>Whether the picture can be followed to its end; null when it is of another kind.</summary>
+    private bool? Right(Lost file, List<uint> own)
     {
-        long need = (file.Size + cluster - 1) / cluster;
+        if (!Picture(file)) return null;
+        var trail = new JpegTrail(source, offset, cluster, own, file.Size);
+        return trail.Begin(out var state) ? trail.Go(ref state, file.Size) == JpegTrail.Outcome.Finished : null;
+    }
+
+    /// <summary>What the file has in the gap it begins in.</summary>
+    private List<uint> First(Lost file, List<(uint From, uint To)> gaps, long need)
+    {
         var own = new List<uint> { file.Start };
         int next = gaps.BinarySearch((file.Start + 1, 0));
         next = next < 0 ? ~next : next;
         if (next < gaps.Count && gaps[next].From == file.Start + 1) for (uint c = gaps[next].From; c < gaps[next].To && own.Count < need; c++) own.Add(c);
+        return own;
+    }
+
+    /// <summary>A picture in any number of pieces: at the end of each one its data say in which gap it goes on.</summary>
+    /// <param name="sure">The picture could be followed, so there is nothing to guess when this finds nothing.</param>
+    private List<uint>? Trail(Lost file, List<(uint From, uint To)> gaps, out bool sure)
+    {
+        sure = false;
+        if (!Picture(file)) return null;
+        long need = (file.Size + cluster - 1) / cluster;
+        var own = First(file, gaps, need);
+        var trail = new JpegTrail(source, offset, cluster, own, file.Size);
+        if (own.Count >= need || !trail.Begin(out var state)) return null;
+        sure = true;
+        if (trail.Go(ref state, (long)own.Count * cluster) != JpegTrail.Outcome.Reached) return null;
+        // Data of another picture may look right for long, because decoding falls into step again. What counts is the whole: the
+        // picture has to end at its very last byte, with all its blocks, and there must be one way only to get there.
+        List<uint>? answer = null;
+        int left = 20_000, ways = 0;
+        var used = new HashSet<uint> { file.Start + 1 };
+        Search(state, 2);
+        return left > 0 && ways == 1 ? answer : null;
+
+        void Search(JpegTrail.State from, int middles)
+        {
+            long rest = need - own.Count;
+            int before = own.Count;
+            foreach (var (first, to) in gaps)
+            {
+                if (used.Contains(first) || to - first < rest) continue;
+                foreach (uint at in to - first > rest ? [first, (uint)(to - rest)] : new[] { first })
+                {
+                    if (--left <= 0 || ways > 1) return;
+                    token.ThrowIfCancellationRequested();
+                    if (!Ends(file, i => i < before ? own[i] : at + (uint)(i - before), (int)need)) continue;
+                    for (uint k = 0; k < rest; k++) own.Add(at + k);
+                    var s = from;
+                    trail.Forget();
+                    if (trail.Go(ref s, file.Size) == JpegTrail.Outcome.Finished && s.At >= file.Size - 64) { ways++; answer = [.. own]; }
+                    own.RemoveRange(before, own.Count - before);
+                }
+            }
+            if (middles == 0) return;
+            // A piece in the middle fills its gap.
+            foreach (var (first, to) in gaps)
+            {
+                if (used.Contains(first) || to - first >= rest) continue;
+                if (--left <= 0 || ways > 1 || _clock.Elapsed >= patience) return;
+                token.ThrowIfCancellationRequested();
+                for (uint c = first; c < to; c++) own.Add(c);
+                var s = from;
+                trail.Forget();
+                if (trail.Go(ref s, (long)own.Count * cluster) == JpegTrail.Outcome.Reached) { used.Add(first); Search(s, middles - 1); used.Remove(first); }
+                own.RemoveRange(before, own.Count - before);
+            }
+        }
+    }
+
+    /// <summary>The file fills the gap it begins in, and its rest lies at one edge of another gap: where its end is, and nowhere else.</summary>
+    private List<uint>? InTwo(Lost file, List<(uint From, uint To)> gaps)
+    {
+        long need = (file.Size + cluster - 1) / cluster;
+        var own = First(file, gaps, need);
         long rest = need - own.Count;
         if (rest <= 0) return null;
         uint? place = null;

@@ -1,3 +1,4 @@
+using System.IO;
 using Volt.Windows.Recovery;
 
 namespace Volt.Tests;
@@ -74,6 +75,81 @@ public class NeighboursTests
         Assert.Equal(second, card.Of(found, 10));
         Assert.Null(card.Of(found, 8));
         Assert.Equal(small[0], card.Files[8].Start);
+    }
+
+    private static byte[] Jpeg(int seed, int width, int height)
+    {
+        var r = new Random(seed);
+        var pixels = new byte[width * height * 3];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(60 + i / width % 90 + r.Next(70));
+        var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 };
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgr24, null, pixels, width * 3)));
+        using var m = new MemoryStream();
+        encoder.Save(m);
+        return m.ToArray();
+    }
+
+    /// <summary>With only the end to go by, a picture in three pieces was put together with a foreign middle.</summary>
+    [Fact]
+    public void A_picture_is_followed_through_any_number_of_pieces()
+    {
+        const int clusters = 900;
+        var data = new byte[clusters * Cluster];
+        new Random(7).NextBytes(data);
+        var files = new List<Neighbours.Lost>();
+        List<uint> Put(byte[] content, uint[] at, int hour)
+        {
+            int need = (content.Length + Cluster - 1) / Cluster;
+            var own = at.Take(need).ToList();
+            Assert.Equal(need, own.Count);
+            for (int i = 0; i < need; i++) content.AsSpan(i * Cluster, Math.Min(Cluster, content.Length - i * Cluster)).CopyTo(data.AsSpan((int)own[i] * Cluster));
+            files.Add(new(own[0], content.Length, "jpg", Day.AddHours(hour)));
+            return own;
+        }
+        // Whole pictures leave gaps of 12, 9 and more clusters; another one that lies in pieces is in the way.
+        var neighbours = new List<uint>();
+        uint place = 10;
+        foreach (int gap in new[] { 12, 9, 20, 300 })
+        {
+            byte[] whole = Jpeg(gap, 200, 160);
+            var own = Put(whole, Row(place, 100), 1);
+            place = own[^1] + 1;
+            neighbours.Add(place);
+            place += (uint)gap;
+        }
+        byte[] large = Jpeg(50, 640, 560);
+        int size = (large.Length + Cluster - 1) / Cluster;
+        Assert.InRange(size, 24, 250);
+        var cut = Put(large, [.. Row(neighbours[1], 9), .. Row(neighbours[0], 12), .. Row(neighbours[3], 300)], 9);
+        var n = new Neighbours(new MemorySource(data), clusters, Cluster, c => c < clusters, c => (long)c * Cluster, TimeSpan.FromMinutes(1), default);
+        // Something contiguous has to be disputed for the search to begin: the large one runs through its neighbours.
+        n.FindWhole(files);
+        Assert.Equal(cut, n.GoAround().GetValueOrDefault((files[^1].Start, files[^1].Size)));
+    }
+
+    [Fact]
+    public void A_foreign_piece_gives_itself_away()
+    {
+        byte[] one = Jpeg(1, 300, 300), other = Jpeg(2, 500, 200);
+        int half = one.Length / 2 / 512 * 512;
+        JpegTrail.Outcome Follow(byte[] d)
+        {
+            var trail = new JpegTrail(new MemorySource(d), c => c * 512L, 512, [.. Row(0, (d.Length + 511) / 512)], d.Length);
+            Assert.True(trail.Begin(out var state));
+            return trail.Go(ref state, d.Length);
+        }
+        Assert.Equal(JpegTrail.Outcome.Finished, Follow(one));
+        Assert.NotEqual(JpegTrail.Outcome.Finished, Follow([.. one[..half], .. other[half..]]));
+        Assert.Equal(JpegTrail.Outcome.Reached, Follow(one[..half]));
+        Assert.False(new JpegTrail(new MemorySource(new byte[4096]), c => c * 512L, 512, [.. Row(0, 8)], 4096).Begin(out _));
+        var random = new Random(3);
+        for (int i = 0; i < 300; i++) // damaged headers never throw
+        {
+            var bad = (byte[])one.Clone();
+            for (int k = 0; k < 4; k++) bad[random.Next(700)] = (byte)random.Next(256);
+            var trail = new JpegTrail(new MemorySource(bad), c => c * 512L, 512, [.. Row(0, (bad.Length + 511) / 512)], bad.Length);
+            if (trail.Begin(out var state)) trail.Go(ref state, bad.Length);
+        }
     }
 
     /// <summary>Raw pictures have no recognisable end: only their order in time counts.</summary>
