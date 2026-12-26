@@ -66,9 +66,11 @@ public static partial class FileCheck
 
     private static string? Expected(string extension) => extension switch
     {
-        "jpg" or "jpeg" or "jfif" => "jpg", "png" => "png", "gif" => "gif", "pdf" => "pdf", "7z" => "7z", "rar" => "rar", "webp" => "webp", "wav" => "wav", "avi" => "avi",
-        "zip" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp" or "epub" or "apk" or "jar" => "zip", "mp4" or "m4a" or "m4v" or "mov" or "heic" or "heif" or "avif" or "cr3" or "3gp" => "mp4",
-        "tif" or "tiff" or "dng" or "cr2" or "nef" or "nrw" or "arw" or "sr2" or "pef" or "srw" => "tiff", "orf" => "orf", "rw2" or "rwl" => "rw2", "raf" => "raf",
+        "jpg" or "jpeg" or "jfif" or "mpo" or "insp" or "thm" => "jpg", "png" => "png", "gif" => "gif", "pdf" => "pdf", "7z" => "7z", "rar" => "rar", "webp" => "webp", "wav" => "wav", "avi" => "avi",
+        "zip" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp" or "epub" or "apk" or "jar" => "zip", "mp4" or "m4a" or "m4v" or "mov" or "heic" or "heif" or "hif" or "avif" or "cr3" or "3gp" => "mp4",
+        // The small copy a GoPro or a DJI camera writes beside each film, and films of 360° cameras.
+        "lrv" or "lrf" or "insv" or "360" => "mp4",
+        "tif" or "tiff" or "dng" or "cr2" or "nef" or "nrw" or "arw" or "sr2" or "pef" or "srw" or "gpr" => "tiff", "orf" => "orf", "rw2" or "rwl" => "rw2", "raf" => "raf",
         "mkv" or "webm" => "mkv", "ts" or "mts" or "m2ts" or "m2t" => "ts", "doc" or "xls" or "ppt" or "pps" or "dot" or "msg" or "vsd" or "msi" => "ole", "rtf" => "rtf", "psd" or "psb" => "psd", "wmv" or "wma" or "asf" => "asf",
         "mpg" or "mpeg" or "vob" or "mod" => "mpg", "pst" or "ost" => "pst", "sqlite" => "sqlite", "mp3" => "mp3", "flac" => "flac", "ogg" or "oga" or "opus" => "ogg", "exe" or "dll" or "sys" => "exe", "bmp" => "bmp",
         _ => null,

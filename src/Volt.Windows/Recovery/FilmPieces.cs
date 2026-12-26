@@ -62,7 +62,7 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
     /// <summary>How long the part with the pictures is, as the film tells at its beginning; 0 when it does not.</summary>
     public long Pictures() => Beginning(long.MaxValue) ?? 0;
 
-    public static bool Has(string extension) => extension is "mp4" or "mov" or "m4v" or "lrv" or "3gp" or "insv" or "360";
+    public static bool Has(string extension) => extension is "mp4" or "mov" or "m4v" or "lrv" or "3gp" or "lrf" or "insv" or "360";
 
     /// <returns>The numbers of the clusters in the order of the film; one after the other when the index is where it is expected then; null when it cannot be told.</returns>
     /// <param name="size">Length of the film; 0 = not known, then it is taken from the index and noted in <see cref="Size"/>.</param>

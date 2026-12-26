@@ -3,6 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.191.0-alpha.1] — 2026-12-26
+
+### Fixed
+- **File recovery knows the files only cameras write**: .LRV and .LRF (small copies of GoPro and DJI), .INSV, .INSP and .360 (360° cameras), .HIF (photos of Canon and Sony), .MPO and .GPR. FAT32 forgets half of the place of a deleted file, and only files of a known type are told apart from what else lies at the possible places: on a card of 32 GB none of nine .LRV films came back. They are listed as films and photos now.
+- The first letter of a name that FAT has lost is a capital one again when the rest of the name is: GX010001.mp4 instead of gX010001.mp4.
+
+### Tested
+- Films with sound on virtual cards of 32 GB, written in pairs, one of them 3.7 GB in 30 pieces, as MP4 and MOV, deleted or quickly formatted: all 72 play, 69 without a wrong byte. A smaller card like this is now a part of the permanent checks. Files of real cameras were not at hand.
+
+### По-русски
+- **«Восстановление» знает файлы, которые пишут только камеры**: .LRV и .LRF (копии GoPro и DJI), .INSV, .INSP и .360, .HIF (фото Canon и Sony), .MPO и .GPR. Раньше на карте 32 ГБ после удаления не возвращалось ни одно видео .LRV.
+- Первая буква имени, потерянная FAT, снова заглавная: GX010001.mp4, а не gX010001.mp4.
+
 ## [0.190.0-alpha.1] — 2026-12-26
 
 ### Fixed

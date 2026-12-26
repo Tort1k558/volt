@@ -13,7 +13,7 @@ internal static class PhotoDate
     /// <summary>The block with the date stands at the very beginning and is never larger than this in a JPEG.</summary>
     private const int Beginning = 64 << 10;
 
-    public static bool Has(string extension) => extension is "jpg" or "jpeg" or "tif" or "tiff" or "nef" or "cr2" or "arw" or "dng" or "orf" or "pef" or "srw" or "rw2" or "raf" or "heic" or "heif" or "webp" or "png";
+    public static bool Has(string extension) => extension is "jpg" or "jpeg" or "tif" or "tiff" or "nef" or "cr2" or "arw" or "dng" or "orf" or "pef" or "srw" or "rw2" or "raf" or "heic" or "heif" or "hif" or "webp" or "png" or "mpo" or "insp" or "gpr";
 
     /// <returns>Local time of the camera; null when it is not told.</returns>
     public static DateTime? Read(Stream picture, DateTime now)

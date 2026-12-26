@@ -889,12 +889,32 @@ public class RecoveryTests
     [InlineData("_VI_0001.MOV", "M")]
     [InlineData("_OPR0001.MP4", "G")]
     [InlineData("_X010001.MP4", "G")]
+    [InlineData("_X010001.mp4", "G")]
+    [InlineData("_L010001.LRV", "G")]
+    [InlineData("_1010001.jpg", "p")]
     [InlineData("_1010001.JPG", "P")]
     [InlineData("_mg_0001.jpg", "i")]
     [InlineData("_SC_0001.DOC", null)] // no picture
     [InlineData("_OLIDAY1.JPG", null)]
     public void Without_neighbours_only_names_of_cameras_get_their_letter(string name, string? letter) =>
         Assert.Equal(letter, FirstLetter.Find([new(name, false, true)])[0]?.ToString());
+
+    /// <summary>On a card of 32 GB none of nine small copies came back: Volt did not know that ".LRV" is a film and took the wrong start.</summary>
+    [Theory]
+    [InlineData("lrv", "video")]
+    [InlineData("lrf", "video")]
+    [InlineData("insv", "video")]
+    [InlineData("360", "video")]
+    [InlineData("hif", "photo")]
+    [InlineData("mpo", "photo")]
+    [InlineData("insp", "photo")]
+    [InlineData("gpr", "photo")]
+    public void Files_only_cameras_write_are_known(string extension, string kind)
+    {
+        Assert.True(FileCheck.Knows(extension));
+        Assert.Equal(kind, LostFile.KindOf(extension));
+        Assert.False(FileCheck.HeaderFits(extension, new byte[512]));
+    }
 
     [Fact]
     public void A_wiped_camera_card_gives_back_the_usual_names()
