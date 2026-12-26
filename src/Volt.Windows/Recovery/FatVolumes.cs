@@ -407,7 +407,8 @@ internal sealed class FatVolume : LostVolume
 
     private uint? NextEntries(uint after, HashSet<uint> taken)
     {
-        const int reach = 65536;
+        // Where there is no next part, all of this is read for nothing. The thorough search has seen every folder on its way.
+        int reach = FilmIndexes is null ? 4096 : 65536;
         var buffer = new byte[Cluster];
         for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
         return null;
