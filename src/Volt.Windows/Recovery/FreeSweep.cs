@@ -21,6 +21,9 @@ internal sealed class FreeSweep
     /// <summary>Indexes of films, see <see cref="FilmSearch"/>; in the order of the drive.</summary>
     public List<long> Films { get; } = [];
 
+    /// <summary>Marks at the end of PDF documents, in the order of the drive. A remnant without its end was read on for 512 MB in search of one.</summary>
+    public List<long> PdfEnds { get; } = [];
+
     // Traces whose clusters need not agree with the present ones. They are looked for in every sector.
     /// <summary>First clusters of FAT folders; a folder knows its own number.</summary>
     public List<(long Offset, uint Own)> FatFolders { get; } = [];
@@ -77,6 +80,8 @@ internal sealed class FreeSweep
             source.Read(at, part);
             for (int s = 0; s + Sector <= part.Length; s += Sector) sweep.Trace(part[s..], at + s);
         }
+        var seam = new byte[8];
+        long behind = -1;
         for (long first = 0; first < volume.Clusters; first += per)
         {
             token.ThrowIfCancellationRequested();
@@ -91,6 +96,16 @@ internal sealed class FreeSweep
             var chunk = buffer.AsSpan(0, count * cluster);
             source.Read(begin, chunk);
             FilmSearch.Collect(chunk, begin, sweep.Films);
+            var mark = FileCheck.PdfEnd;
+            // A mark may be cut in two where one piece of reading ends and the next begins.
+            if (begin == behind)
+            {
+                chunk[..4].CopyTo(seam.AsSpan(4));
+                if (seam.AsSpan().IndexOf(mark) is >= 0 and var cut) sweep.PdfEnds.Add(begin - 4 + cut);
+            }
+            for (int at = 0; chunk[at..].IndexOf(mark) is >= 0 and var next; at += next + mark.Length) sweep.PdfEnds.Add(begin + at + next);
+            chunk[^4..].CopyTo(seam);
+            behind = begin + chunk.Length;
             for (int i = 0; i < count; i++)
             {
                 bool free = volume.IsFree(first + i);

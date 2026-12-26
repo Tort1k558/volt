@@ -238,22 +238,22 @@ public static partial class FileCheck
     /// <summary>Olympus writes a few KB behind the end its files name; they are added when a file is found without its size.</summary>
     public static int Margin(string format) => format == "orf" ? 8192 : 0;
 
-    private static long? End(string format, Reader r) => format switch
+    private static long? End(string format, Reader r, IEnumerable<long>? ends = null) => format switch
             {
-        "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
+        "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r, ends), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
         "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" => 8L + r.UInt(4), "avi" => Avi(r), "ts" => Packets(r, everyOne: false), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
         "tiff" or "orf" => Tiff(r)?.End, "raf" => Raf(r), "rw2" => Panasonic(r),
         "ole" => Ole2(r)?.End, "rar" => Rar(r), "rtf" => Rtf(r), "psd" => Photoshop(r), "asf" => Windowsmedia(r), "mpg" => Program(r), "mp3" => Mp3(r), "ogg" => Ogg(r), "pst" => Outlook(r), _ => null,
     };
 
     /// <summary>Length of a file that begins at the start of the stream, or null when its structure does not reach an end.</summary>
-    public static long? Measure(string format, Stream stream, CancellationToken token = default)
+    public static long? Measure(string format, Stream stream, CancellationToken token = default, IEnumerable<long>? ends = null)
     {
         stream.Position = 0;
         var r = new Reader(stream, token);
         try
         {
-            long? length = End(format, r);
+            long? length = End(format, r, ends);
             return length is > 16 && length <= stream.Length ? length : null;
         }
         catch (EndOfStreamException) { return null; }
@@ -280,6 +280,18 @@ public static partial class FileCheck
                 }
                 return _buffer[at - _start];
             }
+        }
+        /// <summary>The next place of these bytes that begins before the stop; -1 when there is none.</summary>
+        public long Find(ReadOnlySpan<byte> what, long from, long stop)
+        {
+            while (from < stop && from + what.Length <= stream.Length)
+            {
+                _ = this[from];
+                int at = (int)(from - _start), found = _buffer.AsSpan(at, _count - at).IndexOf(what);
+                if (found >= 0) return from + found < stop ? from + found : -1;
+                from = Math.Max(from + 1, _start + _count - what.Length + 1);
+            }
+            return -1;
         }
         public uint UInt(long at) => (uint)(this[at] | this[at + 1] << 8 | this[at + 2] << 16 | this[at + 3] << 24);
         public long Long(long at) => (long)((ulong)UInt(at + 4) << 32 | UInt(at));
@@ -347,15 +359,20 @@ public static partial class FileCheck
         }
     }
 
-    private static long? Pdf(Reader r)
+    public static ReadOnlySpan<byte> PdfEnd => "%%EOF"u8;
+
+    /// <param name="ends">Where the mark of the end stands, when that is known already; otherwise it is looked for, through up to 512 MB.</param>
+    private static long? Pdf(Reader r, IEnumerable<long>? ends)
     {
         long? end = null;
         long stop = Math.Min(r.Length, 512L << 20);
+        IEnumerable<long> Look() { for (long at = 5; (at = r.Find(PdfEnd, at, stop)) >= 0; at++) yield return at; }
         try
         {
-            for (long at = 5; at < stop; at++)
+            foreach (long at in ends ?? Look())
             {
-                if (r[at] != '%' || r[at + 1] != '%' || r[at + 2] != 'E' || r[at + 3] != 'O' || r[at + 4] != 'F') continue;
+                if (at >= stop) break;
+                if (at < 5) continue;
                 // In front of the end stands the place of the table of contents; it must really be there.
                 string tail = r.Text(Math.Max(0, at - 64), (int)Math.Min(64, at));
                 int word = tail.LastIndexOf("startxref", StringComparison.Ordinal);

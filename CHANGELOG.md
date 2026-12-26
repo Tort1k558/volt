@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **The thorough search no longer spends most of its time on remnants of PDF documents.** Behind each one whose end had been written over it read up to 512 MB in search of the end, byte by byte: 33 of them took 87 of 97 seconds. The marks are now collected while the drive is read anyway. MEASURED
+
 ## [0.195.0-alpha.1] — 2026-12-26
 
 ### Fixed
