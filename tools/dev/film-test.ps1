@@ -59,6 +59,11 @@ try {
     foreach ($how in 'deleted', 'formatted') {
         New-Drive 4000 'fixed'; & $tool pairs "$work\films" $folder 4096; Write-VolumeCache $Letter; Start-Sleep 2
         if ($how -eq 'deleted') { Remove-Item "$folder\*" } else { format.com "${Letter}:" /FS:FAT32 /Q /Y /V:X | Out-Null }; Write-VolumeCache $Letter; Start-Sleep 2
+        if ($how -eq 'deleted') {
+            # Without enough time it has to say so; every film is either in one piece, put together or counted.
+            $o = & $Cli recover "${Letter}:\" noshadow hurry 2>&1 | ForEach-Object { "$_" }; $left = if ("$o" -match 'films left (\d+)') { [int]$Matches[1] } else { -1 }
+            $good = $left -gt 0 -and $left -lt 60; if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) full card in a hurry: $left films left; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', '')"
+        }
         $o = & $Cli recover "${Letter}:\" "$work\out" noshadow $(if ($how -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }
         $plays = 0; foreach ($f in Get-ChildItem "$work\out\files" -Recurse -File -ErrorAction SilentlyContinue) { $n = "$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 $f.FullName 2>$null)" -replace '\D', ''; if ($n -and [int]$n -ge 145) { $plays++ } }
         $good = $plays -ge 57 -and ($o -match '^found 60 '); if (-not $good) { $wrong++ }; "$(if ($good) { 'ok   ' } else { 'WRONG' }) full card, ${how}: $plays of 60 films play; $(($o | Where-Object { $_ -match '^found' }) -replace '; trim.*', ''); $((($o | Where-Object { $_ -match '^\s+(FileTable|Content) ' }) | ForEach-Object { $_.Trim() }) -join ', ')"

@@ -176,6 +176,32 @@ public class FilmPiecesTests
         }
     }
 
+    [Fact]
+    public void Looking_for_indexes_can_be_stopped_and_tells_how_far_it_is()
+    {
+        var source = new MemorySource(new byte[32 << 20]);
+        var places = Enumerable.Range(0, (32 << 20) / Cluster).Select(i => (long)i * Cluster).ToList();
+        using var stop = new CancellationTokenSource();
+        double told = -1;
+        // Stopped after the first block that is read: the next one is not touched any more.
+        var search = new FilmSearch(source, 0, Cluster, null, TimeSpan.FromMinutes(1), stop.Token, p => { told = p; stop.Cancel(); });
+        Assert.Throws<OperationCanceledException>(() => search.Next(places, 1, 100));
+        Assert.InRange(told, 0, 0.5);
+    }
+
+    [Fact]
+    public void A_film_in_one_piece_is_recognised_without_a_search()
+    {
+        byte[] a = Film(5, 100, 60_000);
+        var (whole, _, _) = Card(a, [], 1000, 1);
+        var (apart, _, _) = Card(a, Film(6, 100, 9_000), 16, 4);
+        foreach (var (drive, expected) in new[] { (whole, true), (apart, false) })
+        {
+            var source = new MemorySource([.. drive.SelectMany(c => c)]);
+            Assert.Equal(expected, FilmPieces.On(source, Enumerable.Range(0, drive.Count).Select(i => (long)i * Cluster).ToList(), 0, Cluster, _ => false).Whole(a.Length));
+        }
+    }
+
     /// <summary>No camera writes like that; what counts is that nothing wrong is claimed.</summary>
     [Fact]
     public void Pieces_smaller_than_a_picture_are_given_up()

@@ -7,7 +7,7 @@ namespace Volt.Windows.Recovery;
 /// 2 GB without an index took 77 seconds instead of one. So every place is read once for all of them, and not for ever.
 /// </summary>
 /// <param name="known">Places already found by going through the whole drive, in order; null = look for them when they are needed.</param>
-internal sealed class FilmSearch(IBlockSource source, long clusterBase, int cluster, List<long>? known, TimeSpan patience)
+internal sealed class FilmSearch(IBlockSource source, long clusterBase, int cluster, List<long>? known, TimeSpan patience, CancellationToken token = default, Action<double>? progress = null)
 {
     /// <summary>For the quick search, and for the thorough one, where nothing has to be read for this any more.</summary>
     public static readonly TimeSpan Quick = TimeSpan.FromSeconds(30), Thorough = TimeSpan.FromMinutes(5);
@@ -16,9 +16,18 @@ internal sealed class FilmSearch(IBlockSource source, long clusterBase, int clus
     private readonly Dictionary<long, List<long>> _blocks = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private byte[]? _buffer;
+    private long _told;
 
     /// <summary>What could not be put together by now stays as it was guessed.</summary>
-    public bool Tired => _clock.Elapsed > patience;
+    public bool Tired
+    {
+        get
+        {
+            token.ThrowIfCancellationRequested();
+            if (progress is not null && _clock.ElapsedMilliseconds >= _told) { _told = _clock.ElapsedMilliseconds + 200; progress(Math.Min(1, _clock.Elapsed / patience)); }
+            return _clock.Elapsed > patience;
+        }
+    }
 
     /// <param name="places">Free clusters of the drive, in order.</param>
     /// <param name="until">Only clusters before this one; 0 = all.</param>
@@ -48,6 +57,7 @@ internal sealed class FilmSearch(IBlockSource source, long clusterBase, int clus
         i = i < 0 ? ~i : i;
         if (i >= places.Count || places[i] >= begin + _block) return []; // nothing free in it
         _buffer ??= new byte[_block];
+        token.ThrowIfCancellationRequested();
         source.Read(begin, _buffer);
         Collect(_buffer, begin, found = []);
         return _blocks[block] = found;
