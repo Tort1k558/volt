@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- "Crashes" names the program behind most of the program crashes next to their number. On a real PC it said 507, which looked like a fault of the PC; 346 of them were one browser.
+- "Turn off web results in Start search" is no longer recommended, only offered: it is reported to do nothing on Windows 11 26H2.
+
 ## [0.187.0-alpha.1] — 2026-12-26
 
 ### Fixed

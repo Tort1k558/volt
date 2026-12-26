@@ -367,6 +367,14 @@ public static class AppCrashes
 
     internal static DateTime? Since(DateTime? oldestUtc, DateTime nowUtc, int days) => oldestUtc > nowUtc.AddDays(-days) ? oldestUtc : null;
 
+    /// <summary>The program behind most of the crashes, or "": a large number alone looks like a fault of the PC.</summary>
+    public static string Mostly(IReadOnlyList<AppCrashGroup> groups)
+    {
+        int all = groups.Sum(g => g.Count);
+        var top = groups.GroupBy(g => g.App, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.First().App, Count: g.Sum(x => x.Count))).OrderByDescending(g => g.Count).FirstOrDefault();
+        return all >= 5 && top.Count * 2 > all ? top.Name : "";
+    }
+
     public static List<AppCrashGroup> Group(IEnumerable<AppCrash> crashes) =>
         crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant()))
             .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), KindOf(g.First().Module)))

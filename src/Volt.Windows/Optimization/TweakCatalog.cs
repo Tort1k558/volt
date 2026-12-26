@@ -97,7 +97,8 @@ public static class TweakCatalog
         },
         new RegistryTweak
         {
-            Id = "websearch", Category = "interface", Recommended = true, Effect = TweakEffect.SignOut,
+            // Not recommended: without effect on some PCs with 26H2, and Start search stayed empty on some with 23H2 (April 2026).
+            Id = "websearch", Category = "interface", Recommended = false, Effect = TweakEffect.SignOut,
             Values = [new(CurrentUser, @"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1)],
         },
 
