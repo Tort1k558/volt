@@ -86,6 +86,23 @@ public static partial class FileCheck
 
     public static bool Knows(string extension) => Expected(extension) is not null;
 
+    /// <summary>Types whose last bytes are always the same.</summary>
+    public static bool KnowsEnd(string extension) => Expected(extension) is "jpg" or "png" or "zip" or "pdf";
+
+    /// <param name="tail">The last 64 bytes. Some programs fill up with zeros or an empty line.</param>
+    public static bool EndFits(string extension, ReadOnlySpan<byte> tail)
+    {
+        var end = tail.TrimEnd((ReadOnlySpan<byte>)[0, 10, 13]);
+        return Expected(extension) switch
+        {
+            "jpg" => tail.TrimEnd((byte)0).EndsWith((ReadOnlySpan<byte>)[0xFF, 0xD9]),
+            "png" => tail.IndexOf("IEND"u8) >= 0,
+            "zip" => tail.IndexOf("PK\x05\x06"u8) >= 0,
+            "pdf" => end.EndsWith("%%EOF"u8),
+            _ => false,
+        };
+    }
+
     /// <summary>True or false when the type is known, null when nothing can be said.</summary>
     public static bool? HeaderFits(string extension, ReadOnlySpan<byte> head)
     {

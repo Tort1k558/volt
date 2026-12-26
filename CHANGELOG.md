@@ -3,6 +3,17 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.192.0-alpha.1] — 2026-12-26
+
+### Added
+- **File recovery brings back pictures that were written after others had been deleted.** They lie in the gaps, in pieces, and FAT32 forgets the pieces: none of 29 such pictures on a card with 207 came back, 27 do now. Pictures that are whole are recognised by their beginning and end; a newer one has gone around them. A JPEG in up to four pieces is put together backwards from its end and accepted when its data can be followed to the last byte with all blocks, and in one way only. PNG, ZIP, Office documents and PDF are put together from two pieces by their end.
+
+### Tested
+- A virtual FAT32 drive filled by Windows with JPEG pictures, every third one deleted, the gaps filled with new ones, then everything deleted or quickly formatted: all 178 pictures in one piece come back as before, and 27 of the 29 in pieces, none before. This is a part of the permanent checks now. In a simulation of a much more broken drive nearly all pictures of two pieces were right and fewer than 1 % of the answers wrong. No real card was at hand.
+
+### По-русски
+- **«Восстановление» возвращает фото, записанные на место удалённых**: на FAT32 27 из 29, раньше ни одного. Так бывает на любой флешке или карте, с которой что-то удаляли и писали снова.
+
 ## [0.191.0-alpha.1] — 2026-12-26
 
 ### Fixed

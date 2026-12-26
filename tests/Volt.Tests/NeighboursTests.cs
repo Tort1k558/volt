@@ -1,0 +1,180 @@
+using System.IO;
+using Volt.Windows.Recovery;
+
+namespace Volt.Tests;
+
+public class NeighboursTests
+{
+    private const int Cluster = 4096;
+    private static readonly DateTime Day = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>A card whose pictures are written cluster by cluster, as on a real one.</summary>
+    private sealed class Card(int clusters)
+    {
+        public byte[] Data { get; } = new byte[clusters * Cluster];
+        public List<Neighbours.Lost> Files { get; } = [];
+        public HashSet<uint> InUse { get; } = [];
+        private readonly Random _random = new(4);
+
+        public uint[] Write(uint[] places, int hour, string extension = "jpg")
+        {
+            var content = new byte[places.Length * Cluster - 1000 - hour * 16]; // every picture ends at another place inside its last cluster
+            _random.NextBytes(content);
+            if (extension == "jpg") { new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }.CopyTo(content, 0); new byte[] { 0xFF, 0xD9 }.CopyTo(content, content.Length - 2); }
+            for (int i = 0; i < places.Length; i++) content.AsSpan(i * Cluster, Math.Min(Cluster, content.Length - i * Cluster)).CopyTo(Data.AsSpan((int)places[i] * Cluster));
+            Files.Add(new(places[0], content.Length, extension, Day.AddHours(hour)));
+            return places;
+        }
+
+        public Dictionary<(uint, long), List<uint>> Solve(TimeSpan? patience = null)
+        {
+            var n = new Neighbours(new MemorySource(Data), (uint)clusters, Cluster, c => c < clusters && !InUse.Contains(c), c => (long)c * Cluster, patience ?? TimeSpan.FromMinutes(1), default, TimeSpan.FromMinutes(1));
+            n.FindWhole(Files);
+            return n.GoAround();
+        }
+        public List<uint>? Of(Dictionary<(uint, long), List<uint>> found, int file) => found.GetValueOrDefault((Files[file].Start, Files[file].Size));
+    }
+    private static uint[] Row(uint from, int count) => [.. Enumerable.Range(0, count).Select(i => from + (uint)i)];
+
+    /// <summary>On a card with 207 pictures none of the 29 in pieces came back.</summary>
+    [Fact]
+    public void Pictures_in_the_gaps_of_deleted_ones_go_around_those_that_stayed()
+    {
+        var card = new Card(200);
+        for (uint i = 0; i < 6; i++) card.Write(Row(10 + i * 10, 10), (int)i); // 10..69
+        // The second and the fourth are deleted; two new ones fill the gaps 20..29 and 40..49 and go on behind the last.
+        var first = card.Write([.. Row(20, 10), .. Row(40, 3)], 20);
+        var second = card.Write([.. Row(43, 7), .. Row(70, 8)], 21);
+        var found = card.Solve();
+        Assert.Equal(first, card.Of(found, 6));
+        Assert.Equal(second, card.Of(found, 7));
+        Assert.Equal(2, found.Count); // neither those in one piece nor those that are gone
+    }
+
+    [Fact]
+    public void Existing_files_are_stepped_over_as_well()
+    {
+        var card = new Card(100);
+        card.Write(Row(10, 5), 1); card.Write(Row(15, 5), 2);
+        card.InUse.Add(8);
+        var late = card.Write([6, 7, 9, 20, 21], 9);
+        Assert.Equal(late, card.Of(card.Solve(), 2));
+    }
+
+    /// <summary>As Windows did it on a real FAT32: the largest gap first, and the rest at the edge of another one.</summary>
+    [Fact]
+    public void Windows_takes_the_largest_gap_and_puts_the_rest_elsewhere()
+    {
+        var card = new Card(200);
+        for (uint i = 0; i < 8; i++) card.Write(Row(10 + i * 10, 10), (int)i); // 10..89, of which the second, fourth and seventh go
+        var small = card.Write(Row(20, 4), 20);
+        var first = card.Write([.. Row(70, 10), .. Row(24, 3)], 21); // behind the one before
+        var second = card.Write([.. Row(40, 10), .. Row(27, 3)], 22); // and behind the first: known only when that is found
+        var found = card.Solve();
+        Assert.Equal(first, card.Of(found, 9));
+        Assert.Equal(second, card.Of(found, 10));
+        Assert.Null(card.Of(found, 8));
+        Assert.Equal(small[0], card.Files[8].Start);
+    }
+
+    private static byte[] Jpeg(int seed, int width, int height)
+    {
+        var r = new Random(seed);
+        var pixels = new byte[width * height * 3];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(60 + i / width % 90 + r.Next(70));
+        var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 };
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96, System.Windows.Media.PixelFormats.Bgr24, null, pixels, width * 3)));
+        using var m = new MemoryStream();
+        encoder.Save(m);
+        return m.ToArray();
+    }
+
+    /// <summary>With only the end to go by, a picture in three pieces was put together with a foreign middle.</summary>
+    [Fact]
+    public void A_picture_is_followed_through_any_number_of_pieces()
+    {
+        const int clusters = 900;
+        var data = new byte[clusters * Cluster];
+        new Random(7).NextBytes(data);
+        var files = new List<Neighbours.Lost>();
+        List<uint> Put(byte[] content, uint[] at, int hour)
+        {
+            int need = (content.Length + Cluster - 1) / Cluster;
+            var own = at.Take(need).ToList();
+            Assert.Equal(need, own.Count);
+            for (int i = 0; i < need; i++) content.AsSpan(i * Cluster, Math.Min(Cluster, content.Length - i * Cluster)).CopyTo(data.AsSpan((int)own[i] * Cluster));
+            files.Add(new(own[0], content.Length, "jpg", Day.AddHours(hour)));
+            return own;
+        }
+        // Whole pictures leave gaps of 12, 9 and more clusters; another one that lies in pieces is in the way.
+        var neighbours = new List<uint>();
+        uint place = 10;
+        foreach (int gap in new[] { 12, 9, 20, 300 })
+        {
+            byte[] whole = Jpeg(gap, 200, 160);
+            var own = Put(whole, Row(place, 100), 1);
+            place = own[^1] + 1;
+            neighbours.Add(place);
+            place += (uint)gap;
+        }
+        byte[] large = Jpeg(50, 640, 560);
+        int size = (large.Length + Cluster - 1) / Cluster;
+        Assert.InRange(size, 24, 250);
+        var cut = Put(large, [.. Row(neighbours[1], 9), .. Row(neighbours[0], 12), .. Row(neighbours[3], 300)], 9);
+        var n = new Neighbours(new MemorySource(data), clusters, Cluster, c => c < clusters, c => (long)c * Cluster, TimeSpan.FromMinutes(1), default, TimeSpan.FromMinutes(1));
+        // Something contiguous has to be disputed for the search to begin: the large one runs through its neighbours.
+        n.FindWhole(files);
+        Assert.Equal(cut, n.GoAround().GetValueOrDefault((files[^1].Start, files[^1].Size)));
+    }
+
+    [Fact]
+    public void A_foreign_piece_gives_itself_away()
+    {
+        byte[] one = Jpeg(1, 300, 300), other = Jpeg(2, 500, 200);
+        int half = one.Length / 2 / 512 * 512;
+        JpegTrail.Outcome Follow(byte[] d)
+        {
+            var trail = new JpegTrail(new MemorySource(d), c => c * 512L, 512, [.. Row(0, (d.Length + 511) / 512)], d.Length);
+            Assert.True(trail.Begin(out var state));
+            return trail.Go(ref state, d.Length);
+        }
+        Assert.Equal(JpegTrail.Outcome.Finished, Follow(one));
+        Assert.NotEqual(JpegTrail.Outcome.Finished, Follow([.. one[..half], .. other[half..]]));
+        Assert.Equal(JpegTrail.Outcome.Reached, Follow(one[..half]));
+        Assert.False(new JpegTrail(new MemorySource(new byte[4096]), c => c * 512L, 512, [.. Row(0, 8)], 4096).Begin(out _));
+        var random = new Random(3);
+        for (int i = 0; i < 300; i++) // damaged headers never throw
+        {
+            var bad = (byte[])one.Clone();
+            for (int k = 0; k < 4; k++) bad[random.Next(700)] = (byte)random.Next(256);
+            var trail = new JpegTrail(new MemorySource(bad), c => c * 512L, 512, [.. Row(0, (bad.Length + 511) / 512)], bad.Length);
+            if (trail.Begin(out var state)) trail.Go(ref state, bad.Length);
+        }
+    }
+
+    /// <summary>Raw pictures have no recognisable end: only their order in time counts.</summary>
+    [Fact]
+    public void Types_without_an_end_rely_on_the_time()
+    {
+        var card = new Card(100);
+        card.Write(Row(10, 5), 5);
+        var newer = card.Write([.. Row(7, 3), .. Row(15, 3)], 9, "bin");
+        Assert.Equal(newer, card.Of(card.Solve(), 1));
+        // The picture is newer than the other file, so it lies on top of it and nothing was gone around.
+        var other = new Card(100);
+        other.Write(Row(7, 6), 1, "bin");
+        other.Write(Row(10, 5), 5);
+        Assert.Empty(other.Solve());
+    }
+
+    [Fact]
+    public void Without_certainty_nothing_changes()
+    {
+        var card = new Card(100);
+        card.Write(Row(10, 5), 1);
+        card.Write([.. Row(7, 3), .. Row(15, 3)], 9);
+        card.Data.AsSpan(17 * Cluster + 2000, 1200).Clear(); // its end has been written over
+        Assert.Empty(card.Solve());
+        Assert.Empty(card.Solve(TimeSpan.Zero)); // no time
+    }
+}

@@ -473,17 +473,25 @@ internal sealed class FatVolume : LostVolume
         }
 
         var located = Locate(pending, anchors, token);
-        var films = Films(located.Select(l => (l.Start, l.File.Item.Size, l.File.Item.Name)).ToList(), token);
+        var neighbours = new Neighbours(Source, (uint)_fat.Length, Cluster, c => Exists(c) && _fat[c] == 0, Offset,
+            TimeSpan.FromSeconds(FilmIndexes is null ? 20 : 60), token, TimeSpan.FromSeconds(FilmIndexes is null ? 8 : 40), OnFilms);
+        neighbours.FindWhole(located.Where(l => Exists(l.Start) && _fat[l.Start] == 0 && Linked(l.Start, l.File.Item.Size) is null)
+            .Select(l => new Neighbours.Lost(l.Start, l.File.Item.Size, LostFile.ExtensionOf(l.File.Item.Name), l.File.Item.Created ?? l.File.Item.Modified)));
+        var films = Films(located.Select(l => (l.Start, l.File.Item.Size, l.File.Item.Name)).ToList(), neighbours.Taken, token);
+        foreach (var film in films.Values) neighbours.Take(film);
+        var around = neighbours.GoAround();
         foreach (var ((item, path, _), start) in located)
         {
             bool gone = !Exists(start) || _fat[start] != 0;
             var linked = Linked(start, item.Size);
             bool guessed = linked is null;
             linked ??= films.GetValueOrDefault((start, item.Size));
+            bool film = guessed && linked is not null;
+            linked ??= around.GetValueOrDefault((start, item.Size));
             result.Add(new LostFile
             {
                 Name = item.Name, LetterTold = item.LetterTold, Folder = path, Size = item.Size, Source = LostSource.FileTable, ModifiedUtc = item.Modified,
-                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = guessed, Pieced = guessed && linked is not null,
+                Newest = item.Created > item.Modified ? item.Created ?? default : item.Modified ?? default, Blocks = Source, Guessed = guessed, Pieced = film,
                 Extents = linked is not null ? Join(linked, item.Size) : Exists(start) ? gone ? [new(Offset(start), Math.Min(item.Size, Cluster))] : Follow(start, item.Size) : [],
                 // The start belongs to another file now: where the rest was is unknown.
                 Intact = gone ? 0 : 1,
@@ -618,11 +626,11 @@ internal sealed class FatVolume : LostVolume
     /// The clusters of films that were written together with others. The largest come first: what they need is out of the way
     /// then, and the small copy a camera writes beside each film mostly lies in one piece.
     /// </summary>
-    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, CancellationToken token)
+    private Dictionary<(uint, long), List<uint>> Films(List<(uint Start, long Size, string Name)> files, HashSet<uint> taken, CancellationToken token)
     {
         var found = new Dictionary<(uint, long), List<uint>>();
         var starts = files.Select(f => f.Start).ToHashSet();
-        var used = new HashSet<uint>();
+        var used = new HashSet<uint>(taken);
         var search = new FilmSearch(Source, ClusterBase, Cluster, FilmIndexes, FilmPatience ?? (FilmIndexes is null ? FilmSearch.Quick : FilmSearch.Thorough), token, OnFilms);
         var films = files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size).ToList();
         // Those in one piece are recognised at once, and what they need is out of the way of the others then.
