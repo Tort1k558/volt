@@ -573,10 +573,8 @@ internal sealed class FatVolume : LostVolume
             var filled = new List<uint>();
             // Every candidate costs a read, and a large card has more than a hundred. The files that exist tell where Windows
             // was writing at that time: when the content there fits the type, the others need not be looked at.
-            if (file.Item.Created is { } then && Hint(then) is { } near)
+            if (file.Item.Created is { } then && Hint(then, free) is { } close)
             {
-                uint close = free.MinBy(c => Math.Abs((long)c - near));
-                if (Math.Abs((long)close - near) < 16384)
                 {
                     // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
                     if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
@@ -611,11 +609,16 @@ internal sealed class FatVolume : LostVolume
         }
         return placed;
 
-        uint? Hint(DateTime time)
+        // Never behind the file written before: Windows likes to begin at every 65536th cluster, where all candidates look alike.
+        uint? Hint(DateTime time, List<uint> places)
         {
+            const int far = 16384;
             var exists = known.Count > 0 ? Nearest(known, time) : null;
-            if (before is not { } b) return exists?.Start;
-            return exists is { } e && (e.Time - time).Duration() < (b.Time - time).Duration() ? e.Start : b.Start;
+            if (before is { } b && !(exists is { } e && (e.Time - time).Duration() < (b.Time - time).Duration()))
+                return places.Where(c => c > b.Start && c - b.Start < far && !taken.Contains(c)).Select(c => (uint?)c).Min();
+            if (exists?.Start is not { } near) return null;
+            uint close = places.MinBy(c => Math.Abs((long)c - near));
+            return Math.Abs((long)close - near) < far ? close : null;
         }
         uint Best(List<uint> places, uint expected)
         {
