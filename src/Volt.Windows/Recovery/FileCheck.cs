@@ -315,7 +315,20 @@ public static partial class FileCheck
             at += 2 + length;
             if (marker != 0xDA) continue;
             picture = true;
-            while (r[at] != 0xFF || r[at + 1] is 0 or 0xFF or >= 0xD0 and <= 0xD7) at++;
+            // Compressed data hold a 0xFF every few hundred bytes; only a picture of one colour goes without for long, and even one of
+            // 100 megapixels ends within 2 MB. Behind a remnant there may be gigabytes of zeros or text.
+            const int without = 8 << 20;
+            for (int filled = 0; ;)
+            {
+                long next = r.Find([0xFF], at, Math.Min(at + without, 200 << 20));
+                if (next < 0) return null;
+                at = next;
+                byte after = r[at + 1];
+                if (after is not (0 or 0xFF or >= 0xD0 and <= 0xD7)) break;
+                filled = after == 0xFF ? filled + 1 : 0;
+                if (filled > 4096) return null; // erased flash memory reads like this
+                at++;
+            }
         }
         return null;
     }
@@ -354,7 +367,14 @@ public static partial class FileCheck
             if (kind == 0x21) at++;
             else if (kind == 0x2C) { byte flags = r[at + 8]; at += 9 + ((flags & 0x80) != 0 ? 3 << ((flags & 7) + 1) : 0) + 1; }
             else return null;
-            while (r[at] != 0) at += 1 + r[at];
+            // Programs fill the pieces of a picture evenly; pieces of ever changing length are something else, and no picture is endless.
+            long begin = at;
+            int changes = 0;
+            for (int before = r[at]; r[at] != 0; at += 1 + r[at])
+            {
+                if (r[at] != before && ++changes > 256 || at - begin > 64 << 20) return null;
+                before = r[at];
+            }
             at++;
         }
     }
