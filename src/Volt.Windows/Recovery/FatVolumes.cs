@@ -623,11 +623,22 @@ internal sealed class FatVolume : LostVolume
         var found = new Dictionary<(uint, long), List<uint>>();
         var starts = files.Select(f => f.Start).ToHashSet();
         var used = new HashSet<uint>();
-        var search = new FilmSearch(Source, ClusterBase, Cluster, FilmIndexes, FilmIndexes is null ? FilmSearch.Quick : FilmSearch.Thorough);
-        foreach (var (start, size, _) in files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size))
+        var search = new FilmSearch(Source, ClusterBase, Cluster, FilmIndexes, FilmPatience ?? (FilmIndexes is null ? FilmSearch.Quick : FilmSearch.Thorough), token, OnFilms);
+        var films = files.Where(f => FilmPieces.Has(LostFile.ExtensionOf(f.Name)) && Exists(f.Start) && _fat[f.Start] == 0 && (_links is null || Linked(f.Start, f.Size) is null)).OrderByDescending(f => f.Size).ToList();
+        // Those in one piece are recognised at once, and what they need is out of the way of the others then.
+        foreach (var (start, size, _) in films)
         {
-            if (search.Tired) break;
-            if (used.Contains(start)) continue;
+            token.ThrowIfCancellationRequested();
+            var row = new List<uint>();
+            for (uint c = start; Exists(c) && row.Count < (size + Cluster - 1) / Cluster; c++) if (_fat[c] == 0) row.Add(c);
+            if (!FilmPieces.On(Source, row.ConvertAll(Offset), 0, Cluster, _ => false).Whole(size)) continue;
+            found[(start, size)] = row;
+            used.UnionWith(row);
+        }
+        foreach (var (start, size, _) in films)
+        {
+            if (found.ContainsKey((start, size)) || used.Contains(start)) continue;
+            if (search.Tired) { FilmsLeft++; continue; }
             long reach = FilmPieces.Reach(size / Cluster);
             var free = new List<uint>();
             int origin = 0;
@@ -637,7 +648,7 @@ internal sealed class FatVolume : LostVolume
                 if (_fat[c] == 0 && !used.Contains(c)) free.Add(c);
             }
             var film = FilmPieces.On(Source, free.ConvertAll(Offset), origin, Cluster, n => free[n] != start && starts.Contains(free[n]), search);
-            if (film.Find(size, token) is not { } pieces) continue;
+            if (film.Find(size, token) is not { } pieces) { if (search.Tired) FilmsLeft++; continue; }
             uint At(int n) => free[(n + origin) % free.Count];
             var clusters = pieces.Select(At).ToList();
             found[(start, size)] = clusters;

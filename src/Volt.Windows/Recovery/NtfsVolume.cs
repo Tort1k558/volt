@@ -16,6 +16,12 @@ internal abstract class LostVolume(IBlockSource source)
     public bool AlsoExisting { get; set; }
     /// <summary>Set after going through the whole drive: where indexes of films lie.</summary>
     internal List<long>? FilmIndexes { get; set; }
+    /// <summary>Told how far putting films together has come; it may take the longest part of the quick search.</summary>
+    internal Action<double>? OnFilms { get; set; }
+    /// <summary>How long that may take; null = as long as is sensible for the kind of search.</summary>
+    internal TimeSpan? FilmPatience { get; set; }
+    /// <summary>Films in pieces for which there was no time.</summary>
+    public int FilmsLeft { get; protected set; }
 
     private static readonly string[] SystemRoots = ["Windows", "Windows.old", "ProgramData", "Program Files", "Program Files (x86)", "System Volume Information", "$Extend", "$WinREAgent", "$WINDOWS.~BT", "Recovery", "PerfLogs"];
     private static readonly string[] SystemParts = ["\\AppData\\", "\\node_modules\\", "\\.git\\", "\\__pycache__\\", "\\.vs\\", "\\.cache\\", "\\.nuget\\", "\\obj\\", "\\Temp\\", "\\shadercache\\",

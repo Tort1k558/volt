@@ -406,6 +406,7 @@ public sealed class RecoveryViewModel : PageViewModel
             if (_result.Share < 1) s += " " + Loc.F("rec.summary.share", (_result.Share * 100).ToString("0", C));
             if (_result.TableDamaged) s += " " + Loc.T("rec.summary.table");
             if (_result.BrokenFolders > 0) s += " " + Loc.T("rec.summary.folders");
+            if (_result.FilmsLeft > 0) s += " " + Loc.F("rec.summary.films", _result.FilmsLeft.ToString("N0", C));
             if (_result.BrokenRecords > 0) s += " " + Loc.F("rec.summary.broken", _result.BrokenRecords.ToString("N0", C));
             return s;
         }

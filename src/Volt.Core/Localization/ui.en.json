@@ -2480,5 +2480,7 @@
   "inv.ev.monitor": "Windows crashed in the part that programs use to ask monitors for brightness and abilities, times: {0}.",
   "inv.step.mon.tools": "Turn off programs that control the brightness of monitors",
   "inv.step.mon.tools.why": "Reported for Power Display in PowerToys, Seelen UI and mods of Windhawk. Turn the function off or remove the program. Some monitors also let you turn off DDC/CI in their own menu.",
-  "crash.stat.apps.mostly": "mostly {0}"
+  "crash.stat.apps.mostly": "mostly {0}",
+  "rec.step.films": "Putting films together from their pieces…",
+  "rec.summary.films": "There was no time to put these films together from their pieces: {0}. The thorough search takes longer for them."
 }

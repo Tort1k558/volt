@@ -24,6 +24,8 @@ public static class RecycleInfo
 
 public sealed record RecoveryOptions
 {
+    /// <summary>For tests: how long films in pieces may take; null = as is sensible.</summary>
+    public TimeSpan? FilmPatience { get; init; }
     /// <summary>Also look through the free space for tables from before formatting and for files that no table knows; reads all of it.</summary>
     public bool ByContent { get; init; }
     public bool ShadowCopies { get; init; } = true;
@@ -36,10 +38,11 @@ public sealed record RecoveryOptions
 /// <param name="LostUnlisted">Lost files of no usual personal kind; only counted, there can be a million of them.</param>
 /// <param name="BrokenRecords">Damaged records of the file table: files whose name and place are lost.</param>
 /// <param name="BrokenFolders">Folders of FAT or exFAT whose list of contents is gone.</param>
+/// <param name="FilmsLeft">Films in pieces the quick search had no time for.</param>
 /// <param name="TableDamaged">The table of clusters is damaged; existing files are listed as well.</param>
 /// <param name="Share">Share of the drive the thorough search has gone through; below 1 when it was ended early.</param>
 /// <param name="Hidden">Files of Windows and programs that were left out.</param>
-public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0, int BrokenFolders = 0, bool TableDamaged = false, double Share = 1);
+public sealed record RecoveryResult(List<LostFile> Files, bool? Trim, bool? Rotating, int ShadowCopies, long BadBytes, int Hidden = 0, int LostUnlisted = 0, int BrokenRecords = 0, int BrokenFolders = 0, bool TableDamaged = false, double Share = 1, int FilmsLeft = 0);
 
 /// <param name="Complete">Checked and whole, or whole as far as anybody can tell.</param>
 /// <param name="Broken">Written, but damaged: overwritten before, or with places the drive could not read.</param>
@@ -126,6 +129,8 @@ public sealed class FileRecovery : IDisposable
         volume.SearchUnclaimed = false; // whether a deleted file has been written over is a different question
         if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
         if (sweep is not null) (volume.Stray, volume.StrayIndexes, volume.FilmIndexes) = (sweep.Folders, sweep.Indexes, sweep.Films);
+        volume.OnFilms = p => progress?.Report(new("films", p, files.Count));
+        volume.FilmPatience = options.FilmPatience;
         var table = volume.Deleted(p => progress?.Report(new("table", p, files.Count)), token);
         if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
         {
@@ -160,7 +165,7 @@ public sealed class FileRecovery : IDisposable
             files.AddRange(content);
         }
         Tidy();
-        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged, sweep?.Share ?? 1);
+        return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged, sweep?.Share ?? 1, sweep is null ? volume.FilmsLeft : 0);
     }
 
     /// <summary>

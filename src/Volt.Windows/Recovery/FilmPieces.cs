@@ -55,6 +55,10 @@ internal sealed class FilmPieces(FilmPieces.Reader read, int free, int cluster, 
         }, places.Count, cluster, n => begins(Place(n)), search is null ? null : Candidate, search is null ? null : () => search.Tired);
     }
 
+    /// <summary>Whether the film lies in one piece: its index is where it has to be then.</summary>
+    public bool Whole(long size) => free >= (size + cluster - 1) / cluster && Beginning(size) is { } index && index % cluster <= cluster - 8
+        && IsIndex((int)(index / cluster), (int)(index % cluster), size - index) && Index((int)(index / cluster), (int)(index % cluster), index) is not null;
+
     /// <summary>How long the part with the pictures is, as the film tells at its beginning; 0 when it does not.</summary>
     public long Pictures() => Beginning(long.MaxValue) ?? 0;
 
