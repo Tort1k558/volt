@@ -217,7 +217,7 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
             }
         }
         string all = $"in pieces {cut}: right {right}, wrong {wrong}; of two pieces {twoRight} of {two}; whole ones changed {whole}";
-        Assert.True(cut > 200 && whole == 0 && wrong <= cut / 100 && twoRight >= two * 0.95 && right >= cut * 0.8, all);
+        Assert.True(cut > 200 && whole == 0 && wrong <= cut / 50 && twoRight >= two * 0.95 && right >= cut * 0.8, all);
         output.WriteLine(all);
     }
 

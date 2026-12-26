@@ -285,10 +285,22 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         return own.Count == need ? own : null;
     }
 
+    private readonly byte[] _block = new byte[64 << 10];
+    private long _blockAt = -1;
+
+    /// <summary>The end of one file and the beginning of the next are mostly in the same block.</summary>
+    private void Read(long at, Span<byte> to)
+    {
+        long block = at / _block.Length * _block.Length;
+        if (at + to.Length > block + _block.Length || block + _block.Length > source.Length) { source.Read(at, to); return; }
+        if (block != _blockAt) { _blockAt = -1; source.Read(block, _block); _blockAt = block; }
+        _block.AsSpan((int)(at - block), to.Length).CopyTo(to);
+    }
+
     private bool Begins(Lost file)
     {
         var head = new byte[Math.Min(512, cluster)];
-        source.Read(offset(file.Start), head);
+        Read(offset(file.Start), head);
         return FileCheck.HeaderFits(file.Extension, head) != false && head.AsSpan().ContainsAnyExcept((byte)0);
     }
 
@@ -298,8 +310,8 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     {
         int inside = (int)((file.Size - 1) % cluster) + 1, length = Math.Min(64, inside);
         var tail = new byte[64];
-        source.Read(offset(at(count - 1)) + inside - length, tail.AsSpan(64 - length));
-        if (length < 64) source.Read(offset(at(count - 2)) + cluster - (64 - length), tail.AsSpan(0, 64 - length));
+        Read(offset(at(count - 1)) + inside - length, tail.AsSpan(64 - length));
+        if (length < 64) Read(offset(at(count - 2)) + cluster - (64 - length), tail.AsSpan(0, 64 - length));
         return FileCheck.EndFits(file.Extension, tail);
     }
 }

@@ -530,7 +530,10 @@ internal sealed class FatVolume : LostVolume
             // Only the space next to the start is certain enough to keep others away.
             for (long n = Math.Min(1024, (file.Item.Size + Cluster - 1) / Cluster), c = start; n > 0 && c < _fat.Length; c++) if (_fat[c] == 0) { taken.Add((uint)c); n--; }
         }
-        foreach (var file in files)
+        // Files are written one behind the other. In the order of time the place of the one before tells where to look first; without
+        // that every file costs a read for each of its candidates, which took minutes with 30000 files.
+        (DateTime Time, uint Start)? before = null;
+        foreach (var file in files.OrderBy(x => x.Item.Created ?? DateTime.MaxValue))
         {
             token.ThrowIfCancellationRequested();
             uint start = file.Item.Start;
@@ -544,7 +547,7 @@ internal sealed class FatVolume : LostVolume
             var filled = new List<uint>();
             // Every candidate costs a read, and a large card has more than a hundred. The files that exist tell where Windows
             // was writing at that time: when the content there fits the type, the others need not be looked at.
-            if (known.Count > 0 && file.Item.Created is { } then && Nearest(known, then)?.Start is { } near)
+            if (file.Item.Created is { } then && Hint(then) is { } near)
             {
                 uint close = free.MinBy(c => Math.Abs((long)c - near));
                 if (Math.Abs((long)close - near) < 16384)
@@ -552,7 +555,7 @@ internal sealed class FatVolume : LostVolume
                     // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
                     if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
                     Source.Read(Offset(close), head);
-                    if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); continue; }
+                    if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); before = (then, close); continue; }
                 }
             }
             foreach (uint c in free)
@@ -561,7 +564,7 @@ internal sealed class FatVolume : LostVolume
                 if (fit) fits.Add(c);
                 if (full) filled.Add(c);
             }
-            if (fits.Count == 1) Place(file, fits[0], anchors);
+            if (fits.Count == 1) { Place(file, fits[0], anchors); if (file.Item.Created is { } when) before = (when, fits[0]); }
             else open.Add((file, fits.Count > 0 ? fits : filled.Count > 0 ? filled : free, true));
         }
 
@@ -582,6 +585,12 @@ internal sealed class FatVolume : LostVolume
         }
         return placed;
 
+        uint? Hint(DateTime time)
+        {
+            var exists = known.Count > 0 ? Nearest(known, time) : null;
+            if (before is not { } b) return exists?.Start;
+            return exists is { } e && (e.Time - time).Duration() < (b.Time - time).Duration() ? e.Start : b.Start;
+        }
         uint Best(List<uint> places, uint expected)
         {
             var untouched = places.Where(c => !taken.Contains(c)).ToList();
