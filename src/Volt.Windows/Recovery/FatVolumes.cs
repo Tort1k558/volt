@@ -405,13 +405,22 @@ internal sealed class FatVolume : LostVolume
         return best?.Cluster;
     }
 
+    private readonly System.Diagnostics.Stopwatch _further = new();
+
     private uint? NextEntries(uint after, HashSet<uint> taken)
     {
-        // Where there is no next part, all of this is read for nothing. The thorough search has seen every folder on its way.
-        int reach = FilmIndexes is null ? 4096 : 65536;
-        var buffer = new byte[Cluster];
-        for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
-        return null;
+        // Where there is no next part, all of this is read for nothing. With many such folders the quick search looks nearby only;
+        // the thorough one has seen every folder on its way.
+        int reach = FilmIndexes is null && _further.Elapsed > TimeSpan.FromSeconds(8) ? 2048 : 65536;
+        _further.Start();
+        try { return Look(); } finally { _further.Stop(); }
+
+        uint? Look()
+        {
+            var buffer = new byte[Cluster];
+            for (uint c = after + 1; Exists(c) && c < after + reach; c++) if (EntriesAt(c, taken, buffer)) return c;
+            return null;
+        }
     }
 
     private static DateTime? Created(ReadOnlySpan<byte> e) => Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0);
