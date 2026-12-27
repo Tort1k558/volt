@@ -126,17 +126,15 @@ public sealed class LhmSource : ISensorSource
         return _hardware.Any(h => h.HardwareType == HardwareType.GpuNvidia);
     }
 
-    private TimeSpan? _amdLost, _amdTried;
+    private readonly LostCard _amd = new();
 
     /// <summary>The driver of AMD has been restarted: the card is opened anew as soon as the driver has had a moment for itself.</summary>
     /// <returns>True while there are no values.</returns>
     private bool AmdLost(TimeSpan now)
     {
         bool Lost() => _hardware.Any(h => h.HardwareType == HardwareType.GpuAmd && !AmdLog.Readable(h));
-        if (!Lost()) { _amdLost = null; return false; }
-        _amdLost ??= now;
-        if (now - _amdLost < TimeSpan.FromSeconds(5) || now - _amdTried < TimeSpan.FromSeconds(30)) return true;
-        _amdTried = now;
+        bool lost = Lost();
+        if (!_amd.OpenAnew(lost, now)) return lost;
         OpenCardsAnew();
         return Lost();
     }

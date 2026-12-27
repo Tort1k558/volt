@@ -59,4 +59,23 @@ public class AmdLogTests
     [InlineData(11, null, false)] // SATA
     [InlineData(17, 45.0, false)]
     public void Sticks_without_a_temperature_are_left_alone(int bus, double? temperature, bool alone) => Assert.Equal(alone, LhmSource.LeaveAlone(bus, temperature));
+
+    /// <returns>Seconds at which the card is opened anew.</returns>
+    private static List<int> Opened(int seconds, Func<int, bool> lost)
+    {
+        var card = new LostCard();
+        return Enumerable.Range(0, seconds).Where(s => card.OpenAnew(lost(s), TimeSpan.FromSeconds(1000 + s))).ToList();
+    }
+
+    [Fact]
+    public void A_card_that_is_there_is_never_opened_anew() => Assert.Empty(Opened(3600, _ => false));
+
+    [Fact]
+    public void After_a_restart_of_the_driver_it_is_opened_once() => Assert.Equal([105], Opened(600, s => s is >= 100 and <= 105));
+
+    [Fact]
+    public void A_driver_that_does_not_come_back_is_asked_seldom() => Assert.Equal([15, 45, 75, 105], Opened(120, s => s >= 10));
+
+    [Fact]
+    public void A_second_restart_is_treated_like_the_first() => Assert.Equal([15, 305], Opened(600, s => s is >= 10 and <= 15 or >= 300 and <= 305));
 }

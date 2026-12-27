@@ -48,3 +48,21 @@ internal static class AmdLog
     [DllImport("kernel32.dll")]
     private static extern nint VirtualQuery(IntPtr address, out Region region, nint size);
 }
+
+/// <summary>When to open a card anew whose driver has been restarted: not at once, and not again and again.</summary>
+internal sealed class LostCard
+{
+    /// <summary>The driver needs a moment for itself.</summary>
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(5), Between = TimeSpan.FromSeconds(30);
+    private TimeSpan? _since, _tried;
+
+    /// <param name="now">Any steady time.</param>
+    public bool OpenAnew(bool lost, TimeSpan now)
+    {
+        if (!lost) { _since = null; return false; }
+        _since ??= now;
+        if (now - _since < Patience || now - _tried < Between) return false;
+        _tried = now;
+        return true;
+    }
+}
