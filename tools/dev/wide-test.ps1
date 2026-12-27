@@ -26,7 +26,8 @@ var a = Got(args[1]); var c = Got(args[2]); Console.WriteLine(want.Count + " " +
 "@ | Set-Content C:\p\Program.cs
 Remove-Item C:\p\old.zip; dotnet build C:\p\p.csproj -c Release -v q --nologo | Select-String ' error ' | Select-Object -First 3
 $tool = (Get-ChildItem C:\p\bin -Recurse -Filter p.exe | Select-Object -First 1).FullName; & $tool make; Write-VolumeCache W; Start-Sleep 25
-if ($Lose -eq 'formatted') { format.com W: /FS:$Fs /A:$Unit /Q /Y /V:X | Out-Null } else { Remove-Item 'W:\Folder*' -Recurse -Force }; Write-VolumeCache W; Start-Sleep 10
+# diskpart wants 1024K where format wants 1M. When format refuses, nothing is lost and a search rightly finds nothing.
+if ($Lose -eq 'formatted') { $said = format.com W: /FS:$Fs /A:$($Unit -replace '^1024K$', '1M') /Q /Y /V:X; if ($LASTEXITCODE -or (Test-Path 'W:\Folder 0')) { "WRONG the drive was not formatted: $($said | Select-Object -Last 1)"; '1 wrong'; exit 1 } } else { Remove-Item 'W:\Folder*' -Recurse -Force }; Write-VolumeCache W; Start-Sleep 10
 $time = @{}; foreach ($v in 'old', 'new') { $o = & $(if ($v -eq 'old') { $old } else { $Cli }) recover 'W:\' "$large\$v" noshadow $(if ($Lose -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }; $time[$v] = if ("$o" -match 'in (\d+) ms') { [int]$Matches[1] / 1000 } else { -1 } }
 $all, $a, $c, $less = "$(& $tool compare "$large\old" "$large\new")" -split ' ' | ForEach-Object { [int]$_ }
 $good = $all -gt 4000 -and $a -gt 0 -and $c -ge $a - $MayLose -and $less -le $MayLose; $wrong = if ($good) { 0 } else { 1 }
