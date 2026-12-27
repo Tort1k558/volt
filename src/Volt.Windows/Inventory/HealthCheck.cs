@@ -37,7 +37,9 @@ public static class HealthCheck
         {
             string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
             var drive = new DriveInfo(system);
-            Storage(items, disks ?? DiskDetails.Read(), system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
+            disks ??= DiskDetails.Read();
+            Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
+            if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
         }, "storage");
         Try(() => PageFile(items), "memory");
         Try(() => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
@@ -166,6 +168,16 @@ public static class HealthCheck
 
     /// <summary>One measure for all pages: 2 = too little, 1 = getting there, 0 = enough.</summary>
     public static int SpaceLevel(long free, long total) => LowSpace(free, total) ? 2 : free < 50L << 30 && free < total * 0.2 ? 1 : 0;
+
+    private const int DiskErrorDays = 90;
+
+    /// <summary>What Windows wrote down when a drive reported an error of its hardware. The drive's own counters may look fine all the same.</summary>
+    internal static void Logged(List<HealthItem> items, IEnumerable<(string Model, int Count, DateTime LastUtc)> errors)
+    {
+        // Once may have been a loss of power or a cable.
+        foreach (var e in errors.Where(e => e.Count >= 2))
+            items.Add(new("storage", "disk.logged", HealthLevel.Warning, e.Model, e.Count.ToString(CultureInfo.InvariantCulture), e.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+    }
 
     internal static void Storage(List<HealthItem> items, IReadOnlyList<DiskDetail> disks, string system, long freeBytes, long totalBytes)
     {
