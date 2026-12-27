@@ -60,13 +60,22 @@ public sealed class CleanerViewModel : PageViewModel
     {
         foreach (var c in SystemCleaner.DefaultCategories()) Rows.Add(new CleanRow(c));
         AnalyzeCommand = new RelayCommand(() => _ = AnalyzeAsync(), () => !Busy);
+        StopCommand = new RelayCommand(() => _stop?.Cancel(), () => _stop is { IsCancellationRequested: false });
         CleanCommand = new RelayCommand(() => _ = CleanAsync(), () => !Busy && _analyzed && Rows.Any(r => r.Selected && !r.IsBlocked && r.Files > 0));
     }
 
     public ObservableCollection<CleanRow> Rows { get; } = [];
     public RelayCommand AnalyzeCommand { get; }
     public RelayCommand CleanCommand { get; }
-    public bool Busy { get => _busy; private set => Set(ref _busy, value); }
+    public RelayCommand StopCommand { get; }
+    private CancellationTokenSource? _stop;
+    private double _percent;
+    /// <summary>Files are being deleted; looking for them takes a moment only and needs no way out.</summary>
+    public bool Cleaning => _stop is not null;
+    public bool NotCleaning => _stop is null;
+    public bool Looking => Busy && _stop is null;
+    public double Percent { get => _percent; private set => Set(ref _percent, value); }
+    public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) Raise(nameof(Looking)); } }
     public string Status { get => _status; private set => Set(ref _status, value); }
     private string _total = "—";
     public string TotalText { get => _total; private set => Set(ref _total, value); }
@@ -146,12 +155,24 @@ public sealed class CleanerViewModel : PageViewModel
         var chosen = Rows.Where(r => r.Selected && !r.IsBlocked && r.Files > 0).ToList();
         string list = string.Join("\n", chosen.Select(r => $"• {r.Name} — {r.SizeText}"));
         if (MessageBox.Show(Loc.F("clean.confirm", list), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        _stop = new CancellationTokenSource();
+        Percent = 0;
         Busy = true;
+        Changed();
         Status = Loc.T("clean.cleaning");
+        int all = Math.Max(1, chosen.Sum(r => r.Files));
+        var culture = Loc.Instance.Localizer.Culture;
+        var progress = new Progress<int>(n =>
+        {
+            if (_stop is null) return; // a late report after the end
+            Percent = Math.Min(100, n * 100.0 / all);
+            Status = Loc.F("clean.progress", Math.Min(n, all).ToString("N0", culture), all.ToString("N0", culture));
+        });
         try
         {
-            var result = await Task.Run(() => SystemCleaner.Clean(chosen.Select(r => r.Category).ToList()));
-            Status = Loc.F("clean.done", ValueFormatter.Bytes(result.FreedBytes, Loc.Instance.Localizer.Culture), result.Deleted, result.Skipped);
+            var token = _stop.Token;
+            var result = await Task.Run(() => SystemCleaner.Clean(chosen.Select(r => r.Category).ToList(), token, progress));
+            Status = Loc.F(result.Stopped ? "clean.stopped" : "clean.done", ValueFormatter.Bytes(result.FreedBytes, Loc.Instance.Localizer.Culture), result.Deleted, result.Skipped);
             Main.ShowBanner(Status);
         }
         catch (Exception ex)
@@ -160,11 +181,20 @@ public sealed class CleanerViewModel : PageViewModel
         }
         finally
         {
+            _stop.Dispose();
+            _stop = null;
             Busy = false;
+            Changed();
         }
         string done = Status;
         await AnalyzeAsync();
         Status = done;
+    }
+
+    private void Changed()
+    {
+        foreach (string n in new[] { nameof(Cleaning), nameof(NotCleaning), nameof(Looking) }) Raise(n);
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 
     public void OnSelectionChanged() => Raise(nameof(SelectedTotal));

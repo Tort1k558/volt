@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Cleanup shows how far it is and can be stopped. With 150000 small files it takes half a minute, and until now there was neither. Stopped, it tells what has been deleted; the rest stays.
+
 ## [1.0.0-beta.3] — 2026-12-27
 
 ### Added
