@@ -160,7 +160,7 @@ jobs:
           - { fs: exfat, unit: '32K', lose: formatted }
           - { fs: exfat, unit: '1024K', lose: formatted }
           - { fs: ntfs, unit: '4096', lose: formatted }
-          - { fs: ntfs, unit: '4096', lose: formatted, large: '-Large' }
+          - { fs: ntfs, unit: '4096', lose: formatted, large: '-BigRecords' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
