@@ -18,6 +18,8 @@ public sealed class StartupItem
     public string Location { get; init; } = "";
     public bool Enabled { get; set; }
     public string Publisher { get; init; } = "";
+    /// <summary>"powershell", when that runs the real program: then the publisher of what is started is not known.</summary>
+    public string Through { get; init; } = "";
     public bool MachineWide { get; init; }
     internal RegistryHive ApprovedHive { get; init; }
     internal string ApprovedKey { get; init; } = "";
@@ -48,7 +50,7 @@ public static class StartupManager
                     {
                         Name = name, Command = command, Location = location, MachineWide = hive == RegistryHive.LocalMachine,
                         ApprovedHive = hive, ApprovedKey = $@"{Approved}\{approvedSub}",
-                        Enabled = IsEnabled(hive, $@"{Approved}\{approvedSub}", name), Publisher = PublisherOf(command),
+                        Enabled = IsEnabled(hive, $@"{Approved}\{approvedSub}", name), Publisher = PublisherOf(command), Through = ThroughOf(command),
                     });
                 }
             }
@@ -68,12 +70,13 @@ public static class StartupManager
                 {
                     string name = Path.GetFileName(file);
                     if (name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                    string target = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(file) : file;
                     list.Add(new StartupItem
                     {
                         Name = name, Command = file, Location = location, MachineWide = hive == RegistryHive.LocalMachine,
                         ApprovedHive = hive, ApprovedKey = $@"{Approved}\StartupFolder",
                         Enabled = IsEnabled(hive, $@"{Approved}\StartupFolder", name),
-                        Publisher = PublisherOf(file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(file) : file),
+                        Publisher = PublisherOf(target), Through = ThroughOf(target),
                     });
                 }
             }
@@ -182,13 +185,26 @@ public static class StartupManager
         item.Enabled = enabled;
     }
 
+    private static readonly HashSet<string> Runners = new(["powershell", "pwsh", "cmd", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "python", "pythonw", "node", "java", "javaw", "conhost", "wt"], StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, string> ScriptRunners = new(StringComparer.OrdinalIgnoreCase) { [".vbs"] = "wscript", [".js"] = "wscript", [".wsf"] = "wscript", [".bat"] = "cmd", [".cmd"] = "cmd", [".ps1"] = "powershell" };
+
+    /// <summary>
+    /// The program of Windows, or the like, that only runs a script or a library, or "". Its publisher says nothing about what is
+    /// started: a harmful script would be listed as a program of Microsoft.
+    /// </summary>
+    internal static string ThroughOf(string command)
+    {
+        string path = ExecutablePath(command), name = Path.GetFileNameWithoutExtension(path);
+        return ScriptRunners.TryGetValue(Path.GetExtension(path), out string? runner) ? runner : Runners.Contains(name) ? name.ToLowerInvariant() : "";
+    }
+
     /// <summary>Company name from the executable's version information, if the command points to a file.</summary>
     public static string PublisherOf(string command)
     {
         try
         {
             string path = ExecutablePath(command);
-            if (path.Length == 0 || !File.Exists(path)) return "";
+            if (path.Length == 0 || !File.Exists(path) || ThroughOf(command).Length > 0) return "";
             return FileVersionInfo.GetVersionInfo(path).CompanyName?.Trim() ?? "";
         }
         catch (Exception) { return ""; }

@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Startup: a script is no longer listed as a program of Microsoft.** Volt showed the publisher of PowerShell, cmd or wscript when these only ran something else, so a harmful script would have looked trustworthy. It says "unknown, through powershell" now.
 - Without administrator rights some pages told that they are needed but offered no way: "Graphics card", the search for drivers and "Stability" now have the button to restart, and "Crackling and hitches" shows one clear button instead of a grey one beside it.
 
 ## [1.0.0-beta.1] — 2026-12-27

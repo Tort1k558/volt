@@ -105,6 +105,14 @@
                     <TextBlock DockPanel.Dock="Top" Text="{Binding StartupSummary}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <DataGrid ItemsSource="{Binding StartupRows}" AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
                               AutomationProperties.Name="{i:T opt.tab.startup}">
+                        <DataGrid.Resources>
+                            <Style x:Key="MiddleCell" TargetType="TextBlock">
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                <Setter Property="Margin" Value="3,0"/>
+                            </Style>
+                        </DataGrid.Resources>
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="{i:T opt.startup.enabled}" Width="235" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -116,11 +124,11 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{i:T opt.startup.name}" Binding="{Binding Name}" Width="200" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="{i:T boot.col.delay}" Binding="{Binding Delay}" SortMemberPath="Worst" Width="Auto" MinWidth="140" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="{i:T opt.startup.publisher}" Binding="{Binding Publisher}" Width="180" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="{i:T opt.startup.location}" Binding="{Binding Location}" Width="140" IsReadOnly="True"/>
-                            <DataGridTextColumn Header="{i:T opt.startup.command}" Binding="{Binding Command}" Width="*" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="{i:T opt.startup.name}" Binding="{Binding Name}" Width="200" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Header="{i:T boot.col.delay}" Binding="{Binding Delay}" SortMemberPath="Worst" Width="Auto" MinWidth="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Header="{i:T opt.startup.publisher}" Binding="{Binding Publisher}" Width="180" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Header="{i:T opt.startup.location}" Binding="{Binding Location}" Width="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Header="{i:T opt.startup.command}" Binding="{Binding Command}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
