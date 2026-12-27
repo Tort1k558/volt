@@ -179,14 +179,14 @@ internal sealed class NtfsVolume : LostVolume
     /// The file table from before the drive was formatted, put together from its records in free space. Null when there is
     /// none, or when its files do not lie where it says (then it belonged to something else, for example a virtual disk).
     /// </summary>
-    internal static NtfsVolume? Former(IBlockSource source, IReadOnlyList<(long Offset, uint Number)> records, IReadOnlyList<long> indexes)
+    internal static NtfsVolume? Former(IBlockSource source, IReadOnlyList<(long Offset, uint Number)> records, IReadOnlyList<long> indexes, int size = FreeSweep.Record)
     {
         // Within a piece of a table the numbers count up with the place. Single matches are data that looks similar.
-        var pieces = records.GroupBy(r => r.Offset - (long)r.Number * FreeSweep.Record).ToDictionary(g => g.Key, g => g.Count());
+        var pieces = records.GroupBy(r => r.Offset - (long)r.Number * size).ToDictionary(g => g.Key, g => g.Count());
         var best = new Dictionary<uint, (long Offset, int Weight)>();
         foreach (var (offset, number) in records)
         {
-            int weight = pieces[offset - (long)number * FreeSweep.Record];
+            int weight = pieces[offset - (long)number * size];
             if (weight >= 4 && number < 200_000_000 && (!best.TryGetValue(number, out var other) || other.Weight < weight)) best[number] = (offset, weight);
         }
         if (best.Count == 0) return null;
@@ -195,21 +195,21 @@ internal sealed class NtfsVolume : LostVolume
         long next = 0;
         foreach (var (number, place) in best.OrderBy(b => b.Key))
         {
-            if (number > next) table.Add(new(-1, (number - next) * FreeSweep.Record));
-            if (table.Count > 0 && table[^1] is { Offset: >= 0 } last && last.Offset + last.Length == place.Offset) table[^1] = last with { Length = last.Length + FreeSweep.Record };
-            else table.Add(new(place.Offset, FreeSweep.Record));
+            if (number > next) table.Add(new(-1, (number - next) * size));
+            if (table.Count > 0 && table[^1] is { Offset: >= 0 } last && last.Offset + last.Length == place.Offset) table[^1] = last with { Length = last.Length + size };
+            else table.Add(new(place.Offset, size));
             next = number + 1L;
         }
 
         // Every file tells its space in bytes and in clusters, which gives the size of a cluster at that time.
         var votes = new Dictionary<int, int>();
-        var record = new byte[FreeSweep.Record];
+        var record = new byte[size];
         foreach (var place in best.Values.Where((_, i) => i % Math.Max(1, best.Count / 2000) == 0))
         {
             source.Read(place.Offset, record);
-            if (Valid(record) && ClusterOf(record) is { } size) votes[size] = votes.GetValueOrDefault(size) + 1;
+            if (Valid(record) && ClusterOf(record) is { } told) votes[told] = votes.GetValueOrDefault(told) + 1;
         }
-        var former = new NtfsVolume(source, table, votes.Count > 0 ? votes.MaxBy(v => v.Value).Key : 4096);
+        var former = new NtfsVolume(source, table, votes.Count > 0 ? votes.MaxBy(v => v.Value).Key : 4096, size);
 
         // The new table lies where the old one began and has overwritten the oldest records, often the main folders. Their
         // names are still in the lists of contents of the folders above them.
@@ -232,8 +232,8 @@ internal sealed class NtfsVolume : LostVolume
         return known >= 10 && fits * 20 < known ? null : former;
     }
 
-    private NtfsVolume(IBlockSource source, List<Extent> table, int cluster) : base(source) =>
-        (_table, Cluster, _record, _bitmap, TableBytes) = (table, cluster, FreeSweep.Record, [], table.Sum(e => e.Length));
+    private NtfsVolume(IBlockSource source, List<Extent> table, int cluster, int size) : base(source) =>
+        (_table, Cluster, _record, _bitmap, TableBytes) = (table, cluster, size, [], table.Sum(e => e.Length));
 
     /// <summary>Only in a table that is no longer in use: folders by number, from lists of contents.</summary>
     private Dictionary<int, LostFolderRecord>? _names;

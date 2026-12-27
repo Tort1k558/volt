@@ -135,8 +135,9 @@ public sealed class FileRecovery : IDisposable
         volume.OnFilms = p => progress?.Report(new("films", p, files.Count));
         volume.FilmPatience = options.FilmPatience;
         var table = volume.Deleted(p => progress?.Report(new("table", p, files.Count)), token);
-        if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
+        foreach (var (records, size) in sweep is null ? [] : new[] { (sweep.Records, FreeSweep.Record), (sweep.LargeRecords, FreeSweep.LargeRecord) })
         {
+            if (NtfsVolume.Former(source, records, sweep!.Indexes, size) is not { } former) continue;
             former.OnlyPersonal = volume.OnlyPersonal;
             var present = table.Concat(inside.Select(x => x.Here)).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             table.AddRange(former.All(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));

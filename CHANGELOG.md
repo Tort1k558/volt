@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - File recovery: of several lost partitions, one that began more than a gigabyte behind the last one found was passed over without a word. The rest of the room is offered for searching now.
 - File recovery in room without a partition, and in the copy of a whole disk: partitions met on the way are opened, so their files come back with names and folders and not only by their content. With several partitions each has a folder of its own.
+- File recovery after formatting: NTFS drives with large records ("format /L", used for backups and very large files) gave nothing back by name.
 
 ## [1.0.0-beta.5] — 2026-12-28
 
