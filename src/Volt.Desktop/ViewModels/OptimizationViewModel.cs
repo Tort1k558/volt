@@ -133,7 +133,7 @@ public sealed class StartupRow : ObservableObject
     public void RefreshTexts() => RaiseAll();
     public StartupItem Item { get; }
     public string Name => Item.DisplayName;
-    public string Publisher => Item.Publisher.Length > 0 ? Item.Publisher : "—";
+    public string Publisher => Item.Publisher.Length > 0 ? Item.Publisher : Item.Through.Length > 0 ? Loc.F("opt.startup.through", Item.Through) : "—";
     public string Location => Item.Location;
     public string Command => Item.Command;
     public bool CanChange => !Item.MachineWide || _owner.Elevated;
