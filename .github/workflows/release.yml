@@ -47,13 +47,14 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart("v")
-          $prerelease = if ($version -match '-alpha') { '--prerelease' } else { '' }
+          # An empty text would be taken for the name of a file.
+          $more = @(); if ($version -match '-alpha') { $more += '--prerelease' }
           gh release create "${{ github.ref_name }}" `
             "artifacts/Volt-$version-win-x64.zip" `
             "artifacts/Volt-$version-win-x64.zip.sha256" `
             "artifacts/volt-cli-$version-win-x64.zip" `
             "artifacts/volt-cli-$version-win-x64.zip.sha256" `
-            --title "Volt $version" --notes-file release-notes.md $prerelease
+            --title "Volt $version" --notes-file release-notes.md @more
 
       # Signed by GitHub: proves that the package was built from this repository at this commit.
       # Check it with: gh attestation verify Volt-<version>-win-x64.zip --repo Tort1k558/volt
