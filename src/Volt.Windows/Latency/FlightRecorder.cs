@@ -22,6 +22,8 @@ public sealed class FlightRecorder : IDisposable
     private readonly int _bufferMb;
     private readonly object _lock = new();
     private TraceEventSession? _session;
+    /// <summary>Started and not stopped since. Without a session all the same, it was ended from outside or could not be opened.</summary>
+    private bool _wanted;
 
     public FlightRecorder(int bufferMb = 256) => _bufferMb = bufferMb;
 
@@ -32,6 +34,7 @@ public sealed class FlightRecorder : IDisposable
     {
         lock (_lock)
         {
+            _wanted = true;
             if (_session is not null) return;
             // Creating a session under the same name replaces one left by a crash.
             var session = new TraceEventSession(SessionName) { StopOnDispose = true, CircularBufferMB = _bufferMb };
@@ -50,7 +53,7 @@ public sealed class FlightRecorder : IDisposable
 
     public void Stop()
     {
-        lock (_lock) { _session?.Dispose(); _session = null; }
+        lock (_lock) { _wanted = false; _session?.Dispose(); _session = null; }
     }
 
     /// <summary>Writes the buffer to a file; recording continues with an empty buffer. Null when nothing is recorded.</summary>
@@ -59,15 +62,34 @@ public sealed class FlightRecorder : IDisposable
         RawTrace trace;
         lock (_lock)
         {
-            if (_session is null) return null;
+            if (_session is null)
+            {
+                // This moment is lost, the next one need not be.
+                if (_wanted) Again();
+                return null;
+            }
             var at = DateTime.UtcNow;
-            _session.SetFileName(file);
-            trace = new(file, Owners(), at);
-            _session.Dispose();
-            _session = null;
+            try
+            {
+                _session.SetFileName(file);
+                trace = new(file, Owners(), at);
+            }
+            catch
+            {
+                // Another program, perhaps a second Volt, has ended the session.
+                Again();
+                throw;
+            }
+            Again();
         }
-        try { Start(); } catch (Exception) { /* the saved part still has its value; Running tells the rest */ }
         return trace;
+    }
+
+    private void Again()
+    {
+        try { _session?.Dispose(); } catch (Exception) { /* it is gone already */ }
+        _session = null;
+        try { Start(); } catch (Exception) { /* what was saved still has its value; the next saving tries again */ }
     }
 
     /// <summary>Saves to a temporary file, reads it and deletes it.</summary>
