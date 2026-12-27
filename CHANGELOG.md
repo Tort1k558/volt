@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - **With a graphics card of AMD, Volt could be ended by Windows when the driver was restarted,** for example after a game had crashed: just when the recording is needed. A fault of the sensor library (LibreHardwareMonitor #2721). Volt now looks before it reads, shows no values for a moment and opens the card anew.
 - USB sticks are asked for their state only once, when the sensors are opened. Some drop off the PC when they are asked again and again (LibreHardwareMonitor #2698).
+- The reasons for stutters were missing for the rest of a game when something, for example a second Volt, had ended the trace of Windows they come from. The trace is opened anew now.
 - When PresentMon, which tells Volt of the frames, ended by itself during a game, the rest of the recording had no FPS. It is started anew now, at most every 30 seconds.
 - When somebody without administrator rights enters the password of another account, Volt runs as that other person, and Windows settings, startup programs, cleanup and recordings are theirs. Volt says so now, and how to reach one's own. The start with Windows is refused there, as it would be set up for the wrong person.
 
