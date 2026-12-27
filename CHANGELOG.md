@@ -11,8 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The reasons for stutters were missing for the rest of a game when something, for example a second Volt, had ended the trace of Windows they come from. The trace is opened anew now.
 - When PresentMon, which tells Volt of the frames, ended by itself during a game, the rest of the recording had no FPS. It is started anew now, at most every 30 seconds.
 - When somebody without administrator rights enters the password of another account, Volt runs as that other person, and Windows settings, startup programs, cleanup and recordings are theirs. Volt says so now, and how to reach one's own. The start with Windows is refused there, as it would be set up for the wrong person.
+- Home: the button "All checks" no longer grows over several lines.
 
 ### Tested
+- With a Radeon RX 6700 XT the sensors are the same as before, 116 of 126 with values.
 - On servers: reading a block of memory that was taken away ends a .NET program, and the look beforehand notices it; the trace of Windows ended twice, of seven stutters the old version kept none and this one five; a second administrator starts Volt on the desktop of somebody else and is told so. A stand-in for PresentMon that ends by itself is started anew.
 - Not tested: a real restart of the AMD driver, and a USB stick that drops off when it is asked.
 
