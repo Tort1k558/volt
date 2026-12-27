@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- When somebody without administrator rights enters the password of another account, Volt runs as that other person, and Windows settings, startup programs, cleanup and recordings are theirs. Volt says so now, and how to reach one's own. The start with Windows is refused there, as it would be set up for the wrong person.
+
 ## [1.0.0-beta.4] — 2026-12-27
 
 ### Added

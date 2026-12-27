@@ -206,6 +206,10 @@
                 </DockPanel>
             </Border>
             <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="16,12,16,0"
+                    Visibility="{Binding StrangerText, Converter={StaticResource Visible}}">
+                <TextBlock Text="{Binding StrangerText}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+            </Border>
+            <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="16,12,16,0"
                     Visibility="{Binding HasBanner, Converter={StaticResource Visible}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DismissBannerCommand}" Padding="8,2" MinHeight="0"
