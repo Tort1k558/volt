@@ -18,6 +18,8 @@ public sealed record CrashFacts
     public long CpuTestErrors { get; init; }
     public DateTime? LastTestUtc { get; init; }
     public long GpuTestErrors { get; init; }
+    /// <summary>Hardware errors that Windows logged for the drive it runs from; null when there were none or nobody could look.</summary>
+    public (string Model, int Count, DateTime LastUtc)? SystemDriveErrors { get; init; }
 }
 
 /// <summary>One observed fact. Key is a localisation suffix ("inv.ev.&lt;key&gt;").</summary>
@@ -126,8 +128,16 @@ public static class CrashInvestigator
             if (store > 0) evidence.Add(new("store", store));
             if (process > 0) evidence.Add(new("process", process));
             var steps = new List<CrashStep> { new("disk.health", "nav.disks", false) };
+            int logged = 0;
+            // A hint, no more: it adds to blue screens that point to a drive and accuses nothing by itself.
+            if (facts.SystemDriveErrors is { Count: >= 2 } d && page + hibernation + store + process > 0)
+            {
+                evidence.Add(new("driveErrors", d.Model, d.Count, d.LastUtc));
+                steps.Insert(0, new("disk.copy", "", false));
+                logged = 2;
+            }
             if (hibernation > 0 && facts.HibernationEnabled) steps.Add(new("hiber.off", "nav.space", true));
-            Add("storage", page * 4 + hibernation + store + process, evidence, steps);
+            Add("storage", page * 4 + hibernation + store + process + logged, evidence, steps);
         }
 
         {

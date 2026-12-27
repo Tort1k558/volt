@@ -25,6 +25,7 @@ public static class PcReport
         var configuration = (await Task.Run(main.SystemPage.BuildSections)).ToList();
         string printer = Loc.Instance.Localizer.Has("device.cat.Printer") ? Loc.T("device.cat.Printer") : "Printer";
         foreach (var s in configuration) s.Rows.RemoveAll(row => row.Name == printer);
+        string[] bluetooth = await Task.Run(PrivateData.BluetoothNames);
 
         // Health check.
         var health = new InfoSection(Loc.T("nav.health"), "");
@@ -120,15 +121,15 @@ public static class PcReport
         }
         sections.Add(changes);
 
-        return Html(sections, configuration.Where(s => s.Rows.Count > 0).ToList());
+        return Html(sections, configuration.Where(s => s.Rows.Count > 0).ToList(), bluetooth);
 
         // The name of a recording is what the user has typed; the program tells enough.
         string Game(long id) => services.Database.FramesApp(id) is { Length: > 0 } app ? app : "—";
     }
 
-    private static string Html(List<InfoSection> sections, List<InfoSection> configuration)
+    private static string Html(List<InfoSection> sections, List<InfoSection> configuration, string[] bluetooth)
     {
-        static string E(string s) => WebUtility.HtmlEncode(PrivateData.Clean(s));
+        string E(string s) => WebUtility.HtmlEncode(PrivateData.Clean(PrivateData.Clean(s, bluetooth)));
         var sb = new StringBuilder();
         sb.Append("<!DOCTYPE html><html lang=\"").Append(E(Loc.Instance.Language)).Append("\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Volt — ").Append(E(Loc.T("report.pc.title"))).Append("</title><style>")
           .Append(":root{color-scheme:light dark}body{font:14px/1.5 \"Segoe UI\",system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px}")

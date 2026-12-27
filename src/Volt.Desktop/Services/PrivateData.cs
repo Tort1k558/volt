@@ -19,6 +19,29 @@ internal static partial class PrivateData
 
     public static string Clean(string text) => Clean(text, Environment.UserName, Environment.MachineName, Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
 
+    /// <summary>
+    /// Names of Bluetooth devices. Phones and headphones name themselves after their owner, and sound devices carry that name on.
+    /// </summary>
+    public static string[] BluetoothNames()
+    {
+        var names = new List<string>();
+        try
+        {
+            using var search = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", @"SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE PNPDeviceID LIKE 'BTH%'");
+            using var found = search.Get();
+            foreach (System.Management.ManagementBaseObject o in found)
+                using (o) if (IsPaired(o["PNPDeviceID"] as string) && o["Name"] is string { Length: >= 3 } name) names.Add(name.Trim());
+        }
+        catch (Exception) { /* then the other rules must do */ }
+        return Longest(names);
+    }
+
+    /// <summary>A device of somebody ("BTHENUM\DEV_…"), not the radio or a service of Windows.</summary>
+    internal static bool IsPaired(string? id) => id is not null && (id.StartsWith(@"BTHENUM\DEV_", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"BTHLE\DEV_", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>"AirPods Pro of Ann" before "AirPods Pro", or the rest of the longer name would stay.</summary>
+    internal static string[] Longest(IEnumerable<string> names) => [.. names.Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(n => n.Length)];
+
     internal static string Clean(string text, params string[] names)
     {
         if (text.Length == 0) return text;

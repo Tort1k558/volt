@@ -43,6 +43,20 @@ public class CrashInvestigatorTests
     }
 
     [Fact]
+    public void Errors_of_the_drive_add_to_a_suspicion_but_make_none()
+    {
+        var facts = new CrashFacts { SystemDriveErrors = ("ARDOR", 3, new DateTime(2026, 12, 23, 0, 0, 0, DateTimeKind.Utc)) };
+        Assert.Empty(CrashInvestigator.Build([], facts));
+        Assert.DoesNotContain(CrashInvestigator.Build([Crash(0x116)], facts), s => s.Id == "storage");
+        int Score(CrashFacts f) => CrashInvestigator.Build(Real, f).Single(s => s.Id == "storage").Score;
+        Assert.Equal(2, Score(facts) - Score(new CrashFacts()));
+        Assert.Equal(Score(new CrashFacts()), Score(new CrashFacts { SystemDriveErrors = ("ARDOR", 1, DateTime.UtcNow) }));
+        var storage = CrashInvestigator.Build(Real, facts).Single(s => s.Id == "storage");
+        Assert.Contains(storage.Evidence, e => e.Key == "driveErrors");
+        Assert.Equal("disk.copy", storage.Steps[0].Id);
+    }
+
+    [Fact]
     public void A_driver_named_by_dumps_leads()
     {
         var suspects = CrashInvestigator.Build([Crash(0xD1, driver: "bad.sys"), Crash(0x3B, driver: "bad.sys"), Crash(0x1A)], new CrashFacts { Dumps = 3 });

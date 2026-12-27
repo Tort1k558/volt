@@ -75,6 +75,19 @@ public static partial class DiskErrors
         return list;
     }
 
+    /// <summary>The same for the drive Windows runs from. The drives are only asked when there are errors at all.</summary>
+    public static (string Model, int Count, DateTime LastUtc)? OfSystemDrive(int days = 90)
+    {
+        try
+        {
+            if (Read(days) is not { Count: > 0 } errors || Seen() is not { Count: > 0 } seen) return null;
+            string system = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:").TrimEnd('\\');
+            var own = DiskDetails.Read().Where(d => d.Volumes.Contains(system, StringComparer.OrdinalIgnoreCase)).Select(d => d.Model);
+            return OfConnected(errors, seen, own) is [var first, ..] ? first : null;
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Errors reported by the hardware of drives that are connected now, by model.</summary>
     public static List<(string Model, int Count, DateTime LastUtc)> OfConnected(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen, IEnumerable<string> connected)
     {

@@ -2491,5 +2491,9 @@
   "opt.startup.through": "through {0}",
   "health.disk.logged.title": "{0}: Windows logged hardware errors",
   "health.disk.logged.detail": "In 90 days: {1}, the last one {2}. The drive’s own counters can look fine all the same.",
-  "health.disk.logged.advice": "Back up what matters on it. A cable, the slot or the power can be behind it, too; if new errors come, replace the drive."
+  "health.disk.logged.advice": "Back up what matters on it. A cable, the slot or the power can be behind it, too; if new errors come, replace the drive.",
+  "inv.ev.driveErrors": "Windows logged hardware errors of the drive it runs from: {1}, the last one {2}.",
+  "inv.ev.driveErrors.hint": "Drive: {0}",
+  "inv.step.disk.copy": "Back up what matters on the Windows drive",
+  "inv.step.disk.copy.why": "It is not proved that the drive is failing, but a copy costs little and a lost drive a lot."
 }
