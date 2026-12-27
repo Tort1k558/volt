@@ -56,7 +56,9 @@ public sealed partial class StressViewModel : PageViewModel
     public bool Running => _test is not null;
     public bool NotRunning => _test is null;
     public bool TemperatureAvailable => Services.CpuTemperature() is not null;
-    public string TemperatureNote => TemperatureAvailable ? Loc.T("stress.tempActive") : Loc.T("stress.tempMissing");
+    public string TemperatureNote => TemperatureAvailable ? Loc.T("stress.tempActive") : Loc.T(Services.Elevated ? "stress.tempMissing" : "stress.tempMissing.admin");
+    public bool RestartHelps => !Services.Elevated && !TemperatureAvailable && SelectedProfile?.Id != "gpu";
+    public RelayCommand RestartAdminCommand => Main.Overview.RestartElevatedCommand;
 
     public string State { get => _state; private set => Set(ref _state, value); }
     public string Elapsed { get => _elapsed; private set => Set(ref _elapsed, value); }
@@ -261,7 +263,7 @@ public sealed partial class StressViewModel : PageViewModel
         Gpu.Tick();
         TickProfile();
         Raise(nameof(RecordingBlocks));
-        Raise(nameof(ProfileNote));
+        Raise(nameof(ProfileNote)); Raise(nameof(RestartHelps));
         if (!Main.SensorsReady) return;
         var hub = Services.Hub;
         long now = hub.Live.LastOffsetMs;

@@ -37,6 +37,7 @@ public sealed class OverclockViewModel : PageViewModel
     // ---- Graphics card ----
     public bool HasGpuTuning => _gpu is not null;
     public bool NeedsAdmin => !Services.Elevated && HasGpuTuning;
+    public RelayCommand RestartAdminCommand => Main.Overview.RestartElevatedCommand;
     /// <summary>Looked, and there is nothing to set here: then the page leads to what works with every card.</summary>
     public bool NoTuning { get; private set; }
     public RelayCommand SensorsCommand => _sensors ??= new RelayCommand(() => Main.Navigate(Main.Sensors));

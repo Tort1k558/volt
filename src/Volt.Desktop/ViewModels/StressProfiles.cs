@@ -150,7 +150,7 @@ public sealed partial class StressViewModel
             foreach (var p in Profiles) p.IsSelected = p == value;
             _profile = value;
             Raise();
-            Raise(nameof(ProfileNote));
+            Raise(nameof(ProfileNote)); Raise(nameof(RestartHelps));
         }
     }
 
@@ -323,6 +323,6 @@ public sealed partial class StressViewModel
     {
         foreach (var p in Profiles) p.Refresh();
         foreach (var c in Components) c.Refresh();
-        Raise(nameof(ProfileNote));
+        Raise(nameof(ProfileNote)); Raise(nameof(RestartHelps));
     }
 }

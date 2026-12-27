@@ -27,7 +27,8 @@
                         </Border>
                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                             <Button Content="{i:T drvupd.install}" Command="{Binding InstallCommand}" Margin="8,0,0,4" Visibility="{Binding HasOffers, Converter={StaticResource Visible}}"/>
-                            <Button Content="{i:T drvupd.search}" Command="{Binding SearchCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="8,0,0,4"/>
+                            <Button Content="{i:T drvupd.search}" Command="{Binding SearchCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="8,0,0,4" Visibility="{Binding NeedsAdmin, Converter={StaticResource Hidden}}"/>
+                            <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="8,0,0,4" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
                         </WrapPanel>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="{i:T drvupd.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
