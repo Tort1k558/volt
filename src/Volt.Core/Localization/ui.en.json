@@ -2488,5 +2488,5 @@
   "health.crash.program.detail": "Crashes in the log of the last 3 days: {1}. This is hardly a fault of the PC when only this program does it.",
   "health.crash.program.advice": "Update or reinstall it. If you do not need it, remove it from startup. \"Crashes\" shows where it fails.",
   "stress.tempMissing.admin": "The temperature of the processor cannot be read now, so Volt would not stop the check when it gets too hot.",
-  "opt.startup.through": "unknown, through {0}"
+  "opt.startup.through": "through {0}"
 }

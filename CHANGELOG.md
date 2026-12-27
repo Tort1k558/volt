@@ -3,11 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.2] — 2026-12-27
 
 ### Fixed
-- **Startup: a script is no longer listed as a program of Microsoft.** Volt showed the publisher of PowerShell, cmd or wscript when these only ran something else, so a harmful script would have looked trustworthy. It says "unknown, through powershell" now.
+- **Startup: a script is no longer listed as a program of Microsoft.** Volt showed the publisher of PowerShell, cmd or wscript when these only ran something else, so a harmful script would have looked trustworthy. It says "through powershell" now.
 - Without administrator rights some pages told that they are needed but offered no way: "Graphics card", the search for drivers and "Stability" now have the button to restart, and "Crackling and hitches" shows one clear button instead of a grey one beside it.
+
+### Tested
+- Every page and every button of "What happened?" of a fresh installation without administrator rights, looked at in pictures; the changed ones also with these rights.
+
+### По-русски
+- **«Автозагрузка»: скрипт больше не подписан как программа Microsoft.** Раньше Volt показывал издателя PowerShell, через который скрипт запущен, и вредный скрипт выглядел бы надёжным. Теперь там «через powershell».
+- **Без прав администратора больше нет тупиков:** «Видеокарта», поиск драйверов и «Стабильность» предлагают кнопку перезапуска, а в «Треске и рывках» осталась одна понятная кнопка.
 
 ## [1.0.0-beta.1] — 2026-12-27
 
