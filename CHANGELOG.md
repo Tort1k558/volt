@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **The check of the PC names a drive whose hardware has reported errors to Windows** (twice and more in 90 days). Volt had left out this very entry of the log (disk 154), and the counters of the drive itself can look fine at the same time. Needs administrator rights.
+
+### Fixed
+- Mounted image files (.vhd, .iso) no longer count as errors of a drive: Windows logs one whenever they are taken out. The report of a PC showed 206 of them as "Disk I/O error".
+
 ## [1.0.0-beta.2] — 2026-12-27
 
 ### Fixed

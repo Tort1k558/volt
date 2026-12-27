@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.Eventing.Reader;
+using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
 using Volt.Core.Model;
 
@@ -7,7 +7,7 @@ namespace Volt.Windows.Inventory;
 /// <summary>
 /// Picks a fixed whitelist of hardware-related records from the Windows System log for the time of a session.
 /// Only the provider, the event id and the time are kept; message text, which may contain device paths or names,
-/// is never read.
+/// is never read. Of errors of drives the number of the drive is looked at, to leave out mounted image files.
 /// </summary>
 public static class SystemEventCollector
 {
@@ -19,7 +19,7 @@ public static class SystemEventCollector
         new("Microsoft-Windows-WHEA-Logger", [1, 18, 20], "winlog.whea-fatal", Severity.Critical),
         new("Microsoft-Windows-Kernel-Processor-Power", [37], "winlog.cpu-firmware-limit", Severity.Warning),
         new("Display", [4101], "winlog.display-reset", Severity.Warning),
-        new("disk", [7, 11, 51, 153], "winlog.disk-error", Severity.Warning),
+        new("disk", [7, 11, 51, 153, 154], "winlog.disk-error", Severity.Warning),
         new("Microsoft-Windows-Resource-Exhaustion-Detector", [2004], "winlog.low-memory", Severity.Warning),
         new("Microsoft-Windows-Kernel-Power", [42], "winlog.sleep", Severity.Info),
         new("Microsoft-Windows-Kernel-Power", [107], "winlog.resume", Severity.Info),
@@ -43,12 +43,14 @@ public static class SystemEventCollector
         try
         {
             using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName, query));
+            List<DiskSeen>? drives = null;
             while (result.Count < maxEvents && reader.ReadEvent() is { } record)
             {
                 using (record)
                 {
                     var known = Whitelist.FirstOrDefault(k => k.Provider == record.ProviderName && k.Ids.Contains(record.Id));
                     if (known is null || record.TimeCreated is null) continue;
+                    if (known.Provider == "disk" && DiskErrors.Which(drives ??= DiskErrors.Seen(), DiskErrors.NumberOf(record), record.TimeCreated.Value.ToUniversalTime()) is { } drive && DiskErrors.Virtual(drive.Bus)) continue;
                     long utcMs = new DateTimeOffset(record.TimeCreated.Value.ToUniversalTime()).ToUnixTimeMilliseconds();
                     long offset = OffsetAt(frameUtcMs, frameOffsetsMs, utcMs);
                     var ev = new SessionEvent

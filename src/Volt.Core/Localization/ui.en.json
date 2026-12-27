@@ -2488,5 +2488,8 @@
   "health.crash.program.detail": "Crashes in the log of the last 3 days: {1}. This is hardly a fault of the PC when only this program does it.",
   "health.crash.program.advice": "Update or reinstall it. If you do not need it, remove it from startup. \"Crashes\" shows where it fails.",
   "stress.tempMissing.admin": "The temperature of the processor cannot be read now, so Volt would not stop the check when it gets too hot.",
-  "opt.startup.through": "through {0}"
+  "opt.startup.through": "through {0}",
+  "health.disk.logged.title": "{0}: Windows logged hardware errors",
+  "health.disk.logged.detail": "In 90 days: {1}, the last one {2}. The drive’s own counters can look fine all the same.",
+  "health.disk.logged.advice": "Back up what matters on it. A cable, the slot or the power can be behind it, too; if new errors come, replace the drive."
 }
