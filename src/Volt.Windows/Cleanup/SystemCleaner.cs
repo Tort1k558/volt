@@ -38,6 +38,8 @@ public sealed class CleanEstimate
 
 public sealed class CleanResult
 {
+    /// <summary>Ended early because the user asked for it.</summary>
+    public bool Stopped { get; set; }
     public long FreedBytes { get; set; }
     public int Deleted { get; set; }
     /// <summary>Files that were in use or protected and were left alone.</summary>
@@ -156,15 +158,24 @@ public static class SystemCleaner
         return list;
     }
 
-    public static CleanResult Clean(IEnumerable<CleanCategory> categories, CancellationToken cancellation = default) => Clean(categories, null, cancellation);
+    /// <summary>Deletes the files of the categories. Asked to stop, it ends at once and tells what has been deleted until then.</summary>
+    /// <param name="progress">Files done, deleted or left out; called a few times a second.</param>
+    public static CleanResult Clean(IEnumerable<CleanCategory> categories, CancellationToken cancellation = default, IProgress<int>? progress = null) => Clean(categories, null, cancellation, progress: progress);
 
     /// <param name="listed">For tests: called when the list is made and nothing has been deleted yet.</param>
-    internal static CleanResult Clean(IEnumerable<CleanCategory> categories, Action? listed, CancellationToken cancellation = default, Func<string, bool>? runs = null)
+    internal static CleanResult Clean(IEnumerable<CleanCategory> categories, Action? listed, CancellationToken cancellation = default, Func<string, bool>? runs = null, IProgress<int>? progress = null)
     {
         var result = new CleanResult();
+        long told = Environment.TickCount64;
+        void Tell()
+        {
+            if (progress is null || Environment.TickCount64 - told < 200) return;
+            told = Environment.TickCount64;
+            progress.Report(result.Deleted + result.Skipped);
+        }
         foreach (var category in categories)
         {
-            cancellation.ThrowIfCancellationRequested();
+            if (cancellation.IsCancellationRequested) break;
             if (category.NotNow?.Invoke() == true) continue;
             var c = Free(category, runs).Free; // asked again: a browser may have been opened since the analysis
             if (c.IsRecycleBin)
@@ -175,17 +186,22 @@ public static class SystemCleaner
                 continue;
             }
             var folders = c.Recursive ? c.Roots.SelectMany(root => OldFolders(root, c.MinAgeHours)).ToList() : [];
-            var units = EnumerateTargets(c, cancellation).ToList().GroupBy(f => c.MinAgeHours > 0 && TopFolder(c.Roots, f.FullName) is { Length: > 0 } top ? top : f.FullName, StringComparer.OrdinalIgnoreCase);
+            List<FileInfo> targets;
+            try { targets = EnumerateTargets(c, cancellation).ToList(); }
+            catch (OperationCanceledException) { break; } // nothing of this category has been touched yet
+            var units = targets.GroupBy(f => c.MinAgeHours > 0 && TopFolder(c.Roots, f.FullName) is { Length: > 0 } top ? top : f.FullName, StringComparer.OrdinalIgnoreCase);
             listed?.Invoke();
             var real = c.Roots.Select(SafeDelete.RealPath).OfType<string>().ToList();
             var emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var unit in units)
             {
-                cancellation.ThrowIfCancellationRequested();
+                if (cancellation.IsCancellationRequested) break;
                 // One file in use means that the program is running, and it needs the files next to it as well.
-                if (unit.Count() > 1 && unit.Any(InUse)) { result.Skipped += unit.Count(); continue; }
+                if (unit.Count() > 1 && unit.Any(f => cancellation.IsCancellationRequested || InUse(f))) { if (cancellation.IsCancellationRequested) break; result.Skipped += unit.Count(); Tell(); continue; }
                 foreach (var f in unit)
                 {
+                    if (cancellation.IsCancellationRequested) break;
+                    Tell();
                     if (SafeDelete.File(f.FullName, real)) { result.FreedBytes += f.Length; result.Deleted++; emptied.Add(TopPath(c.Roots, f.FullName)); }
                     else result.Skipped++;
                 }
@@ -194,6 +210,7 @@ public static class SystemCleaner
             // few rights; made anew by anybody else it would lack the permission they need.
             RemoveEmpty(folders.Where(d => TopPath(c.Roots, Path.Combine(d, "x")) is { Length: > 0 } top && emptied.Contains(top) && !Path.GetFileName(top).Equals("Low", StringComparison.OrdinalIgnoreCase)));
         }
+        result.Stopped = cancellation.IsCancellationRequested;
         return result;
     }
 

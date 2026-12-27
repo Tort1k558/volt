@@ -179,4 +179,32 @@ public class CleanerSafetyTests : IDisposable
     [InlineData(@"D:\Work\2024", false)]
     [InlineData("Temp", false)]
     public void Only_a_real_temporary_folder_is_cleaned(string path, bool ok) => Assert.Equal(ok, SystemCleaner.TempRoot(path) is not null);
+
+    [Fact]
+    public void Stopped_in_the_middle_it_tells_what_is_gone_and_leaves_the_rest()
+    {
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "volt-stop-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            for (int i = 0; i < 400; i++) System.IO.File.WriteAllBytes(System.IO.Path.Combine(root, i + ".tmp"), new byte[10]);
+            var category = new CleanCategory("t", [root]);
+            using var before = new CancellationTokenSource();
+            before.Cancel();
+            var none = SystemCleaner.Clean([category], before.Token);
+            Assert.True(none.Stopped);
+            Assert.Equal((0, 400), (none.Deleted, System.IO.Directory.GetFiles(root).Length));
+
+            // Stopped after the list has been made: nothing was deleted, and it does not throw.
+            using var late = new CancellationTokenSource();
+            var some = SystemCleaner.Clean([category], late.Cancel, late.Token);
+            Assert.True(some.Stopped);
+            Assert.Equal(400 - some.Deleted, System.IO.Directory.GetFiles(root).Length);
+
+            var all = SystemCleaner.Clean([category]);
+            Assert.False(all.Stopped);
+            Assert.Empty(System.IO.Directory.GetFiles(root));
+        }
+        finally { System.IO.Directory.Delete(root, true); }
+    }
 }
