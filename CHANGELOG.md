@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **With a graphics card of AMD, Volt could be ended by Windows when the driver was restarted,** for example after a game had crashed: just when the recording is needed. A fault of the sensor library (LibreHardwareMonitor #2721). Volt now looks before it reads, shows no values for a moment and opens the card anew.
+- USB sticks are asked for their state only once, when the sensors are opened. Some drop off the PC when they are asked again and again (LibreHardwareMonitor #2698).
+
 ## [1.0.0-beta.4] — 2026-12-27
 
 ### Added

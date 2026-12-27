@@ -32,6 +32,8 @@ public sealed class LhmSource : ISensorSource
         public (bool Good, bool Turned) BeforeSleep { get; set; }
     }
 
+    internal static bool LeaveAlone(int bus, double? temperature) => bus == 7 && temperature is not > 0; // 7 = USB
+
     /// <summary>
     /// The library asks a drive for all its SMART values at every update, only to tell its speed as well. Volt takes the speed
     /// from the counters of Windows every second and bothers the drive itself seldom.
@@ -45,6 +47,11 @@ public sealed class LhmSource : ISensorSource
         private DriveSpeed? _speed;
         private bool _outdated;
         public DriveSpeed? Speed { get { lock (_lock) return _speed; } }
+        /// <summary>
+        /// A drive on USB without a temperature, as nearly every stick is. Asking it for more brings nothing, and some sticks drop
+        /// off the PC when they are asked (LibreHardwareMonitor #2698), perhaps while somebody copies or recovers files.
+        /// </summary>
+        private bool Mute { get; } = hardware is LibreHardwareMonitor.Hardware.Storage.StorageDevice { Storage: var s } && LeaveAlone((int)s.BusType, s.Smart?.Temperature);
         /// <summary>Not asked for so long that its temperature says nothing any more.</summary>
         public bool Outdated { get { lock (_lock) return _outdated; } }
 
@@ -55,7 +62,7 @@ public sealed class LhmSource : ISensorSource
             var speed = count is { } b && _last is { } a ? DriveSpeed.Between(a, b) : null;
             _last = count;
             lock (_lock) _speed = speed;
-            if (_rhythm.Due(now, count)) try { if (hardware is not LibreHardwareMonitor.Hardware.Storage.StorageDevice drive || !QuietDrive.Update(drive)) hardware.Update(); } catch (Exception) { /* old values, see Poll */ }
+            if (!Mute && _rhythm.Due(now, count)) try { if (hardware is not LibreHardwareMonitor.Hardware.Storage.StorageDevice drive || !QuietDrive.Update(drive)) hardware.Update(); } catch (Exception) { /* old values, see Poll */ }
             lock (_lock) _outdated = _rhythm.Outdated(now);
         }
 
@@ -119,6 +126,21 @@ public sealed class LhmSource : ISensorSource
         return _hardware.Any(h => h.HardwareType == HardwareType.GpuNvidia);
     }
 
+    private TimeSpan? _amdLost, _amdTried;
+
+    /// <summary>The driver of AMD has been restarted: the card is opened anew as soon as the driver has had a moment for itself.</summary>
+    /// <returns>True while there are no values.</returns>
+    private bool AmdLost(TimeSpan now)
+    {
+        bool Lost() => _hardware.Any(h => h.HardwareType == HardwareType.GpuAmd && !AmdLog.Readable(h));
+        if (!Lost()) { _amdLost = null; return false; }
+        _amdLost ??= now;
+        if (now - _amdLost < TimeSpan.FromSeconds(5) || now - _amdTried < TimeSpan.FromSeconds(30)) return true;
+        _amdTried = now;
+        OpenCardsAnew();
+        return Lost();
+    }
+
     private bool OpenBatteriesAnew()
     {
         Reopen(DeviceKind.Battery, (c, on) => c.IsBatteryEnabled = on);
@@ -139,7 +161,7 @@ public sealed class LhmSource : ISensorSource
         foreach (var h in _computer.Hardware.Where(h => MapDevice(h.HardwareType) == kind).ToList())
         {
             _hardware.Add(h);
-            try { h.Update(); } catch (Exception) { /* its sensors stay without values */ }
+            try { if (AmdLog.Readable(h)) h.Update(); } catch (Exception) { /* its sensors stay without values */ }
             foreach (var s in h.Sensors) found[s.Identifier.ToString()] = s;
         }
         foreach (var e in _entries.Where(e => MapDevice(e.Sensor.Hardware.HardwareType) == kind)) e.Now = found.GetValueOrDefault(e.Sensor.Identifier.ToString());
@@ -411,6 +433,7 @@ public sealed class LhmSource : ISensorSource
             _batteryLeft = advice == RestartWatch.Advice.Leave;
             if (advice == RestartWatch.Advice.OpenAnew) _battery.Opened(OpenBatteriesAnew());
         }
+        bool amdLost = AmdLost(clock);
         foreach (var hardware in _hardware)
         {
             if (_batteryLeft && hardware.HardwareType == HardwareType.Battery) continue;
@@ -419,7 +442,7 @@ public sealed class LhmSource : ISensorSource
             try
             {
                 // AMD graphics sensors go through atiadlxx.dll, which graphics-card tuning uses too.
-                if (hardware.HardwareType == HardwareType.GpuAmd) { lock (Volt.Core.NativeGate.AmdDisplayLibrary) hardware.Update(); }
+                if (hardware.HardwareType == HardwareType.GpuAmd) { lock (Volt.Core.NativeGate.AmdDisplayLibrary) if (AmdLog.Readable(hardware)) hardware.Update(); else amdLost = true; }
                 else hardware.Update();
             }
             catch (Exception) { /* its sensors keep old values and are caught by plausibility checks below */ }
@@ -436,6 +459,7 @@ public sealed class LhmSource : ISensorSource
             if (entry.Drive is not null && overdue > (entry.Kind is MetricKind.Temperature or MetricKind.Level or MetricKind.Data ? 30 : 3)) { sink.Add(i, SampleStatus.ReadError); continue; }
             if (entry is { Drive.Outdated: true, Kind: MetricKind.Temperature }) { sink.Add(i, SampleStatus.Stale); continue; }
             if (resting && entry.Sensor.Hardware == _secondAtFirst || left && entry.Sensor.Hardware.HardwareType == HardwareType.GpuNvidia || _batteryLeft && entry.Sensor.Hardware.HardwareType == HardwareType.Battery) { sink.Add(i, SampleStatus.Stale); continue; }
+            if (amdLost && entry.Sensor.Hardware.HardwareType == HardwareType.GpuAmd) { sink.Add(i, SampleStatus.ReadError); continue; }
             if (entry.DriverBound && !DriverAvailable)
             {
                 sink.Add(i, SampleStatus.AccessDenied);
