@@ -87,16 +87,18 @@ public static unsafe class LostPartitions
         var found = new List<LostPartition>();
         foreach (var (from, to) in gaps)
         {
-            int before = found.Count;
-            for (long at = from; to - at >= LeastGap;)
+            long at = from;
+            while (to - at >= LeastGap && Beginning(disk, at, to) is { } p)
             {
-                if (Beginning(disk, at, to) is not { } p) break;
                 found.Add(p);
                 at = p.Start + p.Length;
             }
             // Its beginning is gone, but NTFS keeps a second header in its last sector.
-            if (found.Count == before && End(disk, from, to) is { } last) found.Add(last);
-            if (found.Count == before && to - from >= LeastUnknown) found.Add(new(0, from, to - from, ""));
+            var last = to - at >= LeastGap ? End(disk, at, to) : null;
+            // Only its first gigabyte was looked at. A partition further on must not be passed over in silence.
+            long rest = (last?.Start ?? to) - at;
+            if (rest >= LeastUnknown) found.Add(new(0, at, rest, ""));
+            if (last is not null) found.Add(last);
         }
         return found;
     }
@@ -155,6 +157,25 @@ public static unsafe class LostPartitions
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException or OverflowException or ArgumentException) { return null; }
         return new(0, start, part.Length, d.FileSystem);
+    }
+
+    /// <summary>Partitions among places that look like their headers, in the order of the disk. What lies inside of one that was accepted, for example the disk of a virtual PC, belongs to it.</summary>
+    /// <param name="from">Where the searched room begins on <paramref name="disk"/>; the places count from there.</param>
+    internal static List<LostPartition> Among(IBlockSource disk, IEnumerable<long> places, long from, long to)
+    {
+        var found = new List<LostPartition>();
+        var header = new byte[512];
+        foreach (long at in places.Order().Select(p => from + p))
+        {
+            if (found.Count > 0 && at < found[^1].Start + found[^1].Length) continue;
+            disk.Read(at, header);
+            if (Volume(disk, header, at, from, to) is { } p) { found.Add(p); continue; }
+            // The spare header of NTFS stands in the last sector.
+            if (Described(header) is not { FileSystem: "NTFS" } d) continue;
+            long start = at + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(11)) - d.Length;
+            if (start >= from && (found.Count == 0 || start >= found[^1].Start + found[^1].Length) && DamagedVolume.BySpareHeader(new PartSource(disk, start, d.Length)) is not null) found.Add(new(0, start, d.Length, d.FileSystem));
+        }
+        return found;
     }
 
     private static LostPartition? End(IBlockSource disk, long from, long to)

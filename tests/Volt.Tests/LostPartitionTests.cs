@@ -73,6 +73,12 @@ public class LostPartitionTests
         public void Dispose() { }
     }
 
+    [Theory]
+    [InlineData(1, "NTFS", 400, "Holiday\\2026", "1 - NTFS 400 MB\\Holiday\\2026")]
+    [InlineData(2, "exFAT", 1536, "", "2 - exFAT 1.5 GB")]
+    public void Files_of_several_partitions_are_kept_apart(int number, string system, long size, string folder, string expected) =>
+        Assert.Equal(expected, FileRecovery.Apart(number, new LostPartition(0, 0, size * MB, system), folder));
+
     // ---- BitLocker ----
     private static byte[] Encrypted(bool stick, long sectors = 0)
     {
@@ -96,6 +102,31 @@ public class LostPartitionTests
         Encrypted(stick, told * MB / 512).CopyTo(data, 1 * MB);
         var p = Assert.Single(LostPartitions.Find(new MemorySource(data), [(0, 100 * MB)]));
         Assert.Equal(("BitLocker", 1 * MB, expected * MB), (p.FileSystem, p.Start, p.Length));
+    }
+
+    /// <summary>A large disk with something at a few places and nothing in between.</summary>
+    private sealed class Sparse(long length, params (long At, byte[] Data)[] pieces) : IBlockSource
+    {
+        public long Length => length;
+        public long BadBytes => 0;
+        public void Read(long offset, Span<byte> buffer)
+        {
+            buffer.Clear();
+            foreach (var (at, data) in pieces)
+                for (long i = Math.Max(at, offset); i < Math.Min(at + data.Length, offset + buffer.Length); i++) buffer[(int)(i - offset)] = data[i - at];
+        }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public void Room_behind_a_partition_that_was_found_is_not_passed_over_in_silence()
+    {
+        // The second one begins too far away to be noticed on the way.
+        var disk = new Sparse(5000 * MB, (1 * MB, Encrypted(false, 512 * MB / 512)), (3000 * MB, Encrypted(false, 500 * MB / 512)));
+        var found = LostPartitions.Find(disk, [(0, 5000 * MB)]);
+        Assert.Equal([("BitLocker", 1 * MB, 512 * MB), ("", 513 * MB, 4487 * MB)], found.Select(p => (p.FileSystem, p.Start, p.Length)));
+        // A little room is always left over and no reason to search.
+        Assert.Single(LostPartitions.Find(new Sparse(1400 * MB, (1 * MB, Encrypted(false, 512 * MB / 512))), [(0, 1400 * MB)]));
     }
 
     [Theory]
