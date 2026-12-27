@@ -95,7 +95,7 @@ public sealed partial class CrashesViewModel
         return new CrashFacts
         {
             Memory = MemoryModules.Read(), ToolDrivers = CrashInvestigator.RunningToolDrivers(), HibernationEnabled = HibernationTweak.Enabled(),
-            Dumps = CrashInvestigator.DumpCount(), TestErrors = tests.MemoryErrors, CpuTestErrors = tests.CpuErrors, LastTestUtc = tests.LastPassUtc, GpuTestErrors = gpuErrors,
+            Dumps = CrashInvestigator.DumpCount(), TestErrors = tests.MemoryErrors, CpuTestErrors = tests.CpuErrors, LastTestUtc = tests.LastPassUtc, GpuTestErrors = gpuErrors, SystemDriveErrors = DiskErrors.OfSystemDrive(),
         };
     }
 

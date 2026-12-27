@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **The check of the PC names a drive whose hardware has reported errors to Windows** (twice and more in 90 days). Volt had left out this very entry of the log (disk 154), and the counters of the drive itself can look fine at the same time. Needs administrator rights.
+- Crashes: hardware errors of the drive Windows runs from are named as evidence when blue screens point to a drive, with the advice to back it up.
+- The report of the PC, and what "My PC" copies and saves, leave out the names of Bluetooth devices, which often bear the name of their owner.
 
 ### Fixed
 - Mounted image files (.vhd, .iso) no longer count as errors of a drive: Windows logs one whenever they are taken out. The report of a PC showed 206 of them as "Disk I/O error".
