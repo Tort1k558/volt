@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- When PresentMon, which tells Volt of the frames, ended by itself during a game, the rest of the recording had no FPS. It is started anew now, at most every 30 seconds.
 - When somebody without administrator rights enters the password of another account, Volt runs as that other person, and Windows settings, startup programs, cleanup and recordings are theirs. Volt says so now, and how to reach one's own. The start with Windows is refused there, as it would be set up for the wrong person.
 
 ## [1.0.0-beta.4] — 2026-12-27

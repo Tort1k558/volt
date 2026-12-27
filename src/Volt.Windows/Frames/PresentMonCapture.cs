@@ -32,6 +32,8 @@ public sealed class PresentMonCapture : IDisposable
     private int? _processId;
     private long _started;
     private volatile bool _heard;
+    /// <summary>Frames have arrived since the capture was started, whichever process of PresentMon told of them.</summary>
+    private volatile bool _worked;
 
     /// <summary>PresentMon only works here without following frames to the screen: no time of the graphics card, no delay.</summary>
     public bool Plain => _silence.Plain && _heard;
@@ -93,6 +95,7 @@ public sealed class PresentMonCapture : IDisposable
         {
             if (Running) return true;
             _processId = processId;
+            _worked = false;
             if (!Launch()) return false;
             var every = TimeSpan.FromSeconds(3 / SecondsPerSecond);
             _watch ??= new Timer(_ => Listen(), null, every, every);
@@ -100,12 +103,24 @@ public sealed class PresentMonCapture : IDisposable
         }
     }
 
+    /// <summary>Seconds between two starts, for a PresentMon that ends again and again.</summary>
+    private const double Between = 30;
+
     private void Listen()
     {
-        if (_heard || !Monitor.TryEnter(_gate)) return;
+        if (_heard && Running || !Monitor.TryEnter(_gate)) return;
         try
         {
-            if (_watch is null || !Running || !_silence.Switch(Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond, _heard)) return;
+            if (_watch is null) return;
+            if (!Running)
+            {
+                // It has ended by itself in the middle of a game. What never worked is not tried again: rights may be missing.
+                if (!_worked || Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond < Between) return;
+                End();
+                Launch();
+                return;
+            }
+            if ( !_silence.Switch(Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond, _heard)) return;
             End();
             // The first frame came while it was being stopped: this way works after all.
             if (_heard) _silence.Keep();
@@ -173,7 +188,7 @@ public sealed class PresentMonCapture : IDisposable
             while (!_stopping && (line = process.StandardOutput.ReadLine()) is not null)
             {
                 var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
-                if (f is not null) _heard = true;
+                if (f is not null) _heard = _worked = true;
                 if (f is null || !chains.Accept(f.Value.ProcessId, Address(line, chainCol), f.Value.QpcMs)) continue;
                 lock (_lock)
                 {
