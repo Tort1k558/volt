@@ -38,6 +38,8 @@ public static class Autostart
     public static void Set(AutostartMode mode, bool elevated)
     {
         if (mode == AutostartMode.Elevated && !elevated) throw new UnauthorizedAccessException("admin");
+        // It would start when the owner of the password signs in, not whoever has asked for it.
+        if (mode != AutostartMode.Off && Volt.Windows.SessionAccount.Stranger() is not null) throw new UnauthorizedAccessException("account");
         if (TaskExists() && mode != AutostartMode.Elevated)
         {
             if (!elevated) throw new UnauthorizedAccessException("admin");

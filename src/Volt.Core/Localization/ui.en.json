@@ -2500,5 +2500,6 @@
   "alert.diskError.hard.unknown": "A drive reported a hardware error. Back up what matters; \"Health check\" as administrator names the drive.",
   "alert.diskError": "{0}: Windows could not read or write at once. If this repeats, check the cable and the drive.",
   "clean.progress": "{0} of {1} files",
-  "clean.stopped": "Stopped. Freed {0}: {1} files deleted, {2} in use left out. The rest is untouched."
+  "clean.stopped": "Stopped. Freed {0}: {1} files deleted, {2} in use left out. The rest is untouched.",
+  "account.stranger": "Volt runs as \"{0}\", not as you: Windows settings, startup programs, cleanup and recordings here are not yours. To see your own, open Volt without administrator rights."
 }

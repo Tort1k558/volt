@@ -225,6 +225,9 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ToggleRecordingCommand { get; }
     public RelayCommand AddMarkerCommand { get; }
     public RelayCommand DismissBannerCommand { get; }
+    private readonly string? _stranger = Volt.Windows.SessionAccount.Stranger();
+    /// <summary>Said all the time: whatever is personal on these pages belongs to somebody else.</summary>
+    public string StrangerText => _stranger is { } name ? Loc.F("account.stranger", name) : "";
     public RelayCommand SaveLastCommand { get; }
     public RelayCommand ToggleOverlayCommand { get; }
     public RelayCommand PcReportCommand { get; }
