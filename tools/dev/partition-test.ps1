@@ -44,6 +44,16 @@ foreach ($case in 'ntfs-clean', 'ntfs-delete', 'exfat-clean', 'fat32-delete', 'n
         $said = & $Python "$PSScriptRoot\recovery-test.py" compare $out "$base\$case-$($i + 1).json"; $line = $said | Where-Object { $_ -match 'content identical' }; "    $line"
         if (-not ($line -match 'deleted (\d+): content identical (\d+), own name \d+, also folder (\d+)') -or [int]$Matches[3] -lt [int]$Matches[1]) { 'WRONG not every file came back in its place'; $bad++ }
     }
+    if ($case -match 'two|ntfs-clean-gpt') {
+        # The disk as one file, as other programs copy it: a fixed .vhd is just that with 512 bytes behind.
+        Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'; Start-Sleep 2; Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
+        & $Cli recover $file $out 2>&1 | Where-Object { "$_" -match '^found|rror' }
+        for ($i = 1; $i -le $parts.Count; $i++) {
+            $line = & $Python "$PSScriptRoot\recovery-test.py" compare $out "$base\$case-$i.json" | Where-Object { $_ -match 'content identical' }; "    from the image of the whole disk, partition ${i}: $line"
+            if (-not ($line -match 'deleted (\d+): content identical (\d+), own name (\d+)') -or [int]$Matches[2] -lt [int]$Matches[1] -or [int]$Matches[3] -lt [int]$Matches[1]) { 'WRONG the image of the whole disk does not give all files'; $bad++ }
+        }
+        Run-DiskScript "select vdisk file=`"$file`"", 'attach vdisk'; Start-Sleep 2
+    }
     if ($case -eq 'ntfs-delete' -and $found.Count) {
         # First a copy, then the search in it: nothing may get lost on this way either.
         New-Item -ItemType Directory "$base\copy" -Force | Out-Null; & $Cli recover copy ($found[0] -split ' ')[0] "$base\copy" 2>&1 | Select-Object -Last 1
