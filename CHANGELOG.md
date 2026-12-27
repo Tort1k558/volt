@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- File recovery: of several lost partitions, one that began more than a gigabyte behind the last one found was passed over without a word. The rest of the room is offered for searching now.
+
 ## [1.0.0-beta.5] — 2026-12-28
 
 ### Fixed

@@ -87,16 +87,18 @@ public static unsafe class LostPartitions
         var found = new List<LostPartition>();
         foreach (var (from, to) in gaps)
         {
-            int before = found.Count;
-            for (long at = from; to - at >= LeastGap;)
+            long at = from;
+            while (to - at >= LeastGap && Beginning(disk, at, to) is { } p)
             {
-                if (Beginning(disk, at, to) is not { } p) break;
                 found.Add(p);
                 at = p.Start + p.Length;
             }
             // Its beginning is gone, but NTFS keeps a second header in its last sector.
-            if (found.Count == before && End(disk, from, to) is { } last) found.Add(last);
-            if (found.Count == before && to - from >= LeastUnknown) found.Add(new(0, from, to - from, ""));
+            var last = to - at >= LeastGap ? End(disk, at, to) : null;
+            // Only its first gigabyte was looked at. A partition further on must not be passed over in silence.
+            long rest = (last?.Start ?? to) - at;
+            if (rest >= LeastUnknown) found.Add(new(0, at, rest, ""));
+            if (last is not null) found.Add(last);
         }
         return found;
     }
