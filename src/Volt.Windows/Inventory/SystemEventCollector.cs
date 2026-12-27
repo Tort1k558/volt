@@ -50,7 +50,8 @@ public static class SystemEventCollector
                 {
                     var known = Whitelist.FirstOrDefault(k => k.Provider == record.ProviderName && k.Ids.Contains(record.Id));
                     if (known is null || record.TimeCreated is null) continue;
-                    if (known.Provider == "disk" && DiskErrors.Which(drives ??= DiskErrors.Seen(), DiskErrors.NumberOf(record), record.TimeCreated.Value.ToUniversalTime()) is { } drive && DiskErrors.Virtual(drive.Bus)) continue;
+                    var drive = known.Provider == "disk" ? DiskErrors.Which(drives ??= DiskErrors.Seen(), DiskErrors.NumberOf(record), record.TimeCreated.Value.ToUniversalTime()) : null;
+                    if (drive is { } d && DiskErrors.Virtual(d.Bus)) continue;
                     long utcMs = new DateTimeOffset(record.TimeCreated.Value.ToUniversalTime()).ToUnixTimeMilliseconds();
                     long offset = OffsetAt(frameUtcMs, frameOffsetsMs, utcMs);
                     var ev = new SessionEvent
@@ -60,6 +61,11 @@ public static class SystemEventCollector
                     };
                     ev.Facts["provider"] = known.Provider;
                     ev.Facts["id"] = record.Id.ToString(CultureInfo.InvariantCulture);
+                    if (drive is { } found)
+                    {
+                        ev.Facts["drive"] = found.Model;
+                        if (DiskErrors.Removable(found.Bus)) ev.Facts["removable"] = "1";
+                    }
                     result.Add(ev);
                 }
             }

@@ -119,13 +119,11 @@ public sealed class TrayService : IDisposable
             _ = Task.Run(() =>
             {
                 long a = new DateTimeOffset(from).ToUnixTimeMilliseconds(), b = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                var events = Volt.Windows.Inventory.SystemEventCollector.Collect([a, b], [0, b - a])
-                    .Where(e => e.RuleId is "winlog.whea-corrected" or "winlog.whea-fatal" or "winlog.display-reset" or "winlog.disk-error").ToList();
-                if (events.Count == 0) return;
-                var kinds = events.Select(e => e.RuleId).Distinct().ToList();
+                var news = AlertPolicy.Of(Volt.Windows.Inventory.SystemEventCollector.Collect([a, b], [0, b - a]));
+                if (news.Count == 0) return;
                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
                 {
-                    foreach (string rule in kinds) if (_policy.Now("event:" + rule, AlertPolicy.EventsApart(rule), DateTime.UtcNow)) Show(Infrastructure.Loc.T(rule + ".title"));
+                    foreach (var n in news) if (_policy.Now(n.Key, AlertPolicy.EventsApart(n.Rule), DateTime.UtcNow)) Show(n.Text);
                 });
             });
         }

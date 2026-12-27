@@ -36,4 +36,30 @@ public class AlertPolicyTests
         int Count(string rule) => Enumerable.Range(0, 120).Count(m => p.Now(rule, AlertPolicy.EventsApart(rule), Start.AddMinutes(m)));
         Assert.Equal((1, 2, 12), (Count("winlog.whea-corrected"), Count("winlog.disk-error"), Count("winlog.display-reset")));
     }
+
+    private static Volt.Core.Model.SessionEvent Disk(int id, string? drive, bool removable = false)
+    {
+        var e = new Volt.Core.Model.SessionEvent { Kind = Volt.Core.Model.EventKind.System, RuleId = "winlog.disk-error", RuleVersion = 1, Severity = Volt.Core.Model.Severity.Warning, StartMs = 0, EndMs = 0 };
+        e.Facts["id"] = id.ToString();
+        if (drive is not null) e.Facts["drive"] = drive;
+        if (removable) e.Facts["removable"] = "1";
+        return e;
+    }
+
+    [Fact]
+    public void An_error_of_the_hardware_names_the_drive()
+    {
+        var told = Assert.Single(AlertPolicy.Of([Disk(154, "ARDOR"), Disk(154, "ARDOR")]));
+        Assert.Contains("ARDOR", told.Text);
+        Assert.NotEqual(told.Key, Assert.Single(AlertPolicy.Of([Disk(154, "WDC")])).Key); // another drive is news of its own
+        Assert.NotEqual(told.Key, Assert.Single(AlertPolicy.Of([Disk(153, "ARDOR")])).Key); // a delay before must not silence the real error
+        Assert.NotEmpty(Assert.Single(AlertPolicy.Of([Disk(7, null)])).Text); // without administrator rights
+    }
+
+    [Fact]
+    public void A_stick_that_was_taken_out_is_no_alarm()
+    {
+        Assert.Empty(AlertPolicy.Of([Disk(51, "Flash Drive", removable: true), Disk(153, "Flash Drive", removable: true)]));
+        Assert.Single(AlertPolicy.Of([Disk(154, "Flash Drive", removable: true)]));
+    }
 }

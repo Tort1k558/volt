@@ -3,15 +3,26 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.3] — 2026-12-27
 
 ### Added
 - **The check of the PC names a drive whose hardware has reported errors to Windows** (twice and more in 90 days). Volt had left out this very entry of the log (disk 154), and the counters of the drive itself can look fine at the same time. Needs administrator rights.
 - Crashes: hardware errors of the drive Windows runs from are named as evidence when blue screens point to a drive, with the advice to back it up.
 - The report of the PC, and what "My PC" copies and saves, leave out the names of Bluetooth devices, which often bear the name of their owner.
 
+### Changed
+- The notification about an error of a drive names the drive and says what to do; before, it said "Disk I/O error". A stick or an external drive that was taken out is no alarm any more.
+
 ### Fixed
 - Mounted image files (.vhd, .iso) no longer count as errors of a drive: Windows logs one whenever they are taken out. The report of a PC showed 206 of them as "Disk I/O error".
+
+### Tested
+- With the real log of a PC, whose system drive had reported three errors while its own counters were fine, and on a server with entries written into the log of Windows: the drive is named, a mounted image raises no alarm. The names of Bluetooth devices were checked by tests only.
+
+### По-русски
+- **Volt замечает аппаратные ошибки диска, которые Windows записала в журнал,** даже если собственные счётчики диска хорошие. Проверка ПК называет диск (нужны права администратора), а уведомление советует сделать копию.
+- Отключённый образ диска или выдернутая флешка больше не считаются ошибкой диска.
+- **Из отчётов убраны имена Bluetooth-устройств:** часто это имя хозяина.
 
 ## [1.0.0-beta.2] — 2026-12-27
 
