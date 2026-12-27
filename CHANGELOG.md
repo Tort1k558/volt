@@ -6,13 +6,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [1.0.0-beta.2] — 2026-12-27
 
 ### Fixed
+- Windows settings: a service that Volt had turned off could stay off until the next restart when that was undone within a moment, because it was still stopping. Volt now waits until it has really stopped or started.
 - **Startup: a script is no longer listed as a program of Microsoft.** Volt showed the publisher of PowerShell, cmd or wscript when these only ran something else, so a harmful script would have looked trustworthy. It says "through powershell" now.
 - Without administrator rights some pages told that they are needed but offered no way: "Graphics card", the search for drivers and "Stability" now have the button to restart, and "Crackling and hitches" shows one clear button instead of a grey one beside it.
 
 ### Tested
+- Windows Search turned off and on again at once, 20 times on a server: it stayed off 8 times before and never now.
 - Every page and every button of "What happened?" of a fresh installation without administrator rights, looked at in pictures; the changed ones also with these rights.
 
 ### По-русски
+- **«Настройка Windows»: отменённое отключение службы теперь действительно отменяется.** Если отменить сразу, служба (например, поиск Windows) могла остаться выключенной до перезагрузки.
 - **«Автозагрузка»: скрипт больше не подписан как программа Microsoft.** Раньше Volt показывал издателя PowerShell, через который скрипт запущен, и вредный скрипт выглядел бы надёжным. Теперь там «через powershell».
 - **Без прав администратора больше нет тупиков:** «Видеокарта», поиск драйверов и «Стабильность» предлагают кнопку перезапуска, а в «Треске и рывках» осталась одна понятная кнопка.
 

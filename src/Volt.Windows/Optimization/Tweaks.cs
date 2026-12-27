@@ -246,16 +246,34 @@ public sealed class ServiceTweak : Tweak
     };
     internal Action<string, bool> Sc { get; init; } = (args, mustWork) => Shell.Run("sc.exe", args, mustWork);
 
-    private bool Running()
+    private bool Running() => Source is not null ? Source()?.Running == true : State() == "Running";
+
+    /// <summary>As Windows calls it: "Running", "Stopped", "Stop Pending"; "" when it cannot be asked.</summary>
+    private string State()
     {
-        if (Source is not null) return Source()?.Running == true;
         try
         {
             using var search = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", $"SELECT State FROM Win32_Service WHERE Name='{Service}'");
             using var found = search.Get();
-            return found.Cast<System.Management.ManagementBaseObject>().Any(o => o["State"] as string == "Running");
+            return found.Cast<System.Management.ManagementBaseObject>().Select(o => o["State"] as string).FirstOrDefault() ?? "";
         }
-        catch (Exception) { return false; }
+        catch (Exception) { return ""; }
+    }
+
+    /// <summary>
+    /// sc.exe returns while the service is still stopping or starting. Undone right away, the start met a service that was still
+    /// stopping, Windows refused it, and the service stayed off until the next restart although Volt had said that all is as before.
+    /// </summary>
+    private bool Reaches(string state)
+    {
+        if (Source is not null) return true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (State() is var now && now != state)
+        {
+            if (now.Length == 0 || clock.Elapsed > TimeSpan.FromSeconds(15)) return false;
+            Thread.Sleep(100);
+        }
+        return true;
     }
 
     private (int Start, int Delayed)? ReadStart()
@@ -291,7 +309,9 @@ public sealed class ServiceTweak : Tweak
     public override void Apply()
     {
         Sc($"config \"{Service}\" start= {ScStart(DesiredStart, 0)}", true);
-        if (DesiredStart == 4) Sc($"stop \"{Service}\"", false);
+        if (DesiredStart != 4 || !Running()) return;
+        Sc($"stop \"{Service}\"", false);
+        Reaches("Stopped");
     }
 
     public override void Restore(string backup)
@@ -300,7 +320,10 @@ public sealed class ServiceTweak : Tweak
         Sc($"config \"{Service}\" start= {ScStart(s.Start, s.Delayed)}", true);
         if (s.Delayed == 1 && s.Start != 2) MarkDelayed(Service);
         // It was stopped by Volt, so Volt starts it again.
-        if (DesiredStart == 4 && s.Running && s.Start != 4) Sc($"start \"{Service}\"", false);
+        if (DesiredStart != 4 || !s.Running || s.Start == 4) return;
+        if (Source is null && State() == "Stop Pending") Reaches("Stopped");
+        Sc($"start \"{Service}\"", false);
+        Reaches("Running");
     }
 
     private static string ScStart(int start, int delayed) => start switch
