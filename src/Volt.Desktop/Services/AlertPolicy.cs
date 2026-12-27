@@ -45,6 +45,28 @@ internal sealed class AlertPolicy
         return true;
     }
 
+    /// <summary>What to tell about events from the log of Windows: a key to tell the same only once, and the text.</summary>
+    internal static List<(string Key, string Rule, string Text)> Of(IEnumerable<Volt.Core.Model.SessionEvent> events)
+    {
+        var list = new List<(string Key, string Rule, string Text)>();
+        foreach (var e in events)
+        {
+            if (e.RuleId is not ("winlog.whea-corrected" or "winlog.whea-fatal" or "winlog.display-reset" or "winlog.disk-error")) continue;
+            var found = (Key: "event:" + e.RuleId, e.RuleId, Text: Infrastructure.Loc.T(e.RuleId + ".title"));
+            if (e.RuleId == "winlog.disk-error")
+            {
+                bool hard = e.Facts.TryGetValue("id", out var id) && int.TryParse(id?.ToString(), out int n) && Volt.Windows.Inventory.DiskErrors.ByHardware(n);
+                // Somebody has taken out a stick or an external drive; there is nothing to do about it.
+                if (!hard && e.Facts.ContainsKey("removable")) continue;
+                string drive = e.Facts.TryGetValue("drive", out var name) ? name?.ToString() ?? "" : "";
+                if (hard) found = ("event:disk-hard:" + drive, e.RuleId, drive.Length > 0 ? Infrastructure.Loc.F("alert.diskError.hard", drive) : Infrastructure.Loc.T("alert.diskError.hard.unknown"));
+                else if (drive.Length > 0) found = (found.Key + ":" + drive, e.RuleId, Infrastructure.Loc.F("alert.diskError", drive));
+            }
+            if (!list.Exists(x => x.Key == found.Key)) list.Add(found);
+        }
+        return list;
+    }
+
     /// <summary>Corrected errors can come by the thousand and all say the same; a reset of the graphics driver is news each time.</summary>
     public static TimeSpan EventsApart(string rule) => rule switch
     {

@@ -10,6 +10,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Crashes: hardware errors of the drive Windows runs from are named as evidence when blue screens point to a drive, with the advice to back it up.
 - The report of the PC, and what "My PC" copies and saves, leave out the names of Bluetooth devices, which often bear the name of their owner.
 
+### Changed
+- The notification about an error of a drive names the drive and says what to do; before, it said "Disk I/O error". A stick or an external drive that was taken out is no alarm any more.
+
 ### Fixed
 - Mounted image files (.vhd, .iso) no longer count as errors of a drive: Windows logs one whenever they are taken out. The report of a PC showed 206 of them as "Disk I/O error".
 

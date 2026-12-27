@@ -2495,5 +2495,8 @@
   "inv.ev.driveErrors": "Windows logged hardware errors of the drive it runs from: {1}, the last one {2}.",
   "inv.ev.driveErrors.hint": "Drive: {0}",
   "inv.step.disk.copy": "Back up what matters on the Windows drive",
-  "inv.step.disk.copy.why": "It is not proved that the drive is failing, but a copy costs little and a lost drive a lot."
+  "inv.step.disk.copy.why": "It is not proved that the drive is failing, but a copy costs little and a lost drive a lot.",
+  "alert.diskError.hard": "{0} reported a hardware error. Back up what matters on this drive.",
+  "alert.diskError.hard.unknown": "A drive reported a hardware error. Back up what matters; \"Health check\" as administrator names the drive.",
+  "alert.diskError": "{0}: Windows could not read or write at once. If this repeats, check the cable and the drive."
 }

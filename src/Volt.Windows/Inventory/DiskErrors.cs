@@ -21,6 +21,8 @@ public static partial class DiskErrors
     public static bool ByHardware(int id) => id is 7 or 154;
     /// <summary>An image file that was mounted. It "fails" whenever it is taken out, which says nothing about the PC.</summary>
     public static bool Virtual(int bus) => bus is 14 or 15;
+    /// <summary>USB, SD and MMC: taken out while something is written, they log errors as well.</summary>
+    public static bool Removable(int bus) => bus is 7 or 12 or 13;
 
     [GeneratedRegex(@"Harddisk(\d+)", RegexOptions.IgnoreCase)] private static partial Regex Numbered();
 
