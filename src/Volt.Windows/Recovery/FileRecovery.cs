@@ -110,6 +110,7 @@ public sealed class FileRecovery : IDisposable
         IBlockSource source = _image ? new ImageSource(_root) : new VolumeSource(_part?.Device ?? DeviceOf(_root));
         _open.Add(source);
         var drive = source as VolumeSource;
+        var whole = source;
         if (_part is not null) source = new PartSource(source, _part.Start, _part.Length);
         var volume = Open(source);
         // Nobody can reach any file of a lost partition or of a copy in any other way. A copy is made because a drive is dying,
@@ -128,6 +129,8 @@ public sealed class FileRecovery : IDisposable
         var sweep = thorough || unknown ? FreeSweep.Run(volume, source, (p, n) => progress?.Report(new("sweep", p, n)), token, finish) : null;
         volume.SearchUnclaimed = false; // whether a deleted file has been written over is a different question
         if (sweep is not null) (volume as UnknownVolume)?.Align(sweep);
+        // A partition whose place nobody knew, or the copy of a whole disk: its files have names and folders, which their content alone does not tell.
+        var inside = unknown && sweep is not null ? Inside(whole, sweep.Volumes, _part?.Start ?? 0, source.Length, options, _image ? 8 : drive?.Parallel ?? 8, drive?.Gap ?? 0, (p, n) => progress?.Report(new("table", p, n)), token) : [];
         if (sweep is not null) (volume.Stray, volume.StrayIndexes, volume.FilmIndexes) = (sweep.Folders, sweep.Indexes, sweep.Films);
         volume.OnFilms = p => progress?.Report(new("films", p, files.Count));
         volume.FilmPatience = options.FilmPatience;
@@ -135,14 +138,14 @@ public sealed class FileRecovery : IDisposable
         if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
         {
             former.OnlyPersonal = volume.OnlyPersonal;
-            var present = table.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var present = table.Concat(inside.Select(x => x.File)).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             table.AddRange(former.All(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
         }
         if (sweep is not null)
             foreach (var earlier in Former(source, sweep, volume))
             {
                 earlier.FilmIndexes = sweep.Films;
-                var present = table.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var present = table.Concat(inside.Select(x => x.File)).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 table.AddRange(earlier.Deleted(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
             }
         int copies = 0;
@@ -157,15 +160,41 @@ public sealed class FileRecovery : IDisposable
         Assess(volume, table, _image ? 8 : drive?.Parallel ?? 8, p => progress?.Report(new("check", p, files.Count + table.Count)), token, sweep, drive?.Gap ?? 0);
         int unlisted = options.SystemFiles ? 0 : table.RemoveAll(f => f.State == LostState.Lost && f.Kind == "other");
         files.AddRange(table);
+        files.AddRange(inside.Select(x => x.File).Where(f => options.SystemFiles || f.State != LostState.Lost || f.Kind != "other"));
         volume.SearchUnclaimed = true;
         if (sweep is not null)
         {
-            var content = Content(volume, source, sweep, table, (p, n) => progress?.Report(new("content", p, files.Count + n)), token);
+            var content = Content(volume, source, sweep, [.. table, .. inside.Select(x => x.Here)], (p, n) => progress?.Report(new("content", p, files.Count + n)), token);
             volume.NameFound(content);
             files.AddRange(content);
         }
         Tidy();
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged, sweep?.Share ?? 1, sweep is null ? volume.FilmsLeft : 0);
+    }
+
+    /// <summary>The files of partitions that were met on the way.</summary>
+    /// <returns>Each file, and a stand-in for it whose place counts from the beginning of the searched room.</returns>
+    private static List<(LostFile File, LostFile Here)> Inside(IBlockSource whole, List<long> places, long from, long length, RecoveryOptions options, int parallel, int gap, Action<double, int> progress, CancellationToken token)
+    {
+        var all = new List<(LostFile, LostFile)>();
+        foreach (var p in LostPartitions.Among(whole, places, from, from + length))
+        {
+            if (p.FileSystem == "BitLocker") continue;
+            try
+            {
+                var volume = Open(new PartSource(whole, p.Start, p.Length));
+                if (volume is UnknownVolume) continue;
+                (volume.AlsoExisting, volume.OnlyPersonal) = (true, !options.SystemFiles);
+                volume.Inspect(token);
+                volume.FindUnclaimed(token);
+                var own = volume.Deleted(x => progress(x, all.Count), token);
+                Assess(volume, own, parallel, _ => { }, token, null, gap);
+                foreach (var f in own)
+                    all.Add((f, new() { Name = f.Name, Source = f.Source, Size = f.Size, State = f.State, Extents = [.. f.Extents.Select(e => e.Offset < 0 ? e : e with { Offset = e.Offset + p.Start - from })] }));
+            }
+            catch (Exception ex) when (ex is IOException and not DriveGoneException or NotSupportedException) { /* its files are still looked for by their content */ }
+        }
+        return all;
     }
 
     /// <summary>

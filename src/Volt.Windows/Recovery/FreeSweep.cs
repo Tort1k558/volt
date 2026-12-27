@@ -35,6 +35,8 @@ internal sealed class FreeSweep
     public List<long> ExFatTables { get; } = [];
     /// <summary>Beginnings of the table of capital letters, whose cluster the main folder of exFAT names.</summary>
     public List<long> ExFatLetters { get; } = [];
+    /// <summary>Sectors that look like the header of a partition.</summary>
+    public List<long> Volumes { get; } = [];
     /// <summary>Sectors that begin like a file of a known type.</summary>
     public List<(long Offset, string Format)> Heads { get; } = [];
 
@@ -140,6 +142,7 @@ internal sealed class FreeSweep
         if (first == 0x0003_0002_0001_0000 && BinaryPrimitives.ReadUInt64LittleEndian(d[8..]) == 0x0007_0006_0005_0004) { ExFatLetters.Add(offset); return; }
         if (first == 0xFFFFFFFF_FFFFFFF8) { ExFatTables.Add(offset); return; }
         if ((uint)first == 0x0FFFFFF8 && (first >> 32 & 0x03FFFFFF) == 0x03FFFFFF) { FatTables.Add(offset); return; }
+        if (d[0] is 0xEB or 0xE9 && d[510] == 0x55 && d[511] == 0xAA && LostPartitions.Described(d[..Sector].ToArray()) is not null) { Volumes.Add(offset); return; }
         switch (d[0])
         {
             case (byte)'.':
