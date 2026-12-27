@@ -45,6 +45,7 @@ public sealed class DriverUpdatesPanel : ObservableObject
     public string Status { get => _status; private set => Set(ref _status, value); }
     public bool HasOffers => Offers.Count > 0;
     public bool NeedsAdmin => !_main.Services.Elevated;
+    public RelayCommand RestartAdminCommand => _main.Overview.RestartElevatedCommand;
     public bool Blocked => DriverUpdater.BlockedByPolicy();
     public string GpuName => _main.Services.Snapshot().LargestGpu()?.Name ?? "";
     public string GpuText => _main.Services.Snapshot().LargestGpu() is { } g ? Loc.F("drvupd.gpu", g.Name, g.DriverVersion, Volt.Core.Model.DriverDates.OfWindows(g.DriverDate) ? Loc.T("drivers.date.windows") : g.DriverDate) : "";

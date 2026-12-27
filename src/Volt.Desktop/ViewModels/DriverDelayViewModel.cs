@@ -43,6 +43,7 @@ public sealed class DriverDelayViewModel : PageViewModel
     public bool Elevated => Services.Elevated;
     public bool Running => _run is not null;
     public bool Idle => !Running;
+    public bool CanBegin => Idle && Elevated;
     public double Percent { get => _percent; private set => Set(ref _percent, value); }
     public string Status { get => _status; private set => Set(ref _status, value); }
     public string[] Durations => [Loc.F("dpc.seconds", 30), Loc.F("stress.minutes", 2), Loc.F("stress.minutes", 5)];

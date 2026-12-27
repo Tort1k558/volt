@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Without administrator rights some pages told that they are needed but offered no way: "Graphics card", the search for drivers and "Stability" now have the button to restart, and "Crackling and hitches" shows one clear button instead of a grey one beside it.
+
 ## [1.0.0-beta.1] — 2026-12-27
 
 The first beta: Volt is meant for everyone now, and your reports decide what comes next. It has been tested mostly on one PC (Ryzen 5 3600, Radeon RX 6700 XT) and on the servers of GitHub; reports from Intel, NVIDIA and laptops are especially welcome.
