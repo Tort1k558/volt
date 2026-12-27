@@ -3,12 +3,26 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.5] — 2026-12-28
 
 ### Fixed
+- **With a graphics card of AMD, Volt could be ended by Windows when the driver was restarted,** for example after a game had crashed: just when the recording is needed. A fault of the sensor library (LibreHardwareMonitor #2721). Volt now looks before it reads, shows no values for a moment and opens the card anew.
+- USB sticks are asked for their state only once, when the sensors are opened. Some drop off the PC when they are asked again and again (LibreHardwareMonitor #2698).
 - The reasons for stutters were missing for the rest of a game when something, for example a second Volt, had ended the trace of Windows they come from. The trace is opened anew now.
 - When PresentMon, which tells Volt of the frames, ended by itself during a game, the rest of the recording had no FPS. It is started anew now, at most every 30 seconds.
 - When somebody without administrator rights enters the password of another account, Volt runs as that other person, and Windows settings, startup programs, cleanup and recordings are theirs. Volt says so now, and how to reach one's own. The start with Windows is refused there, as it would be set up for the wrong person.
+- Home: the button "All checks" no longer grows over several lines.
+
+### Tested
+- With a Radeon RX 6700 XT the sensors are the same as before, 116 of 126 with values.
+- On servers: reading a block of memory that was taken away ends a .NET program, and the look beforehand notices it; the trace of Windows ended twice, of seven stutters the old version kept none and this one five; a second administrator starts Volt on the desktop of somebody else and is told so. A stand-in for PresentMon that ends by itself is started anew.
+- Not tested: a real restart of the AMD driver, and a USB stick that drops off when it is asked.
+
+### По-русски
+- **С видеокартой AMD Volt больше не вылетает вслед за игрой,** когда та роняет драйвер. Показания пропадают на несколько секунд, потом карта открывается заново.
+- **FPS и причины рывков не пропадают до конца игры,** если упал PresentMon или оборвался журнал Windows (например, из-за второй копии Volt).
+- Флешки больше не опрашиваются постоянно: некоторые от этого отключались от ПК.
+- Если Volt запущен по паролю другого человека, он предупреждает, что настройки, автозагрузка и записи здесь не ваши.
 
 ## [1.0.0-beta.4] — 2026-12-27
 
