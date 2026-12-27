@@ -138,14 +138,14 @@ public sealed class FileRecovery : IDisposable
         if (sweep is not null && NtfsVolume.Former(source, sweep.Records, sweep.Indexes) is { } former)
         {
             former.OnlyPersonal = volume.OnlyPersonal;
-            var present = table.Concat(inside.Select(x => x.File)).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var present = table.Concat(inside.Select(x => x.Here)).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             table.AddRange(former.All(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
         }
         if (sweep is not null)
             foreach (var earlier in Former(source, sweep, volume))
             {
                 earlier.FilmIndexes = sweep.Films;
-                var present = table.Concat(inside.Select(x => x.File)).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var present = table.Concat(inside.Select(x => x.Here)).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 table.AddRange(earlier.Deleted(p => progress?.Report(new("table", p, table.Count)), token).Where(x => !present.Contains(Key(x))));
             }
         int copies = 0;
@@ -172,14 +172,22 @@ public sealed class FileRecovery : IDisposable
         return new(files, drive?.Trim, drive?.Rotating, copies, source.BadBytes, volume.Hidden, unlisted, volume.BrokenRecords, volume.BrokenFolders, volume.TableDamaged, sweep?.Share ?? 1, sweep is null ? volume.FilmsLeft : 0);
     }
 
+    /// <summary>Several partitions may have the same folders and names; saved into one place, they would be mixed up.</summary>
+    internal static string Apart(int number, LostPartition part, string folder)
+    {
+        double mb = part.Length / (double)(1 << 20);
+        string size = mb >= 1024 ? $"{(mb / 1024).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} GB" : $"{mb.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} MB";
+        return $"{number} - {part.FileSystem} {size}\\{folder}".TrimEnd('\\');
+    }
+
     /// <summary>The files of partitions that were met on the way.</summary>
     /// <returns>Each file, and a stand-in for it whose place counts from the beginning of the searched room.</returns>
     private static List<(LostFile File, LostFile Here)> Inside(IBlockSource whole, List<long> places, long from, long length, RecoveryOptions options, int parallel, int gap, Action<double, int> progress, CancellationToken token)
     {
         var all = new List<(LostFile, LostFile)>();
-        foreach (var p in LostPartitions.Among(whole, places, from, from + length))
+        var parts = LostPartitions.Among(whole, places, from, from + length).Where(p => p.FileSystem != "BitLocker").ToList();
+        foreach (var (number, p) in parts.Index())
         {
-            if (p.FileSystem == "BitLocker") continue;
             try
             {
                 var volume = Open(new PartSource(whole, p.Start, p.Length));
@@ -190,7 +198,10 @@ public sealed class FileRecovery : IDisposable
                 var own = volume.Deleted(x => progress(x, all.Count), token);
                 Assess(volume, own, parallel, _ => { }, token, null, gap);
                 foreach (var f in own)
-                    all.Add((f, new() { Name = f.Name, Source = f.Source, Size = f.Size, State = f.State, Extents = [.. f.Extents.Select(e => e.Offset < 0 ? e : e with { Offset = e.Offset + p.Start - from })] }));
+                {
+                    all.Add((f, new() { Name = f.Name, Folder = f.Folder, ModifiedUtc = f.ModifiedUtc, Source = f.Source, Size = f.Size, State = f.State, Extents = [.. f.Extents.Select(e => e.Offset < 0 ? e : e with { Offset = e.Offset + p.Start - from })] }));
+                    if (parts.Count > 1) f.Folder = Apart(number + 1, p, f.Folder);
+                }
             }
             catch (Exception ex) when (ex is IOException and not DriveGoneException or NotSupportedException) { /* its files are still looked for by their content */ }
         }

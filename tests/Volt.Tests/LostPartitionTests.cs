@@ -73,6 +73,12 @@ public class LostPartitionTests
         public void Dispose() { }
     }
 
+    [Theory]
+    [InlineData(1, "NTFS", 400, "Holiday\\2026", "1 - NTFS 400 MB\\Holiday\\2026")]
+    [InlineData(2, "exFAT", 1536, "", "2 - exFAT 1.5 GB")]
+    public void Files_of_several_partitions_are_kept_apart(int number, string system, long size, string folder, string expected) =>
+        Assert.Equal(expected, FileRecovery.Apart(number, new LostPartition(0, 0, size * MB, system), folder));
+
     // ---- BitLocker ----
     private static byte[] Encrypted(bool stick, long sectors = 0)
     {
