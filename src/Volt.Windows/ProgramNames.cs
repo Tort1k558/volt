@@ -51,6 +51,14 @@ public static class ProgramNames
     /// <summary>For other programs, shown on this PC only: "ComfyUI (python)" instead of "python".</summary>
     public static string Shown(int pid, string name) => Hosts.Contains(name + ".exe") && PathOf(pid) is { } path && OwnerOf(path) is { Length: > 0 } owner ? $"{owner} ({name})" : name;
 
+    /// <summary>The same for a name with ".exe", which stays as it is when there is nothing to add.</summary>
+    public static string ShownFile(int pid, string file)
+    {
+        if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return file;
+        string name = file[..^4], shown = Shown(pid, name);
+        return ReferenceEquals(shown, name) ? file : shown;
+    }
+
     /// <summary>Asks for nothing but the path: games with an anti-cheat refuse more than that.</summary>
     public static string? PathOf(int pid)
     {

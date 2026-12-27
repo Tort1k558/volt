@@ -47,6 +47,7 @@ public static class HealthCheck
             Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power"),
             Crashes.CrashAnalyzer.Read(30).Count,
             Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")), "crashes");
+        Try(() => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
         Try(() => Boot(items, BootPerformance.Read()));
@@ -249,6 +250,18 @@ public static class HealthCheck
         if (blueScreens > 0) items.Add(new("crashes", "crash.blue", HealthLevel.Problem, N(blueScreens)));
         if (graphics > 0) items.Add(new("crashes", "crash.gpu", HealthLevel.Warning, N(graphics)));
         if (stops + blueScreens + graphics == 0) items.Add(new("crashes", "crash.none", HealthLevel.Ok));
+    }
+
+    private const int RepeatedDays = 3;
+
+    /// <summary>
+    /// A program that crashes again and again, often in the background where nobody sees it. It also fills the log of Windows, which
+    /// then forgets everything else. Only the name of the file is told: reports contain this list.
+    /// </summary>
+    internal static void Repeated(List<HealthItem> items, IReadOnlyList<Crashes.AppCrash> crashes)
+    {
+        foreach (var g in crashes.Where(c => c.App.Length > 0).GroupBy(c => c.App, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() >= 10).OrderByDescending(g => g.Count()).Take(2))
+            items.Add(new("crashes", "crash.program", HealthLevel.Warning, g.First().App, g.Count().ToString(CultureInfo.InvariantCulture)));
     }
 
     private static void Uptime(List<HealthItem> items)

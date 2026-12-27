@@ -115,6 +115,22 @@ public class BadPcTests
     }
 
     [Fact]
+    public void A_program_that_keeps_crashing_is_told()
+    {
+        static List<HealthItem> Of(params (string App, int Times)[] all)
+        {
+            var l = new List<HealthItem>();
+            HealthCheck.Repeated(l, all.SelectMany(x => Enumerable.Range(0, x.Times).Select(_ => new Volt.Windows.Crashes.AppCrash(DateTime.UtcNow, x.App, "a.dll", "c0000005", "private folder"))).ToList());
+            return l;
+        }
+        Assert.Empty(Of(("game.exe", 9)));
+        var i = Assert.Single(Of(("script.exe", 7), ("Script.exe", 5), ("game.exe", 2)));
+        Assert.Equal(("crash.program", HealthLevel.Warning), (i.Key, i.Level));
+        Assert.Equal(["script.exe", "12"], i.Args); // and no folder: reports contain this
+        Assert.Equal(2, Of(("a.exe", 30), ("b.exe", 20), ("c.exe", 15)).Count);
+    }
+
+    [Fact]
     public void Every_smart_value_has_a_name_in_both_languages()
     {
         foreach (int id in Enumerable.Range(1, 255)) Assert.DoesNotContain("smart.", Volt.Desktop.ViewModels.DiskCard.SmartTitle(DiskDetails.AttributeName(id)));

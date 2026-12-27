@@ -2483,5 +2483,8 @@
   "crash.stat.apps.mostly": "mostly {0}",
   "rec.step.films": "Putting files together from their pieces…",
   "rec.summary.films": "There was no time to put these films together from their pieces: {0}. The thorough search takes longer for them.",
-  "appcrash.kind.missing": "a library (DLL) it needs was not found: reinstall the program"
+  "appcrash.kind.missing": "a library (DLL) it needs was not found: reinstall the program",
+  "health.crash.program.title": "{0} keeps crashing",
+  "health.crash.program.detail": "Crashes in the log of the last 3 days: {1}. This is hardly a fault of the PC when only this program does it.",
+  "health.crash.program.advice": "Update or reinstall it. If you do not need it, remove it from startup. \"Crashes\" shows where it fails."
 }

@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The check of the PC tells when a program keeps crashing (10 times and more within 3 days). Such programs often run in the background, and nobody notices.
+
+### Changed
+- Reasons for a freeze name programs inside of python, java, dotnet or node by their folder, like the rest of Volt.
+
 ### Fixed
 - Comparison of two recordings: "stutters per minute" was cut off in some languages, and the share of the data had a point instead of a comma.
 

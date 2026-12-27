@@ -12,7 +12,7 @@ body:
     attributes:
       label: Volt version / Версия Volt
       description: Settings → About / Настройки → О программе
-      placeholder: 0.1.0-alpha.1
+      placeholder: 1.0.0-beta.1
     validations:
       required: true
   - type: input

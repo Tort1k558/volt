@@ -66,6 +66,7 @@ public class GameRulesTests
             using var others = new Volt.Windows.Frames.ActivitySampler(() => Environment.ProcessId);
             others.Sample();
             Assert.Contains("Test Game (javaw)", others.Names);
+            Assert.Contains(Volt.Windows.Latency.FlightRecorder.Owners().Values, o => o.Process == p.Id && o.Name == "Test Game (javaw)");
             using var asGame = new Volt.Windows.Frames.ActivitySampler(() => p.Id);
             asGame.Sample();
             Assert.DoesNotContain("Test Game (javaw)", asGame.Names); // the game itself is never opened
