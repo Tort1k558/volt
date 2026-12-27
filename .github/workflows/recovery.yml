@@ -158,6 +158,7 @@ jobs:
           - { fs: fat32, unit: '16K', lose: deleted }
           - { fs: fat32, unit: '32K', lose: formatted }
           - { fs: exfat, unit: '32K', lose: formatted }
+          - { fs: exfat, unit: '1024K', lose: formatted }
           - { fs: ntfs, unit: '4096', lose: formatted }
     steps:
       - uses: actions/checkout@v4
