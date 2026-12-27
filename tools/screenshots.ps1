@@ -31,7 +31,7 @@ if ($WithoutDisks) {
 
 # A games drive. The files get their space without being written, on the drive with the most room, and are removed at the end.
 $room = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Sort-Object FreeSpace -Descending | Select-Object -First 1
-$disk = "$($room.DeviceID)\volt-screenshots"; $withMap = $room.FreeSpace -gt 100GB
+$disk = "$($room.DeviceID)\volt-screenshots"; $withMap = $room.FreeSpace -gt 46GB
 if (-not $withMap) { Say 'not enough room for the folder map; its pictures stay as they are' }
 $sizes = [ordered]@{ 'Steam\steamapps\common\Space Explorer\world.pak' = 9.8; 'Steam\steamapps\common\Space Explorer\textures.pak' = 5.7; 'Steam\steamapps\common\Night Racer\tracks.bin' = 5.2; 'Steam\steamapps\common\Night Racer\cars.bin' = 2.9; 'Steam\steamapps\workshop\maps.zip' = 1.8
     'Epic\Island Builder\assets\main.ucas' = 6.7; 'Epic\Island Builder\assets\sound.ucas' = 1.2; 'Recordings\2026-11\race.mp4' = 2.4; 'Recordings\2026-10\boss.mp4' = 1.5; 'Emulators\images\collection.iso' = 3.6; 'Backups\saves.7z' = 0.7 }
