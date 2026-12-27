@@ -58,4 +58,46 @@ public class SilenceWatchTests
         }
         finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
     }
+
+    /// <summary>A stand-in that ends by itself, as PresentMon does when it crashes: it counts its starts and may tell of a frame before.</summary>
+    private static async Task<(int Starts, List<int> Programs)> EndsByItself(bool speaks, double seconds)
+    {
+        string work = Path.Combine(Path.GetTempPath(), "volt-ending-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            string script = Path.Combine(work, "pm.cmd"), starts = Path.Combine(work, "starts.txt");
+            File.WriteAllText(script, $"""
+                @echo off
+                echo %* | find "--terminate_existing_session" >nul && exit /b 0
+                echo start>>"{starts}"
+                {(speaks ? "(echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime& echo game.exe,42,1000.5,16.6)" : "rem silent")}
+                exit /b 5
+                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            var programs = new List<int>();
+            using (var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 10 })
+            {
+                capture.FrameReceived += f => { lock (programs) programs.Add(f.ProcessId); };
+                Assert.True(capture.Start());
+                await Task.Delay(TimeSpan.FromSeconds(seconds));
+            }
+            return (File.ReadAllLines(starts).Length, programs);
+        }
+        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+    }
+
+    [Fact]
+    public async Task Presentmon_is_started_anew_when_it_has_ended_during_a_game()
+    {
+        var (starts, programs) = await EndsByItself(speaks: true, seconds: 14); // 140 seconds of its time
+        Assert.InRange(starts, 2, 6); // again, but not all the time
+        Assert.InRange(programs.Count, 2, starts);
+    }
+
+    [Fact]
+    public async Task What_never_worked_is_not_tried_for_ever()
+    {
+        var (starts, _) = await EndsByItself(speaks: false, seconds: 8);
+        Assert.Equal(1, starts);
+    }
 }
