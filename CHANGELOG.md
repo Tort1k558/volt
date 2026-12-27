@@ -3,13 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.4] — 2026-12-27
 
 ### Added
 - Cleanup shows how far it is and can be stopped. With 150000 small files it takes half a minute, and until now there was neither. Stopped, it tells what has been deleted; the rest stays.
 
 ### Fixed
 - Sensors: on some PCs with several SATA drives all of them bore the name of one, a fault of the sensor library (LibreHardwareMonitor 0.9.6). Volt asks Windows for the names when one occurs twice.
+
+### Tested
+- Cleanup of 150000 files stopped twice on a server: it ended within 0.1 s, and deleted and remaining files added up to all of them. The names of drives were checked by tests with the case that had been reported; no PC with this fault was at hand.
+- File recovery, thorough search, against 0.191 on the same drives of 9 GB, four runs each: FAT32 with blocks of 4 KB 290 → 34 s, 16 KB 143 → 34 s, 32 KB 18.5 → 11.3 s; exFAT is 1–2 % slower.
+
+### По-русски
+- **Очистку можно остановить,** и видно, сколько уже сделано. Остановленная, она говорит, что удалено; остальное не тронуто.
+- **Датчики:** на некоторых ПК с несколькими дисками SATA все они назывались именем одного. Теперь у каждого своё имя.
 
 ## [1.0.0-beta.3] — 2026-12-27
 
