@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [1.0.0-beta.2] — 2026-12-27
 
 ### Fixed
+- Windows settings: a service that Volt had turned off could stay off until the next restart when that was undone within a moment, because it was still stopping. Volt now waits until it has really stopped or started.
 - **Startup: a script is no longer listed as a program of Microsoft.** Volt showed the publisher of PowerShell, cmd or wscript when these only ran something else, so a harmful script would have looked trustworthy. It says "through powershell" now.
 - Without administrator rights some pages told that they are needed but offered no way: "Graphics card", the search for drivers and "Stability" now have the button to restart, and "Crackling and hitches" shows one clear button instead of a grey one beside it.
 
