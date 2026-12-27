@@ -119,12 +119,7 @@ public sealed unsafe class ActivitySampler : IDisposable
             Math.Max(0, g.Read - g0.Read), Math.Clamp(other, 0, 100), topName, Math.Clamp(top, 0, 100));
     }
 
-    private static string Named(long pid, string name, bool game)
-    {
-        if (game || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return name;
-        string plain = name[..^4], shown = ProgramNames.Shown((int)pid, plain);
-        return ReferenceEquals(shown, plain) ? name : shown;
-    }
+    private static string Named(long pid, string name, bool game) => game ? name : ProgramNames.ShownFile((int)pid, name);
 
     /// <summary>Names of the programs seen last.</summary>
     internal IEnumerable<string> Names => _previous.Values.Select(c => c.Name);

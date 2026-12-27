@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Released version to check, for example 0.130.0
+        description: Released version to check, for example 1.0.0-beta.1
         required: true
       from:
         description: Old versions to update from, separated by commas
@@ -48,8 +48,8 @@ jobs:
       - name: Watch Volt in the tray
         shell: powershell
         run: |
-          $n = 'Volt-${{ inputs.version }}-alpha.1-win-x64'
-          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}-alpha.1/$n.zip" -OutFile volt.zip -UseBasicParsing
+          $n = 'Volt-${{ inputs.version }}-win-x64'
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}/$n.zip" -OutFile volt.zip -UseBasicParsing
           Expand-Archive volt.zip x
           $volt = (Get-ChildItem x -Recurse -Filter Volt.exe | Select-Object -First 1).DirectoryName
           ./tools/dev/growth.ps1 -Volt $volt -Minutes ${{ inputs.minutes }} -Log "$PWD\growth.log"
@@ -72,8 +72,8 @@ jobs:
       - name: Choices for a single game
         shell: powershell
         run: |
-          $n = 'Volt-${{ inputs.version }}-alpha.1-win-x64'
-          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}-alpha.1/$n.zip" -OutFile volt.zip -UseBasicParsing
+          $n = 'Volt-${{ inputs.version }}-win-x64'
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v${{ inputs.version }}/$n.zip" -OutFile volt.zip -UseBasicParsing
           Expand-Archive volt.zip x
           $volt = (Get-ChildItem x -Recurse -Filter Volt.exe | Select-Object -First 1).DirectoryName
           ./tools/dev/profile-test.ps1 -Volt $volt | Tee-Object profiles.log

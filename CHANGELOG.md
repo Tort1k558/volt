@@ -3,10 +3,27 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.1] — 2026-12-27
+
+The first beta: Volt is meant for everyone now, and your reports decide what comes next. It has been tested mostly on one PC (Ryzen 5 3600, Radeon RX 6700 XT) and on the servers of GitHub; reports from Intel, NVIDIA and laptops are especially welcome.
+
+### Added
+- The check of the PC tells when a program keeps crashing (10 times and more within 3 days). Such programs often run in the background, and nobody notices.
+
+### Changed
+- Reasons for a freeze name programs inside of python, java, dotnet or node by their folder, like the rest of Volt.
 
 ### Fixed
 - Comparison of two recordings: "stutters per minute" was cut off in some languages, and the share of the data had a point instead of a comma.
+
+### Tested
+- The check of the PC with a real log: 215 crashes of one program within 3 days. Five hours in the tray with 0.201: memory between 65 and 71 MB, no growth, no crash.
+
+### По-русски
+Первая бета: Volt теперь для всех, а что делать дальше, решат ваши отзывы. Проверяли его в основном на одном ПК, поэтому особенно нужны отчёты с Intel, NVIDIA и ноутбуков.
+- **Проверка ПК предупреждает о программе, которая постоянно вылетает** (от 10 раз за 3 дня): часто это происходит в фоне, и никто не замечает.
+- **В разборе подвисаний** названа сама программа, а не `python` или `java`.
+- «Сравнение» двух записей: подпись больше не обрезается, проценты пишутся с запятой.
 
 ## [0.201.0-alpha.1] — 2026-12-26
 

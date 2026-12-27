@@ -115,7 +115,7 @@ public sealed class FlightRecorder : IDisposable
     }
 
     /// <summary>Which program every existing thread belongs to.</summary>
-    private static unsafe Dictionary<int, ThreadOwner> Owners()
+    internal static unsafe Dictionary<int, ThreadOwner> Owners()
     {
         var map = new Dictionary<int, ThreadOwner>();
         uint size = 2 << 20;
@@ -133,7 +133,7 @@ public sealed class FlightRecorder : IDisposable
             for (byte* p = buffer; ; p += *(uint*)p)
             {
                 int pid = (int)*(long*)(p + 80);
-                string name = pid == 0 ? "" : new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2);
+                string name = pid == 0 ? "" : ProgramNames.ShownFile(pid, new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2));
                 if (pid != 0)
                     for (uint i = 0, n = *(uint*)(p + 4); i < n; i++) map[(int)*(long*)(p + 256 + i * 80 + 48)] = new(pid, name);
                 if (*(uint*)p == 0) break;
