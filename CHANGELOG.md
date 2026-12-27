@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - Cleanup shows how far it is and can be stopped. With 150000 small files it takes half a minute, and until now there was neither. Stopped, it tells what has been deleted; the rest stays.
 
+### Fixed
+- Sensors: on some PCs with several SATA drives all of them bore the name of one, a fault of the sensor library (LibreHardwareMonitor 0.9.6). Volt asks Windows for the names when one occurs twice.
+
 ## [1.0.0-beta.3] — 2026-12-27
 
 ### Added

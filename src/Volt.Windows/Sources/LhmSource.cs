@@ -67,6 +67,7 @@ public sealed class LhmSource : ISensorSource
     private readonly List<Entry> _entries = [];
     private readonly List<IHardware> _hardware = [];
     private readonly List<Drive> _drives = [];
+    private Dictionary<int, string> _driveNames = [];
 
     // ---- waking up ----
     private readonly Volt.Core.Sampling.WakeWatch _wake = new();
@@ -219,6 +220,7 @@ public sealed class LhmSource : ISensorSource
 
         int cpuCount = _computer.Hardware.Count(h => h.HardwareType == HardwareType.Cpu);
         var diskSeen = new Dictionary<string, int>();
+        _driveNames = DriveNames.Corrected([.. _computer.Hardware.OfType<LibreHardwareMonitor.Hardware.Storage.StorageDevice>().Select(s => (s.Storage.DriveNumber, s.Name))], DriveNames.OfWindows);
         // Equal drives are told apart by their order, which must be the same in every source: by the number of the drive.
         foreach (var hardware in _computer.Hardware.OrderBy(h => h is LibreHardwareMonitor.Hardware.Storage.StorageDevice s ? s.Storage.DriveNumber : int.MinValue))
             AddHardware(hardware, null, cpuCount, diskSeen);
@@ -257,13 +259,14 @@ public sealed class LhmSource : ISensorSource
         else
         {
             var kind = MapDevice(hardware.HardwareType);
+            string name = hardware is LibreHardwareMonitor.Hardware.Storage.StorageDevice d && _driveNames.TryGetValue(d.Storage.DriveNumber, out string? real) ? real : hardware.Name;
             string key = kind switch
             {
                 DeviceKind.Cpu when cpuCount == 1 => DeviceKeys.Cpu,
-                DeviceKind.Storage => DeviceKeys.Disk(hardware.Name, diskSeen),
+                DeviceKind.Storage => DeviceKeys.Disk(name, diskSeen),
                 _ => hardware.Identifier.ToString().TrimStart('/'),
             };
-            device = new DeviceInfo(key, kind, hardware.Name);
+            device = new DeviceInfo(key, kind, name);
         }
 
         var sensors = hardware.Sensors.OrderBy(s => s.SensorType).ThenBy(s => s.Index).ToList();
