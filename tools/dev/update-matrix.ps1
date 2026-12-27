@@ -22,7 +22,8 @@ function Stop-Copies($app) {
 foreach ($v in $From.Split(',')) {
     $w = "$env:TEMP\volt-upd-$v"; Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $w | Out-Null
     "=== $v"
-    try { Invoke-WebRequest "https://github.com/Tort1k558/volt/releases/download/v$v-alpha.1/Volt-$v-alpha.1-win-x64.zip" -OutFile "$w\old.zip" -UseBasicParsing } catch { "  no download: $($_.Exception.Message)"; continue }
+    $full = if ($v -match '-') { $v } else { "$v-alpha.1" } # up to 0.201 all of them were called so
+    try { Invoke-WebRequest "https://github.com/Tort1k558/volt/releases/download/v$full/Volt-$full-win-x64.zip" -OutFile "$w\old.zip" -UseBasicParsing } catch { "  no download: $($_.Exception.Message)"; continue }
     Expand-Archive "$w\old.zip" "$w\x"; $exe = (Get-ChildItem "$w\x" -Recurse -Filter Volt.exe | Select-Object -First 1).FullName; $app = Split-Path $exe
     Set-Content "$app\portable.txt" ''; New-Item -ItemType Directory "$app\data" -Force | Out-Null
     [IO.File]::WriteAllText("$app\data\settings.json", '{"PeriodMs":2000,"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true,"Favorites":["cpu/load/total"]}')
