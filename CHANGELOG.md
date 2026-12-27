@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Comparison of two recordings: "stutters per minute" was cut off in some languages, and the share of the data had a point instead of a comma.
+
 ## [0.201.0-alpha.1] — 2026-12-26
 
 ### Changed

@@ -23,44 +23,38 @@
 
 ![Volt overview: processor, graphics, memory and drives](docs/screenshots/overview-en.png)
 
-Most hardware tools show numbers and leave the conclusions to you. Volt records what happened, points at the likely cause, says what to try next — and tells you plainly what it **cannot** prove.
+## What it is for
 
-## What it does
+Most hardware tools show dozens of numbers and leave the conclusions to you. **Volt answers the question "what happened?"**: it records what went on, points at the likely cause, says what to do next — and tells you plainly what it cannot prove.
 
-### Investigates blue screens
-Not a list of codes but a plan: the main suspect, the evidence, and what to check first. Mark a step as done and Volt tracks whether the crashes really stopped. Sudden stops without a blue screen are listed too, and next to a crash you see temperatures, load, memory and power drawn in the last minute before it.
+| What happened | What Volt does |
+|---|---|
+| A game stutters | Records it and names the cause: video memory, another program, loading, clocks |
+| Blue screen, PC goes off | Names the main suspect and gives you a plan, step by step |
+| Files are gone | Finds what was deleted and shows what is intact before you save it |
+| Disk is full | Shows what took the space and helps to clean up or move it |
+| Hot or noisy | Tells whether the temperatures are normal |
+| Internet lags | Finds in 12 seconds where the delay is: at home, at the provider or in the VPN |
+| Drive at 100 % | Names the program and the folder |
+| No sound, crackling | Finds where the sound gets lost and which driver gets in the way |
+| Starts slowly | Shows which program holds up the start |
 
-![Blue screen investigation with a main suspect and steps](docs/screenshots/crashes-en.png)
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/crashes-en.png"><img src="docs/screenshots/crashes-en.png" alt="Blue screens"></a><br><b>Blue screens</b><br>The suspect, the evidence and what to check first.</td>
+    <td width="50%"><a href="docs/screenshots/stutters-en.png"><img src="docs/screenshots/stutters-en.png" alt="Stutters in games"></a><br><b>Stutters in games</b><br>Who waited for whom: game → antivirus → file.</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/recovery-en.png"><img src="docs/screenshots/recovery-en.png" alt="Deleted files"></a><br><b>Deleted files</b><br>NTFS, exFAT, FAT32, after formatting and on RAW drives. The drive is only read.</td>
+    <td width="50%"><a href="docs/screenshots/space-en.png"><img src="docs/screenshots/space-en.png" alt="Disk space"></a><br><b>Disk space</b><br>A folder tree, a helper, and moving with every file verified.</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/compare-en.png"><img src="docs/screenshots/compare-en.png" alt="Before and after"></a><br><b>Before and after</b><br>Did the new cooler, driver or setting help?</td>
+    <td width="50%"><a href="docs/screenshots/stress-en.png"><img src="docs/screenshots/stress-en.png" alt="Stability"></a><br><b>Stability</b><br>Load with verified results and a clear verdict.</td>
+  </tr>
+</table>
 
-### Explains stutters in games
-Not just "there was a spike", but why: the game was loading data, another program got in the way, video memory ran out, a clock dropped. And what limited the frame rate: the graphics card, the processor or, say, an AI model that occupied the graphics card. A cause counts only if it is clearly more common during stutters than in the rest of the recording.
-
-![Causes of stutters in a recording](docs/screenshots/stutters-en.png)
-
-### Names the culprit of a freeze
-While you play, Volt catches stutters by itself and afterwards follows who waited for whom, for example: game → antivirus → `textures.pak`.
-
-### Shows whether a change helped
-Record a game before and after a new cooler, driver or setting. Volt compares FPS, 1 % lows, stutters, temperatures and clocks, and warns when the two runs are not comparable.
-
-![Comparison of two recordings](docs/screenshots/compare-en.png)
-
-### Finds out where your disk space went
-A real folder tree with nested tiles. The helper recognises AI models, Docker disks, page and hibernation files, and can move a folder to another drive with every file verified and a way back.
-
-![Folder map](docs/screenshots/space-en.png)
-
-### Brings back deleted files
-Searches NTFS, exFAT and FAT32, also after quick formatting and on drives Windows no longer opens (RAW), finds lost partitions, judges every file and shows pictures and text before saving. The drive is only read. On SSDs deleted files are usually erased at once, and Volt says so beforehand instead of promising miracles.
-
-![Recovery of deleted files](docs/screenshots/recovery-en.png)
-
-### Checks stability with a clear verdict
-One button loads the processor, memory and graphics card and verifies every result. You get "no errors found" or the reason, plus the next step. For undervolting there is a check of the cores one by one that names the ones making errors.
-
-![Stability checks](docs/screenshots/stress-en.png)
-
-**Also inside:** finding the driver behind crackling sound, drive speed with the same tests as CrystalDiskMark, a RAM test, 160+ sensors, an FPS overlay, a PC health check, benchmarks, drive self-tests, driver updates, AMD graphics tuning, reversible Windows settings and `volt-cli` with a Prometheus exporter. → [All features](docs/FEATURES.md)
+**Also inside:** a memory test, an FPS overlay, sensors, drive speed with the same tests as CrystalDiskMark, drive self-tests, driver updates, AMD graphics tuning, reversible Windows settings, `volt-cli`. → [All features](docs/FEATURES.md)
 
 ## Get started
 
