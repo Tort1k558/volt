@@ -9,6 +9,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Crashes: when a program or an update has asked for the last restart, Volt says who it was and when. Nothing had crashed then.
 - Crashes: programs that did not respond in the last 30 days, as Windows has noted them. Volt can find out what such a program waits for, and says how.
 
+### Fixed
+- Recovery from FAT32: of two deleted folders that had grown at the same time, one could get the end of the other, and the files at its own end were missing. The end of a folder is also looked for before its beginning now, and a list that no folder claims is no longer dropped.
+
 ## [1.0.0-beta.14] — 2026-12-28
 
 ### Added

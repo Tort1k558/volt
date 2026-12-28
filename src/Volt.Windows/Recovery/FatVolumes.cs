@@ -246,7 +246,7 @@ internal sealed class FatVolume : LostVolume
                 if (_fat[c] != 0) break;
                 broken++;
                 Source.Read(Offset(c), part);
-                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, c, visited) ?? NextEntries(c, visited);
+                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, c, visited) ?? NextEntries(part, c, visited);
                 if (part[Cluster - 32] != 0 && Further(c) is { } loose && (next is null || loose < next)) next = loose;
                 _fat[c] = next ?? End;
                 if (next is null) break;
@@ -332,7 +332,7 @@ internal sealed class FatVolume : LostVolume
         }
         Source.Read(Offset(start), part);
         stream.Write(part);
-        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, c, taken) ?? NextEntries(c, taken)) is { } next;)
+        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, c, taken) ?? NextEntries(part, c, taken)) is { } next;)
         {
             taken.Add(next);
             part = new byte[Cluster];
@@ -344,28 +344,65 @@ internal sealed class FatVolume : LostVolume
     }
 
     /// <summary>Clusters that are no part of a folder. Many folders look for their next part in the same places.</summary>
-    private System.Collections.BitArray? _noEntries;
+    private System.Collections.BitArray? _noEntries, _sifted;
+    /// <summary>Lists of files that begin in the middle of a folder: the first entry, and when the first file was made.</summary>
+    private readonly Dictionary<uint, (byte[] Head, DateTime? First)> _lists = [];
 
-    private bool EntriesAt(uint c, HashSet<uint> taken, byte[] buffer)
+    private bool EntriesAt(uint c, HashSet<uint> taken)
     {
         if (!Exists(c) || _fat[c] != 0 || taken.Contains(c)) return false;
+        if (_lists.ContainsKey(c)) return true;
         _noEntries ??= new(_fat.Length);
         if (_noEntries[(int)c]) return false;
-        bool found = LooksLikeEntries(c, buffer);
-        if (!found) _noEntries[(int)c] = true;
-        return found;
+        if (LooksLikeEntries(c) is not { } list) { _noEntries[(int)c] = true; return false; }
+        DateTime? first = null;
+        for (int at = 0; at < Cluster && first is null; at += 32) if (list[at] != 0 && list[at + 11] != 0x0F) first = Created(list.AsSpan(at, 32));
+        _lists[c] = (list[..32], first);
+        return true;
     }
 
-    private bool LooksLikeEntries(uint c, byte[] buffer)
+    private byte[]? LooksLikeEntries(uint c)
     {
         // The beginning is enough to turn down nearly everything; clusters are up to 64 times as large.
-        Span<byte> head = stackalloc byte[512];
+        var head = new byte[Math.Min(512, Cluster)];
         Source.Read(Offset(c), head);
-        if (head[0] == '.' || !Entries(head)) return false;
-        if (buffer.Length <= head.Length) { head[..buffer.Length].CopyTo(buffer); return true; }
-        Source.Read(Offset(c), buffer);
         // "." begins a folder of its own and never continues another one.
-        return buffer[0] != '.' && Entries(buffer);
+        if (head[0] == '.' || !Entries(head)) return null;
+        if (head.Length == Cluster) return head;
+        var whole = new byte[Cluster];
+        Source.Read(Offset(c), whole);
+        return Entries(whole) ? whole : null;
+    }
+
+    private static byte Sum(ReadOnlySpan<byte> shortName, byte first)
+    {
+        byte sum = 0;
+        for (int i = 0; i < 11; i++) sum = (byte)(((sum & 1) << 7) + (sum >> 1) + (i == 0 ? first : shortName[i]));
+        return sum;
+    }
+
+    /// <summary>
+    /// Whether a list can go on with this entry. Long names lie in several entries before the short one, and all of them carry the
+    /// checksum of the short one. When a name is cut by the end of the cluster, that proves (true) or rules out (false); otherwise null.
+    /// </summary>
+    internal static bool? Follows(ReadOnlySpan<byte> last, ReadOnlySpan<byte> next)
+    {
+        bool piece = next[11] == 0x0F;
+        // The last file here is complete: the next list has to begin with a new one. Deleting a file replaces the number of the piece.
+        if (last[11] != 0x0F) return piece && next[0] != 0xE5 && (next[0] & 0x40) == 0 ? false : null;
+        if (piece) return next[13] == last[13] && (last[0] == 0xE5 ? next[0] == 0xE5 : next[0] == (last[0] & 0x3F) - 1);
+        if (last[0] != 0xE5 && (last[0] & 0x3F) != 1) return false;
+        if (next[0] != 0xE5) return Sum(next, next[0]) == last[13];
+        // The first letter was replaced as well, but the long name still has it.
+        char first = char.ToUpperInvariant((char)U16(last, 1));
+        if (Sum(next, (byte)first) == last[13]) return true;
+        return char.IsAsciiLetterOrDigit(first) ? false : null;
+    }
+
+    private DateTime? LastCreated(byte[] part)
+    {
+        for (int at = Cluster - 32; at >= 0; at -= 32) if (part[at] != 0 && part[at + 11] != 0x0F && Created(part.AsSpan(at, 32)) is { } born) return born;
+        return null;
     }
 
     /// <summary>
@@ -382,7 +419,6 @@ internal sealed class FatVolume : LostVolume
             uint start = (uint)U16(e, 20) << 16 | U16(e, 26);
             if (start != 0) last.Add((start, (U32(e, 28) + (long)Cluster - 1) / Cluster, born));
         }
-        var buffer = new byte[Cluster];
         (TimeSpan Apart, uint Cluster)? best = null;
         foreach (var (start, clusters, born) in last)
         {
@@ -391,14 +427,14 @@ internal sealed class FatVolume : LostVolume
             {
                 for (long c = Math.Max(2, place + clusters - 2), end = place + clusters + 64; c < end && c < _fat.Length; c++)
                 {
-                    if (!EntriesAt((uint)c, taken, buffer)) continue;
-                    DateTime? first = null;
-                    for (int at = 0; at < Cluster && first is null; at += 32) if (buffer[at] != 0 && buffer[at + 11] != 0x0F) first = Created(buffer.AsSpan(at, 32));
+                    if (!EntriesAt((uint)c, taken)) continue;
+                    var (head, first) = _lists[(uint)c];
+                    if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return (uint)c; continue; }
                     if (first is not { } time) continue;
                     var apart = (time - born).Duration();
                     if (best is null || apart < best.Value.Apart) best = (apart, (uint)c);
                 }
-                if (best is { } sure && sure.Apart < TimeSpan.FromSeconds(10)) break;
+                if (best is { } close && close.Apart < TimeSpan.FromSeconds(10)) break;
             }
             if (best is not null) break;
         }
@@ -407,33 +443,62 @@ internal sealed class FatVolume : LostVolume
 
     /// <summary>
     /// The next cluster of entries, wherever it is within reach. Giving up earlier loses the rest of the folder: 0.193 did after some
-    /// seconds and found 2940 files of 7178. Each place is looked at once for all folders, and small clusters are read many at a time.
+    /// seconds and found 2940 files of 7178. Behind the folder first; before it only when nothing fits there, because Windows fills
+    /// the gaps of deleted files only later.
     /// </summary>
-    private uint? NextEntries(uint after, HashSet<uint> taken)
+    private uint? NextEntries(byte[] part, uint after, HashSet<uint> taken)
     {
-        const int reach = 65536;
-        var buffer = new byte[Cluster];
-        int many = Cluster <= 8192 ? (1 << 20) / Cluster : 1;
-        byte[]? chunk = null;
-        _noEntries ??= new(_fat.Length);
-        for (uint c = after + 1; Exists(c) && c < after + reach; c++)
+        var ended = LastCreated(part);
+        foreach (bool back in new[] { false, true })
         {
-            if (_fat[c] != 0 || _noEntries[(int)c] || taken.Contains(c)) continue;
-            if (many > 1)
+            (TimeSpan Apart, uint Cluster)? best = null;
+            foreach (uint c in ListsNear(after, back, taken))
             {
-                chunk ??= new byte[many * Cluster];
-                int n = (int)Math.Min(many, _fat.Length - (long)c);
-                Source.Read(Offset(c), chunk.AsSpan(0, n * Cluster));
-                for (int k = 0; k < n; k++)
-                {
-                    var head = chunk.AsSpan(k * Cluster, 512);
-                    if (_fat[c + (uint)k] == 0 && (head[0] == '.' || !Entries(head))) _noEntries[(int)c + k] = true;
-                }
-                if (_noEntries[(int)c]) continue;
+                var (head, first) = _lists[c];
+                if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return c; continue; }
+                if (first is not { } time || ended is not { } last) return c; // nothing tells them apart
+                var apart = (time - last).Duration();
+                if (apart < TimeSpan.FromMinutes(1)) return c;
+                if (best is null || apart < best.Value.Apart) best = (apart, c);
             }
-            if (EntriesAt(c, taken, buffer)) return c;
+            if (best is not null) return best.Value.Cluster;
         }
         return null;
+    }
+
+    /// <summary>From the nearest outwards. Each place is looked at once for all folders, and small clusters are read many at a time.</summary>
+    private IEnumerable<uint> ListsNear(uint from, bool back, HashSet<uint> taken)
+    {
+        const int reach = 65536;
+        for (int n = 1; n < reach; n++)
+        {
+            long at = back ? (long)from - n : (long)from + n;
+            if (at < 2 || at >= _fat.Length) yield break;
+            uint c = (uint)at;
+            if (_fat[c] != 0 || taken.Contains(c)) continue;
+            Sift(c, back);
+            if (EntriesAt(c, taken)) yield return c;
+        }
+    }
+
+    private byte[]? _chunk;
+    private void Sift(uint c, bool back)
+    {
+        int many = Cluster <= 8192 ? (1 << 20) / Cluster : 1;
+        _noEntries ??= new(_fat.Length);
+        _sifted ??= new(_fat.Length);
+        if (many == 1 || _sifted[(int)c]) return;
+        _chunk ??= new byte[many * Cluster];
+        uint begin = back ? (uint)Math.Max(2, (long)c - many + 1) : c;
+        int n = back ? (int)(c - begin + 1) : (int)Math.Min(many, _fat.Length - (long)c);
+        Source.Read(Offset(begin), _chunk.AsSpan(0, n * Cluster));
+        for (int k = 0; k < n; k++)
+        {
+            int at = (int)begin + k;
+            var head = _chunk.AsSpan(k * Cluster, Math.Min(512, Cluster));
+            _sifted[at] = true;
+            if (_fat[at] == 0 && (head[0] == '.' || !Entries(head))) _noEntries[at] = true;
+        }
     }
 
     private static DateTime? Created(ReadOnlySpan<byte> e) => Date(U16(e, 16), U16(e, 14))?.AddMilliseconds(e[13] < 200 ? e[13] * 10 : 0);
@@ -462,7 +527,7 @@ internal sealed class FatVolume : LostVolume
         var result = new List<LostFile>();
         var queue = new Queue<(string Path, byte[] Data, bool Deleted, uint Near)>();
         var visited = new HashSet<uint>();
-        if (_former) { if (EntriesAt(_rootCluster, visited, new byte[Cluster])) { visited.Add(_rootCluster); queue.Enqueue(("", DeletedFolder(_rootCluster, visited), true, _rootCluster)); } }
+        if (_former) { if (EntriesAt(_rootCluster, visited)) { visited.Add(_rootCluster); queue.Enqueue(("", DeletedFolder(_rootCluster, visited), true, _rootCluster)); } }
         else
         {
             var root = _fat32 ? Chain(_rootCluster) : new byte[_rootBytes];
@@ -472,6 +537,7 @@ internal sealed class FatVolume : LostVolume
         var pending = new List<(Item Item, string Path, uint Near)>();
         var anchors = new List<(DateTime Time, uint Start)>();
         var seeds = Seeds();
+        var grown = new List<(string Path, DateTime From, DateTime To)>();
         int nameless = 0;
         bool strayed = false;
         for (int done = 0; ; done++)
@@ -479,16 +545,30 @@ internal sealed class FatVolume : LostVolume
             token.ThrowIfCancellationRequested();
             if (!queue.TryDequeue(out var folder))
             {
-                if (!seeds.TryDequeue(out uint seed)) break;
+                if (!seeds.TryDequeue(out uint seed))
+                {
+                    // A list that no folder has claimed. Its files are as good as the others; the folder is the one that grew at that time.
+                    if (_lists.Keys.Where(c => _fat[c] == 0 && !visited.Contains(c)).Select(c => (uint?)c).Min() is not { } alone) break;
+                    visited.Add(alone);
+                    var born = _lists[alone].First;
+                    TimeSpan Away((string Path, DateTime From, DateTime To) g) => born is not { } b ? TimeSpan.MaxValue : b < g.From ? g.From - b : b > g.To ? b - g.To : TimeSpan.Zero;
+                    var near = grown.Count > 0 ? grown.MinBy(Away) : default;
+                    string place = near.Path is not null && Away(near) < TimeSpan.FromHours(1) ? near.Path : Nameless(++nameless);
+                    folder = (place, DeletedFolder(alone, visited), true, alone);
+                    goto Read;
+                }
                 if (!visited.Add(seed)) continue;
                 strayed = true;
                 // In use although no folder leads to it: the folder above has lost its list.
                 folder = !_former && _fat[seed] != 0 ? (Nameless(++nameless), Chain(seed), false, seed) : (Nameless(++nameless), DeletedFolder(seed, visited), true, seed);
             }
+        Read:
+            DateTime? early = null, late = null;
             // Two deleted folders may have been in the same place one after the other: what lies there belongs to the later one.
             foreach (var item in Items(folder.Data, folder.Deleted).OrderByDescending(i => i.Folder && i.Deleted ? i.Created ?? DateTime.MinValue : DateTime.MaxValue))
             {
                 uint start = item.Start;
+                if (item.Created is { } made) (early, late) = (early < made ? early : made, late > made ? late : made);
                 if (!item.Deleted && start != 0 && item.Created is { } born) anchors.Add((born, start));
                 if (item.Folder)
                 {
@@ -509,6 +589,7 @@ internal sealed class FatVolume : LostVolume
                 if (!item.Deleted || item.Size <= 0 || start == 0) continue;
                 pending.Add((item, folder.Path, folder.Near));
             }
+            if (folder.Deleted && early is { } since && late is { } until) grown.Add((folder.Path, since, until));
             progress(Math.Min(0.8, done / (done + 1.0 + queue.Count + seeds.Count)));
         }
 
