@@ -92,4 +92,24 @@ public class FreeRoomTests
         var film = Assert.Single(FileRecovery.Content(volume, source, sweep, [], (_, _) => { }, default, ordinary: 1 << 20));
         Assert.InRange(film.Size, data.Length - 5000, data.Length);
     }
+
+    /// <summary>Such a film seems to begin at a thousand places, which said more about the step of the files than all others together.</summary>
+    [Fact]
+    public void A_film_of_packets_does_not_hide_where_files_begin()
+    {
+        const int begin = 1024; // files begin 1024 bytes behind the grid of 4096
+        var data = new byte[6 << 20];
+        new Random(3).NextBytes(data.AsSpan(begin));
+        for (int i = 0; begin + (i + 1) * 188 <= data.Length; i++)
+        {
+            var packet = data.AsSpan(begin + i * 188, 188);
+            packet[0] = 0x47;
+            packet[1] = (byte)(i > 0 && i % 1024 == 0 ? 0x80 : 0x40); // some that are marked as broken
+            packet[3] = 0x10;
+        }
+        var source = new MemorySource(data);
+        var volume = new UnknownVolume(source);
+        volume.Align(FreeSweep.Run(volume, source, (_, _) => { }, default));
+        Assert.Equal(begin, volume.ClusterBase);
+    }
 }

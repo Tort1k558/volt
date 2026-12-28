@@ -33,7 +33,16 @@ internal sealed class UnknownVolume(IBlockSource source) : LostVolume(source)
     public void Align(FreeSweep sweep)
     {
         if (sweep.Heads.Count == 0) return;
-        _base = sweep.Heads.GroupBy(h => h.Offset % Cluster).MaxBy(g => g.Count())!.Key;
+        // A film of packets, or music, seems to begin again every few kilobytes. Each of them has one vote, that of its first place.
+        const long near = 256 << 10;
+        var last = new Dictionary<string, long>();
+        var votes = new List<long>();
+        foreach (var (offset, format) in sweep.Heads)
+        {
+            if (!FileCheck.OpenEnded(format) || !last.TryGetValue(format, out long before) || offset - before > near) votes.Add(offset % Cluster);
+            last[format] = offset;
+        }
+        _base = votes.GroupBy(v => v).MaxBy(g => g.Count())!.Key;
         sweep.Starts.Clear();
         sweep.Starts.AddRange(sweep.Heads.Where(h => h.Offset >= _base && (h.Offset - _base) % Cluster == 0).Select(h => ((h.Offset - _base) / Cluster, h.Format)));
     }

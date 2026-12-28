@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - **File recovery by content could go on for hours, a fault of 1.0.0-beta.7:** in a TS film longer than 8 GB every piece was taken for the beginning of another film and measured again.
+- File recovery from a drive whose file system nobody can tell (RAW): a long TS film could mislead the guess where files begin. Its own beginning was lost then, and files beside it could be missed.
 
 ## [1.0.0-beta.7] — 2026-12-28
 
