@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- File recovery: an MKV film that had lain in pieces between other files was called whole although only its beginning was right. Its blocks are followed now.
+- File recovery: an MP4 film put together from pieces is no longer called whole when the places of the cuts were not certain.
+
 ## [1.0.0-beta.9] — 2026-12-28
 
 ### Fixed

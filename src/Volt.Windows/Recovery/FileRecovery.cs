@@ -483,7 +483,8 @@ public sealed class FileRecovery : IDisposable
             result.Add(new LostFile
             {
                 Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = film.Size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true, Pieced = true, ModifiedUtc = taken,
-                State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
+                // Where one piece ends and the next begins is not certain everywhere; a few pictures may be wrong there.
+                State = complete switch { true when film.Doubtful.Count > 0 => LostState.Likely, true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
         }
     }
