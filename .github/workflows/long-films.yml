@@ -1,0 +1,35 @@
+name: Long films
+
+# Recordings of 9 GB written by FFmpeg; see tools/dev/long-films-test.ps1.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'src/Volt.Windows/Recovery/**'
+      - 'tools/dev/long-films-test.ps1'
+      - '.github/workflows/long-films.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  film:
+    name: long ${{ matrix.format }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [mkv, avi, ts, mts, mpg, wmv, mp4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: powershell
+        run: |
+          dotnet build tools/Volt.Probe -c Release -v q --nologo
+          ./tools/dev/long-films-test.ps1 -Cli (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName -Format '${{ matrix.format }}'
