@@ -130,7 +130,10 @@ public sealed class SessionsViewModel : PageViewModel
 
     /// <summary>A recording with everything that has to be calculated from its frames.</summary>
     internal sealed record Opened(SessionData? Data, string App, long[] FrameAt, double[] FrameMs, FrameStatistics Stats, (double CapFrameX, double Afterburner) Lows,
-        StutterReport Stutters, BottleneckResult? Limits, UpgradeResult? Upgrade, List<VoltDatabase.FreezeRow> Freezes, IReadOnlyList<GpuUser> GpuUsers);
+        StutterReport Stutters, BottleneckResult? Limits, UpgradeResult? Upgrade, List<VoltDatabase.FreezeRow> Freezes, IReadOnlyList<GpuUser> GpuUsers)
+    {
+        public WrongCard? WrongCard { get; init; }
+    }
 
     /// <summary>
     /// Reads and calculates; belongs on a worker thread, because after hours of playing it takes seconds. Computed on opening
@@ -148,7 +151,7 @@ public sealed class SessionsViewModel : PageViewModel
         var ms = new double[frames.Count];
         for (int i = 0; i < at.Length; i++) (at[i], ms[i]) = ((long)frames[i].OffsetMs, frames[i].FrameMs);
         return new(session, db.FramesApp(id), at, ms, FrameStats.Compute(ms), FrameStats.OtherLows(ms, 1),
-            StutterAnalyzer.Analyze(frames, active, session), BottleneckAnalyzer.Analyze(session, frames, active), UpgradeEstimator.Estimate(frames, active), freezes, users);
+            StutterAnalyzer.Analyze(frames, active, session), BottleneckAnalyzer.Analyze(session, frames, active), UpgradeEstimator.Estimate(frames, active), freezes, users) { WrongCard = db.LoadWrongCard(id) };
     }
 
     private RelayCommand? _comparePrevious, _gameHistory;
@@ -401,7 +404,7 @@ public sealed class SessionsViewModel : PageViewModel
     {
         var data = _data!;
         var loc = Loc.Instance.Localizer;
-        Why = opened.Limits is null ? null : new StutterPanel(opened.Stutters, data.Events, opened.Limits, opened.Freezes, opened.GpuUsers);
+        Why = opened.Limits is null ? null : new StutterPanel(opened.Stutters, data.Events, opened.Limits, opened.Freezes, opened.GpuUsers, opened.WrongCard);
         Raise(nameof(Why));
         Upgrade = opened.Upgrade is null ? null : new UpgradePanel(opened.Upgrade);
         Raise(nameof(Upgrade));

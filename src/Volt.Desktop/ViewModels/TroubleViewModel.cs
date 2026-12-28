@@ -163,6 +163,12 @@ public sealed class TroubleViewModel : ObservableObject
                 auto ? [] : [new(Loc.T("trouble.game.enable"), new(() => { _main.Settings.AutoRecordGames = true; _ = GameAsync(); }), true)]);
             return;
         }
+        if (_main.Services.Database.LoadWrongCard(s.Id) is { } wrong)
+        {
+            Show(Loc.T("limits.card.title") + ": " + (s.App.Length > 0 ? s.App : s.Name), Loc.F("limits.card.text", wrong.Used, wrong.Idle),
+                [new(Loc.T("trouble.game.open"), new(() => { _main.Sessions.SelectSession(s.Id); _main.Navigate(_main.Sessions); }), true)]);
+            return;
+        }
         var stats = last.Stats!.Value;
         Show(Loc.F("trouble.game.found", s.App.Length > 0 ? s.App : s.Name), Loc.F("trouble.game.found.text", s.StartedUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture),
                 stats.AverageFps.ToString("0", Loc.Instance.Localizer.Culture), stats.Stutters),

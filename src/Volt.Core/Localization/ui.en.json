@@ -2553,5 +2553,7 @@
   "system.display.colorBits": "{0}, {1} bits per channel",
   "health.display.chroma.title": "{0} gets reduced color ({1})",
   "health.display.chroma.detail": "Neighbouring dots share their color. In films nobody sees that, but letters and thin lines get colored edges and look blurred.",
-  "health.display.chroma.advice": "In the settings of the graphics driver choose RGB or YCbCr 4:4:4 as the color format. If they are missing there, the cable or the port cannot carry that much: take a better one, or lower the refresh rate."
+  "health.display.chroma.advice": "In the settings of the graphics driver choose RGB or YCbCr 4:4:4 as the color format. If they are missing there, the cable or the port cannot carry that much: take a better one, or lower the refresh rate.",
+  "limits.card.title": "The game ran on the wrong graphics card",
+  "limits.card.text": "It used the one inside the processor ({0}), while {1} had nothing to do. Settings, System, Display, Graphics: add the game and choose \"High performance\". On a desktop PC also check that the monitor is plugged into the graphics card and not into the motherboard."
 }

@@ -24,6 +24,9 @@ public sealed class GpuUsers(Func<int?> game) : IDisposable
         _thread.Start();
     }
 
+    /// <summary>What the game did on each graphics card during the last watch.</summary>
+    public IReadOnlyDictionary<string, double> GameByCard => _use.GameByCard;
+
     /// <summary>Ends the watch and returns what was seen; empty when it did not run.</summary>
     public IReadOnlyList<GpuUser> Stop()
     {

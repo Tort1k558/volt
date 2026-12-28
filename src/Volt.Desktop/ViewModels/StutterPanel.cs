@@ -20,7 +20,7 @@ public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
 /// <summary>"Why did it stutter": the answer for a whole recording, in words.</summary>
 public sealed record CaughtRow(string Count, string Text, string Kind);
 
-public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes, IReadOnlyList<GpuUser>? gpuUsers = null)
+public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes, IReadOnlyList<GpuUser>? gpuUsers = null, WrongCard? wrongCard = null)
 {
     private readonly StutterReport report = Refined(averages, freezes);
     private static StutterReport Refined(StutterReport r, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> f) => StutterAnalyzer.Refine(r, f.Select(x => (x.OffsetMs, x.Finding)).ToList());
@@ -46,13 +46,13 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     public List<CaughtRow> Caught => _caught.Select(g => new CaughtRow($"{g.Count()} ×", FreezeReport.Verdict(g.OrderByDescending(f => f.MainMs).First()), g.First().Blames ? "warn" : "none")).ToList();
 
     // ---- What limited the frame rate for the rest of the time ----
-    public bool HasLimits => limits.Seconds >= 20;
+    public bool HasLimits => limits.Seconds >= 20 || wrongCard is not null;
     private string LimitKey => limits.Main switch
     {
         Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", Limiter.GpuElsewhere => "elsewhere", _ => "other",
     };
-    public string LimitTitle => Loc.T($"oc.weak.limit.{LimitKey}.title");
-    public string LimitAdvice => Loc.T($"oc.weak.limit.{LimitKey}.detail");
+    public string LimitTitle => wrongCard is not null ? Loc.T("limits.card.title") : Loc.T($"oc.weak.limit.{LimitKey}.title");
+    public string LimitAdvice => wrongCard is { } w ? Loc.F("limits.card.text", w.Used, w.Idle) : Loc.T($"oc.weak.limit.{LimitKey}.detail");
     /// <summary>Other programs with a noticeable share of the graphics card or its memory.</summary>
     public string GpuUsersText { get; } = string.Join(", ", (gpuUsers ?? []).Where(u => u.Matters).Take(3).Select(u =>
         Loc.F("limits.gpuUser", FreezeReport.Friendly(u.Name.Contains('.') || u.Name is "System" or "vmmem" or "vmmemWSL" ? u.Name : u.Name + ".exe"), u.Load.ToString("0", Loc.Instance.Localizer.Culture), (u.MemoryMB / 1024).ToString("0.0", Loc.Instance.Localizer.Culture)))) is { Length: > 0 } list
