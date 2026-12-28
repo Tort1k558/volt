@@ -216,7 +216,7 @@ public sealed partial class SystemViewModel : PageViewModel
 
         var storage = new InfoSection(T("system.storage"), "\uEDA2", "storage");
         foreach (var d in snap.Disks) storage.Add(d.Model, $"{B(d.SizeBytes)}, {d.Interface} {d.MediaType}".Trim().TrimEnd(','));
-        foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
+        foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
             storage.Add($"{T("system.volume")} {drive.Name.TrimEnd('\\')}", $"{drive.DriveFormat}, {B(drive.AvailableFreeSpace)} {T("system.free")} / {B(drive.TotalSize)}");
         list.Add(storage);
 

@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Started together with Windows as administrator, Volt had a lower priority for processor and drive. Drive speed with many requests at a time came out up to four times too low. Existing startup tasks need not be made anew.
+- At the start Volt waited for every drive, also for network drives whose computer is switched off. Drives are asked in the background now, network drives not at all.
 
 ## [1.0.0-beta.10] — 2026-12-28
 

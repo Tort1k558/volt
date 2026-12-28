@@ -132,17 +132,20 @@ public sealed class BenchmarkViewModel : PageViewModel
 
     private static string Score(double? value) => value is { } v ? v.ToString("0", Loc.Instance.Localizer.Culture) : "—";
 
-    private void LoadDrives()
+    private void LoadDrives() => _ = LoadDrivesAsync();
+
+    private async Task LoadDrivesAsync()
     {
-        Drives.Clear();
         var culture = Loc.Instance.Localizer.Culture;
-        foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady && d.DriveType == DriveType.Fixed))
-        {
-            string label = $"{d.Name.TrimEnd('\\')} {(string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + " ")}— {ValueFormatter.Bytes(d.AvailableFreeSpace, culture)} {Loc.T("system.free")}";
-            Drives.Add(new DriveChoice(d, label));
-        }
-        string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-        Drive = Drives.FirstOrDefault(d => d.Drive.Name.Equals(system, StringComparison.OrdinalIgnoreCase)) ?? Drives.FirstOrDefault();
+        DriveChoice Choice(DriveInfo d) => new(d, $"{d.Name.TrimEnd('\\')} {(string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + " ")}— {ValueFormatter.Bytes(d.AvailableFreeSpace, culture)} {Loc.T("system.free")}");
+        string system = Volt.Desktop.Services.LocalDrives.System;
+        if (Drives.Count == 0) { Drives.Add(Choice(new DriveInfo(system))); Drive = Drives[0]; }
+        var all = await Volt.Desktop.Services.LocalDrives.ReadAsync(removable: false, Choice);
+        if (Running || all.Count == 0) return;
+        string keep = Drive?.Drive.Name ?? system;
+        Drives.Clear();
+        foreach (var d in all) Drives.Add(d);
+        Drive = Drives.FirstOrDefault(d => d.Drive.Name.Equals(keep, StringComparison.OrdinalIgnoreCase)) ?? Drives.FirstOrDefault(d => d.Drive.Name.Equals(system, StringComparison.OrdinalIgnoreCase)) ?? Drives[0];
     }
 
     private double[]? _trendOverall, _trendCpu;
