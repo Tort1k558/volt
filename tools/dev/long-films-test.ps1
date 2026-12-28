@@ -67,4 +67,6 @@ $job = Start-Process $Cli -ArgumentList 'recover', "$w\disk.img", "$w\out", 'con
 if (-not $job.WaitForExit($MostSeconds * 1000)) { $job.Kill(); "WRONG $Format`: not ended after $MostSeconds s"; $wrong++ }
 Get-Content "$w\log.txt" | Where-Object { $_ -match '^found|^\s+Content |rror' }
 if (-not $wrong) { $said = python "$w\t.py" $Format look $(if ($Damaged) { 'damaged' } else { 'whole' }); if ($LASTEXITCODE) { $wrong++ }; "$(if ($wrong) { 'WRONG' } else { 'ok   ' }) $Format in $([int]$clock.Elapsed.TotalSeconds) s with saving: $said" }
+# What is left of a film must never be called whole.
+if ($Damaged -and -not (Select-String "$w\log.txt" -Pattern '^\s+Content Whole: 200\s*$')) { "WRONG $Format`: the rest of the film is called whole"; $wrong++ }
 "$wrong wrong"; exit $wrong
