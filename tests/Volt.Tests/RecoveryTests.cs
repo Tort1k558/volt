@@ -326,6 +326,30 @@ public class RecoveryTests
         Assert.Equal(zip, Got(Assert.Single(files, f => f.Source == LostSource.Content)));
     }
 
+    /// <summary>
+    /// A new file began in the gap of a deleted one and went on elsewhere. Nobody knows that any more, so it seemed to lie on its
+    /// neighbours, and those were called overwritten: up to 132 of 4550 whole files after a card had been formatted.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Where_an_older_file_still_begins_a_newer_one_has_not_been(bool stands)
+    {
+        var fat = new Fat16();
+        var rest = new byte[1024];
+        new Random(5).NextBytes(rest);
+        byte[] photo = [0x4D, 0x4D, 0, 0x2A, .. rest[4..]], song = [.. "ID3"u8, 3, .. rest[4..], .. rest];
+        fat.Write(10, song);
+        if (stands) fat.Write(12, photo);
+        fat.Deleted("XHOTO   NEF", 12, photo.Length, day: 1);
+        fat.Deleted("XONG    MP3", 10, song.Length, day: 5);
+        var files = fat.Scan();
+        var (older, newer) = (files.Single(f => f.Extension == "nef"), files.Single(f => f.Extension == "mp3"));
+        Assert.Equal(stands ? (1, 0.5) : (0, 1), (older.Intact, newer.Intact));
+        Assert.Equal(!stands, older.State == LostState.Lost);
+        if (stands) Assert.Equal(photo, Got(older));
+    }
+
     [Fact]
     public void The_spare_header_opens_the_volume_with_all_its_files()
     {

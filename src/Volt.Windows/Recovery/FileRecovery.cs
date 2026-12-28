@@ -344,6 +344,18 @@ public sealed class FileRecovery : IDisposable
         var claims = files.SelectMany(f => f.Extents.Where(e => e.Offset >= 0).Select(e => (e.Offset, End: e.Offset + e.Length, File: f))).OrderBy(c => c.Offset).ToList();
         var covered = new Dictionary<LostFile, long>();
         var active = new List<(long Offset, long End, LostFile File)>();
+        // Read in the order of the drive, and only where two files argue; still not for ever on a slow hard disk.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var stands = new Dictionary<LostFile, bool>();
+        var head = new byte[512];
+        bool Stands(LostFile f)
+        {
+            if (stands.TryGetValue(f, out bool known)) return known;
+            if (clock.Elapsed > TimeSpan.FromSeconds(20) || f.Blocks is null || !FileCheck.Knows(f.Extension)) return false;
+            token.ThrowIfCancellationRequested();
+            f.Blocks.Read(f.Extents[0].Offset, head);
+            return stands[f] = FileCheck.HeaderFits(f.Extension, head) == true;
+        }
         foreach (var c in claims)
         {
             active.RemoveAll(a => a.End <= c.Offset);
@@ -357,6 +369,8 @@ public sealed class FileRecovery : IDisposable
                 // Both pieces only guessed and written at the same time: where one file begins the other cannot go on, so the
                 // guess that runs over the beginning is the wrong one.
                 if (a.File.Guessed && c.File.Guessed && c.Offset == c.File.Extents[0].Offset && a.Offset < c.Offset && (a.File.Newest - c.File.Newest).Duration() < TimeSpan.FromMinutes(1)) older = a.File;
+                // The newer one would have overwritten the beginning of the older one. It is still there, so the newer one went on elsewhere.
+                else if (older == c.File && a.File.Guessed && c.Offset == c.File.Extents[0].Offset && a.Offset < c.Offset && Stands(c.File)) older = a.File;
                 covered[older] = covered.GetValueOrDefault(older) + Math.Min(a.End, c.End) - c.Offset;
             }
             active.Add(c);
