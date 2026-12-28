@@ -51,4 +51,21 @@ public class DiskUseTests
         Assert.True(load.IsBusy);
         Assert.False(load.Scattered);
     }
+
+    /// <summary>An SSD at 97 % with 20 MB/s, 7.5 ms for an answer and good health: the driver of the controller was to blame (superuser.com/questions/1941615).</summary>
+    [Theory]
+    [InlineData(320, 7.5, 65536, true)]      // that one: three requests side by side
+    [InlineData(620, 1.6, 32768, true)]
+    [InlineData(9000, 0.11, 4096, false)]    // small requests one after the other on a sound drive
+    [InlineData(9000, 3.5, 4096, false)]     // the same with a queue of 32: each waits long, the drive is quick
+    [InlineData(480, 2.05, 1 << 20, false)]  // a large copy at full speed
+    [InlineData(480, 2.0, 4096, false, true)] // a database that wants every write confirmed
+    [InlineData(150, 6.0, 4096, true, true)]
+    [InlineData(80, 12.0, 1 << 20, false)]   // writing after the quick part of a simple SSD is full
+    public void A_drive_that_answers_slowly_is_told_from_one_that_has_much_to_do(int perSecond, double ms, int size, bool slow, bool write = false)
+    {
+        var load = DiskUse.Analyze(Enumerable.Range(0, perSecond).Select(i => { double at = i * 1000.0 / perSecond; return R("a", at, at + ms, @"C:\x", i * 9_000_000L, size) with { Write = write }; }).ToList(), 1000)[0];
+        Assert.True(load.IsBusy);
+        Assert.Equal(slow, load.AnswersSlowly);
+    }
 }

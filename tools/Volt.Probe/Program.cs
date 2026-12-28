@@ -251,6 +251,7 @@ if (args.Length > 0 && args[0] == "crash")
 }
 if (args.Length > 0 && args[0] == "disks")
 {
+    for (int n = 0; n < 8; n++) if (Volt.Windows.Inventory.ControllerDriver.Of(n) is { } c) Console.WriteLine($"disk {n}: controller driver {c.Name}, from Microsoft {c.Microsoft}");
     var lines = new List<string>();
     foreach (var d in Volt.Windows.Inventory.DiskDetails.Read())
     {

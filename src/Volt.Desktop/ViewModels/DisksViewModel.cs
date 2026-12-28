@@ -154,14 +154,16 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
 }
 
 /// <summary>What keeps one drive busy, in words.</summary>
-public sealed class DiskBusyCard(DiskLoad load, DiskDetail? disk)
+public sealed class DiskBusyCard(DiskLoad load, DiskDetail? disk, string? foreignDriver = null)
 {
     private static CultureInfo C => Loc.Instance.Localizer.Culture;
     public sealed record User(string Name, string Share, string Folder);
     public string Title => Loc.F("dbusy.drive", disk is null ? $"#{load.Disk}" : disk.Volumes.Count > 0 ? string.Join(" ", disk.Volumes) : disk.Model, (load.Busy * 100).ToString("0", C), ValueFormatter.Bytes((long)load.BytesPerSecond, C));
     public List<User> Users => load.Users.Where(u => u.Share >= 0.05).Take(4).Select(u =>
         new User(FreezeReport.Friendly(u.Name.Length == 0 || u.Name is "System" ? u.Name : u.Name + ".exe") + (u.Processes > 1 ? $" × {u.Processes}" : ""), $"{(u.Share * 100).ToString("0", C)} %", u.Folder)).ToList();
-    public string Advice => load.Paging ? Loc.T("dbusy.paging") : disk?.MediaType == "HDD" && load.Scattered ? Loc.T("dbusy.hdd") : Loc.T("dbusy.other");
+    /// <summary>Only for an SSD inside the PC: sticks and hard disks may be this slow.</summary>
+    internal static bool Slow(DiskLoad load, DiskDetail? disk) => disk is { MediaType: "SSD" } && disk.Interface != "USB" && load.AnswersSlowly;
+    public string Advice => Slow(load, disk) ? Loc.F("dbusy.slow", load.EachMs.ToString("0.0", C)) + (foreignDriver is null ? "" : " " + Loc.F("dbusy.driver", foreignDriver)) : load.Paging ? Loc.T("dbusy.paging") : disk?.MediaType == "HDD" && load.Scattered ? Loc.T("dbusy.hdd") : Loc.T("dbusy.other");
 }
 
 /// <summary>Disks: health, wear, temperatures, NVMe health log and SATA SMART attributes.</summary>
@@ -208,7 +210,11 @@ public sealed class DisksViewModel : PageViewModel
             var progress = new Progress<double>(p => BusyProgress = p * 100);
             var loads = await Task.Run(() => Volt.Windows.Latency.DiskTracer.Measure(TimeSpan.FromSeconds(12), System.IO.Path.GetTempPath(), progress, default));
             if (_disks.Count == 0) _disks = await Task.Run(DiskDetails.Read);
-            foreach (var l in loads.Where(l => l.IsBusy).OrderByDescending(l => l.Busy)) BusyDrives.Add(new(l, _disks.FirstOrDefault(d => d.DiskNumber == l.Disk)));
+            foreach (var l in loads.Where(l => l.IsBusy).OrderByDescending(l => l.Busy))
+            {
+                var disk = _disks.FirstOrDefault(d => d.DiskNumber == l.Disk);
+                BusyDrives.Add(new(l, disk, DiskBusyCard.Slow(l, disk) ? await Task.Run(() => Volt.Windows.Inventory.ControllerDriver.Foreign(l.Disk)) : null));
+            }
             BusyText = BusyDrives.Count > 0 ? "" : Loc.F("dbusy.idle", ((loads.Count == 0 ? 0 : loads.Max(l => l.Busy)) * 100).ToString("0", Loc.Instance.Localizer.Culture));
         }
         catch (Exception ex) { BusyText = Loc.F("disk.failed", ex.Message); }
