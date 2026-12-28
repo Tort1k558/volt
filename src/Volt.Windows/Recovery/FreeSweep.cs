@@ -44,6 +44,8 @@ internal sealed class FreeSweep
     public List<long> ExFatLetters { get; } = [];
     /// <summary>Sectors that look like the header of a partition.</summary>
     public List<long> Volumes { get; } = [];
+    /// <summary>Films of packets that begin with a table of contents, as nearly every whole one does and hardly any piece.</summary>
+    public HashSet<long> Tables { get; } = [];
     /// <summary>Sectors that begin like a file of a known type.</summary>
     public List<(long Offset, string Format)> Heads { get; } = [];
 
@@ -180,6 +182,10 @@ internal sealed class FreeSweep
                 if (ExFatVolume.RootAt(d, offset) is { } root) { ExFatRoots.Add(root); return; }
                 break;
         }
-        if (FileCheck.Detect(d[..Math.Min(2048, d.Length)]) is { } format && FileCheck.Searchable.Contains(format)) Heads.Add((offset, format));
+        if (FileCheck.Detect(d[..Math.Min(2048, d.Length)]) is { } format && FileCheck.Searchable.Contains(format))
+        {
+            Heads.Add((offset, format));
+            if (format == "ts" && PacketFilms.Table(d)) Tables.Add(offset);
+        }
     }
 }

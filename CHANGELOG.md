@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - File recovery: an MKV film that had lain in pieces between other files was called whole although only its beginning was right. Its blocks are followed now.
 - File recovery: an MP4 film put together from pieces is no longer called whole when the places of the cuts were not certain.
 - File recovery on exFAT: a deleted MP4 film in pieces, a few of them overwritten, made the search take five minutes longer. It is not put together a second time now.
+- File recovery: beside a TS or MTS film found by its name, its pieces are no longer listed as films of their own.
 
 ## [1.0.0-beta.9] — 2026-12-28
 

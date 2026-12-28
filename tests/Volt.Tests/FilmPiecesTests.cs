@@ -247,4 +247,45 @@ public class FilmPiecesTests
         var found = FileRecovery.Content(volume, source, sweep, [known], (_, _) => { }, default);
         Assert.Equal(again, found.Any(f => f.Extents[0].Offset == (long)placesA[0] * Cluster));
     }
+
+    /// <summary>
+    /// A film of packets seems to begin in every piece. Beside the one with its name, 15 scraps of it stood in the list. But another
+    /// deleted film may lie over a part of it, and that one must not be hidden.
+    /// </summary>
+    [Theory]
+    [InlineData(188, false)]
+    [InlineData(192, false)]
+    [InlineData(188, true)]
+    [InlineData(192, true)]
+    public void Pieces_of_a_film_that_is_listed_by_name_are_not_listed_again(int size, bool inStep)
+    {
+        byte[] Packets(int seed, int count)
+        {
+            var d = new byte[count * size];
+            new Random(seed).NextBytes(d);
+            for (int i = 0; i < count; i++) { int at = i * size + size - 188; (d[at], d[at + 1], d[at + 2], d[at + 3]) = (0x47, 0x40, (byte)(i == 0 ? 0 : 0x50), 0x10); } // a table comes first
+            return d;
+        }
+        const int step = 4096, piece = 400;
+        byte[] film = Packets(1, 5 * piece * step / size), other = Packets(2, 1000);
+        var data = new byte[12 * piece * step];
+        var extents = new List<Extent>();
+        for (int p = 0; p * piece * step < film.Length; p++)
+        {
+            int from = p * piece * step, length = Math.Min(piece * step, film.Length - from), to = (p == 1 ? 9 : p * 2) * piece * step;
+            film.AsSpan(from, length).CopyTo(data.AsSpan(to));
+            extents.Add(new(to, length));
+        }
+        // Over the third piece; also where it is in step with it by chance.
+        int behind = Enumerable.Range(100, 60).First(c => (2 * piece + c) * step % size == 0 == inStep), foreign = (4 * piece + behind) * step;
+        other.CopyTo(data, foreign);
+        var source = new MemorySource(data);
+        var volume = new UnknownVolume(source);
+        var sweep = FreeSweep.Run(volume, source, (_, _) => { }, default);
+        List<long> Films(params LostFile[] known) => FileRecovery.Content(volume, source, sweep, [.. known], (_, _) => { }, default).Where(f => f.Extension is "ts" or "mts").Select(f => f.Extents[0].Offset).ToList();
+        LostFile Known(bool guessed) => new() { Name = size == 188 ? "film.ts" : "film.m2ts", Size = film.Length, Source = LostSource.FileTable, State = LostState.Damaged, Guessed = guessed, Extents = extents, Blocks = source };
+        Assert.True(Films().Count >= 5);
+        Assert.True(Films(Known(guessed: true)).Count >= 5);
+        Assert.Equal(foreign, Assert.Single(Films(Known(guessed: false))));
+    }
 }

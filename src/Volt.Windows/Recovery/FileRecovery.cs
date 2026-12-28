@@ -378,6 +378,7 @@ public sealed class FileRecovery : IDisposable
         var numbers = new Dictionary<string, int>();
         var apart = new List<long>();
         var free = new FreeRoom(volume, token);
+        var packets = new PacketFilms(source, known);
         // Films whose pieces the table knows for certain. When some were overwritten, putting the same film together from its content
         // reads the whole drive for pictures that are gone.
         var placed = known.Where(f => !f.Guessed && FilmPieces.Has(f.Extension) && f.Extents.Count > 0 && f.Extents.Sum(e => e.Length) >= f.Size).ToLookup(f => f.Extents[0].Offset, f => f.Size);
@@ -388,6 +389,7 @@ public sealed class FileRecovery : IDisposable
             done++;
             if (Environment.TickCount64 - told >= 200) { told = Environment.TickCount64; progress((double)done / sweep.Starts.Count, result.Count); }
             if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
+            if (format == "ts" && packets.Has(volume.ClusterBase + at * cluster, sweep.Tables.Contains(volume.ClusterBase + at * cluster))) continue;
             var extents = free.From(at, FileCheck.MayBeHuge(format) ? long.MaxValue / 2 : ordinary);
             long room = extents.Sum(e => e.Length);
             long place = volume.ClusterBase + at * cluster;
