@@ -3,11 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.11] — 2026-12-28
 
 ### Fixed
 - Started together with Windows as administrator, Volt had a lower priority for processor and drive. Drive speed with many requests at a time came out up to four times too low. Existing startup tasks need not be made anew.
 - At the start Volt waited for every drive, also for network drives whose computer is switched off. Drives are asked in the background now, network drives not at all.
+
+### Tested
+- On a server with a network drive whose computer does not answer, twice each: 1.0.0-beta.10 showed its first picture after 21.9 s, this version after 0.86 s, as without such a drive.
+- Drive speed under a startup task of the old kind, 4 KB blocks, 32 requests at a time: 28 MB/s before, 81 MB/s now, as when started by hand.
+- Not tested: a real drive that is dying; a test stands in for it.
+
+### По-русски
+- **Volt больше не ждёт выключенный сетевой диск при запуске.** Если к ПК подключён NAS или папка другого компьютера, а он выключен, окно не открывалось больше 20 секунд. Теперь открывается сразу.
+- **«Скорость дисков» больше не занижает результат,** если Volt запущен вместе с Windows от имени администратора: случайное чтение выходило до четырёх раз ниже настоящего. Включать автозапуск заново не нужно.
 
 ## [1.0.0-beta.10] — 2026-12-28
 
