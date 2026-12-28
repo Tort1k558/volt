@@ -76,6 +76,22 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(late, card.Of(card.Solve(), 1));
     }
 
+    /// <summary>
+    /// Long ago a text lay where a photo is now. Texts have no mark at their beginning, so Volt believed it was still there; it cut the
+    /// space of the photo in two, and 60 of 200 photos in pieces were not put together on a card that had been used for years.
+    /// </summary>
+    [Fact]
+    public void A_text_that_was_written_over_is_in_nobodys_way()
+    {
+        var card = new Card(200);
+        for (uint i = 0; i < 6; i++) card.Write(Row(10 + i * 10, 10), (int)i + 10); // 10..69, of which the second and the fourth go
+        var late = card.Write([.. Row(40, 10), .. Row(20, 5)], 30); // the rest lies before the beginning
+        // Both of these are older than the photo that lies on top of them.
+        card.Files.Add(new(22, 9000, "txt", Day));
+        card.Files.Add(new(45, 5000, "txt", Day));
+        Assert.Equal(late, card.Of(card.Solve(), 6));
+    }
+
     /// <summary>As Windows did it on a real FAT32: the largest gap first, and the rest at the edge of another one.</summary>
     [Fact]
     public void Windows_takes_the_largest_gap_and_puts_the_rest_elsewhere()

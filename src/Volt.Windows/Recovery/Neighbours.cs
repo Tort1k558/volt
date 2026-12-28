@@ -341,7 +341,8 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     {
         var head = new byte[Math.Min(512, cluster)];
         Read(offset(file.Start), head);
-        return FileCheck.HeaderFits(file.Extension, head) != false && head.AsSpan().ContainsAnyExcept((byte)0);
+        // Texts have no mark, but whether something else has been written over them can be seen all the same.
+        return FileCheck.HeaderFits(file.Extension, head) != false && head.AsSpan().ContainsAnyExcept((byte)0) && FileCheck.IsText(file.Extension, head.AsSpan(0, (int)Math.Min(head.Length, file.Size))) != false;
     }
 
     private bool? Ends(Lost file, List<uint> own) => FileCheck.KnowsEnd(file.Extension) && file.Size >= 64 ? Ends(file, i => own[i], own.Count) : null;
