@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- In the tray Volt gives memory back 20 seconds after a game has ended or its window was closed.
+
 ### Fixed
 - Updates: behind a VPN or a provider that gives many people one address, GitHub refused the question for a new version with "403". Volt reads the feed of releases then.
 - Updates, drivers and the comparison with other PCs: without a connection Volt says so in plain words, instead of "No such host is known" or a number.
