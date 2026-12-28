@@ -3,19 +3,33 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.13] — 2026-12-28
 
 ### Changed
-
 - Stability: on processors with AVX-512 (Ryzen 7000 and later, for example) the test uses these instructions as well. Some PCs fail with them alone, in video encoders and emulators, and passed the test before.
 - What keeps a drive busy: Volt tells now when an SSD itself answers slowly although its health is fine, and names the driver of its controller when it is not the one of Windows.
 - Health check: memory that a driver does not give back. The Task Manager shows no culprit for it; Volt tells how much it is and, where it can, whose driver it is.
 - Map of folders: without administrator rights Volt says how much of the used space it could not see, instead of leaving a gap without a word.
-- "Starts slowly": the time the BIOS takes before Windows begins to load is shown as well. On some new PCs that is a minute, and no startup program is to blame.- In the tray Volt gives memory back 20 seconds after a game has ended or its window was closed.
+- "Starts slowly": the time the BIOS takes before Windows begins to load is shown as well. On some new PCs that is a minute, and no startup program is to blame.
+- In the tray Volt gives memory back 20 seconds after a game has ended or its window was closed.
 
 ### Fixed
 - Updates: behind a VPN or a provider that gives many people one address, GitHub refused the question for a new version with "403". Volt reads the feed of releases then.
 - Updates, drivers and the comparison with other PCs: without a connection Volt says so in plain words, instead of "No such host is known" or a number.
+
+### Tested
+- On servers: an update with the usual address of GitHub blocked; 6 GB hidden in a folder of the system, which the map without rights reports as missing and with rights finds; 4 GB of memory held by Windows itself, which the health check reports; 24 loads on sound drives without a false alarm; AVX-512 on two processors for three minutes without a false error.
+- Memory in the tray, old and new version packed alike: 72 and 46 MB after 20 games, 84 and 61 MB after its window had been opened 50 times. 1200 times opened and closed: no growth.
+- Not tested: a driver that really loses memory, a drive that is really slow, a processor that fails with AVX-512, and a BIOS that takes a minute.
+
+### По-русски
+- **«Чем занят диск?»** отличает занятые программы от SSD, который сам отвечает медленно, и называет чужой драйвер контроллера.
+- **«Проверка ПК»** замечает память, которую держат драйверы и которую не показывает ни одна программа.
+- **«Карта папок»** без прав администратора говорит, сколько занятого места она не видит.
+- **«Долго включается»:** видно и время, которое занял BIOS ещё до Windows.
+- **«Стабильность»** проверяет и команды AVX-512, если процессор их умеет.
+- В трее Volt занимает меньше памяти после игр и после закрытия окна.
+- Обновление находится, даже если GitHub отказывает в ответе (VPN, общий адрес провайдера). Сетевые ошибки написаны понятными словами.
 
 ## [1.0.0-beta.12] — 2026-12-28
 
