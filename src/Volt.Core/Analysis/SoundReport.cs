@@ -38,13 +38,16 @@ public static class SoundReport
         // A program that is muted in the mixer still sends sound; its level shows it.
         if (s.Streams.Where(x => x.OutputId == main.Id && x.Level >= Audible && (x.Muted || x.Volume < 0.01)).MaxBy(x => x.Level) is { } mute
             && !s.Streams.Any(x => x.OutputId == main.Id && x.Level >= Audible && !x.Muted && x.Volume >= 0.01)) return new("programMuted", mute.Program, main.Name, main.Name);
+        if (main.Level < Audible)
+        {
+            var other = s.Streams.Where(x => x.OutputId != main.Id && x.Level >= Audible).OrderByDescending(x => x.Level).FirstOrDefault();
+            if (other is not null && s.Outputs.FirstOrDefault(o => o.Id == other.OutputId) is { } place) return new("elsewhere", other.Program, place.Name, main.Name);
+        }
         // There is sound, but it may be faint or dull: these two are known to Windows and heard at once.
         if (s.Broken.Count > 0) return new("broken", Output: s.Broken[0], Default: main.Name);
         if (main.Bluetooth && s.HeadsetUser.Length > 0) return new("handsfree", s.HeadsetUser, Default: main.Name);
         if (main.Level >= Audible)
             return main.Virtual && !s.Outputs.Any(o => !o.Virtual && o.Level >= Audible && !o.Muted) ? new("virtual", Default: main.Name) : new("arrives", Default: main.Name);
-        var other = s.Streams.Where(x => x.OutputId != main.Id && x.Level >= Audible).OrderByDescending(x => x.Level).FirstOrDefault();
-        if (other is not null && s.Outputs.FirstOrDefault(o => o.Id == other.OutputId) is { } place) return new("elsewhere", other.Program, place.Name, main.Name);
         return new("silent", Default: main.Name);
     }
 }

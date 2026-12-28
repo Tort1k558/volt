@@ -45,6 +45,8 @@ public class SoundReportTests
         Assert.Equal(new SoundVerdict("broken", "", "Speaker Amps", "a"), SoundReport.Judge(With(Out("a", main: true, level: 0.3))));
         Assert.Equal("broken", SoundReport.Judge(With()).Key);
         Assert.Equal("muted", SoundReport.Judge(With(Out("a", main: true, muted: true))).Key); // the simpler reason first
+        // Music that plays to another output is the better answer; the broken device may be one that nobody uses.
+        Assert.Equal("elsewhere", SoundReport.Judge(new SoundState(true, [Out("a", main: true), Out("b", level: 0.2)], [new("player", "b", 1, false, 0.2)]) { Broken = ["HDMI"] }).Key);
     }
 
     /// <summary>Headphones that sound like a telephone: a program listens to their microphone (superuser.com/questions/1927257).</summary>
