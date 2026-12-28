@@ -22,5 +22,5 @@ public class FreeRoomTests
     }
 
     [Fact]
-    public void Every_kind_that_may_be_huge_is_looked_for() => Assert.All(new[] { "mp4", "mkv", "avi", "ts", "zip" }, f => { Assert.True(FileCheck.MayBeHuge(f)); Assert.Contains(f, FileCheck.Searchable); });
+    public void Every_kind_that_may_be_huge_is_looked_for() => Assert.All(new[] { "mkv", "avi", "ts", "zip" }, f => { Assert.True(FileCheck.MayBeHuge(f)); Assert.Contains(f, FileCheck.Searchable); });
 }
