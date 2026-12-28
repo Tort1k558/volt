@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Updates: behind a VPN or a provider that gives many people one address, GitHub refused the question for a new version with "403". Volt reads the feed of releases then.
+- Updates, drivers and the comparison with other PCs: without a connection Volt says so in plain words, instead of "No such host is known" or a number.
 
 ## [1.0.0-beta.12] — 2026-12-28
 

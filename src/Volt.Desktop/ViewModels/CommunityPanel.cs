@@ -93,7 +93,7 @@ public sealed class CommunityPanel : ObservableObject
         }
         catch (Exception ex)
         {
-            Status = Loc.F("community.failed", ex.Message);
+            Status = Loc.F("community.failed", ErrorText.Of(ex));
         }
         finally
         {
