@@ -147,7 +147,7 @@ jobs:
           if (-not (Select-String C:\gaps.log -Pattern '^0 wrong')) { exit 1 }
 
   wide:
-    name: as much as before, ${{ matrix.fs }} ${{ matrix.unit }} ${{ matrix.lose }}
+    name: as much as before, ${{ matrix.fs }} ${{ matrix.unit }} ${{ matrix.lose }} ${{ matrix.large }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -160,6 +160,7 @@ jobs:
           - { fs: exfat, unit: '32K', lose: formatted }
           - { fs: exfat, unit: '1024K', lose: formatted }
           - { fs: ntfs, unit: '4096', lose: formatted }
+          - { fs: ntfs, unit: '4096', lose: formatted, large: '-BigRecords' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -170,7 +171,7 @@ jobs:
         run: |
           dotnet build tools/Volt.Probe -c Release -v q --nologo
           $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
-          ./tools/dev/wide-test.ps1 -Cli $cli -Fs '${{ matrix.fs }}' -Unit '${{ matrix.unit }}' -Lose '${{ matrix.lose }}' | Tee-Object C:\wide.log
+          ./tools/dev/wide-test.ps1 -Cli $cli -Fs '${{ matrix.fs }}' -Unit '${{ matrix.unit }}' -Lose '${{ matrix.lose }}' ${{ matrix.large }} | Tee-Object C:\wide.log
           if (-not (Select-String C:\wide.log -Pattern '^0 wrong')) { exit 1 }
 
   move:

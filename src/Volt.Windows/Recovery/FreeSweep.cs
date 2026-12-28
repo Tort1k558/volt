@@ -15,6 +15,7 @@ internal sealed class FreeSweep
     public List<long> Folders { get; } = [];
     /// <summary>Places on the volume that look like records of an NTFS file table, with the number inside.</summary>
     public List<(long Offset, uint Number)> Records { get; } = [];
+    public List<(long Offset, uint Number)> LargeRecords { get; } = [];
     /// <summary>Places that look like lists of contents of NTFS folders, which name the folders inside.</summary>
     public List<long> Indexes { get; } = [];
 
@@ -59,10 +60,10 @@ internal sealed class FreeSweep
     /// <param name="MapBytes">Size of the map of free space: one bit per cluster.</param>
     public readonly record struct ExFatRoot(long Offset, uint Letters, long MapBytes);
 
-    public int Found => Starts.Count + Folders.Count + Records.Count + FatFolders.Count + ExFatFolders.Count;
+    public int Found => Starts.Count + Folders.Count + Records.Count + LargeRecords.Count + FatFolders.Count + ExFatFolders.Count;
 
-    /// <summary>The usual size of an NTFS record; drives with sectors of 4096 bytes use larger ones and are not covered.</summary>
-    public const int Record = 1024;
+    /// <summary>The usual size of an NTFS record, and the one of drives that were formatted for very large files ("format /L").</summary>
+    public const int Record = 1024, LargeRecord = 4096;
     private const int Sector = 512, ChunkBytes = 4 << 20, FrontBytes = 64 << 20;
 
     /// <summary>Share of the drive that was gone through, 0..1.</summary>
@@ -127,8 +128,8 @@ internal sealed class FreeSweep
                 var data = buffer.AsSpan((int)(at - begin), Record);
                 uint sign = BinaryPrimitives.ReadUInt32LittleEndian(data);
                 if (sign == 0x58444E49 && volume.IsFree((at - volume.ClusterBase) / cluster)) sweep.Indexes.Add(at);
-                if (sign == 0x454C4946 && BinaryPrimitives.ReadUInt32LittleEndian(data[28..]) == Record && volume.IsFree((at - volume.ClusterBase) / cluster))
-                    sweep.Records.Add((at, BinaryPrimitives.ReadUInt32LittleEndian(data[44..])));
+                if (sign == 0x454C4946 && BinaryPrimitives.ReadUInt32LittleEndian(data[28..]) is (Record or LargeRecord) and var size && volume.IsFree((at - volume.ClusterBase) / cluster))
+                    (size == Record ? sweep.Records : sweep.LargeRecords).Add((at, BinaryPrimitives.ReadUInt32LittleEndian(data[44..])));
             }
         }
         return sweep;
