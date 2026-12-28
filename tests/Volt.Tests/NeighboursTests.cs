@@ -14,6 +14,7 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
         public byte[] Data { get; } = new byte[clusters * Cluster];
         public List<Neighbours.Lost> Files { get; } = [];
         public HashSet<uint> InUse { get; } = [];
+        public HashSet<uint> Lists { get; } = [];
         private readonly Random _random = new(4);
 
         public uint[] Write(uint[] places, int hour, string extension = "jpg")
@@ -28,7 +29,7 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
 
         public Dictionary<(uint, long), List<uint>> Solve(TimeSpan? patience = null)
         {
-            var n = new Neighbours(new MemorySource(Data), (uint)clusters, Cluster, c => c < clusters && !InUse.Contains(c), c => (long)c * Cluster, patience ?? TimeSpan.FromMinutes(1), default, TimeSpan.FromMinutes(1));
+            var n = new Neighbours(new MemorySource(Data), (uint)clusters, Cluster, c => c < clusters && !InUse.Contains(c), c => (long)c * Cluster, patience ?? TimeSpan.FromMinutes(1), default, TimeSpan.FromMinutes(1)) { Lists = Lists };
             n.FindWhole(Files);
             return n.GoAround();
         }
@@ -59,6 +60,20 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
         card.InUse.Add(8);
         var late = card.Write([6, 7, 9, 20, 21], 9);
         Assert.Equal(late, card.Of(card.Solve(), 2));
+    }
+
+    /// <summary>
+    /// Music has no mark at its end; it counts as whole when the next file begins right behind it. Behind the last file of a folder
+    /// lies the list of the next folder instead, and the space of that file was taken for free.
+    /// </summary>
+    [Fact]
+    public void A_list_of_a_folder_ends_the_file_before_it()
+    {
+        var card = new Card(100);
+        card.Write(Row(30, 10), 1, "dat");
+        card.Lists.Add(40);
+        var late = card.Write([.. Row(25, 5), .. Row(41, 5)], 9);
+        Assert.Equal(late, card.Of(card.Solve(), 1));
     }
 
     /// <summary>As Windows did it on a real FAT32: the largest gap first, and the rest at the edge of another one.</summary>

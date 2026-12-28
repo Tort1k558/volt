@@ -6,7 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
-- Recovery from FAT32: a file that had been overwritten long ago could be put on top of a sound one of the same type, which was called overwritten then. With small clusters the rest of a folder is looked for farther away as well.
+- Recovery from FAT32: with small clusters the rest of a deleted folder is looked for farther away as well. The last files of folders were sometimes called overwritten, because the list of the next folder behind them was not recognised as their end.
 
 ## [1.0.0-beta.15] — 2026-12-28
 

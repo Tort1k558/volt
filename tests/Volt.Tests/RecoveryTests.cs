@@ -1013,26 +1013,6 @@ public class RecoveryTests
         Assert.Equal(14, files.Count);
     }
 
-    /// <summary>
-    /// FAT32 forgets half of the place of a deleted file. One that was long gone was put on top of a sound one of the same type and,
-    /// being the newer of the two, had it called overwritten.
-    /// </summary>
-    [Fact]
-    public void A_file_whose_neighbours_in_time_lie_elsewhere_is_in_the_wrong_place()
-    {
-        var t = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
-        // Files 0..9 lie one behind the other, 10..19 much farther on. File 15 was really at 201500 and is put on file 5.
-        var files = Enumerable.Range(0, 20).Select(i => (Created: (DateTime?)t.AddSeconds(i), Start: (uint)(i < 10 ? 1000 + i * 100 : 200_000 + i * 100), Unsure: true)).ToList();
-        files[15] = files[15] with { Start = files[5].Start };
-        Assert.Equal([15], FatVolume.Misplaced(files));
-        files[15] = files[15] with { Unsure = false }; // its place is known for certain: then it did overwrite the other
-        Assert.Empty(FatVolume.Misplaced(files));
-        // A card that was filled twice: both files were there, one after the other.
-        var twice = Enumerable.Range(0, 20).Select(i => (Created: (DateTime?)t.AddDays(i / 10).AddSeconds(i), Start: (uint)(1000 + i % 10 * 100), Unsure: true)).ToList();
-        Assert.Empty(FatVolume.Misplaced(twice));
-        Assert.Empty(FatVolume.Misplaced([]));
-    }
-
     [Fact]
     public void A_wiped_camera_card_gives_back_the_usual_names()
     {

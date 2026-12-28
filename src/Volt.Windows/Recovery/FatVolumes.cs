@@ -610,7 +610,7 @@ internal sealed class FatVolume : LostVolume
 
         var located = Locate(pending, anchors, token);
         var neighbours = new Neighbours(Source, (uint)_fat.Length, Cluster, c => Exists(c) && _fat[c] == 0, Offset,
-            TimeSpan.FromSeconds(FilmIndexes is null ? 20 : 60), token, TimeSpan.FromSeconds(FilmIndexes is null ? 8 : 40), OnFilms);
+            TimeSpan.FromSeconds(FilmIndexes is null ? 20 : 60), token, TimeSpan.FromSeconds(FilmIndexes is null ? 8 : 40), OnFilms) { Lists = visited };
         neighbours.FindWhole(located.Where(l => Exists(l.Start) && _fat[l.Start] == 0 && Linked(l.Start, l.File.Item.Size) is null)
             .Select(l => new Neighbours.Lost(l.Start, l.File.Item.Size, LostFile.ExtensionOf(l.File.Item.Name), l.File.Item.Created ?? l.File.Item.Modified)));
         var films = Films(located.Select(l => (l.Start, l.File.Item.Size, l.File.Item.Name)).ToList(), neighbours.Taken, token);
@@ -715,9 +715,6 @@ internal sealed class FatVolume : LostVolume
             }
             Place(file, seen ? Best(places, expected) : Search(file, places, expected), later);
         }
-        if (_fat32 && _fat.Length > 65536)
-            foreach (int i in Misplaced(placed.ConvertAll(x => (x.Item1.Item1.Created, x.Item2, x.Item1.Item1.Marked && x.Item1.Item1.Start >> 16 == 0))))
-                placed[i] = (placed[i].Item1, 0); // where it was is unknown, and something else is there by now
         return placed;
 
         // Never behind the file written before: Windows likes to begin at every 65536th cluster, where all candidates look alike.
@@ -759,34 +756,6 @@ internal sealed class FatVolume : LostVolume
             }
             return Best(fits.Count > 0 ? fits : filled.Count > 0 ? filled : places, expected);
         }
-    }
-
-    /// <summary>
-    /// Of several files at the very same place, those that got there by mistake. The place of a file that was written over long ago is
-    /// chosen by its type among many, and it may hit the beginning of a sound file. But what was written just before and after it
-    /// lies somewhere else then. When both fit their time, one was simply written after the other had been deleted.
-    /// </summary>
-    internal static List<int> Misplaced(IReadOnlyList<(DateTime? Created, uint Start, bool Unsure)> files)
-    {
-        const int around = 3, near = 32768;
-        var wrong = new List<int>();
-        var order = Enumerable.Range(0, files.Count).Where(i => files[i].Created is not null && files[i].Start != 0).OrderBy(i => files[i].Created).ToList();
-        var rank = new int[files.Count];
-        for (int r = 0; r < order.Count; r++) rank[order[r]] = r;
-        int Company(int i)
-        {
-            int close = 0;
-            for (int r = Math.Max(0, rank[i] - around); r <= Math.Min(order.Count - 1, rank[i] + around); r++)
-                if (r != rank[i] && files[order[r]].Start != files[i].Start && Math.Abs((long)files[order[r]].Start - files[i].Start) < near) close++;
-            return close;
-        }
-        foreach (var same in order.GroupBy(i => files[i].Start).Where(g => g.Count() > 1))
-        {
-            var company = same.Select(i => (File: i, Close: Company(i))).ToList();
-            if (company.Max(c => c.Close) < around) continue;
-            wrong.AddRange(company.Where(c => c.Close <= 1 && files[c.File].Unsure).Select(c => c.File));
-        }
-        return wrong;
     }
 
     /// <summary>The file created closest in time.</summary>
