@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Crashes: when a program or an update has asked for the last restart, Volt says who it was and when. Nothing had crashed then.
+
 ## [1.0.0-beta.14] — 2026-12-28
 
 ### Added
