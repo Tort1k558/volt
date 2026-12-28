@@ -136,6 +136,7 @@ public sealed class SpaceViewModel : PageViewModel
     public IReadOnlyList<TargetDrive> Drives { get; private set; } = [];
     internal PageFileAdvice? PageAdvice { get; private set; }
     public long UsedBytes => _used;
+    public RelayCommand RestartAdminCommand => Main.Overview.RestartElevatedCommand;
     public string DriveName => Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\');
     public double UsedPercent => _total > 0 ? 100d * _used / _total : 0;
     public string FreeText => _total == 0 ? "" : Loc.F("space.free", ValueFormatter.Bytes(_free, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(_total, Loc.Instance.Localizer.Culture), DriveName);

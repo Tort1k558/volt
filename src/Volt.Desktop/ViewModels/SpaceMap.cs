@@ -138,7 +138,9 @@ public sealed class SpaceMapPanel : ObservableObject
         set { if (Set(ref _selected, value)) { Raise(nameof(SelectedNode)); CommandManager.InvalidateRequerySuggested(); } }
     }
     public SpaceNode? SelectedNode => Selected?.Node;
-    private long _reserved;
+    private long _reserved, _unseen, _used;
+    /// <summary>"127 GB" and a full drive do not go together; without this line nobody knows why.</summary>
+    public string Unseen => _report is null || _unseen == 0 ? "" : Loc.F("space.unseen", ValueFormatter.Bytes(_unseen, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(_used, Loc.Instance.Localizer.Culture));
     public string Summary => _message.Length > 0 ? _message : _progress is null ? Loc.T("space.startHint") :
         Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped);
     /// <summary>Below the map: what it does not show, and how to use it.</summary>
@@ -318,6 +320,15 @@ public sealed class SpaceMapPanel : ObservableObject
             _progress = _report.Totals;
             // Only a whole drive is compared with what Windows calls used.
             _reserved = _report.Root.Name.Length <= 3 ? ReservedSpace.Of(_report.Root.Name) : 0;
+            _unseen = 0;
+            if (_report.Root.Name.Length <= 3 && !_report.FromTable && !Environment.IsPrivilegedProcess)
+                try
+                {
+                    var drive = new DriveInfo(_report.Root.Name);
+                    _used = drive.TotalSize - drive.TotalFreeSpace;
+                    _unseen = DiskUsage.Unseen(_used, _report.Totals.Bytes, _reserved);
+                }
+                catch (IOException) { /* the drive is gone; the map stays */ }
             Raise(nameof(Hint));
         }
         catch (OperationCanceledException) { _message = Loc.T("space.cancelled"); }
@@ -334,6 +345,7 @@ public sealed class SpaceMapPanel : ObservableObject
     {
         Raise(nameof(Busy));
         Raise(nameof(Idle));
+        Raise(nameof(Unseen));
         CommandManager.InvalidateRequerySuggested();
     }
 
