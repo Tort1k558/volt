@@ -224,4 +224,27 @@ public class FilmPiecesTests
             _ = Find(bad, 0, a.Length);
         }
     }
+
+    /// <summary>
+    /// exFAT remembers the pieces of a deleted film. When a few of them had been overwritten, the same film was put together a second
+    /// time from its content, which took five minutes and could not give anything better.
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void A_film_whose_pieces_are_known_is_not_put_together_again(bool guessed, bool again)
+    {
+        byte[] a = Film(1, 300, 90_000), b = Film(2, 300, 14_000);
+        var (drive, placesA, _) = Card(a, b, 32, 8);
+        var data = drive.SelectMany(c => c).ToArray();
+        var source = new MemorySource(data);
+        var volume = new UnknownVolume(source);
+        var sweep = FreeSweep.Run(volume, source, (_, _) => { }, default);
+        long left = a.Length;
+        var extents = new List<Extent>();
+        foreach (int c in placesA) { extents.Add(new((long)c * Cluster, Math.Min(left, Cluster))); left -= Cluster; }
+        var known = new LostFile { Name = "film.mp4", Size = a.Length, Source = LostSource.FileTable, State = LostState.Damaged, Guessed = guessed, Extents = extents, Blocks = source };
+        var found = FileRecovery.Content(volume, source, sweep, [known], (_, _) => { }, default);
+        Assert.Equal(again, found.Any(f => f.Extents[0].Offset == (long)placesA[0] * Cluster));
+    }
 }

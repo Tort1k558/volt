@@ -200,7 +200,7 @@ public sealed class FileRecovery : IDisposable
                 Assess(volume, own, parallel, _ => { }, token, null, gap);
                 foreach (var f in own)
                 {
-                    all.Add((f, new() { Name = f.Name, Folder = f.Folder, ModifiedUtc = f.ModifiedUtc, Source = f.Source, Size = f.Size, State = f.State, Extents = [.. f.Extents.Select(e => e.Offset < 0 ? e : e with { Offset = e.Offset + p.Start - from })] }));
+                    all.Add((f, new() { Name = f.Name, Folder = f.Folder, ModifiedUtc = f.ModifiedUtc, Source = f.Source, Size = f.Size, State = f.State, Guessed = f.Guessed, Extents = [.. f.Extents.Select(e => e.Offset < 0 ? e : e with { Offset = e.Offset + p.Start - from })] }));
                     if (parts.Count > 1) f.Folder = Apart(number + 1, p, f.Folder);
                 }
             }
@@ -378,6 +378,10 @@ public sealed class FileRecovery : IDisposable
         var numbers = new Dictionary<string, int>();
         var apart = new List<long>();
         var free = new FreeRoom(volume, token);
+        // Films whose pieces the table knows for certain. When some were overwritten, putting the same film together from its content
+        // reads the whole drive for pictures that are gone.
+        var placed = known.Where(f => !f.Guessed && FilmPieces.Has(f.Extension) && f.Extents.Count > 0 && f.Extents.Sum(e => e.Length) >= f.Size).ToLookup(f => f.Extents[0].Offset, f => f.Size);
+        bool Placed(long place) => placed[place].Any() && FilmPieces.On(source, [place], 0, cluster, _ => false).Pictures() is > 0 and var pictures && placed[place].Any(size => pictures < size);
         foreach (var (at, format) in sweep.Starts)
         {
             token.ThrowIfCancellationRequested();
@@ -388,7 +392,7 @@ public sealed class FileRecovery : IDisposable
             long room = extents.Sum(e => e.Length);
             long place = volume.ClusterBase + at * cluster;
             bool ended = format == "zip" && sweep.Archives.TryGetValue(place, out long behind) && extents.Count > 0 && extents[0].Offset == place && behind - place <= extents[0].Length;
-            if ((ended ? sweep.Archives[place] - place : FileCheck.Measure(format, new ExtentStream(source, extents, room), token, format == "pdf" && sweep.Share >= 1 ? Within(sweep.PdfEnds, extents) : null)) is not { } size) { if (format == "mp4") apart.Add(at); continue; }
+            if ((ended ? sweep.Archives[place] - place : FileCheck.Measure(format, new ExtentStream(source, extents, room), token, format == "pdf" && sweep.Share >= 1 ? Within(sweep.PdfEnds, extents) : null)) is not { } size) { if (format == "mp4" && !Placed(place)) apart.Add(at); continue; }
             var own = new List<Extent>();
             // A little more than the file itself knows of may belong to it; where the next one begins counts from its own end.
             long end = size;
