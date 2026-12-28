@@ -321,7 +321,7 @@ public sealed class SpaceMapPanel : ObservableObject
             // Only a whole drive is compared with what Windows calls used.
             _reserved = _report.Root.Name.Length <= 3 ? ReservedSpace.Of(_report.Root.Name) : 0;
             _unseen = 0;
-            if (_report.Root.Name.Length <= 3 && !_report.FromTable && !Environment.IsPrivilegedProcess)
+            if (_report.Root.Name.Length <= 3 && !_report.FromTable && !Volt.Desktop.Services.ElevatedLauncher.IsElevated())
                 try
                 {
                     var drive = new DriveInfo(_report.Root.Name);
