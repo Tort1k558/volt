@@ -3,11 +3,20 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.7] — 2026-12-28
 
 ### Fixed
 - File recovery by content: archives with a part of more than 256 MB were lost when they had been written in one go, as macOS, browsers and cloud services do. Their ends are collected on the way now and tell where each begins.
 - File recovery by content: films (MKV, AVI, TS, WMV), archives and mailboxes longer than 8 GB were not found. Such an MKV is followed block by block, as an overwritten one still claims its full length. The free room is mapped once now instead of anew for every file.
+
+### Tested
+- On servers, compared byte by byte: archives of 401 MB and 5 GB written in one go and an MKV of 10 GB, all lost before, come back whole; the thousands of pictures around them as before. Of an MKV that had been overwritten after 200 MB, 195 MB are offered and not the 15 GB its header tells of.
+- Not tested at such a size: AVI, TS, WMV and Outlook files, and recordings of a real program.
+
+### По-русски
+Это про поиск **по содержимому**, когда имён файлов уже не осталось.
+- **Большие архивы больше не теряются.** Архивы от macOS, браузеров и облачных сервисов с крупным файлом внутри раньше не находились.
+- **Записи длиннее 8 ГБ** (например, MKV) теперь находятся. Если конец записи затёрт, Volt предложит только уцелевшую часть.
 
 ## [1.0.0-beta.6] — 2026-12-28
 
