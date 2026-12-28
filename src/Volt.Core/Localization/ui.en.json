@@ -2548,5 +2548,10 @@
   "frz.hangs": "Did not respond in the last 30 days: {0}.",
   "frz.hangs.one": "{0} ×{1}, last on {2}",
   "frz.hangs.switch": "Switch this on, and next time Volt will find out what the program was waiting for.",
-  "frz.name.explorer": "File Explorer"
+  "frz.name.explorer": "File Explorer",
+  "system.display.color": "Color sent to the monitor",
+  "system.display.colorBits": "{0}, {1} bits per channel",
+  "health.display.chroma.title": "{0} gets reduced color ({1})",
+  "health.display.chroma.detail": "Neighbouring dots share their color. In films nobody sees that, but letters and thin lines get colored edges and look blurred.",
+  "health.display.chroma.advice": "In the settings of the graphics driver choose RGB or YCbCr 4:4:4 as the color format. If they are missing there, the cable or the port cannot carry that much: take a better one, or lower the refresh rate."
 }

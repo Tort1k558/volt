@@ -295,6 +295,8 @@ public static class HealthCheck
     {
         foreach (var d in displays)
         {
+            // At 4:2:2 people mostly gave up some color for HDR on purpose.
+            if (d.ReducedColor) items.Add(new("graphics", "display.chroma", d.Color == "YCbCr 4:2:0" ? HealthLevel.Warning : HealthLevel.Info, d.Name, d.Color));
             string current = d.Current.RefreshHz.ToString(CultureInfo.InvariantCulture), max = d.MaxRefreshAtCurrent.ToString(CultureInfo.InvariantCulture);
             if (d.BelowMaxRefresh)
                 items.Add(new("graphics", "display.lowRefresh", HealthLevel.Warning, d.Name, current, max));
