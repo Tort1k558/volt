@@ -29,9 +29,13 @@ public partial class MainWindow : Window
             Vm.GoToCommand.Execute(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
             e.Handled = true;
         };
+        var rest = new Services.TrayRest(() => !IsVisible && Vm is { IsRecording: false, GameRuns: false });
+        IsVisibleChanged += (_, _) => { if (!IsVisible) rest.Later(); };
         DataContextChanged += (_, _) =>
         {
             if (Vm is not { } vm) return;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModels.MainViewModel.IsRecording) && !vm.IsRecording) rest.Later(); };
+            rest.Later(); // started into the tray
             vm.Search.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ViewModels.SearchViewModel.IsOpen) && vm.Search.IsOpen)
