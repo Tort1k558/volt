@@ -3,12 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.9] — 2026-12-28
 
 ### Fixed
 - File recovery by content: MPG films, RAR and 7z archives longer than 8 GB came back in pieces or not at all.
 - File recovery: a 7z archive whose end had been overwritten was called whole. The checksum of its list of contents is compared now.
 - File recovery: what was left of a long MKV or AVI film was called whole. It is called damaged now, and the rest can still be saved.
+
+### Tested
+- Files of 9.3 GB written by FFmpeg, 7-Zip and WinRAR (MKV, AVI, TS, MTS, MPG, WMV, MP4, 7z, RAR) come back byte for byte from their content, with 200 photos beside each. The same after 40 percent had been overwritten: no search hangs, all photos are there, and no rest is called whole. This runs with every change of file recovery now.
+- Known: of an overwritten WMV or AVI the rest is offered with foreign data behind it; an MP4, 7z or RAR without its end is not offered.
+
+### По-русски
+Это про поиск **по содержимому**, когда имён файлов уже не осталось.
+- **Остаток длинного фильма MKV или AVI больше не называется целым.** Теперь он помечен повреждённым; сохранить его по-прежнему можно. То же с архивом 7z, у которого затёрт конец.
+- **Фильмы MPG и архивы RAR и 7z больше 8 ГБ** возвращаются целиком.
 
 ## [1.0.0-beta.8] — 2026-12-28
 
