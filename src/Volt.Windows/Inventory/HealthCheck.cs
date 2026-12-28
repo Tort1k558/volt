@@ -43,6 +43,7 @@ public static class HealthCheck
         }, "storage");
         Try(() => PageFile(items), "memory");
         Try(() => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
+        Try(() => Hoard(items, KernelMemory.Find()), "memory");
         Try(() => Devices(items, drivers), "devices");
         Try(() => Stopped(items,
             // Off by the button or while shutting down has a reason of its own; these two have none.
@@ -208,6 +209,13 @@ public static class HealthCheck
         static string Gb(long b) => (b / (double)(1L << 30)).ToString("0", CultureInfo.InvariantCulture);
         items.Add(new("memory", s.Advice == "small" ? "memory.shortSmall" : "memory.short", HealthLevel.Warning, s.RecentCount.ToString(CultureInfo.InvariantCulture),
             s.Programs.Count > 0 ? s.Programs[0].Name : "?", s.Programs.Count > 0 ? Gb(s.Programs[0].MostBytes) : "?", Gb(s.LimitBytes), Gb(s.RamBytes)));
+    }
+
+    internal static void Hoard(List<HealthItem> items, KernelHoard? h)
+    {
+        if (h is null) return;
+        string gb = (h.Bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);
+        items.Add(new("memory", h.Drivers.Count > 0 ? "kernel.driver" : h.Tag.Length > 0 ? "kernel.tag" : "kernel.high", HealthLevel.Warning, gb, h.Tag.Trim(), string.Join(", ", h.Drivers)));
     }
 
     private static void PageFile(List<HealthItem> items)

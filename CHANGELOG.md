@@ -8,7 +8,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Stability: on processors with AVX-512 (Ryzen 7000 and later, for example) the test uses these instructions as well. Some PCs fail with them alone, in video encoders and emulators, and passed the test before.
-- What keeps a drive busy: Volt tells now when an SSD itself answers slowly although its health is fine, and names the driver of its controller when it is not the one of Windows.- In the tray Volt gives memory back 20 seconds after a game has ended or its window was closed.
+- What keeps a drive busy: Volt tells now when an SSD itself answers slowly although its health is fine, and names the driver of its controller when it is not the one of Windows.
+- Health check: memory that a driver does not give back. The Task Manager shows no culprit for it; Volt tells how much it is and, where it can, whose driver it is.- In the tray Volt gives memory back 20 seconds after a game has ended or its window was closed.
 
 ### Fixed
 - Updates: behind a VPN or a provider that gives many people one address, GitHub refused the question for a new version with "403". Volt reads the feed of releases then.
