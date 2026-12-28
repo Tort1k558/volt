@@ -34,6 +34,18 @@
             </StackPanel>
         </Border>
 
+        <!-- Never deleted, only never saved -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,16" Margin="0,0,10,12" Visibility="{Binding HasDrafts, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="{i:T rec.drafts.save}" Command="{Binding SaveDraftsCommand}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                <StackPanel>
+                    <TextBlock Text="{Binding DraftsTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock Text="{Binding DraftsList}" Style="{StaticResource Body}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{i:T rec.drafts.text}" Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
         <!-- Progress of searching and saving -->
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,14" Margin="0,0,10,12" Visibility="{Binding Running, Converter={StaticResource Visible}}">
             <DockPanel>

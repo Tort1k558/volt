@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Recovery: copies of documents that were never saved. Word, Excel, PowerPoint and Notepad++ keep them in hidden folders under names that no program opens; Volt lists them and saves them under usable names. Without administrator rights.
+
 ### Changed
 - "Trouble with sound" names a sound device that Windows reports an error for, for example an amplifier that did not wake up after sleep, and the program that puts Bluetooth headphones into the dull mode for calls.
 - "Internet lags" tells when the cable connection runs at 100 Mbit/s although the network card can do ten times as much. Mostly a cable with one damaged wire is behind it.
