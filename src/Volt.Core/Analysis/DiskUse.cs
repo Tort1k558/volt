@@ -13,6 +13,15 @@ public sealed record DiskUser(string Name, double Share, string Folder, int Proc
 public sealed record DiskLoad(int Disk, double Busy, double BytesPerSecond, double Jumps, IReadOnlyList<DiskUser> Users)
 {
     public bool IsBusy => Busy >= 0.5;
+    public int Requests { get; init; }
+    /// <summary>Busy time for each request (ms). Waiting side by side is not counted twice, so a long queue alone does not make a drive slow.</summary>
+    public double EachMs { get; init; }
+    /// <summary>
+    /// For an SSD: the drive itself is the brake. A sound one needs 0.1 ms and the time for the data; here it is at least five times as
+    /// much and more than 1.5 ms. Health data say nothing about this: a driver, the firmware or a full drive can be behind it.
+    /// </summary>
+    public bool AnswersSlowly => IsBusy && Requests >= 100 && EachMs >= Math.Max(1.5, 5 * (0.1 + BytesEach / 300e3));
+    public double BytesEach { get; init; }
     /// <summary>Hardly any data although the drive is fully busy: it is occupied with searching, not with reading.</summary>
     public bool Scattered => Jumps >= 0.5 && BytesPerSecond < 20e6;
     /// <summary>The page file is behind it: the PC has too little memory, not a slow drive.</summary>
@@ -49,7 +58,7 @@ public static class DiskUse
         var users = list.Select((r, i) => (Request: r, Share: shares[i])).GroupBy(x => x.Request.Process, StringComparer.OrdinalIgnoreCase)
             .Select(g => new DiskUser(g.Key, busy > 0 ? g.Sum(x => x.Share) / busy : 0, Place(g.Select(x => (x.Request.File, x.Share)).ToList()), g.Select(x => x.Request.ProcessId).Distinct().Count()))
             .OrderByDescending(u => u.Share).ToList();
-        return new(disk, span > 0 ? Math.Min(1, busy / span) : 0, span > 0 ? list.Sum(r => (double)r.Size) / span * 1000 : 0, list.Count > 1 ? jumps / (list.Count - 1.0) : 0, users);
+        return new(disk, span > 0 ? Math.Min(1, busy / span) : 0, span > 0 ? list.Sum(r => (double)r.Size) / span * 1000 : 0, list.Count > 1 ? jumps / (list.Count - 1.0) : 0, users) { Requests = list.Count, EachMs = busy / list.Count, BytesEach = list.Average(r => (double)r.Size) };
     }
 
     /// <summary>The deepest folder, or the file, that most of the time went to.</summary>
