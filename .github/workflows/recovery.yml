@@ -19,6 +19,7 @@ on:
       - 'tools/dev/film-test.ps1'
       - 'tools/dev/gaps-test.ps1'
       - 'tools/dev/wide-test.ps1'
+      - 'tools/dev/aged-card.*'
       - '.github/workflows/recovery.yml'
   workflow_dispatch:
 
@@ -175,6 +176,32 @@ jobs:
           $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
           ./tools/dev/wide-test.ps1 -Cli $cli -Fs '${{ matrix.fs }}' -Unit '${{ matrix.unit }}' -Lose '${{ matrix.lose }}' ${{ matrix.large }} | Tee-Object C:\wide.log
           if (-not (Select-String C:\wide.log -Pattern '^0 wrong')) { exit 1 }
+
+  aged:
+    name: a card used for years, ${{ matrix.fs }} ${{ matrix.unit }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { fs: fat32, unit: '4096', least: 90 }
+          - { fs: fat32, unit: '16K', least: 94 }
+          - { fs: exfat, unit: '32K', least: 99.5 }
+          - { fs: ntfs, unit: '4096', least: 97 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Eight rounds of taking and deleting
+        shell: powershell
+        run: |
+          python -m pip install --quiet pillow
+          dotnet build tools/Volt.Probe -c Release -v q --nologo
+          $cli = (Get-ChildItem tools/Volt.Probe/bin/Release -Recurse -Filter volt-cli.exe | Select-Object -First 1).FullName
+          ./tools/dev/aged-card.ps1 -Cli $cli -Fs '${{ matrix.fs }}' -Unit '${{ matrix.unit }}' -AtLeast ${{ matrix.least }} | Tee-Object C:\aged.log
+          if (-not (Select-String C:\aged.log -Pattern '^0 wrong')) { exit 1 }
 
   move:
     name: move folders, killed on the way
