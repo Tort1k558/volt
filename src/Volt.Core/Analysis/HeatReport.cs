@@ -10,13 +10,16 @@ public sealed record HeatReport(double Cpu, double Gpu, double CpuLoad, double G
     /// <summary>A single peak of a second is normal for processors; only what lasts counts.</summary>
     private const long HeatWindowMs = 10_000, LoadWindowMs = 30_000;
 
+    /// <summary>What the processor usually has after it has rested for a while; NaN when it never did.</summary>
+    public double CpuAtRest { get; init; } = double.NaN;
+
     /// <summary>
-    /// hot, none, idle, partly or fine. An idle PC is always cool, which says nothing about a game. "Fine" is said only when
-    /// both temperatures are known.
+    /// restHot, hot, none, idle, warm, partly or fine. A PC without work should be cool, which says nothing about a game; when it is
+    /// not, the cooler does not work. "Fine" is said only when both temperatures are known.
     /// </summary>
-    public string Verdict => Cpu >= 90 || Gpu >= 100 ? "hot"
+    public string Verdict => CpuAtRest >= 70 ? "restHot" : Cpu >= 90 || Gpu >= 100 ? "hot"
         : double.IsNaN(Cpu) && double.IsNaN(Gpu) ? "none"
-        : !(CpuLoad >= 60 || GpuLoad >= 60) ? "idle"
+        : !(CpuLoad >= 60 || GpuLoad >= 60) ? Cpu >= 80 || Gpu >= 90 ? "warm" : "idle"
         : double.IsNaN(Cpu) || double.IsNaN(Gpu) ? "partly" : "fine";
 
     public static HeatReport Of(SessionData data)
@@ -25,7 +28,45 @@ public sealed record HeatReport(double Cpu, double Gpu, double CpuLoad, double G
         double gpu = Highest(MetricRole.GpuHotspot, HeatWindowMs);
         if (double.IsNaN(gpu)) gpu = Highest(MetricRole.GpuTemperature, HeatWindowMs);
         var t = data.FrameOffsetsMs;
-        return new(Highest(MetricRole.CpuTemperature, HeatWindowMs), gpu, Highest(MetricRole.CpuLoadTotal, LoadWindowMs), Highest(MetricRole.GpuLoad, LoadWindowMs), t.Length > 1 ? (t[^1] - t[0]) / 60_000.0 : 0);
+        return new(Highest(MetricRole.CpuTemperature, HeatWindowMs), gpu, Highest(MetricRole.CpuLoadTotal, LoadWindowMs), Highest(MetricRole.GpuLoad, LoadWindowMs), t.Length > 1 ? (t[^1] - t[0]) / 60_000.0 : 0) { CpuAtRest = AtRest(data) };
+    }
+
+    /// <summary>Middle temperature of the processor while neither it nor a graphics card had work. The first minutes of each rest are left out: heat needs time to go.</summary>
+    private static double AtRest(SessionData data)
+    {
+        const double quiet = 25;
+        const long cooling = 180_000, enough = 60_000;
+        if (data.Series.FirstOrDefault(s => s.Metric.Role == MetricRole.CpuLoadTotal) is not { Count: > 1 } load) return double.NaN;
+        var cards = data.Series.Where(s => s.Metric.Role == MetricRole.GpuLoad && s.Count > 0).ToList();
+        var rests = new List<(long From, long To)>();
+        long since = -1;
+        for (int i = 0; i < load.Count; i++)
+        {
+            // A gap in the readings, for example sleep, ends a rest as well: nobody knows what happened then.
+            bool rest = load.S[i] == SampleStatus.Ok && load.V[i] < quiet && (i == 0 || load.T[i] - load.T[i - 1] <= 30_000)
+                && !cards.Any(c => At(c, load.T[i]) >= quiet);
+            if (rest && since < 0) since = load.T[i];
+            if (since >= 0 && (!rest || i == load.Count - 1))
+            {
+                long end = rest ? load.T[i] : load.T[i - 1];
+                if (end - since >= cooling + enough) rests.Add((since + cooling, end));
+                since = -1;
+            }
+        }
+        if (rests.Count == 0) return double.NaN;
+        return data.Series.Where(s => s.Metric.Role == MetricRole.CpuTemperature).Select(s =>
+        {
+            var v = Enumerable.Range(0, s.Count).Where(i => s.S[i] == SampleStatus.Ok && double.IsFinite(s.V[i]) && rests.Any(r => s.T[i] >= r.From && s.T[i] <= r.To)).Select(i => s.V[i]).Order().ToArray();
+            return v.Length < 10 ? double.NaN : v[v.Length / 2];
+        }).Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max();
+    }
+
+    /// <summary>The last value known at that time; NaN when there is none.</summary>
+    private static double At(Series s, long time)
+    {
+        int i = Array.BinarySearch(s.T, time);
+        if (i < 0) i = ~i - 1;
+        return i >= 0 && s.S[i] == SampleStatus.Ok ? s.V[i] : double.NaN;
     }
 
     /// <summary>Highest average over the window; NaN when the series never covers one.</summary>
