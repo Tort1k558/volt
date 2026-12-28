@@ -246,7 +246,7 @@ internal sealed class FatVolume : LostVolume
                 if (_fat[c] != 0) break;
                 broken++;
                 Source.Read(Offset(c), part);
-                uint? next = part[Cluster - 32] == 0 ? null : Continuation(part, c, visited) ?? NextEntries(part, c, visited);
+                uint? next = part[Cluster - 32] == 0 ? null : NextList(part, c, visited);
                 if (part[Cluster - 32] != 0 && Further(c) is { } loose && (next is null || loose < next)) next = loose;
                 _fat[c] = next ?? End;
                 if (next is null) break;
@@ -332,7 +332,7 @@ internal sealed class FatVolume : LostVolume
         }
         Source.Read(Offset(start), part);
         stream.Write(part);
-        for (uint c = start; part[Cluster - 32] != 0 && (Continuation(part, c, taken) ?? NextEntries(part, c, taken)) is { } next;)
+        for (uint c = start; part[Cluster - 32] != 0 && NextList(part, c, taken) is { } next;)
         {
             taken.Add(next);
             part = new byte[Cluster];
@@ -405,11 +405,24 @@ internal sealed class FatVolume : LostVolume
         return null;
     }
 
+    /// <summary>Closer in time than this, a list belongs to the folder unless its first entry says otherwise.</summary>
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(10);
+
+    /// <summary>Behind one of the files written last, or near the folder: whichever fits better.</summary>
+    private uint? NextList(byte[] part, uint after, HashSet<uint> taken)
+    {
+        // Deleting a file costs it half of its place. A list at one of the places it may have had can belong to anybody.
+        var guess = Continuation(part, after, taken);
+        if (guess is { } sure && sure.Apart < Soon) return sure.Cluster;
+        var near = NextEntries(part, after, taken);
+        return (guess, near) switch { ({ } g, { } n) => n.Apart <= g.Apart ? n.Cluster : g.Cluster, ({ } g, null) => g.Cluster, (null, { } n) => n.Cluster, _ => null };
+    }
+
     /// <summary>
     /// When a folder is full, Windows takes the next free cluster for it: the one behind the file written last. Of several
     /// matches the one whose first file was created closest in time to the last file here belongs to this folder.
     /// </summary>
-    private uint? Continuation(byte[] part, uint folder, HashSet<uint> taken)
+    private (TimeSpan Apart, uint Cluster)? Continuation(byte[] part, uint folder, HashSet<uint> taken)
     {
         var last = new List<(uint Start, long Clusters, DateTime Created)>();
         for (int at = Cluster - 32; at >= 0 && last.Count < 3; at -= 32)
@@ -429,16 +442,16 @@ internal sealed class FatVolume : LostVolume
                 {
                     if (!EntriesAt((uint)c, taken)) continue;
                     var (head, first) = _lists[(uint)c];
-                    if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return (uint)c; continue; }
+                    if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return (TimeSpan.Zero, (uint)c); continue; }
                     if (first is not { } time) continue;
                     var apart = (time - born).Duration();
                     if (best is null || apart < best.Value.Apart) best = (apart, (uint)c);
                 }
-                if (best is { } close && close.Apart < TimeSpan.FromSeconds(10)) break;
+                if (best is { } close && close.Apart < Soon) break;
             }
             if (best is not null) break;
         }
-        return best?.Cluster;
+        return best;
     }
 
     /// <summary>
@@ -446,7 +459,7 @@ internal sealed class FatVolume : LostVolume
     /// seconds and found 2940 files of 7178. Behind the folder first; before it only when nothing fits there, because Windows fills
     /// the gaps of deleted files only later.
     /// </summary>
-    private uint? NextEntries(byte[] part, uint after, HashSet<uint> taken)
+    private (TimeSpan Apart, uint Cluster)? NextEntries(byte[] part, uint after, HashSet<uint> taken)
     {
         var ended = LastCreated(part);
         foreach (bool back in new[] { false, true })
@@ -455,13 +468,13 @@ internal sealed class FatVolume : LostVolume
             foreach (uint c in ListsNear(after, back, taken))
             {
                 var (head, first) = _lists[c];
-                if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return c; continue; }
-                if (first is not { } time || ended is not { } last) return c; // nothing tells them apart
+                if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return (TimeSpan.Zero, c); continue; }
+                if (first is not { } time || ended is not { } last) return (Soon, c); // nothing tells them apart
                 var apart = (time - last).Duration();
-                if (apart < TimeSpan.FromMinutes(1)) return c;
+                if (apart < Soon) return (apart, c);
                 if (best is null || apart < best.Value.Apart) best = (apart, c);
             }
-            if (best is not null) return best.Value.Cluster;
+            if (best is not null) return best;
         }
         return null;
     }
