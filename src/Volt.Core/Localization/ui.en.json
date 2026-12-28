@@ -2504,5 +2504,7 @@
   "db.noWrite": "Volt cannot write to its folder {0}, so recordings and history are not available and nothing is saved. Check the rights to this folder, or move Volt to another place and start it again; nothing has been lost.",
   "error.wmi": "the Windows service \"Windows Management Instrumentation\" does not answer; it is switched off or damaged",
   "system.events.unread": "The event log of Windows cannot be read, so nobody can tell whether there were hardware errors.",
-  "oc.mem.unread": "Windows did not tell which modules are installed."
+  "oc.mem.unread": "Windows did not tell which modules are installed.",
+  "error.noAnswer": "no connection to the site; check the internet connection, VPN and firewall",
+  "error.site": "the site refused with error {0}; try again later"
 }

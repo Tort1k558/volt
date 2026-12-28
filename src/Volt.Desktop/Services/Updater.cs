@@ -68,8 +68,8 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
             }
             await DownloadAsync(package.Url, zip, package.Size, p => report(UpdateStep.Download, p), token);
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new UpdateException("network", "timeout"); }
-        catch (HttpRequestException ex) { throw new UpdateException("network", ex.Message); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new UpdateException("network", Volt.Desktop.Infrastructure.ErrorText.Of(new TimeoutException())); }
+        catch (HttpRequestException ex) { throw new UpdateException("network", Volt.Desktop.Infrastructure.ErrorText.Of(ex)); }
         catch (IOException ex) when (Full(ex)) { throw new UpdateException("space"); }
         catch (IOException ex) { throw new UpdateException("network", ex.Message); }
 
@@ -104,9 +104,9 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
                 if (size <= 0 || to.Position == size) return;
                 problem = $"{to.Position} / {size}";
             }
-            catch (HttpRequestException ex) when (ex.StatusCode is null or >= System.Net.HttpStatusCode.InternalServerError) { problem = ex.Message; }
-            catch (HttpIOException ex) { problem = ex.Message; }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested) { problem = "timeout"; }
+            catch (HttpRequestException ex) when (ex.StatusCode is null or >= System.Net.HttpStatusCode.InternalServerError) { problem = Volt.Desktop.Infrastructure.ErrorText.Of(ex); }
+            catch (HttpIOException ex) { problem = Volt.Desktop.Infrastructure.ErrorText.Of(ex); }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { problem = Volt.Desktop.Infrastructure.ErrorText.Of(new TimeoutException()); }
             failures = to.Position > before ? 1 : failures + 1;
             if (failures >= Attempts) throw new UpdateException("network", problem);
             await Task.Delay(RetryPause * failures, token);

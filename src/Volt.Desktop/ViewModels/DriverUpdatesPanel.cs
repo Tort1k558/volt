@@ -68,7 +68,7 @@ public sealed class DriverUpdatesPanel : ObservableObject
         }
         catch (Exception ex)
         {
-            Status = Loc.F("drvupd.failed", ex.Message);
+            Status = Loc.F("drvupd.failed", ErrorText.Of(ex));
         }
         finally
         {
@@ -101,7 +101,7 @@ public sealed class DriverUpdatesPanel : ObservableObject
         }
         catch (Exception ex)
         {
-            Status = Loc.F("drvupd.failed", ex.Message);
+            Status = Loc.F("drvupd.failed", ErrorText.Of(ex));
         }
         finally
         {

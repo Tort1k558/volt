@@ -110,7 +110,7 @@ public sealed class UpdateViewModel : ObservableObject
             _release = _missed.FirstOrDefault();
             Status = _release is not null || quiet ? "" : newer is null ? Loc.T("update.none") : Loc.F("update.latest", current);
         }
-        catch (Exception ex) { if (!quiet) Status = Loc.F("update.failed", ex.Message); }
+        catch (Exception ex) { if (!quiet) Status = Loc.F("update.failed", ErrorText.Of(ex)); }
         finally
         {
             _checking = false;
