@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- "Trouble with sound" names a sound device that Windows reports an error for, for example an amplifier that did not wake up after sleep, and the program that puts Bluetooth headphones into the dull mode for calls.
+
 ## [1.0.0-beta.13] — 2026-12-28
 
 ### Changed

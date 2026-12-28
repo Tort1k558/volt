@@ -108,6 +108,8 @@ public sealed class TroubleViewModel : ObservableObject
             "service" => [again],
             "elsewhere" or "programMuted" => [Open("trouble.nosound.mixer", "ms-settings:apps-volume", true), again],
             "silent" => [again, crackles],
+            "broken" => [Go("nav.drivers", _main.Drivers), again],
+            "handsfree" => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
             "arrives" => [Open("trouble.nosound.settings", "ms-settings:sound", true), crackles, again],
             _ => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
         };

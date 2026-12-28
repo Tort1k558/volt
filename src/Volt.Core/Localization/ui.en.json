@@ -2523,5 +2523,9 @@
   "boot.firmware.slow": "At the last start the BIOS took {0} s before Windows began to load. That is long. Startup programs have nothing to do with it. In the BIOS look for \"Fast Boot\" and, with DDR5, \"Memory Context Restore\"; unplug drives and USB devices you do not need and try again; update the BIOS.",
   "health.boot.firmware.title": "The BIOS takes {0} s before Windows begins to load",
   "health.boot.firmware.detail": "Measured by the PC itself at the last start. Usual are 5 to 20 seconds.",
-  "health.boot.firmware.advice": "Startup programs have nothing to do with it. In the BIOS look for \"Fast Boot\" and, with DDR5, \"Memory Context Restore\"; unplug drives and USB devices you do not need and try again; update the BIOS."
+  "health.boot.firmware.advice": "Startup programs have nothing to do with it. In the BIOS look for \"Fast Boot\" and, with DDR5, \"Memory Context Restore\"; unplug drives and USB devices you do not need and try again; update the BIOS.",
+  "trouble.nosound.broken": "A sound device does not work: {1}",
+  "trouble.nosound.broken.text": "Windows reports an error for it. Restart the PC, or switch the device off and on again in the Device Manager. If this happens after sleep, open its properties there, \"Power Management\", and do not let Windows turn it off to save power.",
+  "trouble.nosound.handsfree": "{0} uses the microphone of your Bluetooth headphones",
+  "trouble.nosound.handsfree.text": "Then most headphones switch to the mode for calls, and everything sounds like a telephone. Choose another microphone in {0}, or close it, and the good sound comes back."
 }
