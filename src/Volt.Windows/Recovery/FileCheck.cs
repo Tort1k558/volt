@@ -246,6 +246,12 @@ public static partial class FileCheck
         "ole" => Ole2(r)?.End, "rar" => Rar(r), "rtf" => Rtf(r), "psd" => Photoshop(r), "asf" => Windowsmedia(r), "mpg" => Program(r), "mp3" => Mp3(r), "ogg" => Ogg(r), "pst" => Outlook(r), _ => null,
     };
 
+    /// <summary>
+    /// Kinds of files that are often longer than 8 GB. MP4 is one of them, but its long films are put together by the search for
+    /// pieces, which looks at the pictures themselves; a damaged header may claim any length.
+    /// </summary>
+    public static bool MayBeHuge(string format) => format is "mkv" or "avi" or "ts" or "asf" or "zip" or "pst";
+
     /// <summary>Length of a file that begins at the start of the stream, or null when its structure does not reach an end.</summary>
     public static long? Measure(string format, Stream stream, CancellationToken token = default, IEnumerable<long>? ends = null)
     {

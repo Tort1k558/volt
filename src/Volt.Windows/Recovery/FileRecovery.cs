@@ -366,6 +366,9 @@ public sealed class FileRecovery : IDisposable
     }
 
     // ---- content of the free space ----
+    /// <summary>Longer than nearly every file; films, archives and mailboxes may exceed it.</summary>
+    private const long Ordinary = 8L << 30;
+
     internal static List<LostFile> Content(LostVolume volume, IBlockSource source, FreeSweep sweep, List<LostFile> known, Action<double, int> progress, CancellationToken token)
     {
         var result = new List<LostFile>();
@@ -374,13 +377,14 @@ public sealed class FileRecovery : IDisposable
         long skip = 0, told = 0;
         var numbers = new Dictionary<string, int>();
         var apart = new List<long>();
+        var free = new FreeRoom(volume, token);
         foreach (var (at, format) in sweep.Starts)
         {
             token.ThrowIfCancellationRequested();
             done++;
             if (Environment.TickCount64 - told >= 200) { told = Environment.TickCount64; progress((double)done / sweep.Starts.Count, result.Count); }
             if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
-            var extents = Free(volume, at, 8L << 30);
+            var extents = free.From(at, FileCheck.MayBeHuge(format) ? long.MaxValue / 2 : Ordinary);
             long room = extents.Sum(e => e.Length);
             long place = volume.ClusterBase + at * cluster;
             bool ended = format == "zip" && sweep.Archives.TryGetValue(place, out long behind) && extents.Count > 0 && extents[0].Offset == place && behind - place <= extents[0].Length;
@@ -409,6 +413,8 @@ public sealed class FileRecovery : IDisposable
                 ModifiedUtc = taken,
                 State = complete switch { true when !FileCheck.OpenEnded(format) => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
+            // A length that was overwritten can say anything. Then nothing behind it may be hidden; an archive found by its end is certain.
+            if (end > Ordinary && !ended) continue;
             if (FileCheck.Claimed(format)) continue; // what else begins in there is looked at as well
             long over = size - end;
             var last = own[^1];
@@ -480,22 +486,6 @@ public sealed class FileRecovery : IDisposable
                 State = complete switch { true => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
         }
-    }
-
-    /// <summary>Free clusters from here on; space of existing files in between is left out.</summary>
-    private static List<Extent> Free(LostVolume volume, long from, long most)
-    {
-        var list = new List<Extent>();
-        int cluster = volume.Cluster;
-        for (long c = from; c < volume.Clusters && most > 0 && list.Count < 64; c++)
-        {
-            if (!volume.IsFree(c)) continue;
-            long offset = volume.ClusterBase + c * cluster;
-            if (list.Count > 0 && list[^1] is var last && last.Offset + last.Length == offset) list[^1] = last with { Length = last.Length + cluster };
-            else list.Add(new(offset, cluster));
-            most -= cluster;
-        }
-        return list;
     }
 
     // ---- saving ----
