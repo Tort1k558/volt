@@ -9,6 +9,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - "Trouble with sound" names a sound device that Windows reports an error for, for example an amplifier that did not wake up after sleep, and the program that puts Bluetooth headphones into the dull mode for calls.
 - "Internet lags" tells when the cable connection runs at 100 Mbit/s although the network card can do ten times as much. Mostly a cable with one damaged wire is behind it.
 
+### Fixed
+- "Hot or noisy": a processor that is hot without any work was called "not hot". Volt says now that the cooler does not do its job.
+
 ## [1.0.0-beta.13] — 2026-12-28
 
 ### Changed

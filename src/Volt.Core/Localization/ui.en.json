@@ -2531,5 +2531,9 @@
   "trouble.net.slowCable": "The cable connection runs at 100 Mbit/s only",
   "trouble.net.slowCable.text": "The network card of this PC can do 1 Gbit/s or more. Mostly one wire in the cable or a plug is damaged: try another cable and another port of the router. Simple routers have ports for 100 Mbit/s only; then this is normal.",
   "trouble.net.slowSet": "The network card is set to 100 Mbit/s",
-  "trouble.net.slowSet.text": "It can do 1 Gbit/s or more, but somebody has fixed the speed. In the Device Manager open the network card, \"Advanced\", \"Speed & Duplex\", and choose automatic negotiation."
+  "trouble.net.slowSet.text": "It can do 1 Gbit/s or more, but somebody has fixed the speed. In the Device Manager open the network card, \"Advanced\", \"Speed & Duplex\", and choose automatic negotiation.",
+  "trouble.heat.restHot": "The processor is hot even without work",
+  "trouble.heat.restHot.text": "With almost nothing to do it stays at about {0} °C. The heat does not get away: check that the fan or the pump of the cooler turns and that the cooler sits tight, clean out the dust, and renew the thermal paste if it is old.",
+  "trouble.heat.warm": "Warm, although the PC had little to do",
+  "trouble.heat.warm.text": "For a laptop this is usual. In a desktop PC clean out the dust and check the fans. Play and ask again to see what happens under load."
 }
