@@ -960,6 +960,59 @@ public class RecoveryTests
         Assert.Equal(expected, Assert.Single(fat.Scan()).Folder);
     }
 
+    /// <summary>One name in a list of FAT: its pieces from the last to the first, then the short entry; all marked as deleted.</summary>
+    private static byte[][] LongEntry(string name, string shortName, int cluster, int size)
+    {
+        byte sum = 0;
+        foreach (byte c in Encoding.ASCII.GetBytes(shortName)) sum = (byte)(((sum & 1) << 7) + (sum >> 1) + c);
+        string text = name.Length % 13 == 0 ? name : (name + '\0').PadRight((name.Length / 13 + 1) * 13, '\uFFFF');
+        var parts = new List<byte[]>();
+        for (int k = text.Length / 13 - 1; k >= 0; k--)
+        {
+            var e = new byte[32];
+            byte[] piece = Encoding.Unicode.GetBytes(text.Substring(k * 13, 13));
+            piece.AsSpan(0, 10).CopyTo(e.AsSpan(1));
+            piece.AsSpan(10, 12).CopyTo(e.AsSpan(14));
+            piece.AsSpan(22, 4).CopyTo(e.AsSpan(28));
+            (e[0], e[11], e[13]) = (0xE5, 0x0F, sum);
+            parts.Add(e);
+        }
+        var last = Entry(shortName, 0x20, cluster, size);
+        last[0] = 0xE5;
+        return [.. parts, last];
+    }
+
+    /// <summary>
+    /// Two folders grew at the same time. Volt went by the time alone and gave one of them the end of the other; its own end belonged
+    /// to nobody then, and 200 of 4550 whole files were missing. The two halves of a name that is cut by the end of a cluster tell.
+    /// </summary>
+    [Fact]
+    public void A_list_goes_on_where_the_other_half_of_the_name_is()
+    {
+        var fat = new Fat16();
+        byte[] photo = Jpeg(16);
+        int root = 0, next = 200;
+        void Folder(string shortName, string word, int first, int second)
+        {
+            fat.Deleted(shortName, first, 0);
+            fat.Data[21 * 512 + 32 * root++ + 11] = 0x10;
+            var list = new List<byte[]> { Entry(".          ", 0x10, first, 0), Entry("..         ", 0x10, 0, 0) };
+            for (int i = 1; i <= 7; i++, next += 10)
+            {
+                fat.Write(next, photo);
+                list.AddRange(LongEntry($"{word} picture {i:00}.jpg", $"{word[..6].ToUpperInvariant()}~{i}JPG", next, photo.Length));
+            }
+            fat.Write(first, [.. list.Take(16).SelectMany(e => e)]);
+            fat.Write(second, [.. list.Skip(16).SelectMany(e => e)]);
+        }
+        Folder("XLPHA      ", "holiday", 50, 40); // goes on before its beginning
+        Folder("XETA       ", "wedding", 60, 70); // and this end lies behind the first folder
+        var files = fat.Scan().Where(f => f.Source == LostSource.FileTable).ToList();
+        foreach (var (word, folder) in new[] { ("holiday", "_LPHA"), ("wedding", "_ETA") })
+            Assert.Equal(Enumerable.Range(1, 7).Select(i => $"{word} picture {i:00}.jpg"), files.Where(f => f.Folder == folder).Select(f => f.Name).Order());
+        Assert.Equal(14, files.Count);
+    }
+
     [Fact]
     public void A_wiped_camera_card_gives_back_the_usual_names()
     {
