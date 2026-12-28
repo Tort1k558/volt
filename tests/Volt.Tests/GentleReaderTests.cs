@@ -68,6 +68,18 @@ public class GentleReaderTests
     }
 
     [Fact]
+    public void It_can_be_asked_what_became_of_a_place()
+    {
+        var drive = new Dying((10 * Mb + 5000, 10 * Mb + 5100));
+        Assert.Equal(Reading.Fine, drive.Reader.How(0, 20 * Mb)); // nothing was tried yet
+        drive.Read(0, 20 * Mb);
+        Assert.Equal((Reading.Leapt, Reading.Leapt, Reading.Fine, Reading.Fine), (drive.Reader.How(10 * Mb, 1), drive.Reader.How(9 * Mb, 2 * Mb), drive.Reader.How(10 * Mb - 4096, 4096), drive.Reader.How(10 * Mb + GentleReader.Coarse, 4096)));
+        drive.Reader.Closely = true;
+        drive.Read(0, 20 * Mb);
+        Assert.Equal(Reading.Dead, drive.Reader.How(10 * Mb + 4096, 4096));
+    }
+
+    [Fact]
     public void Many_scattered_places_keep_their_order()
     {
         var random = new Random(3);

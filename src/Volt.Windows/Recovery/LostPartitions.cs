@@ -20,6 +20,7 @@ public sealed class PartSource(IBlockSource disk, long start, long length) : IBl
         places?.Select(p => (From: Math.Max(0, p.From - start), To: Math.Min(length, p.To - start))).Where(p => p.From < p.To).ToList() ?? [];
     public long Length => length;
     public long BadBytes => disk.BadBytes;
+    public Reading How(long offset, long bytes) => disk.How(start + offset, bytes);
     public void Read(long offset, Span<byte> buffer)
     {
         int n = offset < 0 || offset >= length ? 0 : (int)Math.Min(buffer.Length, length - offset);
