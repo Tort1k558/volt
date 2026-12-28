@@ -1,7 +1,8 @@
 # Does a search bring back as many files, byte by byte, as an older version did? Every other check looks at one thing and knows what
 # it expects; 0.193 passed them all and lost more than half of the files on a drive nobody had thought of.
+# -Into <file system>: formatted into another one than before; at least -AtLeast files have to come back, no older version is asked.
 # Makes a virtual drive with a letter, so it runs on the servers of GitHub only. Ends with "0 wrong".
-param([Parameter(Mandatory)][string]$Cli, [string]$Fs = 'fat32', [string]$Unit = '4096', [string]$Lose = 'deleted', [string]$Than = '0.191.0', [int]$MayLose = 15, [switch]$BigRecords)
+param([Parameter(Mandatory)][string]$Cli, [string]$Fs = 'fat32', [string]$Unit = '4096', [string]$Lose = 'deleted', [string]$Than = '0.191.0', [int]$MayLose = 15, [switch]$BigRecords, [string]$Into = '', [int]$AtLeast = 4000)
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This makes a drive with a letter and runs on the servers of GitHub only.' }
 $ErrorActionPreference = 'Continue'; fsutil behavior set DisableDeleteNotify 1 | Out-Null
 $large = if ((Get-PSDrive D -ErrorAction SilentlyContinue).Free -gt (Get-PSDrive C).Free) { 'D:\w' } else { 'C:\w' }; New-Item -ItemType Directory C:\p, $large -Force | Out-Null
@@ -11,6 +12,10 @@ $old = (Get-ChildItem C:\p\old -Recurse -Filter volt-cli.exe | Select-Object -Fi
 '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable></PropertyGroup></Project>' | Set-Content C:\p\p.csproj
 @"
 using System.Security.Cryptography; using System.IO.Compression;
+[System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint code, byte[] i, int il, byte[] o, int ol, out int got, IntPtr none);
+[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "CreateFileW")] static extern Microsoft.Win32.SafeHandles.SafeFileHandle Open(string n, uint a, uint s, IntPtr x, uint d, uint f, IntPtr t);
+[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetDiskFreeSpaceW")] static extern bool Space(string r, out int perCluster, out int perSector, out int free, out int all);
+List<(long At, long Length)> Where(string f, long start, long cluster) { using var h = File.OpenHandle(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); var o = new byte[1 << 20]; var l = new List<(long, long)>(); if (!DeviceIoControl(h, 0x90073, new byte[8], 8, o, o.Length, out _, IntPtr.Zero)) return l; long from = BitConverter.ToInt64(o, 8); for (int i = 0; i < BitConverter.ToInt32(o, 0); i++) { long to = BitConverter.ToInt64(o, 16 + i * 16); l.Add((start + BitConverter.ToInt64(o, 24 + i * 16) * cluster, (to - from) * cluster)); from = to; } return l; }
 string H(string f) { using var s = File.OpenRead(f); return Convert.ToHexString(SHA256.HashData(s)); }
 if (args[0] == "make") {
     var r = new Random(4); var pool = new byte[64 << 20]; r.NextBytes(pool); for (int i = 0; i + 1 < pool.Length; i++) if (pool[i] == 0xFF) pool[i + 1] = 0; string[] kinds = ["JPG", "JPG", "docx", "nef", "txt", "mp3", "pdf", "zip"]; var map = new Dictionary<string, string>();
@@ -20,7 +25,19 @@ if (args[0] == "make") {
         else { b = pool.AsSpan(r.Next(pool.Length - size), size).ToArray(); if (k == "txt") for (int q = 0; q < b.Length; q++) b[q] = (byte)(32 + b[q] % 90); byte[] h = k switch { "JPG" => [0xFF, 0xD8, 0xFF, 0xE0], "nef" => [0x4D, 0x4D, 0, 0x2A], "mp3" => [0x49, 0x44, 0x33, 3], "pdf" => "%PDF-1.7"u8.ToArray(), _ => [] }; h.CopyTo(b, 0); if (k == "JPG") { b[^2] = 0xFF; b[^1] = 0xD9; } if (k == "pdf") "%%EOF"u8.CopyTo(b.AsSpan(b.Length - 5)); }
         File.WriteAllBytes(f, b); map[f] = Convert.ToHexString(SHA256.HashData(b)); }
     for (int i = 0; i < 4200; i++) Put(i); Thread.Sleep(8000); for (int i = 0; i < 4200; i += 4) { File.Delete(Name(i)); map.Remove(Name(i)); } Thread.Sleep(8000); for (int i = 4200; i < 5600; i++) Put(i);
-    File.WriteAllLines(@"C:\p\map.txt", map.Select(x => x.Value + "|" + x.Key)); Console.WriteLine("WIDE files " + map.Count + ", used " + (new DriveInfo("W").TotalSize - new DriveInfo("W").AvailableFreeSpace >> 20) + " MB"); return; }
+    File.WriteAllLines(@"C:\p\map.txt", map.Select(x => x.Value + "|" + x.Key));
+    Space(@"W:\", out int sectors, out int bytes, out _, out _); long begin = 0; using (var v = Open(@"\\.\W:", 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) { var o = new byte[8]; if (DeviceIoControl(v, 0x90234, null, 0, o, 8, out _, IntPtr.Zero)) begin = BitConverter.ToInt64(o) * bytes; }
+    File.WriteAllLines(@"C:\p\places.txt", map.Select(x => x.Value + "|" + new FileInfo(x.Key).Length + "|" + string.Join(",", Where(x.Key, begin, (long)sectors * bytes).Select(e => e.At + ":" + e.Length)) + "|" + x.Key)); Console.WriteLine("WIDE files " + map.Count + ", used " + (new DriveInfo("W").TotalSize - new DriveInfo("W").AvailableFreeSpace >> 20) + " MB"); return; }
+if (args[0] == "whole") {
+    using var v = new FileStream(Open(@"\\.\W:", 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero), FileAccess.Read, 0); var got = Directory.EnumerateFiles(args[1], "*", SearchOption.AllDirectories).AsParallel().Select(H).ToHashSet(); int whole = 0, back = 0; var missed = new List<(string Name, long At, int Pieces)>(); var part = new byte[1 << 20];
+    foreach (var l in File.ReadAllLines(@"C:\p\places.txt").Select(x => x.Split((char)124))) { long left = long.Parse(l[1]); using var sum = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); var places = l[2].Split((char)44, StringSplitOptions.RemoveEmptyEntries).Select(e => e.Split((char)58).Select(long.Parse).ToArray()).ToArray();
+        foreach (var e in places) { v.Position = e[0]; for (long n = 0; n < e[1] && left > 0;) { int take = (int)Math.Min(part.Length, e[1] - n); int r = v.Read(part, 0, take); if (r <= 0) break; int use = (int)Math.Min(r, left); sum.AppendData(part, 0, use); left -= use; n += r; } }
+        if (left > 0 || Convert.ToHexString(sum.GetHashAndReset()) != l[0]) continue; whole++; if (got.Contains(l[0])) back++; else missed.Add((l[3], places[0][0], places.Length)); }
+    Console.WriteLine("WHOLE after formatting " + whole + " files are untouched on the drive, " + back + " of them came back"); foreach (var g in missed.GroupBy(m => Path.GetExtension(m.Name)).OrderByDescending(g => g.Count())) Console.WriteLine("WHOLE missed " + g.Key + " " + g.Count() + ", in pieces " + g.Count(m => m.Pieces > 1)); var named = Directory.EnumerateFiles(args[1], "*", SearchOption.AllDirectories).ToLookup(Path.GetFileName, StringComparer.OrdinalIgnoreCase); int none = 0;
+    foreach (var m in missed.OrderBy(m => m.At)) { var same = named[Path.GetFileName(m.Name)].FirstOrDefault(); if (same is null) { none++; if (none <= 8) Console.WriteLine("WHOLE nothing of that name, at " + (m.At >> 20) + " MB: " + m.Name); continue; }
+        using var s = File.OpenRead(same); long size = long.Parse(File.ReadLines(@"C:\p\places.txt").First(l => l.EndsWith("|" + m.Name)).Split((char)124)[1]); v.Position = m.At; var x = new byte[1 << 20]; var y = new byte[1 << 20]; long at = 0, differs = -1; while (differs < 0) { int r = v.Read(x, 0, x.Length), q = s.Read(y, 0, y.Length); int n = Math.Min(r, q); if (n <= 0) break; int k = x.AsSpan(0, n).CommonPrefixLength(y.AsSpan(0, n)); if (k < n) differs = at + k; at += n; }
+        Console.WriteLine("WHOLE wrong copy, right size " + size + ", saved " + s.Length + ", differs from " + differs + ", at " + m.At + ": " + same.Substring(args[1].Length)); }
+    Console.WriteLine("WHOLE missed altogether " + none + " of " + missed.Count); return; }
 var want = File.ReadAllLines(@"C:\p\map.txt").Select(l => l.Split('|')).ToList(); HashSet<string> Got(string d) => Directory.Exists(d) ? Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).AsParallel().Select(H).ToHashSet() : [];
 var a = Got(args[1]); var c = Got(args[2]); Console.WriteLine(want.Count + " " + want.Count(w => a.Contains(w[0])) + " " + want.Count(w => c.Contains(w[0])) + " " + want.Count(w => a.Contains(w[0]) && !c.Contains(w[0])));
 "@ | Set-Content C:\p\Program.cs
@@ -29,10 +46,12 @@ Remove-Item C:\p\old.zip; dotnet build C:\p\p.csproj -c Release -v q --nologo | 
 $records = @(); if ($BigRecords) { $records = @('/L'); format.com W: /FS:$Fs /A:$Unit /L /Q /Y /V:X | Out-Null; "$(fsutil fsinfo ntfsinfo W: | Where-Object { $_ -match 'Bytes Per FileRecord' })" }
 $tool = (Get-ChildItem C:\p\bin -Recurse -Filter p.exe | Select-Object -First 1).FullName; & $tool make; Write-VolumeCache W; Start-Sleep 25
 # diskpart wants 1024K where format wants 1M. When format refuses, nothing is lost and a search rightly finds nothing.
-if ($Lose -eq 'formatted') { $said = format.com W: /FS:$Fs /A:$($Unit -replace '^1024K$', '1M') @records /Q /Y /V:X; if ($LASTEXITCODE -or (Test-Path 'W:\Folder 0')) { "WRONG the drive was not formatted: $($said | Select-Object -Last 1)"; '1 wrong'; exit 1 } } else { Remove-Item 'W:\Folder*' -Recurse -Force }; Write-VolumeCache W; Start-Sleep 10
-$time = @{}; foreach ($v in $(if ($BigRecords) { 'new' } else { 'old', 'new' })) { $o = & $(if ($v -eq 'old') { $old } else { $Cli }) recover 'W:\' "$large\$v" noshadow $(if ($Lose -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }; $time[$v] = if ("$o" -match 'in (\d+) ms') { [int]$Matches[1] / 1000 } else { -1 } }
+if ($Lose -eq 'formatted') { $how = @(if ($Into) { "/FS:$Into" } else { "/FS:$Fs", "/A:$($Unit -replace '^1024K$', '1M')" }); $said = format.com W: @how @records /Q /Y /V:X; if ($LASTEXITCODE -or (Test-Path 'W:\Folder 0')) { "WRONG the drive was not formatted: $($said | Select-Object -Last 1)"; '1 wrong'; exit 1 } } else { Remove-Item 'W:\Folder*' -Recurse -Force }; Write-VolumeCache W; Start-Sleep 10
+$time = @{}; foreach ($v in $(if ($BigRecords -or $Into) { 'new' } else { 'old', 'new' })) { $o = & $(if ($v -eq 'old') { $old } else { $Cli }) recover 'W:\' "$large\$v" noshadow $(if ($Lose -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }; $time[$v] = if ("$o" -match 'in (\d+) ms') { [int]$Matches[1] / 1000 } else { -1 } }
+if ($Into) { & $tool whole "$large\new" }
 $all, $a, $c, $less = "$(& $tool compare "$large\old" "$large\new")" -split ' ' | ForEach-Object { [int]$_ }
-$good = $all -gt 4000 -and ($a -gt 0 -or $BigRecords -and $c -gt 4000) -and $c -ge $a - $MayLose -and $less -le $MayLose; $wrong = if ($good) { 0 } else { 1 }
-if ($BigRecords) { "$(if ($good) { 'ok   ' } else { 'WRONG' }) $Fs $Unit with large records, ${Lose}: of $all files this version brings $c back in $($time['new']) s" }
+$good = if ($Into) { $all -gt 4000 -and $c -ge $AtLeast } else { $all -gt 4000 -and ($a -gt 0 -or $BigRecords -and $c -gt 4000) -and $c -ge $a - $MayLose -and $less -le $MayLose }; $wrong = if ($good) { 0 } else { 1 }
+if ($Into) { "$(if ($good) { 'ok   ' } else { 'WRONG' }) $Fs $Unit formatted into ${Into}: of $all files this version brings $c back in $($time['new']) s" }
+elseif ($BigRecords) { "$(if ($good) { 'ok   ' } else { 'WRONG' }) $Fs $Unit with large records, ${Lose}: of $all files this version brings $c back in $($time['new']) s" }
 else { "$(if ($good) { 'ok   ' } else { 'WRONG' }) $Fs $Unit, ${Lose}: of $all files $Than brings $a back in $($time['old']) s, this version $c in $($time['new']) s; $less only the older one" }
 "$wrong wrong"
