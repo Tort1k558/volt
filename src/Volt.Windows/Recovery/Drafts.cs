@@ -1,7 +1,11 @@
 namespace Volt.Windows.Recovery;
 
 /// <summary>A copy that a program made of a document before it was saved.</summary>
-public sealed record Draft(string Path, string Name, DateTime ChangedUtc, long Bytes);
+public sealed record Draft(string Path, string Name, DateTime ChangedUtc, long Bytes)
+{
+    /// <summary>A tab of Notepad, which has to be translated; the others are documents as they are.</summary>
+    public bool Tab { get; init; }
+}
 
 /// <summary>
 /// "I did not save it" is asked more often than "I deleted it", and the text is mostly still there: Office and Notepad++ keep copies in
@@ -32,7 +36,36 @@ public static class Drafts
         Look(Path.Combine(local, @"Microsoft\Office\UnsavedFiles"), true, Document);
         foreach (string program in new[] { "Word", "Excel", "PowerPoint" }) Look(Path.Combine(roaming, "Microsoft", program), true, Document);
         Look(Path.Combine(roaming, @"Notepad++\backup"), false, _ => true);
+        LookIntoNotepad(Path.Combine(local, @"Packages\Microsoft.WindowsNotepad_8wekyb3d8bbwe\LocalState\TabState"), found);
         return found.OrderByDescending(d => d.ChangedUtc).ToList();
+    }
+
+    private static void LookIntoNotepad(string folder, List<Draft> found)
+    {
+        try
+        {
+            foreach (var f in new DirectoryInfo(folder).EnumerateFiles("*.bin"))
+                try
+                {
+                    using var file = Open(f.FullName);
+                    if (NotepadTab.Read(file) is not { Unsaved: true } tab || string.IsNullOrWhiteSpace(tab.Text)) continue;
+                    found.Add(new(f.FullName, TitleOf(tab), f.LastWriteTimeUtc, tab.Text.Length) { Tab = true });
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the others may still work */ }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* an older Notepad */ }
+    }
+
+    /// <summary>Notepad itself calls a tab without a file by its first line.</summary>
+    internal static string TitleOf(NotepadText tab)
+    {
+        if (tab.FilePath.Length > 0) return Path.GetFileName(tab.FilePath) is { Length: > 0 } name ? name : "Notepad.txt";
+        string line = tab.Text.Split('\r', '\n').Select(l => l.Trim()).First(l => l.Length > 0);
+        var allowed = new string(line.Select(c => char.IsControl(c) || char.IsSurrogate(c) || Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c).ToArray());
+        allowed = string.Join(' ', allowed.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (allowed.Length > 40) allowed = allowed[..40];
+        // Some names, "con" or "nul", belong to devices, and a dot or a space at the end is dropped by Windows.
+        return "Notepad" + (allowed.Trim(' ', '.') is { Length: > 0 } title ? " - " + title : "") + ".txt";
     }
 
     /// <summary>
@@ -70,7 +103,13 @@ public static class Drafts
                 string target = Path.Combine(folder, d.Name);
                 for (int n = 2; File.Exists(target); n++) target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(d.Name)} ({n}){Path.GetExtension(d.Name)}");
                 using (var from = Open(d.Path))
-                using (var to = new FileStream(target, FileMode.CreateNew, FileAccess.Write)) from.CopyTo(to);
+                {
+                    // Notepad ends its lines with a single sign, which other programs may show as one long line.
+                    string? text = d.Tab ? NotepadTab.Read(from)?.Text.Replace("\r\n", "\r").Replace('\n', '\r').Replace("\r", "\r\n") ?? throw new IOException("The tab has just been closed.") : null;
+                    using var to = new FileStream(target, FileMode.CreateNew, FileAccess.Write);
+                    if (text is null) from.CopyTo(to);
+                    else { using var writer = new StreamWriter(to, new System.Text.UTF8Encoding(true)); writer.Write(text); }
+                }
                 File.SetLastWriteTimeUtc(target, d.ChangedUtc);
                 done++;
             }

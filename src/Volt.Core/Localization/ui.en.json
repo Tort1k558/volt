@@ -2537,7 +2537,7 @@
   "trouble.heat.warm": "Warm, although the PC had little to do",
   "trouble.heat.warm.text": "For a laptop this is usual. In a desktop PC clean out the dust and check the fans. Play and ask again to see what happens under load.",
   "rec.drafts": "Copies of unsaved documents: {0}",
-  "rec.drafts.text": "Word, Excel, PowerPoint and Notepad++ made them by themselves. The programs delete them after a while, so save them now if you need them.",
+  "rec.drafts.text": "Word, Excel, PowerPoint, Notepad and Notepad++ made them by themselves. The programs delete them after a while, so save them now if you need them.",
   "rec.drafts.more": "and {0} more",
   "rec.drafts.save": "Save the copies…",
   "rec.drafts.saved": "Saved: {0} of {1}.",

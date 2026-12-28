@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Recovery: texts from the tabs of Notepad of Windows 11 that were never saved, next to those of Office and Notepad++. They are saved as ordinary .txt files.
 - Games: Volt tells when a game ran on the graphics card inside the processor while a real one had nothing to do, and where to change that. Before, it could only say that "the graphics card" was the limit.
 
 ## [1.0.0-beta.16] — 2026-12-29
