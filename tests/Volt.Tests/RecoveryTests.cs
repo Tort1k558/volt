@@ -550,6 +550,8 @@ public class RecoveryTests
         var fat = new Fat16();
         fat.Deleted("ANEAR   DAT", 100, 4000);
         fat.Write(100, Enumerable.Repeat((byte)9, 4000).ToArray());
+        fat.Deleted("ASOUND  DAT", 120, 4000); // read together with the one before
+        fat.Write(120, Enumerable.Repeat((byte)9, 4000).ToArray());
         fat.Deleted("AEMPTY  DAT", 2000, 4000);
         long at = LostVolume.Open(new MemorySource(fat.Data)).Deleted(_ => { }, default).Single(f => f.Name == "_NEAR.DAT").Extents[0].Offset;
         var source = new Sick(fat.Data, at, at + 512);
@@ -559,6 +561,7 @@ public class RecoveryTests
         FileRecovery.Assess(volume, files, 1, _ => { }, default);
         var near = files.Single(f => f.Name == "_NEAR.DAT");
         Assert.Equal((expected, false), (near.State, near.Zeros));
+        Assert.Equal((LostState.Likely, false), files.Single(f => f.Name == "_SOUND.DAT") is var s ? (s.State, s.Zeros) : default);
         Assert.Equal((LostState.Lost, true), files.Single(f => f.Name == "_EMPTY.DAT") is var e ? (e.State, e.Zeros) : default);
     }
 
