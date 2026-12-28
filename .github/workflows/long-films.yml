@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        format: [mkv, avi, ts, mts, mpg, wmv, mp4]
+        format: [mkv, avi, ts, mts, mpg, wmv, mp4, 7z, rar]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

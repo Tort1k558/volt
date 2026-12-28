@@ -9,8 +9,15 @@ $ff = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source; if (-not $ff) {
 $raw = '-c:v', 'rawvideo', '-pix_fmt', 'yuv420p', '-c:a', 'pcm_s16le'; $mpeg = '-c:v', 'mpeg2video', '-q:v', '2', '-c:a', 'mp2'
 $how = @{ mkv = $raw; avi = $raw; ts = $mpeg; mpg = $mpeg; mts = $mpeg + @('-f', 'mpegts', '-mpegts_m2ts_mode', '1'); wmv = @('-c:v', 'wmv2', '-q:v', '2', '-c:a', 'wmav2'); mp4 = @('-c:v', 'mpeg4', '-q:v', '2', '-c:a', 'aac') }[$Format]
 $again = if ($Format -eq 'mts') { '-f', 'mpegts', '-mpegts_m2ts_mode', '1' } else { @() }
-& $ff -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 10 @how "$w\short.$Format" 2>&1 | Select-Object -First 3
-& $ff -hide_banner -loglevel error -y -stream_loop -1 -i "$w\short.$Format" -c copy @again -fs 9300000000 "$w\film.$Format" 2>&1 | Select-Object -First 3
+if ($how) { & $ff -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 10 @how "$w\short.$Format" 2>&1 | Select-Object -First 3 }
+if ($how) { & $ff -hide_banner -loglevel error -y -stream_loop -1 -i "$w\short.$Format" -c copy @again -fs 9300000000 "$w\film.$Format" 2>&1 | Select-Object -First 3 }
+if ($Format -in '7z', 'rar') {
+    # The film as MKV in an archive, stored as it is.
+    & $ff -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 10 -c:v rawvideo -pix_fmt yuv420p "$w\short.mkv"; & $ff -hide_banner -loglevel error -y -stream_loop -1 -i "$w\short.mkv" -c copy -fs 9300000000 "$w\inside.mkv"
+    if ($Format -eq '7z') { 7z a -mx0 "$w\film.7z" "$w\inside.mkv" | Out-Null }
+    else { choco install winrar -y --no-progress 2>&1 | Out-Null; & 'C:\Program Files\WinRAR\rar.exe' a -m0 -idq "$w\film.rar" "$w\inside.mkv" }
+    Remove-Item "$w\inside.mkv"
+}
 & $ff -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=30 -frames:v 200 "$w\p%03d.jpg"
 "film.$Format $([int]((Get-Item "$w\film.$Format").Length / 1MB)) MB"
 @"

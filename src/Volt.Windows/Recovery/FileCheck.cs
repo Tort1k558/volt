@@ -241,7 +241,7 @@ public static partial class FileCheck
     private static long? End(string format, Reader r, IEnumerable<long>? ends = null) => format switch
             {
         "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r, ends), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
-        "7z" => 32 + r.Long(12) + r.Long(20), "webp" or "wav" => 8L + r.UInt(4), "avi" => Avi(r), "ts" => Packets(r, everyOne: false), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
+        "7z" => SevenZipEnd(r), "webp" or "wav" => 8L + r.UInt(4), "avi" => Avi(r), "ts" => Packets(r, everyOne: false), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
         "tiff" or "orf" => Tiff(r)?.End, "raf" => Raf(r), "rw2" => Panasonic(r),
         "ole" => Ole2(r)?.End, "rar" => Rar(r), "rtf" => Rtf(r), "psd" => Photoshop(r), "asf" => Windowsmedia(r), "mpg" => Program(r), "mp3" => Mp3(r), "ogg" => Ogg(r), "pst" => Outlook(r), _ => null,
     };
@@ -250,7 +250,7 @@ public static partial class FileCheck
     /// Kinds of files that are often longer than 8 GB. MP4 is one of them, but its long films are put together by the search for
     /// pieces, which looks at the pictures themselves; a damaged header may claim any length.
     /// </summary>
-    public static bool MayBeHuge(string format) => format is "mkv" or "avi" or "ts" or "asf" or "zip" or "pst";
+    public static bool MayBeHuge(string format) => format is "mkv" or "avi" or "ts" or "mpg" or "asf" or "zip" or "rar" or "7z" or "pst";
 
     /// <summary>The header alone tells the length. All others that may be huge are followed to their end.</summary>
     public static bool OnlySays(string format) => format is "asf" or "pst";
@@ -737,6 +737,24 @@ public static partial class FileCheck
         }
         catch (EndOfStreamException) { }
         return end > 0 ? end : null;
+    }
+
+    /// <summary>The list of contents stands at the end, with a checksum in the header: when it fits, the archive is there up to its end.</summary>
+    private static long? SevenZipEnd(Reader r)
+    {
+        long begin = 32 + r.Long(12), size = r.Long(20), end = begin + size;
+        if (begin < 32 || size < 0 || end < begin || end > r.Length) return null;
+        if (size > 256 << 20) return end; // millions of files; nobody waits for that
+        var sum = new Crc32();
+        var part = new byte[4096];
+        for (long at = begin; at < end;)
+        {
+            int n = (int)Math.Min(part.Length, end - at);
+            for (int i = 0; i < n; i++) part[i] = r[at + i];
+            sum.Append(part.AsSpan(0, n));
+            at += n;
+        }
+        return size == 0 || sum.GetCurrentHashAsUInt32() == r.UInt(28) ? end : null;
     }
 
     private static long? Sqlite(Reader r)

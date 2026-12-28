@@ -112,4 +112,16 @@ public class FreeRoomTests
         volume.Align(FreeSweep.Run(volume, source, (_, _) => { }, default));
         Assert.Equal(begin, volume.ClusterBase);
     }
+
+    [Fact]
+    public void An_archive_whose_end_was_overwritten_is_not_whole()
+    {
+        byte[] list = [0x01, 0x04, 0x06, 0x00, 0x05];
+        var sum = new Crc32();
+        sum.Append(list);
+        byte[] archive = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4, 0, 0, 0, 0, .. BitConverter.GetBytes(1000L), .. BitConverter.GetBytes((long)list.Length), .. BitConverter.GetBytes(sum.GetCurrentHashAsUInt32()), .. new byte[1000], .. list, .. new byte[500]];
+        Assert.Equal(32 + 1000 + list.Length, FileCheck.Measure("7z", new System.IO.MemoryStream(archive)));
+        archive[32 + 1000 + 1] ^= 1;
+        Assert.Null(FileCheck.Measure("7z", new System.IO.MemoryStream(archive)));
+    }
 }
