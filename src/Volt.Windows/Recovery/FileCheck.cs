@@ -706,8 +706,10 @@ public static partial class FileCheck
         long segment = 4 + n + header;
         if (header < 0 || r.Big(segment) != 0x18538067) return null;
         var (size, m) = Number(segment + 4);
-        if (size >= 0) return segment + 4 + m + size;
-        // Broken off while it was recorded: the length was never filled in. Its blocks are followed as far as they go.
+        long whole = size >= 0 ? segment + 4 + m + size : -1;
+        if (whole >= 0 && whole <= 8L << 30) return whole;
+        // Broken off while it was recorded: the length was never filled in. Its blocks are followed as far as they go. The same for
+        // very long ones: when the rest was overwritten, the header still tells the full length.
         // Seek table, description, tracks, pictures, index, tags, attachments, chapters, filler, checksum and what pictures consist of.
         int Name(long p)
         {
@@ -722,6 +724,7 @@ public static partial class FileCheck
                 bool pictures = name == 4 && r.Big(at) == 0x1F43B675;
                 var (length, bytes) = Number(at + name);
                 long inside = at + name + bytes, next = inside + length;
+                if (length >= 0 && next == whole) return whole;
                 // The last block was announced with its full length but never finished: what follows is something else.
                 if (length >= 0 && next <= r.Length && Name(next) > 0) { at = end = next; continue; }
                 if (!pictures) { if (length >= 0 && next == r.Length) end = next; break; }

@@ -23,4 +23,57 @@ public class FreeRoomTests
 
     [Fact]
     public void Every_kind_that_may_be_huge_is_looked_for() => Assert.All(new[] { "mkv", "avi", "ts", "zip" }, f => { Assert.True(FileCheck.MayBeHuge(f)); Assert.Contains(f, FileCheck.Searchable); });
+
+    /// <summary>Something at a few places of a very long stream, and nothing in between.</summary>
+    private sealed class Long(long length, List<(long At, byte[] Data)> pieces) : System.IO.Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => length;
+        public override long Position { get; set; }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        public override int Read(Span<byte> buffer)
+        {
+            int n = (int)Math.Min(buffer.Length, length - Position);
+            if (n <= 0) return 0;
+            buffer[..n].Clear();
+            foreach (var (at, data) in pieces)
+                for (long i = Math.Max(at, Position); i < Math.Min(at + data.Length, Position + n); i++) buffer[(int)(i - Position)] = data[i - at];
+            Position += n;
+            return n;
+        }
+        public override long Seek(long offset, System.IO.SeekOrigin origin) => Position = origin switch { System.IO.SeekOrigin.Begin => offset, System.IO.SeekOrigin.Current => Position + offset, _ => length + offset };
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private const long GB = 1L << 30;
+    private static byte[] Block(uint name, long size) => [(byte)(name >> 24), (byte)(name >> 16), (byte)(name >> 8), (byte)name, 1, .. BitConverter.GetBytes(size).Reverse().Skip(1)];
+
+    /// <returns>A recording whose header tells of <paramref name="told"/> blocks of a gigabyte, and where each of them ends.</returns>
+    private static (Long Stream, List<long> Ends) Recording(int told, int there)
+    {
+        byte[] head = [0x1A, 0x45, 0xDF, 0xA3, 0x84, 1, 2, 3, 4];
+        var pieces = new List<(long, byte[])> { (0, head), (head.Length, Block(0x18538067, told * (GB + 12))) };
+        var ends = new List<long>();
+        long at = head.Length + 12;
+        for (int i = 0; i < there; i++) { pieces.Add((at, Block(0x1F43B675, GB))); ends.Add(at += GB + 12); }
+        return (new Long(40 * GB, pieces), ends);
+    }
+
+    [Fact]
+    public void A_long_recording_is_taken_as_a_whole()
+    {
+        var (stream, ends) = Recording(12, 12);
+        Assert.Equal(ends[^1], FileCheck.Measure("mkv", stream));
+    }
+
+    [Fact]
+    public void A_long_recording_that_was_overwritten_ends_where_its_pictures_end()
+    {
+        var (stream, ends) = Recording(30, 3);
+        Assert.InRange(FileCheck.Measure("mkv", stream)!.Value, ends[1], ends[2]);
+    }
 }
