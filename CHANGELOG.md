@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Crashes: when the event log of Windows could not be read, the page claimed 0 blue screens and 0 crashes. It says now that nothing is known.
+- Volt did not start from a folder it may not write to, for example on a write-protected stick. It starts without saving now and says so.
+
 ## [1.0.0-beta.11] — 2026-12-28
 
 ### Fixed

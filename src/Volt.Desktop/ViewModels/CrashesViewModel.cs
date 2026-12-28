@@ -182,6 +182,9 @@ public sealed partial class CrashesViewModel : PageViewModel
     public RelayCommand OpenFolderCommand { get; }
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
     public bool NeedsAdmin { get => _needsAdmin; private set => Set(ref _needsAdmin, value); }
+    /// <summary>Windows did not hand out its log. Zero crashes would be a claim then that nobody can make.</summary>
+    public bool LogUnread { get; private set; }
+    public bool LogRead => !LogUnread;
     public int YearCount { get; private set; }
     public int AppCrashCount { get; private set; }
     public bool HasTopDrivers => TopDrivers.Count > 0;
@@ -231,8 +234,10 @@ public sealed partial class CrashesViewModel : PageViewModel
             Raise(nameof(HasTopDrivers));
             YearCount = crashes.Count;
             AppCrashCount = appGroups.Sum(g => g.Count);
-            (SinceText, HasDumps) = await Task.Run(() => (CrashAnalyzer.LogBegins() is { } from && from > DateTime.UtcNow.AddDays(-360) ? Loc.F("crash.since", from.ToLocalTime().ToString("d", culture)) : Loc.T("crash.sinceYear"), CrashAnalyzer.HasDumps()));
-            foreach (string p in new[] { nameof(SinceText), nameof(HasDumps) }) Raise(p);
+            (var begins, HasDumps) = await Task.Run(() => (CrashAnalyzer.LogBegins(), CrashAnalyzer.HasDumps()));
+            LogUnread = begins is null;
+            SinceText = begins is not { } from ? "" : from > DateTime.UtcNow.AddDays(-360) ? Loc.F("crash.since", from.ToLocalTime().ToString("d", culture)) : Loc.T("crash.sinceYear");
+            foreach (string p in new[] { nameof(SinceText), nameof(HasDumps), nameof(LogUnread), nameof(LogRead) }) Raise(p);
             foreach (string p in new[] { nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
             _crashes = crashes;
             (_facts, InnocentText) = await Task.Run(() => (ReadFacts(), crashes.Count > 0 ? ReadInnocent() : ""));
