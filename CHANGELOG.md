@@ -3,13 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.10] — 2026-12-28
 
 ### Fixed
 - File recovery: an MKV film that had lain in pieces between other files was called whole although only its beginning was right. Its blocks are followed now.
 - File recovery: an MP4 film put together from pieces is no longer called whole when the places of the cuts were not certain.
 - File recovery on exFAT: a deleted MP4 film in pieces, a few of them overwritten, made the search take five minutes longer. It is not put together a second time now.
 - File recovery: beside a TS or MTS film found by its name, its pieces are no longer listed as films of their own.
+
+### Tested
+- On servers, films of 4.8 GB in 14 to 18 pieces between other files. exFAT, old and new version on the same drive, twice each: the search with an MP4 took 319 s and takes 19 s, with the same result; beside a TS film 15 scraps of it were listed and 2 are now. NTFS without the record of the film: an MKV of which 428 MB were right is called damaged, an MP4 with uncertain cuts likely.
+- Known: only MP4 and MOV films are put together from pieces when nothing tells where they lay. Of MKV, AVI and TS the pieces or the beginning come back then.
+
+### По-русски
+- **Фильм, лежавший на диске кусками, больше не называется целым по ошибке:** MKV, от которого верно только начало, помечен повреждённым, а MP4 с неточными стыками — «вероятно».
+- **exFAT (флешки и карты памяти):** поиск с удалённым MP4, который частично затёрт, занимает секунды, а не лишние пять минут.
+- Рядом с фильмом TS или MTS, найденным по имени, больше не показываются его же обрывки.
 
 ## [1.0.0-beta.9] — 2026-12-28
 
