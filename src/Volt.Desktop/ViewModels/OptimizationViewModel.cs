@@ -228,8 +228,14 @@ public sealed class OptimizationViewModel : PageViewModel
     /// <summary>0 = system managed (all drives), 1 = recommended fixed size, 2 = custom size.</summary>
     public int PageFileMode { get => _pageFileMode; set { if (Set(ref _pageFileMode, value)) Raise(nameof(IsCustom)); } }
     public bool IsCustom => PageFileMode == 2;
-    public List<string> Drives { get; } = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.Name.TrimEnd('\\')).ToList();
-    public string PageFileDrive { get => _pageFileDrive; set => Set(ref _pageFileDrive, value); }
+    public System.Collections.ObjectModel.ObservableCollection<string> Drives { get; } = [Volt.Desktop.Services.LocalDrives.System.TrimEnd('\\')];
+    private async Task ListDrivesAsync()
+    {
+        await Volt.Desktop.Services.LocalDrives.FillAsync(Drives, removable: false, d => d.TrimEnd('\\'));
+        Raise(nameof(PageFileDrive)); // it may be one of those that have just been added
+    }
+    /// <summary>A list that does not hold the drive yet has nothing chosen; that is no choice of the user.</summary>
+    public string PageFileDrive { get => _pageFileDrive; set { if (value is not null) Set(ref _pageFileDrive, value); } }
     public int CustomInitial { get => _customInitial; set => Set(ref _customInitial, Math.Max(0, value)); }
     public int CustomMaximum { get => _customMaximum; set => Set(ref _customMaximum, Math.Max(0, value)); }
     public string MaintenanceStatus { get => _maintenanceStatus; private set => Set(ref _maintenanceStatus, value); }
@@ -242,6 +248,7 @@ public sealed class OptimizationViewModel : PageViewModel
 
     public override void OnShown()
     {
+        _ = ListDrivesAsync();
         if (!_loaded && !Busy) _ = LoadAsync();
     }
 

@@ -78,8 +78,13 @@ public sealed class SpaceMapPanel : ObservableObject
     public RelayCommand ShowCommand { get; }
     public RelayCommand FindCommand { get; }
 
-    public IReadOnlyList<string> Drives { get; } = DriveInfo.GetDrives()
-        .Where(d => d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady).Select(d => d.Name).ToList();
+    public System.Collections.ObjectModel.ObservableCollection<string> Drives { get; } = Listed();
+    private static System.Collections.ObjectModel.ObservableCollection<string> Listed()
+    {
+        var list = new System.Collections.ObjectModel.ObservableCollection<string> { Volt.Desktop.Services.LocalDrives.System };
+        _ = Volt.Desktop.Services.LocalDrives.FillAsync(list, removable: true, d => d);
+        return list;
+    }
     public string? SelectedDrive
     {
         get => Drives.FirstOrDefault(d => d.Equals(Root, StringComparison.OrdinalIgnoreCase));
