@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Health check: who wakes the PC. A timer of Windows, the network card, or a device that wakes it right after it fell asleep, when that has happened at least three times in two weeks, and where to switch it off.
 - Recovery: texts from the tabs of Notepad of Windows 11 that were never saved, next to those of Office and Notepad++. They are saved as ordinary .txt files.
 - Games: Volt tells when a game ran on the graphics card inside the processor while a real one had nothing to do, and where to change that. Before, it could only say that "the graphics card" was the limit.
 
