@@ -25,6 +25,12 @@ internal sealed class FreeSweep
     /// <summary>Marks at the end of PDF documents, in the order of the drive. A remnant without its end was read on for 512 MB in search of one.</summary>
     public List<long> PdfEnds { get; } = [];
 
+    /// <summary>
+    /// Archives by the place where they begin, with the place behind their end. An archive names the length of all its parts only at
+    /// its end, and the end tells how far back the beginning lies; from the front, a large part written in one go has no length.
+    /// </summary>
+    public Dictionary<long, long> Archives { get; } = [];
+
     // Traces whose clusters need not agree with the present ones. They are looked for in every sector.
     /// <summary>First clusters of FAT folders; a folder knows its own number.</summary>
     public List<(long Offset, uint Own)> FatFolders { get; } = [];
@@ -105,8 +111,10 @@ internal sealed class FreeSweep
             {
                 chunk[..4].CopyTo(seam.AsSpan(4));
                 if (seam.AsSpan().IndexOf(mark) is >= 0 and var cut) sweep.PdfEnds.Add(begin - 4 + cut);
+                if (seam.AsSpan().IndexOf("PK\x05\x06"u8) is >= 0 and var cutZip) sweep.Archive(source, begin - 4 + cutZip);
             }
             for (int at = 0; chunk[at..].IndexOf(mark) is >= 0 and var next; at += next + mark.Length) sweep.PdfEnds.Add(begin + at + next);
+            for (int at = 0; chunk[at..].IndexOf("PK\x05\x06"u8) is >= 0 and var next; at += next + 4) sweep.Archive(source, begin + at + next);
             chunk[^4..].CopyTo(seam);
             behind = begin + chunk.Length;
             for (int i = 0; i < count; i++)
@@ -133,6 +141,22 @@ internal sealed class FreeSweep
             }
         }
         return sweep;
+    }
+
+    /// <param name="at">Where the end record of an archive stands.</param>
+    internal void Archive(IBlockSource source, long at)
+    {
+        const int before = 76; // the record of large archives (56 bytes) and the pointer to it (20) stand in front
+        Span<byte> d = stackalloc byte[before + 22];
+        int missing = (int)Math.Max(0, before - at);
+        d[..missing].Clear();
+        source.Read(at - before + missing, d[missing..]);
+        var e = d[before..];
+        long size = BinaryPrimitives.ReadUInt32LittleEndian(e[12..]), offset = BinaryPrimitives.ReadUInt32LittleEndian(e[16..]), front = at;
+        if (BinaryPrimitives.ReadUInt32LittleEndian(d) == 0x06064B50 && BinaryPrimitives.ReadUInt32LittleEndian(d[56..]) == 0x07064B50)
+            (size, offset, front) = (BinaryPrimitives.ReadInt64LittleEndian(d[40..]), BinaryPrimitives.ReadInt64LittleEndian(d[48..]), at - before);
+        if (size <= 0 || offset <= 0 || size > front || offset > front - size) return;
+        Archives[front - size - offset] = at + 22 + BinaryPrimitives.ReadUInt16LittleEndian(e[20..]);
     }
 
     /// <param name="d">From the sector on, up to the end of what was read.</param>

@@ -382,7 +382,9 @@ public sealed class FileRecovery : IDisposable
             if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
             var extents = Free(volume, at, 8L << 30);
             long room = extents.Sum(e => e.Length);
-            if (FileCheck.Measure(format, new ExtentStream(source, extents, room), token, format == "pdf" && sweep.Share >= 1 ? Within(sweep.PdfEnds, extents) : null) is not { } size) { if (format == "mp4") apart.Add(at); continue; }
+            long place = volume.ClusterBase + at * cluster;
+            bool ended = format == "zip" && sweep.Archives.TryGetValue(place, out long behind) && extents.Count > 0 && extents[0].Offset == place && behind - place <= extents[0].Length;
+            if ((ended ? sweep.Archives[place] - place : FileCheck.Measure(format, new ExtentStream(source, extents, room), token, format == "pdf" && sweep.Share >= 1 ? Within(sweep.PdfEnds, extents) : null)) is not { } size) { if (format == "mp4") apart.Add(at); continue; }
             var own = new List<Extent>();
             // A little more than the file itself knows of may belong to it; where the next one begins counts from its own end.
             long end = size;
