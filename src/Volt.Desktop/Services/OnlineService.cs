@@ -43,9 +43,10 @@ public static class OnlineService
     {
         List<ReleaseInfo>? list;
         try { list = await Http.GetFromJsonAsync<List<ReleaseInfo>>($"https://api.github.com/repos/{Repository}/releases?per_page=100"); }
-        catch (HttpRequestException ex) when (ex.StatusCode is not null)
+        catch (HttpRequestException)
         {
             // GitHub answers 60 questions an hour from one address. Whole towns share one behind a provider or a VPN; the feed has no such limit.
+            // Some networks let the site itself through and not this address.
             try { list = FromFeed(await Http.GetStringAsync($"https://github.com/{Repository}/releases.atom")); }
             catch (Exception) { list = null; }
             if (list is not { Count: > 0 }) throw;

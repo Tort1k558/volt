@@ -123,7 +123,7 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
         response.EnsureSuccessStatusCode();
         // A server that does not know how to continue sends everything again.
         if (to.Position > 0 && response.StatusCode != System.Net.HttpStatusCode.PartialContent) { to.Position = 0; to.SetLength(0); }
-        if (size <= 0) size = to.Position + Math.Max(1, response.Content.Headers.ContentLength ?? 0); // not known beforehand
+        if (size <= 0 && response.Content.Headers.ContentLength is > 0 and var rest) size = to.Position + rest; // not known beforehand; without it only the progress is missing
         await using var from = await response.Content.ReadAsStreamAsync(limit.Token);
         var buffer = new byte[128 << 10];
         for (int n; (n = await from.ReadAsync(buffer, limit.Token)) > 0;)
