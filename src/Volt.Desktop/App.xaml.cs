@@ -88,6 +88,7 @@ public partial class App : Application
 
     private void Start(StartupEventArgs e)
     {
+        Volt.Windows.TaskPriority.Restore();
         Volt.Windows.Inventory.HealthCheck.ExtraChecks.Add(ResizableBarCheck);
         // Elevated helper mode: change autostart and exit without showing anything.
         if (e.Args.FirstOrDefault(a => a.StartsWith(Services.Autostart.HelperArgument, StringComparison.Ordinal)) is { } helper)

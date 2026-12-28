@@ -83,7 +83,7 @@ public static class Autostart
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-                <Priority>7</Priority>
+                <Priority>5</Priority>
                 <Enabled>true</Enabled>
               </Settings>
               <Actions Context="Author"><Exec><Command>{E(exe)}</Command><Arguments>{MinimizedArgument}</Arguments></Exec></Actions>

@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Started together with Windows as administrator, Volt had a lower priority for processor and drive. Drive speed with many requests at a time came out up to four times too low. Existing startup tasks need not be made anew.
+
 ## [1.0.0-beta.10] — 2026-12-28
 
 ### Fixed
