@@ -120,6 +120,7 @@ public sealed class RecoveryViewModel : PageViewModel
         SaveCommand = new RelayCommand(ChooseAndSave, () => _chosen > 0 && !Running);
         OpenCommand = new RelayCommand(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{_savedTo}\"")), () => _savedTo.Length > 0);
         AgainCommand = new RelayCommand(Reset, () => !Running);
+        SaveDraftsCommand = new RelayCommand(ChooseDrafts, () => _drafts.Count > 0 && !Running);
     }
 
     public RelayCommand StartCommand { get; }
@@ -160,7 +161,42 @@ public sealed class RecoveryViewModel : PageViewModel
     public string ChanceKind => Drive?.Chance switch { "locked" or "lostlocked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" or "lost" => "ok", "ssd" or "raw" or "gap" => "warn", _ => "info" };
     public bool ByContent { get => _content; set => Set(ref _content, value); }
 
-    public override void OnShown() { if (!Running && !HasResult) _ = LoadAsync(); }
+    private IReadOnlyList<Draft> _drafts = [];
+    public RelayCommand SaveDraftsCommand { get; }
+    public bool HasDrafts => Setup && _drafts.Count > 0;
+    public string DraftsTitle => Loc.F("rec.drafts", _drafts.Count.ToString("N0", C));
+    public string DraftsList => string.Join("\n", _drafts.Take(4).Select(d => $"{d.Name}  ·  {d.ChangedUtc.ToLocalTime().ToString("g", C)}")) + (_drafts.Count > 4 ? "\n" + Loc.F("rec.drafts.more", (_drafts.Count - 4).ToString("N0", C)) : "");
+
+    internal void ShowDrafts(IReadOnlyList<Draft> drafts)
+    {
+        _drafts = drafts;
+        foreach (string p in new[] { nameof(HasDrafts), nameof(DraftsTitle), nameof(DraftsList) }) Raise(p);
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ChooseDrafts()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("rec.drafts.save") };
+        if (dialog.ShowDialog() == true) _ = SaveDraftsAsync(dialog.FolderName);
+    }
+
+    internal async Task SaveDraftsAsync(string folder)
+    {
+        var drafts = _drafts;
+        int done = await Task.Run(() => Drafts.Save(drafts, folder));
+        _savedTo = folder;
+        Outcome = Loc.F("rec.drafts.saved", done, drafts.Count);
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    public override void OnShown()
+    {
+        if (Running || HasResult) return;
+        _ = LoadAsync();
+        _ = LoadDraftsAsync();
+    }
+
+    private async Task LoadDraftsAsync() => ShowDrafts(await Task.Run(Drafts.Find));
 
     private async Task LoadAsync()
     {
