@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- File recovery by content: MPG films, RAR and 7z archives longer than 8 GB came back in pieces or not at all.
+- File recovery: a 7z archive whose end had been overwritten was called whole. The checksum of its list of contents is compared now.
+
 ## [1.0.0-beta.8] — 2026-12-28
 
 ### Fixed
