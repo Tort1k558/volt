@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.16] — 2026-12-29
 
 ### Added
 - Health check and My PC: how the colors travel to the monitor. With YCbCr 4:2:0 letters get colored edges, which looks like a broken monitor and is a setting or a weak cable.
@@ -11,6 +11,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Recovery from FAT32: with small clusters the rest of a deleted folder is looked for farther away as well. The last files of folders were sometimes called overwritten, because the list of the next folder behind them was not recognised as their end.
 - Recovery from FAT32: photos in pieces were often not put together on cards that had been used for long, because texts deleted long ago still seemed to lie in the middle of them.
+
+### Tested
+- A card that was used for years, imitated on servers: eight rounds of taking and deleting photos, about 7000 files, everything deleted in the end. Of the files that still lie there untouched came back: exFAT 100 %, NTFS 99 %, FAT32 with clusters of 16 KB 98 % (96 before), with 4 KB 94 to 95 % (92 to 93 before). Photos in two pieces on FAT32 with 16 KB: 146 of 151, 105 before. Those in four and more pieces are hardly ever put together.
+- Ordinary deletion on FAT32 with clusters of 4 KB: about 4530 of 4550 files, about 4490 before.
+- Not tested: a real card with places that cannot be read any more, and a real monitor or television with reduced color.
+
+### По-русски
+- **Восстановление с карт и флешек FAT32, которыми долго пользовались:** фото, лежащие в двух кусках, теперь собираются почти всегда (146 из 151, было 105). На мелких кластерах находится и больше обычных удалённых файлов.
+- **«Проверка ПК» замечает урезанный цвет монитора** (YCbCr 4:2:0): из-за него у букв появляется цветная кайма. Формат цвета виден и в «Мой ПК».
 
 ## [1.0.0-beta.15] — 2026-12-28
 
