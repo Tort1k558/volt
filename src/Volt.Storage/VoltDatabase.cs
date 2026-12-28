@@ -248,14 +248,22 @@ public sealed class VoltDatabase : IDisposable
 
     private static bool NoRoom(string directory) => SessionRecorder.FreeSpace(Path.Combine(directory, FileName)) < 4 << 20;
 
-    /// <summary>True when the drive was full at the start: the database is empty and vanishes at the end.</summary>
+    /// <summary>True when the drive was full at the start or its folder could not be written: the database is empty and vanishes at the end.</summary>
     public bool InMemory { get; private init; }
+    /// <summary>The reason was the folder and not the room.</summary>
+    public bool FolderLocked { get; private init; }
 
-    internal static VoltDatabase OpenInMemory(string directory)
+    /// <summary>For a folder that cannot be written: a write-protected stick, missing rights, a guard against ransomware.</summary>
+    public static VoltDatabase OpenWithoutSaving(string directory) => OpenInMemory(directory, folderLocked: true);
+
+    /// <summary>Whether this error means that the folder cannot be written, and not that the database is damaged.</summary>
+    public static bool CannotWrite(Exception ex) => ex is UnauthorizedAccessException or IOException or SqliteException { SqliteErrorCode: 8 or 14 }; // SQLITE_READONLY, SQLITE_CANTOPEN
+
+    internal static VoltDatabase OpenInMemory(string directory, bool folderLocked = false)
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
-        var db = new VoltDatabase(connection, Path.Combine(directory, FileName)) { InMemory = true };
+        var db = new VoltDatabase(connection, Path.Combine(directory, FileName)) { InMemory = true, FolderLocked = folderLocked };
         db.Migrate();
         return db;
     }

@@ -128,8 +128,10 @@ public sealed class AppServices : IDisposable
         {
             // A custom directory that is not available: the default one for this time.
             settings.FolderMissing = true;
-            db = VoltDatabase.OpenOrRecover(AppSettings.DefaultDirectory, out broken);
+            try { db = VoltDatabase.OpenOrRecover(AppSettings.DefaultDirectory, out broken); }
+            catch (Exception ex) when (VoltDatabase.CannotWrite(ex)) { (db, broken) = (VoltDatabase.OpenWithoutSaving(AppSettings.DefaultDirectory), null); }
         }
+        catch (Exception ex) when (VoltDatabase.CannotWrite(ex)) { (db, broken) = (VoltDatabase.OpenWithoutSaving(dir), null); }
         BrokenDatabase = broken;
         Volt.Windows.Drivers.DriverUpdater.StateFile = Path.Combine(settings.EffectiveDataDirectory, "update-block.json");
 

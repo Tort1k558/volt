@@ -2499,5 +2499,7 @@
   "alert.diskError": "{0}: Windows could not read or write at once. If this repeats, check the cable and the drive.",
   "clean.progress": "{0} of {1} files",
   "clean.stopped": "Stopped. Freed {0}: {1} files deleted, {2} in use left out. The rest is untouched.",
-  "account.stranger": "Volt runs as \"{0}\", not as you: Windows settings, startup programs, cleanup and recordings here are not yours. To see your own, open Volt without administrator rights."
+  "account.stranger": "Volt runs as \"{0}\", not as you: Windows settings, startup programs, cleanup and recordings here are not yours. To see your own, open Volt without administrator rights.",
+  "crash.noLog": "The event log of Windows cannot be read: its service is switched off, or access is denied. So nothing can be said here about blue screens, sudden ends and program crashes.",
+  "db.noWrite": "Volt cannot write to its folder {0}, so recordings and history are not available and nothing is saved. Check the rights to this folder, or move Volt to another place and start it again; nothing has been lost."
 }

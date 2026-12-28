@@ -535,7 +535,7 @@ public sealed class MainViewModel : ObservableObject
         try { await ApplyRetentionAsync(ask: false); } catch (Exception) { }
         _ = Task.Run(PackOldAsync);
         if (Services.Settings.FolderMissing) ShowBanner(Loc.F("db.folderMissing", Services.Settings.DataDirectory), error: true);
-        if (Services.Database.InMemory) ShowBanner(Loc.T("db.noRoom"), error: true);
+        if (Services.Database.InMemory) ShowBanner(Services.Database.FolderLocked ? Loc.F("db.noWrite", System.IO.Path.GetDirectoryName(Services.Database.FilePath) ?? "") : Loc.T("db.noRoom"), error: true);
         if (AppServices.BrokenDatabase is { } broken) ShowBanner(Loc.F("db.recovered", System.IO.Path.GetFileName(broken)), error: true);
 
         // Only now, after recovery, start the rolling recording and the game watcher.
