@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Games: Volt tells when a game ran on the graphics card inside the processor while a real one had nothing to do, and where to change that. Before, it could only say that "the graphics card" was the limit.
+
 ## [1.0.0-beta.16] — 2026-12-29
 
 ### Added

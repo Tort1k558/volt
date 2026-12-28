@@ -165,6 +165,13 @@ public sealed class VoltDatabase : IDisposable
                 data BLOB NOT NULL,
                 PRIMARY KEY(session_id, ordinal));
             """),
+        (12, """
+            CREATE TABLE IF NOT EXISTS wrong_cards(
+                session_id INTEGER PRIMARY KEY,
+                started_utc TEXT NOT NULL,
+                used TEXT NOT NULL,
+                idle TEXT NOT NULL);
+            """),
     ];
 
     /// <summary>Session kinds: a normal recording, or the rolling background recording.</summary>
@@ -800,6 +807,32 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>Keeps that the game ran on the weak graphics card; null = it did not.</summary>
+    public void SaveWrongCard(long sessionId, Volt.Core.Analysis.WrongCard? card)
+    {
+        lock (_lock)
+        {
+            using (var old = Command("DELETE FROM wrong_cards WHERE session_id=$s;")) { old.Parameters.AddWithValue("$s", sessionId); old.ExecuteNonQuery(); }
+            if (card is null) return;
+            using var cmd = Command("INSERT INTO wrong_cards SELECT id, started_utc, $u, $i FROM sessions WHERE id=$s;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            cmd.Parameters.AddWithValue("$u", card.Used);
+            cmd.Parameters.AddWithValue("$i", card.Idle);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public Volt.Core.Analysis.WrongCard? LoadWrongCard(long sessionId)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("SELECT w.used, w.idle FROM wrong_cards w JOIN sessions s ON s.id=w.session_id AND s.started_utc=w.started_utc WHERE w.session_id=$s;");
+            cmd.Parameters.AddWithValue("$s", sessionId);
+            using var r = cmd.ExecuteReader();
+            return r.Read() ? new(r.GetString(0), r.GetString(1)) : null;
+        }
+    }
+
     public List<Volt.Core.Analysis.GpuUser> LoadGpuUsers(long sessionId)
     {
         lock (_lock)
@@ -1294,7 +1327,7 @@ public sealed class VoltDatabase : IDisposable
         {
             using (var tx = _connection.BeginTransaction())
             {
-                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "packed_frames", "packed_readings", "frame_stats", "activity", "freezes", "gpu_users" })
+                foreach (string table in new[] { "readings", "frames", "events", "metrics", "devices", "present_frames", "packed_frames", "packed_readings", "frame_stats", "activity", "freezes", "gpu_users", "wrong_cards" })
                 {
                     using var cmd = Command($"DELETE FROM {table} WHERE session_id=$s;", tx);
                     cmd.Parameters.AddWithValue("$s", sessionId);

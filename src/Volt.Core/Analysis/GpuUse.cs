@@ -14,15 +14,22 @@ public sealed record GpuUser(string Name, double Load, double MemoryMB)
 public sealed class GpuUse
 {
     private readonly Dictionary<string, (double Load, double Memory)> _sum = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, double> _game = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     private int _samples;
 
-    public void Clear() { lock (_lock) { _sum.Clear(); _samples = 0; } }
+    public void Clear() { lock (_lock) { _sum.Clear(); _game.Clear(); _samples = 0; } }
+
+    /// <summary>What the game itself did on each graphics card, average in percent. Only drawing and computing count, not copying.</summary>
+    public IReadOnlyDictionary<string, double> GameByCard { get { lock (_lock) return _game.ToDictionary(g => g.Key, g => g.Value / Math.Max(1, _samples)); } }
 
     /// <param name="game">Process of the game itself, which is left out.</param>
     /// <param name="nameOf">Name of a process; null = leave it out.</param>
     public void Add(IEnumerable<(string Instance, double Value)> engines, IEnumerable<(string Instance, double Value)> memory, int game, Func<int, string?> nameOf)
     {
+        engines = engines.ToList();
+        var own = engines.Where(e => e.Value > 0 && Process(e.Instance) == game && Card(e.Instance).Length > 0 && Kind(e.Instance) is ("3D" or "Compute"))
+            .GroupBy(e => Card(e.Instance), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, Load: Math.Min(100, g.GroupBy(e => Rest(e.Instance)).Max(x => x.Sum(e => e.Value))))).ToList();
         // A graphics card has several engines that work side by side. Like Task Manager: the busiest one counts.
         var load = engines.Where(e => e.Value > 0).Select(e => (Id: Process(e.Instance), Engine: Rest(e.Instance), e.Value)).Where(e => e.Id > 0 && e.Id != game)
             .Select(e => (Name: nameOf(e.Id), e.Engine, e.Value)).Where(e => e.Name is not null)
@@ -34,6 +41,7 @@ public sealed class GpuUse
         lock (_lock)
         {
             _samples++;
+            foreach (var (card, value) in own) _game[card] = _game.GetValueOrDefault(card) + value;
             foreach (string name in load.Keys.Union(held.Keys, StringComparer.OrdinalIgnoreCase))
             {
                 var old = _sum.GetValueOrDefault(name);
@@ -62,5 +70,12 @@ public sealed class GpuUse
         int end = instance.IndexOf('_', 4);
         return end > 4 && int.TryParse(instance.AsSpan(4, end - 4), NumberStyles.None, CultureInfo.InvariantCulture, out int id) ? id : 0;
     }
+    private static string Card(string instance)
+    {
+        const int length = 21; // "0x00000000_0x0000D3F1"
+        int at = instance.IndexOf("_luid_", StringComparison.OrdinalIgnoreCase) + 6;
+        return at < 6 || at + length > instance.Length ? "" : instance.Substring(at, length);
+    }
+    private static string Kind(string instance) => instance.LastIndexOf("engtype_", StringComparison.OrdinalIgnoreCase) is >= 0 and var at ? instance[(at + 8)..].Split('_')[0] : "";
     private static string Rest(string instance) => instance[(instance.IndexOf('_', 4) + 1)..];
 }

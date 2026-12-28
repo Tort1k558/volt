@@ -781,7 +781,12 @@ public sealed class MainViewModel : ObservableObject
     private void ReleaseRecordingCapture()
     {
         Services.Activity.Stop();
-        try { Services.Database.SaveGpuUsers(Services.Recorder.SessionId, Services.GpuUsers.Stop()); } catch (Exception) { /* an addition to the recording */ }
+        try
+        {
+            Services.Database.SaveGpuUsers(Services.Recorder.SessionId, Services.GpuUsers.Stop());
+            Services.Database.SaveWrongCard(Services.Recorder.SessionId, GameCard.Judge(Services.GpuUsers.GameByCard, Volt.Gpu.GpuFeatures.Cards(), Volt.Gpu.GpuFeatures.SharesMemory));
+        }
+        catch (Exception) { /* an addition to the recording */ }
         if (!_recordingCapture) return;
         _recordingCapture = false;
         Services.ReleaseCapture();

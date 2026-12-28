@@ -37,6 +37,50 @@ public static class GpuFeatures
     }
 
 
+    /// <summary>The graphics cards by the number that the counters of Windows use for them.</summary>
+    public static List<Volt.Core.Analysis.GraphicsCard> Cards()
+    {
+        var list = new List<Volt.Core.Analysis.GraphicsCard>();
+        using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+        for (uint i = 0; factory.EnumAdapters1(i, out var adapter).Success; i++)
+            using (adapter)
+            {
+                var d = adapter.Description1;
+                if ((d.Flags & AdapterFlags.Software) != 0 || d.VendorId == 0x1414) continue;
+                list.Add(new($"0x{d.Luid.HighPart:X8}_0x{d.Luid.LowPart:X8}", d.Description.Trim(), (long)(ulong)(nuint)d.DedicatedVideoMemory));
+            }
+        return list;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct Architecture { public uint Node; public int TileBased, SharesMemory, Coherent; }
+
+    /// <summary>
+    /// Whether the card has no memory of its own, as those inside of processors. The size alone does not tell: the BIOS may set
+    /// several gigabytes aside for them. Null when Direct3D 12 does not answer.
+    /// </summary>
+    public static bool? SharesMemory(Volt.Core.Analysis.GraphicsCard card)
+    {
+        try
+        {
+            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+            for (uint i = 0; factory.EnumAdapters1(i, out var adapter).Success; i++)
+                using (adapter)
+                {
+                    var luid = adapter.Description1.Luid;
+                    if ($"0x{luid.HighPart:X8}_0x{luid.LowPart:X8}" != card.Id) continue;
+                    if (D3D12.D3D12CreateDevice(adapter, FeatureLevel.Level_11_0, out ID3D12Device? device).Failure || device is null) return null;
+                    using (device)
+                    {
+                        var about = new Architecture();
+                        return device.CheckFeatureSupport(Vortice.Direct3D12.Feature.Architecture, ref about) ? about.SharesMemory != 0 : null;
+                    }
+                }
+        }
+        catch (Exception) { /* no Direct3D 12 */ }
+        return null;
+    }
+
     /// <summary>
     /// Resizable BAR (AMD Smart Access Memory): the CPU can map all video memory. Windows 11 reports it through
     /// D3D12 as "GPU upload heap supported". Returns null when D3D12 or the flag is not available (older Windows or
