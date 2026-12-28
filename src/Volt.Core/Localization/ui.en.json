@@ -2540,5 +2540,9 @@
   "rec.drafts.text": "Word, Excel, PowerPoint and Notepad++ made them by themselves. The programs delete them after a while, so save them now if you need them.",
   "rec.drafts.more": "and {0} more",
   "rec.drafts.save": "Save the copies…",
-  "rec.drafts.saved": "Saved: {0} of {1}."
+  "rec.drafts.saved": "Saved: {0} of {1}.",
+  "crash.planned": "No crash: Windows ended on {0} because \"{1}\" asked for it",
+  "crash.planned.update": "No crash: Windows restarted on {0} to install updates",
+  "crash.planned.text": "Windows notes who asked for a restart. If you did not start this program yourself, look for it among the installed ones and in its settings.",
+  "crash.planned.update.text": "So that this does not happen while you work: Settings, Windows Update, Advanced options, Active hours."
 }

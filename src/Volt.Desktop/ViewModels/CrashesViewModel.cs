@@ -122,6 +122,11 @@ public sealed partial class CrashesViewModel : PageViewModel
         };
     }
 
+    private PlannedRestart? _planned;
+    public bool HasPlanned => _planned is not null;
+    public string PlannedTitle => _planned is not { } p ? "" : Loc.F(p.Update ? "crash.planned.update" : "crash.planned", p.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), FreezeReport.Friendly(p.By));
+    public string PlannedText => _planned is not { } p ? "" : Loc.T(p.Update ? "crash.planned.update.text" : "crash.planned.text");
+
     /// <summary>Blue screens and sudden ends one soon after the other.</summary>
     public string StopSeriesText { get; private set; } = "";
     private static string Dark(SuddenStop s) => s.Kind is not ("power" or "restart") || s.Dark is not { } d ? ""
@@ -213,6 +218,8 @@ public sealed partial class CrashesViewModel : PageViewModel
             AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
             _shortage = await Task.Run(() => MemoryShortages.Report(MemoryShortages.Read(), DateTime.UtcNow, MemoryShortages.LimitNow()));
             foreach (string p in new[] { nameof(HasShortage), nameof(ShortageSummary), nameof(ShortagePrograms), nameof(ShortageAdvice), nameof(ShortagePageFile) }) Raise(p);
+            _planned = await Task.Run(() => PlannedRestarts.Last());
+            foreach (string p in new[] { nameof(HasPlanned), nameof(PlannedTitle), nameof(PlannedText) }) Raise(p);
             NeedsAdmin = needsAdmin;
             var (rows, history, stopRows) = await Task.Run(() =>
             {
