@@ -2519,8 +2519,8 @@
   "health.kernel.high.detail": "No program shows this memory, and no single driver stands out.",
   "health.kernel.high.advice": "Restart the PC and look again after a few hours. If it grows once more, a driver does not give memory back: update the drivers and remove programs installed lately.",
   "space.unseen": "{0} of {1} used are not on this map: they lie in folders that Volt may not look into without administrator rights.",
-  "boot.firmware.fine": "Before that the BIOS took {0} s at the last start.",
-  "boot.firmware.slow": "Before that the BIOS took {0} s at the last start, and that is long. Startup programs have nothing to do with it. In the BIOS look for \"Fast Boot\" and, with DDR5, \"Memory Context Restore\"; unplug drives and USB devices you do not need and try again; update the BIOS.",
+  "boot.firmware.fine": "At the last start the BIOS took {0} s before Windows began to load.",
+  "boot.firmware.slow": "At the last start the BIOS took {0} s before Windows began to load. That is long. Startup programs have nothing to do with it. In the BIOS look for \"Fast Boot\" and, with DDR5, \"Memory Context Restore\"; unplug drives and USB devices you do not need and try again; update the BIOS.",
   "health.boot.firmware.title": "The BIOS takes {0} s before Windows begins to load",
   "health.boot.firmware.detail": "Measured by the PC itself at the last start. Usual are 5 to 20 seconds.",
   "health.boot.firmware.advice": "Startup programs have nothing to do with it. In the BIOS look for \"Fast Boot\" and, with DDR5, \"Memory Context Restore\"; unplug drives and USB devices you do not need and try again; update the BIOS."
