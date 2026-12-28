@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Recovery from FAT32: a file that had been overwritten long ago could be put on top of a sound one of the same type, which was called overwritten then. With small clusters the rest of a folder is looked for farther away as well.
+
 ## [1.0.0-beta.15] — 2026-12-28
 
 ### Added

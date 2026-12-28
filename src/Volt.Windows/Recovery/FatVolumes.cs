@@ -462,10 +462,11 @@ internal sealed class FatVolume : LostVolume
     private (TimeSpan Apart, uint Cluster)? NextEntries(byte[] part, uint after, HashSet<uint> taken)
     {
         var ended = LastCreated(part);
-        foreach (bool back in new[] { false, true })
+        // In small clusters the same number of them is little room, and a folder that grew slowly goes on farther away.
+        foreach (var (back, begin) in Cluster <= 8192 ? new[] { (false, 0), (true, 0), (false, 1), (false, 2), (false, 3) } : [(false, 0), (true, 0)])
         {
             (TimeSpan Apart, uint Cluster)? best = null;
-            foreach (uint c in ListsNear(after, back, taken))
+            foreach (uint c in ListsNear(after + (uint)begin * Reach, back, taken))
             {
                 var (head, first) = _lists[c];
                 if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return (TimeSpan.Zero, c); continue; }
@@ -479,11 +480,12 @@ internal sealed class FatVolume : LostVolume
         return null;
     }
 
+    private const int Reach = 65536;
+
     /// <summary>From the nearest outwards. Each place is looked at once for all folders, and small clusters are read many at a time.</summary>
     private IEnumerable<uint> ListsNear(uint from, bool back, HashSet<uint> taken)
     {
-        const int reach = 65536;
-        for (int n = 1; n < reach; n++)
+        for (int n = 1; n <= Reach; n++)
         {
             long at = back ? (long)from - n : (long)from + n;
             if (at < 2 || at >= _fat.Length) yield break;
@@ -713,6 +715,9 @@ internal sealed class FatVolume : LostVolume
             }
             Place(file, seen ? Best(places, expected) : Search(file, places, expected), later);
         }
+        if (_fat32 && _fat.Length > 65536)
+            foreach (int i in Misplaced(placed.ConvertAll(x => (x.Item1.Item1.Created, x.Item2, x.Item1.Item1.Marked && x.Item1.Item1.Start >> 16 == 0))))
+                placed[i] = (placed[i].Item1, 0); // where it was is unknown, and something else is there by now
         return placed;
 
         // Never behind the file written before: Windows likes to begin at every 65536th cluster, where all candidates look alike.
@@ -754,6 +759,34 @@ internal sealed class FatVolume : LostVolume
             }
             return Best(fits.Count > 0 ? fits : filled.Count > 0 ? filled : places, expected);
         }
+    }
+
+    /// <summary>
+    /// Of several files at the very same place, those that got there by mistake. The place of a file that was written over long ago is
+    /// chosen by its type among many, and it may hit the beginning of a sound file. But what was written just before and after it
+    /// lies somewhere else then. When both fit their time, one was simply written after the other had been deleted.
+    /// </summary>
+    internal static List<int> Misplaced(IReadOnlyList<(DateTime? Created, uint Start, bool Unsure)> files)
+    {
+        const int around = 3, near = 32768;
+        var wrong = new List<int>();
+        var order = Enumerable.Range(0, files.Count).Where(i => files[i].Created is not null && files[i].Start != 0).OrderBy(i => files[i].Created).ToList();
+        var rank = new int[files.Count];
+        for (int r = 0; r < order.Count; r++) rank[order[r]] = r;
+        int Company(int i)
+        {
+            int close = 0;
+            for (int r = Math.Max(0, rank[i] - around); r <= Math.Min(order.Count - 1, rank[i] + around); r++)
+                if (r != rank[i] && files[order[r]].Start != files[i].Start && Math.Abs((long)files[order[r]].Start - files[i].Start) < near) close++;
+            return close;
+        }
+        foreach (var same in order.GroupBy(i => files[i].Start).Where(g => g.Count() > 1))
+        {
+            var company = same.Select(i => (File: i, Close: Company(i))).ToList();
+            if (company.Max(c => c.Close) < around) continue;
+            wrong.AddRange(company.Where(c => c.Close <= 1 && files[c.File].Unsure).Select(c => c.File));
+        }
+        return wrong;
     }
 
     /// <summary>The file created closest in time.</summary>
