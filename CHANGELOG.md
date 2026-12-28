@@ -6,7 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
-- In the tray Volt gives memory back 20 seconds after a game has ended or its window was closed.
+
+- Stability: on processors with AVX-512 (Ryzen 7000 and later, for example) the test uses these instructions as well. Some PCs fail with them alone, in video encoders and emulators, and passed the test before.- In the tray Volt gives memory back 20 seconds after a game has ended or its window was closed.
 
 ### Fixed
 - Updates: behind a VPN or a provider that gives many people one address, GitHub refused the question for a new version with "403". Volt reads the feed of releases then.

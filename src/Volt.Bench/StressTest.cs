@@ -232,6 +232,14 @@ public sealed class StressTest : IDisposable
                     ulong vector = Vector(seed);
                     if (core >= 0 && core == DamageCore) vector ^= 1;
                     if (vector != _vectorReference[seed]) Report($"CPU #{index}", "AVX2/FMA", $"seed {seed}: expected {_vectorReference[seed]:X16}, got {vector:X16}", core);
+                    if (Kernels.HasWide)
+                    {
+                        int other = (seed + 1) % _vectorReference.Length;
+                        double[] low = Kernels.ChaosStart(seed), high = Kernels.ChaosStart(other);
+                        Kernels.ChaosWide(low, high, VectorSteps);
+                        foreach (var (state, number) in new[] { (low, seed), (high, other) })
+                            if (Kernels.Checksum(state) is var wide && wide != _vectorReference[number]) Report($"CPU #{index}", "AVX-512", $"seed {number}: expected {_vectorReference[number]:X16}, got {wide:X16}", core);
+                    }
                 }
                 catch (Exception ex)
                 {

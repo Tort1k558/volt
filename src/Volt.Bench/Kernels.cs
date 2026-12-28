@@ -117,6 +117,37 @@ public static class Kernels
         f.StoreUnsafe(ref s, 20); g.StoreUnsafe(ref s, 24); h.StoreUnsafe(ref s, 28); i.StoreUnsafe(ref s, 32); j.StoreUnsafe(ref s, 36); y.StoreUnsafe(ref s, 40); z.StoreUnsafe(ref s, 44);
     }
 
+    /// <summary>
+    /// Two of these states at once with 512-bit instructions. Some processors fail with these alone: they draw the most current, and video
+    /// encoders and emulators use them. Every value must come out exactly as with the narrow ones.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    public static void ChaosWide(double[] low, double[] high, int iterations)
+    {
+        Vector512<double> Both(int at) => Vector512.Create(Vector256.LoadUnsafe(ref MemoryMarshal.GetArrayDataReference(low), (nuint)at), Vector256.LoadUnsafe(ref MemoryMarshal.GetArrayDataReference(high), (nuint)at));
+        void Put(Vector512<double> v, int at) { v.GetLower().StoreUnsafe(ref MemoryMarshal.GetArrayDataReference(low), (nuint)at); v.GetUpper().StoreUnsafe(ref MemoryMarshal.GetArrayDataReference(high), (nuint)at); }
+        var r = Vector512.Create(3.99);
+        Vector512<double> a = Both(0), b = Both(4), c = Both(8), d = Both(12), e = Both(16), f = Both(20), g = Both(24), h = Both(28), i = Both(32), j = Both(36), y = Both(40), z = Both(44);
+        for (int n = 0; n < iterations; n++)
+        {
+            y ^= a; var t = r * a; a = Avx512F.FusedMultiplyAddNegated(t, a, t);
+            z ^= b; t = r * b; b = Avx512F.FusedMultiplyAddNegated(t, b, t);
+            y ^= c; t = r * c; c = Avx512F.FusedMultiplyAddNegated(t, c, t);
+            z ^= d; t = r * d; d = Avx512F.FusedMultiplyAddNegated(t, d, t);
+            y ^= e; t = r * e; e = Avx512F.FusedMultiplyAddNegated(t, e, t);
+            z ^= f; t = r * f; f = Avx512F.FusedMultiplyAddNegated(t, f, t);
+            y ^= g; t = r * g; g = Avx512F.FusedMultiplyAddNegated(t, g, t);
+            z ^= h; t = r * h; h = Avx512F.FusedMultiplyAddNegated(t, h, t);
+            y ^= i; t = r * i; i = Avx512F.FusedMultiplyAddNegated(t, i, t);
+            z ^= j; t = r * j; j = Avx512F.FusedMultiplyAddNegated(t, j, t);
+        }
+        Put(a, 0); Put(b, 4); Put(c, 8); Put(d, 12); Put(e, 16);
+        Put(f, 20); Put(g, 24); Put(h, 28); Put(i, 32); Put(j, 36);
+        Put(y, 40); Put(z, 44);
+    }
+
+    public static bool HasWide => Avx512F.IsSupported;
+
     public static ulong Checksum(double[] state)
     {
         ulong sum = 1469598103934665603UL;
