@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Recovery from FAT32: with small clusters the rest of a deleted folder is looked for farther away as well. The last files of folders were sometimes called overwritten, because the list of the next folder behind them was not recognised as their end.
+- Recovery from FAT32: photos in pieces were often not put together on cards that had been used for long, because texts deleted long ago still seemed to lie in the middle of them.
 
 ## [1.0.0-beta.15] — 2026-12-28
 
