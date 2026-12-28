@@ -13,6 +13,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - "Internet lags" tells when the cable connection runs at 100 Mbit/s although the network card can do ten times as much. Mostly a cable with one damaged wire is behind it.
 
 ### Fixed
+- Recovery from FAT32 cards and drives, above all after formatting: whole files were called overwritten when a newer file had begun in the gap before them.
 - "Hot or noisy": a processor that is hot without any work was called "not hot". Volt says now that the cooler does not do its job.
 
 ## [1.0.0-beta.13] — 2026-12-28
