@@ -53,6 +53,7 @@ public sealed class HubViewModel : PageViewModel
         set
         {
             if (value is null || !Set(ref _selected, value)) return;
+            Main.LeavePage();
             foreach (string p in new[] { nameof(CurrentPage), nameof(ShowTabs), nameof(IsBehind), nameof(BehindTitle) }) Raise(p);
             value.Page.OnShown();
         }

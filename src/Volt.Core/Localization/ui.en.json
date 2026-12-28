@@ -2501,5 +2501,8 @@
   "clean.stopped": "Stopped. Freed {0}: {1} files deleted, {2} in use left out. The rest is untouched.",
   "account.stranger": "Volt runs as \"{0}\", not as you: Windows settings, startup programs, cleanup and recordings here are not yours. To see your own, open Volt without administrator rights.",
   "crash.noLog": "The event log of Windows cannot be read: its service is switched off, or access is denied. So nothing can be said here about blue screens, sudden ends and program crashes.",
-  "db.noWrite": "Volt cannot write to its folder {0}, so recordings and history are not available and nothing is saved. Check the rights to this folder, or move Volt to another place and start it again; nothing has been lost."
+  "db.noWrite": "Volt cannot write to its folder {0}, so recordings and history are not available and nothing is saved. Check the rights to this folder, or move Volt to another place and start it again; nothing has been lost.",
+  "error.wmi": "the Windows service \"Windows Management Instrumentation\" does not answer; it is switched off or damaged",
+  "system.events.unread": "The event log of Windows cannot be read, so nobody can tell whether there were hardware errors.",
+  "oc.mem.unread": "Windows did not tell which modules are installed."
 }

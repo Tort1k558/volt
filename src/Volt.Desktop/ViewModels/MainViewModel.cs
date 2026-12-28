@@ -359,6 +359,7 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (value is null || !Set(ref _selected, value)) return;
+            LeavePage();
             Raise(nameof(SelectedAbove));
             Raise(nameof(SelectedBelow));
             Raise(nameof(CurrentPage));
@@ -419,8 +420,22 @@ public sealed class MainViewModel : ObservableObject
 
     public void ShowBanner(string text, bool error = false) => ShowBanner(text, error, "", null);
 
+    private bool _bannerOfPage;
+    /// <summary>An error that concerns only the page that is open; it goes with the page.</summary>
+    public void ShowPageBanner(string text)
+    {
+        ShowBanner(text, error: true);
+        _bannerOfPage = true;
+    }
+    public void LeavePage()
+    {
+        if (_bannerOfPage) Banner = "";
+        _bannerOfPage = false;
+    }
+
     public void ShowBanner(string text, bool error, string action, Action? go)
     {
+        _bannerOfPage = false;
         BannerIsError = error;
         BannerAction = action;
         BannerCommand = go is null ? null : new RelayCommand(() => { Banner = ""; go(); });
