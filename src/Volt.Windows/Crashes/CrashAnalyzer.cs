@@ -356,6 +356,25 @@ public static class AppCrashes
         return list;
     }
 
+    /// <summary>Programs that Windows closed or reported because they no longer answered, those with the most first (no rights needed).</summary>
+    public static List<(string App, int Count, DateTime LastUtc)> Hangs(int days = 30)
+    {
+        var list = new List<(string, DateTime)>();
+        try
+        {
+            using var reader = new System.Diagnostics.Eventing.Reader.EventLogReader(new System.Diagnostics.Eventing.Reader.EventLogQuery("Application", System.Diagnostics.Eventing.Reader.PathType.LogName,
+                $"*[System[Provider[@Name='Application Hang'] and EventID=1002 and TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]]]"));
+            for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
+                using (e) list.Add((e.Properties.Count > 0 ? e.Properties[0].Value?.ToString() ?? "" : "", e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue));
+        }
+        catch (Exception ex) when (ex is System.Diagnostics.Eventing.Reader.EventLogException or UnauthorizedAccessException) { }
+        return Hangs(list);
+    }
+
+    internal static List<(string App, int Count, DateTime LastUtc)> Hangs(IEnumerable<(string App, DateTime Utc)> notes) =>
+        notes.Where(n => n.App.Length > 0).GroupBy(n => n.App, StringComparer.OrdinalIgnoreCase).Select(g => (g.First().App, Count: g.Count(), LastUtc: g.Max(n => n.Utc)))
+            .OrderByDescending(g => g.Count).ThenByDescending(g => g.LastUtc).ToList();
+
     /// <summary>
     /// First day the log still knows when it does not reach back over all of <paramref name="days"/>; otherwise null. It holds
     /// 20 MB, and one program that crashes all the time fills that within two days.

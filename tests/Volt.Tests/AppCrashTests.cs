@@ -73,4 +73,18 @@ public class AppCrashTests
     [InlineData("c0000005", "system")]
     public void A_missing_library_is_told(string code, string kind) =>
         Assert.Equal(kind, Assert.Single(AppCrashes.Group([new(DateTime.UtcNow, "browser.exe", "KERNELBASE.dll", code)])).ModuleKind);
+
+    /// <summary>"Windows Explorer not responding" (superuser.com/questions/1826711): Windows notes every case, and nobody showed them.</summary>
+    [Fact]
+    public void Programs_that_did_not_respond_are_counted_and_named()
+    {
+        var t = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+        var hangs = AppCrashes.Hangs([("game.exe", t), ("Explorer.EXE", t), ("explorer.exe", t.AddDays(2)), ("", t)]);
+        Assert.Equal([("Explorer.EXE", 2, t.AddDays(2)), ("game.exe", 1, t)], hangs);
+        string off = Volt.Desktop.ViewModels.FreezeViewModel.TextOf(hangs, watching: false), on = Volt.Desktop.ViewModels.FreezeViewModel.TextOf(hangs, watching: true);
+        Assert.Contains(Volt.Desktop.Infrastructure.Loc.T("frz.name.explorer"), on);
+        Assert.StartsWith(on, off);
+        Assert.True(off.Length > on.Length);
+        Assert.Equal("", Volt.Desktop.ViewModels.FreezeViewModel.TextOf([], watching: false));
+    }
 }

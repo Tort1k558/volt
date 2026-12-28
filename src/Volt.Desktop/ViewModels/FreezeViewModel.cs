@@ -51,7 +51,7 @@ public sealed class FreezeReport
     {
         "" => Loc.T("frz.unknownProgram"),
         "MsMpEng.exe" => Loc.T("frz.name.defender"), "System" => "Windows", "dwm.exe" => Loc.T("frz.name.dwm"), "vmmemWSL" or "vmmem" => Loc.T("frz.name.wsl"),
-        "SearchIndexer.exe" => Loc.T("frz.name.search"), _ => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name,
+        "SearchIndexer.exe" => Loc.T("frz.name.search"), "explorer.exe" or "Explorer.EXE" => Loc.T("frz.name.explorer"), _ => name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name,
     };
     private static string Brush(ChainKind kind) => kind switch
     {
@@ -82,7 +82,21 @@ public sealed class FreezeViewModel : PageViewModel
         Raise(nameof(HasReports));
         Raise(nameof(Recording));
         Raise(nameof(StateText));
+        Raise(nameof(HangsText));
+        _ = LoadHangsAsync();
     }
+
+    private IReadOnlyList<(string App, int Count, DateTime LastUtc)> _hangs = [];
+    private async Task LoadHangsAsync()
+    {
+        _hangs = await Task.Run(() => Volt.Windows.Crashes.AppCrashes.Hangs(30));
+        Raise(nameof(HangsText));
+    }
+    public string HangsText => TextOf(_hangs, watching: Recording || NeedsAdmin);
+    /// <summary>What Windows itself has noted. Why they hung it does not know; that is what the switch here is for.</summary>
+    internal static string TextOf(IReadOnlyList<(string App, int Count, DateTime LastUtc)> hangs, bool watching) => hangs.Count == 0 ? "" :
+        Loc.F("frz.hangs", string.Join("; ", hangs.Take(3).Select(h => Loc.F("frz.hangs.one", FreezeReport.Friendly(h.App), h.Count, h.LastUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture)))))
+        + (watching ? "" : " " + Loc.T("frz.hangs.switch"));
 
     public RelayCommand CaptureCommand { get; }
     public System.Collections.ObjectModel.ObservableCollection<FreezeReport> Reports { get; } = [];
