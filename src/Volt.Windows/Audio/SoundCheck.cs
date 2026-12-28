@@ -10,18 +10,19 @@ public static class SoundCheck
     public static SoundState Look(TimeSpan duration)
     {
         if (!ServiceRuns()) return new(false, [], []);
-        var outputs = new List<(string Id, string Name, bool Default, bool Virtual, double Volume, bool Muted, IMeter Meter)>();
+        var outputs = new List<(string Id, string Name, bool Default, bool Virtual, double Volume, bool Muted, IMeter Meter, bool Bluetooth)>();
         var streams = new List<(string Program, string Output, double Volume, bool Muted, IMeter Meter)>();
         var all = (IDevices)new DeviceEnumerator();
         string main = all.GetDefaultAudioEndpoint(0, 0, out var d) == 0 && d.GetId(out string id) == 0 ? id : "";
-        if (all.EnumAudioEndpoints(0, 1, out var list) != 0 || list.GetCount(out int count) != 0) return new(true, [], []);
+        if (all.EnumAudioEndpoints(0, 1, out var list) != 0 || list.GetCount(out int count) != 0) return new(true, [], []) { Broken = Broken() };
         for (int i = 0; i < count; i++)
         {
             if (list.Item(i, out var device) != 0 || device.GetId(out string own) != 0 || Open<IVolume>(device) is not { } volume || Open<IMeter>(device) is not { } meter) continue;
             volume.GetMasterVolumeLevelScalar(out float level);
             volume.GetMute(out bool muted);
             // Virtual outputs hang on no bus: their "enumerator" is ROOT or SWD.
-            outputs.Add((own, Text(device, 14), own == main, Text(device, 24) is "ROOT" or "SWD", level, muted, meter));
+            string bus = Text(device, 24);
+            outputs.Add((own, Text(device, 14), own == main, bus is "ROOT" or "SWD", level, muted, meter, bus.StartsWith("BTH", StringComparison.OrdinalIgnoreCase)));
             if (Open<ISessions>(device) is not { } manager || manager.GetSessionEnumerator(out var sessions) != 0 || sessions.GetCount(out int n) != 0) continue;
             for (int k = 0; k < n; k++)
             {
@@ -40,8 +41,39 @@ public static class SoundCheck
             for (int i = 0; i < loud.Length; i++) if (outputs[i].Meter.GetPeakValue(out float v) == 0) loud[i] = Math.Max(loud[i], v);
             for (int i = 0; i < sent.Length; i++) if (streams[i].Meter.GetPeakValue(out float v) == 0) sent[i] = Math.Max(sent[i], v);
         }
-        return new(true, outputs.Select((o, i) => new SoundOutput(o.Id, o.Name, o.Default, o.Virtual, o.Volume, o.Muted, loud[i])).ToList(),
-            streams.Select((s, i) => new SoundStream(s.Program, s.Output, s.Volume, s.Muted, sent[i])).ToList());
+        return new(true, outputs.Select((o, i) => new SoundOutput(o.Id, o.Name, o.Default, o.Virtual, o.Volume, o.Muted, loud[i]) { Bluetooth = o.Bluetooth }).ToList(),
+            streams.Select((s, i) => new SoundStream(s.Program, s.Output, s.Volume, s.Muted, sent[i])).ToList()) { Broken = Broken(), HeadsetUser = HeadsetUser(all) };
+    }
+
+    /// <summary>Sound devices with an error. One that the user has switched off (22) or that is not plugged in (45) has none.</summary>
+    private static List<string> Broken()
+    {
+        try
+        {
+            var found = new List<string>();
+            using var search = new System.Management.ManagementObjectSearcher("SELECT Name, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE PNPClass='MEDIA' AND ConfigManagerErrorCode<>0");
+            using var all = search.Get();
+            foreach (System.Management.ManagementBaseObject o in all) using (o) if (Convert.ToInt32(o["ConfigManagerErrorCode"] ?? 0) is not (0 or 22 or 45) && o["Name"] is string { Length: > 0 } name) found.Add(name);
+            return found;
+        }
+        catch (Exception ex) when (ex is System.Management.ManagementException or COMException) { return []; }
+    }
+
+    /// <summary>The telephone side of Bluetooth has a bus of its own, and only while a program listens there the sound gets bad.</summary>
+    private static string HeadsetUser(IDevices all)
+    {
+        if (all.EnumAudioEndpoints(1, 1, out var list) != 0 || list.GetCount(out int count) != 0) return "";
+        for (int i = 0; i < count; i++)
+        {
+            if (list.Item(i, out var device) != 0 || !Text(device, 24).Equals("BTHHFENUM", StringComparison.OrdinalIgnoreCase)) continue;
+            if (Open<ISessions>(device) is not { } manager || manager.GetSessionEnumerator(out var sessions) != 0 || sessions.GetCount(out int n) != 0) continue;
+            for (int k = 0; k < n; k++)
+            {
+                if (sessions.GetSession(k, out var session) != 0 || session.GetState(out int state) != 0 || state != 1 || session.GetProcessId(out int process) < 0 || process == 0) continue;
+                try { using var p = Process.GetProcessById(process); if (!p.ProcessName.Equals("svchost", StringComparison.OrdinalIgnoreCase)) return p.ProcessName; } catch (Exception) { /* it has just ended */ }
+            }
+        }
+        return "";
     }
 
     private static bool ServiceRuns()

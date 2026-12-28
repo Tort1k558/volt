@@ -37,6 +37,26 @@ public class SoundReportTests
         Assert.Equal("arrives", Key([Out("Mixer", main: true, made: true, level: 0.2), Out("Speakers", level: 0.2)]));
     }
 
+    /// <summary>Quiet and tinny after sleep: the amplifier of the laptop had not started (superuser.com/questions/1914211).</summary>
+    [Fact]
+    public void A_sound_device_with_an_error_is_named()
+    {
+        SoundState With(params SoundOutput[] o) => new(true, o, []) { Broken = ["Speaker Amps"] };
+        Assert.Equal(new SoundVerdict("broken", "", "Speaker Amps", "a"), SoundReport.Judge(With(Out("a", main: true, level: 0.3))));
+        Assert.Equal("broken", SoundReport.Judge(With()).Key);
+        Assert.Equal("muted", SoundReport.Judge(With(Out("a", main: true, muted: true))).Key); // the simpler reason first
+    }
+
+    /// <summary>Headphones that sound like a telephone: a program listens to their microphone (superuser.com/questions/1927257).</summary>
+    [Fact]
+    public void Bluetooth_headphones_in_the_mode_for_calls_are_told()
+    {
+        SoundState With(bool bluetooth, string user) => new(true, [Out("Buds", main: true, level: 0.3) with { Bluetooth = bluetooth }], []) { HeadsetUser = user };
+        Assert.Equal(new SoundVerdict("handsfree", "Discord", "", "Buds"), SoundReport.Judge(With(true, "Discord")));
+        Assert.Equal("arrives", SoundReport.Judge(With(true, "")).Key);
+        Assert.Equal("arrives", SoundReport.Judge(With(false, "Discord")).Key); // played elsewhere
+    }
+
     [Theory]
     [InlineData("service")]
     [InlineData("none")]
@@ -44,6 +64,8 @@ public class SoundReportTests
     [InlineData("elsewhere")]
     [InlineData("programMuted")]
     [InlineData("virtual")]
+    [InlineData("broken")]
+    [InlineData("handsfree")]
     [InlineData("arrives")]
     [InlineData("silent")]
     public void Every_answer_has_its_words(string key)
