@@ -168,4 +168,16 @@ public class FreeRoomTests
         other.AsSpan(other.AsSpan().IndexOf("idx1"u8) - 100, 120).Fill(0xA7);
         Assert.False(FileCheck.Complete("avi", new System.IO.MemoryStream(other)));
     }
+
+    /// <summary>In pieces between other files: the header is right and the length fits, but the blocks lead to something else.</summary>
+    [Fact]
+    public void A_recording_whose_blocks_lead_nowhere_is_not_called_whole()
+    {
+        var (whole, ends) = Recording(6, 6);
+        whole.SetEnd(ends[5]);
+        Assert.True(FileCheck.Complete("mkv", whole));
+        var (scattered, _) = Recording(6, 3);
+        scattered.SetEnd(ends[5]);
+        Assert.False(FileCheck.Complete("mkv", scattered));
+    }
 }

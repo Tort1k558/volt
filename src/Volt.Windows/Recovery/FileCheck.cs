@@ -171,8 +171,8 @@ public static partial class FileCheck
         try
         {
             if (format == "avi") return AviIntact(new Reader(stream), measured);
-            // A long one is offered as far as it is there; its header still knows how long it was.
-            if (format == "mkv") { Mkv(new Reader(stream), out long told); return told <= stream.Length; }
+            // The header knows how long it was; whether the blocks really lead there, only following them tells.
+            if (format == "mkv") { long? reached = Mkv(new Reader(stream), out long told, follow: true); return told == 0 || told <= stream.Length && reached >= told; }
         }
         catch (EndOfStreamException) { return false; }
         return true;
@@ -733,7 +733,8 @@ public static partial class FileCheck
     private static long? Mkv(Reader r) => Mkv(r, out _);
 
     /// <param name="told">The length the header tells, 0 when it was never filled in.</param>
-    private static long? Mkv(Reader r, out long told)
+    /// <param name="follow">Follows the blocks even when the header tells a length that can be believed.</param>
+    private static long? Mkv(Reader r, out long told, bool follow = false)
     {
         told = 0;
         (long Value, int Bytes) Number(long at)
@@ -753,7 +754,7 @@ public static partial class FileCheck
         var (size, m) = Number(segment + 4);
         long whole = size >= 0 ? segment + 4 + m + size : -1;
         told = Math.Max(0, whole);
-        if (whole >= 0 && whole <= 8L << 30) return whole;
+        if (!follow && whole >= 0 && whole <= 8L << 30) return whole;
         // Broken off while it was recorded: the length was never filled in. Its blocks are followed as far as they go. The same for
         // very long ones: when the rest was overwritten, the header still tells the full length.
         // Seek table, description, tracks, pictures, index, tags, attachments, chapters, filler, checksum and what pictures consist of.
