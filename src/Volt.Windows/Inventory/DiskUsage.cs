@@ -108,6 +108,12 @@ public static class DiskUsage
         catch (Exception) { return false; } // network folders and the like
     }
 
+    /// <summary>
+    /// How much of a drive a scan without administrator rights has not seen; 0 when it is little. The tables of the file system
+    /// themselves take a gigabyte or two, and nobody has to look for those.
+    /// </summary>
+    public static long Unseen(long used, long scanned, long reserved) => used - scanned - reserved is var missing && missing >= Math.Max(3L << 30, used / 33) ? missing : 0;
+
     /// <summary>Whole NTFS drives are read from their file table when Volt runs as administrator; everything else folder by folder.</summary>
     public static SpaceReport ScanFast(string root, CancellationToken token, IProgress<SpaceProgress>? progress = null)
     {

@@ -177,6 +177,12 @@
                         <Button DockPanel.Dock="Left" Content="{i:T space.pick}" Command="{Binding PickCommand}" Margin="0,0,14,0"/>
                         <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                     </DockPanel>
+                    <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="0,0,0,8" Visibility="{Binding Unseen, Converter={StaticResource Visible}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{i:T overview.restartAdmin}" Command="{Binding DataContext.RestartAdminCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" Margin="12,0,0,0"/>
+                            <TextBlock Text="{Binding Unseen}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        </DockPanel>
+                    </Border>
                     <ProgressBar DockPanel.Dock="Top" Height="3" Margin="0,0,0,8" IsIndeterminate="True" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
                     <WrapPanel DockPanel.Dock="Top" Visibility="{Binding HasReport, Converter={StaticResource Visible}}">
                         <ListBox SelectedIndex="{Binding Mode}" Style="{StaticResource Segmented}" Margin="0,0,12,8" AutomationProperties.Name="{i:T space.map}">

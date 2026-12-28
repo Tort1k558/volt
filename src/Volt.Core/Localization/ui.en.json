@@ -2517,5 +2517,6 @@
   "health.kernel.tag.advice": "Restart the PC and look again after a few hours. If it grows once more, remove programs installed lately one by one, first of all antivirus, VPN and tuning tools.",
   "health.kernel.high.title": "Drivers and Windows hold {0} GB of memory",
   "health.kernel.high.detail": "No program shows this memory, and no single driver stands out.",
-  "health.kernel.high.advice": "Restart the PC and look again after a few hours. If it grows once more, a driver does not give memory back: update the drivers and remove programs installed lately."
+  "health.kernel.high.advice": "Restart the PC and look again after a few hours. If it grows once more, a driver does not give memory back: update the drivers and remove programs installed lately.",
+  "space.unseen": "{0} of {1} used are not on this map: they lie in folders that Volt may not look into without administrator rights."
 }
