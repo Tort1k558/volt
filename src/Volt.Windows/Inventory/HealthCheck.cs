@@ -53,6 +53,7 @@ public static class HealthCheck
         Try(() => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
+        Try(() => Firmware(items, BootPerformance.FirmwareSeconds()));
         Try(() => Boot(items, BootPerformance.Read()));
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
         foreach (var extra in ExtraChecks) Try(() => items.AddRange(extra()));
@@ -320,6 +321,11 @@ public static class HealthCheck
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
         items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
             main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits.Length > 0 ? culprits : "—"));
+    }
+
+    internal static void Firmware(List<HealthItem> items, double? seconds)
+    {
+        if (seconds is { } s && s >= BootPerformance.SlowFirmware) items.Add(new("system", "boot.firmware", HealthLevel.Warning, s.ToString("0", CultureInfo.InvariantCulture)));
     }
 
     public static List<string> RebootReasons()

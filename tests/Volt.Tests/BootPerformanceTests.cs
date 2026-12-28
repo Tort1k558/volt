@@ -43,4 +43,16 @@ public class BootPerformanceTests
     {
         if (Environment.IsPrivilegedProcess) Assert.NotNull(BootPerformance.Read());
     }
+
+    /// <summary>A new PC needed 60 to 80 seconds before Windows began, and Windows itself was quick (superuser.com/questions/1912221).</summary>
+    [Fact]
+    public void Time_that_the_bios_takes_is_told_apart_from_windows()
+    {
+        Assert.Equal(17.216, BootPerformance.Firmware(17216));
+        foreach (object? nothing in new object?[] { null, 0, -5, "17216", int.MaxValue }) Assert.Null(BootPerformance.Firmware(nothing));
+        static List<HealthItem> Of(double? s) { var l = new List<HealthItem>(); HealthCheck.Firmware(l, s); return l; }
+        Assert.Equal(("boot.firmware", "72"), Of(72.4) is [var i] ? (i.Key, i.Args[0]) : default);
+        Assert.Empty(Of(17));
+        Assert.Empty(Of(null));
+    }
 }
