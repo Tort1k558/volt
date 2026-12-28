@@ -37,7 +37,7 @@ for p in files:
     film = ('identical' if n == size else 'identical, %+d bytes' % (n - size)) if same else 'other content (%d MB)' % (n >> 20)
     if same: break
 large = sum(os.path.getsize(p) > 1 << 30 for p in files)
-print('film', film, '; large files', large, '; pictures', pictures, 'of 200'); sys.exit(0 if film.startswith('identical') and large == 1 and pictures == 200 else 1)
+print('film', film, '; files', len(files), '; large files', large, '; pictures', pictures, 'of 200'); sys.exit(0 if film == 'identical' and large == 1 and len(files) <= 203 and pictures == 200 else 1) # 201 files and at most two reports
 "@ | Set-Content "$w\t.py" -Encoding ascii
 python "$w\t.py" $Format make; $clock = [Diagnostics.Stopwatch]::StartNew()
 $job = Start-Process $Cli -ArgumentList 'recover', "$w\disk.img", "$w\out", 'content' -PassThru -NoNewWindow -RedirectStandardOutput "$w\log.txt"; $null = $job.Handle
