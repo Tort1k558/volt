@@ -3,13 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.18] — 2026-12-29
 
 ### Added
 - Health check: which programs, drivers and services keep the PC from falling asleep at this moment. Windows tells it to administrators only.
 
 ### Fixed
 - Recovery from drives with damaged places: sound files near such a place were called lost and could not be chosen, because Volt leaps over the zone while it searches and took what it had not read for empty. They are listed as probably whole now and read closely when they are saved.
+
+### Tested
+- A card used for years on which 64 to 70 places cannot be read, imitated on servers: of the files that such a place touches, 26 of 78 were not saved on exFAT before and none now, on FAT32 31 of 84 before and 4 now. On exFAT every file that no such place touches came back.
+- A program on a server that really asked Windows to stay awake is noticed.
+- Not tested: a real dying card, which thinks for seconds about every place it does not give, and the answer of a Windows in Russian about what keeps it awake.
+
+### По-русски
+- **Восстановление с карт и дисков с битыми местами:** целые файлы рядом с таким местом назывались потерянными, и сохранить их было нельзя. Теперь они в списке, а при сохранении Volt читает их внимательно.
+- **«Проверка ПК» показывает, что прямо сейчас не даёт ПК уснуть:** программы, службы и драйверы. Нужны права администратора.
 
 ## [1.0.0-beta.17] — 2026-12-29
 
