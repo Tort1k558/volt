@@ -14,6 +14,9 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
 {
     public readonly record struct Lost(uint Start, long Size, string Extension, DateTime? Written);
 
+    /// <summary>Clusters with the lists of folders, which lie between the files.</summary>
+    public IReadOnlySet<uint> Lists { get; init; } = new HashSet<uint>();
+
     /// <summary>Clusters whose owner is certain.</summary>
     public ClusterSet Taken { get; } = new(clusters);
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -28,6 +31,7 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
     /// <summary>Finds the files that are whole and lie in one piece among those that claim space of others.</summary>
     public void FindWhole(IEnumerable<Lost> files)
     {
+        Taken.UnionWith(Lists);
         _runs = files.Where(f => f.Size > 0 && free(f.Start)).Distinct().Select(f => (File: f, End: End(f))).OrderBy(r => r.File.Start).ToList();
         _seen = new bool[_runs.Count];
         var disputed = new bool[_runs.Count];
@@ -51,8 +55,8 @@ internal sealed class Neighbours(IBlockSource source, uint clusters, int cluster
         // Whatever begins inside of it later than it was written has taken its space.
         for (int k = _begins[file.Start][0]; k < _runs.Count && _runs[k].File.Start <= end; k++) if (k != i && !Older(_runs[k].File, file)) return false;
         if (_clock.Elapsed >= patience || Run(file, false) is not { } own) return false;
-        // Without a known end it counts when the next file begins right behind it.
-        if (!(Ends(file, own) ?? _begins.ContainsKey(own[^1] + 1)) || !Begins(file)) return false;
+        // Without a known end it counts when the next file, or the list of a folder, begins right behind it.
+        if (!(Ends(file, own) ?? (_begins.ContainsKey(own[^1] + 1) || Lists.Contains(own[^1] + 1))) || !Begins(file)) return false;
         Take(file, own);
         return true;
     }

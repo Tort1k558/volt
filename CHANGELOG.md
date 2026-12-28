@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Recovery from FAT32: with small clusters the rest of a deleted folder is looked for farther away as well. The last files of folders were sometimes called overwritten, because the list of the next folder behind them was not recognised as their end.
+
 ## [1.0.0-beta.15] — 2026-12-28
 
 ### Added

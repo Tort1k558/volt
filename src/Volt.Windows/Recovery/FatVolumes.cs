@@ -462,10 +462,11 @@ internal sealed class FatVolume : LostVolume
     private (TimeSpan Apart, uint Cluster)? NextEntries(byte[] part, uint after, HashSet<uint> taken)
     {
         var ended = LastCreated(part);
-        foreach (bool back in new[] { false, true })
+        // In small clusters the same number of them is little room, and a folder that grew slowly goes on farther away.
+        foreach (var (back, begin) in Cluster <= 8192 ? new[] { (false, 0), (true, 0), (false, 1), (false, 2), (false, 3) } : [(false, 0), (true, 0)])
         {
             (TimeSpan Apart, uint Cluster)? best = null;
-            foreach (uint c in ListsNear(after, back, taken))
+            foreach (uint c in ListsNear(after + (uint)begin * Reach, back, taken))
             {
                 var (head, first) = _lists[c];
                 if (Follows(part.AsSpan(Cluster - 32), head) is { } sure) { if (sure) return (TimeSpan.Zero, c); continue; }
@@ -479,11 +480,12 @@ internal sealed class FatVolume : LostVolume
         return null;
     }
 
+    private const int Reach = 65536;
+
     /// <summary>From the nearest outwards. Each place is looked at once for all folders, and small clusters are read many at a time.</summary>
     private IEnumerable<uint> ListsNear(uint from, bool back, HashSet<uint> taken)
     {
-        const int reach = 65536;
-        for (int n = 1; n < reach; n++)
+        for (int n = 1; n <= Reach; n++)
         {
             long at = back ? (long)from - n : (long)from + n;
             if (at < 2 || at >= _fat.Length) yield break;
@@ -608,7 +610,7 @@ internal sealed class FatVolume : LostVolume
 
         var located = Locate(pending, anchors, token);
         var neighbours = new Neighbours(Source, (uint)_fat.Length, Cluster, c => Exists(c) && _fat[c] == 0, Offset,
-            TimeSpan.FromSeconds(FilmIndexes is null ? 20 : 60), token, TimeSpan.FromSeconds(FilmIndexes is null ? 8 : 40), OnFilms);
+            TimeSpan.FromSeconds(FilmIndexes is null ? 20 : 60), token, TimeSpan.FromSeconds(FilmIndexes is null ? 8 : 40), OnFilms) { Lists = visited };
         neighbours.FindWhole(located.Where(l => Exists(l.Start) && _fat[l.Start] == 0 && Linked(l.Start, l.File.Item.Size) is null)
             .Select(l => new Neighbours.Lost(l.Start, l.File.Item.Size, LostFile.ExtensionOf(l.File.Item.Name), l.File.Item.Created ?? l.File.Item.Modified)));
         var films = Films(located.Select(l => (l.Start, l.File.Item.Size, l.File.Item.Name)).ToList(), neighbours.Taken, token);
