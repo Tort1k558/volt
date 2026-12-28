@@ -57,7 +57,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **Films or pictures of a camera, dash camera or drone are gone?** Take the card out and do not use it any more. Begin with the ordinary search; when Volt says that there was no time to put films together from their pieces, turn on the thorough one. Look through pictures and films from FAT32 that are not judged "Intact" after saving them: a frame or a part of a picture may be damaged.
 
-**A whole partition is gone or was deleted?** Do not make a new one in its place. Start Volt as administrator: in File recovery it stands among the drives as "Lost partition". Volt lists all of its files; save them to another drive. In a partition encrypted with BitLocker nothing can be found, and Volt says so.
+**A whole partition is gone or was deleted?** Do not make a new one in its place. Start Volt as administrator: in File recovery it stands among the drives as "Lost partition". Volt lists all of its files; save them to another drive. When it is not in the list, choose "Room without a partition": Volt reads all of it and opens the partitions it meets there, which takes hours on a large drive. In a partition encrypted with BitLocker nothing can be found, and Volt says so.
 
 **The drive disappeared while files were being saved?** Connect it and press "Save" again: what was not finished is still on the list.
 

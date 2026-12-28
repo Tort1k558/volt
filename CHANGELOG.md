@@ -3,12 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.6] — 2026-12-28
 
 ### Fixed
 - File recovery: of several lost partitions, one that began more than a gigabyte behind the last one found was passed over without a word. The rest of the room is offered for searching now.
 - File recovery in room without a partition, and in the copy of a whole disk: partitions met on the way are opened, so their files come back with names and folders and not only by their content. With several partitions each has a folder of its own.
 - File recovery after formatting: NTFS drives with large records ("format /L", used for backups and very large files) gave nothing back by name.
+
+### Tested
+- On servers with virtual disks: of two deleted partitions 2.5 GB apart, the second was not mentioned before and gives back all 267 files with names and folders now; the image of a disk with two partitions gives back all 526. NTFS with records of 4096 bytes after quick formatting, 4550 files: 0.191 brought 1400 back in 951 s, this version 4403 in 14 s. Drives with sectors of 4096 bytes behave like others.
+- Not tested: a real hard disk of several terabytes. Room without a partition is read as a whole there, which takes hours.
+
+### По-русски
+Всё в этом выпуске — про «Восстановление».
+- **Пропавшие разделы больше не пропускаются молча.** Раздел, лежащий далеко за найденным, раньше не показывался вовсе. Теперь его место можно прочитать, и файлы вернутся с именами и папками.
+- **Подходит копия всего диска,** а не только одного раздела. Файлы разных разделов не смешиваются.
+- **Диски NTFS, размеченные под большие файлы** (`format /L`), после форматирования теперь возвращают файлы с именами.
 
 ## [1.0.0-beta.5] — 2026-12-28
 
