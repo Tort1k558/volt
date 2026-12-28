@@ -3,13 +3,23 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.12] — 2026-12-28
 
 ### Fixed
 - Crashes: when the event log of Windows could not be read, the page claimed 0 blue screens and 0 crashes. It says now that nothing is known.
 - Volt did not start from a folder it may not write to, for example on a write-protected stick. It starts without saving now and says so.
 - History of the PC and "what has changed" of games: when Windows did not answer at one start, board, memory and drives seemed to have been taken out and put in again. Such readings are neither stored nor compared now; wrong entries of earlier versions are no longer shown.
 - My PC: "0 cores" and "no hardware errors" were shown when Windows had not told. Volt says that it does not know now, and names the service that does not answer in plain words.
+
+### Tested
+- Volt itself on a server, started with a full drive, a damaged database, damaged settings, a folder that may not be written, without performance counters, and with the services for sound, updates, search, printing, hardware questions (WMI) and the event log switched off: it opens every time.
+- Tests hold the history of the PC: an incomplete reading is neither stored nor compared.
+
+### По-русски
+- **«Сбои»: Volt больше не пишет «0 синих экранов», если журнал Windows не читается** (его часто отключают «ускорители» Windows). Вместо нулей он объясняет, что сказать о сбоях нельзя.
+- **История ПК больше не выдумывает изменений.** Если Windows при запуске не ответила, казалось, что плату, память и диски вынули, а потом вернули. Ложные записи прежних версий тоже больше не показываются.
+- **Volt запускается из папки, закрытой для записи,** например с защищённой флешки: работает без сохранения и говорит об этом.
+- «Мой ПК» больше не показывает «0 ядер», если Windows их не сообщила.
 
 ## [1.0.0-beta.11] — 2026-12-28
 
