@@ -2569,5 +2569,6 @@
   "health.awake.kept.detail": "These programs or drivers have asked Windows to stay awake. While a film, music or a download runs this is right.",
   "health.awake.kept.advice": "If nothing of that kind is running, close the program or the browser tab that plays something. For a sound device look which program still uses it.",
   "health.awake.needsAdmin.title": "Not checked: what keeps the PC from falling asleep",
-  "health.awake.needsAdmin.detail": "Windows tells this to administrators only."
+  "health.awake.needsAdmin.detail": "Windows tells this to administrators only.",
+  "search.sleep": "The PC does not fall asleep, or wakes up by itself"
 }
