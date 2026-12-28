@@ -4,14 +4,24 @@ param([Parameter(Mandatory)][string]$Cli)
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This attaches disks and runs on the servers of GitHub only.' }
 $base = 'C:\t\volt-copy'; New-Item -ItemType Directory $base -Force | Out-Null; $bad = 0
 function Run-DiskScript([string[]]$lines) { $lines | Set-Content "$base\dp.txt" -Encoding ascii; $o = diskpart.exe /s "$base\dp.txt"; if ($LASTEXITCODE) { "diskpart failed: $($o -join ' ')" } }
+# Asked through WMI, the first answer took longer than the whole copy on some servers, and the drive was pulled out too late.
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Io { [StructLayout(LayoutKind.Sequential)] struct C { public ulong R, W, O, Rb, Wb, Ob; } [DllImport("kernel32.dll")] static extern bool GetProcessIoCounters(IntPtr p, out C c);
+ public static long Written(IntPtr p) { C c; return GetProcessIoCounters(p, out c) ? (long)c.Wb : 0; } }
+"@
 foreach ($fs in 'ntfs', 'fat32', 'exfat') {
     "=== $fs"; $file = "$base\$fs.vhd"; $m = "V:"; $to = "$base\to-$fs"; New-Item -ItemType Directory $to -Force | Out-Null
     Run-DiskScript "create vdisk file=`"$file`" maximum=5000 type=fixed", 'attach vdisk', 'create partition primary', "format fs=$fs quick label=voltcopy", "assign letter=V"
     $r = New-Object Random 5; $b = New-Object byte[] (4MB); 1..150 | ForEach-Object { $r.NextBytes($b); [IO.File]::WriteAllBytes("$m\file $_.bin", $b) }
     Write-VolumeCache V -ErrorAction SilentlyContinue; Start-Sleep 2
+    for ($try = 1; $try -le 3; $try++) {
     $p = Start-Process $Cli -ArgumentList 'recover', 'copy', 'V:\', "`"$to`"" -PassThru -NoNewWindow -RedirectStandardOutput "$base\1.txt" -RedirectStandardError "$base\1e.txt"; $null = $p.Handle
     # Out it goes as soon as a good part has been copied. The length of the copy tells nothing: it grows in leaps.
-    for ($i = 0; $i -lt 600 -and -not $p.HasExited; $i++) { $have = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p.Id)" -ErrorAction SilentlyContinue).WriteTransferCount; if ($have -gt 350MB) { break }; Start-Sleep -Milliseconds 50 }
+    for ($i = 0; $i -lt 600 -and -not $p.HasExited; $i++) { if ([Io]::Written($p.Handle) -gt 350MB) { break }; Start-Sleep -Milliseconds 50 }
+    if (-not $p.HasExited) { break }
+    "attempt ${try}: the copy was over before the drive could be pulled out"; Remove-Item "$to\*" -Force -ErrorAction SilentlyContinue
+    }
     $watch = [Diagnostics.Stopwatch]::StartNew(); Run-DiskScript "select vdisk file=`"$file`"", 'detach vdisk'
     if (-not $p.WaitForExit(120000)) { $p.Kill(); 'WRONG the copy did not notice within two minutes'; $bad++ }
     $first = "$(Get-Content "$base\1.txt", "$base\1e.txt")"; "after pulling out, $([int]$watch.Elapsed.TotalSeconds) s: $first"
