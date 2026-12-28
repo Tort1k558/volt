@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.14] — 2026-12-28
 
 ### Added
 - Recovery: copies of documents that were never saved. Word, Excel, PowerPoint and Notepad++ keep them in hidden folders under names that no program opens; Volt lists them and saves them under usable names. Without administrator rights.
@@ -15,6 +15,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Recovery from FAT32 cards and drives, above all after formatting: whole files were called overwritten when a newer file had begun in the gap before them.
 - "Hot or noisy": a processor that is hot without any work was called "not hot". Volt says now that the cooler does not do its job.
+
+### Tested
+- Six pairs of file systems on servers, 4550 files each: formatted from one into another, then compared byte by byte with what is still untouched on the drive. NTFS into FAT32 or exFAT: all or all but one came back. FAT32 into exFAT: 132 whole files were missed before, 1 or 2 now. Searching 200000 files on FAT32 takes as long as before.
+- Not tested: copies made by a real Office, real Bluetooth headphones, a really damaged network cable, and a PC whose cooler does not work.
+
+### По-русски
+- **Восстановление с карт и дисков FAT32, особенно после форматирования:** целые файлы больше не считаются затёртыми, если перед ними начинался более новый файл.
+- **«Восстановление» показывает копии несохранённых документов** Word, Excel, PowerPoint и Notepad++ и сохраняет их под нормальными именами. Права администратора для этого не нужны.
+- **«Проблемы со звуком»** называет звуковое устройство, которое не заработало, и программу, из-за которой Bluetooth-наушники звучат как телефон.
+- **«Лагает интернет»** замечает, что кабель работает на 100 Мбит/с, хотя сетевая карта умеет больше.
+- **«Греется или шумит»** больше не пишет «не горячо», если процессор горячий без нагрузки.
 
 ## [1.0.0-beta.13] — 2026-12-28
 
