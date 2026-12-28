@@ -3,12 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.17] — 2026-12-29
 
 ### Added
 - Health check: who wakes the PC. A timer of Windows, the network card, or a device that wakes it right after it fell asleep, when that has happened at least three times in two weeks, and where to switch it off.
 - Recovery: texts from the tabs of Notepad of Windows 11 that were never saved, next to those of Office and Notepad++. They are saved as ordinary .txt files.
 - Games: Volt tells when a game ran on the graphics card inside the processor while a real one had nothing to do, and where to change that. Before, it could only say that "the graphics card" was the limit.
+
+### Tested
+- Tabs of Notepad: all public sample files of github.com/ogmini/Notepad-State-Library are read rightly, among them a text of 840000 letters and a tab with 70 changes that was never closed. Bytes spoiled one by one never led to a text that had not been there.
+- Not tested: the newest versions of Notepad, a real laptop with two graphics cards, and wake-ups by a timer on a Windows in Russian.
+
+### По-русски
+- **«Восстановление» достаёт несохранённые тексты из Блокнота Windows 11** и сохраняет их обычными файлами .txt.
+- **«Тормозит в играх» и запись игры говорят, если игра шла на встроенной видеокарте,** а настоящая простаивала, и где это поменять.
+- **«Проверка ПК» показывает, кто будит ПК:** таймер Windows, сеть или мышь, если это случалось не меньше трёх раз за две недели.
 
 ## [1.0.0-beta.16] — 2026-12-29
 
