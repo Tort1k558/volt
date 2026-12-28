@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Health check and My PC: how the colors travel to the monitor. With YCbCr 4:2:0 letters get colored edges, which looks like a broken monitor and is a setting or a weak cable.
+
 ### Fixed
 - Recovery from FAT32: with small clusters the rest of a deleted folder is looked for farther away as well. The last files of folders were sometimes called overwritten, because the list of the next folder behind them was not recognised as their end.
 

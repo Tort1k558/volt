@@ -11,6 +11,11 @@ public sealed record DisplayInfo(string Name, string Adapter, bool Primary, Disp
 {
     /// <summary>The monitor runs noticeably below the highest refresh rate available at its current resolution.</summary>
     public bool BelowMaxRefresh => MaxRefreshAtCurrent > Current.RefreshHz + 5;
+    /// <summary>How the colors travel to the monitor: "RGB", "YCbCr 4:4:4", "YCbCr 4:2:2", "YCbCr 4:2:0", or "" when Windows does not tell.</summary>
+    public string Color { get; init; } = "";
+    public int BitsPerChannel { get; init; }
+    /// <summary>Neighbouring dots share their color, which gives letters colored edges.</summary>
+    public bool ReducedColor => Color is "YCbCr 4:2:2" or "YCbCr 4:2:0";
 }
 
 /// <summary>
@@ -57,6 +62,7 @@ public static class Displays
     {
         var list = new List<DisplayInfo>();
         var names = MonitorNames();
+        var links = Links();
         int monitorIndex = 0;
         for (uint i = 0; ; i++)
         {
@@ -81,12 +87,56 @@ public static class Displays
             if (monitorIndex < names.Count && (name.Length == 0 || name.StartsWith("Generic", StringComparison.OrdinalIgnoreCase) || name.Contains("PnP", StringComparison.OrdinalIgnoreCase)))
                 name = names[monitorIndex];
             else if (names.Count == 1) name = names[0];
+            // The order of the two lists need not be the same; this one says itself which monitor it means.
+            var link = links.GetValueOrDefault(adapter.DeviceName);
+            if (link?.Name is { Length: > 0 } own) name = own;
             monitorIndex++;
             list.Add(new DisplayInfo(name.Length > 0 ? name : adapter.DeviceName, adapter.DeviceString.Trim(), (adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) != 0,
-                cur, sameRes.DefaultIfEmpty(cur.RefreshHz).Max(), maxRes, sameRes));
+                cur, sameRes.DefaultIfEmpty(cur.RefreshHz).Max(), maxRes, sameRes) { Color = link?.Color ?? "", BitsPerChannel = link?.Bits ?? 0 });
         }
         return list;
     }
+
+    private sealed record Link(string Name, string Color, int Bits);
+
+    [DllImport("user32.dll")] private static extern int GetDisplayConfigBufferSizes(uint flags, out int paths, out int modes);
+    [DllImport("user32.dll")] private static extern int QueryDisplayConfig(uint flags, ref int paths, [Out] byte[] pathArray, ref int modes, [Out] byte[] modeArray, IntPtr topology);
+    [DllImport("user32.dll")] private static extern int DisplayConfigGetDeviceInfo([In, Out] byte[] packet);
+
+    /// <summary>What Windows knows of each connection, by the name of the desktop it shows ("\\\\.\\DISPLAY1").</summary>
+    private static Dictionary<string, Link> Links()
+    {
+        const int pathSize = 72, modeSize = 64, target = 20;
+        var found = new Dictionary<string, Link>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (GetDisplayConfigBufferSizes(2, out int paths, out int modes) != 0 || paths == 0) return found;
+            byte[] all = new byte[paths * pathSize], rest = new byte[Math.Max(1, modes) * modeSize];
+            if (QueryDisplayConfig(2, ref paths, all, ref modes, rest, IntPtr.Zero) != 0) return found;
+            for (int i = 0; i < paths; i++)
+            {
+                // Every question begins with its number, its size, the graphics card and the number of the source or the monitor.
+                byte[]? Ask(int kind, int size, int at)
+                {
+                    var packet = new byte[size];
+                    BitConverter.TryWriteBytes(packet.AsSpan(0), kind);
+                    BitConverter.TryWriteBytes(packet.AsSpan(4), size);
+                    all.AsSpan(i * pathSize + at, 12).CopyTo(packet.AsSpan(8));
+                    return DisplayConfigGetDeviceInfo(packet) == 0 ? packet : null;
+                }
+                static string Text(byte[]? p, int at) => p is null ? "" : Encoding.Unicode.GetString(p, at, p.Length - at).Split('\0')[0].Trim();
+                string desktop = Text(Ask(1, 84, 0), 20);
+                if (desktop.Length == 0 || found.ContainsKey(desktop)) continue;
+                var name = Ask(2, 420, target);
+                var color = Ask(9, 32, target);
+                found[desktop] = new(name is null ? "" : Text(name[..164], 36), color is null ? "" : ColorOf(BitConverter.ToInt32(color, 24)), color is null ? 0 : BitConverter.ToInt32(color, 28));
+            }
+        }
+        catch (EntryPointNotFoundException) { /* before Windows 7 */ }
+        return found;
+    }
+
+    internal static string ColorOf(int encoding) => encoding switch { 0 => "RGB", 1 => "YCbCr 4:4:4", 2 => "YCbCr 4:2:2", 3 => "YCbCr 4:2:0", _ => "" };
 
     /// <summary>Manufacturer code and model name from EDID (WmiMonitorID); the serial number field is not read.</summary>
     private static List<string> MonitorNames()

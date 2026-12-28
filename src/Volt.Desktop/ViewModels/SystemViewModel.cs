@@ -283,6 +283,7 @@ public sealed partial class SystemViewModel : PageViewModel
                     mon.Add(T("system.display.mode"), $"{d.Current.Width} × {d.Current.Height}, {d.Current.RefreshHz} Hz, {d.Current.BitsPerPixel} bit");
                     mon.Add(T("system.display.rates"), string.Join(", ", d.RefreshRates.Select(r => r + " Hz")));
                     mon.Add(T("system.display.maxMode"), $"{d.MaxResolution.Width} × {d.MaxResolution.Height}, {d.MaxResolution.RefreshHz} Hz");
+                    if (d.Color.Length > 0) mon.Add(T("system.display.color"), d.BitsPerChannel > 0 ? Loc.F("system.display.colorBits", d.Color, d.BitsPerChannel) : d.Color);
                     mon.Add(T("system.display.adapter"), d.Adapter);
                 }
                 list.Add(mon);
