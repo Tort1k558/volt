@@ -2544,5 +2544,9 @@
   "crash.planned": "No crash: Windows ended on {0} because \"{1}\" asked for it",
   "crash.planned.update": "No crash: Windows restarted on {0} to install updates",
   "crash.planned.text": "Windows notes who asked for a restart. If you did not start this program yourself, look for it among the installed ones and in its settings.",
-  "crash.planned.update.text": "So that this does not happen while you work: Settings, Windows Update, Advanced options, Active hours."
+  "crash.planned.update.text": "So that this does not happen while you work: Settings, Windows Update, Advanced options, Active hours.",
+  "frz.hangs": "Did not respond in the last 30 days: {0}.",
+  "frz.hangs.one": "{0} ×{1}, last on {2}",
+  "frz.hangs.switch": "Switch this on, and next time Volt will find out what the program was waiting for.",
+  "frz.name.explorer": "File Explorer"
 }

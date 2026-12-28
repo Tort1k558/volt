@@ -16,6 +16,7 @@
                             <StackPanel>
                                 <TextBlock Text="{i:T frz.switch}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                 <TextBlock Text="{Binding StateText}" Style="{StaticResource Muted}" Margin="0,3,0,0"/>
+                                <TextBlock Text="{Binding HangsText}" Style="{StaticResource Body}" Margin="0,8,0,0" Visibility="{Binding HangsText, Converter={StaticResource Visible}}"/>
                             </StackPanel>
                         </DockPanel>
                         <WrapPanel Margin="60,12,0,0" Visibility="{Binding Recording, Converter={StaticResource Visible}}">

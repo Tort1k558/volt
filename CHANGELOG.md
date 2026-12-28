@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Crashes: when a program or an update has asked for the last restart, Volt says who it was and when. Nothing had crashed then.
+- Crashes: programs that did not respond in the last 30 days, as Windows has noted them. Volt can find out what such a program waits for, and says how.
 
 ## [1.0.0-beta.14] — 2026-12-28
 
