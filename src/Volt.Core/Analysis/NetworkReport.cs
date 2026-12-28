@@ -21,9 +21,16 @@ public sealed record NetworkPath(int Sent, int Lost, double Median, double P95, 
 /// <param name="ThroughTunnel">Answer time of an encrypted request through it (ms), NaN when unknown. A plain ping would be answered by the tunnel itself.</param>
 /// <param name="NameMs">Time to look up a name, NaN when nobody answered.</param>
 /// <param name="Program">Program with most of the traffic, "" when unknown (needs administrator rights).</param>
-public sealed record NetworkState(bool Connected, bool Wireless, NetworkPath Router, NetworkPath Outside, string Tunnel, double ThroughTunnel, double NameMs, double DownMbit, double UpMbit, string Program);
+public sealed record NetworkState(bool Connected, bool Wireless, NetworkPath Router, NetworkPath Outside, string Tunnel, double ThroughTunnel, double NameMs, double DownMbit, double UpMbit, string Program)
+{
+    /// <summary>Speed of the cable connection and the most its card can do (Mbit/s); 0 when unknown or wireless.</summary>
+    public double LinkMbit { get; init; }
+    public double CardMbit { get; init; }
+    /// <summary>Somebody has fixed the speed by hand.</summary>
+    public bool LinkFixed { get; init; }
+}
 
-/// <param name="Key">offline, noRouter, noInternet, homeWifi, homeCable, busy, provider, tunnel, dns, far, unknown or fine.</param>
+/// <param name="Key">offline, noRouter, noInternet, homeWifi, homeCable, busy, provider, tunnel, dns, slowCable, slowSet, far, unknown or fine.</param>
 public sealed record NetworkVerdict(string Key);
 
 /// <summary>Names the first part of the way where the delay begins: at home, own traffic, the provider or a VPN.</summary>
@@ -47,6 +54,8 @@ public static class NetworkReport
             return new(s.Router.Unsteady ? s.Wireless ? "homeWifi" : "homeCable" : s.DownMbit >= MuchDown || s.UpMbit >= MuchUp ? "busy" : "provider");
         if (s.Tunnel.Length > 0 && s.ThroughTunnel - s.Outside.Median >= TunnelCost) return new("tunnel");
         if (!double.IsFinite(s.NameMs) || s.NameMs > SlowNames) return new("dns");
+        // Pings are small and quick on such a cable; only downloads show it, and nobody thinks of the cable.
+        if (!s.Wireless && s.LinkMbit is > 0 and <= 100 && s.CardMbit >= 1000) return new(s.LinkFixed ? "slowSet" : "slowCable");
         return new(s.Outside.Median > Far ? "far" : "fine");
     }
 }

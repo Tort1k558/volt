@@ -2527,5 +2527,9 @@
   "trouble.nosound.broken": "A sound device does not work: {1}",
   "trouble.nosound.broken.text": "Windows reports an error for it. Restart the PC, or switch the device off and on again in the Device Manager. If this happens after sleep, open its properties there, \"Power Management\", and do not let Windows turn it off to save power.",
   "trouble.nosound.handsfree": "{0} uses the microphone of your Bluetooth headphones",
-  "trouble.nosound.handsfree.text": "Then most headphones switch to the mode for calls, and everything sounds like a telephone. Choose another microphone in {0}, or close it, and the good sound comes back."
+  "trouble.nosound.handsfree.text": "Then most headphones switch to the mode for calls, and everything sounds like a telephone. Choose another microphone in {0}, or close it, and the good sound comes back.",
+  "trouble.net.slowCable": "The cable connection runs at 100 Mbit/s only",
+  "trouble.net.slowCable.text": "The network card of this PC can do 1 Gbit/s or more. Mostly one wire in the cable or a plug is damaged: try another cable and another port of the router. Simple routers have ports for 100 Mbit/s only; then this is normal.",
+  "trouble.net.slowSet": "The network card is set to 100 Mbit/s",
+  "trouble.net.slowSet.text": "It can do 1 Gbit/s or more, but somebody has fixed the speed. In the Device Manager open the network card, \"Advanced\", \"Speed & Duplex\", and choose automatic negotiation."
 }
