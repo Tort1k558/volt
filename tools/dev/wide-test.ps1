@@ -1,6 +1,6 @@
 # Does a search bring back as many files, byte by byte, as an older version did? Every other check looks at one thing and knows what
 # it expects; 0.193 passed them all and lost more than half of the files on a drive nobody had thought of.
-# -Into <file system>: formatted into another one than before; at least -AtLeast files have to come back, no older version is asked.
+# -Into <file system>: formatted into another one than before; no older version is asked. -AtLeast: so many files have to come back.
 # Makes a virtual drive with a letter, so it runs on the servers of GitHub only. Ends with "0 wrong".
 param([Parameter(Mandatory)][string]$Cli, [string]$Fs = 'fat32', [string]$Unit = '4096', [string]$Lose = 'deleted', [string]$Than = '0.191.0', [int]$MayLose = 15, [switch]$BigRecords, [string]$Into = '', [int]$AtLeast = 4000)
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This makes a drive with a letter and runs on the servers of GitHub only.' }
@@ -50,7 +50,7 @@ if ($Lose -eq 'formatted') { $how = @(if ($Into) { "/FS:$Into" } else { "/FS:$Fs
 $time = @{}; foreach ($v in $(if ($BigRecords -or $Into) { 'new' } else { 'old', 'new' })) { $o = & $(if ($v -eq 'old') { $old } else { $Cli }) recover 'W:\' "$large\$v" noshadow $(if ($Lose -eq 'formatted') { 'content' }) 2>&1 | ForEach-Object { "$_" }; $time[$v] = if ("$o" -match 'in (\d+) ms') { [int]$Matches[1] / 1000 } else { -1 } }
 & $tool whole "$large\new"
 $all, $a, $c, $less = "$(& $tool compare "$large\old" "$large\new")" -split ' ' | ForEach-Object { [int]$_ }
-$good = if ($Into) { $all -gt 4000 -and $c -ge $AtLeast } else { $all -gt 4000 -and ($a -gt 0 -or $BigRecords -and $c -gt 4000) -and $c -ge $a - $MayLose -and $less -le $MayLose }; $wrong = if ($good) { 0 } else { 1 }
+$good = if ($Into) { $all -gt 4000 -and $c -ge $AtLeast } else { $all -gt 4000 -and ($a -gt 0 -or $BigRecords -and $c -gt 4000) -and $c -ge $a - $MayLose -and $less -le $MayLose -and $c -ge $AtLeast }; $wrong = if ($good) { 0 } else { 1 }
 if ($Into) { "$(if ($good) { 'ok   ' } else { 'WRONG' }) $Fs $Unit formatted into ${Into}: of $all files this version brings $c back in $($time['new']) s" }
 elseif ($BigRecords) { "$(if ($good) { 'ok   ' } else { 'WRONG' }) $Fs $Unit with large records, ${Lose}: of $all files this version brings $c back in $($time['new']) s" }
 else { "$(if ($good) { 'ok   ' } else { 'WRONG' }) $Fs $Unit, ${Lose}: of $all files $Than brings $a back in $($time['old']) s, this version $c in $($time['new']) s; $less only the older one" }

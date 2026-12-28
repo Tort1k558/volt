@@ -154,8 +154,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { fs: fat32, unit: '4096', lose: deleted }
-          - { fs: fat32, unit: '16K', lose: deleted }
+          - { fs: fat32, unit: '4096', lose: deleted, large: '-AtLeast 4440' }
+          - { fs: fat32, unit: '16K', lose: deleted, large: '-AtLeast 4520' }
           - { fs: fat32, unit: '32K', lose: formatted }
           - { fs: exfat, unit: '32K', lose: formatted }
           - { fs: exfat, unit: '1024K', lose: formatted }
