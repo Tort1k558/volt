@@ -67,6 +67,32 @@ public class GentleReaderTests
         Assert.All(drive.Tried.Values, n => Assert.Equal(1, n)); // no place is tried twice in the smallest pieces
     }
 
+    /// <summary>
+    /// Every attempt costs a dying drive seconds. Three megabytes that it does not give were tried in 768 pieces of 4 KB and all the
+    /// larger ones above them, for a file that is damaged anyway.
+    /// </summary>
+    [Theory]
+    [InlineData(3 * 1048576, 1 << 20)]
+    [InlineData(3 * 1048576, 64 << 10)]
+    [InlineData(40 * 1048576, 1 << 20)]
+    public void A_long_dead_zone_is_not_tried_piece_by_piece_when_a_file_is_saved(int zone, int piece)
+    {
+        long from = 10 * Mb + 12288, to = from + zone + 4096;
+        var drive = new Dying((from, to));
+        drive.Reader.Closely = true;
+        Assert.Equal(60 * Mb - (to - from), drive.Read(0, 60 * Mb, piece)); // everything around it comes back, up to the last sector
+        Assert.True(drive.Failed <= 80 + 4 * (zone / piece), $"{drive.Failed} attempts");
+        Assert.All(drive.Tried.Values, n => Assert.Equal(1, n));
+    }
+
+    [Fact]
+    public void Short_damage_with_sound_places_between_is_still_taken_apart()
+    {
+        var drive = new Dying([.. Enumerable.Range(0, 100).Select(i => (5 * Mb + i * 12288L, 5 * Mb + i * 12288L + 4096))]);
+        drive.Reader.Closely = true;
+        Assert.Equal(20 * Mb - 100 * 4096, drive.Read(0, 20 * Mb, 1 << 20));
+    }
+
     [Fact]
     public void It_can_be_asked_what_became_of_a_place()
     {
