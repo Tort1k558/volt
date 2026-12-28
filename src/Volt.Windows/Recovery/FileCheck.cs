@@ -252,6 +252,9 @@ public static partial class FileCheck
     /// </summary>
     public static bool MayBeHuge(string format) => format is "mkv" or "avi" or "ts" or "asf" or "zip" or "pst";
 
+    /// <summary>The header alone tells the length. All others that may be huge are followed to their end.</summary>
+    public static bool OnlySays(string format) => format is "asf" or "pst";
+
     /// <summary>Length of a file that begins at the start of the stream, or null when its structure does not reach an end.</summary>
     public static long? Measure(string format, Stream stream, CancellationToken token = default, IEnumerable<long>? ends = null)
     {

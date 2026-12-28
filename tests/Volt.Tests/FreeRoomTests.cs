@@ -76,4 +76,20 @@ public class FreeRoomTests
         var (stream, ends) = Recording(30, 3);
         Assert.InRange(FileCheck.Measure("mkv", stream)!.Value, ends[1], ends[2]);
     }
+
+    /// <summary>A film for television begins anew at every packet; looked into again and again, a long one took hours.</summary>
+    [Fact]
+    public void A_long_film_of_packets_is_found_once()
+    {
+        var data = new byte[6 << 20];
+        new Random(3).NextBytes(data);
+        for (int at = 0; at + 188 <= data.Length; at += 188) data[at] = 0x47;
+        for (int i = 0; i < data.Length; i++) if (i % 188 != 0 && data[i] == 0x47) data[i] = 0;
+        var source = new MemorySource(data);
+        var volume = new UnknownVolume(source);
+        var sweep = FreeSweep.Run(volume, source, (_, _) => { }, default);
+        Assert.InRange(sweep.Starts.Count(x => x.Format == "ts"), 5, 100);
+        var film = Assert.Single(FileRecovery.Content(volume, source, sweep, [], (_, _) => { }, default, ordinary: 1 << 20));
+        Assert.InRange(film.Size, data.Length - 5000, data.Length);
+    }
 }

@@ -369,7 +369,7 @@ public sealed class FileRecovery : IDisposable
     /// <summary>Longer than nearly every file; films, archives and mailboxes may exceed it.</summary>
     private const long Ordinary = 8L << 30;
 
-    internal static List<LostFile> Content(LostVolume volume, IBlockSource source, FreeSweep sweep, List<LostFile> known, Action<double, int> progress, CancellationToken token)
+    internal static List<LostFile> Content(LostVolume volume, IBlockSource source, FreeSweep sweep, List<LostFile> known, Action<double, int> progress, CancellationToken token, long ordinary = Ordinary)
     {
         var result = new List<LostFile>();
         var starts = known.Where(f => f.State is LostState.Whole or LostState.Likely && f.Extents.Count > 0).Select(f => f.Extents[0].Offset).ToHashSet();
@@ -384,7 +384,7 @@ public sealed class FileRecovery : IDisposable
             done++;
             if (Environment.TickCount64 - told >= 200) { told = Environment.TickCount64; progress((double)done / sweep.Starts.Count, result.Count); }
             if (at < skip || starts.Contains(volume.ClusterBase + at * cluster)) continue;
-            var extents = free.From(at, FileCheck.MayBeHuge(format) ? long.MaxValue / 2 : Ordinary);
+            var extents = free.From(at, FileCheck.MayBeHuge(format) ? long.MaxValue / 2 : ordinary);
             long room = extents.Sum(e => e.Length);
             long place = volume.ClusterBase + at * cluster;
             bool ended = format == "zip" && sweep.Archives.TryGetValue(place, out long behind) && extents.Count > 0 && extents[0].Offset == place && behind - place <= extents[0].Length;
@@ -413,8 +413,8 @@ public sealed class FileRecovery : IDisposable
                 ModifiedUtc = taken,
                 State = complete switch { true when !FileCheck.OpenEnded(format) => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });
-            // A length that was overwritten can say anything. Then nothing behind it may be hidden; an archive found by its end is certain.
-            if (end > Ordinary && !ended) continue;
+            // A length that nobody has checked can say anything. Then nothing behind it may be hidden.
+            if (end > ordinary && FileCheck.OnlySays(format)) continue;
             if (FileCheck.Claimed(format)) continue; // what else begins in there is looked at as well
             long over = size - end;
             var last = own[^1];

@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **File recovery by content could go on for hours, a fault of 1.0.0-beta.7:** in a TS film longer than 8 GB every piece was taken for the beginning of another film and measured again.
+
 ## [1.0.0-beta.7] — 2026-12-28
 
 ### Fixed
