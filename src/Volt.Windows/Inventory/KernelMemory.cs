@@ -10,7 +10,7 @@ namespace Volt.Windows.Inventory;
 /// <param name="Bytes">What the drivers and Windows itself hold in this part of memory.</param>
 /// <param name="Resident">It cannot be moved to the page file.</param>
 /// <param name="Tag">Four letters that name the largest holder; "" when none stands out or Windows does not tell.</param>
-/// <param name="Drivers">Drivers of other makers that work with this mark.</param>
+/// <param name="Drivers">The driver of another maker that works with this mark, when it is the only one.</param>
 public sealed record KernelHoard(long Bytes, bool Resident, string Tag, IReadOnlyList<string> Drivers);
 
 /// <summary>
@@ -79,7 +79,7 @@ public static class KernelMemory
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the others may still tell */ }
         }
         catch (Exception ex) when (ex is ManagementException or COMException) { return []; }
-        return found.Count <= 3 ? found : []; // a mark that everybody uses names nobody
+        return found.Count == 1 ? found : []; // several use the marks of examples by Microsoft; then nobody is blamed
     }
 
     /// <summary>
