@@ -128,8 +128,11 @@ public sealed class MemoryViewModel : PageViewModel
             Modules.Add(new ModuleRow(m.Slot, $"{m.Manufacturer} {m.PartNumber} · {ValueFormatter.Bytes(m.CapacityBytes, Culture)}" + (m.DdrGeneration > 0 ? $" DDR{m.DdrGeneration}" : ""),
                 SpeedText(m.ConfiguredMts), note, m.AboveRating || m.BelowRating, m.AboveRating));
         }
+        ModulesUnread = Modules.Count == 0;
+        Raise(nameof(ModulesUnread));
         RaiseAnswer();
     }
+    public bool ModulesUnread { get; private set; }
 
     public override void OnLanguageChanged()
     {

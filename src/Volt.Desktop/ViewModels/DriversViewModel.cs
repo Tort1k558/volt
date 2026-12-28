@@ -95,7 +95,7 @@ public sealed class DriversViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            Main.ShowBanner(Loc.F("drivers.failed", ex.Message), error: true);
+            Main.ShowPageBanner(Loc.F("drivers.failed", ErrorText.Of(ex)));
         }
         finally
         {

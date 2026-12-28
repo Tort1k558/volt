@@ -168,8 +168,8 @@ public sealed partial class SystemViewModel : PageViewModel
 
         var summary = new InfoSection(T("system.summary"), "\uE7F8", "summary");
         summary.Link("os", T("system.os"), $"{os.Name} {os.DisplayVersion} ({T("system.build")} {os.Build})");
-        summary.Link("cpu", T("system.cpu"), $"{cpu.Name} — {cpu.Cores} {T("system.cores")}, {cpu.Threads} {T("system.threads")}");
-        summary.Link("board", T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}");
+        summary.Link("cpu", T("system.cpu"), $"{cpu.Name} — " + (cpu.Cores > 0 ? $"{cpu.Cores} {T("system.cores")}, " : "") + $"{cpu.Threads} {T("system.threads")}");
+        summary.Link("board", T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}".Trim() is { Length: > 0 } board0 ? board0 : T("common.unknown"));
         summary.Link("ram", T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}{(snap.RamModules.Max(m => m.ConfiguredSpeed) is > 0 and var speed ? $", {speed} MT/s" : "")})" : ""));
         foreach (var g in snap.Gpus) summary.Link("gpu", T("system.gpu"), $"{g.Name}, {B(g.DedicatedMemoryBytes)}");
         foreach (var d in snap.Disks) summary.Link("storage", T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}");
@@ -180,7 +180,7 @@ public sealed partial class SystemViewModel : PageViewModel
         proc.Add(T("system.vendor"), cpu.Vendor);
         proc.Add(T("system.identifier"), cpu.Identifier);
         proc.Add(T("system.socket"), cpu.Socket);
-        proc.Add(T("system.coresThreads"), $"{cpu.Cores} / {cpu.Threads}" + (cpu.Sockets > 1 ? $" ({cpu.Sockets} {T("system.sockets")})" : ""));
+        proc.Add(T("system.coresThreads"), $"{(cpu.Cores > 0 ? cpu.Cores.ToString(culture) : "?")} / {cpu.Threads}" + (cpu.Sockets > 1 ? $" ({cpu.Sockets} {T("system.sockets")})" : ""));
         if (cpu.BaseMhz > 0) proc.Add(T("system.baseClock"), $"{cpu.BaseMhz} MHz");
         foreach (var c in cpu.Caches)
         {
@@ -266,7 +266,8 @@ public sealed partial class SystemViewModel : PageViewModel
         list.Add(dev);
 
         var ev = new InfoSection(T("system.events"), "\uE7BA", "events");
-        if (events.Count == 0) ev.Add(T("system.events.none"), T("system.events.noneDetail"));
+        if (events.Count == 0 && Volt.Windows.Crashes.CrashAnalyzer.LogBegins() is null) ev.Add(T("common.unknown"), T("system.events.unread"));
+        else if (events.Count == 0) ev.Add(T("system.events.none"), T("system.events.noneDetail"));
         foreach (var (rule, count, last) in events)
             ev.Add(Loc.Instance.Localizer.Has(rule + ".title") ? T(rule + ".title") : rule, Loc.F("system.events.count", count, last.ToLocalTime().ToString("g", culture)));
         list.Add(ev);

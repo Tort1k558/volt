@@ -38,12 +38,26 @@ public static class ConfigHistory
         }
     }
 
+    /// <summary>
+    /// Every PC has a processor, a board, a drive, a graphics card and Windows. When one of them is missing altogether, Windows did not
+    /// answer this time; that is no change. The modules count apart from the total size, which is known in another way.
+    /// </summary>
+    private static string Part(string category, string item) => category == "memory" && item != "RAM" ? "modules" : category;
+
+    /// <summary>Whether parts that the earlier fingerprint tells of are missing in this one altogether: it is incomplete then.</summary>
+    public static bool Misses(string earlier, string fingerprint)
+    {
+        static HashSet<string> Parts(string f) => f.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('|')).Where(p => p.Length > 1).Select(p => Part(p[0], p[1])).ToHashSet();
+        return !Parts(fingerprint).IsSupersetOf(Parts(earlier));
+    }
+
     public static List<ConfigChange> Compare(ConfigSnapshot before, ConfigSnapshot after)
     {
         var changes = new List<ConfigChange>();
-        bool compareDrivers = before.Drivers.Count > 0 && after.Drivers.Count > 0;
-        var a = Lines(before).Where(l => compareDrivers || l.Category != "driver").GroupBy(l => (l.Category, l.Item)).ToDictionary(g => g.Key, g => g.First().Value);
-        var b = Lines(after).Where(l => compareDrivers || l.Category != "driver").GroupBy(l => (l.Category, l.Item)).ToDictionary(g => g.Key, g => g.First().Value);
+        var known = Lines(before).Select(l => Part(l.Category, l.Item)).ToHashSet();
+        known.IntersectWith(Lines(after).Select(l => Part(l.Category, l.Item)));
+        var a = Lines(before).Where(l => known.Contains(Part(l.Category, l.Item))).GroupBy(l => (l.Category, l.Item)).ToDictionary(g => g.Key, g => g.First().Value);
+        var b = Lines(after).Where(l => known.Contains(Part(l.Category, l.Item))).GroupBy(l => (l.Category, l.Item)).ToDictionary(g => g.Key, g => g.First().Value);
         foreach (var (key, value) in b)
         {
             if (!a.TryGetValue(key, out var old)) changes.Add(new ConfigChange(key.Category, key.Item, "", value));

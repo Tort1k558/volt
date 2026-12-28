@@ -244,7 +244,7 @@ public sealed class DisksViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            Main.ShowBanner(Loc.F("disk.failed", ex.Message), error: true);
+            Main.ShowPageBanner(Loc.F("disk.failed", ErrorText.Of(ex)));
         }
         finally
         {

@@ -905,14 +905,17 @@ public sealed class VoltDatabase : IDisposable
 
     public sealed record ConfigRecord(long Id, DateTime CapturedUtc, ConfigSnapshot Snapshot);
 
-    /// <summary>Stores the snapshot only if it differs from the last stored one; returns true when it was stored.</summary>
+    /// <summary>
+    /// Stores the snapshot only if it differs from the last stored one; returns true when it was stored. One in which whole parts of the
+    /// PC are missing is not stored: Windows did not answer, and at the next start everything would seem to have been put back in.
+    /// </summary>
     public bool AddConfigIfChanged(ConfigSnapshot snapshot)
     {
         string fingerprint = Volt.Core.Analysis.ConfigHistory.Fingerprint(snapshot);
         lock (_lock)
         {
             using (var q = Command("SELECT fingerprint FROM config_history ORDER BY id DESC LIMIT 1;"))
-                if (q.ExecuteScalar() is string last && last == fingerprint) return false;
+                if (q.ExecuteScalar() is string last && (last == fingerprint || Volt.Core.Analysis.ConfigHistory.Misses(last, fingerprint))) return false;
             using var cmd = Command("INSERT INTO config_history(captured_utc, fingerprint, json) VALUES($t, $f, $j);");
             cmd.Parameters.AddWithValue("$t", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             cmd.Parameters.AddWithValue("$f", fingerprint);

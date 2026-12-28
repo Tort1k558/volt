@@ -8,6 +8,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Crashes: when the event log of Windows could not be read, the page claimed 0 blue screens and 0 crashes. It says now that nothing is known.
 - Volt did not start from a folder it may not write to, for example on a write-protected stick. It starts without saving now and says so.
+- History of the PC and "what has changed" of games: when Windows did not answer at one start, board, memory and drives seemed to have been taken out and put in again. Such readings are neither stored nor compared now; wrong entries of earlier versions are no longer shown.
+- My PC: "0 cores" and "no hardware errors" were shown when Windows had not told. Volt says that it does not know now, and names the service that does not answer in plain words.
 
 ## [1.0.0-beta.11] — 2026-12-28
 
