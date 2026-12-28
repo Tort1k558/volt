@@ -76,4 +76,40 @@ public class FreeRoomTests
         var (stream, ends) = Recording(30, 3);
         Assert.InRange(FileCheck.Measure("mkv", stream)!.Value, ends[1], ends[2]);
     }
+
+    /// <summary>A film for television begins anew at every packet; looked into again and again, a long one took hours.</summary>
+    [Fact]
+    public void A_long_film_of_packets_is_found_once()
+    {
+        var data = new byte[6 << 20];
+        new Random(3).NextBytes(data);
+        for (int at = 0; at + 188 <= data.Length; at += 188) data[at] = 0x47;
+        for (int i = 0; i < data.Length; i++) if (i % 188 != 0 && data[i] == 0x47) data[i] = 0;
+        var source = new MemorySource(data);
+        var volume = new UnknownVolume(source);
+        var sweep = FreeSweep.Run(volume, source, (_, _) => { }, default);
+        Assert.InRange(sweep.Starts.Count(x => x.Format == "ts"), 5, 100);
+        var film = Assert.Single(FileRecovery.Content(volume, source, sweep, [], (_, _) => { }, default, ordinary: 1 << 20));
+        Assert.InRange(film.Size, data.Length - 5000, data.Length);
+    }
+
+    /// <summary>Such a film seems to begin at a thousand places, which said more about the step of the files than all others together.</summary>
+    [Fact]
+    public void A_film_of_packets_does_not_hide_where_files_begin()
+    {
+        const int begin = 1024; // files begin 1024 bytes behind the grid of 4096
+        var data = new byte[6 << 20];
+        new Random(3).NextBytes(data.AsSpan(begin));
+        for (int i = 0; begin + (i + 1) * 188 <= data.Length; i++)
+        {
+            var packet = data.AsSpan(begin + i * 188, 188);
+            packet[0] = 0x47;
+            packet[1] = (byte)(i > 0 && i % 1024 == 0 ? 0x80 : 0x40); // some that are marked as broken
+            packet[3] = 0x10;
+        }
+        var source = new MemorySource(data);
+        var volume = new UnknownVolume(source);
+        volume.Align(FreeSweep.Run(volume, source, (_, _) => { }, default));
+        Assert.Equal(begin, volume.ClusterBase);
+    }
 }
