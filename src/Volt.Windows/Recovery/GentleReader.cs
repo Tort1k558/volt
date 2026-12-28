@@ -14,6 +14,8 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
     public const int Smallest = 4096, Coarse = 64 << 10;
     /// <summary>After so many damaged bytes in a row a piece that fails is given up as a whole.</summary>
     public const long Zone = 1 << 20;
+    /// <summary>After so many dead bytes in a row, also while a file is saved, only the end of the zone is looked for.</summary>
+    private const long Long = 128 << 10;
 
     /// <summary>Places given up, beginning → end; sorted and never overlapping. The second kind was not looked at closely.</summary>
     private readonly SortedList<long, long> _dead = [], _skipped = [];
@@ -133,9 +135,47 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
             Give(buffer);
             return;
         }
+        if (closely && RunBefore(offset, deadOnly: true) is >= Long and var run) { Along(offset, buffer, run); return; }
         int half = Math.Max(Smallest, buffer.Length / 2 / Smallest * Smallest);
         Try(offset, buffer[..half]);
         Try(offset + half, buffer[half..]);
+    }
+
+    /// <summary>
+    /// Follows a long dead zone to its end. Only the last sector of every step is tried; when the drive gives it, the edge lies in
+    /// that step and is found by halving. Sound places shorter than a step may be passed over, so the steps are short at first.
+    /// </summary>
+    private void Along(long offset, Span<byte> buffer, long run)
+    {
+        for (int at = 0; at < buffer.Length;)
+        {
+            int n = Math.Min(run + at >= Zone ? Coarse : 4 * Smallest, buffer.Length - at), bad = -1, good = (n - 1) / Smallest;
+            if (Gives(offset + at, good, buffer.Slice(at, n)))
+            {
+                while (good - bad > 1) { int middle = (bad + good) / 2; if (Gives(offset + at, middle, buffer.Slice(at, n))) good = middle; else bad = middle; }
+                if (good > 0) GiveUp(offset + at, buffer.Slice(at, good * Smallest));
+                // The first good sector is in the buffer already. Going on behind it ends the run, so this cannot call itself for ever.
+                int next = at + (good + 1) * Smallest;
+                if (next < buffer.Length) Try(offset + next, buffer[next..]);
+                return;
+            }
+            GiveUp(offset + at, buffer.Slice(at, n));
+            at += n;
+        }
+    }
+
+    private void GiveUp(long offset, Span<byte> part)
+    {
+        Mark(_dead, offset, offset + part.Length);
+        Doubt(offset, offset + part.Length);
+        Give(part);
+    }
+
+    private bool Gives(long offset, int piece, Span<byte> all)
+    {
+        int from = piece * Smallest;
+        try { read(offset + from, all.Slice(from, Math.Min(Smallest, all.Length - from))); Went(offset + from); return true; }
+        catch (IOException) { if (!alive()) throw new DriveGoneException(); return false; }
     }
 
     /// <summary>Whether the place is given up, and how far that holds.</summary>
@@ -154,7 +194,7 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
         }
     }
 
-    private long RunBefore(long at)
+    private long RunBefore(long at, bool deadOnly = false)
     {
         lock (_lock)
         {
@@ -162,7 +202,7 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
             for (bool more = true; more;)
             {
                 more = false;
-                foreach (var list in new[] { _dead, _skipped })
+                foreach (var list in deadOnly ? new[] { _dead } : [_dead, _skipped])
                 {
                     int i = After(list, from - 1);
                     if (i > 0 && list.Values[i - 1] >= from && list.Keys[i - 1] < from) { from = list.Keys[i - 1]; more = true; }
