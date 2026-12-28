@@ -28,7 +28,7 @@ public sealed class GpuUse
     public void Add(IEnumerable<(string Instance, double Value)> engines, IEnumerable<(string Instance, double Value)> memory, int game, Func<int, string?> nameOf)
     {
         engines = engines.ToList();
-        var own = engines.Where(e => e.Value > 0 && Process(e.Instance) == game && Card(e.Instance).Length > 0 && Kind(e.Instance) is ("3D" or "Compute"))
+        var own = engines.Where(e => e.Value > 0 && Process(e.Instance) == game && Card(e.Instance).Length > 0 && Draws(e.Instance))
             .GroupBy(e => Card(e.Instance), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, Load: Math.Min(100, g.GroupBy(e => Rest(e.Instance)).Max(x => x.Sum(e => e.Value))))).ToList();
         // A graphics card has several engines that work side by side. Like Task Manager: the busiest one counts.
         var load = engines.Where(e => e.Value > 0).Select(e => (Id: Process(e.Instance), Engine: Rest(e.Instance), e.Value)).Where(e => e.Id > 0 && e.Id != game)
@@ -76,6 +76,11 @@ public sealed class GpuUse
         int at = instance.IndexOf("_luid_", StringComparison.OrdinalIgnoreCase) + 6;
         return at < 6 || at + length > instance.Length ? "" : instance.Substring(at, length);
     }
-    private static string Kind(string instance) => instance.LastIndexOf("engtype_", StringComparison.OrdinalIgnoreCase) is >= 0 and var at ? instance[(at + 8)..].Split('_')[0] : "";
+    /// <summary>The drivers name their engines "3D", "High Priority 3D", "Compute 0", "Graphics_1"; the others copy and play videos.</summary>
+    private static bool Draws(string instance)
+    {
+        int at = instance.LastIndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
+        return at >= 0 && instance.AsSpan(at + 8) is var kind && (kind.EndsWith("3D", StringComparison.OrdinalIgnoreCase) || kind.Contains("Compute", StringComparison.OrdinalIgnoreCase) || kind.StartsWith("Graphics", StringComparison.OrdinalIgnoreCase));
+    }
     private static string Rest(string instance) => instance[(instance.IndexOf('_', 4) + 1)..];
 }

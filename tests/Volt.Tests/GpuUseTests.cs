@@ -57,8 +57,8 @@ public class GpuUseTests
     {
         var use = new GpuUse();
         for (int i = 0; i < 2; i++)
-            use.Add([($"pid_10_luid_{Weak}_phys_0_eng_0_engtype_3D", 80 + i * 10), ($"pid_10_luid_{Weak}_phys_0_eng_3_engtype_VideoDecode", 99),
-                ($"pid_10_luid_{Strong}_phys_0_eng_1_engtype_Copy", 60), ($"pid_10_luid_{Strong}_phys_0_eng_0_engtype_3D", 2), ($"pid_20_luid_{Strong}_phys_0_eng_0_engtype_3D", 50), ("pid_10_broken", 5)], [], game: 10, Name);
+            use.Add([($"pid_10_luid_{Weak}_phys_0_eng_0_engtype_3D", 80 + i * 10), ($"pid_10_luid_{Weak}_phys_0_eng_3_engtype_Video Decode 1", 99),
+                ($"pid_10_luid_{Strong}_phys_0_eng_1_engtype_Copy", 60), ($"pid_10_luid_{Strong}_phys_0_eng_0_engtype_High Priority 3D", 2), ($"pid_20_luid_{Strong}_phys_0_eng_0_engtype_3D", 50), ("pid_10_broken", 5)], [], game: 10, Name);
         Assert.Equal((85d, 2d, 2), (use.GameByCard[Weak], use.GameByCard[Strong], use.GameByCard.Count));
         use.Clear();
         Assert.Empty(use.GameByCard);
@@ -96,6 +96,36 @@ public class GpuUseTests
         db.SaveWrongCard(id, new("a", "b"));
         db.DeleteSession(id);
         Assert.Null(db.LoadWrongCard(id));
+    }
+
+    /// <summary>The card that computes on the processor has no memory of its own, and every Windows has it.</summary>
+    [Fact]
+    public void Direct3D_tells_which_card_has_no_memory_of_its_own()
+    {
+        using var factory = Vortice.DXGI.DXGI.CreateDXGIFactory1<Vortice.DXGI.IDXGIFactory1>();
+        for (uint i = 0; factory.EnumAdapters1(i, out var adapter).Success; i++)
+            using (adapter)
+                if ((adapter.Description1.Flags & Vortice.DXGI.AdapterFlags.Software) != 0)
+                {
+                    var luid = adapter.Description1.Luid;
+                    Assert.True(Volt.Gpu.GpuFeatures.SharesMemory(new($"0x{luid.HighPart:X8}_0x{luid.LowPart:X8}", "software", 0)));
+                    return;
+                }
+        Assert.Fail("no software card");
+    }
+
+    [Fact]
+    public void Nobody_answers_for_a_card_that_is_not_there() => Assert.Null(Volt.Gpu.GpuFeatures.SharesMemory(new("0x7FFFFFFF_0xFFFFFFFF", "", 0)));
+
+    [Fact]
+    public void The_answer_names_both_cards()
+    {
+        var nothing = new BottleneckResult(new Dictionary<Limiter, double>(), 0, Limiter.Other);
+        Assert.False(new Volt.Desktop.ViewModels.StutterPanel(StutterReport.Empty, [], nothing, []).HasLimits);
+        var panel = new Volt.Desktop.ViewModels.StutterPanel(StutterReport.Empty, [], nothing, [], null, new("Radeon Graphics", "RTX 4060"));
+        Assert.True(panel.HasLimits);
+        Assert.Contains("Radeon Graphics", panel.LimitAdvice);
+        Assert.Contains("RTX 4060", panel.LimitAdvice);
     }
 
     [Fact]
