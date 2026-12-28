@@ -68,4 +68,27 @@ public class NetworkReportTests
         Assert.NotEqual("trouble.net." + key, Loc.T("trouble.net." + key));
         Assert.NotEqual("trouble.net." + key + ".text", Loc.T("trouble.net." + key + ".text"));
     }
+
+    /// <summary>"Stuck at 100 Mbps" is asked again and again (superuser.com/questions/1564447, 1911126); pings are fine all the while.</summary>
+    [Fact]
+    public void A_cable_that_runs_slower_than_the_card_can_is_told()
+    {
+        var slow = Fine with { LinkMbit = 100, CardMbit = 1000 };
+        Assert.Equal("slowCable", Key(slow));
+        Assert.Equal("slowSet", Key(slow with { LinkFixed = true }));
+        Assert.Equal("fine", Key(slow with { LinkMbit = 1000 }));
+        Assert.Equal("fine", Key(slow with { CardMbit = 100 })); // an old card can do no more
+        Assert.Equal("fine", Key(slow with { CardMbit = 0 }));
+        Assert.Equal("fine", Key(slow with { Wireless = true }));
+        Assert.Equal("homeCable", Key(slow with { Router = NetworkPath.Of(Enumerable.Repeat(1.0, 80), 100), Outside = NetworkPath.Of(Enumerable.Repeat(40.0, 80), 100) })); // lost packets are worse
+        foreach (string key in new[] { "slowCable", "slowSet" }) Assert.NotEqual("trouble.net." + key + ".text", Volt.Desktop.Infrastructure.Loc.T("trouble.net." + key + ".text"));
+    }
+
+    [Fact]
+    public void The_driver_tells_what_the_card_can_do()
+    {
+        Assert.Equal((1000.0, false), Volt.Windows.Network.NetworkCheck.Speeds(["0", "1", "2", "3", "4", "6"], "0"));
+        Assert.Equal((2500.0, true), Volt.Windows.Network.NetworkCheck.Speeds(["0", "4", "6", "2500"], "4"));
+        Assert.Equal((0.0, false), Volt.Windows.Network.NetworkCheck.Speeds([], null));
+    }
 }

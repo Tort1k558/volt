@@ -41,8 +41,9 @@ public static class NetworkCheck
         var (server, ms) = await through;
         // The tunnel is compared with the same server when that answers, otherwise with the nearest one.
         var best = server >= 0 && paths[server].Answers ? paths[server] : paths.Where(p => p.Answers).OrderBy(p => p.Lost).ThenBy(p => p.Median).FirstOrDefault() ?? paths[0];
+        var (most, set) = CardSpeed(real.Id);
         return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, await names,
-            (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program);
+            (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set };
     }
 
     /// <summary>Own address on the way Windows would take to the internet. Connecting a datagram socket sends nothing.</summary>
@@ -76,6 +77,33 @@ public static class NetworkCheck
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return false;
+    }
+
+    /// <summary>What the driver of the card offers under "Speed & Duplex". Its numbers are the same for every maker.</summary>
+    internal static (double Most, bool Fixed) CardSpeed(string id)
+    {
+        try
+        {
+            const string cards = @"SYSTEM\CurrentControlSet\Control\Class\{4D36E972-E325-11CE-BFC1-08002BE10318}";
+            using var all = Registry.LocalMachine.OpenSubKey(cards);
+            foreach (string name in all?.GetSubKeyNames() ?? [])
+                try
+                {
+                    using var card = all!.OpenSubKey(name);
+                    if (card?.GetValue("NetCfgInstanceId") as string != id) continue;
+                    using var choices = card.OpenSubKey(@"Ndi\params\*SpeedDuplex\enum");
+                    return Speeds(choices?.GetValueNames() ?? [], card.GetValue("*SpeedDuplex") as string);
+                }
+                catch (System.Security.SecurityException) { /* one of the subkeys is closed to everybody */ }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return (0, false);
+    }
+
+    internal static (double Most, bool Fixed) Speeds(IEnumerable<string> choices, string? chosen)
+    {
+        static double Of(string? n) => n switch { "1" or "2" => 10, "3" or "4" => 100, "5" or "6" => 1000, "7" => 10_000, "2500" or "5000" => double.Parse(n, System.Globalization.CultureInfo.InvariantCulture), _ => 0 };
+        return (choices.Select(Of).DefaultIfEmpty().Max(), Of(chosen) > 0);
     }
 
     // ---- pings through a given card ----
