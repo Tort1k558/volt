@@ -85,10 +85,10 @@ public class NeighboursTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var card = new Card(200);
         for (uint i = 0; i < 6; i++) card.Write(Row(10 + i * 10, 10), (int)i + 10); // 10..69, of which the second and the fourth go
-        var late = card.Write([.. Row(20, 10), .. Row(40, 5)], 30);
+        var late = card.Write([.. Row(40, 10), .. Row(20, 5)], 30); // the rest lies before the beginning
         // Both of these are older than the photo that lies on top of them.
-        card.Files.Add(new(23, 9000, "txt", Day));
-        card.Files.Add(new(42, 5000, "txt", Day));
+        card.Files.Add(new(22, 9000, "txt", Day));
+        card.Files.Add(new(45, 5000, "txt", Day));
         Assert.Equal(late, card.Of(card.Solve(), 6));
     }
 

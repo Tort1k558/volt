@@ -185,8 +185,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { fs: fat32, unit: '4096', least: 90 }
-          - { fs: fat32, unit: '16K', least: 94 }
+          - { fs: fat32, unit: '4096', least: 93 }
+          - { fs: fat32, unit: '16K', least: 97 }
           - { fs: exfat, unit: '32K', least: 99.5 }
           - { fs: ntfs, unit: '4096', least: 97 }
     steps:
