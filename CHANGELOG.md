@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - File recovery by content: archives with a part of more than 256 MB were lost when they had been written in one go, as macOS, browsers and cloud services do. Their ends are collected on the way now and tell where each begins.
+- File recovery by content: films, archives and mailboxes longer than 8 GB were not found. The free room is mapped once now instead of anew for every file.
 
 ## [1.0.0-beta.6] — 2026-12-28
 

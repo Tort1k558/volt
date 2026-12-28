@@ -246,6 +246,9 @@ public static partial class FileCheck
         "ole" => Ole2(r)?.End, "rar" => Rar(r), "rtf" => Rtf(r), "psd" => Photoshop(r), "asf" => Windowsmedia(r), "mpg" => Program(r), "mp3" => Mp3(r), "ogg" => Ogg(r), "pst" => Outlook(r), _ => null,
     };
 
+    /// <summary>Kinds of files that are often longer than 8 GB.</summary>
+    public static bool MayBeHuge(string format) => format is "mp4" or "mkv" or "avi" or "ts" or "asf" or "zip" or "pst";
+
     /// <summary>Length of a file that begins at the start of the stream, or null when its structure does not reach an end.</summary>
     public static long? Measure(string format, Stream stream, CancellationToken token = default, IEnumerable<long>? ends = null)
     {
