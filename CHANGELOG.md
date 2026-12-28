@@ -8,6 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - File recovery by content: MPG films, RAR and 7z archives longer than 8 GB came back in pieces or not at all.
 - File recovery: a 7z archive whose end had been overwritten was called whole. The checksum of its list of contents is compared now.
+- File recovery: what was left of a long MKV or AVI film was called whole. It is called damaged now, and the rest can still be saved.
 
 ## [1.0.0-beta.8] — 2026-12-28
 

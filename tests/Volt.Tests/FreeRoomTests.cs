@@ -30,13 +30,15 @@ public class FreeRoomTests
         public override bool CanRead => true;
         public override bool CanSeek => true;
         public override bool CanWrite => false;
-        public override long Length => length;
+        private long _end = length;
+        public void SetEnd(long end) => _end = end;
+        public override long Length => _end;
         public override long Position { get; set; }
         public override void Flush() { }
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
         public override int Read(Span<byte> buffer)
         {
-            int n = (int)Math.Min(buffer.Length, length - Position);
+            int n = (int)Math.Min(buffer.Length, _end - Position);
             if (n <= 0) return 0;
             buffer[..n].Clear();
             foreach (var (at, data) in pieces)
@@ -44,7 +46,7 @@ public class FreeRoomTests
             Position += n;
             return n;
         }
-        public override long Seek(long offset, System.IO.SeekOrigin origin) => Position = origin switch { System.IO.SeekOrigin.Begin => offset, System.IO.SeekOrigin.Current => Position + offset, _ => length + offset };
+        public override long Seek(long offset, System.IO.SeekOrigin origin) => Position = origin switch { System.IO.SeekOrigin.Begin => offset, System.IO.SeekOrigin.Current => Position + offset, _ => _end + offset };
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
@@ -123,5 +125,47 @@ public class FreeRoomTests
         Assert.Equal(32 + 1000 + list.Length, FileCheck.Measure("7z", new System.IO.MemoryStream(archive)));
         archive[32 + 1000 + 1] ^= 1;
         Assert.Null(FileCheck.Measure("7z", new System.IO.MemoryStream(archive)));
+    }
+
+    [Fact]
+    public void What_is_left_of_a_long_recording_is_not_called_whole()
+    {
+        var (whole, ends) = Recording(12, 12);
+        whole.SetEnd(ends[^1]);
+        Assert.True(FileCheck.Complete("mkv", whole));
+        var (cut, some) = Recording(30, 3);
+        cut.SetEnd(some[2]);
+        Assert.False(FileCheck.Complete("mkv", cut));
+    }
+
+    /// <summary>As FFmpeg writes them: the header points to an index in every part of the film.</summary>
+    private static byte[] LongAvi(out int second)
+    {
+        static byte[] Chunk(string name, byte[] data) => [.. System.Text.Encoding.ASCII.GetBytes(name), .. BitConverter.GetBytes(data.Length), .. data, .. new byte[data.Length & 1]];
+        static byte[] List(string kind, string name, params byte[][] parts) => Chunk(kind, [.. System.Text.Encoding.ASCII.GetBytes(name), .. parts.SelectMany(p => p)]);
+        static byte[] Film(long one, long two)
+        {
+            byte[] index = [4, 0, 0, 0, .. BitConverter.GetBytes(2), .. "00dc"u8, .. new byte[12], .. BitConverter.GetBytes(one), .. new byte[8], .. BitConverter.GetBytes(two), .. new byte[8]];
+            byte[] pictures = Chunk("00dc", new byte[2000]), places = Chunk("ix00", new byte[32]);
+            byte[] first = List("RIFF", "AVI ", List("LIST", "hdrl", Chunk("avih", new byte[56]), List("LIST", "strl", Chunk("strh", new byte[56]), Chunk("indx", index))), List("LIST", "movi", pictures, places), Chunk("idx1", new byte[16]));
+            return [.. first, .. List("RIFF", "AVIX", List("LIST", "movi", pictures, places))];
+        }
+        var draft = Film(0, 0);
+        int a = draft.AsSpan().IndexOf("ix00"u8);
+        second = draft.AsSpan().LastIndexOf("ix00"u8);
+        return Film(a, second);
+    }
+
+    [Fact]
+    public void A_long_avi_with_a_part_overwritten_is_not_called_whole()
+    {
+        var film = LongAvi(out int second);
+        Assert.Equal(film.Length, FileCheck.Measure("avi", new System.IO.MemoryStream(film)));
+        Assert.True(FileCheck.Complete("avi", new System.IO.MemoryStream(film)));
+        film.AsSpan(second - 500, 540).Fill(0xA7);
+        Assert.False(FileCheck.Complete("avi", new System.IO.MemoryStream(film)));
+        var other = LongAvi(out _);
+        other.AsSpan(other.AsSpan().IndexOf("idx1"u8) - 100, 120).Fill(0xA7);
+        Assert.False(FileCheck.Complete("avi", new System.IO.MemoryStream(other)));
     }
 }

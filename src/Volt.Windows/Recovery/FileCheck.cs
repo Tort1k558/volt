@@ -167,7 +167,15 @@ public static partial class FileCheck
         if (format == "ogg") return Measure(format, stream) is { } end && end >= stream.Length * 0.99 ? true : HeaderFits(extension, head) == true ? false : null;
         if (format == "raf") return Measure(format, stream) is null ? false : null;
         if (format is null || !Structured.Contains(format)) return null;
-        return Measure(format, stream) is not null;
+        if (Measure(format, stream) is not { } measured) return false;
+        try
+        {
+            if (format == "avi") return AviIntact(new Reader(stream), measured);
+            // A long one is offered as far as it is there; its header still knows how long it was.
+            if (format == "mkv") { Mkv(new Reader(stream), out long told); return told <= stream.Length; }
+        }
+        catch (EndOfStreamException) { return false; }
+        return true;
     }
 
     private static readonly HashSet<string> Structured = ["jpg", "png", "gif", "webp", "wav", "avi", "mp4", "7z", "mkv", "sqlite", "bmp"];
@@ -669,6 +677,36 @@ public static partial class FileCheck
         catch (EndOfStreamException) { return end; }
     }
 
+    /// <summary>
+    /// Whether the parts of an AVI are where the film says: the index behind the pictures, and in a long film the index of every part, to
+    /// which the header points. Null when it says nothing. The pictures themselves are not read, that would take as long as saving.
+    /// </summary>
+    private static bool? AviIntact(Reader r, long end)
+    {
+        long first = Math.Min(end, 8L + r.UInt(4));
+        bool? Look(long from, long to)
+        {
+            for (long at = from; at + 8 <= to;)
+            {
+                string name = r.Text(at, 4);
+                if (name == "\0\0\0\0") return true; // room that a camera has left
+                if (name.Any(c => c is < ' ' or > '~')) return false;
+                long inside = at + 8, next = inside + r.UInt(at + 4);
+                if (name == "LIST" && r.Text(inside, 4) is "hdrl" or "strl" && Look(inside + 4, Math.Min(next, to)) == false) return false;
+                if (name == "indx" && r[inside + 3] == 0 && r[inside] == 4) // points to indexes
+                    for (long i = 0, n = Math.Min(r.UInt(inside + 4), 4096); i < n && inside + 24 + i * 16 + 16 <= next; i++)
+                    {
+                        long place = r.Long(inside + 24 + i * 16);
+                        if (place > 0 && (place + 8 > end || r.Text(place, 2) != "ix" && r.Text(place + 2, 2) != "ix")) return false;
+                    }
+                at = next + (next & 1);
+                if (at > to + 1) return null;
+            }
+            return true;
+        }
+        return Look(12, first);
+    }
+
     /// <summary>How far the packets go on in step. Such a film may end anywhere and can still be played.</summary>
     /// <param name="everyOne">Looks at every packet; otherwise at some in every MB, which is enough to find the end of a file.</param>
     private static long? Packets(Reader r, bool everyOne)
@@ -692,8 +730,12 @@ public static partial class FileCheck
         return good < 500 ? null : edge > end - size ? edge : end;
     }
 
-    private static long? Mkv(Reader r)
+    private static long? Mkv(Reader r) => Mkv(r, out _);
+
+    /// <param name="told">The length the header tells, 0 when it was never filled in.</param>
+    private static long? Mkv(Reader r, out long told)
     {
+        told = 0;
         (long Value, int Bytes) Number(long at)
         {
             byte first = r[at];
@@ -710,6 +752,7 @@ public static partial class FileCheck
         if (header < 0 || r.Big(segment) != 0x18538067) return null;
         var (size, m) = Number(segment + 4);
         long whole = size >= 0 ? segment + 4 + m + size : -1;
+        told = Math.Max(0, whole);
         if (whole >= 0 && whole <= 8L << 30) return whole;
         // Broken off while it was recorded: the length was never filled in. Its blocks are followed as far as they go. The same for
         // very long ones: when the rest was overwritten, the header still tells the full length.
