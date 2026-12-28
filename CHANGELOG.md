@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Health check: which programs, drivers and services keep the PC from falling asleep at this moment. Windows tells it to administrators only.
+
 ## [1.0.0-beta.17] — 2026-12-29
 
 ### Added

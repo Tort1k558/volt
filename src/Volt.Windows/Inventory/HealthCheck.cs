@@ -52,6 +52,7 @@ public static class HealthCheck
             Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")), "crashes");
         Try(() => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");
         Try(() => Woken(items, WakeUps.Judge(WakeUps.Read())), "power");
+        Try(() => Awake(items, StayAwake.Now()), "power");
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
         Try(() => Firmware(items, BootPerformance.FirmwareSeconds()));
@@ -289,6 +290,12 @@ public static class HealthCheck
     internal static void Woken(List<HealthItem> items, Waker? w)
     {
         if (w is not null) items.Add(new("power", "wake." + w.Kind, HealthLevel.Warning, w.Name, w.Times.ToString(CultureInfo.InvariantCulture), w.LastUtc.ToLocalTime().ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)));
+    }
+
+    internal static void Awake(List<HealthItem> items, List<string>? names)
+    {
+        if (names is null) items.Add(new("power", "awake.needsAdmin", HealthLevel.NotChecked));
+        else if (names.Count > 0) items.Add(new("power", "awake.kept", HealthLevel.Info, string.Join(", ", names.Take(4))));
     }
 
     private static void Uptime(List<HealthItem> items)

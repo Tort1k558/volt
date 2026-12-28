@@ -2564,5 +2564,10 @@
   "health.wake.network.advice": "Device Manager, network card, Power Management: allow only a magic packet to wake the computer, or do not allow it at all.",
   "health.wake.device.title": "The PC wakes up again right after falling asleep: {1} times in two weeks",
   "health.wake.device.detail": "Windows names the device {0}, last on {2}. Behind a USB hub it is mostly the mouse: a small movement is enough.",
-  "health.wake.device.advice": "Device Manager, Mice, your mouse, Power Management: do not allow it to wake the computer. The keyboard and the power button still can."
+  "health.wake.device.advice": "Device Manager, Mice, your mouse, Power Management: do not allow it to wake the computer. The keyboard and the power button still can.",
+  "health.awake.kept.title": "Right now the PC cannot fall asleep by itself: {0}",
+  "health.awake.kept.detail": "These programs or drivers have asked Windows to stay awake. While a film, music or a download runs this is right.",
+  "health.awake.kept.advice": "If nothing of that kind is running, close the program or the browser tab that plays something. For a sound device look which program still uses it.",
+  "health.awake.needsAdmin.title": "Not checked: what keeps the PC from falling asleep",
+  "health.awake.needsAdmin.detail": "Windows tells this to administrators only."
 }
