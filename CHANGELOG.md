@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Updates: behind a VPN or a provider that gives many people one address, GitHub refused the question for a new version with "403". Volt reads the feed of releases then.
+
 ## [1.0.0-beta.12] — 2026-12-28
 
 ### Fixed
