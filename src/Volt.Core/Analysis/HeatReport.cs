@@ -22,19 +22,22 @@ public sealed record HeatReport(double Cpu, double Gpu, double CpuLoad, double G
         : !(CpuLoad >= 60 || GpuLoad >= 60) ? Cpu >= 80 || Gpu >= 90 ? "warm" : "idle"
         : double.IsNaN(Cpu) || double.IsNaN(Gpu) ? "partly" : "fine";
 
-    public static HeatReport Of(SessionData data)
+    /// <param name="threads">Logical processors of the PC the data come from; 0 = this one.</param>
+    public static HeatReport Of(SessionData data, int threads = 0)
     {
         double Highest(MetricRole role, long window) => data.Series.Where(s => s.Metric.Role == role).Select(s => Lasting(s, window)).Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max();
         double gpu = Highest(MetricRole.GpuHotspot, HeatWindowMs);
         if (double.IsNaN(gpu)) gpu = Highest(MetricRole.GpuTemperature, HeatWindowMs);
         var t = data.FrameOffsetsMs;
-        return new(Highest(MetricRole.CpuTemperature, HeatWindowMs), gpu, Highest(MetricRole.CpuLoadTotal, LoadWindowMs), Highest(MetricRole.GpuLoad, LoadWindowMs), t.Length > 1 ? (t[^1] - t[0]) / 60_000.0 : 0) { CpuAtRest = AtRest(data) };
+        return new(Highest(MetricRole.CpuTemperature, HeatWindowMs), gpu, Highest(MetricRole.CpuLoadTotal, LoadWindowMs), Highest(MetricRole.GpuLoad, LoadWindowMs), t.Length > 1 ? (t[^1] - t[0]) / 60_000.0 : 0) { CpuAtRest = AtRest(data, threads > 0 ? threads : Environment.ProcessorCount) };
     }
 
     /// <summary>Middle temperature of the processor while neither it nor a graphics card had work. The first minutes of each rest are left out: heat needs time to go.</summary>
-    private static double AtRest(SessionData data)
+    private static double AtRest(SessionData data, int threads)
     {
-        const double quiet = 25;
+        // Less than one busy thread: a quarter of a processor with 16 cores are four of them at full speed, and they may be hot.
+        double quiet = Math.Min(10, 100.0 / threads);
+        const double quietCard = 25;
         const long cooling = 180_000, enough = 60_000;
         if (data.Series.FirstOrDefault(s => s.Metric.Role == MetricRole.CpuLoadTotal) is not { Count: > 1 } load) return double.NaN;
         var cards = data.Series.Where(s => s.Metric.Role == MetricRole.GpuLoad && s.Count > 0).ToList();
@@ -43,8 +46,8 @@ public sealed record HeatReport(double Cpu, double Gpu, double CpuLoad, double G
         for (int i = 0; i < load.Count; i++)
         {
             // A gap in the readings, for example sleep, ends a rest as well: nobody knows what happened then.
-            bool rest = load.S[i] == SampleStatus.Ok && load.V[i] < quiet && (i == 0 || load.T[i] - load.T[i - 1] <= 30_000)
-                && !cards.Any(c => At(c, load.T[i]) >= quiet);
+            bool rest = load.S[i] == SampleStatus.Ok && Around(load, i) < quiet && (i == 0 || load.T[i] - load.T[i - 1] <= 30_000)
+                && !cards.Any(c => At(c, load.T[i]) >= quietCard);
             if (rest && since < 0) since = load.T[i];
             if (since >= 0 && (!rest || i == load.Count - 1))
             {
@@ -59,6 +62,15 @@ public sealed record HeatReport(double Cpu, double Gpu, double CpuLoad, double G
             var v = Enumerable.Range(0, s.Count).Where(i => s.S[i] == SampleStatus.Ok && double.IsFinite(s.V[i]) && rests.Any(r => s.T[i] >= r.From && s.T[i] <= r.To)).Select(i => s.V[i]).Order().ToArray();
             return v.Length < 10 ? double.NaN : v[v.Length / 2];
         }).Where(double.IsFinite).DefaultIfEmpty(double.NaN).Max();
+    }
+
+    /// <summary>Average of the last half minute, so that a moment of work does not end a rest.</summary>
+    private static double Around(Series s, int at)
+    {
+        double sum = 0;
+        int count = 0;
+        for (int i = at; i >= 0 && s.T[at] - s.T[i] <= LoadWindowMs; i--) if (s.S[i] == SampleStatus.Ok && double.IsFinite(s.V[i])) { sum += s.V[i]; count++; }
+        return count == 0 ? double.NaN : sum / count;
     }
 
     /// <summary>The last value known at that time; NaN when there is none.</summary>
