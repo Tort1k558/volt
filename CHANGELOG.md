@@ -3,11 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.8] — 2026-12-28
 
 ### Fixed
 - **File recovery by content could go on for hours, a fault of 1.0.0-beta.7:** in a TS film longer than 8 GB every piece was taken for the beginning of another film and measured again.
 - File recovery from a drive whose file system nobody can tell (RAW): a long TS film could mislead the guess where files begin. Its own beginning was lost then, and files beside it could be missed.
+
+### Tested
+- Recordings made by FFmpeg, whose writer OBS uses for MKV: MKV, AVI, TS and WMV of 9.3 GB each come back byte for byte. With 1.0.0-beta.7 the search in the TS one had not ended after 15 minutes; now it takes one.
+
+### По-русски
+- **Исправлена ошибка беты 7:** поиск по содержимому мог идти часами, если на диске лежал фильм TS длиннее 8 ГБ (например, запись с ТВ-тюнера).
+- **Диски RAW:** длинный фильм TS сбивал Volt с толку, где начинаются файлы. Терялось начало самого фильма, могли пропасть и файлы рядом.
 
 ## [1.0.0-beta.7] — 2026-12-28
 
