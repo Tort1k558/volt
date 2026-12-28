@@ -2555,5 +2555,14 @@
   "health.display.chroma.detail": "Neighbouring dots share their color. In films nobody sees that, but letters and thin lines get colored edges and look blurred.",
   "health.display.chroma.advice": "In the settings of the graphics driver choose RGB or YCbCr 4:4:4 as the color format. If they are missing there, the cable or the port cannot carry that much: take a better one, or lower the refresh rate.",
   "limits.card.title": "The game ran on the wrong graphics card",
-  "limits.card.text": "It used the one inside the processor ({0}), while {1} had nothing to do. Settings, System, Display, Graphics: add the game and choose \"High performance\". On a desktop PC also check that the monitor is plugged into the graphics card and not into the motherboard."
+  "limits.card.text": "It used the one inside the processor ({0}), while {1} had nothing to do. Settings, System, Display, Graphics: add the game and choose \"High performance\". On a desktop PC also check that the monitor is plugged into the graphics card and not into the motherboard.",
+  "health.wake.timer.title": "The PC wakes up by itself: {1} times in two weeks",
+  "health.wake.timer.detail": "Windows had set an alarm for it: {0}. Last on {2}.",
+  "health.wake.timer.advice": "Control Panel, Power Options, Change plan settings, Change advanced power settings, Sleep, Allow wake timers: Disable. Updates and backups then wait until you use the PC.",
+  "health.wake.network.title": "The network wakes the PC: {1} times in two weeks",
+  "health.wake.network.detail": "Woken by the network card {0}, last on {2}. Other devices at home may address the PC and do not know that it sleeps.",
+  "health.wake.network.advice": "Device Manager, network card, Power Management: allow only a magic packet to wake the computer, or do not allow it at all.",
+  "health.wake.device.title": "The PC wakes up again right after falling asleep: {1} times in two weeks",
+  "health.wake.device.detail": "Windows names the device {0}, last on {2}. Behind a USB hub it is mostly the mouse: a small movement is enough.",
+  "health.wake.device.advice": "Device Manager, Mice, your mouse, Power Management: do not allow it to wake the computer. The keyboard and the power button still can."
 }
