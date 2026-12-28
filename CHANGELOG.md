@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.15] — 2026-12-28
 
 ### Added
 - Crashes: when a program or an update has asked for the last restart, Volt says who it was and when. Nothing had crashed then.
@@ -11,6 +11,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Recovery from FAT32: of two deleted folders that had grown at the same time, one could get the end of the other, and the files at its own end were missing. The end of a folder is also looked for before its beginning now, and a list that no folder claims is no longer dropped.
+
+### Tested
+- Ordinary deletion on FAT32, 4550 whole files on real drives of Windows, compared byte by byte: with clusters of 4 KB 4326 came back before and about 4490 now, with 16 KB 4354 before and about 4547 now. NTFS and exFAT gave everything back before and still do.
+- A program on a server that really asked Windows for a restart, and one that really stopped responding: both are named.
+- Not tested: a restart by a real update of Windows, and an old stick or card that was used for years.
+
+### По-русски
+- **Восстановление с флешек и карт FAT32:** после обычного удаления не находилось около 200 целых файлов из 4550, теперь на кластерах 16 КБ не находятся единицы, на 4 КБ около 60. Volt терял конец списка папки.
+- **«Сбои» показывают, кто запросил последнюю перезагрузку:** обновление Windows или программа.
+- **«Сбои» показывают, какие программы не отвечали** за последние 30 дней.
 
 ## [1.0.0-beta.14] — 2026-12-28
 
