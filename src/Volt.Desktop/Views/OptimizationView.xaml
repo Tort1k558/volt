@@ -99,6 +99,7 @@
                         <StackPanel>
                             <TextBlock Text="{Binding BootTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             <TextBlock Text="{Binding BootText}" Style="{StaticResource Body}" Margin="0,4,0,0" Visibility="{Binding BootText, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding FirmwareText}" Style="{StaticResource Body}" Margin="0,4,0,0" Visibility="{Binding FirmwareText, Converter={StaticResource Visible}}"/>
                         </StackPanel>
                     </Border>
                     <TextBlock DockPanel.Dock="Top" Text="{i:T opt.startup.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,4"/>

@@ -286,7 +286,7 @@ public sealed class OptimizationViewModel : PageViewModel
         foreach (var row in items.Select(i => new StartupRow(i, this, boot?.Degraders.Where(d => d.BelongsTo(i.DisplayName, i.Command)).ToList() ?? []))
                      .OrderByDescending(r => r.Enabled).ThenByDescending(r => r.Worst)) StartupRows.Add(row);
         _boot = boot;
-        foreach (string p in new[] { nameof(BootTitle), nameof(BootText) }) Raise(p);
+        foreach (string p in new[] { nameof(BootTitle), nameof(BootText), nameof(FirmwareText) }) Raise(p);
         StartupChanged();
     }
 
@@ -296,6 +296,9 @@ public sealed class OptimizationViewModel : PageViewModel
     /// <summary>How long the PC takes to start, as Windows measured it.</summary>
     public string BootTitle => _boot is null ? Loc.T(_loaded || Elevated ? "boot.noData" : "boot.needsAdmin") : LastBoots is not { Count: > 0 } b ? Loc.T("boot.noData")
         : Loc.F("boot.title", Median(b.Select(x => x.MainPathSeconds)).ToString("0", Loc.Instance.Localizer.Culture), Median(b.Select(x => x.PostBootSeconds)).ToString("0", Loc.Instance.Localizer.Culture));
+    /// <summary>The part before Windows, which no list of programs explains.</summary>
+    public string FirmwareText => Volt.Windows.Inventory.BootPerformance.FirmwareSeconds() is { } s
+        ? Loc.F(s >= Volt.Windows.Inventory.BootPerformance.SlowFirmware ? "boot.firmware.slow" : "boot.firmware.fine", s.ToString("0", Loc.Instance.Localizer.Culture)) : "";
     public string BootText
     {
         get

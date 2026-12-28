@@ -36,6 +36,23 @@ public static class BootPerformance
 {
     private const string Log = "Microsoft-Windows-Diagnostics-Performance/Operational";
 
+    /// <summary>
+    /// What the BIOS needed at the last start, before Windows began to load; the Task Manager calls it "last BIOS time". A new PC may
+    /// spend a minute there, and Windows counts none of it. Null when the BIOS does not tell. Needs no administrator rights.
+    /// </summary>
+    public static double? FirmwareSeconds()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power");
+            return Firmware(key?.GetValue("FwPOSTTime"));
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
+    }
+
+    internal static double? Firmware(object? ms) => ms is int and > 0 and < 900_000 and var n ? n / 1000.0 : null;
+    public const double SlowFirmware = 30;
+
     public static (List<BootRecord> Boots, List<BootDegrader> Degraders)? Read(int days = 60)
     {
         try
