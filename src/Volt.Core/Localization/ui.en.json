@@ -2508,5 +2508,14 @@
   "error.noAnswer": "no connection to the site; check the internet connection, VPN and firewall",
   "error.site": "the site refused with error {0}; try again later",
   "dbusy.slow": "The drive itself answers slowly: {0} ms for each request, where a sound SSD needs a fraction of one. Closing programs will hardly help. After a lot of writing, simple SSDs slow down for a while. Otherwise make sure that 10–15 % of it is free, update its firmware, and keep a copy of what matters.",
-  "dbusy.driver": "The controller works with the driver {0}, which is not from Microsoft. Such drivers can cause this: look for a newer one on the page of the maker of the PC or motherboard."
+  "dbusy.driver": "The controller works with the driver {0}, which is not from Microsoft. Such drivers can cause this: look for a newer one on the page of the maker of the PC or motherboard.",
+  "health.kernel.driver.title": "A driver holds {0} GB of memory",
+  "health.kernel.driver.detail": "No program shows this memory. Most of it carries the mark \"{1}\", which this driver uses: {2}.",
+  "health.kernel.driver.advice": "Update or remove the program this driver belongs to, then restart the PC.",
+  "health.kernel.tag.title": "Drivers and Windows hold {0} GB of memory",
+  "health.kernel.tag.detail": "No program shows this memory. Most of it carries the mark \"{1}\"; which driver is behind it could not be told.",
+  "health.kernel.tag.advice": "Restart the PC and look again after a few hours. If it grows once more, remove programs installed lately one by one, first of all antivirus, VPN and tuning tools.",
+  "health.kernel.high.title": "Drivers and Windows hold {0} GB of memory",
+  "health.kernel.high.detail": "No program shows this memory, and no single driver stands out.",
+  "health.kernel.high.advice": "Restart the PC and look again after a few hours. If it grows once more, a driver does not give memory back: update the drivers and remove programs installed lately."
 }
