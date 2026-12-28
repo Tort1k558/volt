@@ -94,6 +94,14 @@ internal sealed class GentleReader(GentleReader.Raw read, Func<bool> alive)
     public long Zeros => Interlocked.Read(ref _zeros);
 
     public IReadOnlyList<(long From, long To)> Dead { get { lock (_lock) return _dead.Select(x => (x.Key, x.Value)).ToList(); } }
+    /// <summary>The worst that is known of a range.</summary>
+    public Reading How(long offset, long length)
+    {
+        if (!_any) return Reading.Fine;
+        lock (_lock) return Touches(_dead) ? Reading.Dead : Touches(_skipped) ? Reading.Leapt : Reading.Fine;
+        bool Touches(SortedList<long, long> list) => After(list, offset + length - 1) is > 0 and var i && list.Values[i - 1] > offset;
+    }
+
     /// <summary>Leapt over and not looked at closely yet.</summary>
     public IReadOnlyList<(long From, long To)> Skipped { get { lock (_lock) return _skipped.Select(x => (x.Key, x.Value)).ToList(); } }
     /// <summary>Places known to be dead from an earlier attempt.</summary>

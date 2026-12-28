@@ -22,6 +22,8 @@ internal static class Judgement
         public Header Header;
         /// <summary>Something other than zeros was seen.</summary>
         public volatile bool Content;
+        /// <summary>A place that the drive did not give, or that was leapt over: the zeros there are not those of the file.</summary>
+        public volatile Reading Worst;
     }
 
     public static void Run(LostVolume volume, List<LostFile> files, Dictionary<LostFile, long> claimed, FreeSweep? sweep, int parallel, Action<double> progress, CancellationToken token, int gap = 0)
@@ -54,6 +56,7 @@ internal static class Judgement
         void Judge(in Place p, ReadOnlySpan<byte> data)
         {
             var look = looks[p.File]!;
+            if (volume.Bytes.How(p.Offset, p.Bytes) is not Reading.Fine and var how) { if (how > look.Worst) look.Worst = how; return; }
             if (data.ContainsAnyExcept((byte)0)) look.Content = true;
             if (p.First) look.Header = FileCheck.HeaderFits(files[p.File].Extension, data) switch { true => Header.Fits, false => Header.Differs, _ => Header.Unknown };
         }
@@ -111,6 +114,8 @@ internal static class Judgement
         Parallel.ForEach(single, threads, () => new byte[Sample], (i, _, buffer) =>
         {
             Alone(files[i], looks[i], buffer, Late());
+            if (looks[i] is { Content: false } look)
+                foreach (var e in files[i].Extents) if (e.Offset >= 0 && volume.Bytes.How(e.Offset, e.Length) is var how && how > look.Worst) (look.Worst, look.Header) = (how, Header.Unread);
             Advance(1);
             return buffer;
         }, _ => { });
@@ -119,8 +124,8 @@ internal static class Judgement
         {
             if (looks[i] is not { } look) continue;
             var f = files[i];
-            bool damaged = f.Encrypted || f.Intact < 0.9999, differs = look.Header == Header.Differs;
-            f.Zeros = look.Header != Header.Unread && !look.Content;
+            bool damaged = f.Encrypted || f.Intact < 0.9999 || look.Worst == Reading.Dead, differs = look.Header == Header.Differs;
+            f.Zeros = look.Header != Header.Unread && !look.Content && look.Worst == Reading.Fine;
             f.State = f.Zeros ? LostState.Lost : damaged || differs ? LostState.Damaged : look.Header == Header.Fits && !f.Guessed ? LostState.Whole : LostState.Likely;
         }
         progress(1);

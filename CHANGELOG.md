@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - Health check: which programs, drivers and services keep the PC from falling asleep at this moment. Windows tells it to administrators only.
 
+### Fixed
+- Recovery from drives with damaged places: sound files near such a place were called lost and could not be chosen, because Volt leaps over the zone while it searches and took what it had not read for empty. They are listed as probably whole now and read closely when they are saved.
+
 ## [1.0.0-beta.17] — 2026-12-29
 
 ### Added

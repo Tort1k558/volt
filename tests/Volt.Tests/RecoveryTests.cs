@@ -525,6 +525,46 @@ public class RecoveryTests
         Assert.True(source.Reads <= 3, $"{source.Reads} reads");
     }
 
+    /// <summary>A drive that does not give some places; what Volt leaps over because of them comes as zeros.</summary>
+    private sealed class Sick(byte[] data, long from, long to) : IBlockSource
+    {
+        private readonly GentleReader _reader = new((offset, buffer) =>
+        {
+            if (offset < to && offset + buffer.Length > from) throw new IOException("bad");
+            new MemorySource(data).Read(offset, buffer);
+        }, () => true);
+        public long Length => data.Length;
+        public long BadBytes => _reader.Zeros;
+        public Reading How(long offset, long length) => _reader.How(offset, length);
+        public void Read(long offset, Span<byte> buffer) => _reader.Read(offset, buffer);
+        public void Closely() => _reader.Closely = true;
+        public void Dispose() { }
+    }
+
+    /// <summary>On a card with damaged places ten sound files were called lost, because Volt had not looked at them and took that for empty.</summary>
+    [Theory]
+    [InlineData(false, LostState.Likely)]  // leapt over: it may be fine, and saving looks closely
+    [InlineData(true, LostState.Damaged)]  // the drive does not give it
+    public void What_could_not_be_read_is_not_empty(bool closely, LostState expected)
+    {
+        var fat = new Fat16();
+        fat.Deleted("ANEAR   DAT", 100, 4000);
+        fat.Write(100, Enumerable.Repeat((byte)9, 4000).ToArray());
+        fat.Deleted("ASOUND  DAT", 120, 4000); // read together with the one before
+        fat.Write(120, Enumerable.Repeat((byte)9, 4000).ToArray());
+        fat.Deleted("AEMPTY  DAT", 2000, 4000);
+        long at = LostVolume.Open(new MemorySource(fat.Data)).Deleted(_ => { }, default).Single(f => f.Name == "_NEAR.DAT").Extents[0].Offset;
+        var source = new Sick(fat.Data, at, at + 512);
+        var volume = LostVolume.Open(source);
+        var files = volume.Deleted(_ => { }, default);
+        if (closely) source.Closely();
+        FileRecovery.Assess(volume, files, 1, _ => { }, default);
+        var near = files.Single(f => f.Name == "_NEAR.DAT");
+        Assert.Equal((expected, false), (near.State, near.Zeros));
+        Assert.Equal((LostState.Likely, false), files.Single(f => f.Name == "_SOUND.DAT") is var s ? (s.State, s.Zeros) : default);
+        Assert.Equal((LostState.Lost, true), files.Single(f => f.Name == "_EMPTY.DAT") is var e ? (e.State, e.Zeros) : default);
+    }
+
     [Fact]
     public void Content_in_the_middle_of_a_large_file_is_noticed()
     {

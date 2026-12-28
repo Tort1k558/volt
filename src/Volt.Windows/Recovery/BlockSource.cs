@@ -3,6 +3,16 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Volt.Windows.Recovery;
 
+/// <summary>What became of a place that was asked for.</summary>
+public enum Reading
+{
+    Fine,
+    /// <summary>Leapt over near a damaged zone. It may be perfectly fine, and is looked at closely when a file is saved.</summary>
+    Leapt,
+    /// <summary>The drive does not give it.</summary>
+    Dead,
+}
+
 /// <summary>Bytes of a volume. Only reading exists: nothing in this folder can change the drive that is searched.</summary>
 public interface IBlockSource : IDisposable
 {
@@ -13,6 +23,8 @@ public interface IBlockSource : IDisposable
     /// </summary>
     void Read(long offset, Span<byte> buffer);
     long BadBytes { get; }
+    /// <summary>Whether zeros that were handed out for this place mean anything.</summary>
+    Reading How(long offset, long length) => Reading.Fine;
 }
 
 /// <summary>The drive is no longer there: pulled out, or it has given up.</summary>
@@ -45,6 +57,7 @@ public sealed class ImageSource(string path) : IBlockSource
     private long _bad;
     public long Length => RandomAccess.GetLength(_file);
     public long BadBytes => Interlocked.Read(ref _bad);
+    public Reading How(long offset, long length) => _holes.Any(h => h.From < offset + length && h.To > offset) ? Reading.Dead : Reading.Fine;
     public void Read(long offset, Span<byte> buffer)
     {
         foreach (var (from, to) in _holes) if (Math.Min(to, offset + buffer.Length) - Math.Max(from, offset) is > 0 and var lost) Interlocked.Add(ref _bad, lost);
@@ -104,6 +117,7 @@ public sealed unsafe class VolumeSource : IBlockSource, ICopySource
 
     public long Length { get; }
     public long BadBytes => _reader.Zeros;
+    public Reading How(long offset, long length) => _reader.How(offset, length);
     /// <summary>Set while files are saved: damaged places are then taken apart as finely as possible.</summary>
     public bool Closely { get => _reader.Closely; set => _reader.Closely = value; }
     IReadOnlyList<(long From, long To)> ICopySource.Dead => _reader.Dead;
