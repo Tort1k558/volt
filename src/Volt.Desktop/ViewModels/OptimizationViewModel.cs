@@ -280,13 +280,14 @@ public sealed class OptimizationViewModel : PageViewModel
 
     private async Task LoadStartupAsync()
     {
-        var (items, boot) = await Task.Run(() => (StartupManager.Read(), Volt.Windows.Inventory.BootPerformance.Read()));
+        var (items, boot, shutdown) = await Task.Run(() => (StartupManager.Read(), Volt.Windows.Inventory.BootPerformance.Read(), Volt.Windows.Inventory.ShutdownPerformance.Read()));
+        _shutdown = shutdown;
         StartupRows.Clear();
         // What slows the start comes first, then what starts at all.
         foreach (var row in items.Select(i => new StartupRow(i, this, boot?.Degraders.Where(d => d.BelongsTo(i.DisplayName, i.Command)).ToList() ?? []))
                      .OrderByDescending(r => r.Enabled).ThenByDescending(r => r.Worst)) StartupRows.Add(row);
         _boot = boot;
-        foreach (string p in new[] { nameof(BootTitle), nameof(BootText), nameof(FirmwareText) }) Raise(p);
+        foreach (string p in new[] { nameof(BootTitle), nameof(BootText), nameof(FirmwareText), nameof(ShutdownText) }) Raise(p);
         StartupChanged();
     }
 
@@ -296,6 +297,9 @@ public sealed class OptimizationViewModel : PageViewModel
     /// <summary>How long the PC takes to start, as Windows measured it.</summary>
     public string BootTitle => _boot is null ? Loc.T(_loaded || Elevated ? "boot.noData" : "boot.needsAdmin") : LastBoots is not { Count: > 0 } b ? Loc.T("boot.noData")
         : Loc.F("boot.title", Median(b.Select(x => x.MainPathSeconds)).ToString("0", Loc.Instance.Localizer.Culture), Median(b.Select(x => x.PostBootSeconds)).ToString("0", Loc.Instance.Localizer.Culture));
+    private Volt.Windows.Inventory.ShutdownReport? _shutdown;
+    /// <summary>The other end of the day. Who holds it up is worth a word only when it is slow.</summary>
+    public string ShutdownText => _shutdown is not { Measured: > 0 } s ? "" : Loc.F(s.Slow && s.Culprits.Count > 0 ? "boot.shutdown.by" : "boot.shutdown", s.Seconds.ToString("0", Loc.Instance.Localizer.Culture), string.Join(", ", s.Culprits));
     /// <summary>The part before Windows, which no list of programs explains.</summary>
     public string FirmwareText => Volt.Windows.Inventory.BootPerformance.FirmwareSeconds() is { } s
         ? Loc.F(s >= Volt.Windows.Inventory.BootPerformance.SlowFirmware ? "boot.firmware.slow" : "boot.firmware.fine", s.ToString("0", Loc.Instance.Localizer.Culture)) : "";

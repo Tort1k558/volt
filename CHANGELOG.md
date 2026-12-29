@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Health check and start-up: how long shutting down takes and who holds it up, as Windows has measured it. A setting that wipes the page file at every shutdown, which can take minutes, is told as well.
 - "The PC is slow" on the start page: Volt watches for six seconds and names one cause, whether it is the processor and the program behind it, full memory, a busy drive, drivers or a processor that is stuck. It takes the place of "Drive at 100 %", which is one of its answers and can still be found with Ctrl+K.
 - Laptops, Health check: a charger that is connected and too weak, a battery that has lost 40 % or more of its capacity, and a processor that is stuck far below its ordinary clock (the "0.39 GHz" fault). Volt measures the real clock itself, for a quarter of a second.
 - Laptops, My PC: how many watts flow into the battery or out of it right now.

@@ -69,6 +69,7 @@ public static class HealthCheck
         Try(items => PendingReboot(items, RebootReasons()));
         Try(items => Firmware(items, BootPerformance.FirmwareSeconds()));
         Try(items => Boot(items, BootPerformance.Read()));
+        Try(items => Shutdown(items, ShutdownPerformance.Read(), ShutdownPerformance.WipesPageFile()));
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
         foreach (var extra in ExtraChecks) Try(items => items.AddRange(extra()));
         Try(items => GpuDriverAge(snapshot, items), "graphics");
@@ -333,6 +334,14 @@ public static class HealthCheck
     internal static void Pace(List<HealthItem> items, double measured, double rated)
     {
         if (ProcessorPace.Stuck(measured, rated)) items.Add(new("power", "cpu.slow", HealthLevel.Problem, measured.ToString("0.0#", CultureInfo.InvariantCulture), rated.ToString("0.0#", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Without administrator rights the check of the start already says that the log cannot be read.</summary>
+    internal static void Shutdown(List<HealthItem> items, ShutdownReport? r, bool wipes)
+    {
+        if (r is { Slow: true } && !wipes)
+            items.Add(new("system", r.Culprits.Count > 0 ? "shutdown.slow" : "shutdown.unknown", HealthLevel.Warning, r.Seconds.ToString("0", CultureInfo.InvariantCulture), string.Join(", ", r.Culprits)));
+        if (wipes) items.Add(new("system", "shutdown.pagefile", r is { Slow: true } ? HealthLevel.Warning : HealthLevel.Info));
     }
 
     private static void Uptime(List<HealthItem> items)

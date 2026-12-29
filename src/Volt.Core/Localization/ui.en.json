@@ -2630,5 +2630,16 @@
   "trouble.slow.know.tiworker": "This is Windows installing updates. Let it finish and do not switch the PC off.",
   "trouble.slow.know.searchindexer": "This is the search of Windows reading new files. It ends by itself.",
   "trouble.slow.know.wmiprvse": "This is Windows answering the questions of another program, often a monitoring tool or a tool of the manufacturer. Close such programs one by one.",
-  "search.disk": "The drive is at 100 %"
+  "search.disk": "The drive is at 100 %",
+  "health.shutdown.slow.title": "Shutting down takes about {0} s",
+  "health.shutdown.slow.detail": "Windows has measured it itself. Held up most by: {1}.",
+  "health.shutdown.slow.advice": "Close that program before you shut down, update it or remove it. If it is a service or a driver, look for a new version on the page of its maker.",
+  "health.shutdown.unknown.title": "Shutting down takes about {0} s",
+  "health.shutdown.unknown.detail": "Windows has measured it itself but names no program behind it.",
+  "health.shutdown.unknown.advice": "Close all programs and wait a minute before shutting down. If it is fast then, one of them is behind it: try them one by one.",
+  "health.shutdown.pagefile.title": "Windows wipes the page file at every shutdown",
+  "health.shutdown.pagefile.detail": "That is a security setting. With a large page file it can add minutes to every shutdown.",
+  "health.shutdown.pagefile.advice": "If nobody has set it on purpose, for example your company: open the Local Security Policy, Local Policies, Security Options, and disable \"Shutdown: Clear virtual memory pagefile\".",
+  "boot.shutdown": "Shutting down takes about {0} s.",
+  "boot.shutdown.by": "Shutting down takes about {0} s, held up most by: {1}."
 }
