@@ -3,12 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.23] — 2026-12-29
 
 ### Fixed
 - Recovery: in a small window the names of the found files were cut off or could not be read at all. The preview stands below the list there.
 - Games: in a small window a recording had one line left for its results. The list of recordings stands above it there, and the page scrolls.
 - The wheel of the mouse goes on with the page when a list in it has come to its end.
+
+### Tested
+- Pages filled with data in three window sizes on Windows 11 and Windows Server: 200 000 found files, a recorded game, five blue screens, the start-up list. Of the found files only the rows that are seen are built, so memory stays as it was.
+- The wheel over the list of found files in a running window: the list moves first, the page when the list has come to its end.
+- Not tested: a real mouse, and a large picture in the preview below the list.
+
+### По-русски
+- **«Восстановление» в небольшом окне:** имена найденных файлов было не прочитать. Теперь они видны целиком, а просмотр файла стоит под списком.
+- **«Игры» в небольшом окне:** итогам записи оставалась одна строка. Теперь список записей стоит сверху, итоги под ним во всю ширину, страница прокручивается.
+- **Колесо мыши** больше не застревает в конце списка: дальше прокручивается сама страница.
 
 ## [1.0.0-beta.22] — 2026-12-29
 
