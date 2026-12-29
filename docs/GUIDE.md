@@ -81,6 +81,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **Everything is slow?** "Home → The PC is slow" while it happens. In six seconds Volt names the cause: a program, the memory, the drive or drivers. When it is the drive, it finds the program and the folder in 12 more seconds, which needs administrator rights.
 
+**A file or folder cannot be deleted because it is "open in another program"?** "Disk space → File… or Folder…". Volt names the program that is using it. It closes nothing itself.
+
 ## 8. Ask for help on a forum
 
 - **Home → All checks → PC report…** is one HTML file: what matters first, then details and the configuration. It contains no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, cannot be recognised: have a look before you send it.
