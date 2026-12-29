@@ -2646,5 +2646,20 @@
   "health.temp.arm.title": "The temperature of the processor has not been checked",
   "health.temp.arm.detail": "Volt cannot read it on ARM processors.",
   "bench.arm": "This PC has an ARM processor and Windows translates Volt for it. The results show less than the processor can do: compare them only with earlier ones of this PC.",
-  "boot.others": "None of the programs in this list has slowed it down noticeably. Windows blames {0}: these are services, scheduled tasks or parts of other programs, and they cannot be turned off here."
+  "boot.others": "None of the programs in this list has slowed it down noticeably. Windows blames {0}: these are services, scheduled tasks or parts of other programs, and they cannot be turned off here.",
+  "hold.title": "A file or folder cannot be deleted?",
+  "hold.text": "Volt shows which program is using it.",
+  "hold.file": "File…",
+  "hold.folder": "Folder…",
+  "hold.looking": "Asking Windows…",
+  "hold.found": "In use by: {0}",
+  "hold.found.text": "Close it and try again. For example it uses {0}",
+  "hold.explorer": "Explorer: close its windows with this folder. If that does not help, restart it in the Task Manager.",
+  "hold.system": "System is Windows itself: a driver, or somebody has opened it over the network. Restart the PC if it does not let go.",
+  "hold.none": "No program is using it",
+  "hold.none.text": "If it still cannot be deleted, it is usually a matter of permissions: Properties, Security.",
+  "hold.unknown": "Nobody found, but not everything could be checked",
+  "hold.refused": "Windows did not answer about {0}. As administrator Volt sees more.",
+  "hold.partly": "The folder is very large: {0} files and folders were checked in detail. Choose a smaller folder in it.",
+  "search.hold": "Which program is using a file?"
 }

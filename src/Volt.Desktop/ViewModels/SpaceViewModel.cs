@@ -87,8 +87,11 @@ public sealed class SpaceViewModel : PageViewModel
     private long _free, _used, _total;
     private CancellationTokenSource? _work;
 
+    public HoldersPanel Holders { get; }
+
     public SpaceViewModel(MainViewModel main) : base(main)
     {
+        Holders = new HoldersPanel(() => Elevated);
         RefreshCommand = new RelayCommand(() => _ = LoadAsync(), () => !Busy);
         CancelCommand = new RelayCommand(() => _work?.Cancel(), () => _work is not null);
         ActCommand = new RelayCommand(p => { if (p is SpaceAdvice a) _ = ActAsync(a); }, _ => !Busy);
