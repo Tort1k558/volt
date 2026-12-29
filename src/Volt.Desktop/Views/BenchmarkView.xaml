@@ -16,6 +16,7 @@
                 <StackPanel>
                     <TextBlock Text="{i:T nav.benchmark}" Style="{StaticResource PageTitle}"/>
                     <TextBlock Text="{i:T bench.subtitle}" Style="{StaticResource Muted}"/>
+                <TextBlock Text="{Binding ArmNote}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding ArmNote, Converter={StaticResource Visible}}"/>
                 </StackPanel>
             </DockPanel>
             <WrapPanel IsEnabled="{Binding NotRunning}" Margin="0,10,0,0">
