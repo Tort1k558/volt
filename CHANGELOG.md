@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Health check: a USB device that keeps disconnecting and connecting again is named, with the number of times, when Volt runs in the tray. Otherwise the device that was connected last is told, for whoever has just heard the sound.
 - Health check: a write-protected stick, card or drive, and which of the four causes it is: a mark on the drive, a mark on the partition, a setting of this PC, or the drive itself. In the last case the data should be copied at once.
 - Disk space: "A file cannot be deleted, a stick cannot be ejected?" names the program that is in the way, also when that program only runs from there or has loaded a library. For a drive Volt reads what Windows noted when it refused. It closes nothing.
+- Drive speed: the check for a forged size also works on a drive with files. Volt only reads their beginnings and finds the place behind which they are spoiled. Before, everything had to be copied elsewhere first.
 
 ### Fixed
 - Drive speed: the check for a forged size is offered for all USB drives. Before, a "portable SSD" that Windows takes for an ordinary drive had no such button.

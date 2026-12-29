@@ -39,7 +39,7 @@ Most often the first step is the **Memory test**: restart the PC, open nothing e
 2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors.
 3. **Drive speed** tells whether the result is normal for that kind of drive, and names the reason when Windows knows it: a slower connection than the drive can use, or encryption.
 
-**Bought a USB stick or a memory card?** Check it while it is empty: Drive speed → choose it → Check the size. A forged one shows 1 TB, holds 32 GB and spoils the rest without a word. Files deleted from it may be beyond recovery afterwards.
+**Bought a USB stick, a memory card or a "portable SSD"?** Check it while it is empty: Drive speed → choose it → Check the size. A forged one shows 1 TB, holds 32 GB and spoils the rest without a word. If there are files on it already, the same button only reads them and says from which place on they are spoiled. Files deleted from it may be beyond recovery afterwards.
 
 ## 5. Sound crackles, the mouse hitches
 

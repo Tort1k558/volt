@@ -2575,11 +2575,11 @@
   "health.usb.slow.advice": "Plug it into a USB 3 port (often blue or marked SS), without a hub, and push the plug in fully. If that does not help, the cable is made for USB 2.0: take the one that came with the drive.",
   "ds.usb": "This drive can do USB 3 and is connected through USB 2.0, which passes about 40 MB/s. Use a USB 3 port without a hub, or another cable.",
   "ds.size.title": "Is it really that large?",
-  "ds.size.text": "A forged stick shows 1 TB, holds 32 GB and spoils everything beyond that without a word. The check writes marks all over it and takes minutes. The stick has to be empty: a forged one would spoil what lies on it. Deleted files may be beyond recovery afterwards, so bring back what you need first.",
+  "ds.size.text": "A forged drive shows 1 TB, holds 32 GB and silently spoils everything that did not fit. If there are files on it, Volt only reads them and looks where they stop being intact. An empty one is checked fully, with marks all over it: that takes minutes, and deleted files may not come back afterwards.",
   "ds.size.start": "Check the size",
   "ds.size.running": "Writing marks and reading them back. Do not pull the stick out.",
   "ds.size.stopped": "Stopped. The marks have been deleted.",
-  "ds.size.notEmpty": "There are files on this stick. Copy them to another drive, format the stick and check again.",
+  "ds.size.notEmpty": "There are too few photos, videos or documents on it to judge by. For the full check copy the files to another drive, format this one as exFAT and try again.",
   "ds.size.format": "This works with FAT32 and exFAT only. Copy the files to another drive and format the stick as exFAT.",
   "ds.size.ok": "The size is real: {0}",
   "ds.size.ok.text": "All {0} marks came back. This quick check looks at places at equal distances and may miss a rare kind of forgery.",
@@ -2691,5 +2691,12 @@
   "search.usb": "Which USB device keeps making the connect sound?",
   "health.usb.size.title": "{0}: the size of {1} may be forged",
   "health.usb.size.detail": "The drive claims exactly {1}, a round number of the computer world. Real drives nearly always have a crooked one, a little below. This is a suspicion and no proof.",
-  "health.usb.size.advice": "Until it is checked, keep nothing on it that exists nowhere else. Copy the files to another drive, format it as exFAT and press \"Check the size\" on the page Drive speed."
+  "health.usb.size.advice": "Until it is checked, keep nothing on it that exists nowhere else. Press \"Check the size\" on the page Drive speed: files on the drive are only read.",
+  "ds.size.looking": "Reading the beginnings of the files. Nothing is written.",
+  "ds.size.seen-ok": "The files are intact: {0} looked at",
+  "ds.size.seen-ok.text": "The last of them lies at {0}, so at least that much is real. Whether the rest is, only the full check can tell, and for that the drive must be empty and formatted as exFAT.",
+  "ds.size.seen-forged": "This looks like a forgery: after {0} the files are spoiled",
+  "ds.size.seen-forged.text": "Before that place the files are intact, behind it {0} of {1} hold nothing usable, although their names are there. Copy nothing more to this drive, and save from it what still opens.",
+  "ds.size.seen-broken": "Files on this drive are empty inside: {0}",
+  "ds.size.seen-broken.text": "That is {0} of {1} looked at. It may be forged, worn out, or was pulled out too early. Keep nothing on it that exists nowhere else."
 }

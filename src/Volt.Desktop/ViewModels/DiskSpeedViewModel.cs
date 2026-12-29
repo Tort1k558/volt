@@ -66,30 +66,41 @@ public sealed class DiskSpeedViewModel : PageViewModel
     private CapacityResult? _capacity;
     public bool HasStick => Drive?.Stick == true;
     public bool HasCapacity => _capacity is not null;
-    public string CapacityKind => _capacity?.Verdict switch { "ok" => "ok", "forged" => "bad", _ => "warn" };
+    public string CapacityKind => _capacity?.Verdict switch { "ok" or "seen-ok" => "ok", "forged" or "seen-forged" => "bad", _ => "warn" };
     public string CapacityTitle => _capacity is not { } c ? "" : c.Verdict switch
     {
         "ok" => Loc.F("ds.size.ok", ValueFormatter.Bytes(c.Claimed, C)),
         "forged" => Loc.F("ds.size.forged", ValueFormatter.Bytes(c.Good, C), ValueFormatter.Bytes(c.Claimed, C)),
+        "seen-ok" => Loc.F("ds.size.seen-ok", c.Marks),
+        "seen-forged" => Loc.F("ds.size.seen-forged", ValueFormatter.Bytes(c.Good, C)),
+        "seen-broken" => Loc.F("ds.size.seen-broken", c.Failed),
         _ => Loc.T("ds.size.broken"),
     };
-    public string CapacityText => _capacity is not { } c ? "" : c.Verdict == "ok" ? Loc.F("ds.size.ok.text", c.Marks) : Loc.F($"ds.size.{c.Verdict}.text", c.Failed, c.Marks);
+    public string CapacityText => _capacity is not { } c ? "" : c.Verdict == "ok" ? Loc.F("ds.size.ok.text", c.Marks) : c.Verdict == "seen-ok" ? Loc.F("ds.size.seen-ok.text", ValueFormatter.Bytes(c.Good, C)) : Loc.F($"ds.size.{c.Verdict}.text", c.Failed, c.Marks);
     private void RaiseSize() { foreach (string p in new[] { nameof(HasStick), nameof(HasCapacity), nameof(CapacityKind), nameof(CapacityTitle), nameof(CapacityText) }) Raise(p); }
 
     internal async Task CheckSizeAsync()
     {
         if (Drive is not { Stick: true } drive || Running) return;
-        if (drive.FileSystem is not ("FAT32" or "exFAT")) { Status = Loc.T("ds.size.format"); return; }
         using var source = new CancellationTokenSource();
         _run = source;
         _capacity = null;
         Percent = 0;
-        Status = Loc.T("ds.size.running");
         RaiseAll();
         CommandManager.InvalidateRequerySuggested();
-        var work = Task.Run(() => RealCapacity.Run(drive.Letter + "\\", p => Ui(() => Percent = p * 100), source.Token));
-        _work = work;
-        try { _capacity = await work; Status = ""; }
+        try
+        {
+            string root = drive.Letter + "\\";
+            bool empty = await Task.Run(() => RealCapacity.Empty(root));
+            // Marks need a file system that reserves room without writing it; files can be read on any.
+            if (empty && drive.FileSystem is not ("FAT32" or "exFAT")) { Status = Loc.T("ds.size.format"); return; }
+            Status = Loc.T(empty ? "ds.size.running" : "ds.size.looking");
+            void Tell(double p) => Ui(() => Percent = p * 100);
+            var work = Task.Run(() => empty ? RealCapacity.Run(root, Tell, source.Token) : FilesInPlace.Look(root, new DriveInfo(root).TotalSize, Tell, source.Token));
+            _work = work;
+            _capacity = await work;
+            Status = _capacity is null ? Loc.T("ds.size.notEmpty") : "";
+        }
         catch (OperationCanceledException) { Status = Loc.T("ds.size.stopped"); }
         catch (NotEmptyException) { Status = Loc.T("ds.size.notEmpty"); }
         catch (Exception ex) { Status = Loc.F("ds.failed", ex.Message); }
@@ -103,12 +114,12 @@ public sealed class DiskSpeedViewModel : PageViewModel
     }
 
     /// <summary>A pretended stick for design checks; no drive is touched.</summary>
-    public void ShowStick()
+    public void ShowStick(bool seen = false)
     {
         Drives = [new("E:", "Generic Flash Disk", "USB", "", 999_900_000_000) { Stick = true, FileSystem = "exFAT" }];
         Raise(nameof(Drives));
         Drive = Drives[0];
-        _capacity = new(1_000_000_000_000, 31_000_000_000, 234, 226, "forged");
+        _capacity = seen ? new(1L << 40, 22_700_000_000, 1840, 1791, "seen-forged") : new(1_000_000_000_000, 31_000_000_000, 234, 226, "forged");
         RaiseSize();
     }
     public string[] Sizes => [ValueFormatter.Bytes(1L << 30, C), ValueFormatter.Bytes(4L << 30, C)];
