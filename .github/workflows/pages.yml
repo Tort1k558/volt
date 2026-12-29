@@ -69,6 +69,12 @@ jobs:
           foreach ($page in 'drivers', 'optimization', 'system', 'sensors') { foreach ($size in '900x560', '600x700') { $wide = $texts["1280x800 $page"]; $now = $texts["$size $page"] + $(if ($size -eq '600x700') { 16 } else { 0 }); "FIT $page $size`: $now words, $wide in a large window"; if ($now -lt $wide * 0.6) { $wrong++; "FIT WRONG: $page is nearly empty at $size" } } }
           # The drives of the servers differ, so here the measure is the page without any drive: 28 words, 9 in the smallest window.
           foreach ($least in @('1280x800', 36), @('900x560', 32), @('600x700', 13)) { $now = $texts["$($least[0]) disks"]; "FIT disks $($least[0])`: $now words, at least $($least[1])"; if ($now -lt $least[1]) { $wrong++; "FIT WRONG: no drive is shown at $($least[0])" } }
+          # The names of found files must be readable, and of 200 000 only the rows that are seen may be built.
+          foreach ($size in '1280x800', '900x560', '600x700') {
+            $o = "C:\shots\list-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=recovery', '--snapshot-list=new', '--snapshot-many', '--snapshot-fit', "--size=$size", '--snapshot-wait=5000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(120000)) { $p.Kill() }
+            $fit = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $built = if ("$fit" -match 'texts (\d+)') { [int]$Matches[1] } else { 0 }; $hidden = @($fit | Where-Object { $_ -match 'IMG_' }).Count
+            "FIT found files $size`: $built texts built, $hidden names cut"; if ($built -lt 30 -or $built -gt 300 -or $hidden) { $wrong++; "FIT WRONG: the list of found files at $size" }
+          }
           "$wrong do not fit"; if ($wrong) { exit 1 }; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
