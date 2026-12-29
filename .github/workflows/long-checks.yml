@@ -78,3 +78,20 @@ jobs:
           $volt = (Get-ChildItem x -Recurse -Filter Volt.exe | Select-Object -First 1).DirectoryName
           ./tools/dev/profile-test.ps1 -Volt $volt | Tee-Object profiles.log
           if (-not (Select-String profiles.log -Pattern '^0 wrong')) { exit 1 }
+
+  antivirus:
+    if: inputs.from != 'none'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Does Defender take it for something bad?
+        shell: powershell
+        run: |
+          ./tools/dev/antivirus.ps1 -Version '${{ inputs.version }}' *>&1 | Tee-Object antivirus.log
+          if (-not (Select-String antivirus.log -Pattern '^0 wrong')) { exit 1 }
+          exit 0
