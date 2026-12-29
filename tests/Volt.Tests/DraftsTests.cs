@@ -50,6 +50,14 @@ public sealed class DraftsTests : IDisposable
         Assert.Equal(new NotepadText("", "This tab has never been saved and should have unsaved buffer", true), NotepadTab.Parse(Convert.FromBase64String(StillOpen)));
     }
 
+    /// <summary>Typed into Notepad 11.2609 on a Windows 11 25H2 of GitHub and closed without saving, December 2026.</summary>
+    [Fact]
+    public void A_tab_of_a_newer_Notepad_is_read()
+    {
+        const string real = "TlAAAAEuLgEAAAMBAQEuUwBoAG8AcABwAGkAbgBnACAAbABpAHMAdAAgAG8AZgAgAFYAbwBsAHQAbQBpAGwAawAgAGEAbgBkACAAYgByAGUAYQBkAHQAaABpAHIAZAAgAGwAaQBuAHgAZQAB2CG1Bw==";
+        Assert.Equal(new NotepadText("", "Shopping list of Voltmilk and breadthird linxe", true), NotepadTab.Parse(Convert.FromBase64String(real)));
+    }
+
     /// <summary>As the description says; the checksum covers everything behind the third byte.</summary>
     private static byte[] Tab(string path, string text, bool unsaved, params (int At, int Gone, string Added)[] changes)
     {
