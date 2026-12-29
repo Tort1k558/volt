@@ -80,6 +80,13 @@ jobs:
             Remove-Item C:\v\data -Recurse -Force -ErrorAction SilentlyContinue; $o = "C:\shots\games$tab-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=sessions', '--demo', "--snapshot-tab=$tab", '--snapshot-fit', "--size=$size", '--snapshot-wait=5000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(120000)) { $p.Kill() }
             $cut = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match ': clipped: |: cut \d+ to (\d{1,2}|1[0-4]\d): ' }); "FIT games tab $tab $size`: $($cut.Count) cut"; if (-not (Test-Path "$o\fit.txt") -or $cut) { $wrong++; $cut | Select-Object -First 4 | ForEach-Object { "FIT WRONG $_".Substring(0, [Math]::Min(170, "FIT WRONG $_".Length)) } }
           } }
+          foreach ($size in '1280x800', '900x640', '600x700') { foreach ($r in @('crashes', 'crashes', '--snapshot-example'), @('startup', 'optimization', '--snapshot-opt=1')) {
+            $o = "C:\shots\$($r[0])-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", "--snapshot-pages=$($r[1])", $r[2], '--snapshot-fit', "--size=$size", '--snapshot-wait=5000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(120000)) { $p.Kill() }
+            $fit = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $cut = @($fit | Where-Object { $_ -match ': clipped: ' -and $_ -notmatch '\[DataGrid' -or $_ -match 'clipped: [^\x00-\x7F].*\[DataGridCell' }); "FIT $($r[0]) $size`: $($cut.Count) cut, $("$fit" -replace '^.*texts ', '') words"; if (-not $fit -or $cut) { $wrong++; $cut | Select-Object -First 4 | ForEach-Object { "FIT WRONG $_".Substring(0, [Math]::Min(170, "FIT WRONG $_".Length)) } }
+          } }
+          # The wheel: the list first, and the page when the list has come to its end.
+          $o = 'C:\shots\wheel'; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=recovery', '--snapshot-list=new', '--snapshot-many', '--snapshot-wheel', '--size=900x560', '--snapshot-wait=4000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(120000)) { $p.Kill() }
+          $said = @(Get-Content "$o\wheel.txt" -ErrorAction SilentlyContinue); $said | ForEach-Object { "FIT wheel $_" }; if (($said -join '; ') -ne 'down at the top: list 1, page 0; up again: list -1, page 0; down at the end: list 0, page 1; up at the top: list 0, page -1') { $wrong++; 'FIT WRONG: the wheel'; Get-Content "$o\error.txt" -ErrorAction SilentlyContinue | Select-Object -First 5 }
           "$wrong do not fit"; if ($wrong) { exit 1 }; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
