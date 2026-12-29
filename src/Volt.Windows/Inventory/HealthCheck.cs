@@ -24,16 +24,26 @@ public static class HealthCheck
 {
     public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null)
     {
-        var items = new List<HealthItem>();
+        // Two dozen questions that have nothing to do with each other: they are asked together and answered in the order written here.
+        var steps = new List<(Action<List<HealthItem>> Ask, string Area)>();
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
-        void Try(Action a, string area = "system") { try { a(); } catch (Exception) { items.Add(new(area, "failed", HealthLevel.NotChecked)); } }
-        int blueScreens = 0;
-        try { blueScreens = Crashes.CrashAnalyzer.Read(CrashDays).Count; } catch (Exception) { /* the memory is judged without them */ }
-        Try(() => Memory(snapshot, items, blueScreens), "memory");
-        Try(() => GpuLink(items), "graphics");
-        Try(() => Graphics(items), "graphics");
-        Try(() => Power(snapshot, items), "power");
-        Try(() =>
+        void Try(Action<List<HealthItem>> a, string area = "system") => steps.Add((a, area));
+        static List<HealthItem> Answer((Action<List<HealthItem>> Ask, string Area) step)
+        {
+            var found = new List<HealthItem>();
+            try { step.Ask(found); } catch (Exception) { found.Add(new(step.Area, "failed", HealthLevel.NotChecked)); }
+            return found;
+        }
+        Try(items =>
+        {
+            int blueScreens = 0;
+            try { blueScreens = Crashes.CrashAnalyzer.Read(CrashDays).Count; } catch (Exception) { /* the memory is judged without them */ }
+            Memory(snapshot, items, blueScreens);
+        }, "memory");
+        Try(items => GpuLink(items), "graphics");
+        Try(items => Graphics(items), "graphics");
+        Try(items => Power(snapshot, items), "power");
+        Try(items =>
         {
             string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
             var drive = new DriveInfo(system);
@@ -41,31 +51,34 @@ public static class HealthCheck
             Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
         }, "storage");
-        Try(() => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)), "storage");
-        Try(() => PageFile(items), "memory");
-        Try(() => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
-        Try(() => Hoard(items, KernelMemory.Find()), "memory");
-        Try(() => Devices(items, drivers), "devices");
-        Try(() => Stopped(items,
+        Try(items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)), "storage");
+        Try(items => PageFile(items), "memory");
+        Try(items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
+        Try(items => Hoard(items, KernelMemory.Find()), "memory");
+        Try(items => Devices(items, drivers), "devices");
+        Try(items => Stopped(items,
             // Off by the button or while shutting down has a reason of its own; these two have none.
             Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power"),
             Crashes.CrashAnalyzer.Read(30).Count,
             Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")), "crashes");
-        Try(() => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");
-        Try(() => Woken(items, WakeUps.Judge(WakeUps.Read())), "power");
-        Try(() => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power");
-        // From the battery a laptop may save as much as it likes.
-        if (snapshot.Conditions.OnAcPower != false) Try(() => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()), "power");
-        Try(() => Awake(items, StayAwake.Now()), "power");
-        Try(() => Uptime(items));
-        Try(() => PendingReboot(items, RebootReasons()));
-        Try(() => Firmware(items, BootPerformance.FirmwareSeconds()));
-        Try(() => Boot(items, BootPerformance.Read()));
+        Try(items => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");
+        Try(items => Woken(items, WakeUps.Judge(WakeUps.Read())), "power");
+        Try(items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power");
+        Try(items => Awake(items, StayAwake.Now()), "power");
+        Try(items => Uptime(items));
+        Try(items => PendingReboot(items, RebootReasons()));
+        Try(items => Firmware(items, BootPerformance.FirmwareSeconds()));
+        Try(items => Boot(items, BootPerformance.Read()));
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
-        foreach (var extra in ExtraChecks) Try(() => items.AddRange(extra()));
-        Try(() => GpuDriverAge(snapshot, items), "graphics");
-        Try(() => DisplayRefresh(Displays.Read(), items), "graphics");
-        return items;
+        foreach (var extra in ExtraChecks) Try(items => items.AddRange(extra()));
+        Try(items => GpuDriverAge(snapshot, items), "graphics");
+        Try(items => DisplayRefresh(Displays.Read(), items), "graphics");
+        var answers = new List<HealthItem>[steps.Count];
+        Parallel.For(0, steps.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => answers[i] = Answer(steps[i]));
+        var all = answers.SelectMany(a => a).ToList();
+        // Alone, because the others would slow it down. From the battery a laptop may save as much as it likes.
+        if (snapshot.Conditions.OnAcPower != false) all.AddRange(Answer((items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()), "power")));
+        return all;
     }
 
     public static int? RatedSpeedFromPart(string part) => MemoryModules.RatedSpeed(part).Mts;
