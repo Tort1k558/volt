@@ -79,7 +79,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **No sound?** Start some music and press "Home → Trouble with sound". Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.
 
-**The drive is at 100 % and everything is slow?** "Home → Drive at 100 %" while it happens. After 12 seconds Volt names the program and the folder. Needs administrator rights.
+**Everything is slow?** "Home → The PC is slow" while it happens. In six seconds Volt names the cause: a program, the memory, the drive or drivers. When it is the drive, it finds the program and the folder in 12 more seconds, which needs administrator rights.
 
 ## 8. Ask for help on a forum
 
