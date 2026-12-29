@@ -7,6 +7,20 @@ $work = 'C:\huge'; New-Item -ItemType Directory $work -Force | Out-Null; $wrong 
 fsutil behavior set DisableDeleteNotify NTFS 1 | Out-Null
 Add-Type -TypeDefinition @'
 using System; using System.IO; using System.Runtime.InteropServices;
+public static class Fat {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr p, uint d, uint f, IntPtr t);
+    public static void Format(string volume, long size) {
+        const int per = 64, reserved = 32; long total = Math.Min(size / 512, uint.MaxValue), fat = 0;
+        for (int i = 0; i < 4; i++) fat = (((total - reserved - 2 * fat) / per + 2) * 4 + 511) / 512;
+        var b = new byte[512]; new byte[] { 0xEB, 0x58, 0x90 }.CopyTo(b, 0); System.Text.Encoding.ASCII.GetBytes("MSDOS5.0").CopyTo(b, 3); b[12] = 2; b[13] = per; b[14] = reserved; b[16] = 2; b[21] = 0xF8; b[24] = 63; b[26] = 255;
+        BitConverter.GetBytes((uint)total).CopyTo(b, 32); BitConverter.GetBytes((uint)fat).CopyTo(b, 36); b[44] = 2; b[48] = 1; b[50] = 6; b[64] = 0x80; b[66] = 0x29; b[67] = 7; System.Text.Encoding.ASCII.GetBytes("NO NAME    FAT32   ").CopyTo(b, 71); b[510] = 0x55; b[511] = 0xAA;
+        var info = new byte[512]; BitConverter.GetBytes(0x41615252u).CopyTo(info, 0); BitConverter.GetBytes(0x61417272u).CopyTo(info, 484); BitConverter.GetBytes(uint.MaxValue).CopyTo(info, 488); BitConverter.GetBytes(uint.MaxValue).CopyTo(info, 492); info[510] = 0x55; info[511] = 0xAA;
+        var table = new byte[512]; BitConverter.GetBytes(0x0FFFFFF8u).CopyTo(table, 0); BitConverter.GetBytes(0x0FFFFFFFu).CopyTo(table, 4); BitConverter.GetBytes(0x0FFFFFFFu).CopyTo(table, 8);
+        using (var h = CreateFile(volume, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) { if (h.IsInvalid) throw new IOException("open " + Marshal.GetLastWin32Error()); using (var f = new FileStream(h, FileAccess.ReadWrite, 4096)) {
+            foreach (int at in new[] { 0, 6 }) { f.Position = at * 512L; f.Write(b, 0, 512); f.Write(info, 0, 512); }
+            foreach (long at in new[] { reserved, reserved + fat }) { f.Position = at * 512; f.Write(table, 0, 512); } f.Flush(); } }
+    }
+}
 public static class Pics {
     // The drive only has to believe that the room is taken: nothing is written into it.
     public static void Fill(string path, long size) { using (var f = new FileStream(path, FileMode.Create, FileAccess.Write)) f.SetLength(size); }
@@ -17,9 +31,14 @@ public static class Pics {
 function Step($what) { "HUGE   $((Get-Date).ToString('HH:mm:ss')) $what" }
 function Part([string[]]$lines) { $lines | Set-Content "$work\dp.txt" -Encoding ascii; $o = diskpart /s "$work\dp.txt"; if ($LASTEXITCODE) { "HUGE diskpart: $(($o | Select-Object -Last 2) -join ' ')" } }
 foreach ($case in $Cases) {
-    $fs, $unit = $case.Split('/'); $disk = "$work\d.vhdx"; $tb = if ($fs -eq 'fat32') { [Math]::Min(1, $Terabytes) } else { $Terabytes }
+    $fs, $unit = $case.Split('/'); $disk = "$work\d.vhdx"; $tb = if ($fs -eq 'fat32') { [Math]::Min(2, $Terabytes) } else { $Terabytes }
     Part "create vdisk file=$disk maximum=$($tb * 1048576 - 1024) type=expandable", "select vdisk file=$disk", 'attach vdisk', 'convert gpt', 'create partition primary', "format fs=$fs $(if ($unit) { "unit=$unit" }) quick", 'assign letter=W'
-    if ($fs -eq 'fat32') { Part "select vdisk file=$disk", 'select partition 2', 'assign letter=W'; Part "select vdisk file=$disk", 'select partition 1', 'assign letter=W'; "HUGE format: $((cmd /c 'format W: /FS:FAT32 /Q /V:X /Y 2>&1' | Select-Object -Last 3) -join ' ')" }
+    if ($fs -eq 'fat32') {
+        # Windows opens FAT32 of this size but formats only up to 32 GB, so the header is written here.
+        Part "select vdisk file=$disk", 'clean', 'convert mbr', 'create partition primary id=0c', 'assign letter=W'; [Fat]::Format('\\.\W:', (Get-Partition -DriveLetter W).Size)
+        Part "select vdisk file=$disk", 'detach vdisk'; Part "select vdisk file=$disk", 'attach vdisk'; Start-Sleep 3
+        if (-not (Test-Path 'W:\')) { Part "select vdisk file=$disk", 'select partition 1', 'assign letter=W' }
+    }
     $drive = [IO.DriveInfo]::new('W:\'); if (-not $drive.IsReady) { "HUGE $case`: Windows did not make the drive"; $wrong++; Part "select vdisk file=$disk", 'detach vdisk'; Remove-Item $disk -Force -ErrorAction SilentlyContinue; continue }
     Step "drive made, cluster $((Get-Volume W).AllocationUnitSize)"; New-Item -ItemType Directory W:\Photos | Out-Null
     if ($fs -ne 'fat32') { try { [Pics]::Fill('W:\filler.bin', $drive.AvailableFreeSpace - 20GB) } catch { "HUGE $case`: filler $($_.Exception.InnerException.Message)" } }
