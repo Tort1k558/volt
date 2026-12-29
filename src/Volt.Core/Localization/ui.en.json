@@ -1716,7 +1716,7 @@
   "trouble.game": "Games stutter",
   "trouble.crash": "Blue screen or crash",
   "trouble.heat": "Hot or noisy",
-  "trouble.space": "Not enough disk space",
+  "trouble.space": "Low disk space",
   "trouble.boot": "Starts slowly",
   "trouble.game.none": "There are no game recordings yet",
   "trouble.game.none.auto": "Just start a game and play for ten minutes with Volt open or in the tray. Volt records it by itself, and after the game you see here what got in the way.",

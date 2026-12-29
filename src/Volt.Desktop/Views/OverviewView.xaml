@@ -32,7 +32,7 @@
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Padding="12,10" Margin="0,0,8,8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
+                                <Button Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Padding="12,10" Margin="0,0,8,8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
                                     <DockPanel>
                                         <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -69,7 +69,7 @@
                         <WrapPanel>
                             <Button Style="{StaticResource Chip}" Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}"
                                     Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T overview.access.title}">
-                                <TextBlock><Run Text="{i:T overview.access.title}"/><Run Text="  ·  "/><Run Text="{Binding AccessAction, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
+                                <TextBlock TextWrapping="Wrap"><Run Text="{i:T overview.access.title}"/><Run Text="  ·  "/><Run Text="{Binding AccessAction, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
                             </Button>
                             <ItemsControl ItemsSource="{Binding Attention}" Focusable="False">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
