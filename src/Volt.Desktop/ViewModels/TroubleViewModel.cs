@@ -113,6 +113,7 @@ public sealed class TroubleViewModel : ObservableObject
         var c = Loc.Instance.Localizer.Culture;
         static string Name(BusyProgram p) => FreezeReport.Friendly(Volt.Windows.ProgramNames.ShownFile(p.Pid, p.Name));
         string N(double x, string format = "0") => x.ToString(format, c);
+        string Size(long bytes) => Volt.Core.Localization.ValueFormatter.Bytes(bytes, c).Replace(' ', '\u00A0'); // a number and its unit stay on one line
         string name = v.Program is { } p ? Name(p) : "";
         string title = v.Key switch
         {
@@ -122,7 +123,7 @@ public sealed class TroubleViewModel : ObservableObject
         };
         string text = v.Key switch
         {
-            "memory" => Loc.F("trouble.slow.memory.text", name, Volt.Core.Localization.ValueFormatter.Bytes(v.Program?.Memory ?? 0, c)),
+            "memory" => Loc.F("trouble.slow.memory.text", name, Size(v.Program?.Memory ?? 0)),
             "cpu" => Loc.F("trouble.slow.cpu.text", N(v.Program!.Cpu), about),
             "many" => Loc.F("trouble.slow.many.text", string.Join(", ", s.Programs.Take(3).Select(x => $"{Name(x)} {N(x.Cpu)} %"))),
             "drivers" => Loc.F("trouble.slow.drivers.text", N(s.Drivers)),
@@ -137,7 +138,7 @@ public sealed class TroubleViewModel : ObservableObject
             "stuck" => [Go("nav.health", _main.Health, main: true), again],
             _ => [again],
         };
-        Show(title, text.Trim() + "\n" + Loc.F("trouble.slow.measured", N(s.Cpu), N(s.DiskBusy), Volt.Core.Localization.ValueFormatter.Bytes(s.FreeMemory, c)), actions);
+        Show(title, text.Trim() + "\n" + Loc.F("trouble.slow.measured", N(s.Cpu), N(s.DiskBusy), Size(s.FreeMemory)), actions);
     }
 
     private Task SoundAsync()
