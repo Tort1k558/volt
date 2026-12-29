@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Recovery: in a small window the names of the found files were cut off or could not be read at all. The preview stands below the list there.
+- Games: in a small window a recording had one line left for its results. The list of recordings stands above it there, and the page scrolls.
+- The wheel of the mouse goes on with the page when a list in it has come to its end.
 
 ## [1.0.0-beta.22] — 2026-12-29
 

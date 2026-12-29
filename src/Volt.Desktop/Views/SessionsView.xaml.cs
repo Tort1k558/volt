@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using Volt.Desktop.ViewModels;
 
@@ -8,7 +9,24 @@ public partial class SessionsView : UserControl
     public SessionsView()
     {
         InitializeComponent();
-        SizeChanged += (_, e) => (DataContext as SessionsViewModel)?.UpdateLayout(e.NewSize.Width);
+        SizeChanged += (_, e) => { (DataContext as SessionsViewModel)?.UpdateLayout(e.NewSize.Width); Arrange(e.NewSize.Width < 820); };
+    }
+
+    private bool _stacked;
+
+    /// <summary>In a small window the list stands above the recording: beside it, one line was left for what the recording is opened for.</summary>
+    private void Arrange(bool stacked)
+    {
+        if (stacked == _stacked) return; // the width somebody has given the list stays
+        _stacked = stacked;
+        var rest = new GridLength(1, GridUnitType.Star);
+        (ListColumn.Width, ListColumn.MinWidth) = stacked ? (rest, 0) : (new(260), 180);
+        SplitColumn.Width = stacked ? new(0) : GridLength.Auto;
+        (DetailColumn.Width, DetailColumn.MinWidth) = stacked ? (new(0), 0) : (rest, 240);
+        (ListRow.Height, DetailRow.Height) = stacked ? (GridLength.Auto, rest) : (rest, new(0));
+        (ListPane.MaxHeight, ListPane.Margin) = stacked ? (216, new(0, 0, 0, 12)) : (double.PositiveInfinity, default(Thickness));
+        Grid.SetRow(DetailPane, stacked ? 2 : 1);
+        Grid.SetColumn(DetailPane, stacked ? 0 : 2);
     }
 
     /// <summary>Rarely needed actions: exports and deleting.</summary>
