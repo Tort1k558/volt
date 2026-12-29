@@ -303,6 +303,12 @@ public sealed class OptimizationViewModel : PageViewModel
     /// <summary>The part before Windows, which no list of programs explains.</summary>
     public string FirmwareText => Volt.Windows.Inventory.BootPerformance.FirmwareSeconds() is { } s
         ? Loc.F(s >= Volt.Windows.Inventory.BootPerformance.SlowFirmware ? "boot.firmware.slow" : "boot.firmware.fine", s.ToString("0", Loc.Instance.Localizer.Culture)) : "";
+    /// <summary>"Another 90 s, and none of these programs is to blame" left everybody wondering who it is then.</summary>
+    internal static string BootSentence(IReadOnlyList<string> listed, IReadOnlyList<string> outside) =>
+        listed.Count > 0 ? Loc.F("boot.slow", string.Join(", ", listed)) : outside.Count > 0 ? Loc.F("boot.others", string.Join(", ", outside)) : Loc.T("boot.fine");
+    /// <summary>Blamed by Windows and in no line of the list, neither turned on nor off.</summary>
+    internal static List<string> Outside(IEnumerable<Volt.Windows.Inventory.BootDegrader> blamed, IReadOnlyList<(string Name, string Command)> list) =>
+        blamed.Where(d => d.Matters && !list.Any(r => d.BelongsTo(r.Name, r.Command))).Take(3).Select(d => d.Name).ToList();
     public string BootText
     {
         get
@@ -310,7 +316,7 @@ public sealed class OptimizationViewModel : PageViewModel
             if (LastBoots is not { Count: > 0 } b) return "";
             var slow = StartupRows.Where(r => r.Enabled && r.Blamed).Take(3).Select(r => r.Name).ToList();
             string date = b[0].TimeUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
-            return (slow.Count > 0 ? Loc.F("boot.slow", string.Join(", ", slow)) : Loc.T("boot.fine")) + " " + Loc.F("boot.measured", b.Count, date);
+            return BootSentence(slow, Outside(_boot?.Degraders ?? [], StartupRows.Select(r => (r.Name, r.Command)).ToList())) + " " + Loc.F("boot.measured", b.Count, date);
         }
     }
 

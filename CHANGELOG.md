@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Laptops, My PC: how many watts flow into the battery or out of it right now.
 
 ### Fixed
+- Start-up: when Windows blames something that is not in the list of start-up programs, a service or a task, Volt names it. Before, it only said that none of the listed programs was to blame. The time after the desktop appears is no longer put down to start-up programs alone.
 - PCs with an ARM processor (Snapdragon): Volt advised a driver for the temperature of the processor that cannot help there. It says now that these values are out of reach. The page Speed says that Windows translates Volt there, which lowers the results.
 
 ### Changed

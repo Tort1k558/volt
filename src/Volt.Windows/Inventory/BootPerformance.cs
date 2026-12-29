@@ -10,6 +10,9 @@ public sealed record BootRecord(DateTime TimeUtc, double TotalSeconds, double Ma
 /// <summary>A program, driver or service that Windows reported as slowing the start (events 101–110), summed.</summary>
 public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, double TotalSeconds, string Path = "")
 {
+    /// <summary>Two seconds once are nothing; named are programs that cost much or do it repeatedly.</summary>
+    public bool Matters => WorstSeconds >= 5 || WorstSeconds >= 2 && Boots >= 2;
+
     /// <summary>
     /// Whether this is the program a start-up entry launches: the same file, or a file in the folder of the program the
     /// entry starts (Steam starts "steamwebhelper", Discord starts through "Update.exe").
