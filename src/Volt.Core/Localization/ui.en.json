@@ -2695,7 +2695,7 @@
   "ds.size.looking": "Reading the beginnings of the files. Nothing is written.",
   "ds.size.seen-ok": "The files are intact: {0} looked at",
   "ds.size.seen-ok.text": "The last of them lies at {0}, so at least that much is real. Whether the rest is, only the full check can tell, and for that the drive must be empty and formatted as exFAT.",
-  "ds.size.seen-forged": "This looks like a forgery: after {0} the files are gone",
+  "ds.size.seen-forged": "This looks like a forgery: after {0} the files are spoiled",
   "ds.size.seen-forged.text": "Before that place the files are intact, behind it {0} of {1} hold nothing usable, although their names are there. Copy nothing more to this drive, and save from it what still opens.",
   "ds.size.seen-broken": "Files on this drive are empty inside: {0}",
   "ds.size.seen-broken.text": "That is {0} of {1} looked at. It may be forged, worn out, or was pulled out too early. Keep nothing on it that exists nowhere else."
