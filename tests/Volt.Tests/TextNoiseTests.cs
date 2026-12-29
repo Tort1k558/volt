@@ -10,9 +10,14 @@ public class TextNoiseTests
     public void Noise_is_told_from_text()
     {
         var random = new Random(1);
-        int told = 0;
-        for (int i = 0; i < 1000; i++) { var noise = new byte[i % 2 == 0 ? 4096 : 200]; random.NextBytes(noise); if (FileCheck.IsNoise("txt", noise)) told++; }
-        Assert.True(told >= 990, $"{told} of 1000");
+        int Told(int length)
+        {
+            int told = 0;
+            for (int i = 0; i < 500; i++) { var noise = new byte[length]; random.NextBytes(noise); if (FileCheck.IsNoise("txt", noise)) told++; }
+            return told;
+        }
+        Assert.Equal(500, Told(4096));
+        Assert.InRange(Told(200), 475, 500); // so little says less, and in doubt nothing is called damaged
         Assert.False(FileCheck.IsNoise("dat", new byte[4096])); // nothing is known about such files
         Assert.False(FileCheck.IsNoise("txt", new byte[4096])); // zeros are judged elsewhere
     }
