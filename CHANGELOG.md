@@ -6,7 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
-- Recovery: in a window narrower than about 1000 points the names of the found files could not be read. The preview stands below the list there.
+- Recovery: in a small window the names of the found files were cut off or could not be read at all. The preview stands below the list there.
 
 ## [1.0.0-beta.22] — 2026-12-29
 
