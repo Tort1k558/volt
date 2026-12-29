@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Recovery: far less memory on drives of several terabytes.
+
 ### Fixed
 - Recovery: photos taken with a phone held upright are no longer shown on their side in the preview, and neither are the small pictures inside raw files of cameras.
 - Recovery: in a small window the preview shows the whole photo, with the words beside it.

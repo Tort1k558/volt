@@ -889,14 +889,14 @@ internal sealed class FatVolume : LostVolume
 internal sealed class ExFatVolume : LostVolume
 {
     private readonly ClusterTable _fat;
-    private readonly byte[] _bitmap;
+    private readonly ClusterBits _bitmap;
     private readonly uint _root;
 
     public override int Cluster { get; }
     public override long ClusterBase { get; }
     public override long Clusters { get; }
     public override bool IsFree(long c) => c >= 0 && c < Clusters && (Unused(c) || SearchUnclaimed && _claimed is { } own && !own[c + 2]);
-    private bool Unused(long c) => (_bitmap[c >> 3] & 1 << (int)(c & 7)) == 0;
+    private bool Unused(long c) => !_bitmap[c];
     private ClusterBits? _claimed;
     /// <summary>The main folder is gone, and with it the way to the map of free space.</summary>
     private readonly bool _rootLost;
@@ -916,12 +916,12 @@ internal sealed class ExFatVolume : LostVolume
         _root = U32(b, 96);
         if (Clusters <= 0 || Clusters * Cluster > source.Length * 1.05 || ClusterBase >= source.Length) throw new IOException("The file system header is damaged.");
         _fat = ClusterTable.Read(source, fatOffset, Clusters + 2, uint.MaxValue);
-        _bitmap = new byte[(Clusters + 7) / 8];
+        _bitmap = new(Clusters);
         var root = Data(_root, long.MaxValue, false, deleted: false);
         for (int at = 0; at + 32 <= root.Length && root[at] != 0; at += 32)
             if (root[at] == 0x82) _own.Add((U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24))));
         for (int at = 0; at + 32 <= root.Length && root[at] != 0; at += 32)
-            if (root[at] == 0x81) { _own.Add((U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)))); var map = Data(U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)), true, deleted: false); map.AsSpan(0, Math.Min(map.Length, _bitmap.Length)).CopyTo(_bitmap); return; }
+            if (root[at] == 0x81) { _own.Add((U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)))); var map = Data(U32(root, at + 20), BinaryPrimitives.ReadInt64LittleEndian(root.AsSpan(at + 24)), true, deleted: false); _bitmap = ClusterBits.Read(new MemoryStream(map), Clusters); return; }
         if (!trusted || Clusters <= 0 || ClusterBase + (Clusters - 1) * Cluster > source.Length || !Exists(_root)) throw new IOException("The map of free space could not be read.");
         _rootLost = MustSearch = AlsoExisting = true;
         BrokenFolders = 1;
@@ -933,7 +933,7 @@ internal sealed class ExFatVolume : LostVolume
         var claimed = new ClusterBits(_fat.Length);
         void Claim(uint start, long size)
         {
-            for (long c = start, end = start + (size + Cluster - 1) / Cluster; c < end && c < _fat.Length; c++) claimed[c] = true;
+            claimed.Set(start, start + (size + Cluster - 1) / Cluster);
         }
         void Links(uint start) { for (uint c = start; Exists(c) && !claimed[c]; c = _fat[c]) claimed[c] = true; }
         foreach (var (start, size) in _own) Claim(start, size);
@@ -1001,7 +1001,7 @@ internal sealed class ExFatVolume : LostVolume
         if (broken >= 2) TableDamaged = AlsoExisting = true;
         bool unclaimed = false;
         for (long c = 0; c < Clusters; c++)
-            if (claimed[c + 2]) _bitmap[c >> 3] |= (byte)(1 << (int)(c & 7)); // the map itself may be damaged
+            if (claimed[c + 2]) _bitmap[c] = true; // the map itself may be damaged
             else if (!Unused(c)) unclaimed = true;
         // An empty folder is nothing special, unless something in use belongs to nobody.
         if (unclaimed && empty > 0) BrokenFolders = 1;
@@ -1017,7 +1017,7 @@ internal sealed class ExFatVolume : LostVolume
     private ExFatVolume(IBlockSource source, int cluster, long clusterBase, uint root, IReadOnlyList<long> tables) : base(source)
     {
         (Cluster, ClusterBase, Clusters, _root, _former) = (cluster, clusterBase, (source.Length - clusterBase) / cluster, root, true);
-        _bitmap = new byte[(Clusters + 7) / 8]; // nothing is in use any more
+        _bitmap = new(Clusters); // nothing is in use any more
         long table = tables.Where(x => x < clusterBase && clusterBase - x >= (Clusters + 2) * 4 * 0.95).DefaultIfEmpty(-1).Max();
         _fat = table < 0 ? new(Clusters + 2) : ClusterTable.Read(source, table, Clusters + 2, uint.MaxValue);
     }

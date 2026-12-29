@@ -50,17 +50,17 @@ internal sealed class FreeSweep
     public List<(long Offset, string Format)> Heads { get; } = [];
 
     // Clusters that hold nothing but zeros, one bit each. An SSD that was told what is free returns zeros for nearly all of it.
-    private readonly byte[] _empty;
+    private readonly ClusterBits _empty;
     private readonly long _base, _clusters;
     private readonly int _cluster;
 
-    private FreeSweep(LostVolume volume) => (_base, _clusters, _cluster, _empty) = (volume.ClusterBase, volume.Clusters, volume.Cluster, new byte[(volume.Clusters + 7) / 8]);
+    private FreeSweep(LostVolume volume) => (_base, _clusters, _cluster, _empty) = (volume.ClusterBase, volume.Clusters, volume.Cluster, new(volume.Clusters));
 
     /// <summary>True when this place was read and held only zeros.</summary>
     public bool IsEmpty(long offset, int bytes)
     {
         if (offset < _base) return false;
-        for (long c = (offset - _base) / _cluster, last = (offset + bytes - 1 - _base) / _cluster; c <= last; c++) if (c >= _clusters || (_empty[c >> 3] & 1 << (int)(c & 7)) == 0) return false;
+        for (long c = (offset - _base) / _cluster, last = (offset + bytes - 1 - _base) / _cluster; c <= last; c++) if (c >= _clusters || !_empty[c]) return false;
         return true;
     }
 
@@ -124,7 +124,7 @@ internal sealed class FreeSweep
                 bool free = volume.IsFree(first + i);
                 if ((free || front) && !chunk.Slice(i * cluster, cluster).ContainsAnyExcept((byte)0))
                 {
-                    sweep._empty[(first + i) >> 3] |= (byte)(1 << (int)((first + i) & 7));
+                    sweep._empty[first + i] = true;
                     continue;
                 }
                 if (free || front) for (int s = 0; s + Sector <= cluster; s += Sector) sweep.Trace(chunk[(i * cluster + s)..], begin + (long)i * cluster + s);
