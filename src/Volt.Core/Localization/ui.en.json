@@ -2691,7 +2691,7 @@
   "search.usb": "Which USB device keeps making the connect sound?",
   "health.usb.size.title": "{0}: the size of {1} may be forged",
   "health.usb.size.detail": "The drive claims exactly {1}, a round number of the computer world. Real drives nearly always have a crooked one, a little below. This is a suspicion and no proof.",
-  "health.usb.size.advice": "Until it is checked, keep nothing on it that exists nowhere else. Copy the files to another drive, format it as exFAT and press \"Check the size\" on the page Drive speed.",
+  "health.usb.size.advice": "Until it is checked, keep nothing on it that exists nowhere else. Press \"Check the size\" on the page Drive speed: files on the drive are only read.",
   "ds.size.looking": "Reading the beginnings of the files. Nothing is written.",
   "ds.size.seen-ok": "The files are intact: {0} looked at",
   "ds.size.seen-ok.text": "The last of them lies at {0}, so at least that much is real. Whether the rest is, only the full check can tell, and for that the drive must be empty and formatted as exFAT.",

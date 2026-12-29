@@ -114,12 +114,12 @@ public sealed class DiskSpeedViewModel : PageViewModel
     }
 
     /// <summary>A pretended stick for design checks; no drive is touched.</summary>
-    public void ShowStick()
+    public void ShowStick(bool seen = false)
     {
         Drives = [new("E:", "Generic Flash Disk", "USB", "", 999_900_000_000) { Stick = true, FileSystem = "exFAT" }];
         Raise(nameof(Drives));
         Drive = Drives[0];
-        _capacity = new(1_000_000_000_000, 31_000_000_000, 234, 226, "forged");
+        _capacity = seen ? new(1L << 40, 22_700_000_000, 1840, 1791, "seen-forged") : new(1_000_000_000_000, 31_000_000_000, 234, 226, "forged");
         RaiseSize();
     }
     public string[] Sizes => [ValueFormatter.Bytes(1L << 30, C), ValueFormatter.Bytes(4L << 30, C)];
