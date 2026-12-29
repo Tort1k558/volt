@@ -107,6 +107,7 @@ public sealed class SearchViewModel : ObservableObject
         list.Add(new SearchItem(Loc.T("nav.diskspeed") + " (CrystalDiskMark)", Loc.T("nav.tools"), "\uE9D9", page, () => _main.Navigate(_main.DiskSpeed)));
         Act("latency.runAll", "\uE916", () => { _main.Navigate(_main.Latency); _main.Latency.RunAllCommand.Execute(null); });
         Act("health.recheck", "\uE9F5", () => { _main.Navigate(_main.Health); _main.Health.RefreshCommand.Execute(null); });
+        Act("search.disk", "\uE9D9", () => { _main.Navigate(_main.Disks); _ = _main.Disks.FindBusyAsync(); });
         Act("search.sleep", "\uE708", () => { _main.Navigate(_main.Health); _main.Health.Filter = 0; _main.Health.RefreshCommand.Execute(null); });
         Act("clean.analyze", "\uE74D", () => { _main.Navigate(_main.Cleaner); _main.Cleaner.AnalyzeCommand.Execute(null); });
         Act("update.check", "\uE895", () => { _main.Navigate(_main.Settings); _main.Settings.CheckUpdateCommand.Execute(null); });

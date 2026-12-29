@@ -1,3 +1,4 @@
+using System.IO;
 using Volt.Core.Analysis;
 using Volt.Core.Model;
 using Volt.Desktop.Infrastructure;
@@ -27,7 +28,7 @@ public sealed class TroubleViewModel : ObservableObject
     }
 
     /// <summary>Nine in three rows; what is asked most stands first.</summary>
-    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("net", "\uE774"), new("crash", "\uE783"), new("sound", "\uE767"), new("disk", "\uE9D9"), new("space", "\uEDA2"), new("heat", "\uE9CA"), new("boot", "\uE7E8"), new("files", "\uE81C")];
+    public IReadOnlyList<TroubleChoice> Choices => [new("game", "\uE7FC"), new("net", "\uE774"), new("crash", "\uE783"), new("sound", "\uE767"), new("slow", "\uE9D9"), new("space", "\uEDA2"), new("heat", "\uE9CA"), new("boot", "\uE7E8"), new("files", "\uE81C")];
     public RelayCommand ChooseCommand { get; }
     public RelayCommand CloseCommand { get; }
     public string Title { get; private set; } = "";
@@ -77,7 +78,7 @@ public sealed class TroubleViewModel : ObservableObject
         {
             case "crash": _main.Navigate(_main.Crashes); return;
             case "space": _main.Space.Tab = 0; _main.Navigate(_main.Space); return;
-            case "disk": _main.Navigate(_main.Disks); await _main.Disks.FindBusyAsync(); return;
+            case "slow": await SlowAsync(); return;
             case "boot": _main.Optimization.SelectedTab = OptimizationViewModel.StartupTab; _main.Navigate(_main.Optimization); return;
             case "files": _main.Navigate(_main.Recovery); return;
             case "game": await GameAsync(); return;
@@ -85,6 +86,58 @@ public sealed class TroubleViewModel : ObservableObject
             case "sound": await SoundAsync(); return;
             case "net": await NetworkAsync(); return;
         }
+    }
+
+    private Task SlowAsync()
+    {
+        Show(Loc.T("trouble.slow.looking"), Loc.T("trouble.slow.looking.text"), []);
+        return AskAsync(token => Task.Run(() =>
+        {
+            var state = Volt.Windows.Inventory.BusyWatch.Look(TimeSpan.FromSeconds(6), token);
+            var verdict = SlowReport.Judge(state);
+            return (State: state, Verdict: verdict, About: verdict.Program is { } p ? About(p) : "");
+        }, token), x => ShowSlow(x.State, x.Verdict, x.About), "trouble.slow.failed");
+    }
+
+    /// <summary>What this program is: a known part of Windows, a service, or the place it lies in, by which a stranger is recognised.</summary>
+    private static string About(BusyProgram p)
+    {
+        string name = Path.GetFileNameWithoutExtension(p.Name).ToLowerInvariant();
+        if (name == "svchost") return Volt.Windows.Inventory.BusyWatch.ServicesIn(p.Pid) is { Length: > 0 } services ? Loc.F("trouble.slow.service", services) : "";
+        if (Loc.Instance.Localizer.Has("trouble.slow.know." + name)) return Loc.T("trouble.slow.know." + name);
+        return Volt.Windows.ProgramNames.PathOf(p.Pid) is { } path ? Loc.F("trouble.slow.path", path) : "";
+    }
+
+    internal void ShowSlow(SlowState s, SlowVerdict v, string about)
+    {
+        var c = Loc.Instance.Localizer.Culture;
+        static string Name(BusyProgram p) => FreezeReport.Friendly(Volt.Windows.ProgramNames.ShownFile(p.Pid, p.Name));
+        string N(double x, string format = "0") => x.ToString(format, c);
+        string name = v.Program is { } p ? Name(p) : "";
+        string title = v.Key switch
+        {
+            "stuck" => Loc.F("trouble.slow.stuck", N(s.GHz, "0.0#"), N(s.RatedGHz, "0.0#")),
+            "disk" => Loc.F("trouble.slow.disk", s.Disk),
+            _ => Loc.F("trouble.slow." + v.Key, name),
+        };
+        string text = v.Key switch
+        {
+            "memory" => Loc.F("trouble.slow.memory.text", name, Volt.Core.Localization.ValueFormatter.Bytes(v.Program?.Memory ?? 0, c)),
+            "cpu" => Loc.F("trouble.slow.cpu.text", N(v.Program!.Cpu), about),
+            "many" => Loc.F("trouble.slow.many.text", string.Join(", ", s.Programs.Take(3).Select(x => $"{Name(x)} {N(x.Cpu)} %"))),
+            "drivers" => Loc.F("trouble.slow.drivers.text", N(s.Drivers)),
+            "thread" => Loc.F("trouble.slow.thread.text", about),
+            _ => Loc.T($"trouble.slow.{v.Key}.text"),
+        };
+        var again = new TroubleAction(Loc.T("trouble.slow.again"), new(() => _ = SlowAsync()), v.Key is not ("disk" or "drivers" or "stuck"));
+        TroubleAction[] actions = v.Key switch
+        {
+            "disk" => [new(Loc.T("trouble.slow.disk.action"), new(() => { _main.Navigate(_main.Disks); _ = _main.Disks.FindBusyAsync(); }), true), again],
+            "drivers" => [Go("nav.dpc", _main.DriverDelay, main: true), again],
+            "stuck" => [Go("nav.health", _main.Health, main: true), again],
+            _ => [again],
+        };
+        Show(title, text.Trim() + "\n" + Loc.F("trouble.slow.measured", N(s.Cpu), N(s.DiskBusy), Volt.Core.Localization.ValueFormatter.Bytes(s.FreeMemory, c)), actions);
     }
 
     private Task SoundAsync()

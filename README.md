@@ -36,7 +36,7 @@ Most hardware tools show dozens of numbers and leave the conclusions to you. **V
 | Disk is full | Shows what took the space and helps to clean up or move it |
 | Hot or noisy | Tells whether the temperatures are normal |
 | Internet lags | Finds in 12 seconds where the delay is: at home, at the provider or in the VPN |
-| Drive at 100 % | Names the program and the folder |
+| The PC is slow | Names the cause: a program, the memory, the drive or a driver |
 | No sound, crackling | Finds where the sound gets lost and which driver gets in the way |
 | Starts slowly | Shows which program holds up the start |
 | Does not sleep, or wakes by itself | Names the program, the timer, the network or the device |
