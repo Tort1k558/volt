@@ -11,6 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Start page: in a small window the names of the questions are no longer cut off.
+- Windows settings and Drivers: in a small window the list had hardly any room left, or none at all. The page scrolls now.
 
 ## [1.0.0-beta.21] — 2026-12-29
 

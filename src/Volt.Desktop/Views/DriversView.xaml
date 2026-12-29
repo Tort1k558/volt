@@ -3,6 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <!-- As high as the window, but never so low that nothing is left for the list; then the page scrolls. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="680">
     <DockPanel Margin="24,20,16,16">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="{i:T nav.drivers}" Style="{StaticResource PageTitle}"/>
@@ -30,16 +33,14 @@
                             <Button Content="{i:T drvupd.search}" Command="{Binding SearchCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="8,0,0,4" Visibility="{Binding NeedsAdmin, Converter={StaticResource Hidden}}"/>
                             <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="8,0,0,4" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
                         </WrapPanel>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{i:T drvupd.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                            <WrapPanel Margin="0,4,0,0">
-                                <c:Pill Text="{i:T drvupd.pill.catalog}" Kind="info" Margin="0,0,6,4" ToolTip="{i:T drvupd.subtitle}"/>
-                                <c:Pill Text="{i:T drvupd.pill.restore}" Kind="ok" Margin="0,0,6,4"/>
-                                <c:Pill Text="{i:T drvupd.pill.blocked}" Kind="warn" Margin="0,0,6,4" ToolTip="{i:T drvupd.blocked}" Visibility="{Binding Blocked, Converter={StaticResource Visible}}"/>
-                                <c:Pill Text="{i:T drvupd.pill.admin}" Kind="bad" Margin="0,0,6,4" ToolTip="{i:T drvupd.needsAdmin}" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
-                            </WrapPanel>
-                        </StackPanel>
+                        <TextBlock Text="{i:T drvupd.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                     </DockPanel>
+                    <WrapPanel Margin="54,2,0,0">
+                        <c:Pill Text="{i:T drvupd.pill.catalog}" Kind="info" Margin="0,0,6,4" ToolTip="{i:T drvupd.subtitle}"/>
+                        <c:Pill Text="{i:T drvupd.pill.restore}" Kind="ok" Margin="0,0,6,4"/>
+                        <c:Pill Text="{i:T drvupd.pill.blocked}" Kind="warn" Margin="0,0,6,4" ToolTip="{i:T drvupd.blocked}" Visibility="{Binding Blocked, Converter={StaticResource Visible}}"/>
+                        <c:Pill Text="{i:T drvupd.pill.admin}" Kind="bad" Margin="0,0,6,4" ToolTip="{i:T drvupd.needsAdmin}" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
+                    </WrapPanel>
                     <DockPanel Margin="54,6,0,0" Visibility="{Binding Status, Converter={StaticResource Visible}}">
                         <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" Width="100" Height="3" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
                         <TextBlock Text="{Binding Status}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
@@ -103,4 +104,6 @@
             </DataGrid.Columns>
         </DataGrid>
     </DockPanel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>

@@ -34,7 +34,8 @@ internal static class CutText
         if (LayoutInformation.GetLayoutClip(t) is { } clip && (clip.Bounds.Width < t.ActualWidth - 2 || clip.Bounds.Height < t.ActualHeight - 2)) return "clipped";
         if (t.TextWrapping != TextWrapping.NoWrap) return null;
         var needed = new FormattedText(text, CultureInfo.CurrentUICulture, t.FlowDirection, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, 1).WidthIncludingTrailingWhitespace;
-        return needed > t.ActualWidth + 2 ? $"cut {needed:0} to {t.ActualWidth:0}" : null;
+        // The screen rounds letters to whole points, which makes a few of difference in a long word.
+        return needed > t.ActualWidth * 1.05 + 2 ? $"cut {needed:0} to {t.ActualWidth:0}" : null;
     }
 
     /// <summary>What it stands in: a button without its word is worse than a long path in a table.</summary>

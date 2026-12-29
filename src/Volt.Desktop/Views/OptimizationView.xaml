@@ -38,6 +38,9 @@
         </DataTemplate>
     </UserControl.Resources>
 
+    <!-- As high as the window, but never so low that nothing is left for the list; then the page scrolls. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="560">
     <DockPanel Margin="24,16,16,12">
         <StackPanel DockPanel.Dock="Top">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
@@ -45,11 +48,9 @@
                 <Button Content="{i:T opt.undoAll}" Command="{Binding UndoAllCommand}" Margin="0,0,8,0"/>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}"/>
             </WrapPanel>
-            <StackPanel>
-                <TextBlock Text="{i:T nav.optimization}" Style="{StaticResource PageTitle}"/>
-                <TextBlock Text="{i:T opt.subtitle}" Style="{StaticResource Muted}" Visibility="{Binding IsSelected, ElementName=SettingsTab, Converter={StaticResource Visible}}"/>
-            </StackPanel>
+            <TextBlock Text="{i:T nav.optimization}" Style="{StaticResource PageTitle}" TextWrapping="Wrap"/>
         </DockPanel>
+        <TextBlock Text="{i:T opt.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsSelected, ElementName=SettingsTab, Converter={StaticResource Visible}}"/>
         <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Visibility="{Binding NotElevated, Converter={StaticResource Visible}}">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Margin="12,0,0,0"/>
@@ -67,9 +68,11 @@
                 <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
                         <Button DockPanel.Dock="Right" Content="{i:T opt.apply}" Command="{Binding ApplyCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="170"/>
-                        <CheckBox DockPanel.Dock="Right" Content="{i:T opt.restorePointFirst}" IsChecked="{Binding CreateRestorePoint}" Visibility="{Binding Elevated, Converter={StaticResource Visible}}" Margin="0,0,16,0" VerticalAlignment="Center"/>
-                        <ToggleButton DockPanel.Dock="Left" Content="{Binding SettledText}" IsChecked="{Binding ShowSettled}" Style="{StaticResource ToggleChip}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        <WrapPanel VerticalAlignment="Center">
+                            <ToggleButton Content="{Binding SettledText}" IsChecked="{Binding ShowSettled}" Style="{StaticResource ToggleChip}" VerticalAlignment="Center" Margin="0,2,12,2"/>
+                            <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,2,16,2"/>
+                            <CheckBox Content="{i:T opt.restorePointFirst}" IsChecked="{Binding CreateRestorePoint}" Visibility="{Binding Elevated, Converter={StaticResource Visible}}" Margin="0,2,16,2" VerticalAlignment="Center"/>
+                        </WrapPanel>
                     </DockPanel>
                     <Expander DockPanel.Dock="Bottom" Header="{i:T opt.tab.about}" Margin="0,8,8,0">
                         <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"><TextBlock Text="{i:T opt.about}" Style="{StaticResource Body}" MaxWidth="900" HorizontalAlignment="Left" Margin="4"/></ScrollViewer>
@@ -204,4 +207,6 @@
 
         </TabControl>
     </DockPanel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>
