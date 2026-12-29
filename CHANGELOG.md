@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.22] — 2026-12-29
 
 ### Added
 - Search (Ctrl+K) understands plain words: "the stick will not eject", "pc is slow", other forms of a word and slips of the finger. The nine questions of the start page can be found there as well.
@@ -14,6 +14,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Recovery: in a low window the copies of unsaved documents lay below the edge and could not be reached. The page scrolls now.
 - Start page: in a small window the names of the questions are no longer cut off.
 - Windows settings and Drivers: in a small window the list had hardly any room left, or none at all. The page scrolls now.
+
+### Tested
+- Fourteen pages in three window sizes on Windows 11 and Windows Server: no cut words, and no page that loses its content.
+- The search with 98 questions in plain words, 25 of them written down after the words had been chosen: 24 of those 25 lead to the right place at once.
+- Not tested: a drive that really has to be asked again and again, and a long list of found files in a low window.
+
+### По-русски
+- **«Накопители» в небольшом окне:** страница была пустой, видно было только имя диска. Теперь здоровье, температура и всё остальное на месте.
+- **Другие страницы в небольшом окне:** у «Драйверов» и «Настройки Windows» снова виден список, «Восстановление» прокручивается до копий несохранённых документов, подписи на главной не обрезаются.
+- **Поиск (Ctrl+K) понимает обычные слова:** «флешка не извлекается», «комп тормозит», другие формы слов и опечатки. Девять вопросов с главной теперь тоже в нём.
+- **«Проверка ПК»** предупреждает о внутреннем диске, который отвечает не сразу и из-за этого ПК замирает на секунды. Чаще всего виноват кабель.
 
 ## [1.0.0-beta.21] — 2026-12-29
 
