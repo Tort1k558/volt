@@ -154,7 +154,21 @@ public sealed partial class CrashesViewModel : PageViewModel
     public void ShowExample()
     {
         CrashRecording Make(double temp) => new(0, new(DateTime.UtcNow.AddHours(-2), temp, 41, 68, 84, 97, 71, 78));
-        if (_all.Count > 0) _all[0] = new CrashRow(_all[0].Info, Make(63));
+        if (_all.Count == 0)
+        {
+            // A PC without crashes, as the servers are: then the whole page is made up.
+            CrashInfo C(int days, uint code, string? driver) => new() { TimeUtc = DateTime.UtcNow.AddDays(-days), BugCheck = code, Parameters = [1, 2, 3, 4], ProbableDriver = driver, StackDrivers = driver is null ? [] : [driver, "dxgkrnl.sys", "example_filter.sys"], Source = "dump" };
+            _crashes = [C(1, 0xD1, "example_network_filter.sys"), C(3, 0x116, "nvlddmkm.sys"), C(8, 0x1A, null), C(15, 0x124, null), C(40, 0x116, "nvlddmkm.sys")];
+            _all = [.. _crashes.Select(c => new CrashRow(c))];
+            foreach (var g in _crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!)) TopDrivers.Add(new DriverCount(g.Key, g.Count()));
+            AppCrashRows.Clear();
+            AppCrashRows.Add(new(Loc.F("appcrash.row", "ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7), Loc.F("appcrash.last", "29.12.2026 18:04") + " · " + Loc.T("appcrash.kind.gpu"), true));
+            (YearCount, AppCrashCount, AppCrashSummary) = (_all.Count, 7, Loc.F("appcrash.summary", 7, 1));
+            foreach (string p in new[] { nameof(HasTopDrivers), nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
+            _facts = ReadFacts();
+            BuildPlan();
+        }
+        _all[0] = new CrashRow(_all[0].Info, Make(63));
         FilterRows();
         StopRows.Add(new(DateTime.Now.AddDays(-19).ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop.restart"), new(0, new(DateTime.UtcNow.AddDays(-19), 74, 62, 71, 84, 98, 61, 58) { PowerEnd = 298, PowerPeak = 312 }), Traceless: true));
     }

@@ -361,6 +361,33 @@ if (!reportOnly)
                         if (p == "overview" && e.Args.Contains("--snapshot-revert")) { _main.Update.RevertNow(); return; }
                         bool update = p == "overview" && e.Args.Contains("--snapshot-update");
                         if (update) await _main.Update.CheckAsync(quiet: false);
+                        // "--snapshot-wheel": turns the wheel over the list of found files, as Windows would do it, and notes what has moved.
+                        if (p == "recovery" && e.Args.Contains("--snapshot-wheel"))
+                        {
+                            var page = Parts<System.Windows.Controls.ScrollViewer>(window).First(x => x.Name == "Page");
+                            var files = Parts<System.Windows.Controls.ScrollViewer>(Parts<System.Windows.Controls.ListBox>(window).First(x => x.Name == "List")).First();
+                            async Task<string> Turn(string what, int delta)
+                            {
+                                var over = Parts<System.Windows.Controls.ListBoxItem>(files).First();
+                                (double inFiles, double onPage) = (files.VerticalOffset, page.VerticalOffset);
+                                foreach (var kind in new[] { UIElement.PreviewMouseWheelEvent, UIElement.MouseWheelEvent })
+                                {
+                                    var turn = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, delta) { RoutedEvent = kind };
+                                    over.RaiseEvent(turn);
+                                    if (turn.Handled) break;
+                                }
+                                await Task.Delay(300);
+                                return $"{what}: list {Math.Sign(files.VerticalOffset - inFiles)}, page {Math.Sign(page.VerticalOffset - onPage)}";
+                            }
+                            var said = new List<string> { await Turn("down at the top", -120), await Turn("up again", 120) };
+                            files.ScrollToEnd();
+                            await Task.Delay(300);
+                            said.Add(await Turn("down at the end", -120));
+                            files.ScrollToTop();
+                            await Task.Delay(300);
+                            said.Add(await Turn("up at the top", 120));
+                            File.WriteAllLines(Path.Combine(snapshotDir, "wheel.txt"), said);
+                        }
                         // "--snapshot-fit": words that do not fit go into fit.txt.
                         if (e.Args.Contains("--snapshot-fit")) File.AppendAllLines(Path.Combine(snapshotDir, "fit.txt"), Infrastructure.CutText.Find(window).Append($"texts {Infrastructure.CutText.Count(window)}").Select(line => $"{p}: {line}"));
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
