@@ -81,7 +81,8 @@
                             <DockPanel>
                                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="14,0,0,0">
                                     <Button Content="{i:T hold.file}" Command="{Binding Holders.FileCommand}" Margin="0,0,8,0"/>
-                                    <Button Content="{i:T hold.folder}" Command="{Binding Holders.FolderCommand}"/>
+                                    <Button Content="{i:T hold.folder}" Command="{Binding Holders.FolderCommand}" Margin="0,0,8,0"/>
+                                    <Button Content="{i:T hold.eject}" Command="{Binding Holders.EjectCommand}"/>
                                 </WrapPanel>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Holders.Title}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>

@@ -4,7 +4,7 @@ using Volt.Windows.Space;
 
 namespace Volt.Desktop.ViewModels;
 
-/// <summary>"The file is open in another program" - in which?</summary>
+/// <summary>"The file is open in another program", "the device is in use" - by which?</summary>
 public sealed class HoldersPanel : ObservableObject
 {
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
@@ -25,10 +25,12 @@ public sealed class HoldersPanel : ObservableObject
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("hold.title") };
             if (dialog.ShowDialog() == true) _ = AskAsync(dialog.FolderName);
         }, () => !Busy);
+        EjectCommand = new RelayCommand(() => _ = AskEjectAsync(), () => !Busy);
     }
 
     public RelayCommand FileCommand { get; }
     public RelayCommand FolderCommand { get; }
+    public RelayCommand EjectCommand { get; }
     public bool Busy { get => _busy; private set => Set(ref _busy, value); }
     public string Title { get => _title.Length > 0 ? _title : Loc.T("hold.title"); private set { _title = value; Raise(); } }
     public string Text { get => _title.Length > 0 ? _text : Loc.T("hold.text"); private set { _text = value; Raise(); } }
@@ -52,6 +54,24 @@ public sealed class HoldersPanel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Title = Loc.F("opt.failed", ex.Message); Text = path; }
         finally { Busy = false; }
+    }
+
+    internal async Task AskEjectAsync()
+    {
+        if (Busy) return;
+        Busy = true;
+        try { (Title, Text) = Tell(await Task.Run(() => EjectRefusals.Last(TimeSpan.FromDays(1)))); }
+        finally { Busy = false; }
+    }
+
+    internal static (string Title, string Text) Tell(EjectRefusal? r)
+    {
+        if (r is null) return (Loc.T("hold.eject.none"), Loc.T("hold.eject.none.text"));
+        string time = r.TimeUtc.ToLocalTime().ToString("t", Loc.Instance.Localizer.Culture);
+        var names = r.Running.Count > 0 ? r.Running : r.Programs; // who has been closed is no longer in the way
+        string text = Loc.F(r.Running.Count > 0 ? "hold.eject.running" : "hold.eject.gone", time);
+        if (names.Contains("explorer.exe", StringComparer.OrdinalIgnoreCase)) text += "\n" + Loc.T("hold.explorer");
+        return (Loc.F("hold.eject.found", string.Join(", ", names.Take(4).Select(FreezeReport.Friendly))), text);
     }
 
     private static string NameOf(FileHolder h)

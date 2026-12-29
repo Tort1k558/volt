@@ -7,7 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Health check: a write-protected stick, card or drive, and which of the four causes it is: a mark on the drive, a mark on the partition, a setting of this PC, or the drive itself. In the last case the data should be copied at once.
-- Disk space: "A file or folder cannot be deleted?" names the program that is using it, also when that program only runs from there or has loaded a library. It closes nothing.
+- Disk space: "A file cannot be deleted, a stick cannot be ejected?" names the program that is in the way, also when that program only runs from there or has loaded a library. For a drive Volt reads what Windows noted when it refused. It closes nothing.
 
 ## [1.0.0-beta.20] — 2026-12-29
 

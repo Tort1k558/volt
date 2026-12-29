@@ -81,7 +81,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **Everything is slow?** "Home → The PC is slow" while it happens. In six seconds Volt names the cause: a program, the memory, the drive or drivers. When it is the drive, it finds the program and the folder in 12 more seconds, which needs administrator rights.
 
-**A file or folder cannot be deleted because it is "open in another program"?** "Disk space → File… or Folder…". Volt names the program that is using it. It closes nothing itself.
+**A file or folder cannot be deleted because it is "open in another program"?** "Disk space → File… or Folder…". Volt names the program that is using it. A stick cannot be ejected? Try it in the usual way, and when Windows refuses press "Stick" in the same place. Volt closes nothing itself.
 
 **A stick or card is "write-protected"?** Plug it in and open the health check. Volt says what forbids writing: a mark in Windows, a setting of this PC or the drive itself. If it is the drive itself, copy your data at once.
 
