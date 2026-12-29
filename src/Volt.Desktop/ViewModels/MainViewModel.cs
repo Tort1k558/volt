@@ -337,7 +337,7 @@ public sealed class MainViewModel : ObservableObject
         : Loc.T(_noRoom ? "background.noRoom" : "background.off");
     private readonly Volt.Core.Sampling.KeepAwake _awake = new("Volt: a check or a search is running");
     /// <summary>Work people start and leave alone. A recording does not count: it may end with the sleep.</summary>
-    private bool LongWork => Memory.MemRunning || Stress.AnyRunning || Recovery.Running || Space.Working || Space.Map.Busy || Benchmark.Running || DiskSpeed.Running
+    internal bool LongWork => Memory.MemRunning || Stress.AnyRunning || Recovery.Running || Space.Working || Space.Map.Busy || Benchmark.Running || DiskSpeed.Running
         || Latency.Running || DriverDelay.Running || Optimization.Busy || Drivers.Updates.Busy;
     private bool _noRoom, _lookingForRoom;
     private int _ticks;
