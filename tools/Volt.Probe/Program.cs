@@ -34,6 +34,29 @@ if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
         """);
     return 0;
 }
+if (args.Length > 1 && args[0] == "tweaks-all")
+{
+    // Every setting is applied and undone. For servers only, see tools/dev/tweaks-check.ps1.
+    if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") { Console.Error.WriteLine("Changes Windows; runs on the servers of GitHub only."); return 1; }
+    var lines = new List<string>();
+    foreach (var t in Volt.Windows.Optimization.TweakCatalog.Create())
+    {
+        string step = "read";
+        try
+        {
+            string before = $"{t.Read()} {t.CurrentText()}";
+            step = "capture"; string backup = t.Capture();
+            step = "apply"; t.Apply();
+            string applied = $"{t.Read()} {t.CurrentText()}";
+            step = "restore"; t.Restore(backup);
+            string after = $"{t.Read()} {t.CurrentText()}";
+            lines.Add($"{(before != after ? "BAD" : applied == before ? "same" : "ok"),-4} {t.Id}: {before} | {applied} | {after}");
+        }
+        catch (Exception ex) { lines.Add($"BAD  {t.Id}: {step}: {ex.GetType().Name} {ex.Message.ReplaceLineEndings(" ")}"); }
+    }
+    File.WriteAllLines(args[1], lines);
+    return 0;
+}
 if (args.Length > 1 && args[0] == "opt-selftest-admin")
 {
     var lines = new List<string>();
