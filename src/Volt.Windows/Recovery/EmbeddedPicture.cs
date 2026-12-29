@@ -27,6 +27,37 @@ public static class EmbeddedPicture
         return file[found.At..];
     }
 
+    /// <summary>
+    /// How the camera was held, 1 to 8 as in every photo; 0 when the file does not tell. The picture inside often has no note of its
+    /// own, because the raw file around it has one: in its first table, which newer Canon cameras keep in a box called CMT1.
+    /// </summary>
+    public static int Held(ReadOnlySpan<byte> file)
+    {
+        var d = file;
+        if (!Table(d))
+        {
+            int box = d[..Math.Min(d.Length, 1 << 16)].IndexOf("CMT1"u8);
+            if (box < 0 || !Table(d = d[(box + 4)..])) return 0;
+        }
+        bool little = d[0] == 'I';
+        int Two(ReadOnlySpan<byte> s) => little ? s[0] | s[1] << 8 : s[0] << 8 | s[1];
+        uint first = little ? BitConverter.ToUInt32(d[4..8]) : System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(d[4..8]);
+        if (first > d.Length - 2) return 0;
+        int count = Two(d[(int)first..]);
+        for (int i = 0; i < count; i++)
+        {
+            long at = first + 2L + i * 12L;
+            if (at + 12 > d.Length) return 0;
+            var entry = d.Slice((int)at, 12);
+            if (Two(entry) == 274) return Two(entry[2..]) == 3 && Two(entry[8..]) is >= 1 and <= 8 and var held ? held : 0;
+        }
+        return 0;
+
+        // "II*" and "MM*" as in TIFF; Olympus and Panasonic have a mark of their own and the same table behind it.
+        static bool Table(ReadOnlySpan<byte> d) => d.Length > 16 && (d[..2].SequenceEqual("II"u8) && (d[2] is (byte)'*' or (byte)'U' && d[3] == 0 || d[2] == 'R' && d[3] is (byte)'O' or (byte)'S')
+            || d[..2].SequenceEqual("MM"u8) && (d[2] == 0 && d[3] == '*' || d[2] == 'O' && d[3] == 'R'));
+    }
+
     /// <summary>Width of the JPEG that begins here. Null when it is none, or one of the lossless kind that holds raw data.</summary>
     private static int? Width(ReadOnlySpan<byte> d)
     {
