@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Recovery: photos taken with a phone held upright are no longer shown on their side in the preview.
+- Recovery: in a small window the preview shows the whole photo, with the words beside it.
+
 ## [1.0.0-beta.23] — 2026-12-29
 
 ### Fixed
