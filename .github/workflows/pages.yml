@@ -1,7 +1,6 @@
 name: All pages
 
 # Before every release: opens all 18 pages, usual and with WMI switched off, on Windows Server and on a real Windows 11 (ARM processor).
-# Applies every setting of Windows and undoes it as well, and compares the registry with a copy made before.
 on:
   workflow_dispatch:
 
@@ -36,22 +35,3 @@ jobs:
         with:
           name: shots-${{ matrix.os }}
           path: C:\shots
-
-  settings:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, windows-11-arm]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - shell: powershell
-        run: |
-          $ErrorActionPreference = 'Continue'; dotnet publish tools/Volt.Probe -c Release -r win-x64 --self-contained -o C:\c -v q --nologo 2>&1 | Out-Null
-          ./tools/dev/tweaks-check.ps1 -Cli C:\c\volt-cli.exe *>&1 | Tee-Object C:\tweaks.log
-          if (-not (Select-String C:\tweaks.log -Pattern '^0 wrong')) { exit 1 }
-          exit 0

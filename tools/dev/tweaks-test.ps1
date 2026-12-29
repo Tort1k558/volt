@@ -10,7 +10,7 @@ Copy-Item "$PSScriptRoot\tweaks.cs.txt" "$work\Program.cs"
 $b = dotnet build "$work\t.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -Unique -First 6 | ForEach-Object Line; exit 1 }
 $exe = (Get-ChildItem "$work\bin" -Recurse -Filter t.exe | Select-Object -First 1).FullName
 $keys = 'HKCU\System\GameConfigStore', 'HKCU\Software\Microsoft', 'HKCU\Software\Policies', 'HKCU\Control Panel', 'HKLM\SOFTWARE\Policies', 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies',
-    'HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX', 'HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers', 'HKLM\SYSTEM\CurrentControlSet\Control\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard'
+    'HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX', 'HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers', 'HKLM\SYSTEM\CurrentControlSet\Control\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard', 'HKLM\SOFTWARE\Microsoft\Windows Defender\Real-Time Protection'
 function Look {
     $all = @{}
     foreach ($k in $keys) {
@@ -37,8 +37,10 @@ function Compare-With($before, $title) {
     foreach ($k in (@($before.Keys) + @($now.Keys) | Sort-Object -Unique)) {
         if ($noise.ContainsKey($k)) { continue }
         # Windows' own doing while programs run: the default printer of a new user, scripts of WMI, advertisements,
-        # and what Explorer writes when it starts for a new user: known file types and the dictionary for typing. Volt never writes there.
-        if ($k -match 'Windows NT\\CurrentVersion\\Windows\]|\\Windows Script|\\IrisService|\\Explorer\\FileExts|\\CloudStore\\') { continue }
+        # and what Explorer writes when it starts for a new user: known file types and the dictionary for typing. An ordinary Windows 11
+        # adds its account, the recycle bin and the state of its advertisements,
+        # and tells of new start-up programs. Volt never writes there; the start-up programs themselves are compared.
+        if ($k -match 'Windows NT\\CurrentVersion\\Windows\]|\\Windows Script|\\IrisService|\\Explorer\\FileExts|\\CloudStore\\|\\IdentityCRL\\|\\HostActivityManager\\|\\ContentDeliveryManager\\Health|\\Explorer\\BitBucket|\\Explorer\\RecentDocs|\\Explorer\\SessionInfo\\|AadAccountAttachedCache|\\RunNotification\]|\\Windows\.SystemToast\.StartupApp\]|\\CurrentVersion\\Run\]$') { continue }
         if ($before.ContainsKey($k) -ne $now.ContainsKey($k) -or "$($before[$k])" -ne "$($now[$k])") { $n++; if ($n -le 25) { "DIFFERENT after $title`: $k WAS $(if ($before.ContainsKey($k)) { $before[$k] } else { '(missing)' }) IS $(if ($now.ContainsKey($k)) { $now[$k] } else { '(missing)' })" } }
     }
     "${title}: $n differences in $($now.Count) values"
