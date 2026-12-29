@@ -1,0 +1,171 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Volt.Windows.Inventory;
+
+/// <param name="Claimed">Bytes of the drive as it presents itself.</param>
+/// <param name="Good">Up to here everything came back as it was written.</param>
+/// <param name="Marks">How many places were written and read.</param>
+public sealed record CapacityResult(long Claimed, long Good, int Marks, int Failed, string Verdict);
+
+/// <summary>There is something on the drive, and a forged one would destroy it.</summary>
+public sealed class NotEmptyException : IOException;
+
+/// <summary>
+/// "1 TB" sticks that hold 32 GB take every file without a word and lose most of them. Marks all over the free space show it in
+/// minutes: the room between them is only reserved, by files that are never written. A forged drive puts what is written far
+/// behind over what lies in front, therefore only an empty one is checked.
+/// </summary>
+public static class RealCapacity
+{
+    internal const int Mark = 1 << 20;
+    private const int Sector = 4096;
+    private const long LargestFile = (4L << 30) - (1 << 20), Reserve = 24L << 20;
+    public const string Folder = "VoltCapacityTest";
+
+    /// <summary>
+    /// Always a power of two: forged drives mostly drop the upper bits of an address, and then a mark far behind falls exactly
+    /// on one in front instead of somewhere between two of them, where nobody would notice.
+    /// </summary>
+    internal static long StepFor(long bytes)
+    {
+        long step = 16L << 20;
+        while (bytes / step > 256) step *= 2;
+        return step;
+    }
+
+    /// <summary>Nothing on the drive but what Windows makes by itself. Files in the recycle bin still belong to somebody.</summary>
+    public static bool Empty(string root)
+    {
+        foreach (var e in new DirectoryInfo(root).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
+        {
+            if (e.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || e.Name.Equals(Folder, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!e.Name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) || e is not DirectoryInfo bin) return false;
+            if (bin.EnumerateFiles("*", new EnumerationOptions { AttributesToSkip = 0, RecurseSubdirectories = true }).Any(f => !f.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))) return false;
+        }
+        return true;
+    }
+
+    /// <param name="root">"E:\".</param>
+    /// <param name="between">Trials only: called when everything is written and nothing has been read.</param>
+    public static CapacityResult Run(string root, Action<double>? progress = null, CancellationToken token = default, Action<IReadOnlyList<(long Place, SafeFileHandle File)>>? between = null)
+    {
+        string folder = Path.Combine(root, Folder);
+        if (!Empty(root)) throw new NotEmptyException();
+        if (Directory.Exists(folder)) Directory.Delete(folder, true); // left behind when the drive was pulled out
+        Directory.CreateDirectory(folder);
+        var open = new List<SafeFileHandle>();
+        try
+        {
+            var drive = new DriveInfo(root);
+            long step = StepFor(drive.TotalSize), last = 0;
+            var marks = new List<(long Place, SafeFileHandle File)>();
+            // Everything is deleted by closing it, also when Volt ends in the middle. Not one byte of the room between is written.
+            SafeFileHandle Make(long length)
+            {
+                var file = File.OpenHandle(Path.Combine(folder, $"{open.Count:00000}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose | FileOptions.WriteThrough | (FileOptions)0x20000000);
+                open.Add(file);
+                RandomAccess.SetLength(file, length);
+                return file;
+            }
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                bool more = drive.AvailableFreeSpace > step + Reserve;
+                // The last mark lies at the very end, wherever that is.
+                long gap = more ? step - Mark : drive.AvailableFreeSpace - Reserve - Mark;
+                for (long left = gap; marks.Count > 0 && left > 0; left -= LargestFile) Make(Math.Min(left, LargestFile));
+                if (marks.Count > 0 && !more && gap <= 0) break;
+                var mark = Make(Mark);
+                last = PlaceOf(mark, root) ?? (marks.Count == 0 ? 0 : last + step);
+                marks.Add((last, mark));
+                if (!more) break;
+            }
+            marks.Sort((a, b) => a.Place.CompareTo(b.Place));
+            return Check(marks.Select(m => m.Place).ToList(), drive.TotalSize,
+                (i, data) => RandomAccess.Write(marks[i].File, data, 0),
+                (i, data) => { if (RandomAccess.Read(marks[i].File, data, 0) < data.Length) throw new IOException("The end came too early."); },
+                progress, token, between is null ? null : () => between(marks));
+        }
+        finally
+        {
+            foreach (var f in open) f.Dispose();
+            try { Directory.Delete(folder); } catch (IOException) { /* a forged drive may have lost its own folder */ } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    public delegate void Transfer(int mark, Span<byte> data);
+
+    /// <summary>
+    /// Writes from the end to the beginning, so that on a forged drive the marks in front are the ones that survive, and reads all of
+    /// them only then. How far everything is right is how large the drive really is.
+    /// </summary>
+    internal static unsafe CapacityResult Check(IReadOnlyList<long> places, long claimed, Transfer write, Transfer read, Action<double>? progress, CancellationToken token, Action? between = null)
+    {
+        void* memory = NativeMemory.AlignedAlloc(Mark * 2, Sector); // unbuffered reading and writing wants it that way
+        try
+        {
+            Span<byte> expected = new(memory, Mark), data = new((byte*)memory + Mark, Mark);
+            ulong run = (ulong)Random.Shared.NextInt64();
+            var good = new bool[places.Count];
+            for (int i = places.Count - 1; i >= 0; i--)
+            {
+                token.ThrowIfCancellationRequested();
+                Fill(expected, run, i);
+                try { write(i, expected); good[i] = true; } catch (IOException) { /* it says so itself */ }
+                progress?.Invoke((places.Count - i) * 0.5 / places.Count);
+            }
+            between?.Invoke();
+            for (int i = 0; i < places.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (good[i])
+                {
+                    Fill(expected, run, i);
+                    data.Clear();
+                    try { read(i, data); good[i] = data.SequenceEqual(expected); } catch (IOException) { good[i] = false; }
+                }
+                progress?.Invoke(0.5 + (i + 1) * 0.5 / places.Count);
+            }
+            return Judge(places, good, claimed);
+        }
+        finally { NativeMemory.AlignedFree(memory); }
+    }
+
+    /// <summary>"ok", "forged": from some place on nearly nothing comes back, or "broken": some places fail in the middle of good ones.</summary>
+    internal static CapacityResult Judge(IReadOnlyList<long> places, IReadOnlyList<bool> good, long claimed)
+    {
+        int failed = good.Count(g => !g), first = 0;
+        if (failed == 0) return new(claimed, claimed, good.Count, 0, "ok");
+        while (good[first]) first++;
+        int behind = good.Count - first;
+        return new(claimed, first == 0 ? 0 : places[first - 1] + Mark, good.Count, failed, first > 0 && behind >= 3 && failed >= behind * 0.9 ? "forged" : "broken");
+    }
+
+    /// <summary>Different for every run, every mark and every sector.</summary>
+    private static void Fill(Span<byte> data, ulong run, int mark)
+    {
+        var words = MemoryMarshal.Cast<byte, ulong>(data);
+        ulong x = run ^ ((ulong)(mark + 1) * 0x9E3779B97F4A7C15);
+        for (int i = 0; i < words.Length; i++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; words[i] = x; }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputSize, [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetDiskFreeSpaceW(string root, out uint sectors, out uint bytes, out uint free, out uint total);
+
+    /// <summary>Where a file begins on the volume; needs no administrator rights.</summary>
+    private static long? PlaceOf(SafeFileHandle file, string root)
+    {
+        var output = new byte[64];
+        // More pieces than fit are no error here: only the first one counts.
+        bool ok = DeviceIoControl(file, 0x00090073, new byte[8], 8, output, output.Length, out int size, IntPtr.Zero) || Marshal.GetLastWin32Error() == 234;
+        if (!ok || size < 32 || BinaryPrimitives.ReadInt32LittleEndian(output) < 1 || !GetDiskFreeSpaceW(root, out uint sectors, out uint bytes, out _, out _)) return null;
+        long cluster = BinaryPrimitives.ReadInt64LittleEndian(output.AsSpan(24));
+        return cluster < 0 ? null : cluster * sectors * bytes;
+    }
+}
