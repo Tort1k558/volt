@@ -2570,5 +2570,9 @@
   "health.awake.kept.advice": "If nothing of that kind is running, close the program or the browser tab that plays something. For a sound device look which program still uses it.",
   "health.awake.needsAdmin.title": "Not checked: what keeps the PC from falling asleep",
   "health.awake.needsAdmin.detail": "Windows tells this to administrators only.",
-  "search.sleep": "The PC does not fall asleep, or wakes up by itself"
+  "search.sleep": "The PC does not fall asleep, or wakes up by itself",
+  "health.usb.slow.title": "{0} is connected through USB 2.0 and can do USB 3",
+  "health.usb.slow.detail": "USB 2.0 passes about 40 MB/s, USB 3 ten times as much. Copying takes longer for no reason.",
+  "health.usb.slow.advice": "Plug it into a USB 3 port (often blue or marked SS), without a hub, and push the plug in fully. If that does not help, the cable is made for USB 2.0: take the one that came with the drive.",
+  "ds.usb": "This drive can do USB 3 and is connected through USB 2.0, which passes about 40 MB/s. Use a USB 3 port without a hub, or another cable."
 }

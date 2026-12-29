@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Health check and drive speed: a USB 3 drive that is connected through USB 2.0, because of the port, a hub or the cable. It copies about ten times slower then.
+
 ### Changed
 - Saving files from a dying drive: a long zone that cannot be read is no longer tried in every single piece of 4 KB. Volt looks for its end, which spares the drive hundreds of attempts of a second and more each. Sound places shorter than 16 KB (64 KB when the zone is longer than a megabyte) inside of such a zone may be passed over.
 
