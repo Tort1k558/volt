@@ -47,6 +47,8 @@ $ours = @(foreach ($file in Get-ChildItem "$PSScriptRoot\..\..\src\Volt.Windows\
 "places the settings write to: $($ours.Count)"; $ours | ForEach-Object { "     $_" }; if ($ours.Count -lt 15) { 'WRONG: the places could not be read from the code' }
 function Counts($k) {
     if (-not $k.StartsWith('[') -or $k -match '\\Control Panel') { return $true }
+    # The setting writes into this key itself; below it Windows keeps the advertisements it has fetched.
+    if ($k -match '\\ContentDeliveryManager\\') { return $false }
     foreach ($o in $ours) { if ($k.IndexOf("\$o]", [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $k.IndexOf("\$o\", [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
     $false
 }

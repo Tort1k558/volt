@@ -17,7 +17,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Recovery: text files that were written over and hold only noise are shown as damaged and no longer as probably intact.
 
 ### Tested
-- A file, a running program and a loaded library in use, a refused ejection, four kinds of write protection and a forged size, all with virtual drives on Windows 11 and Windows Server.
+- On Windows 11 and Windows Server: a file, a running program and a loaded library in use, a refused ejection, and a drive, a partition and a device that refuse to be written to. On Windows Server: forged sizes on exFAT, FAT32 and NTFS. All with virtual drives.
 - The names of USB devices on a real PC. A drive whose front was written over, as by an image flashed onto the wrong stick: every file that was still there and has a beginning to know it by came back.
 - Not tested: a real stick, card or forged drive, and a USB device that really keeps disconnecting.
 
