@@ -71,6 +71,30 @@ public sealed class FileHoldersTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(Who(dll).Holders, h => h.Pid == loader.Id);
     }
 
+    /// <summary>Programs that let others delete their files still keep a folder from being renamed.</summary>
+    [Fact]
+    public void A_holder_that_shares_everything_is_found_as_well()
+    {
+        string file = Path.Combine(_root, "shared.txt");
+        File.WriteAllText(file, "x");
+        var p = PowerShell($"$f=[IO.File]::Open('{file}','Open','Read','ReadWrite,Delete')");
+        Assert.Equal(p.Id, Assert.Single(Who(_root).Holders).Pid);
+    }
+
+    [Fact]
+    public void The_answer_says_what_is_known_and_what_is_not()
+    {
+        static string Of(HolderReport r, bool elevated, params string[] names) => Volt.Desktop.ViewModels.HoldersPanel.Tell(r, names, elevated) is var t ? t.Title + "|" + t.Text : "";
+        static string T(string key, params object[] args) => Volt.Desktop.Infrastructure.Loc.F(key, args);
+        Assert.Equal(T("hold.none") + "|" + T("hold.none.text"), Of(new([], 5, 0, true), false));
+        Assert.Equal(T("hold.unknown") + "|" + T("hold.refused", 3), Of(new([], 5, 3, true), false));
+        Assert.Equal(T("hold.unknown") + "|" + T("hold.partly", 900), Of(new([], 900, 0, false), true));
+        string found = Of(new([new(7, "explorer.exe", 2, @"D:\a"), new(4, "System", 1, @"D:\b")], 5, 1, true), true, "Explorer", "System");
+        Assert.StartsWith(T("hold.found", "Explorer, System"), found);
+        Assert.Contains(T("hold.explorer"), found);
+        Assert.Contains(T("hold.system"), found);
+    }
+
     [Fact]
     public void What_is_not_there_is_no_answer_and_a_large_folder_is_quick()
     {
@@ -78,9 +102,12 @@ public sealed class FileHoldersTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal((0, 1), (none.Holders.Count, none.Refused));
         for (int i = 0; i < 5000; i++) File.WriteAllText(Path.Combine(_root, $"{i}.txt"), "");
         var clock = Stopwatch.StartNew();
+        var p = PowerShell($"$f=[IO.File]::Open('{Path.Combine(_root, "77.txt")}','Open','ReadWrite','None')");
+        clock.Restart();
         var r = Who(_root);
         output.WriteLine($"HOLD 5000 files in {clock.ElapsedMilliseconds} ms");
-        Assert.Equal((5001, true), (r.Looked, r.Complete));
+        Assert.Equal((5001, true, p.Id), (r.Looked, r.Complete, Assert.Single(r.Holders).Pid));
+        Assert.True(clock.Elapsed.TotalSeconds < 8, "asking about each one takes 12 to 20 s");
         Assert.False(FileHolders.Who(_root, TimeSpan.Zero).Complete);
     }
 }

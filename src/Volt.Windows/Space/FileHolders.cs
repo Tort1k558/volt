@@ -9,7 +9,7 @@ namespace Volt.Windows.Space;
 /// <param name="Example">One of them.</param>
 public sealed record FileHolder(int Pid, string Name, int Count, string Example);
 
-/// <param name="Looked">Files and folders asked about.</param>
+/// <param name="Looked">Files and folders looked at.</param>
 /// <param name="Refused">Those Windows did not let us ask about.</param>
 /// <param name="Complete">False when the time ran out in a very large folder.</param>
 public sealed record HolderReport(IReadOnlyList<FileHolder> Holders, int Looked, int Refused, bool Complete);
@@ -29,12 +29,35 @@ public static unsafe class FileHolders
         byte* buffer = (byte*)NativeMemory.Alloc(BufferSize);
         try
         {
+            // Listed first: while a folder is being read, Volt itself has it open.
+            var items = new List<string>();
             foreach (string item in Items(path))
             {
                 token.ThrowIfCancellationRequested();
                 if (clock.Elapsed > limit) { complete = false; break; }
+                items.Add(item);
+            }
+            // Windows needs milliseconds for every full answer, so in a folder only what cannot be deleted right now is asked about.
+            var free = new List<string>();
+            foreach (string item in items)
+            {
+                token.ThrowIfCancellationRequested();
+                if (clock.Elapsed > limit) { complete = false; break; }
                 looked++;
-                if (!Ask(item, buffer, found)) refused++;
+                if (items.Count > 1 && IsFree(item)) free.Add(item);
+                else if (!Ask(item, buffer, found)) refused++;
+            }
+            // A program that lets others delete its files still keeps the folder from being moved or renamed.
+            if (found.Count == 0 && complete)
+            {
+                looked -= free.Count;
+                foreach (string item in free)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (clock.Elapsed > limit) { complete = false; break; }
+                    looked++;
+                    if (!Ask(item, buffer, found)) refused++;
+                }
             }
         }
         finally { NativeMemory.Free(buffer); }
@@ -51,13 +74,26 @@ public static unsafe class FileHolders
     }
 
     private const uint BufferSize = 64 << 10;
+    /// <summary>A running program and a loaded library are in use without anybody having the file open.</summary>
+    private static readonly HashSet<string> Programs = new([".exe", ".dll", ".sys", ".ocx", ".node", ".pyd", ".scr", ".cpl"], StringComparer.OrdinalIgnoreCase);
+    private const uint ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
+    private static string Long(string path) => path.StartsWith(@"\\", StringComparison.Ordinal) ? path : @"\\?\" + path;
+
+    /// <summary>The same question Explorer asks before it deletes something. Nothing is deleted.</summary>
+    private static bool IsFree(string path)
+    {
+        const uint delete = 0x00010000;
+        if (Programs.Contains(Path.GetExtension(path))) return false;
+        using var file = CreateFileW(Long(path), delete, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+        return !file.IsInvalid;
+    }
 
     private static bool Ask(string path, byte* buffer, Dictionary<int, (int Count, string Example)> found)
     {
-        const uint readAttributes = 0x80, shareAll = 7, openExisting = 3, backupSemantics = 0x02000000, openReparsePoint = 0x00200000;
+        const uint readAttributes = 0x80;
         const int processesUsingFile = 47;
         // Reading attributes only disturbs nobody, works while others lock the file, and does not count as "using" it.
-        using var file = CreateFileW(path.StartsWith(@"\\", StringComparison.Ordinal) ? path : @"\\?\" + path, readAttributes, shareAll, IntPtr.Zero, openExisting, backupSemantics | openReparsePoint, IntPtr.Zero);
+        using var file = CreateFileW(Long(path), readAttributes, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
         if (file.IsInvalid) return false;
         if (NtQueryInformationFile(file, out _, buffer, BufferSize, processesUsingFile) != 0) return false;
         uint count = Math.Min(*(uint*)buffer, (BufferSize - 8) / 8);

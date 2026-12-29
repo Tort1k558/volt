@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Disk space: "A file or folder cannot be deleted?" names the program that is using it, also when that program only runs from there or has loaded a library. It closes nothing.
+
 ## [1.0.0-beta.20] — 2026-12-29
 
 ### Added
