@@ -34,7 +34,7 @@ public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, d
 /// </summary>
 public static class BootPerformance
 {
-    private const string Log = "Microsoft-Windows-Diagnostics-Performance/Operational";
+    internal const string Log = "Microsoft-Windows-Diagnostics-Performance/Operational";
 
     /// <summary>
     /// What the BIOS needed at the last start, before Windows began to load; the Task Manager calls it "last BIOS time". A new PC may
@@ -95,7 +95,7 @@ public static class BootPerformance
             .Select(g => new BootDegrader(g.First().Name, g.Select(x => x.Time).Distinct().Count(), g.Max(x => x.Seconds), g.Sum(x => x.Seconds), g.MaxBy(x => x.Time).Path))
             .OrderByDescending(d => d.TotalSeconds).ToList();
 
-    private static Dictionary<string, string> Data(string xml)
+    internal static Dictionary<string, string> Data(string xml)
     {
         XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
         return XDocument.Parse(xml).Descendants(ns + "Data")
