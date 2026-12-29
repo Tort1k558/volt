@@ -10,7 +10,7 @@ Copy-Item "$PSScriptRoot\tweaks.cs.txt" "$work\Program.cs"
 $b = dotnet build "$work\t.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -Unique -First 6 | ForEach-Object Line; exit 1 }
 $exe = (Get-ChildItem "$work\bin" -Recurse -Filter t.exe | Select-Object -First 1).FullName
 $keys = 'HKCU\System\GameConfigStore', 'HKCU\Software\Microsoft', 'HKCU\Software\Policies', 'HKCU\Control Panel', 'HKLM\SOFTWARE\Policies', 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies',
-    'HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX', 'HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers', 'HKLM\SYSTEM\CurrentControlSet\Control\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard'
+    'HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX', 'HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers', 'HKLM\SYSTEM\CurrentControlSet\Control\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power', 'HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard', 'HKLM\SOFTWARE\Microsoft\Windows Defender\Real-Time Protection'
 function Look {
     $all = @{}
     foreach ($k in $keys) {
