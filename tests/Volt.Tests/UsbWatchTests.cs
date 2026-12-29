@@ -65,9 +65,12 @@ public class UsbWatchTests(Xunit.Abstractions.ITestOutputHelper output)
             Part($"create vdisk file=\"{file}\" maximum=100 type=expandable", select, "attach vdisk");
             for (int i = 0; i < 3; i++) { Part(select, "detach vdisk"); Part(select, "attach vdisk"); }
             foreach (var m in watch.Moves()) output.WriteLine($"USB {m.TimeUtc:HH:mm:ss.f} {(m.Came ? "came" : "went")} {m.Device}");
-            var found = Assert.Single(watch.Flapping(), f => f.Times == 3);
-            output.WriteLine($"USB called \"{found.Name}\"");
-            Assert.Contains("Virtual", found.Name);
+            // A virtual drive gets another number each time; a USB device keeps its own as long as it stays in its port.
+            var moves = watch.Moves().Where(m => m.Device.Contains("Virtual", StringComparison.OrdinalIgnoreCase)).ToList();
+            string name = UsbWatch.NameOf(moves[^1].Device);
+            output.WriteLine($"USB called \"{name}\"");
+            Assert.Contains("Virtual", name);
+            Assert.Equal(3, Assert.Single(UsbWatch.Judge(moves.Select(m => m with { Device = m.Device[..m.Device.LastIndexOf('&')] }), DateTime.UtcNow, d => d)).Times);
         }
         finally { Part(select, "detach vdisk"); File.Delete(file); File.Delete(script); }
     }
