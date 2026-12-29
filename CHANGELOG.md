@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.19] — 2026-12-29
 
 ### Added
 - Drive speed, for sticks and memory cards: is the size real? Forged ones show 1 TB, hold 32 GB and spoil the rest without a word. Marks all over the empty stick show it in minutes instead of hours.
@@ -11,6 +11,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Saving files from a dying drive: a long zone that cannot be read is no longer tried in every single piece of 4 KB. Volt looks for its end, which spares the drive hundreds of attempts of a second and more each. Sound places shorter than 16 KB (64 KB when the zone is longer than a megabyte) inside of such a zone may be passed over.
+
+### Tested
+- Size of a stick, on virtual drives: honest ones of 16 GB, 60 GB and 1 TB are called honest, and those whose marks behind 5 GB were spoiled are called forged, in about a minute each. Forged sticks that write over their own beginning are tested on a model.
+- A card with 64 places that cannot be read: 2331 failed attempts while saving instead of 4481 on exFAT, and as many files back as before.
+- Not tested: a real forged stick, a real USB 3 drive in an old port, and a real dying drive.
+
+### По-русски
+- **«Скорость дисков» проверяет, настоящий ли объём у флешки или карты.** Поддельные показывают 1 ТБ, хранят 32 ГБ и молча портят остальное. Флешка должна быть пустой.
+- **«Проверка ПК» и «Скорость дисков» замечают диск USB 3, подключённый через USB 2.0:** из-за порта, разветвителя или кабеля он копирует примерно в десять раз медленнее.
+- **Сохранение файлов с умирающего диска:** Volt вдвое реже обращается к местам, которые не читаются.
 
 ## [1.0.0-beta.18] — 2026-12-29
 
