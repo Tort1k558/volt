@@ -11,6 +11,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Laptops, Health check: a charger that is connected and too weak, a battery that has lost 40 % or more of its capacity, and a processor that is stuck far below its ordinary clock (the "0.39 GHz" fault). Volt measures the real clock itself, for a quarter of a second.
 - Laptops, My PC: how many watts flow into the battery or out of it right now.
 
+### Fixed
+- PCs with an ARM processor (Snapdragon): Volt advised a driver for the temperature of the processor that cannot help there. It says now that these values are out of reach.
+
 ### Changed
 - Health check: its questions are asked at the same time, so the answer comes sooner.
 

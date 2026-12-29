@@ -250,7 +250,7 @@ public sealed class TroubleViewModel : ObservableObject
     {
         static string T(double v) => double.IsNaN(v) ? Loc.T("trouble.heat.unknown") : $"{v:0} °C";
         string measured = h.Minutes >= 1 ? Loc.F("trouble.heat.recent", T(h.Cpu), T(h.Gpu), Math.Round(h.Minutes)) : Loc.F("trouble.heat.text", T(h.Cpu), T(h.Gpu));
-        string text = h.Verdict == "partly" ? Loc.T(double.IsNaN(h.Cpu) ? "trouble.heat.partly.cpu" : "trouble.heat.partly.gpu") : Loc.F($"trouble.heat.{h.Verdict}.text", $"{h.CpuAtRest:0}");
+        string text = h.Verdict == "partly" ? Loc.T(double.IsNaN(h.Cpu) ? Volt.Desktop.Services.AppServices.AccessKey("trouble.heat.partly.cpu", Volt.Desktop.Services.AppServices.Arm) : "trouble.heat.partly.gpu") : Loc.F($"trouble.heat.{h.Verdict}.text", $"{h.CpuAtRest:0}");
         if (h.Verdict == "fine" && !(h.GpuLoad >= 60)) text = Loc.T("trouble.heat.fine.noGpu");
         Show(Loc.T("trouble.heat." + h.Verdict), measured + " " + text, h.Verdict is "restHot" or "warm" ? [Go("nav.sensors", _main.Sensors, main: true)] : [Go("tool.gpu", _main.Overclock, main: true)]);
     }

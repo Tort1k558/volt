@@ -67,7 +67,7 @@ Most hardware tools show dozens of numbers and leave the conclusions to you. **V
 
 **Windows may warn about an unknown publisher:** releases are not code-signed yet. Every release is built by [public GitHub Actions](../../actions) from this source and comes with a SHA-256 checksum.
 
-**Administrator rights are optional.** Volt asks for them at the first start, because some sensors, drive details and system settings need them. If you decline, everything else works. CPU temperature and voltages also need the separate [PawnIO](https://pawnio.eu) driver.
+**Administrator rights are optional.** Volt asks for them at the first start, because some sensors, drive details and system settings need them. If you decline, everything else works. CPU temperature and voltages also need the separate [PawnIO](https://pawnio.eu) driver. On PCs with an ARM processor (Snapdragon) Volt runs as well, but without these values.
 
 ## Can I trust it?
 

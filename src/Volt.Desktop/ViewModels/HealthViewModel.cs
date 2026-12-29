@@ -137,7 +137,7 @@ public sealed class HealthViewModel : PageViewModel
                 }
                 if (m.Role == MetricRole.GpuHotspot && v.Value >= 100) extra.Add(new("temperature", "temp.gpuHigh", HealthLevel.Warning, device, t));
             }
-            if (!Services.KernelDriverAvailable) extra.Add(new("temperature", "temp.unavailable", HealthLevel.NotChecked));
+            if (!Services.KernelDriverAvailable) extra.Add(new("temperature", Volt.Desktop.Services.AppServices.Arm ? "temp.arm" : "temp.unavailable", HealthLevel.NotChecked));
 
             var snapshot = await Task.Run(Services.SnapshotNow);
             _items = await Task.Run(() =>
