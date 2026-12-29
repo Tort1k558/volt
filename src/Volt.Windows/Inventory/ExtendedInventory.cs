@@ -259,6 +259,36 @@ public static class ExtendedInventory
         public double WearPercent => DesignedMWh > 0 && FullChargeMWh > 0 ? Math.Max(0, 100.0 * (1 - (double)FullChargeMWh / DesignedMWh)) : double.NaN;
     }
 
+    /// <param name="Watts">What flows into the battery; negative when it drains.</param>
+    public sealed record BatteryFlow(bool Plugged, double Watts)
+    {
+        /// <summary>Some watts back and forth are normal near the end of charging.</summary>
+        public bool WeakCharger => Plugged && Watts <= -5;
+    }
+
+    /// <summary>All batteries together at this moment; null when there is none or it does not tell.</summary>
+    public static BatteryFlow? ReadFlow()
+    {
+        BatteryFlow? flow = null;
+        Try(() =>
+        {
+            using var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT PowerOnline, ChargeRate, DischargeRate FROM BatteryStatus WHERE Active=TRUE");
+            using var c = s.Get();
+            var all = new List<(bool, long, long)>();
+            foreach (ManagementBaseObject o in c)
+                using (o) all.Add((o["PowerOnline"] is true, Convert.ToInt64(o["ChargeRate"] ?? 0L, CultureInfo.InvariantCulture), Convert.ToInt64(o["DischargeRate"] ?? 0L, CultureInfo.InvariantCulture)));
+            flow = FlowOf(all);
+        });
+        return flow;
+    }
+
+    /// <summary>In milliwatts. What a battery does not know it reports as 0x80000000.</summary>
+    internal static BatteryFlow? FlowOf(IReadOnlyList<(bool Plugged, long In, long Out)> all)
+    {
+        static bool Known(long rate) => rate is >= 0 and < 1_000_000;
+        return all.Count == 0 || all.Any(b => !Known(b.In) || !Known(b.Out)) ? null : new(all.Any(b => b.Plugged), all.Sum(b => b.In - b.Out) / 1000.0);
+    }
+
     public static List<BatteryInfo> ReadBatteries()
     {
         var list = new List<BatteryInfo>();

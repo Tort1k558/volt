@@ -246,6 +246,8 @@ public sealed partial class SystemViewModel : PageViewModel
                 if (b.Cycles is { } c) bat.Add(T("system.battery.cycles"), c.ToString(culture));
                 if (b.ChargePercent is { } p) bat.Add(T("system.battery.charge"), $"{p} %");
             }
+            if (ExtendedInventory.ReadFlow() is { } flow && Math.Abs(flow.Watts) >= 1)
+                bat.Add(T("system.battery.now"), Loc.F(flow.Watts > 0 ? "system.battery.charging" : flow.WeakCharger ? "system.battery.drainingPlugged" : "system.battery.draining", Math.Abs(flow.Watts).ToString("0", culture)));
             list.Add(bat);
         }
 
