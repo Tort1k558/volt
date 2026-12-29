@@ -32,16 +32,29 @@ powercfg.exe /setactive 381b4222-f694-41f0-9685-ff5bb260df2e; "power plan: $(pow
 # What Windows itself changes all the time is found by looking twice while nothing is done.
 $first = Look; Start-Sleep 45; $second = Look
 $noise = @{}; foreach ($k in @($first.Keys) + @($second.Keys)) { if ("$($first[$k])" -ne "$($second[$k])" -or $first.ContainsKey($k) -ne $second.ContainsKey($k)) { $noise[$k] = 1 } }; "changes by itself: $($noise.Count)"
+# An ordinary Windows writes somewhere all the time, and no list of such places is ever complete. What counts are the places the
+# settings write to, taken from their own code, and everything outside of the registry of programs; the rest is only shown.
+$ours = @(foreach ($file in Get-ChildItem "$PSScriptRoot\..\..\src\Volt.Windows\Optimization\*.cs") {
+    $code = [IO.File]::ReadAllText($file.FullName); $short = @{}
+    foreach ($m in [regex]::Matches($code, 'const string (\w+) = @?"([^"]+)"')) { $short[$m.Groups[1].Value] = $m.Groups[2].Value }
+    foreach ($m in [regex]::Matches($code, '(const string (\w+) = )?\$?@?\$?"([^"\r\n]*\\[^"\r\n]*)"')) {
+        # The beginning that several paths share is no place of its own.
+        if ($m.Groups[2].Success -and $code.Contains("{$($m.Groups[2].Value)}\")) { continue }
+        $path = [regex]::Replace($m.Groups[3].Value, '\{(\w+)\}', { param($x) if ($short.ContainsKey($x.Groups[1].Value)) { $short[$x.Groups[1].Value] } else { $x.Value } }).TrimEnd('\')
+        if ($path -match '^(Software|System|Control Panel)\\' -and $path -notmatch '[{}]') { $path }
+    }
+}) | Sort-Object -Unique
+"places the settings write to: $($ours.Count)"; $ours | ForEach-Object { "     $_" }; if ($ours.Count -lt 15) { 'WRONG: the places could not be read from the code' }
+function Counts($k) {
+    if (-not $k.StartsWith('[') -or $k -match '\\Control Panel') { return $true }
+    foreach ($o in $ours) { if ($k.IndexOf("\$o]", [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $k.IndexOf("\$o\", [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
+    $false
+}
 function Compare-With($before, $title) {
-    $now = Look; $n = 0
+    $now = Look; $n = 0; $other = 0
     foreach ($k in (@($before.Keys) + @($now.Keys) | Sort-Object -Unique)) {
         if ($noise.ContainsKey($k)) { continue }
-        # Windows' own doing while programs run: the default printer of a new user, scripts of WMI, advertisements,
-        # and what Explorer writes when it starts for a new user: known file types and the dictionary for typing. An ordinary Windows 11
-        # adds its account, the recycle bin and the state of its advertisements,
-        # and tells of new start-up programs. Volt never writes there; the start-up programs themselves are compared.
-        if ($k -match 'Windows NT\\CurrentVersion\\Windows\]|\\Windows Script|\\IrisService|\\Explorer\\FileExts|\\CloudStore\\|\\IdentityCRL\\|\\HostActivityManager\\|\\ContentDeliveryManager\\Health|\\Explorer\\BitBucket|\\Explorer\\RecentDocs|\\Explorer\\SessionInfo\\|AadAccountAttachedCache|\\RunNotification\]|\\Windows\.SystemToast\.StartupApp\]|\\CurrentVersion\\Run\]$') { continue }
-        if ($before.ContainsKey($k) -ne $now.ContainsKey($k) -or "$($before[$k])" -ne "$($now[$k])") { $n++; if ($n -le 25) { "DIFFERENT after $title`: $k WAS $(if ($before.ContainsKey($k)) { $before[$k] } else { '(missing)' }) IS $(if ($now.ContainsKey($k)) { $now[$k] } else { '(missing)' })" } }
+        if ($before.ContainsKey($k) -ne $now.ContainsKey($k) -or "$($before[$k])" -ne "$($now[$k])") { if (-not (Counts $k)) { $other++; if ($other -le 8) { "     not ours after $title`: $k".Substring(0, [Math]::Min(200, "     not ours after $title`: $k".Length)) }; continue }; $n++; if ($n -le 25) { "DIFFERENT after $title`: $k WAS $(if ($before.ContainsKey($k)) { $before[$k] } else { '(missing)' }) IS $(if ($now.ContainsKey($k)) { $now[$k] } else { '(missing)' })" } }
     }
     "${title}: $n differences in $($now.Count) values"
 }
