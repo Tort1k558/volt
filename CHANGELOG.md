@@ -19,6 +19,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - PCs with an ARM processor (Snapdragon): Volt advised a driver for the temperature of the processor that cannot help there. It says now that these values are out of reach. The page Speed says that Windows translates Volt there, which lowers the results.
 
 ### Changed
+- In the tray Volt gives unused memory back every five minutes, unless a game, a recording or other long work is going on.
 - Health check: its questions are asked at the same time, so the answer comes sooner.
 
 ### Tested
