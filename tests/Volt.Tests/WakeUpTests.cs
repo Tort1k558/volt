@@ -22,7 +22,8 @@ public class WakeUpTests
         string Timer(string owner, string context) => WakeUps.Parse(Event([.. times, ("WakeSourceText", ""), ("WakeTimerOwner", owner), ("WakeTimerContext", context)]))!.Timer;
         const string program = @"\Device\HarddiskVolume3\Windows\System32\svchost.exe";
         Assert.Equal(@"Microsoft\Windows\UpdateOrchestrator\Reboot", Timer(program, @"Windows will execute 'NT TASK\Microsoft\Windows\UpdateOrchestrator\Reboot' scheduled task that requested waking the computer."));
-        Assert.Equal(@"Backup of Friday", Timer(program, @"Windows выполнит назначенное задание ""NT TASK\Backup of Friday"", запросившее пробуждение."));
+        // The sentence of ubpm.dll.mui in a Russian Windows 11.
+        Assert.Equal(@"Backup of Friday", Timer(program, @"Будет выполнено назначенное задание ""NT TASK\Backup of Friday"", запросившее вывод компьютера из спящего режима."));
         Assert.Equal("Alarm.exe", Timer(@"\Device\HarddiskVolume3\Alarm\Alarm.exe", ""));
         Assert.Null(WakeUps.Parse(Event(("SleepTime", "yesterday"))));
     }
