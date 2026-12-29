@@ -35,11 +35,15 @@ public static class RealCapacity
         return step;
     }
 
-    /// <summary>Files on the drive other than those Windows makes by itself.</summary>
+    /// <summary>Nothing on the drive but what Windows makes by itself. Files in the recycle bin still belong to somebody.</summary>
     public static bool Empty(string root)
     {
         foreach (var e in new DirectoryInfo(root).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
-            if (!e.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) && !e.Name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) && !e.Name.Equals(Folder, StringComparison.OrdinalIgnoreCase)) return false;
+        {
+            if (e.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || e.Name.Equals(Folder, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!e.Name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) || e is not DirectoryInfo bin) return false;
+            if (bin.EnumerateFiles("*", new EnumerationOptions { AttributesToSkip = 0, RecurseSubdirectories = true }).Any(f => !f.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))) return false;
+        }
         return true;
     }
 

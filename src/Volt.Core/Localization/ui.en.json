@@ -2576,7 +2576,7 @@
   "health.usb.slow.advice": "Plug it into a USB 3 port (often blue or marked SS), without a hub, and push the plug in fully. If that does not help, the cable is made for USB 2.0: take the one that came with the drive.",
   "ds.usb": "This drive can do USB 3 and is connected through USB 2.0, which passes about 40 MB/s. Use a USB 3 port without a hub, or another cable.",
   "ds.size.title": "Is it really that large?",
-  "ds.size.text": "A forged stick shows 1 TB, holds 32 GB and spoils everything beyond that without a word. The check writes marks all over it and takes minutes. The stick has to be empty: a forged one would spoil what lies on it.",
+  "ds.size.text": "A forged stick shows 1 TB, holds 32 GB and spoils everything beyond that without a word. The check writes marks all over it and takes minutes. The stick has to be empty: a forged one would spoil what lies on it. Deleted files may be beyond recovery afterwards, so bring back what you need first.",
   "ds.size.start": "Check the size",
   "ds.size.running": "Writing marks and reading them back. Do not pull the stick out.",
   "ds.size.stopped": "Stopped. The marks have been deleted.",

@@ -71,7 +71,12 @@ public class RealCapacityTests
         try
         {
             Directory.CreateDirectory(Path.Combine(root, "System Volume Information"));
+            string bin = Directory.CreateDirectory(Path.Combine(root, "$RECYCLE.BIN", "S-1-5-21")).FullName;
+            File.WriteAllText(Path.Combine(bin, "desktop.ini"), "x");
             Assert.True(RealCapacity.Empty(root));
+            File.WriteAllText(Path.Combine(bin, "$R123.jpg"), "x");
+            Assert.False(RealCapacity.Empty(root));
+            File.Delete(Path.Combine(bin, "$R123.jpg"));
             File.WriteAllText(Path.Combine(root, "photo.jpg"), "x");
             Assert.False(RealCapacity.Empty(root));
             Assert.Throws<NotEmptyException>(() => RealCapacity.Run(root));
