@@ -43,21 +43,28 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         const string one = "$e=(Get-Date).AddSeconds(1.2); while((Get-Date) -lt $e){}";
         using var stop = new CancellationTokenSource();
+        var spent = new List<(DateTime From, DateTime To, double Seconds)>();
         var chain = Task.Run(() =>
         {
             while (!stop.IsCancellationRequested)
             {
                 using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -Command \"{one}\"") { CreateNoWindow = true, UseShellExecute = false })!;
                 p.WaitForExit();
+                lock (spent) spent.Add((p.StartTime, p.ExitTime, p.TotalProcessorTime.TotalSeconds));
             }
         });
         try
         {
             await Task.Delay(1000);
+            var begin = DateTime.Now;
             var s = BusyWatch.Look(TimeSpan.FromSeconds(6));
+            var end = begin.AddSeconds(6);
             double cores = s.Programs.Where(p => p.Name.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Cores);
-            output.WriteLine($"SLOW short ones: {cores:0.00} cores");
-            Assert.InRange(cores, 0.35, 2); // with both ends only it was the last one or two
+            // Compared with what they have really used: on a slow server the programs themselves get less done.
+            double real;
+            lock (spent) real = spent.Where(x => x.From >= begin && x.To <= end).Sum(x => x.Seconds) / 6;
+            output.WriteLine($"SLOW short ones: {cores:0.00} cores, those that began and ended in this time used {real:0.00}");
+            Assert.True(cores >= real * 0.5, $"{cores} of {real}"); // looking at both ends only sees none of these
         }
         finally { await stop.CancelAsync(); await chain; }
     }
