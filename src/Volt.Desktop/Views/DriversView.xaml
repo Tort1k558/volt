@@ -5,7 +5,7 @@
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
     <!-- As high as the window, but never so low that nothing is left for the list; then the page scrolls. -->
     <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="680">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="620">
     <DockPanel Margin="24,20,16,16">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="{i:T nav.drivers}" Style="{StaticResource PageTitle}"/>
