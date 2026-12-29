@@ -40,7 +40,7 @@ public class ClusterTableTests
     {
         const int count = 1_000_000;
         var raw = new byte[count * 4];
-        for (int i = 2; i < count; i++) BitConverter.GetBytes((uint)(i % 300_000 == 0 ? 0xFFFFFFFF : i + 1)).CopyTo(raw, i * 4); // four files
+        for (int i = 2; i < count; i++) BitConverter.GetBytes(i % 300_000 == 0 ? uint.MaxValue : (uint)(i + 1)).CopyTo(raw, i * 4); // four files
         var table = ClusterTable.Read(new MemorySource(raw), 0, count, uint.MaxValue);
         for (int i = 0; i < count; i++) Assert.Equal(BitConverter.ToUInt32(raw, i * 4), table[i]);
         Assert.InRange(table.Held, 1, 5); // the first, the last and those where a file ends
