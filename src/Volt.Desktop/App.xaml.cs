@@ -258,6 +258,7 @@ if (!reportOnly)
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
                         if (p == "overview" && e.Args.Contains("--snapshot-net")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("net", "")); await Task.Delay(20_000); }
                         if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-held=")) is { } held) await (held.EndsWith("=eject", StringComparison.Ordinal) ? _main.Space.Holders.AskEjectAsync() : _main.Space.Holders.AskAsync(held["--snapshot-held=".Length..]));
+                    if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-find=")) is { } find) { _main.Search.Open(); _main.Search.Query = find["--snapshot-find=".Length..]; await Task.Delay(1500); }
                     if (p == "overview" && e.Args.Contains("--snapshot-slow")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("slow", "")); await Task.Delay(9000); }
                     if (p == "overview" && e.Args.Contains("--snapshot-nosound")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("sound", "")); await Task.Delay(5000); }
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }

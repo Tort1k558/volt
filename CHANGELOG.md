@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Search (Ctrl+K) understands plain words: "the stick will not eject", "pc is slow", other forms of a word and slips of the finger. The nine questions of the start page can be found there as well.
 - Health check: a built-in drive that Windows had to ask again and again, which freezes the PC for some seconds each time. Usually it is the cable.
 
 ## [1.0.0-beta.21] — 2026-12-29
