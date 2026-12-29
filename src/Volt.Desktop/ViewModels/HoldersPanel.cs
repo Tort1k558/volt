@@ -71,6 +71,7 @@ public sealed class HoldersPanel : ObservableObject
         var names = r.Running.Count > 0 ? r.Running : r.Programs; // who has been closed is no longer in the way
         string text = Loc.F(r.Running.Count > 0 ? "hold.eject.running" : "hold.eject.gone", time);
         if (names.Contains("explorer.exe", StringComparer.OrdinalIgnoreCase)) text += "\n" + Loc.T("hold.explorer");
+        if (names.Contains("System", StringComparer.OrdinalIgnoreCase)) text += "\n" + Loc.T("hold.system");
         return (Loc.F("hold.eject.found", string.Join(", ", names.Take(4).Select(FreezeReport.Friendly))), text);
     }
 
