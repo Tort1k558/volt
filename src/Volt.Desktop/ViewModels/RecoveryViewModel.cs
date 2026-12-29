@@ -296,6 +296,10 @@ public sealed class RecoveryViewModel : PageViewModel
         Drive = Drives[locked ? ^1 : ^2];
     }
 
+    /// <summary>As many as an old drive gives, all in one folder: only the rows that are seen may be built.</summary>
+    internal static List<LostFile> ManyFiles(int count) => [.. Enumerable.Range(0, count).Select(i => new LostFile
+    { Name = $"IMG_{i:000000}.jpg", Folder = "", Size = 4_000_000 + i, Source = LostSource.FileTable, DeletedUtc = DateTime.UtcNow.AddMinutes(-i), DeletionKnown = DeletionTime.Minute, ModifiedUtc = DateTime.UtcNow.AddDays(-100), State = LostState.Whole })];
+
     /// <summary>A made-up result, for design checks.</summary>
     /// <param name="files">Instead of the few usual ones, for measurements.</param>
     internal async Task ShowListAsync(string order, List<LostFile>? files = null)

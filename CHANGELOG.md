@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Recovery: in a small window the names of the found files were cut off or could not be read at all. The preview stands below the list there.
+
 ## [1.0.0-beta.22] — 2026-12-29
 
 ### Added
