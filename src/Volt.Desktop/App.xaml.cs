@@ -51,6 +51,7 @@ public partial class App : Application
     /// </summary>
     protected override void OnStartup(StartupEventArgs e)
     {
+        Infrastructure.WheelGoesOn.Register();
         try { Start(e); _ready = true; }
         catch (Exception ex) { FailStart(ex, e.Args); }
     }

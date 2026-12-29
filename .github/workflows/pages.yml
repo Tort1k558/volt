@@ -75,6 +75,11 @@ jobs:
             $fit = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $built = if ("$fit" -match 'texts (\d+)') { [int]$Matches[1] } else { 0 }; $hidden = @($fit | Where-Object { $_ -match 'IMG_' }).Count
             "FIT found files $size`: $built texts built, $hidden names cut"; if ($built -lt 30 -or $built -gt 300 -or $hidden) { $wrong++; "FIT WRONG: the list of found files at $size" }
           }
+          # Filled pages: an empty one says nothing about the room for what it is opened for.
+          foreach ($size in '1280x800', '900x640', '600x700') { foreach ($tab in 0, 1, 2) {
+            Remove-Item C:\v\data -Recurse -Force -ErrorAction SilentlyContinue; $o = "C:\shots\games$tab-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=sessions', '--demo', "--snapshot-tab=$tab", '--snapshot-fit', "--size=$size", '--snapshot-wait=5000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(120000)) { $p.Kill() }
+            $cut = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match ': clipped: |: cut \d+ to (\d{1,2}|1[0-4]\d): ' }); "FIT games tab $tab $size`: $($cut.Count) cut"; if (-not (Test-Path "$o\fit.txt") -or $cut) { $wrong++; $cut | Select-Object -First 4 | ForEach-Object { "FIT WRONG $_".Substring(0, [Math]::Min(170, "FIT WRONG $_".Length)) } }
+          } }
           "$wrong do not fit"; if ($wrong) { exit 1 }; exit 0
       - uses: actions/upload-artifact@v4
         if: always()

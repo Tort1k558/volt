@@ -3,15 +3,33 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <!-- As high as the window, but never so low that nothing is left for the recording itself; then the page scrolls. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}">
+    <Grid.Style>
+        <Style TargetType="Grid">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasSelection}" Value="True"><Setter Property="MinHeight" Value="600"/></DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding HasSelection}" Value="True"/>
+                        <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=820}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="MinHeight" Value="840"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Grid.Style>
     <Grid Margin="24,16,12,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="ListRow" Height="*"/>
+            <RowDefinition x:Name="DetailRow" Height="0"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" MinWidth="180"/>
-            <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="*" MinWidth="240"/>
+            <ColumnDefinition x:Name="ListColumn" Width="260" MinWidth="180"/>
+            <ColumnDefinition x:Name="SplitColumn" Width="Auto"/>
+            <ColumnDefinition x:Name="DetailColumn" Width="*" MinWidth="240"/>
         </Grid.ColumnDefinitions>
 
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
@@ -43,7 +61,7 @@
         </Border>
 
         <!-- Session list -->
-        <DockPanel Grid.Row="1" Grid.Column="0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}">
+        <DockPanel x:Name="ListPane" Grid.Row="1" Grid.Column="0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <Grid>
                     <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T sessions.filter}"/>
@@ -86,7 +104,7 @@
                       Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
 
         <!-- Detail: compact header, then tabs -->
-        <DockPanel Grid.Row="1" Grid.Column="2" Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
+        <DockPanel x:Name="DetailPane" Grid.Row="1" Grid.Column="2" Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -355,4 +373,6 @@
             </TabControl>
         </DockPanel>
     </Grid>
+    </Grid>
+    </ScrollViewer>
 </UserControl>
