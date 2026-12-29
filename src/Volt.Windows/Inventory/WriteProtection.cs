@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Volt.Windows.Inventory;
 
 /// <param name="Letter">"E:".</param>
-/// <param name="Kind">device, disk, volume or policy.</param>
+/// <param name="Kind">device, disk, volume or policy; none for a stick, a card or a USB drive that can be written to.</param>
 public sealed record ProtectedDrive(string Letter, int Disk, string Kind);
 
 /// <summary>
@@ -27,12 +27,18 @@ public static class WriteProtection
             using var volume = Open(@"\\.\" + letter);
             var number = new byte[12];
             // The flag "read only" of the file system is noted when the drive is mounted and can stay wrong afterwards; this answer is fresh.
-            if (volume.IsInvalid || Writable(volume) != false || !DeviceIoControl(volume, DeviceNumber, null, 0, number, number.Length, out _, IntPtr.Zero)) continue;
+            if (volume.IsInvalid || Writable(volume) is not { } open || !DeviceIoControl(volume, DeviceNumber, null, 0, number, number.Length, out _, IntPtr.Zero)) continue;
             int disk = BitConverter.ToInt32(number, 4);
             using var device = Open(@"\\.\PhysicalDrive" + disk);
             if (device.IsInvalid) continue;
             int bus = Bus(device);
             if (!alsoVirtual && bus is VirtualBus or FileBackedBus) continue;
+            if (open)
+            {
+                // Said only of what people carry around: nobody wonders whether the system drive can be written to.
+                if (bus is UsbBus or SdBus or MmcBus) found.Add(new(letter, disk, "none"));
+                continue;
+            }
             if (Writable(device) is not { } writable) continue;
             var attributes = new byte[16];
             bool marked = DeviceIoControl(device, DiskAttributes, null, 0, attributes, attributes.Length, out _, IntPtr.Zero) && (BitConverter.ToUInt64(attributes, 8) & ReadOnlyDisk) != 0;
@@ -65,7 +71,7 @@ public static class WriteProtection
 
     private const uint IsWritable = 0x00070024, DiskAttributes = 0x000700F0, DeviceNumber = 0x002D1080, QueryProperty = 0x002D1400;
     private const ulong ReadOnlyDisk = 2;
-    private const int WriteProtected = 19, UsbBus = 7, VirtualBus = 14, FileBackedBus = 15;
+    private const int WriteProtected = 19, UsbBus = 7, SdBus = 12, MmcBus = 13, VirtualBus = 14, FileBackedBus = 15;
 
     private static SafeFileHandle Open(string name) => CreateFileW(name, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);

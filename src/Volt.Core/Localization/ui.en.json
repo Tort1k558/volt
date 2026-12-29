@@ -2680,5 +2680,7 @@
   "hold.eject.running": "That was at {0}, and it is still running. Close it and eject the drive again.",
   "hold.eject.gone": "That was at {0}. It has been closed since: eject the drive again.",
   "hold.eject.none": "Windows has noted no refusal in the last 24 hours",
-  "hold.eject.none.text": "Eject the drive in the usual way first. If Windows refuses, press this button again."
+  "hold.eject.none.text": "Eject the drive in the usual way first. If Windows refuses, press this button again.",
+  "health.readonly.none.title": "{0}: not write-protected",
+  "health.readonly.none.detail": "Neither Windows nor the drive itself forbids writing. If a program still cannot save there, look at the free space and at the permissions of the folder."
 }
