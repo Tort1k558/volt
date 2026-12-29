@@ -14,15 +14,28 @@ public static unsafe class BusyWatch
         using var query = new PdhQuery();
         IntPtr cpu = query.Add(@"\Processor(_Total)\% Processor Time"), dpc = query.Add(@"\Processor(_Total)\% DPC Time"), interrupt = query.Add(@"\Processor(_Total)\% Interrupt Time"), idle = query.Add(@"\PhysicalDisk(*)\% Idle Time");
         query.Collect();
-        var before = Processes();
+        var last = Processes();
+        // Compilers and installers start hundreds of programs that live for a second or two; looking only at both ends would miss them.
+        var used = new Dictionary<(int Pid, string Name), (long Cpu, long Memory)>();
         long begin = System.Diagnostics.Stopwatch.GetTimestamp();
-        token.WaitHandle.WaitOne(time);
-        token.ThrowIfCancellationRequested();
-        var after = Processes();
+        while (System.Diagnostics.Stopwatch.GetElapsedTime(begin) is var gone && gone < time)
+        {
+            token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(Math.Clamp((time - gone).TotalMilliseconds, 1, 500)));
+            token.ThrowIfCancellationRequested();
+            var now = Processes();
+            foreach (var (pid, p) in now)
+            {
+                long more = Math.Max(0, p.Cpu - (last.TryGetValue(pid, out var old) && old.Name == p.Name ? old.Cpu : 0));
+                used[(pid, p.Name)] = (used.GetValueOrDefault((pid, p.Name)).Cpu + more, p.Memory);
+            }
+            // What has ended uses no memory any more, but its work counts.
+            foreach (var key in used.Keys.Where(k => !now.ContainsKey(k.Pid)).ToList()) used[key] = (used[key].Cpu, 0);
+            last = now;
+        }
         double ticks = System.Diagnostics.Stopwatch.GetElapsedTime(begin).Ticks;
         query.Collect();
-        var programs = after.Where(p => p.Key != Environment.ProcessId)
-            .Select(p => (Pid: p.Key, p.Value.Name, p.Value.Memory, Used: Math.Max(0, p.Value.Cpu - (before.TryGetValue(p.Key, out var old) && old.Name == p.Value.Name ? old.Cpu : 0))))
+        var programs = used.Where(p => p.Key.Pid != Environment.ProcessId)
+            .Select(p => (p.Key.Pid, p.Key.Name, p.Value.Memory, Used: p.Value.Cpu))
             // The services of Windows share one program, and only the single process tells which of them it is.
             .GroupBy(p => p.Name.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) ? $"{p.Name}|{p.Pid}" : p.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => new BusyProgram(g.First().Name, g.Sum(p => p.Used) / ticks / Environment.ProcessorCount * 100, g.Sum(p => p.Used) / ticks, g.Sum(p => p.Memory), g.MaxBy(p => p.Used).Pid))

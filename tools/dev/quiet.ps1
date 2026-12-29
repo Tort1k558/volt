@@ -13,3 +13,9 @@ if ($playing -and $env:VOLT_BENCH_ANYWAY -ne '1') {
     # Not "exit": in a dot-sourced file that ends only this file, and the script behind it goes on.
     throw "A game is running ($($playing -join ', ')): not now."
 }
+# Somebody's own build or render is as good a reason: added after Volt had been compiled for half an hour next to a large build.
+# The servers of GitHub belong to nobody, and there the step before may still be busy.
+if ($env:VOLT_BENCH_ANYWAY -ne '1' -and $env:GITHUB_ACTIONS -ne 'true') {
+    $load = (1..3 | ForEach-Object { if ($_ -gt 1) { Start-Sleep -Milliseconds 700 }; (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction SilentlyContinue).PercentProcessorTime } | Measure-Object -Average).Average
+    if ($load -ge 50) { throw "The PC is busy, processor at $([int]$load) %: not now." }
+}
