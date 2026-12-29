@@ -41,13 +41,18 @@ public static partial class DiskErrors
         return best;
     }
 
-    public static List<DiskError> Read(int days)
+    public static List<DiskError> Read(int days) => Read(days, "EventID=7 or EventID=154");
+
+    /// <summary>The drive did not answer in time and was asked again.</summary>
+    public static List<DiskError> ReadRetries(int days) => Read(days, "EventID=153");
+
+    private static List<DiskError> Read(int days, string which)
     {
         var list = new List<DiskError>();
         try
         {
             using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName,
-                $"*[System[Provider[@Name='disk'] and (EventID=7 or EventID=154) and TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]]]"));
+                $"*[System[Provider[@Name='disk'] and ({which}) and TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]]]"));
             for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
                 using (e) if (e.TimeCreated is { } at) list.Add(new(at.ToUniversalTime(), e.Id, NumberOf(e)));
         }
@@ -88,6 +93,20 @@ public static partial class DiskErrors
             return OfConnected(errors, seen, own) is [var first, ..] ? first : null;
         }
         catch (Exception) { return null; }
+    }
+
+    internal const int ManyRetries = 5;
+
+    /// <summary>
+    /// Built-in drives that had to be asked again and again. Once or twice happens when a PC wakes up, and drives that can be pulled out
+    /// do it whenever somebody does so.
+    /// </summary>
+    public static List<(string Model, int Count, DateTime LastUtc)> Retried(IReadOnlyList<DiskError> retries, IReadOnlyList<DiskSeen> seen, IEnumerable<string> connected)
+    {
+        var models = connected.Select(m => m.Trim()).Where(m => m.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return retries.Select(e => (Error: e, Disk: Which(seen, e.Number, e.TimeUtc)))
+            .Where(x => x.Disk is { } d && !Virtual(d.Bus) && !Removable(d.Bus) && models.Contains(d.Model)).GroupBy(x => x.Disk!.Value.Model, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (g.Key, Count: g.Count(), g.Max(x => x.Error.TimeUtc))).Where(x => x.Count >= ManyRetries).OrderByDescending(x => x.Count).ToList();
     }
 
     /// <summary>Errors reported by the hardware of drives that are connected now, by model.</summary>

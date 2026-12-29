@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Health check: a built-in drive that Windows had to ask again and again, which freezes the PC for some seconds each time. Usually it is the cable.
+
 ## [1.0.0-beta.21] — 2026-12-29
 
 ### Added

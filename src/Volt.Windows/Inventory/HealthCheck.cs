@@ -50,6 +50,7 @@ public static class HealthCheck
             disks ??= DiskDetails.Read();
             Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
             RoundSize(items, disks);
+            if (Volt.Windows.Inventory.DiskErrors.ReadRetries(30) is { Count: >= Volt.Windows.Inventory.DiskErrors.ManyRetries } retries) Retried(items, Volt.Windows.Inventory.DiskErrors.Retried(retries, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
         }, "storage");
         Try(items => Protected(items, WriteProtection.Read()), "storage");
@@ -317,6 +318,11 @@ public static class HealthCheck
     {
         if (names is null) items.Add(new("power", "awake.needsAdmin", HealthLevel.NotChecked));
         else if (names.Count > 0) items.Add(new("power", "awake.kept", HealthLevel.Info, string.Join(", ", names.Take(4))));
+    }
+
+    internal static void Retried(List<HealthItem> items, IEnumerable<(string Model, int Count, DateTime LastUtc)> drives)
+    {
+        foreach (var d in drives) items.Add(new("storage", "disk.retried", HealthLevel.Warning, d.Model, d.Count.ToString(CultureInfo.InvariantCulture), d.LastUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)));
     }
 
     /// <summary>
