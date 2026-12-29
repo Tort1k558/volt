@@ -145,11 +145,12 @@ def main():
         print('written', len(files))
         return
     if mode == 'wound':
-        # disk file, offset and size of the partition, raw|dead, copy of the partition
+        # disk file, offset and size of the partition, raw|dead|over, copy of the partition
         disk, offset, size, kind, copy = check_place(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], check_place(sys.argv[6])
         with open(disk, 'r+b') as f:
             f.seek(offset); name = f.read(512)[3:11]
-            f.seek(offset); f.write(bytes(512 if kind == 'raw' else 64 * 512))
+            # over: somebody has written an image (Rufus, a Linux stick) over the front, 40 MB of data that look like nothing
+            f.seek(offset); f.write(R.randbytes(40 << 20) if kind == 'over' else bytes(512 if kind == 'raw' else 64 * 512))
             if kind == 'dead': f.seek(offset + size - 4096); f.write(bytes(4096))
             f.flush(); f.seek(offset)
             with open(copy, 'wb') as out:

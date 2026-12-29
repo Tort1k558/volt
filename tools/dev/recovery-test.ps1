@@ -11,9 +11,10 @@ Set-Content $Log '' -Encoding utf8
 New-Item -ItemType Directory -Force $base | Out-Null
 # "format-ntfs-exfat": filled as NTFS, then quickly formatted as exFAT.
 # "raw-ntfs": the header is wiped, the spare one is left. "dead-ntfs": both are wiped. Windows shows such a drive as RAW.
+# "over-ntfs": the first 40 MB are written over, as by an image flashed onto the wrong stick.
 foreach ($case in $Cases) {
     $formatted = if ($case -match '^format-(\w+)-(\w+)$') { $Matches[2] } else { '' }; $before = if ($formatted) { $Matches[1] } else { '' }
-    $wound = if ($case -match '^(raw|dead)-(\w+)$') { $before = $Matches[2]; $Matches[1] } else { '' }
+    $wound = if ($case -match '^(raw|dead|over)-(\w+)$') { $before = $Matches[2]; $Matches[1] } else { '' }
     $fs = if ($before) { $before } elseif ($case -in 'ntfs', 'trim', 'shadow') { 'ntfs' } elseif ($case -eq 'fat32full') { 'fat32' } else { $case }
     # Virtual disks keep deleted data like a hard disk; what an SSD does can only be seen on a real one.
     $file = if ($case -eq 'trim') { "$base\$case.vhdx" } else { "$base\$case.vhd" }
@@ -47,6 +48,7 @@ foreach ($case in $Cases) {
             # The disk file is a plain copy of the disk with 512 bytes behind it; nothing but this file is written to.
             Say (& $Python "$here\recovery-test.py" wound $file $part.Offset $part.Size $wound $img 2>&1)
             Try-Recover "$wound, copy of the volume" $img @()
+            if ($wound -eq 'over') { Try-Recover 'over, thorough search' $img @('content'); continue }
             # Really attached, without a letter: Windows sees a RAW volume.
             $null = Mount-DiskImage -ImagePath $file -NoDriveLetter -PassThru; Start-Sleep 3
             $back = Get-Partition -DiskNumber (Get-Disk | Where-Object { $_.Location -eq $file }).Number | Where-Object Size -gt 100MB | Select-Object -First 1
