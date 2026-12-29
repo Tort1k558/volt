@@ -38,8 +38,9 @@ function Compare-With($before, $title) {
         if ($noise.ContainsKey($k)) { continue }
         # Windows' own doing while programs run: the default printer of a new user, scripts of WMI, advertisements,
         # and what Explorer writes when it starts for a new user: known file types and the dictionary for typing. An ordinary Windows 11
-        # adds its account, the recycle bin and the state of its advertisements. Volt never writes there.
-        if ($k -match 'Windows NT\\CurrentVersion\\Windows\]|\\Windows Script|\\IrisService|\\Explorer\\FileExts|\\CloudStore\\|\\IdentityCRL\\|\\HostActivityManager\\|\\ContentDeliveryManager\\Health|\\Explorer\\BitBucket|\\Explorer\\RecentDocs|\\Explorer\\SessionInfo\\|AadAccountAttachedCache') { continue }
+        # adds its account, the recycle bin and the state of its advertisements,
+        # and tells of new start-up programs. Volt never writes there; the start-up programs themselves are compared.
+        if ($k -match 'Windows NT\\CurrentVersion\\Windows\]|\\Windows Script|\\IrisService|\\Explorer\\FileExts|\\CloudStore\\|\\IdentityCRL\\|\\HostActivityManager\\|\\ContentDeliveryManager\\Health|\\Explorer\\BitBucket|\\Explorer\\RecentDocs|\\Explorer\\SessionInfo\\|AadAccountAttachedCache|\\RunNotification\]|\\Windows\.SystemToast\.StartupApp\]|\\CurrentVersion\\Run\]$') { continue }
         if ($before.ContainsKey($k) -ne $now.ContainsKey($k) -or "$($before[$k])" -ne "$($now[$k])") { $n++; if ($n -le 25) { "DIFFERENT after $title`: $k WAS $(if ($before.ContainsKey($k)) { $before[$k] } else { '(missing)' }) IS $(if ($now.ContainsKey($k)) { $now[$k] } else { '(missing)' })" } }
     }
     "${title}: $n differences in $($now.Count) values"
