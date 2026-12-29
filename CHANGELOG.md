@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.24] — 2026-12-30
 
 ### Changed
 - Recovery: far less memory on large drives. NTFS with 8 TB: 42 MB instead of 548, with the thorough search 46 instead of 818. exFAT with 8 TB and clusters of 32 KB: 110 MB instead of more than 2300. FAT32 with 2 TB: 38 MB instead of 824.
@@ -11,6 +11,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Recovery: photos taken with a phone held upright are no longer shown on their side in the preview, and neither are the small pictures inside raw files of cameras.
 - Recovery: in a small window the preview shows the whole photo, with the words beside it.
+
+### Tested
+- Virtual drives of 8 TB with NTFS and exFAT, with the deleted files near the end, and of 2 TB with FAT32: 400 of 400 files came back, the same to the last byte. This is checked from now on, with a limit for the memory.
+- All turns a phone writes down, and the beginnings of raw files of several makers, made for the test.
+- Not tested: a real drive of several terabytes, and real raw and HEIC photos.
+
+### По-русски
+- **Восстановление на больших дисках занимает в разы меньше памяти:** NTFS на 8 ТБ около 42 МБ вместо 548, тщательный поиск 46 вместо 818. На exFAT и FAT32 так же.
+- **Вертикальные фото с телефона** в просмотре больше не лежат на боку. Картинки внутри RAW-файлов фотоаппаратов тоже.
+- **В небольшом окне** фото в просмотре видно целиком, пояснение стоит сбоку.
 
 ## [1.0.0-beta.23] — 2026-12-29
 
