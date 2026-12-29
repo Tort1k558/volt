@@ -67,6 +67,7 @@ internal static class SearchMatch
         if (asked.Count == 0) return [];
         var whole = new List<(SearchItem Item, double Score)>();
         var partly = new List<(SearchItem Item, double Score)>();
+        var hardly = new List<(SearchItem Item, double Score)>();
         foreach (var item in items)
         {
             double score = 0;
@@ -83,9 +84,11 @@ internal static class SearchMatch
             if (hits == asked.Count) whole.Add((item, score));
             // Half of a long question is enough for what has names of its own; among hundreds of sensors it would be noise.
             else if (item.OtherNames.Length > 0 && hits * 2 >= asked.Count && score >= 2.5) partly.Add((item, score));
+            else if (item.OtherNames.Length > 0 && score >= 2.5) hardly.Add((item, score));
         }
         static IEnumerable<SearchItem> Sorted(List<(SearchItem Item, double Score)> found) => found.OrderByDescending(f => f.Score).ThenBy(f => f.Item.Title.Length).Select(f => f.Item);
-        return Sorted(whole).Concat(Sorted(partly).Take(6));
+        // One known word in a long question is better than an empty list.
+        return whole.Count + partly.Count > 0 ? Sorted(whole).Concat(Sorted(partly).Take(6)) : Sorted(hardly).Take(4);
 
         static double Best(string w, string[] words)
         {

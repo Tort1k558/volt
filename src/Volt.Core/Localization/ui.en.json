@@ -2731,5 +2731,6 @@
   "find.nav.system": "specs what graphics card processor motherboard model do i have",
   "find.nav.overclock": "undervolt overclock graphics card gpu fan curve",
   "find.nav.benchmark": "benchmark performance score compare",
-  "find.report.pc.button": "report share send forum support"
+  "find.report.pc.button": "report share send forum support",
+  "search.none": "Nothing found. Choose what has happened on the start page"
 }

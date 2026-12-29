@@ -172,6 +172,9 @@ public class SearchWordsTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(0, SearchMatch.Alike("запись", "запах"));
         Assert.Equal(["еще", "100", "fps"], SearchMatch.Words("Ещё: 100% FPS!"));
         Assert.Empty(SearchMatch.Find([], "не"));
+        SearchItem[] two = [new("Overlay", "", "", "", () => { }, "fps counter"), new("CPU fps sensor", "", "", "", () => { })];
+        Assert.Equal("Overlay", Assert.Single(SearchMatch.Find(two, "terribly bad fps yesterday evening")).Title); // sensors stay out of it
+        Assert.Empty(SearchMatch.Find(two, "completely different thing"));
         foreach (string k in SearchMatch.Known) foreach (string l in Localizer.Languages) Assert.True(Localizer.Load(l).ContainsKey("find." + k), $"{l} {k}");
     }
 }
