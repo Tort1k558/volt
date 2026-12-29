@@ -164,6 +164,7 @@ def main():
         got = {hashlib.sha256(p.read_bytes()).hexdigest() for p in saved.rglob('*') if p.is_file()} if saved.exists() else set()
         names = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding='utf-8'))['files']
         there, missed, dirs = 0, [], set()
+        promises = (saved.parent / '_places.txt').read_text(encoding='utf-8-sig').splitlines() + (saved.parent / '_list.txt').read_text(encoding='utf-8-sig').splitlines()
         with open(sys.argv[2], 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             for n in names:
                 if not (kept / n).is_file(): continue
@@ -171,7 +172,10 @@ def main():
                 at = m.find(data) if data else -1
                 if at < 0: continue
                 there += 1
-                if hashlib.sha256(data).hexdigest() not in got: missed.append((n, len(data)))
+                if hashlib.sha256(data).hexdigest() not in got:
+                    missed.append((n, len(data)))
+                    # What was promised about it, and does it lie on whole clusters?
+                    if n.startswith(('Корзина', 'Сжатое', 'Video')) or len(sys.argv) > 6: print('MISSED', n, len(data), 'at', at, at % 4096, [l for l in promises if l.endswith('|' + n.rsplit('/', 1)[-1])][:3])
             # Folders of FAT begin with "." and "..".
             at = m.find(b'.          \x10')
             while at >= 0:
