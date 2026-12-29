@@ -67,6 +67,44 @@ public class GentleReaderTests
         Assert.All(drive.Tried.Values, n => Assert.Equal(1, n)); // no place is tried twice in the smallest pieces
     }
 
+    /// <summary>
+    /// Every attempt costs a dying drive seconds. Three megabytes that it does not give were tried in 768 pieces of 4 KB and all the
+    /// larger ones above them, for a file that is damaged anyway.
+    /// </summary>
+    [Theory]
+    [InlineData(3 * 1048576, 1 << 20)]
+    [InlineData(3 * 1048576, 64 << 10)]
+    [InlineData(40 * 1048576, 1 << 20)]
+    public void A_long_dead_zone_is_not_tried_piece_by_piece_when_a_file_is_saved(int zone, int piece)
+    {
+        long from = 10 * Mb + 12288, to = from + zone + 4096;
+        var drive = new Dying((from, to));
+        drive.Reader.Closely = true;
+        Assert.Equal(60 * Mb - (to - from), drive.Read(0, 60 * Mb, piece)); // everything around it comes back, up to the last sector
+        Assert.True(drive.Failed <= zone / 16384 + 48, $"{drive.Failed} attempts");
+        Assert.All(drive.Tried.Values, n => Assert.Equal(1, n));
+    }
+
+    /// <summary>The first form of this called itself for ever here, and the whole program would have ended while saving.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4096)]
+    [InlineData(16384)]
+    public void A_dead_zone_that_ends_with_a_piece_is_left_behind(int more)
+    {
+        var drive = new Dying((10 * Mb, 11 * Mb + more), (11 * Mb + 40960, 11 * Mb + 45056), (12 * Mb - 4096, 12 * Mb));
+        drive.Reader.Closely = true;
+        Assert.Equal(19 * Mb - more - 8192, drive.Read(0, 20 * Mb, 1 << 20));
+    }
+
+    [Fact]
+    public void Short_damage_with_sound_places_between_is_still_taken_apart()
+    {
+        var drive = new Dying([.. Enumerable.Range(0, 100).Select(i => (5 * Mb + i * 12288L, 5 * Mb + i * 12288L + 4096))]);
+        drive.Reader.Closely = true;
+        Assert.Equal(20 * Mb - 100 * 4096, drive.Read(0, 20 * Mb, 1 << 20));
+    }
+
     [Fact]
     public void It_can_be_asked_what_became_of_a_place()
     {
@@ -89,7 +127,8 @@ public class GentleReaderTests
         long first = drive.Read(0, 64 * Mb), second = drive.Read(0, 64 * Mb, 700 * 512);
         Assert.Equal(first, second);
         long lost = Enumerable.Range(0, (int)(64 * Mb / 4096)).Count(k => bad.Any(b => b.Item1 < (k + 1) * 4096L && b.Item2 > k * 4096L)) * 4096L;
-        Assert.Equal(64 * Mb - lost, first);
+        // Sound places shorter than 16 KB inside of a long dead zone may be passed over: three sectors here, for an eighth of the attempts.
+        Assert.InRange(first, 64 * Mb - lost - 5 * 4096, 64 * Mb - lost);
     }
 
     [Fact]

@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Saving files from a dying drive: a long zone that cannot be read is no longer tried in every single piece of 4 KB. Volt looks for its end, which spares the drive hundreds of attempts of a second and more each. Sound places shorter than 16 KB (64 KB when the zone is longer than a megabyte) inside of such a zone may be passed over.
+
 ## [1.0.0-beta.18] — 2026-12-29
 
 ### Added
