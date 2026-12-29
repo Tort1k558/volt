@@ -19,8 +19,8 @@ function Part([string[]]$lines) { $lines | Set-Content "$work\dp.txt" -Encoding 
 foreach ($case in $Cases) {
     $fs, $unit = $case.Split('/'); $disk = "$work\d.vhdx"; $tb = if ($fs -eq 'fat32') { [Math]::Min(2, $Terabytes) } else { $Terabytes }
     Part "create vdisk file=$disk maximum=$($tb * 1048576 - 1024) type=expandable", "select vdisk file=$disk", 'attach vdisk', 'convert gpt', 'create partition primary', "format fs=$fs $(if ($unit) { "unit=$unit" }) quick", 'assign letter=W'
-    if ($fs -eq 'fat32') { Part "select vdisk file=$disk", 'select partition 2', 'assign letter=W'; Part "select vdisk file=$disk", 'select partition 1', 'assign letter=W'; "HUGE format: $((cmd /c 'format W: /FS:FAT32 /Q /A:64K /V:X /Y 2>&1' | Select-Object -Last 3) -join ' ')" }
-    $drive = [IO.DriveInfo]::new('W:\'); if (-not $drive.IsReady) { "HUGE $case`: Windows did not make the drive"; Part "select vdisk file=$disk", 'detach vdisk'; Remove-Item $disk -Force -ErrorAction SilentlyContinue; continue }
+    if ($fs -eq 'fat32') { Part "select vdisk file=$disk", 'select partition 2', 'assign letter=W'; Part "select vdisk file=$disk", 'select partition 1', 'assign letter=W'; "HUGE format: $((cmd /c 'format W: /FS:FAT32 /Q /V:X /Y 2>&1' | Select-Object -Last 3) -join ' ')" }
+    $drive = [IO.DriveInfo]::new('W:\'); if (-not $drive.IsReady) { "HUGE $case`: Windows did not make the drive"; $wrong++; Part "select vdisk file=$disk", 'detach vdisk'; Remove-Item $disk -Force -ErrorAction SilentlyContinue; continue }
     Step "drive made, cluster $((Get-Volume W).AllocationUnitSize)"; New-Item -ItemType Directory W:\Photos | Out-Null
     if ($fs -ne 'fat32') { try { [Pics]::Fill('W:\filler.bin', $drive.AvailableFreeSpace - 20GB) } catch { "HUGE $case`: filler $($_.Exception.InnerException.Message)" } }
     Step 'room taken'
