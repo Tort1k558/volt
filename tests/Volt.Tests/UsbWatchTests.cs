@@ -5,6 +5,7 @@ using Volt.Windows.Inventory;
 namespace Volt.Tests;
 
 /// <summary>"Windows keeps making these random device connect and disconnect sounds" (superuser.com/questions/125377, 53740, 488186).</summary>
+[Collection("virtual drives")] // one after the other: they see each other's drives come and go
 public class UsbWatchTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly DateTime Now = new(2026, 12, 29, 12, 0, 0, DateTimeKind.Utc);

@@ -6,6 +6,7 @@ using Found = Volt.Windows.Inventory.FilesInPlace.Found;
 namespace Volt.Tests;
 
 /// <summary>A drive that may be forged has files on it, and "copy everything elsewhere first" was the only answer.</summary>
+[Collection("virtual drives")] // one after the other: they see each other's drives come and go
 public class FilesInPlaceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const long Gb = 1L << 30;

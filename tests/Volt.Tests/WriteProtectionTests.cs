@@ -5,6 +5,7 @@ using Volt.Windows.Inventory;
 namespace Volt.Tests;
 
 /// <summary>"Why is my USB flash drive now read-only?" (superuser.com/questions/543067, 818973, 483719, 1125282).</summary>
+[Collection("virtual drives")] // one after the other: they see each other's drives come and go
 public class WriteProtectionTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Fact]
