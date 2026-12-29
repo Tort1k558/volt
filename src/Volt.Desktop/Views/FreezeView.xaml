@@ -14,7 +14,7 @@
                             <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Enabled}" IsEnabled="{Binding NeedsAdmin, Converter={StaticResource Not}}"
                                       VerticalAlignment="Center" Margin="16,0,0,0" AutomationProperties.Name="{i:T frz.switch}"/>
                             <StackPanel>
-                                <TextBlock Text="{i:T frz.switch}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{i:T frz.switch}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                 <TextBlock Text="{Binding StateText}" Style="{StaticResource Muted}" Margin="0,3,0,0"/>
                                 <TextBlock Text="{Binding HangsText}" Style="{StaticResource Body}" Margin="0,8,0,0" Visibility="{Binding HangsText, Converter={StaticResource Visible}}"/>
                             </StackPanel>

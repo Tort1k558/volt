@@ -360,6 +360,8 @@ if (!reportOnly)
                         if (p == "overview" && e.Args.Contains("--snapshot-revert")) { _main.Update.RevertNow(); return; }
                         bool update = p == "overview" && e.Args.Contains("--snapshot-update");
                         if (update) await _main.Update.CheckAsync(quiet: false);
+                        // "--snapshot-fit": words that do not fit go into fit.txt.
+                        if (e.Args.Contains("--snapshot-fit")) File.AppendAllLines(Path.Combine(snapshotDir, "fit.txt"), Infrastructure.CutText.Find(window).Append($"texts {Infrastructure.CutText.Count(window)}").Select(line => $"{p}: {line}"));
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
                         if (update)
                         {

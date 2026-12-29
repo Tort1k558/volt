@@ -76,7 +76,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Button Command="{Binding Open}" Style="{StaticResource Chip}" AutomationProperties.Name="{Binding Text}">
-                                            <TextBlock><Run Text="{Binding Text, Mode=OneWay}"/><Run Text="   ›" Foreground="{DynamicResource MutedTextBrush}"/></TextBlock>
+                                            <TextBlock TextWrapping="Wrap"><Run Text="{Binding Text, Mode=OneWay}"/><Run Text="   ›" Foreground="{DynamicResource MutedTextBrush}"/></TextBlock>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

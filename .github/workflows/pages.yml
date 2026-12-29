@@ -42,3 +42,36 @@ jobs:
         with:
           name: shots-${{ matrix.os }}
           path: C:\shots
+
+  # A server of its own: after WMI has been switched off, as the job above does, Windows no longer tells about its drives.
+  small:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: A small window shows everything as well
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'; dotnet publish src/Volt.Desktop -c Release -r win-x64 --self-contained -o C:\v -v q --nologo | Select-String ' error '; Set-Content C:\v\portable.txt ''; $env:VOLT_NO_ELEVATE = '1'; $wrong = 0; $texts = @{}
+          foreach ($size in '1280x800', '900x560', '600x700') {
+            $o = "C:\shots\fit-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=overview,health,crashes,sensors,system,disks,drivers,stress,memory,diskspeed,space,recovery,optimization,settings', '--snapshot-fit', "--size=$size", '--snapshot-wait=9000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(300000)) { $p.Kill() }
+            $fit = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); if ($fit.Count -lt 14) { $wrong++; "FIT $size`: no answer" }
+            foreach ($l in $fit) { if ($l -match '^(\w+): texts (\d+)$') { $texts["$size $($Matches[1])"] = [int]$Matches[2] } elseif ($l -match ': clipped: ' -and $l -notmatch '\[(ComboBox|DataGridCell)') { $wrong++; "FIT $size $l" } }
+          }
+          # The names in the side bar are gone in the smallest window; what the page itself says has to stay.
+          foreach ($page in 'drivers', 'optimization', 'system', 'sensors') { foreach ($size in '900x560', '600x700') { $wide = $texts["1280x800 $page"]; $now = $texts["$size $page"] + $(if ($size -eq '600x700') { 16 } else { 0 }); "FIT $page $size`: $now words, $wide in a large window"; if ($now -lt $wide * 0.6) { $wrong++; "FIT WRONG: $page is nearly empty at $size" } } }
+          # The drives of the servers differ, so here the measure is the page without any drive: 28 words, 9 in the smallest window.
+          foreach ($least in @('1280x800', 36), @('900x560', 32), @('600x700', 13)) { $now = $texts["$($least[0]) disks"]; "FIT disks $($least[0])`: $now words, at least $($least[1])"; if ($now -lt $least[1]) { $wrong++; "FIT WRONG: no drive is shown at $($least[0])" } }
+          "$wrong do not fit"; if ($wrong) { exit 1 }; exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: small-${{ matrix.os }}
+          path: C:\shots
