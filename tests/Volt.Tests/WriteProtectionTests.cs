@@ -20,6 +20,8 @@ public class WriteProtectionTests(Xunit.Abstractions.ITestOutputHelper output)
         HealthCheck.Protected(items, [new("E:", 3, "none")]);
         Assert.Equal(("readonly.none", HealthLevel.Ok), Assert.Single(items) is var fine ? (fine.Key, fine.Level) : default);
         Assert.NotEqual("health.readonly.none.title", Loc.F("health.readonly.none.title", "E:"));
+        // "E:: not write-protected": the letter brings its colon along.
+        foreach (string kind in new[] { "device", "disk", "volume", "policy", "none" }) Assert.DoesNotContain("::", Loc.F($"health.readonly.{kind}.title", "E:", "3"));
         foreach (string kind in new[] { "device", "disk", "volume", "policy" })
             foreach (string part in new[] { "title", "detail", "advice" }) Assert.NotEqual($"health.readonly.{kind}.{part}", Loc.F($"health.readonly.{kind}.{part}", "E:", "3"));
         Assert.Contains("select disk 3", Loc.F("health.readonly.disk.advice", "E:", "3"));
