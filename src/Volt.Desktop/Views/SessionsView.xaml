@@ -273,17 +273,17 @@
                                         <Expander Style="{StaticResource RowCard}" Tag="{Binding Title}" Margin="0,0,4,6">
                                             <Expander.Header>
                                                 <DockPanel>
-                                                    <Border x:Name="Badge" DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource InfoBgBrush}" Margin="0,0,12,0">
+                                                    <Border x:Name="Badge" DockPanel.Dock="Left" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource InfoBgBrush}" Margin="0,0,12,0" ToolTip="{Binding Severity}">
                                                         <TextBlock x:Name="Icon" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource Line0Brush}"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
                                                     <Button DockPanel.Dock="Right" Content="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="8,0,0,0" Padding="8,4" MinHeight="0"
                                                             Command="{Binding DataContext.ShowEventCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                                             ToolTip="{i:T sessions.showOnChart}" AutomationProperties.Name="{i:T sessions.showOnChart}"/>
-                                                    <c:Pill DockPanel.Dock="Right" Text="{Binding Severity}" Kind="{Binding Kind}" Margin="8,0,0,0"/>
+                                                    <c:Pill x:Name="Level" DockPanel.Dock="Right" Text="{Binding Severity}" Kind="{Binding Kind}" Margin="8,0,0,0"/>
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                                     <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                                         <TextBlock Text="{Binding Message}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis"/>
                                                     </StackPanel>
                                                 </DockPanel>
@@ -302,6 +302,10 @@
                                             </StackPanel>
                                         </Expander>
                                         <DataTemplate.Triggers>
+                                            <!-- The colour on the left says the same; the words need the room. -->
+                                            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True">
+                                                <Setter TargetName="Level" Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="warn">
                                                 <Setter TargetName="Badge" Property="Background" Value="{DynamicResource WarnBgBrush}"/>
                                                 <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource WarningBrush}"/>
