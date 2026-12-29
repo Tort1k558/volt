@@ -3,8 +3,12 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class SearchItem(string title, string subtitle, string glyph, string kind, Action run)
+/// <param name="names">How people call it, separated by spaces; never shown.</param>
+public sealed class SearchItem(string title, string subtitle, string glyph, string kind, Action run, string names = "")
 {
+    internal string[] TitleWords { get; } = [.. SearchMatch.Words(title)];
+    internal string[] AboutWords { get; } = [.. SearchMatch.Words(subtitle + " " + kind)];
+    internal string[] OtherNames { get; } = [.. SearchMatch.Words(names)];
     public string Title { get; } = title;
     public string Subtitle { get; } = subtitle;
     public string Glyph { get; } = glyph;
@@ -60,16 +64,12 @@ public sealed class SearchViewModel : ObservableObject
         try { item.Run(); } catch (Exception ex) { _main.ShowBanner(ex.Message, error: true); }
     }
 
-    /// <summary>Every word of the query must appear in the title, subtitle or kind (case-insensitive); title matches rank first.</summary>
+    /// <summary>Without words the pages and actions; see <see cref="SearchMatch"/> for the rest.</summary>
     public static IEnumerable<SearchItem> Match(IEnumerable<SearchItem> items, string query)
     {
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (words.Length == 0) return items.Where(i => i.Kind == Loc.T("search.kind.page") || i.Kind == Loc.T("search.kind.action"));
-        return items
-            .Where(i => words.All(w => i.Title.Contains(w, StringComparison.CurrentCultureIgnoreCase) || i.Subtitle.Contains(w, StringComparison.CurrentCultureIgnoreCase)
-                                       || i.Kind.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
-            .OrderBy(i => i.Title.StartsWith(words[0], StringComparison.CurrentCultureIgnoreCase) ? 0 : i.Title.Contains(words[0], StringComparison.CurrentCultureIgnoreCase) ? 1 : 2)
-            .ThenBy(i => i.Title.Length);
+        return SearchMatch.Find(items, query);
     }
 
     private void Filter()
@@ -82,18 +82,23 @@ public sealed class SearchViewModel : ObservableObject
     private List<SearchItem> Build()
     {
         var list = new List<SearchItem>();
+        // Pages are only known by their titles here.
+        var names = SearchMatch.Known.DistinctBy(k => Loc.T(k)).ToDictionary(k => Loc.T(k), k => Loc.T("find." + k));
+        string Names(string title) => names.GetValueOrDefault(title, "");
         string page = Loc.T("search.kind.page"), action = Loc.T("search.kind.action"), sensor = Loc.T("search.kind.sensor"), setting = Loc.T("search.kind.setting");
         foreach (var n in _main.NavItems)
         {
             if (n.Page is HubViewModel section)
                 foreach (var s in section.Sections)
-                    list.Add(new SearchItem(s.Title, n.Title, n.Glyph, page, () => _main.Navigate(s.Page)));
-            else list.Add(new SearchItem(n.Title, n.GroupTitle, n.Glyph, page, () => _main.SelectedNav = n));
+                    list.Add(new SearchItem(s.Title, n.Title, n.Glyph, page, () => _main.Navigate(s.Page), Names(s.Title)));
+            else list.Add(new SearchItem(n.Title, n.GroupTitle, n.Glyph, page, () => _main.SelectedNav = n, Names(n.Title)));
         }
+        foreach (var t in _main.Trouble.Choices)
+            list.Add(new SearchItem(Loc.T("trouble." + t.Key), Loc.T("trouble.title"), t.Glyph, action, () => { _main.Navigate(_main.Overview); _main.Trouble.ChooseCommand.Execute(t); }, Names(Loc.T("trouble." + t.Key))));
 
-        list.Add(new SearchItem(Loc.T("nav.cleaner"), Loc.T("nav.space"), "\uE74D", page, () => _main.Navigate(_main.Cleaner)));
+        list.Add(new SearchItem(Loc.T("nav.cleaner"), Loc.T("nav.space"), "\uE74D", page, () => _main.Navigate(_main.Cleaner), Names(Loc.T("nav.cleaner"))));
 
-        void Act(string key, string glyph, Action run) => list.Add(new SearchItem(Loc.T(key), "", glyph, action, run));
+        void Act(string key, string glyph, Action run) => list.Add(new SearchItem(Loc.T(key), "", glyph, action, run, Names(Loc.T(key))));
         Act(_main.IsRecording ? "record.stop" : "record.start", "\uE7C8", _main.ToggleRecording);
         if (_main.IsRecording) Act("record.marker", "\uE7C1", () => _main.AddMarker());
         Act("overlay.toggle", "\uE7F4", _main.ToggleOverlay);
