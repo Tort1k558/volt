@@ -34,8 +34,17 @@ $first = Look; Start-Sleep 45; $second = Look
 $noise = @{}; foreach ($k in @($first.Keys) + @($second.Keys)) { if ("$($first[$k])" -ne "$($second[$k])" -or $first.ContainsKey($k) -ne $second.ContainsKey($k)) { $noise[$k] = 1 } }; "changes by itself: $($noise.Count)"
 # An ordinary Windows writes somewhere all the time, and no list of such places is ever complete. What counts are the places the
 # settings write to, taken from their own code, and everything outside of the registry of programs; the rest is only shown.
-$ours = @(Get-ChildItem "$PSScriptRoot\..\..\src\Volt.Windows\Optimization\*.cs" | Select-String -Pattern '"((?:Software|System|Control Panel)\\[^"{}]+)"' -AllMatches | ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value.TrimEnd('\') } | Sort-Object -Unique)
-"places the settings write to: $($ours.Count)"; if ($ours.Count -lt 15) { 'WRONG: the places could not be read from the code' }
+$ours = @(foreach ($file in Get-ChildItem "$PSScriptRoot\..\..\src\Volt.Windows\Optimization\*.cs") {
+    $code = [IO.File]::ReadAllText($file.FullName); $short = @{}
+    foreach ($m in [regex]::Matches($code, 'const string (\w+) = @?"([^"]+)"')) { $short[$m.Groups[1].Value] = $m.Groups[2].Value }
+    foreach ($m in [regex]::Matches($code, '(const string (\w+) = )?\$?@?\$?"([^"\r\n]*\\[^"\r\n]*)"')) {
+        # The beginning that several paths share is no place of its own.
+        if ($m.Groups[2].Success -and $code.Contains("{$($m.Groups[2].Value)}\")) { continue }
+        $path = [regex]::Replace($m.Groups[3].Value, '\{(\w+)\}', { param($x) if ($short.ContainsKey($x.Groups[1].Value)) { $short[$x.Groups[1].Value] } else { $x.Value } }).TrimEnd('\')
+        if ($path -match '^(Software|System|Control Panel)\\' -and $path -notmatch '[{}]') { $path }
+    }
+}) | Sort-Object -Unique
+"places the settings write to: $($ours.Count)"; $ours | ForEach-Object { "     $_" }; if ($ours.Count -lt 15) { 'WRONG: the places could not be read from the code' }
 function Counts($k) {
     if (-not $k.StartsWith('[') -or $k -match '\\Control Panel') { return $true }
     foreach ($o in $ours) { if ($k.IndexOf("\$o]", [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $k.IndexOf("\$o\", [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
