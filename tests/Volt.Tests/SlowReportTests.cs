@@ -37,6 +37,31 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(("C: D:", "2"), (BusyWatch.Letters("0 C: D:"), BusyWatch.Letters("2")));
     }
 
+    /// <summary>A compiler starts one program after the other, and each lives for a second or two.</summary>
+    [Fact]
+    public void Programs_that_live_shortly_are_counted()
+    {
+        const string one = "$e=(Get-Date).AddSeconds(1.2); while((Get-Date) -lt $e){}";
+        using var stop = new CancellationTokenSource();
+        var chain = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -Command \"{one}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+                p.WaitForExit();
+            }
+        });
+        try
+        {
+            Thread.Sleep(1000);
+            var s = BusyWatch.Look(TimeSpan.FromSeconds(6));
+            double cores = s.Programs.Where(p => p.Name.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Cores);
+            output.WriteLine($"SLOW short ones: {cores:0.00} cores");
+            Assert.InRange(cores, 0.35, 2); // with both ends only it was the last one or two
+        }
+        finally { stop.Cancel(); chain.Wait(TimeSpan.FromSeconds(10)); }
+    }
+
     /// <summary>Another program works on one core; it has to be seen with the right share.</summary>
     [Fact]
     public void The_program_that_works_is_found()
