@@ -41,6 +41,7 @@ public static class HealthCheck
             Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
         }, "storage");
+        Try(() => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)), "storage");
         Try(() => PageFile(items), "memory");
         Try(() => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
         Try(() => Hoard(items, KernelMemory.Find()), "memory");
@@ -296,6 +297,11 @@ public static class HealthCheck
     {
         if (names is null) items.Add(new("power", "awake.needsAdmin", HealthLevel.NotChecked));
         else if (names.Count > 0) items.Add(new("power", "awake.kept", HealthLevel.Info, string.Join(", ", names.Take(4))));
+    }
+
+    internal static void SlowUsb(List<HealthItem> items, IEnumerable<string> models)
+    {
+        foreach (string model in models) items.Add(new("storage", "usb.slow", HealthLevel.Warning, model));
     }
 
     private static void Uptime(List<HealthItem> items)

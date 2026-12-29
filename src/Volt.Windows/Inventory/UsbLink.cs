@@ -3,7 +3,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Volt.Windows.Inventory;
 
-internal static class UsbLink
+/// <summary>How fast a USB device is connected, as its hub tells.</summary>
+public static class UsbLink
 {
     private const uint ConnectionInfo = (0x22u << 16) | (274u << 2);
     private const uint ConnectionInfoV2 = (0x22u << 16) | (279u << 2);
@@ -18,7 +19,44 @@ internal static class UsbLink
     private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputSize,
         [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
 
-    public static string? Read(string parent, string device)
+    public static string? Read(string parent, string device) => Ask(parent, device) is { } a ? Describe(a.Info, a.Flags) : null;
+
+    /// <summary>
+    /// Drives that can do USB 3 and are connected through USB 2.0: a port, a hub or a cable of the old kind. Windows knows both
+    /// and mentions it only for a moment when the drive is plugged in.
+    /// </summary>
+    public static List<(int Number, string Model)> SlowDrives()
+    {
+        var slow = new List<(int, string)>();
+        try
+        {
+            using var search = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Index, Model, PNPDeviceID FROM Win32_DiskDrive");
+            using var found = search.Get();
+            foreach (var disk in found)
+                using (disk)
+                {
+                    // The drive hangs on an interface of the device, the device on a port of a hub, and only the hub knows the speed.
+                    string id = disk["PNPDeviceID"]?.ToString() ?? "";
+                    for (int i = 0; i < 5 && id.Length > 0; i++)
+                    {
+                        string parent = PciLink.ParentDeviceId(id);
+                        if (id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) && Ask(parent, id) is { } a)
+                        {
+                            if (Held(a.Info, a.Flags)) slow.Add((Convert.ToInt32(disk["Index"], System.Globalization.CultureInfo.InvariantCulture), (disk["Model"]?.ToString() ?? "USB").Replace(" USB Device", "").Trim()));
+                            break;
+                        }
+                        id = parent;
+                    }
+                }
+        }
+        catch (System.Management.ManagementException) { /* nothing to say then */ }
+        return slow;
+    }
+
+    /// <summary>Works at High Speed (USB 2.0) and says of itself that it can do SuperSpeed.</summary>
+    internal static bool Held(ReadOnlySpan<byte> info, int flags) => info.Length > 23 && info[23] == 2 && (flags & 2) != 0 && (flags & 1) == 0;
+
+    private static (byte[] Info, int Flags)? Ask(string parent, string device)
     {
         if (!parent.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) || PciLink.Address(device) is not uint port ||
             port is 0 or > 255) return null;
@@ -42,7 +80,7 @@ internal static class UsbLink
         var flags = new byte[16];
         bool hasFlags = DeviceIoControl(handle, ConnectionInfoV2, v2, v2.Length, flags, flags.Length,
             out int size, IntPtr.Zero) && size >= 16;
-        return Describe(response, hasFlags ? flags[12] : 0);
+        return (response, hasFlags ? flags[12] : 0);
     }
 
     internal static string? Describe(ReadOnlySpan<byte> info, int flags)

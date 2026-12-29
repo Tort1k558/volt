@@ -105,6 +105,28 @@ public class HealthCheckTests
         Assert.Null(UsbLink.Describe(response.AsSpan(0, 20), 0));
     }
 
+    /// <summary>"USB 3.0 devices not using SuperSpeed" (superuser.com/questions/1664018).</summary>
+    [Fact]
+    public void A_USB_3_drive_in_an_old_port_is_told()
+    {
+        var info = new byte[35];
+        info[23] = 2; // High Speed
+        Assert.True(UsbLink.Held(info, 2));   // can do SuperSpeed and does not
+        Assert.True(UsbLink.Held(info, 10));  // can do even more
+        Assert.False(UsbLink.Held(info, 0));  // an old stick can do no more
+        Assert.False(UsbLink.Held(info, 3));  // as it should be
+        info[23] = 1;
+        Assert.False(UsbLink.Held(info, 2));  // slower than USB 2.0: something else is wrong
+        Assert.False(UsbLink.Held([], 2));
+        var items = new List<HealthItem>();
+        HealthCheck.SlowUsb(items, ["SanDisk Extreme"]);
+        var item = Assert.Single(items);
+        Assert.Contains("SanDisk Extreme", Volt.Desktop.Infrastructure.Loc.F("health.usb.slow.title", item.Args));
+        Assert.Contains("USB 2.0", Volt.Desktop.ViewModels.DiskSpeedViewModel.Cause("unknown", null, false, oldUsb: true));
+        Assert.Equal("", Volt.Desktop.ViewModels.DiskSpeedViewModel.Cause("unknown", null, false));
+        Assert.NotNull(UsbLink.SlowDrives()); // asks the real PC
+    }
+
     [Fact]
     public void Real_machine_check_runs_without_throwing()
     {

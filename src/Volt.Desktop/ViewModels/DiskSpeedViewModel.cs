@@ -85,15 +85,16 @@ public sealed class DiskSpeedViewModel : PageViewModel
     private string Verdict => _result is null || _measured is null ? "" : DiskSpeed.Judge(_measured.Interface, _measured.Media, _result);
     public string VerdictKind => Verdict switch { "ok" => "ok", "unknown" => "info", _ => "warn" };
     public string VerdictTitle => Verdict.Length == 0 ? "" : Loc.T($"ds.verdict.{Verdict}");
-    private (PciLinkInfo? Link, bool Encrypted) _circumstances;
+    private (PciLinkInfo? Link, bool Encrypted, bool OldUsb) _circumstances;
     /// <summary>What Windows knows about why this drive is not faster.</summary>
-    internal static string Cause(string verdict, PciLinkInfo? link, bool encrypted)
+    internal static string Cause(string verdict, PciLinkInfo? link, bool encrypted, bool oldUsb = false)
     {
         static string Name(int speed, int width) => $"{PciLinkInfo.Generation(speed)} ×{width}";
         string text = link is { } l && (l.CurrentSpeed < l.MaxSpeed || l.CurrentWidth < l.MaxWidth) ? " " + Loc.F("ds.link", Name(l.MaxSpeed, l.MaxWidth), Name(l.CurrentSpeed, l.CurrentWidth)) : "";
+        if (oldUsb) text += " " + Loc.T("ds.usb");
         return text + (encrypted && verdict is "slow" or "slowSmall" && encrypted ? " " + Loc.T("ds.encrypted") : "");
     }
-    public string VerdictText => Verdict.Length == 0 ? "" : Text + Cause(Verdict, _circumstances.Link, _circumstances.Encrypted);
+    public string VerdictText => Verdict.Length == 0 ? "" : Text + Cause(Verdict, _circumstances.Link, _circumstances.Encrypted, _circumstances.OldUsb);
     private string Text => Verdict == "busy" ? Loc.F("ds.verdict.busy.text", _result!.Lines.Max(l => l.Read?.OthersMBps ?? 0).ToString("N0", C)) : Loc.T($"ds.verdict.{Verdict}.text");
     public string Compared
     {
@@ -170,7 +171,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
         try
         {
             var result = await work;
-            _circumstances = await Task.Run(() => (drive.Interface == "NVMe" ? LinkOf(drive.Number) : null, DriveEncryption.Protected(drive.Letter + "\\") == true));
+            _circumstances = await Task.Run(() => (drive.Interface == "NVMe" ? LinkOf(drive.Number) : null, DriveEncryption.Protected(drive.Letter + "\\") == true, drive.Interface == "USB" && OverOldUsb(drive.Number)));
             _result = result;
             _lines = _result.Lines;
             Status = "";
@@ -185,6 +186,12 @@ public sealed class DiskSpeedViewModel : PageViewModel
             RaiseAll();
             CommandManager.InvalidateRequerySuggested();
         }
+    }
+
+    private static bool OverOldUsb(int number)
+    {
+        try { return UsbLink.SlowDrives().Any(d => d.Number == number); }
+        catch (Exception) { return false; } // an addition to the result
     }
 
     private static PciLinkInfo? LinkOf(int number)
