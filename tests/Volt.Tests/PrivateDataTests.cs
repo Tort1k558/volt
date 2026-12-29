@@ -15,6 +15,7 @@ public class PrivateDataTests
     [InlineData(@"\\.\PhysicalDrive0", @"\\.\PhysicalDrive0")]
     [InlineData("AMD Ryzen 5 3600 · RX 6700 XT", "AMD Ryzen 5 3600 · RX 6700 XT")]
     [InlineData("", "")]
+    [InlineData("OneDrive Reporting Task-S-1-5-21-3623811015-3361044348-30300820-1013", "OneDrive Reporting Task-•••")]
     public void Names_of_people_and_pcs_are_cut_out(string text, string expected) => Assert.Equal(expected, PrivateData.Clean(text, "ivan", "DESKTOP-4F2K"));
 
     [Fact]

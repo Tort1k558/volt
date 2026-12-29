@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Laptops, My PC: how many watts flow into the battery or out of it right now.
 
 ### Fixed
+- PC report: the number of the account, which Windows puts into the names of some tasks, is cut out like the name of the user.
 - Windows settings: hibernation is no longer offered on PCs that cannot hibernate; Volt could turn it off there and not on again.
 - Windows settings: undoing the change of Microsoft Defender switched the real-time protection on even when somebody else had switched it off before. Exactly the former state comes back now.
 - Start-up: when Windows blames something that is not in the list of start-up programs, a service or a task, Volt names it. Before, it only said that none of the listed programs was to blame. The time after the desktop appears is no longer put down to start-up programs alone.
