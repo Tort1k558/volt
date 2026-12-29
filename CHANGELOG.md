@@ -11,6 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Drives: in a window narrower than about 1000 points the page showed nothing but the name of the drive. Health, temperature and all values are there again.
+- Recovery: in a low window the copies of unsaved documents lay below the edge and could not be reached. The page scrolls now.
 - Start page: in a small window the names of the questions are no longer cut off.
 - Windows settings and Drivers: in a small window the list had hardly any room left, or none at all. The page scrolls now.
 

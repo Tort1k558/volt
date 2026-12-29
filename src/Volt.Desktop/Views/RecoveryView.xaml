@@ -3,6 +3,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <!-- Everything above the list may be taller than a low window. The list itself keeps the height of the window: with hundreds of
+         thousands of files it must only build the rows that are seen. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid>
+    <Grid.Style>
+        <Style TargetType="Grid">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ShowList}" Value="True">
+                    <Setter Property="Height" Value="{Binding ViewportHeight, ElementName=Page}"/>
+                    <Setter Property="MinHeight" Value="460"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Grid.Style>
     <DockPanel Margin="24,20,16,16">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,10,8">
             <Button DockPanel.Dock="Right" Content="{i:T rec.again}" Command="{Binding AgainCommand}" VerticalAlignment="Center" Visibility="{Binding HasResult, Converter={StaticResource Visible}}"/>
@@ -141,4 +155,6 @@
             </Grid>
         </DockPanel>
     </DockPanel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>

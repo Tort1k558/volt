@@ -132,8 +132,12 @@
                       ItemsSource="{TemplateBinding ItemsSource}"
                       SelectedIndex="{Binding SelectedIndex, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
             <!-- Not SelectedContent: that comes from the tab, and without a strip of tabs there is none. The page of the drives was empty in every narrow window. -->
-            <ContentPresenter Content="{TemplateBinding SelectedItem}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"/>
+            <ContentPresenter x:Name="Shown" Content="{TemplateBinding SelectedItem}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"/>
         </DockPanel>
+        <ControlTemplate.Triggers>
+            <!-- While the drives are being read there is nothing to show, and an empty frame looks like a drive without values. -->
+            <Trigger Property="SelectedItem" Value="{x:Null}"><Setter TargetName="Shown" Property="Visibility" Value="Collapsed"/></Trigger>
+        </ControlTemplate.Triggers>
     </ControlTemplate>
 
     <Style TargetType="TabControl">
