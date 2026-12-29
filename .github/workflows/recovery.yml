@@ -9,6 +9,7 @@ on:
       - 'src/Volt.Windows/Space/**'
       - 'tools/dev/move-kill.*'
       - 'tools/Volt.Probe/**'
+      - 'tools/dev/huge-test.ps1'
       - 'tools/dev/recovery-test.*'
       - 'tools/dev/wounded-flash.py'
       - 'tools/dev/recovery-floor.py'
