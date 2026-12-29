@@ -2661,5 +2661,18 @@
   "hold.unknown": "Никто не найден, но проверить удалось не всё",
   "hold.refused": "Windows не ответила про {0} шт. От имени администратора Volt видит больше.",
   "hold.partly": "Папка очень большая: подробно проверено {0} файлов и папок. Выберите папку поменьше внутри неё.",
-  "search.hold": "Какая программа держит файл?"
+  "search.hold": "Какая программа держит файл?",
+  "health.readonly.device.title": "{0} не даёт ничего записать",
+  "health.readonly.device.detail": "Запрещает сам накопитель, а не Windows.",
+  "health.readonly.device.advice": "У некоторых карт SD, переходников и флешек есть маленький переключатель: сдвиньте его. Если его нет, накопитель, скорее всего, сам запретил запись из-за износа. Сразу скопируйте с него всё. Форматирование и программы «для снятия защиты» тогда не помогут.",
+  "health.readonly.disk.title": "{0}: запись отключена в Windows",
+  "health.readonly.disk.detail": "На диске стоит отметка «только для чтения». Он не сломан.",
+  "health.readonly.disk.advice": "Откройте терминал от имени администратора и введите по очереди: diskpart, select disk {1}, attributes disk clear readonly. Данные при этом не удаляются.",
+  "health.readonly.volume.title": "{0}: запись отключена в Windows",
+  "health.readonly.volume.detail": "На разделе стоит отметка «только для чтения». Накопитель не сломан.",
+  "health.readonly.volume.advice": "Откройте терминал от имени администратора и введите по очереди: diskpart, select volume {1}, attributes volume clear readonly. Данные при этом не удаляются.",
+  "health.readonly.policy.title": "{0}: на этом ПК запрещена запись на USB-диски",
+  "health.readonly.policy.detail": "Это настройка Windows (StorageDevicePolicies, WriteProtect). Накопитель не сломан.",
+  "health.readonly.policy.advice": "На рабочем ПК спросите администратора. На своём поставьте WriteProtect равным 0 в HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\StorageDevicePolicies и подключите накопитель заново.",
+  "search.readonly": "Флешка защищена от записи"
 }

@@ -83,6 +83,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **A file or folder cannot be deleted because it is "open in another program"?** "Disk space → File… or Folder…". Volt names the program that is using it. It closes nothing itself.
 
+**A stick or card is "write-protected"?** Plug it in and open the health check. Volt says what forbids writing: a mark in Windows, a setting of this PC or the drive itself. If it is the drive itself, copy your data at once.
+
 ## 8. Ask for help on a forum
 
 - **Home → All checks → PC report…** is one HTML file: what matters first, then details and the configuration. It contains no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, cannot be recognised: have a look before you send it.

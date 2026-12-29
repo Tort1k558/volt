@@ -51,6 +51,7 @@ public static class HealthCheck
             Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
         }, "storage");
+        Try(items => Protected(items, WriteProtection.Read()), "storage");
         Try(items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)), "storage");
         Try(items => PageFile(items), "memory");
         Try(items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
@@ -334,6 +335,13 @@ public static class HealthCheck
     internal static void Pace(List<HealthItem> items, double measured, double rated)
     {
         if (ProcessorPace.Stuck(measured, rated)) items.Add(new("power", "cpu.slow", HealthLevel.Problem, measured.ToString("0.0#", CultureInfo.InvariantCulture), rated.ToString("0.0#", CultureInfo.InvariantCulture)));
+    }
+
+    internal static void Protected(List<HealthItem> items, IReadOnlyList<ProtectedDrive> drives)
+    {
+        // Several partitions of one stick are one stick.
+        foreach (var g in drives.GroupBy(d => d.Kind == "volume" ? (d.Kind, d.Letter) : (d.Kind, d.Disk.ToString(CultureInfo.InvariantCulture))))
+            items.Add(new("storage", "readonly." + g.Key.Kind, HealthLevel.Warning, string.Join(", ", g.Select(d => d.Letter)), g.Key.Item2.TrimEnd(':')));
     }
 
     /// <summary>Without administrator rights the check of the start already says that the log cannot be read.</summary>
