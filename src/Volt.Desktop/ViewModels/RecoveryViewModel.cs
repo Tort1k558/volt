@@ -296,6 +296,16 @@ public sealed class RecoveryViewModel : PageViewModel
         Drive = Drives[locked ? ^1 : ^2];
     }
 
+    /// <summary>A made-up portrait in the preview, for design checks.</summary>
+    internal void ShowPicture()
+    {
+        _previewNumber++;
+        const int w = 480, h = 640;
+        var dots = new byte[w * h * 3];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) (dots[(y * w + x) * 3], dots[(y * w + x) * 3 + 1], dots[(y * w + x) * 3 + 2]) = ((byte)(x * 255 / w), (byte)(y * 255 / h), (byte)(x < 12 || y < 12 || x >= w - 12 || y >= h - 12 ? 0 : 160));
+        Picture = BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Rgb24, null, dots, w * 3);
+    }
+
     /// <summary>As many as an old drive gives, all in one folder: only the rows that are seen may be built.</summary>
     internal static List<LostFile> ManyFiles(int count) => [.. Enumerable.Range(0, count).Select(i => new LostFile
     { Name = $"IMG_{i:000000}.jpg", Folder = "", Size = 4_000_000 + i, Source = LostSource.FileTable, DeletedUtc = DateTime.UtcNow.AddMinutes(-i), DeletionKnown = DeletionTime.Minute, ModifiedUtc = DateTime.UtcNow.AddDays(-100), State = LostState.Whole })];
@@ -538,10 +548,25 @@ public sealed class RecoveryViewModel : PageViewModel
         PreviewText = text;
     }
 
-    private static BitmapSource Decode(Stream from)
+    /// <summary>Phones save every photo lying and note how it was held. Without that note portraits are shown on their side.</summary>
+    private static Rotation Held(Stream from)
     {
+        long start = from.Position;
+        try
+        {
+            var frame = BitmapFrame.Create(from, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+            return (frame.Metadata as BitmapMetadata)?.GetQuery("System.Photo.Orientation") switch { (ushort)3 => Rotation.Rotate180, (ushort)6 => Rotation.Rotate90, (ushort)8 => Rotation.Rotate270, _ => Rotation.Rotate0 };
+        }
+        catch (Exception) { return Rotation.Rotate0; } // no note, or a kind of picture that has none; whether it is a picture at all is found out below
+        finally { from.Position = start; }
+    }
+
+    internal static BitmapSource Decode(Stream from)
+    {
+        var held = Held(from);
         var image = new BitmapImage();
         image.BeginInit();
+        image.Rotation = held;
         image.CacheOption = BitmapCacheOption.OnLoad;
         image.DecodePixelWidth = 640;
         image.StreamSource = from;

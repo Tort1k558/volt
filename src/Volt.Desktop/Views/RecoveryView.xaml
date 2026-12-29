@@ -19,7 +19,7 @@
                         <Condition Binding="{Binding ShowList}" Value="True"/>
                         <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=900}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="MinHeight" Value="640"/>
+                    <Setter Property="MinHeight" Value="690"/>
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -171,7 +171,7 @@
                                     <Setter Property="Grid.Column" Value="0"/>
                                     <Setter Property="Grid.Row" Value="1"/>
                                     <Setter Property="Margin" Value="0,10,0,0"/>
-                                    <Setter Property="MaxHeight" Value="150"/>
+                                    <Setter Property="MaxHeight" Value="206"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -179,9 +179,30 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <TextBlock Text="{Binding Current.Name}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
-                            <Image Source="{Binding Picture}" Stretch="Uniform" StretchDirection="DownOnly" MaxHeight="260" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="{Binding Picture, Converter={StaticResource Visible}}"/>
-                            <TextBlock Text="{Binding PreviewText}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" Margin="0,10,0,0" Visibility="{Binding PreviewText, Converter={StaticResource Visible}}"/>
-                            <TextBlock Text="{Binding Explanation}" Style="{StaticResource Body}" Margin="0,12,0,0"/>
+                            <DockPanel>
+                                <Image Source="{Binding Picture}" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="{Binding Picture, Converter={StaticResource Visible}}">
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Setter Property="DockPanel.Dock" Value="Top"/>
+                                            <Setter Property="MaxHeight" Value="260"/>
+                                            <Setter Property="Margin" Value="0,10,0,0"/>
+                                            <Style.Triggers>
+                                                <!-- Below the list there is little height and much width: the whole picture, and the words beside it. -->
+                                                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=900}" Value="True">
+                                                    <Setter Property="DockPanel.Dock" Value="Left"/>
+                                                    <Setter Property="MaxHeight" Value="142"/>
+                                                    <Setter Property="MaxWidth" Value="220"/>
+                                                    <Setter Property="Margin" Value="0,10,14,0"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding PreviewText}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" Margin="0,10,0,0" Visibility="{Binding PreviewText, Converter={StaticResource Visible}}"/>
+                                    <TextBlock Text="{Binding Explanation}" Style="{StaticResource Body}" Margin="0,12,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
