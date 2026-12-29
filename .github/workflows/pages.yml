@@ -66,9 +66,9 @@ jobs:
             foreach ($l in $fit) { if ($l -match '^(\w+): texts (\d+)$') { $texts["$size $($Matches[1])"] = [int]$Matches[2] } elseif ($l -match ': clipped: ' -and $l -notmatch '\[(ComboBox|DataGridCell)') { $wrong++; "FIT $size $l" } }
           }
           # The names in the side bar are gone in the smallest window; what the page itself says has to stay.
-          foreach ($page in 'disks', 'drivers', 'optimization', 'system', 'sensors') { foreach ($size in '900x560', '600x700') { $wide = $texts["1280x800 $page"]; $now = $texts["$size $page"] + $(if ($size -eq '600x700') { 16 } else { 0 }); "FIT $page $size`: $now words, $wide in a large window"; if ($now -lt $wide * 0.6) { $wrong++; "FIT WRONG: $page is nearly empty at $size" } } }
-          # Otherwise the drives were still being read, and the comparison says nothing.
-          if ($texts['1280x800 disks'] -lt 40) { $wrong++; 'FIT WRONG: the drives were not read in time' }
+          foreach ($page in 'drivers', 'optimization', 'system', 'sensors') { foreach ($size in '900x560', '600x700') { $wide = $texts["1280x800 $page"]; $now = $texts["$size $page"] + $(if ($size -eq '600x700') { 16 } else { 0 }); "FIT $page $size`: $now words, $wide in a large window"; if ($now -lt $wide * 0.6) { $wrong++; "FIT WRONG: $page is nearly empty at $size" } } }
+          # The drives of the servers differ, so here the measure is the page without any drive: 28 words, 9 in the smallest window.
+          foreach ($least in @('1280x800', 36), @('900x560', 32), @('600x700', 13)) { $now = $texts["$($least[0]) disks"]; "FIT disks $($least[0])`: $now words, at least $($least[1])"; if ($now -lt $least[1]) { $wrong++; "FIT WRONG: no drive is shown at $($least[0])" } }
           "$wrong do not fit"; if ($wrong) { exit 1 }; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
