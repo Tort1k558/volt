@@ -79,6 +79,8 @@ public sealed class BenchmarkViewModel : PageViewModel
         get => _running;
         private set { if (Set(ref _running, value)) { Raise(nameof(NotRunning)); Raise(nameof(CanRepeat)); } }
     }
+    /// <summary>"" on Intel and AMD.</summary>
+    public string ArmNote => Volt.Desktop.Services.AppServices.Arm ? Loc.T("bench.arm") : "";
     public bool NotRunning => !Running;
     public string Progress { get => _progress; private set => Set(ref _progress, value); }
     public double ProgressValue { get => _progressValue; private set => Set(ref _progressValue, value); }

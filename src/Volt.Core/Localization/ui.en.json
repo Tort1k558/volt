@@ -2644,5 +2644,6 @@
   "boot.shutdown.by": "Shutting down takes about {0} s, held up most by: {1}.",
   "access.arm": "This PC has an ARM processor. Its temperature, power and voltages and the fans cannot be read by Volt, and no driver changes that. Everything else works.",
   "health.temp.arm.title": "The temperature of the processor has not been checked",
-  "health.temp.arm.detail": "Volt cannot read it on ARM processors."
+  "health.temp.arm.detail": "Volt cannot read it on ARM processors.",
+  "bench.arm": "This PC has an ARM processor and Windows translates Volt for it. The results show less than the processor can do: compare them only with earlier ones of this PC."
 }

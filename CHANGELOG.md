@@ -12,7 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Laptops, My PC: how many watts flow into the battery or out of it right now.
 
 ### Fixed
-- PCs with an ARM processor (Snapdragon): Volt advised a driver for the temperature of the processor that cannot help there. It says now that these values are out of reach.
+- PCs with an ARM processor (Snapdragon): Volt advised a driver for the temperature of the processor that cannot help there. It says now that these values are out of reach. The page Speed says that Windows translates Volt there, which lowers the results.
 
 ### Changed
 - Health check: its questions are asked at the same time, so the answer comes sooner.
