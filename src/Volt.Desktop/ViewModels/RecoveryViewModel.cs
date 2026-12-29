@@ -548,25 +548,46 @@ public sealed class RecoveryViewModel : PageViewModel
         PreviewText = text;
     }
 
-    /// <summary>Phones save every photo lying and note how it was held. Without that note portraits are shown on their side.</summary>
-    private static Rotation Held(Stream from)
+    private static Rotation Turn(int held) => held switch { 3 => Rotation.Rotate180, 6 => Rotation.Rotate90, 8 => Rotation.Rotate270, _ => Rotation.Rotate0 };
+
+    /// <summary>
+    /// Phones save every photo lying and note how it was held. Without that note portraits are shown on their side. Only for JPEG:
+    /// for HEIC and raw files Windows may have turned the picture already and leaves the note in place.
+    /// </summary>
+    /// <returns>0 when there is no note.</returns>
+    private static int Held(Stream from)
     {
         long start = from.Position;
         try
         {
+            if (from.ReadByte() != 0xFF || from.ReadByte() != 0xD8) return 0;
+            from.Position = start;
             var frame = BitmapFrame.Create(from, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
-            return (frame.Metadata as BitmapMetadata)?.GetQuery("System.Photo.Orientation") switch { (ushort)3 => Rotation.Rotate180, (ushort)6 => Rotation.Rotate90, (ushort)8 => Rotation.Rotate270, _ => Rotation.Rotate0 };
+            return (frame.Metadata as BitmapMetadata)?.GetQuery("System.Photo.Orientation") is ushort held ? held : 0;
         }
-        catch (Exception) { return Rotation.Rotate0; } // no note, or a kind of picture that has none; whether it is a picture at all is found out below
+        catch (Exception) { return 0; } // whether it is a picture at all is found out below
         finally { from.Position = start; }
     }
 
-    internal static BitmapSource Decode(Stream from)
+    /// <summary>The picture inside a raw file; the file around it knows how the camera was held.</summary>
+    internal static BitmapSource DecodeInside(ReadOnlyMemory<byte> inside, int held)
     {
-        var held = Held(from);
+        var picture = Decode(new MemoryStream(inside.ToArray()), out bool told);
+        if (told || held is not (3 or 6 or 8) || held != 3 && picture.PixelHeight > picture.PixelWidth) return picture; // stands upright already
+        var turned = new TransformedBitmap(picture, new System.Windows.Media.RotateTransform(held switch { 3 => 180, 6 => 90, _ => 270 }));
+        turned.Freeze();
+        return turned;
+    }
+
+    internal static BitmapSource Decode(Stream from) => Decode(from, out _);
+
+    private static BitmapSource Decode(Stream from, out bool told)
+    {
+        int held = Held(from);
+        told = held != 0;
         var image = new BitmapImage();
         image.BeginInit();
-        image.Rotation = held;
+        image.Rotation = Turn(held);
         image.CacheOption = BitmapCacheOption.OnLoad;
         image.DecodePixelWidth = 640;
         image.StreamSource = from;
@@ -597,7 +618,8 @@ public sealed class RecoveryViewModel : PageViewModel
                     // Windows does not know this camera. The small picture inside would be faster every time, but it lies in
                     // front and looks perfect although the photo behind it is overwritten (41 of 44 tried), so it is only
                     // the second choice and says what it is.
-                    return EmbeddedPicture.Find(copy.GetBuffer().AsMemory(0, (int)copy.Length)) is { } inside ? (Decode(new MemoryStream(inside.ToArray())), Loc.T("rec.preview.inside")) : (null, "");
+                    var whole = copy.GetBuffer().AsMemory(0, (int)copy.Length);
+                    return EmbeddedPicture.Find(whole) is { } inside ? (DecodeInside(inside, EmbeddedPicture.Held(whole.Span)), Loc.T("rec.preview.inside")) : (null, "");
                 }
             }
             if (file.Extension is "txt" or "md" or "csv" or "log" or "json" or "xml" or "ini" or "srt" or "html" or "cs" or "py" or "js" or "yml" or "yaml" or "sql")
