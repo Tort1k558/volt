@@ -1184,9 +1184,9 @@
   "drivers.searchHint": "Search: device, class, provider",
   "clean.largest": "Largest: {0}",
   "clean.rootFiles": "files in the folder itself",
-  "health.boot.ok.title": "Windows starts in about {0} s to the desktop, plus {1} s for startup programs",
+  "health.boot.ok.title": "Windows starts in about {0} s to the desktop, plus {1} s for everything else",
   "health.boot.ok.detail": "Programs Windows reported as slowing the start (× number of starts, ≤ longest delay in seconds): {2}.",
-  "health.boot.slow.title": "Slow Windows start: {0} s to the desktop, then {1} s for startup programs",
+  "health.boot.slow.title": "Slow Windows start: {0} s to the desktop, then {1} s for everything else",
   "health.boot.slow.detail": "Programs Windows reported as slowing the start (× number of starts, ≤ longest delay in seconds): {2}.",
   "health.boot.slow.advice": "Switch off programs you do not need at startup on the Windows settings → Startup tab; check the disk on the Disks page.",
   "health.boot.needsAdmin.title": "Windows start time not checked",
@@ -1974,7 +1974,7 @@
   "dpc.col.count": "Calls",
   "sessions.empty.auto": "Just start a game: Volt notices it, records it and shows here afterwards how it ran and what got in the way. It only has to be open or in the tray. For anything else use “Start recording”.",
   "opt.tab.more": "More",
-  "boot.title": "Windows needs about {0} s to the desktop and another {1} s until the start-up programs have settled",
+  "boot.title": "Windows needs about {0} s to the desktop and another {1} s until everything else has loaded",
   "boot.slow": "Slowed down most by: {0}. If you do not need them right after switching on, turn them off here; you can still open them yourself.",
   "boot.fine": "None of the programs that start now has slowed it down noticeably.",
   "boot.measured": "Measured by Windows, middle value of {0} starts, the last one on {1}.",
@@ -2645,5 +2645,6 @@
   "access.arm": "This PC has an ARM processor. Its temperature, power and voltages and the fans cannot be read by Volt, and no driver changes that. Everything else works.",
   "health.temp.arm.title": "The temperature of the processor has not been checked",
   "health.temp.arm.detail": "Volt cannot read it on ARM processors.",
-  "bench.arm": "This PC has an ARM processor and Windows translates Volt for it. The results show less than the processor can do: compare them only with earlier ones of this PC."
+  "bench.arm": "This PC has an ARM processor and Windows translates Volt for it. The results show less than the processor can do: compare them only with earlier ones of this PC.",
+  "boot.others": "None of the programs in this list has slowed it down noticeably. Windows blames {0}: these are services, scheduled tasks or parts of other programs, and they cannot be turned off here."
 }

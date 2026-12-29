@@ -55,4 +55,17 @@ public class BootPerformanceTests
         Assert.Empty(Of(17));
         Assert.Empty(Of(null));
     }
+
+    /// <summary>Seen on a real Windows 11: 91 s, two harmless programs in the list, and Windows blamed PowerShell and an installer.</summary>
+    [Fact]
+    public void Who_is_not_in_the_list_is_named_as_well()
+    {
+        BootDegrader[] blamed = [new("Visual Studio Installer", 1, 24, 24, @"C:\VS\setup.exe"), new("Windows PowerShell 5.1", 2, 16, 20, @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+            new("Steam", 3, 9, 20, @"C:\Steam\steam.exe"), new("Trifle", 1, 2, 2, @"C:\t.exe")];
+        var outside = Volt.Desktop.ViewModels.OptimizationViewModel.Outside(blamed, [("Steam", "\"C:\\Steam\\steam.exe\" -silent"), ("OneDrive", @"C:\OneDrive\OneDrive.exe")]);
+        Assert.Equal(["Visual Studio Installer", "Windows PowerShell 5.1"], outside);
+        Assert.Contains("Visual Studio Installer, Windows PowerShell 5.1", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence([], outside));
+        Assert.Contains("Steam", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence(["Steam"], outside)); // what can be turned off here comes first
+        Assert.DoesNotContain("Installer", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence([], []));
+    }
 }
