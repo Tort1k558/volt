@@ -30,6 +30,13 @@ jobs:
           "ALL built $((Get-Item C:\v\Volt.exe).VersionInfo.ProductVersion)"; Look usual; Set-Service Winmgmt -StartupType Disabled; Stop-Service Winmgmt -Force; Look nowmi
           if (@(Get-ChildItem C:\shots -Recurse -Filter *.png).Count -ne 36 -or @(Get-ChildItem C:\shots -Recurse -Filter error.txt).Count) { exit 1 }
           exit 0
+      - name: Nothing in the report tells whose PC it is
+        shell: powershell
+        run: |
+          Set-Service Winmgmt -StartupType Automatic; Start-Service Winmgmt; Remove-Item C:\v\data -Recurse -Force -ErrorAction SilentlyContinue
+          ./tools/dev/report-private.ps1 -Volt C:\v\Volt.exe *>&1 | Tee-Object C:\report.log
+          if (-not (Select-String C:\report.log -Pattern '^0 wrong')) { exit 1 }
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

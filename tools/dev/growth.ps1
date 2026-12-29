@@ -8,6 +8,8 @@ Copy-Item $Volt $work -Recurse; Set-Content "$work\portable.txt" ''; New-Item -I
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'
 $p = Start-Process "$work\Volt.exe" -PassThru -WindowStyle Hidden; $null = $p.Handle
 'minute private set handles threads cpu db_KB wal_KB' | Set-Content $Log -Encoding utf8
+# .NET lets more or less rubbish pile up depending on the cache: without this an odd result could not be explained.
+Get-CimInstance Win32_Processor | Select-Object -First 1 | ForEach-Object { "processor $($_.Name.Trim()), $($_.NumberOfLogicalProcessors) threads, L3 $($_.L3CacheSize) KB" } | Add-Content $Log
 for ($m = 1; $m -le $Minutes -and -not $p.HasExited; $m++) {
     Start-Sleep 60; $p.Refresh(); if ($p.HasExited) { "ENDED with code $($p.ExitCode)" | Add-Content $Log; break }
     $db = (Get-Item "$work\data\volt.db" -ErrorAction SilentlyContinue).Length; $wal = (Get-ChildItem "$work\data" -Filter '*.log' -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum

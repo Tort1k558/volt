@@ -29,7 +29,7 @@ public partial class MainWindow : Window
             Vm.GoToCommand.Execute(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
             e.Handled = true;
         };
-        var rest = new Services.TrayRest(() => !IsVisible && Vm is { IsRecording: false, GameRuns: false });
+        var rest = new Services.TrayRest(() => !IsVisible && Vm is { IsRecording: false, GameRuns: false, LongWork: false });
         IsVisibleChanged += (_, _) => { if (!IsVisible) rest.Later(); };
         DataContextChanged += (_, _) =>
         {

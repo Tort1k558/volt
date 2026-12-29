@@ -47,6 +47,7 @@ internal static partial class PrivateData
         if (text.Length == 0) return text;
         text = Profile().Replace(text, m => m.Groups[1].Value + Cut);
         text = Share().Replace(text, @"\\" + Cut);
+        text = Account().Replace(text, Cut);
         foreach (string name in names.Where(n => n.Length >= 3 && !Harmless.Contains(n)).Distinct(StringComparer.OrdinalIgnoreCase))
             // Only as a word of its own: "Max" must not turn "Maximum" into something unreadable.
             text = Regex.Replace(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(name)}(?![\p{{L}}\p{{N}}])", Cut, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -54,5 +55,7 @@ internal static partial class PrivateData
     }
 
     [GeneratedRegex(@"([A-Za-z]:\\Users\\)[^\\/:*?""<>|]+", RegexOptions.IgnoreCase)] private static partial Regex Profile();
+    /// <summary>Windows puts the number of the account into names of tasks: "OneDrive Reporting Task-S-1-5-21-...".</summary>
+    [GeneratedRegex(@"S-1-5-21(-\d+)+", RegexOptions.IgnoreCase)] private static partial Regex Account();
     [GeneratedRegex(@"(?<![\\\w])\\\\[^\\\s.?][^\\\s]*")] private static partial Regex Share();
 }

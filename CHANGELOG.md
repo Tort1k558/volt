@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.20] — 2026-12-29
 
 ### Added
 - Health check and start-up: how long shutting down takes and who holds it up, as Windows has measured it. A setting that wipes the page file at every shutdown, which can take minutes, is told as well.
@@ -12,13 +12,29 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Laptops, My PC: how many watts flow into the battery or out of it right now.
 
 ### Fixed
+- PC report: the number of the account, which Windows puts into the names of some tasks, is cut out like the name of the user.
 - Windows settings: hibernation is no longer offered on PCs that cannot hibernate; Volt could turn it off there and not on again.
 - Windows settings: undoing the change of Microsoft Defender switched the real-time protection on even when somebody else had switched it off before. Exactly the former state comes back now.
 - Start-up: when Windows blames something that is not in the list of start-up programs, a service or a task, Volt names it. Before, it only said that none of the listed programs was to blame. The time after the desktop appears is no longer put down to start-up programs alone.
 - PCs with an ARM processor (Snapdragon): Volt advised a driver for the temperature of the processor that cannot help there. It says now that these values are out of reach. The page Speed says that Windows translates Volt there, which lowers the results.
 
 ### Changed
+- In the tray Volt gives unused memory back every five minutes, unless a game, a recording or other long work is going on.
 - Health check: its questions are asked at the same time, so the answer comes sooner.
+
+### Tested
+- "The PC is slow" on servers with a program that loads the whole processor, one that takes nearly all memory and one that reads the drive without a pause: each was named rightly.
+- All pages, the whole test suite, five minutes of the stability check and every setting of Windows, applied and undone, on a real Windows 11 25H2 with an ARM processor. Five pages and the answers of the system on a Windows 11 in Russian.
+- Tabs of Notepad 11.2609, typed and closed without saving on a real Windows 11.
+- Not tested: a real laptop with its battery and charger, a processor that is really stuck, and a graphics card on ARM.
+
+### По-русски
+- **На главной кнопка «ПК тормозит»:** за шесть секунд Volt называет причину: программу, память, диск, драйверы или застрявший процессор. Она заняла место кнопки «Диск занят на 100 %».
+- **Ноутбуки:** сколько ватт идёт в батарею, слабая зарядка, изношенная батарея и процессор, застрявший на низкой частоте.
+- **Долгое включение и выключение:** видно, сколько длится выключение и кто его задерживает, а при включении назван и виновник, которого нет в списке автозагрузки.
+- **«Проверка ПК» отвечает быстрее:** на ПК разработчика около секунды вместо 1,7.
+- **ПК с процессором ARM (Snapdragon):** Volt больше не советует там драйвер, который не поможет.
+- **Настройки Windows:** гибернация не предлагается там, где ПК её не умеет, а отмена отключения Защитника возвращает ровно то, что было.
 
 ## [1.0.0-beta.19] — 2026-12-29
 
