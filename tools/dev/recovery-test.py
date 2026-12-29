@@ -157,6 +157,29 @@ def main():
                 left = size
                 while left > 0: block = f.read(min(1 << 20, left)); out.write(block); left -= len(block)
         print('wounded', name, kind, size >> 20, 'MB'); return
+    if mode == 'survivors':
+        # copy of the partition, folder with the originals, state, folder with what was saved: what is still there in one piece, and which of it was missed?
+        import mmap
+        kept, saved = pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[5]) / 'files'
+        got = {hashlib.sha256(p.read_bytes()).hexdigest() for p in saved.rglob('*') if p.is_file()} if saved.exists() else set()
+        names = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding='utf-8'))['files']
+        there, missed, dirs = 0, [], set()
+        with open(sys.argv[2], 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            for n in names:
+                data = (kept / n).read_bytes()
+                at = m.find(data) if data else -1
+                if at < 0: continue
+                there += 1
+                if hashlib.sha256(data).hexdigest() not in got: missed.append((n, len(data)))
+            # Folders of FAT begin with "." and "..".
+            at = m.find(b'.          \x10')
+            while at >= 0:
+                if at % 512 == 0: dirs.add(at)
+                at = m.find(b'.          \x10', at + 1)
+        kinds = {}
+        for n, size in missed: kinds.setdefault(n.rsplit('.', 1)[-1].lower(), []).append(size)
+        print(f'survived {there} of {len(names)}, missed {len(missed)}: ' + ', '.join(f'{k} {len(v)} (from {min(v)} to {max(v)})' for k, v in sorted(kinds.items(), key=lambda x: -len(x[1]))[:14]) + f'; folders of FAT left {len(dirs)}')
+        return
     if mode == 'all':
         # Before formatting: everything will be lost.
         state = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding='utf-8'))
