@@ -52,6 +52,7 @@ public static class HealthCheck
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
         }, "storage");
         Try(items => Protected(items, WriteProtection.Read()), "storage");
+        Try(items => Restless(items, UsbWatch.Current?.Flapping() ?? [], UsbWatch.Current?.SinceUtc ?? DateTime.UtcNow, UsbWatch.Latest()), "devices");
         Try(items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)), "storage");
         Try(items => PageFile(items), "memory");
         Try(items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
@@ -335,6 +336,13 @@ public static class HealthCheck
     internal static void Pace(List<HealthItem> items, double measured, double rated)
     {
         if (ProcessorPace.Stuck(measured, rated)) items.Add(new("power", "cpu.slow", HealthLevel.Problem, measured.ToString("0.0#", CultureInfo.InvariantCulture), rated.ToString("0.0#", CultureInfo.InvariantCulture)));
+    }
+
+    internal static void Restless(List<HealthItem> items, IReadOnlyList<FlappingDevice> flapping, DateTime since, (string Name, DateTime TimeUtc)? last)
+    {
+        static string Time(DateTime utc) => utc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+        foreach (var d in flapping.Take(4)) items.Add(new("devices", "usb.flapping", HealthLevel.Warning, d.Name, d.Times.ToString(CultureInfo.InvariantCulture), Time(d.LastUtc), Time(since)));
+        if (flapping.Count == 0 && last is { } l) items.Add(new("devices", "usb.last", HealthLevel.Info, l.Name, Time(l.TimeUtc)));
     }
 
     internal static void Protected(List<HealthItem> items, IReadOnlyList<ProtectedDrive> drives)

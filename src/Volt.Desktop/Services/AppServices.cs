@@ -139,6 +139,7 @@ public sealed class AppServices : IDisposable
         BrokenDatabase = broken;
         Volt.Windows.Drivers.DriverUpdater.StateFile = Path.Combine(settings.EffectiveDataDirectory, "update-block.json");
 
+        Volt.Windows.Inventory.UsbWatch.Start();
         var lhm = new LhmSource();
         var capture = new Volt.Windows.Frames.PresentMonCapture();
         var frames = new Volt.Windows.Frames.FrameSource(capture) { Ordinary = GameRules.IsOrdinary };
