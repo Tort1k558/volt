@@ -11,7 +11,7 @@ namespace Volt.Desktop.ViewModels;
 
 public sealed record SpeedDrive(string Letter, string Model, string Interface, string Media, long Free, int Number = -1)
 {
-    /// <summary>A stick or a memory card: only those are sold with a forged size.</summary>
+    /// <summary>A stick, a memory card or a USB drive. "Portable SSDs" are forged as well, and Windows takes some of them for ordinary drives.</summary>
     public bool Stick { get; init; }
     public string FileSystem { get; init; } = "";
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
@@ -187,7 +187,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
                 var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(letter, StringComparison.OrdinalIgnoreCase)));
                 return new SpeedDrive(letter, disk?.Model ?? "", disk?.Interface ?? "", disk?.MediaType ?? "", d.AvailableFreeSpace, disk?.DiskNumber ?? -1)
                 {
-                    Stick = d.DriveType == DriveType.Removable && !letter.Equals(Environment.SystemDirectory[..2], StringComparison.OrdinalIgnoreCase),
+                    Stick = (d.DriveType == DriveType.Removable || disk?.Interface == "USB") && !letter.Equals(Environment.SystemDirectory[..2], StringComparison.OrdinalIgnoreCase),
                     FileSystem = d.DriveFormat,
                 };
             }).ToList();
