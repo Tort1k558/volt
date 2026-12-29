@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Recovery: far less memory on large drives. NTFS with 8 TB: 42 MB instead of 548, with the thorough search 46 instead of 818. exFAT with 8 TB and clusters of 32 KB: 110 MB instead of more than 2300. FAT32 with 2 TB: 38 MB instead of 824.
+
 ### Fixed
 - Recovery: photos taken with a phone held upright are no longer shown on their side in the preview, and neither are the small pictures inside raw files of cameras.
 - Recovery: in a small window the preview shows the whole photo, with the words beside it.

@@ -107,7 +107,7 @@ internal sealed class NtfsVolume : LostVolume
     private const int Root = 5;
     private readonly int _record;
     private readonly List<Extent> _table;
-    private readonly byte[] _bitmap;
+    private readonly ClusterBits _bitmap;
 
     private sealed class Piece { public long Vcn; public List<MftScanner.Run> Runs = []; }
     private sealed class Entry
@@ -168,11 +168,11 @@ internal sealed class NtfsVolume : LostVolume
         if (_table.Count == 0) throw new IOException("The file table could not be read.");
 
         var map = new Entry();
-        _bitmap = new byte[(Clusters + 7) / 8];
+        _bitmap = new(Clusters);
         // Without the map nothing is known to be in use; the files themselves can still be found.
         if (Record(6) is not { } bitmap) { AlsoExisting = true; return; }
         Parse(bitmap, map);
-        new ExtentStream(source, Extents(map.Pieces), Math.Max(map.Size, _bitmap.Length)).ReadExactly(_bitmap);
+        _bitmap = ClusterBits.Read(new ExtentStream(source, Extents(map.Pieces), Math.Max(map.Size, (Clusters + 7) / 8)), Clusters);
     }
 
     /// <summary>
@@ -233,7 +233,7 @@ internal sealed class NtfsVolume : LostVolume
     }
 
     private NtfsVolume(IBlockSource source, List<Extent> table, int cluster, int size) : base(source) =>
-        (_table, Cluster, _record, _bitmap, TableBytes) = (table, cluster, size, [], table.Sum(e => e.Length));
+        (_table, Cluster, _record, _bitmap, TableBytes) = (table, cluster, size, new(0), table.Sum(e => e.Length));
 
     /// <summary>Only in a table that is no longer in use: folders by number, from lists of contents.</summary>
     private Dictionary<int, LostFolderRecord>? _names;
@@ -276,7 +276,7 @@ internal sealed class NtfsVolume : LostVolume
     internal List<LostFile> All(Action<double> progress, CancellationToken token) => Files(null, (_, _) => true, progress, token);
 
     private long TableBytes { get; }
-    public override bool IsFree(long c) => c >= 0 && c < Clusters && ((_bitmap[c >> 3] & (1 << (int)(c & 7))) == 0 || SearchUnclaimed && _claimed is { } own && (own[c >> 3] & (1 << (int)(c & 7))) == 0);
+    public override bool IsFree(long c) => c >= 0 && c < Clusters && (!_bitmap[c] || SearchUnclaimed && _claimed is { } own && !own[c]);
 
     /// <summary>Records of files that the table has in use and that cannot be read any more.</summary>
     public override int BrokenRecords { get; protected set; }
@@ -309,7 +309,7 @@ internal sealed class NtfsVolume : LostVolume
         }
         return [];
     }
-    private byte[]? _claimed;
+    private ClusterBits? _claimed;
 
     /// <summary>
     /// When records are damaged: finds out which space belongs to the readable ones. Space that is marked as in use but that
@@ -320,7 +320,7 @@ internal sealed class NtfsVolume : LostVolume
         int broken = 0;
         Walk(static (_, _) => { }, () => broken++, token);
         if ((BrokenRecords = broken) == 0) return;
-        var claimed = new byte[_bitmap.Length];
+        var claimed = new ClusterBits(Clusters);
         Walk((record, _) =>
         {
             if ((BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(22)) & 1) == 0) return;
@@ -332,7 +332,7 @@ internal sealed class NtfsVolume : LostVolume
                 at += length;
                 if (a[8] == 0 || length < 64) continue;
                 foreach (var run in MftScanner.Runs(a[..length]))
-                    if (run.Lcn >= 0) for (long c = run.Lcn, end = Math.Min(Clusters, run.Lcn + run.Clusters); c < end; c++) claimed[c >> 3] |= (byte)(1 << (int)(c & 7));
+                    if (run.Lcn >= 0) claimed.Set(run.Lcn, run.Lcn + run.Clusters);
             }
         }, () => { }, token);
         _claimed = claimed;
