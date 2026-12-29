@@ -341,7 +341,7 @@ public static class HealthCheck
     {
         // Several partitions of one stick are one stick.
         foreach (var g in drives.GroupBy(d => d.Kind == "volume" ? (d.Kind, d.Letter) : (d.Kind, d.Disk.ToString(CultureInfo.InvariantCulture))))
-            items.Add(new("storage", "readonly." + g.Key.Kind, HealthLevel.Warning, string.Join(", ", g.Select(d => d.Letter)), g.Key.Item2.TrimEnd(':')));
+            items.Add(new("storage", "readonly." + g.Key.Kind, g.Key.Kind == "none" ? HealthLevel.Ok : HealthLevel.Warning, string.Join(", ", g.Select(d => d.Letter)), g.Key.Item2.TrimEnd(':')));
     }
 
     /// <summary>Without administrator rights the check of the start already says that the log cannot be read.</summary>
