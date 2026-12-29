@@ -2688,5 +2688,8 @@
   "health.usb.flapping.advice": "First try another port, best one directly on the PC, without a hub or an extension. Then another cable. If several devices are named here at once, their hub or its power supply is behind it. If nothing helps, the device itself is failing.",
   "health.usb.last.title": "Connected last over USB: {0}, at {1}",
   "health.usb.last.detail": "If you have heard the sound of a device just now, it was this one. When one keeps disappearing and Volt runs in the tray, it is counted here.",
-  "search.usb": "Which USB device keeps making the connect sound?"
+  "search.usb": "Which USB device keeps making the connect sound?",
+  "health.usb.size.title": "{0}: the size of {1} may be forged",
+  "health.usb.size.detail": "The drive claims exactly {1}, a round number of the computer world. Real drives nearly always have a crooked one, a little below. This is a suspicion and no proof.",
+  "health.usb.size.advice": "Until it is checked, keep nothing on it that exists nowhere else. Copy the files to another drive, format it as exFAT and press \"Check the size\" on the page Drive speed."
 }

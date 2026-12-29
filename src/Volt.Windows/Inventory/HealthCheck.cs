@@ -49,6 +49,7 @@ public static class HealthCheck
             var drive = new DriveInfo(system);
             disks ??= DiskDetails.Read();
             Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
+            RoundSize(items, disks);
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
         }, "storage");
         Try(items => Protected(items, WriteProtection.Read()), "storage");
@@ -316,6 +317,18 @@ public static class HealthCheck
     {
         if (names is null) items.Add(new("power", "awake.needsAdmin", HealthLevel.NotChecked));
         else if (names.Count > 0) items.Add(new("power", "awake.kept", HealthLevel.Info, string.Join(", ", names.Take(4))));
+    }
+
+    /// <summary>
+    /// A "1 TB" drive with exactly 2 to the power of 40 bytes: the number was typed into its chip. Real ones are counted in powers of
+    /// ten and lose a little to spare blocks. Small ones are left alone; there the real chips have such sizes as well.
+    /// </summary>
+    internal static bool Typed(long bytes) => bytes >= 128L << 30 && System.Numerics.BitOperations.IsPow2(bytes);
+
+    internal static void RoundSize(List<HealthItem> items, IEnumerable<DiskDetail> disks)
+    {
+        foreach (var d in disks.Where(d => d.Interface == "USB" && Typed(d.SizeBytes)))
+            items.Add(new("storage", "usb.size", HealthLevel.Warning, d.Model.Replace(" USB Device", "", StringComparison.Ordinal).Trim(), $"{d.SizeBytes >> 30} GB"));
     }
 
     internal static void SlowUsb(List<HealthItem> items, IEnumerable<string> models)
