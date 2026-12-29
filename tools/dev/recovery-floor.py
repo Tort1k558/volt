@@ -21,6 +21,12 @@ FLOORS = {
     'dead-ntfs': {'dead, copy': (387, 387), 'dead, attached': (387, 387)},
     'raw-fat32': {'raw, copy': (379, 379), 'raw, attached': (379, 379)},
     'raw-exfat': {'raw, copy': (379, 379), 'raw, attached': (379, 379)},
+    'dead-fat32': {'dead, copy': (379, 379), 'dead, attached': (379, 379)},
+    'dead-exfat': {'dead, copy': (379, 379), 'dead, attached': (379, 379)},
+    # 40 of 200 MB are gone for good. All that is still there and has a beginning to know it by came back; names only from NTFS.
+    'over-fat32': {'over, copy': (195, 0), 'over, thorough': (195, 0)},
+    'over-exfat': {'over, copy': (195, 0), 'over, thorough': (195, 0)},
+    'over-ntfs': {'over, copy': (310, 310), 'over, thorough': (310, 310)},
 }
 # kind -> case -> (deleted files whole, existing files whole); the images are the same every time
 IMAGES = {

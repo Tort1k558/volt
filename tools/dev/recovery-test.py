@@ -166,6 +166,7 @@ def main():
         there, missed, dirs = 0, [], set()
         with open(sys.argv[2], 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             for n in names:
+                if not (kept / n).is_file(): continue
                 data = (kept / n).read_bytes()
                 at = m.find(data) if data else -1
                 if at < 0: continue
