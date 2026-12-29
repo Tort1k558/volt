@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.21] — 2026-12-29
 
 ### Added
 - Health check: a USB drive whose size looks forged, exactly 1024 GB for example, is pointed out together with the way to check it.
@@ -15,6 +15,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Drive speed: the check for a forged size is offered for all USB drives. Before, a "portable SSD" that Windows takes for an ordinary drive had no such button.
 - Recovery: text files that were written over and hold only noise are shown as damaged and no longer as probably intact.
+
+### Tested
+- On Windows 11 and Windows Server: a file, a running program and a loaded library in use, a refused ejection, and a drive, a partition and a device that refuse to be written to. On Windows Server: forged sizes on exFAT, FAT32 and NTFS. All with virtual drives.
+- The names of USB devices on a real PC. A drive whose front was written over, as by an image flashed onto the wrong stick: every file that was still there and has a beginning to know it by came back.
+- Not tested: a real stick, card or forged drive, and a USB device that really keeps disconnecting.
+
+### По-русски
+- **Файл не удаляется, флешка не извлекается:** «Место на диске» назовёт программу, которая их держит. Сам Volt ничего не закрывает.
+- **Флешка или карта защищена от записи:** «Проверка ПК» скажет, кто запрещает: отметка Windows, настройка ПК или сам накопитель. В последнем случае данные надо сразу скопировать.
+- **USB-устройство само отключается:** Volt в трее считает отключения и называет устройство.
+- **Поддельный объём:** Volt предупреждает о подозрительных USB-дисках, а «Проверить объём» работает и на накопителе с файлами: они только читаются. Кнопка теперь есть для всех USB-дисков, и для «портативных SSD» тоже.
+- **Восстановление:** затёртые тексты больше не обещаются как «скорее всего целые».
 
 ## [1.0.0-beta.20] — 2026-12-29
 
