@@ -2647,8 +2647,8 @@
   "health.temp.arm.detail": "Volt cannot read it on ARM processors.",
   "bench.arm": "This PC has an ARM processor and Windows translates Volt for it. The results show less than the processor can do: compare them only with earlier ones of this PC.",
   "boot.others": "None of the programs in this list has slowed it down noticeably. Windows blames {0}: these are services, scheduled tasks or parts of other programs, and they cannot be turned off here.",
-  "hold.title": "A file or folder cannot be deleted?",
-  "hold.text": "Volt shows which program is using it.",
+  "hold.title": "A file cannot be deleted, a stick cannot be ejected?",
+  "hold.text": "Volt shows which program is in the way.",
   "hold.file": "File…",
   "hold.folder": "Folder…",
   "hold.looking": "Asking Windows…",
@@ -2661,7 +2661,7 @@
   "hold.unknown": "Nobody found, but not everything could be checked",
   "hold.refused": "Windows did not answer about {0}. As administrator Volt sees more.",
   "hold.partly": "The folder is very large: {0} files and folders were checked in detail. Choose a smaller folder in it.",
-  "search.hold": "Which program is using a file?",
+  "search.hold": "Which program is using a file or a stick?",
   "health.readonly.device.title": "{0} refuses to be written to",
   "health.readonly.device.detail": "The drive itself forbids it, not Windows.",
   "health.readonly.device.advice": "Some SD cards, adapters and sticks have a small switch: move it. Without one, the drive has most likely locked itself because it is worn out. Copy everything from it now. Formatting and tools that \"remove write protection\" do not help then.",
@@ -2674,5 +2674,11 @@
   "health.readonly.policy.title": "{0}: this PC forbids writing to USB drives",
   "health.readonly.policy.detail": "It is a setting of Windows (StorageDevicePolicies, WriteProtect). The drive is not broken.",
   "health.readonly.policy.advice": "On a PC of your company ask its administrator. On your own, set WriteProtect to 0 in HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\StorageDevicePolicies and plug the drive in again.",
-  "search.readonly": "A USB stick is write-protected"
+  "search.readonly": "A USB stick is write-protected",
+  "hold.eject": "Stick",
+  "hold.eject.found": "Ejecting was prevented by: {0}",
+  "hold.eject.running": "That was at {0}, and it is still running. Close it and eject the drive again.",
+  "hold.eject.gone": "That was at {0}. It has been closed since: eject the drive again.",
+  "hold.eject.none": "Windows has noted no refusal in the last 24 hours",
+  "hold.eject.none.text": "Eject the drive in the usual way first. If Windows refuses, press this button again."
 }
