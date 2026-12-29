@@ -84,6 +84,26 @@ public static partial class FileCheck
         return !content.IsEmpty && !content.ContainsAnyInRange((byte)0, (byte)8) && !content.ContainsAnyInRange((byte)14, (byte)26) && content.IndexOf((byte)127) < 0;
     }
 
+    /// <summary>
+    /// Whether a text file certainly holds something else by now. Stricter than <see cref="IsText"/>: a good text must never be called
+    /// damaged. Text in UTF-16 without its mark is full of such bytes too, but only at every second place. Files ending in
+    /// ".log" and ".sql" are left out, because some programs keep binary data in them.
+    /// </summary>
+    internal static bool IsNoise(string extension, ReadOnlySpan<byte> content)
+    {
+        if (content.Length < 64 || extension is "log" or "sql" || IsText(extension, content) != false) return false;
+        uint even = 0, odd = 0;
+        int count = 0;
+        for (int i = 0; i < content.Length; i++)
+        {
+            byte b = content[i];
+            if (b is 0 or > 26 or (>= 9 and <= 13)) continue;
+            count++;
+            if (i % 2 == 0) even |= 1u << b; else odd |= 1u << b;
+        }
+        return count >= content.Length / 32 && System.Numerics.BitOperations.PopCount(even) >= 3 && System.Numerics.BitOperations.PopCount(odd) >= 3;
+    }
+
     public static bool Knows(string extension) => Expected(extension) is not null;
 
     /// <summary>Types with checksums of all their content, so that a wrong piece cannot be overlooked.</summary>
