@@ -145,17 +145,46 @@ def main():
         print('written', len(files))
         return
     if mode == 'wound':
-        # disk file, offset and size of the partition, raw|dead, copy of the partition
+        # disk file, offset and size of the partition, raw|dead|over, copy of the partition
         disk, offset, size, kind, copy = check_place(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], check_place(sys.argv[6])
         with open(disk, 'r+b') as f:
             f.seek(offset); name = f.read(512)[3:11]
-            f.seek(offset); f.write(bytes(512 if kind == 'raw' else 64 * 512))
+            # over: somebody has written an image (Rufus, a Linux stick) over the front, 40 MB of data that look like nothing (not R: it would write the very files again)
+            f.seek(offset); f.write(random.Random(20261229).randbytes(40 << 20) if kind == 'over' else bytes(512 if kind == 'raw' else 64 * 512))
             if kind == 'dead': f.seek(offset + size - 4096); f.write(bytes(4096))
             f.flush(); f.seek(offset)
             with open(copy, 'wb') as out:
                 left = size
                 while left > 0: block = f.read(min(1 << 20, left)); out.write(block); left -= len(block)
         print('wounded', name, kind, size >> 20, 'MB'); return
+    if mode == 'survivors':
+        # copy of the partition, folder with the originals, state, folder with what was saved: what is still there in one piece, and which of it was missed?
+        import mmap
+        kept, saved = pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[5]) / 'files'
+        got = {hashlib.sha256(p.read_bytes()).hexdigest() for p in saved.rglob('*') if p.is_file()} if saved.exists() else set()
+        names = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding='utf-8'))['files']
+        there, missed, dirs = 0, [], set()
+        promises = (saved.parent / '_places.txt').read_text(encoding='utf-8-sig').splitlines() + (saved.parent / '_list.txt').read_text(encoding='utf-8-sig').splitlines()
+        with open(sys.argv[2], 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            for n in names:
+                if not (kept / n).is_file(): continue
+                data = (kept / n).read_bytes()
+                at = m.find(data) if data else -1
+                if at < 0: continue
+                there += 1
+                if hashlib.sha256(data).hexdigest() not in got:
+                    missed.append((n, len(data)))
+                    # What was promised about it, and does it lie on whole clusters?
+                    if n.startswith(('Корзина', 'Сжатое', 'Video')) or len(sys.argv) > 6: print('MISSED', n, len(data), 'at', at, at % 4096, [l for l in promises if l.endswith('|' + n.rsplit('/', 1)[-1])][:3])
+            # Folders of FAT begin with "." and "..".
+            at = m.find(b'.          \x10')
+            while at >= 0:
+                if at % 512 == 0: dirs.add(at)
+                at = m.find(b'.          \x10', at + 1)
+        kinds = {}
+        for n, size in missed: kinds.setdefault(n.rsplit('.', 1)[-1].lower(), []).append(size)
+        print(f'survived {there} of {len(names)}, missed {len(missed)}: ' + ', '.join(f'{k} {len(v)} (from {min(v)} to {max(v)})' for k, v in sorted(kinds.items(), key=lambda x: -len(x[1]))[:14]) + f'; folders of FAT left {len(dirs)}')
+        return
     if mode == 'all':
         # Before formatting: everything will be lost.
         state = json.loads(pathlib.Path(sys.argv[3]).read_text(encoding='utf-8'))

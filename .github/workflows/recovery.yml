@@ -38,6 +38,7 @@ jobs:
           - { name: flash, cases: 'fat32,fat32full,exfat' }
           - { name: formatted, cases: 'format-ntfs-exfat,format-fat32-exfat,format-ntfs-ntfs' }
           - { name: raw, cases: 'raw-ntfs,dead-ntfs,raw-fat32,raw-exfat' }
+          - { name: flashed, cases: 'over-ntfs,over-fat32,over-exfat,dead-fat32,dead-exfat' }
           - { name: images, cases: '' }
     name: ${{ matrix.name }}
     steps:

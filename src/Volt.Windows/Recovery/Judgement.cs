@@ -15,6 +15,8 @@ internal static class Judgement
     private static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
 
     private enum Header : byte { Unread, Fits, Differs, Unknown }
+    private static Header Of(string extension, ReadOnlySpan<byte> data) =>
+        FileCheck.HeaderFits(extension, data) switch { true => Header.Fits, false => Header.Differs, _ => FileCheck.IsNoise(extension, data) ? Header.Differs : Header.Unknown };
     private readonly record struct Place(long Offset, int File, int Bytes, bool First);
 
     private sealed class Look
@@ -58,7 +60,7 @@ internal static class Judgement
             var look = looks[p.File]!;
             if (volume.Bytes.How(p.Offset, p.Bytes) is not Reading.Fine and var how) { if (how > look.Worst) look.Worst = how; return; }
             if (data.ContainsAnyExcept((byte)0)) look.Content = true;
-            if (p.First) look.Header = FileCheck.HeaderFits(files[p.File].Extension, data) switch { true => Header.Fits, false => Header.Differs, _ => Header.Unknown };
+            if (p.First) look.Header = Of(files[p.File].Extension, data);
         }
         void Read(List<Place> places)
         {
@@ -157,7 +159,7 @@ internal static class Judgement
             int n = stream.ReadAtLeast(buffer, (int)Math.Min(buffer.Length, f.Size), throwOnEndOfStream: false);
             if (buffer.AsSpan(0, n).ContainsAnyExcept((byte)0)) look.Content = true;
             if (k > 0) continue;
-            look.Header = FileCheck.HeaderFits(f.Extension, buffer.AsSpan(0, n)) switch { true => Header.Fits, false => Header.Differs, _ => Header.Unknown };
+            look.Header = Of(f.Extension, buffer.AsSpan(0, n));
             // A picture or an archive never begins with 4 KB of nothing; looking at more places would only cost time.
             if (!look.Content && look.Header == Header.Differs) break;
         }
