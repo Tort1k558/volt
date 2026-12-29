@@ -27,7 +27,9 @@ public static unsafe class BusyWatch
             .GroupBy(p => p.Name.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) ? $"{p.Name}|{p.Pid}" : p.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => new BusyProgram(g.First().Name, g.Sum(p => p.Used) / ticks / Environment.ProcessorCount * 100, g.Sum(p => p.Used) / ticks, g.Sum(p => p.Memory), g.MaxBy(p => p.Used).Pid))
             .OrderByDescending(p => p.Cpu).ToList();
-        var disk = PdhQuery.ReadArray(idle).Where(d => d.Instance != "_Total").Select(d => (d.Instance, Busy: Math.Clamp(100 - d.Value, 0, 100))).DefaultIfEmpty(("", 0)).MaxBy(d => d.Busy);
+        (string Instance, double Busy) disk = ("", 0);
+        foreach (var (instance, free) in PdhQuery.ReadArray(idle))
+            if (instance != "_Total" && Math.Clamp(100 - free, 0, 100) is var busy && busy > disk.Busy) disk = (instance, busy);
         var memory = new MEMORYSTATUSEX { Length = (uint)sizeof(MEMORYSTATUSEX) };
         GlobalMemoryStatusEx(ref memory);
         double rated = 0;
