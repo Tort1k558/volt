@@ -30,6 +30,18 @@ jobs:
           "ALL built $((Get-Item C:\v\Volt.exe).VersionInfo.ProductVersion)"; Look usual; Set-Service Winmgmt -StartupType Disabled; Stop-Service Winmgmt -Force; Look nowmi
           if (@(Get-ChildItem C:\shots -Recurse -Filter *.png).Count -ne 36 -or @(Get-ChildItem C:\shots -Recurse -Filter error.txt).Count) { exit 1 }
           exit 0
+      - name: A small window shows everything as well
+        shell: powershell
+        run: |
+          Set-Service Winmgmt -StartupType Automatic; Start-Service Winmgmt; $env:VOLT_NO_ELEVATE = '1'; $wrong = 0; $texts = @{}
+          foreach ($size in '1280x800', '900x560', '600x700') {
+            $o = "C:\shots\fit-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=overview,health,crashes,sensors,system,disks,drivers,stress,memory,diskspeed,space,recovery,optimization,settings', '--snapshot-fit', "--size=$size", '--snapshot-wait=5000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(300000)) { $p.Kill() }
+            $fit = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); if ($fit.Count -lt 14) { $wrong++; "FIT $size`: no answer" }
+            foreach ($l in $fit) { if ($l -match '^(\w+): texts (\d+)$') { $texts["$size $($Matches[1])"] = [int]$Matches[2] } elseif ($l -match ': clipped: ' -and $l -notmatch '\[ComboBox') { $wrong++; "FIT $size $l" } }
+          }
+          # The names in the side bar are gone in the smallest window; what the page itself says has to stay.
+          foreach ($page in 'disks', 'drivers', 'optimization', 'system', 'sensors') { foreach ($size in '900x560', '600x700') { $wide = $texts["1280x800 $page"]; $now = $texts["$size $page"] + $(if ($size -eq '600x700') { 16 } else { 0 }); "FIT $page $size`: $now words, $wide in a large window"; if ($now -lt $wide * 0.6) { $wrong++; "FIT WRONG: $page is nearly empty at $size" } } }
+          "$wrong do not fit"; if ($wrong) { exit 1 }; exit 0
       - name: Nothing in the report tells whose PC it is
         shell: powershell
         run: |

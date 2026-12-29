@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Health check: a built-in drive that Windows had to ask again and again, which freezes the PC for some seconds each time. Usually it is the cable.
 
 ### Fixed
+- Drives: in a window narrower than about 1000 points the page showed nothing but the name of the drive. Health, temperature and all values are there again.
 - Start page: in a small window the names of the questions are no longer cut off.
 - Windows settings and Drivers: in a small window the list had hardly any room left, or none at all. The page scrolls now.
 

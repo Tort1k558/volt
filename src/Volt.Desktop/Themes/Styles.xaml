@@ -131,7 +131,8 @@
                       AutomationProperties.Name="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
                       ItemsSource="{TemplateBinding ItemsSource}"
                       SelectedIndex="{Binding SelectedIndex, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
-            <ContentPresenter ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+            <!-- Not SelectedContent: that comes from the tab, and without a strip of tabs there is none. The page of the drives was empty in every narrow window. -->
+            <ContentPresenter Content="{TemplateBinding SelectedItem}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"/>
         </DockPanel>
     </ControlTemplate>
 

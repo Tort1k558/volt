@@ -17,6 +17,15 @@ internal static class CutText
         return [.. found.Distinct()];
     }
 
+    /// <summary>How many words stand on the page: a page that shows nothing in a narrow window has far fewer than in a wide one.</summary>
+    public static int Count(DependencyObject at)
+    {
+        if (at is UIElement { IsVisible: false }) return 0;
+        int n = at is TextBlock t && Text(t).Trim().Length > 1 ? 1 : 0;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) n += Count(VisualTreeHelper.GetChild(at, i));
+        return n;
+    }
+
     private static void Walk(DependencyObject at, List<string> found, double width)
     {
         if (at is UIElement { IsVisible: false }) return;
