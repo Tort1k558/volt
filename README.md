@@ -37,6 +37,8 @@ Most hardware tools show dozens of numbers and leave the conclusions to you. **V
 | Hot or noisy | Tells whether the temperatures are normal |
 | Internet lags | Finds in 12 seconds where the delay is: at home, at the provider or in the VPN |
 | The PC is slow | Names the cause: a program, the memory, the drive or a driver |
+| A stick cannot be ejected, a file cannot be deleted, a drive is write-protected | Names the program or the cause |
+| A USB device keeps disconnecting | Names which one and how often |
 | No sound, crackling | Finds where the sound gets lost and which driver gets in the way |
 | Starts slowly | Shows which program holds up the start |
 | Does not sleep, or wakes by itself | Names the program, the timer, the network or the device |

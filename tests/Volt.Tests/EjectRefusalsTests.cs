@@ -41,6 +41,7 @@ public class EjectRefusalsTests
         Assert.DoesNotContain("a", HoldersPanel.Tell(new(Now, ["aaa.exe", "b.exe"], ["b.exe"])).Title.Split(':')[1]);
         Assert.Equal(Loc.F("hold.eject.gone", time), HoldersPanel.Tell(new(Now, ["a.exe"], [])).Text);
         Assert.Contains(Loc.T("hold.explorer"), HoldersPanel.Tell(new(Now, ["explorer.exe"], ["explorer.exe"])).Text);
+        Assert.Contains(Loc.T("hold.system"), HoldersPanel.Tell(new(Now, ["System"], ["System"])).Text);
         _ = EjectRefusals.Last(TimeSpan.FromDays(1)); // the real log does no harm
     }
 }
