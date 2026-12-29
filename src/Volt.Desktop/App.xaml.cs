@@ -305,6 +305,7 @@ if (!reportOnly)
                         if (p == "dpc" && e.Args.Contains("--snapshot-example")) _main.DriverDelay.ShowExample();
                         if (p == "dpc" && e.Args.Contains("--snapshot-measure")) await _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(20));
                         if (p == "diskspeed" && e.Args.Contains("--snapshot-example")) { await Task.Delay(2500); _main.DiskSpeed.ShowExample(); }
+                    if (p == "diskspeed" && e.Args.Contains("--snapshot-stick")) { await Task.Delay(2500); _main.DiskSpeed.ShowStick(); }
                         // "--snapshot-recover=<image>|<folder>": searches the image of a volume and saves everything.
                         if (p == "recovery" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-recover=", StringComparison.Ordinal))?[19..].Split('|') is { Length: 2 } recover)
                         {

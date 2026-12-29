@@ -11,6 +11,9 @@ namespace Volt.Desktop.ViewModels;
 
 public sealed record SpeedDrive(string Letter, string Model, string Interface, string Media, long Free, int Number = -1)
 {
+    /// <summary>A stick or a memory card: only those are sold with a forged size.</summary>
+    public bool Stick { get; init; }
+    public string FileSystem { get; init; } = "";
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     public override string ToString() => string.Join("  ·  ", new[] { Letter, Model, string.Join(" ", new[] { Media, Interface }.Where(s => s.Length > 0)), Loc.F("ds.free", ValueFormatter.Bytes(Free, C)) }.Where(s => s.Length > 0));
 }
@@ -46,16 +49,68 @@ public sealed class DiskSpeedViewModel : PageViewModel
     {
         StartCommand = new RelayCommand(() => _ = StartAsync(), () => !Running && Drive is not null && !Main.Stress.AnyRunning && !Main.Overclock.Tune.Running && !Main.IsRecording);
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
+        SizeCommand = new RelayCommand(() => _ = CheckSizeAsync(), () => StartCommand.CanExecute(null) && HasStick);
         CopyCommand = new RelayCommand(Copy, () => _result is not null);
     }
 
     public RelayCommand StartCommand { get; }
     public RelayCommand StopCommand { get; }
     public RelayCommand CopyCommand { get; }
+    public RelayCommand SizeCommand { get; }
 
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     public List<SpeedDrive> Drives { get; private set; } = [];
-    public SpeedDrive? Drive { get => _drive; set { if (value is not null && Set(ref _drive, value)) CommandManager.InvalidateRequerySuggested(); } }
+    public SpeedDrive? Drive { get => _drive; set { if (value is null || !Set(ref _drive, value)) return; _capacity = null; RaiseSize(); CommandManager.InvalidateRequerySuggested(); } }
+
+    // ---- is a stick as large as it says? ----
+    private CapacityResult? _capacity;
+    public bool HasStick => Drive?.Stick == true;
+    public bool HasCapacity => _capacity is not null;
+    public string CapacityKind => _capacity?.Verdict switch { "ok" => "ok", "forged" => "bad", _ => "warn" };
+    public string CapacityTitle => _capacity is not { } c ? "" : c.Verdict switch
+    {
+        "ok" => Loc.F("ds.size.ok", ValueFormatter.Bytes(c.Claimed, C)),
+        "forged" => Loc.F("ds.size.forged", ValueFormatter.Bytes(c.Good, C), ValueFormatter.Bytes(c.Claimed, C)),
+        _ => Loc.T("ds.size.broken"),
+    };
+    public string CapacityText => _capacity is not { } c ? "" : c.Verdict == "ok" ? Loc.F("ds.size.ok.text", c.Marks) : Loc.F($"ds.size.{c.Verdict}.text", c.Failed, c.Marks);
+    private void RaiseSize() { foreach (string p in new[] { nameof(HasStick), nameof(HasCapacity), nameof(CapacityKind), nameof(CapacityTitle), nameof(CapacityText) }) Raise(p); }
+
+    internal async Task CheckSizeAsync()
+    {
+        if (Drive is not { Stick: true } drive || Running) return;
+        if (drive.FileSystem is not ("FAT32" or "exFAT")) { Status = Loc.T("ds.size.format"); return; }
+        using var source = new CancellationTokenSource();
+        _run = source;
+        _capacity = null;
+        Percent = 0;
+        Status = Loc.T("ds.size.running");
+        RaiseAll();
+        CommandManager.InvalidateRequerySuggested();
+        var work = Task.Run(() => RealCapacity.Run(drive.Letter + "\\", p => Ui(() => Percent = p * 100), source.Token));
+        _work = work;
+        try { _capacity = await work; Status = ""; }
+        catch (OperationCanceledException) { Status = Loc.T("ds.size.stopped"); }
+        catch (NotEmptyException) { Status = Loc.T("ds.size.notEmpty"); }
+        catch (Exception ex) { Status = Loc.F("ds.failed", ex.Message); }
+        finally
+        {
+            _run = null;
+            RaiseAll();
+            RaiseSize();
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    /// <summary>A pretended stick for design checks; no drive is touched.</summary>
+    public void ShowStick()
+    {
+        Drives = [new("E:", "Generic Flash Disk", "USB", "", 999_900_000_000) { Stick = true, FileSystem = "exFAT" }];
+        Raise(nameof(Drives));
+        Drive = Drives[0];
+        _capacity = new(1_000_000_000_000, 31_000_000_000, 234, 226, "forged");
+        RaiseSize();
+    }
     public string[] Sizes => [ValueFormatter.Bytes(1L << 30, C), ValueFormatter.Bytes(4L << 30, C)];
     public int SizeIndex { get => _size; set { if (value >= 0) Set(ref _size, value); } }
     public bool WithWrite { get => _write; set => Set(ref _write, value); }
@@ -130,7 +185,11 @@ public sealed class DiskSpeedViewModel : PageViewModel
             {
                 string letter = d.Name[..2];
                 var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(letter, StringComparison.OrdinalIgnoreCase)));
-                return new SpeedDrive(letter, disk?.Model ?? "", disk?.Interface ?? "", disk?.MediaType ?? "", d.AvailableFreeSpace, disk?.DiskNumber ?? -1);
+                return new SpeedDrive(letter, disk?.Model ?? "", disk?.Interface ?? "", disk?.MediaType ?? "", d.AvailableFreeSpace, disk?.DiskNumber ?? -1)
+                {
+                    Stick = d.DriveType == DriveType.Removable && !letter.Equals(Environment.SystemDirectory[..2], StringComparison.OrdinalIgnoreCase),
+                    FileSystem = d.DriveFormat,
+                };
             }).ToList();
         });
         if (Running) return;

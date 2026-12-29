@@ -2574,5 +2574,18 @@
   "health.usb.slow.title": "{0} is connected through USB 2.0 and can do USB 3",
   "health.usb.slow.detail": "USB 2.0 passes about 40 MB/s, USB 3 ten times as much. Copying takes longer for no reason.",
   "health.usb.slow.advice": "Plug it into a USB 3 port (often blue or marked SS), without a hub, and push the plug in fully. If that does not help, the cable is made for USB 2.0: take the one that came with the drive.",
-  "ds.usb": "This drive can do USB 3 and is connected through USB 2.0, which passes about 40 MB/s. Use a USB 3 port without a hub, or another cable."
+  "ds.usb": "This drive can do USB 3 and is connected through USB 2.0, which passes about 40 MB/s. Use a USB 3 port without a hub, or another cable.",
+  "ds.size.title": "Is it really that large?",
+  "ds.size.text": "A forged stick shows 1 TB, holds 32 GB and spoils everything beyond that without a word. The check writes marks all over it and takes minutes. The stick has to be empty: a forged one would spoil what lies on it.",
+  "ds.size.start": "Check the size",
+  "ds.size.running": "Writing marks and reading them back. Do not pull the stick out.",
+  "ds.size.stopped": "Stopped. The marks have been deleted.",
+  "ds.size.notEmpty": "There are files on this stick. Copy them to another drive, format the stick and check again.",
+  "ds.size.format": "This works with FAT32 and exFAT only. Copy the files to another drive and format the stick as exFAT.",
+  "ds.size.ok": "The size is real: {0}",
+  "ds.size.ok.text": "All {0} marks came back. This quick check looks at places at equal distances and may miss a rare kind of forgery.",
+  "ds.size.forged": "Forged: about {0} instead of {1}",
+  "ds.size.forged.text": "Behind that nothing is kept: {0} of {1} marks did not come back. Return the stick, and do not trust files that were copied to it.",
+  "ds.size.broken": "This stick loses data",
+  "ds.size.broken.text": "{0} of {1} marks did not come back. It is worn out or defective: keep nothing important on it."
 }

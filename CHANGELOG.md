@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Drive speed, for sticks and memory cards: is the size real? Forged ones show 1 TB, hold 32 GB and spoil the rest without a word. Marks all over the empty stick show it in minutes instead of hours.
 - Health check and drive speed: a USB 3 drive that is connected through USB 2.0, because of the port, a hub or the cable. It copies about ten times slower then.
 
 ### Changed
