@@ -188,8 +188,8 @@ public sealed class OverviewViewModel : PageViewModel
         try { Process.Start(new ProcessStartInfo("https://pawnio.eu") { UseShellExecute = true }); } catch (Exception) { /* no browser */ }
         Raise(nameof(AccessAction));
     });
-    public bool AccessLimited => Main.SensorsReady && !Services.KernelDriverAvailable;
-    public string AccessHint => Services.Elevated ? Loc.T("overview.access.nodriver") : Loc.T("overview.access.notelevated");
+    public bool AccessLimited => Main.SensorsReady && !Services.KernelDriverAvailable && !Volt.Desktop.Services.AppServices.Arm;
+    public string AccessHint => Loc.T(Volt.Desktop.Services.AppServices.AccessKey(Services.Elevated ? "overview.access.nodriver" : "overview.access.notelevated", Volt.Desktop.Services.AppServices.Arm));
 
     public ChartSeries? CpuChart { get => _cpuChart; set => Set(ref _cpuChart, value); }
     public ChartSeries? GpuChart { get => _gpuChart; set => Set(ref _gpuChart, value); }

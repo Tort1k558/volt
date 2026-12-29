@@ -229,7 +229,7 @@ public sealed partial class SystemViewModel
                 ram.Add($"{module} · {name}", $"{ns.ToString("0.###", loc.Culture)} ns", "hw.spdTitle");
                 foundSpd = true;
             }
-        ram.Add("SPD", loc[foundSpd ? "hw.spdHint" : Services.KernelDriverAvailable ? "hw.spdNone" : "hw.spdOff"], "hw.spdTitle");
+        ram.Add("SPD", loc[foundSpd ? "hw.spdHint" : Services.KernelDriverAvailable || Volt.Desktop.Services.AppServices.Arm ? "hw.spdNone" : "hw.spdOff"], "hw.spdTitle");
         if (map["cooling"].Rows.Count == 0) map["cooling"].Add(loc["hw.systemStatus"], loc["hw.noCooling"]);
 
         try

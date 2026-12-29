@@ -56,7 +56,7 @@ public sealed partial class StressViewModel : PageViewModel
     public bool Running => _test is not null;
     public bool NotRunning => _test is null;
     public bool TemperatureAvailable => Services.CpuTemperature() is not null;
-    public string TemperatureNote => TemperatureAvailable ? Loc.T("stress.tempActive") : Loc.T(Services.Elevated ? "stress.tempMissing" : "stress.tempMissing.admin");
+    public string TemperatureNote => TemperatureAvailable ? Loc.T("stress.tempActive") : Loc.T(Volt.Desktop.Services.AppServices.AccessKey(Services.Elevated ? "stress.tempMissing" : "stress.tempMissing.admin", Volt.Desktop.Services.AppServices.Arm));
     public bool RestartHelps => !Services.Elevated && !TemperatureAvailable && SelectedProfile?.Id != "gpu";
     public RelayCommand RestartAdminCommand => Main.Overview.RestartElevatedCommand;
 

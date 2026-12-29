@@ -292,7 +292,7 @@ public sealed class SettingsViewModel : PageViewModel
         }
     }
     public string Version => Loc.F("settings.version", AppServices.AppVersion, Environment.Version);
-    public string AccessText => Services.KernelDriverAvailable ? Loc.T("report.access.full") : Services.Elevated ? Loc.T("overview.access.nodriver") : Loc.T("overview.access.notelevated");
+    public string AccessText => Loc.T(Services.KernelDriverAvailable ? "report.access.full" : Volt.Desktop.Services.AppServices.AccessKey(Services.Elevated ? "overview.access.nodriver" : "overview.access.notelevated", Volt.Desktop.Services.AppServices.Arm));
 
     public override void OnShown()
     {

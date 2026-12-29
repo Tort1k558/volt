@@ -102,6 +102,10 @@ public sealed class AppServices : IDisposable
         typeof(AppServices).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.1.0";
 
     public bool KernelDriverAvailable => Lhm.DriverAvailable;
+    /// <summary>The sensors of the processor are read with instructions that only Intel and AMD have. Told also when Windows translates Volt.</summary>
+    public static bool Arm { get; } = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture is System.Runtime.InteropServices.Architecture.Arm64;
+    /// <summary>Never sends anybody after a driver that cannot help.</summary>
+    internal static string AccessKey(string key, bool arm) => arm ? "access.arm" : key;
     public bool Elevated { get; } = ProcessInfo.IsElevated();
 
     /// <summary>Raised on any thread when a session is created, finished, edited or deleted.</summary>

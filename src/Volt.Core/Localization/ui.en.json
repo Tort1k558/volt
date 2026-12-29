@@ -2641,5 +2641,8 @@
   "health.shutdown.pagefile.detail": "That is a security setting. With a large page file it can add minutes to every shutdown.",
   "health.shutdown.pagefile.advice": "If nobody has set it on purpose, for example your company: open the Local Security Policy, Local Policies, Security Options, and disable \"Shutdown: Clear virtual memory pagefile\".",
   "boot.shutdown": "Shutting down takes about {0} s.",
-  "boot.shutdown.by": "Shutting down takes about {0} s, held up most by: {1}."
+  "boot.shutdown.by": "Shutting down takes about {0} s, held up most by: {1}.",
+  "access.arm": "This PC has an ARM processor. Its temperature, power and voltages and the fans cannot be read by Volt, and no driver changes that. Everything else works.",
+  "health.temp.arm.title": "The temperature of the processor has not been checked",
+  "health.temp.arm.detail": "Volt cannot read it on ARM processors."
 }
