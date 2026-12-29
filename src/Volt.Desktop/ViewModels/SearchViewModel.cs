@@ -76,6 +76,7 @@ public sealed class SearchViewModel : ObservableObject
     {
         Results.Clear();
         foreach (var item in Match(_all, _query).Take(40)) Results.Add(item);
+        if (Results.Count == 0) Results.Add(new(Loc.T("search.none"), "", "\uE80F", "", () => _main.Navigate(_main.Overview)));
         Selected = Results.FirstOrDefault();
     }
 
