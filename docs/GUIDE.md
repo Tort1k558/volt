@@ -39,6 +39,8 @@ Most often the first step is the **Memory test**: restart the PC, open nothing e
 2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors.
 3. **Drive speed** tells whether the result is normal for that kind of drive, and names the reason when Windows knows it: a slower connection than the drive can use, or encryption.
 
+**Bought a USB stick or a memory card?** Check it while it is empty: Drive speed → choose it → Check the size. A forged one shows 1 TB, holds 32 GB and spoils the rest without a word. Files deleted from it may be beyond recovery afterwards.
+
 ## 5. Sound crackles, the mouse hitches
 
 **Crackling and hitches**: press Start and do what usually causes it. Volt names the driver that holds up the PC again and again, and says what to do about it.
@@ -52,6 +54,8 @@ Most often the first step is the **Memory test**: restart the PC, open nothing e
 5. Save to **another** drive or a folder on the network. Damaged files go into a folder of their own, "Damaged".
 
 On an SSD deleted files are usually erased within seconds, and nobody can bring them back. On hard disks and flash drives the chances are good. **On the drive with Windows the names of deleted files are gone within minutes**, because programs write to it all the time: search at once.
+
+**A document was not saved?** Open File recovery: at the bottom of the page are the copies that Word, Excel, PowerPoint, Notepad of Windows 11 and Notepad++ have made by themselves. No drive has to be searched. The programs delete them after a while, so do not wait.
 
 **Formatted by mistake?** Turn on "Search thoroughly": quick formatting does not erase the files themselves. On a large drive this takes hours, but you need not wait for the end: "Show what was found" stops reading and shows what there is. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
 
@@ -68,6 +72,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 1. **Disk space → Helper** recognises the big things and offers a fitting action. The **Folder map** shows where the rest went.
 2. **Cleanup** first shows what it would delete and how much.
 3. **Windows settings → Startup**: how long the start takes and which program delays it.
+
+**The PC does not fall asleep, or wakes up by itself?** Home → All checks, as administrator. Volt tells what keeps it awake at this moment, and who wakes it when that has happened at least three times in two weeks. Or press Ctrl+K and start typing "asleep".
 
 **The internet or an online game lags?** "Home → Internet lags" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
 
