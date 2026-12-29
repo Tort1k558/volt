@@ -47,4 +47,22 @@ public class SecurityTweakTests
         Assert.False(DeviceGuardState.RestartedSince(@"SOFTWARE\Volt.Tests\missing"));
         _ = DeviceGuardState.RestartedSince(@"SYSTEM\CurrentControlSet\Control\DeviceGuard");
     }
+
+    /// <summary>Found on a server: undoing switched a protection on that somebody else had switched off before.</summary>
+    [Fact]
+    public void What_an_older_Volt_has_kept_can_still_be_undone()
+    {
+        const string old = "[{\"Hive\":-2147483646,\"Path\":\"x\",\"Name\":\"y\",\"Existed\":false,\"Kind\":4,\"Data\":null}]";
+        Assert.Equal((old, false), DefenderTweak.Understand(old) is var b ? (b.Policies, b.WasOff) : default);
+        string now = System.Text.Json.JsonSerializer.Serialize(new DefenderTweak.Before(old, true));
+        Assert.Equal((old, true), DefenderTweak.Understand(now) is var n ? (n.Policies, n.WasOff) : default);
+    }
+
+    [Fact]
+    public void Hibernation_is_not_offered_where_the_PC_cannot_do_it()
+    {
+        var t = new HibernationTweak { Id = "hibernate", Category = "power" };
+        if (!HibernationTweak.Supported() && HibernationTweak.HiberfilBytes() == 0) Assert.Equal(TweakState.NotApplicable, t.Read());
+        else Assert.NotEqual(TweakState.NotApplicable, t.Read());
+    }
 }

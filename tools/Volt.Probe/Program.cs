@@ -45,13 +45,16 @@ if (args.Length > 1 && args[0] == "tweaks-all")
         try
         {
             string before = $"{t.Read()} {t.CurrentText()}";
+            // Volt offers nobody what does not apply here or is there already.
+            if (t.Read() != Volt.Windows.Optimization.TweakState.NotApplied) { lines.Add($"--   {t.Id}: {before}"); continue; }
             step = "capture"; string backup = t.Capture();
             step = "apply"; t.Apply();
             string applied = $"{t.Read()} {t.CurrentText()}";
             step = "restore"; t.Restore(backup);
             string after = $"{t.Read()} {t.CurrentText()}";
-            lines.Add($"{(before != after ? "BAD" : applied == before ? "same" : "ok"),-4} {t.Id}: {before} | {applied} | {after}");
+            lines.Add($"{(before != after || t.Read() == Volt.Windows.Optimization.TweakState.Applied || applied == before ? "BAD" : "ok"),-4} {t.Id}: {before} | {applied} | {after}");
         }
+        catch (Volt.Windows.Optimization.TamperProtectionException) { lines.Add($"no   {t.Id}: Windows protects this itself, and Volt says so"); }
         catch (Exception ex) { lines.Add($"BAD  {t.Id}: {step}: {ex.GetType().Name} {ex.Message.ReplaceLineEndings(" ")}"); }
     }
     File.WriteAllLines(args[1], lines);

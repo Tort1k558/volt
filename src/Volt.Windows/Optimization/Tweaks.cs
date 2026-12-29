@@ -427,8 +427,23 @@ public sealed class HibernationTweak : Tweak
         // HibernateEnabled is written only after powercfg /hibernate; until then HibernateEnabledDefault applies.
         using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Power");
         object? value = key?.GetValue("HibernateEnabled") ?? key?.GetValue("HibernateEnabledDefault");
-        return value is int v ? v != 0 : HiberfilBytes() > 0;
+        return value is int v ? v != 0 && (Supported() || HiberfilBytes() > 0) : HiberfilBytes() > 0;
     }
+
+    /// <summary>
+    /// Some PCs and all virtual ones cannot hibernate at all, although the registry says "on". There is nothing to gain there, and
+    /// Windows would refuse to turn it on again. Unknown counts as yes.
+    /// </summary>
+    public static bool Supported()
+    {
+        const int s4 = 6;
+        var able = new byte[128];
+        return !GetPwrCapabilities(able) || able[s4] != 0;
+    }
+
+    [DllImport("powrprof.dll")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool GetPwrCapabilities([Out] byte[] capabilities);
 
     public static long HiberfilBytes()
     {
@@ -441,7 +456,7 @@ public sealed class HibernationTweak : Tweak
         catch (Exception) { return 0; }
     }
 
-    public override TweakState Read() => Enabled() ? TweakState.NotApplied : TweakState.Applied;
+    public override TweakState Read() => Enabled() ? TweakState.NotApplied : Supported() ? TweakState.Applied : TweakState.NotApplicable;
     public override string? CurrentText() => Enabled() ? $"hiberfil.sys {HiberfilBytes() / (1024.0 * 1024 * 1024):0.0} GB" : null;
     public override string Capture() => JsonSerializer.Serialize(new[] { Enabled() });
     public override void Apply() => Shell.Run("powercfg.exe", "/hibernate off");

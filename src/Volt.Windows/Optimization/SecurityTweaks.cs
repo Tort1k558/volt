@@ -50,7 +50,19 @@ public sealed class DefenderTweak : Tweak
 
     // The state says enough; Tamper Protection is explained when applying.
 
-    public override string Capture() => _policies.Capture();
+    /// <param name="WasOff">Somebody else had switched the real-time protection off already.</param>
+    internal sealed record Before(string Policies, bool WasOff);
+
+    /// <summary>Versions up to 1.0.0-beta.19 kept only the policies.</summary>
+    internal static Before Understand(string backup) => backup.TrimStart().StartsWith('{') ? JsonSerializer.Deserialize<Before>(backup)! : new(backup, false);
+
+    private static bool RealtimeOff()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection");
+        return key?.GetValue("DisableRealtimeMonitoring") is int and not 0;
+    }
+
+    public override string Capture() => JsonSerializer.Serialize(new Before(_policies.Capture(), RealtimeOff()));
 
     public override void Apply()
     {
@@ -62,8 +74,9 @@ public sealed class DefenderTweak : Tweak
 
     public override void Restore(string backup)
     {
-        _policies.Restore(backup);
-        if (!ServiceInactive())
+        var before = Understand(backup);
+        _policies.Restore(before.Policies);
+        if (!before.WasOff && !ServiceInactive())
             Shell.Run("powershell.exe", "-NoProfile -NonInteractive -Command \"Set-MpPreference -DisableRealtimeMonitoring $false\"", throwOnError: false);
     }
 }

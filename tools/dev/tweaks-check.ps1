@@ -21,6 +21,8 @@ function Compare-All($a, $b) { $d = @{}; foreach ($k in $b.Keys) { if (-not $a.C
 $first = Take a; Start-Sleep 45; $before = Take b; $noise = Compare-All $first $before
 & $Cli tweaks-all C:\t\log.txt 2>&1 | Out-Null; $log = @(Get-Content C:\t\log.txt -Encoding UTF8); $log
 $after = Take c; $left = Compare-All $before $after; $wrong = 0; $own = 0
-foreach ($k in $left.Keys | Sort-Object) { if ($noise.ContainsKey($k)) { $own++; continue }; "LEFT $k  $($left[$k])".Substring(0, [Math]::Min(330, "LEFT $k  $($left[$k])".Length)) }
-"$($left.Count) places differ, $own of them had been moving before; $($noise.Count) moved without Volt"
-$bad = @($log | Where-Object { $_ -match '^BAD' }).Count; "$bad wrong"
+# Written by Windows in answer to a change or by the clock: colours after a broadcast, open windows, advertising, warnings, virus definitions.
+$windows = 'SystemProtectedUserData|\\SessionInfo\\|IrisService|Security and Maintenance\\Checks|Windows Defender\\(Signature|Diagnostics|Scan|Quarantine|Reporting|CoreService|Spynet)|CloudStore|ContentDeliveryManager\\(Health|Creative)|\\Notifications\\|\\DeliveryOptimization|\\WindowsUpdate\\|UserAssist|\\Search\\|AppReadiness|\\Installer\\|LastLoggedOn|\\Diagnostics\\|\\SharedAccess\\Epoch|\\bam\\|\\Tcpip\\Parameters\\Interfaces|\\W32Time\\|\\Dhcp|\\Winlogon'
+foreach ($k in $left.Keys | Sort-Object) { if ($noise.ContainsKey($k) -or $k -match $windows) { $own++; continue }; $wrong++; "LEFT $k  $($left[$k])".Substring(0, [Math]::Min(330, "LEFT $k  $($left[$k])".Length)) }
+"$($left.Count) places differ, $own of them are the business of Windows; $($noise.Count) moved without Volt"
+$bad = @($log | Where-Object { $_ -match '^BAD' }).Count; "$($bad + $wrong) wrong"
