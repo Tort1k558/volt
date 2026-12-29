@@ -53,6 +53,9 @@ public static class HealthCheck
             Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")), "crashes");
         Try(() => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");
         Try(() => Woken(items, WakeUps.Judge(WakeUps.Read())), "power");
+        Try(() => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power");
+        // From the battery a laptop may save as much as it likes.
+        if (snapshot.Conditions.OnAcPower != false) Try(() => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()), "power");
         Try(() => Awake(items, StayAwake.Now()), "power");
         Try(() => Uptime(items));
         Try(() => PendingReboot(items, RebootReasons()));
@@ -302,6 +305,21 @@ public static class HealthCheck
     internal static void SlowUsb(List<HealthItem> items, IEnumerable<string> models)
     {
         foreach (string model in models) items.Add(new("storage", "usb.slow", HealthLevel.Warning, model));
+    }
+
+    private const double Worn = 40;
+
+    internal static void Battery(List<HealthItem> items, IReadOnlyList<ExtendedInventory.BatteryInfo> batteries, ExtendedInventory.BatteryFlow? flow)
+    {
+        if (batteries.Count == 0) return;
+        if (flow is { WeakCharger: true }) items.Add(new("power", "battery.weak", HealthLevel.Warning, (-flow.Watts).ToString("0", CultureInfo.InvariantCulture)));
+        double wear = batteries.Select(b => b.WearPercent).Where(double.IsFinite).DefaultIfEmpty(0).Max();
+        if (wear >= Worn) items.Add(new("power", "battery.worn", HealthLevel.Warning, wear.ToString("0", CultureInfo.InvariantCulture)));
+    }
+
+    internal static void Pace(List<HealthItem> items, double measured, double rated)
+    {
+        if (ProcessorPace.Stuck(measured, rated)) items.Add(new("power", "cpu.slow", HealthLevel.Problem, measured.ToString("0.0#", CultureInfo.InvariantCulture), rated.ToString("0.0#", CultureInfo.InvariantCulture)));
     }
 
     private static void Uptime(List<HealthItem> items)

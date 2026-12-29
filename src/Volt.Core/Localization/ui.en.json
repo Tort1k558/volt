@@ -2587,5 +2587,18 @@
   "ds.size.forged": "Forged: about {0} instead of {1}",
   "ds.size.forged.text": "Behind that nothing is kept: {0} of {1} marks did not come back. Return the stick, and do not trust files that were copied to it.",
   "ds.size.broken": "This stick loses data",
-  "ds.size.broken.text": "{0} of {1} marks did not come back. It is worn out or defective: keep nothing important on it."
+  "ds.size.broken.text": "{0} of {1} marks did not come back. It is worn out or defective: keep nothing important on it.",
+  "system.battery.now": "Right now",
+  "system.battery.charging": "charging with {0} W",
+  "system.battery.draining": "draining with {0} W",
+  "system.battery.drainingPlugged": "draining with {0} W although the charger is connected",
+  "health.battery.weak.title": "The charger is connected and the battery still drains, {0} W",
+  "health.battery.weak.detail": "The laptop takes more than the charger gives. Many laptops also slow the processor down then.",
+  "health.battery.weak.advice": "Use the charger that came with the laptop, plugged in directly and not through a dock or a monitor. Compare the watts on both chargers. With the right one, look at the plug and the cable.",
+  "health.battery.worn.title": "The battery has lost {0} % of its capacity",
+  "health.battery.worn.detail": "It lasts correspondingly shorter. A worn battery can also give up suddenly under load, although Windows still shows a lot of charge.",
+  "health.battery.worn.advice": "Think about a new one if the laptop has to work without the mains. If the case is bulging, stop using the battery at once.",
+  "health.cpu.slow.title": "The processor runs at only {0} GHz instead of {1}",
+  "health.cpu.slow.detail": "Volt measured it under work, so it is not resting. Laptops get stuck like this after sleep, with a weak charger, or when they are too hot.",
+  "health.cpu.slow.advice": "Shut the laptop down completely, unplug the charger for a minute and start again. If it comes back: use the original charger, look at the temperature, choose another power mode in Windows and install the BIOS update of the manufacturer."
 }
