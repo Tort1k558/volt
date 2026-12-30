@@ -17,6 +17,10 @@ public sealed record InfoRow(string Name, string Value, string Group = "hw.specs
     public string? Target { get; init; }
     /// <summary>The part it is about, as <see cref="PartNotes"/> names them.</summary>
     public string Part { get; init; } = "";
+    /// <summary>Never goes into anything that is handed on.</summary>
+    public bool Private { get; init; }
+    /// <summary>For the history: when it happened.</summary>
+    public DateTime? At { get; init; }
     public string ReportLabel => Group == "hw.reference" ? $"{Loc.T(Group)} · {Name}" : Name;
 }
 
@@ -102,12 +106,19 @@ public sealed partial class SystemViewModel : PageViewModel
 
     public List<InfoSection> BuildSections() => Build().Sections;
 
+    /// <summary>
+    /// A driver that has gone. Headphones and phones are called after their owner, and only the names of those still paired are known and
+    /// can be cut out; so the names of former ones stay on this PC.
+    /// </summary>
+    internal static bool IsGone(Volt.Core.Analysis.ConfigChange change, ConfigSnapshot now) =>
+        change.Category == "driver" && !now.Drivers.Any(d => d.Split('|')[0] == change.Item);
+
     /// <summary>What changed in the PC over time: differences between stored configurations, newest first, and Windows updates.</summary>
     private InfoSection BuildHistory()
     {
         var section = new InfoSection(Loc.T("history.title"), "\uE81C", "history");
         var culture = Loc.Instance.Localizer.Culture;
-        var entries = new List<(DateTime When, string Name, string Value)>();
+        var entries = new List<(DateTime When, string Name, string Value, bool Private, bool Change)>();
         try
         {
             var records = Services.Database.ConfigHistory();
@@ -120,13 +131,13 @@ public sealed partial class SystemViewModel : PageViewModel
                         : c.After.Length == 0 ? Loc.F("history.removed", c.Before)
                         : $"{c.Before} → {c.After}";
                     string label = c.Item is "CPU" or "Board" or "BIOS" or "RAM" or "Windows" ? Loc.T("history.cat." + c.Category) : $"{Loc.T("history.cat." + c.Category)}: {c.Item}";
-                    entries.Add((when, $"{when.ToString("g", culture)} · {label}", change));
+                    entries.Add((when, $"{when.ToString("g", culture)} · {label}", change, IsGone(c, records[^1].Snapshot), true));
                 }
             }
             if (records.Count > 0)
             {
                 var first = records[0].CapturedUtc.ToLocalTime();
-                entries.Add((first, first.ToString("g", culture), Loc.T("history.first")));
+                entries.Add((first, first.ToString("g", culture), Loc.T("history.first"), false, false));
             }
         }
         catch (Exception) { /* no history yet */ }
@@ -140,12 +151,12 @@ public sealed partial class SystemViewModel : PageViewModel
                 {
                     var date = DateTime.TryParse(o["InstalledOn"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : DateTime.MinValue;
                     entries.Add((date, (date == DateTime.MinValue ? "—" : date.ToString("d", culture)) + " · " + Loc.T("history.update"),
-                        $"{o["HotFixID"]} {o["Description"]}".Trim()));
+                        $"{o["HotFixID"]} {o["Description"]}".Trim(), false, true));
                 }
             }
         }
         catch (Exception) { }
-        foreach (var e in entries.OrderByDescending(e => e.When).Take(80)) section.Add(e.Name, e.Value);
+        foreach (var e in entries.OrderByDescending(e => e.When).Take(80)) section.Rows.Add(new InfoRow(e.Name, e.Value) { Private = e.Private, At = e.Change ? e.When : null });
         if (section.Rows.Count == 0) section.Add(Loc.T("history.title"), Loc.T("history.empty"));
         return section;
     }
@@ -313,7 +324,7 @@ public sealed partial class SystemViewModel : PageViewModel
         foreach (var s in Sections)
         {
             sb.AppendLine().AppendLine("== " + s.Title + " ==");
-            foreach (var r in s.Rows) sb.AppendLine(Volt.Desktop.Services.PrivateData.Clean(Volt.Desktop.Services.PrivateData.Clean($"{r.ReportLabel}: {r.Value}", bluetooth)));
+            foreach (var r in s.Rows.Where(r => !r.Private)) sb.AppendLine(Volt.Desktop.Services.PrivateData.Clean(Volt.Desktop.Services.PrivateData.Clean($"{r.ReportLabel}: {r.Value}", bluetooth)));
         }
         return sb.ToString();
     }
@@ -353,7 +364,7 @@ public sealed partial class SystemViewModel : PageViewModel
         foreach (var s in Sections)
         {
             sb.Append("<h2>").Append(E(s.Title)).Append("</h2><table>");
-            foreach (var r in s.Rows) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
+            foreach (var r in s.Rows.Where(r => !r.Private)) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
             sb.Append("</table>");
         }
         sb.Append("<p>").Append(E(Loc.T("report.privacy"))).Append("</p></body></html>");

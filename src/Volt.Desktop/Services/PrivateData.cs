@@ -48,7 +48,8 @@ internal static partial class PrivateData
         text = Profile().Replace(text, m => m.Groups[1].Value + Cut);
         text = Share().Replace(text, @"\\" + Cut);
         text = Account().Replace(text, Cut);
-        foreach (string name in names.Where(n => n.Length >= 3 && !Harmless.Contains(n)).Distinct(StringComparer.OrdinalIgnoreCase))
+        // The longest first: "ANNA" cut out of "ANNA-PC" would leave a piece of the name of the PC.
+        foreach (string name in Longest(names.Where(n => n.Length >= 3 && !Harmless.Contains(n))))
             // Only as a word of its own: "Max" must not turn "Maximum" into something unreadable.
             text = Regex.Replace(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(name)}(?![\p{{L}}\p{{N}}])", Cut, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         return text;
