@@ -76,10 +76,10 @@ public class FanWatchTests
 
     [Fact]
     public void One_of_two_fans_of_a_card_is_enough() =>
-        Assert.Equal([1060], Stopped(4000, s => s < 1000 ? 1500 : 0, s => s < 1000 ? 65 : 76, _ => 1900, card: true));
+        Assert.Equal([1180], Stopped(4000, s => s < 1000 ? 1500 : 0, s => s < 1000 ? 65 : 76, _ => 1900, card: true));
 
     [Fact]
-    public void A_fan_of_the_board_that_stops_in_the_heat_is_told_once() => Assert.Equal([1060], Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : 78, _ => 700));
+    public void A_fan_of_the_board_that_stops_in_the_heat_is_told_once() => Assert.Equal([1180], Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : 78, _ => 700));
 
     [Fact]
     public void Fans_that_rest_on_purpose_are_left_alone()
@@ -96,7 +96,7 @@ public class FanWatchTests
         Assert.Empty(Of(s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : null));                  // nobody knows how hot it is
     }
 
-    /// <summary>It has rested at up to 60 °C, so 75 are clearly too much; it only gets more time than others.</summary>
+    /// <summary>It has rested at up to 60 °C, so 80 are clearly too much.</summary>
     [Fact]
     public void A_fan_that_rests_can_break_as_well() =>
         Assert.Equal([3180], Stopped(6000, s => s < 3000 && s % 800 < 400 ? 900 : 0, s => s >= 3000 ? 80 : s % 800 < 400 ? 62 : 58, _ => 700));
@@ -111,8 +111,8 @@ public class FanWatchTests
         static List<int> At(double heat, double? limit) => Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : heat, limit: limit);
         Assert.Empty(At(82, null)); // at work with a fan that turns and a sensor that is silent
         Assert.Empty(At(82, 95));
-        Assert.Equal([1060], At(91, null));
-        Assert.Equal([1060], At(86, 90));
+        Assert.Equal([1180], At(91, null));
+        Assert.Equal([1180], At(86, 90));
         Assert.Empty(At(91, 105)); // for a laptop that is nothing special
     }
 
@@ -125,10 +125,10 @@ public class FanWatchTests
         Assert.Empty(Stopped(4000, s => s is >= 1000 and < 1290 ? 0 : 900, s => s < 1000 ? 45 : 92, clock: Clock));
         // One that stays broken is told later, but it is told.
         int told = Assert.Single(Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : 92, _ => 700, clock: Clock));
-        Assert.InRange(told, 1000 + 300 + 60, 1000 + 300 + 70);
+        Assert.InRange(told, 1000 + 300 + 180, 1000 + 300 + 190);
     }
 
     [Fact]
     public void A_fan_that_stops_again_is_told_again() =>
-        Assert.Equal([1060, 2060], Stopped(4000, s => s is < 1000 or >= 1500 and < 2000 ? 900 : 0, s => s is < 1000 or >= 1500 and < 2000 ? 45 : 78, _ => 700));
+        Assert.Equal([1180, 2180], Stopped(4000, s => s is < 1000 or >= 1500 and < 2000 ? 900 : 0, s => s is < 1000 or >= 1500 and < 2000 ? 45 : 78, _ => 700));
 }

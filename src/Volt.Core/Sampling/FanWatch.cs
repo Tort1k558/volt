@@ -15,8 +15,8 @@ public sealed class FanWatch
 {
     /// <summary>So long it must have turned before anything is known about it.</summary>
     public static readonly TimeSpan Known = TimeSpan.FromMinutes(5);
-    /// <summary>So long it must stand still in the heat; a fan that is known to rest gets more time.</summary>
-    public static readonly TimeSpan Still = TimeSpan.FromMinutes(1), StillWhenItRests = TimeSpan.FromMinutes(3);
+    /// <summary>So long it must stand still in the heat. Some fans of a case follow another sensor and rest for a moment while the processor is hot.</summary>
+    public static readonly TimeSpan Still = TimeSpan.FromMinutes(3);
     /// <summary>After sleep the chip of the board may tell zeros for a while (LibreHardwareMonitor is then opened anew).</summary>
     public static readonly TimeSpan AfterSleep = TimeSpan.FromMinutes(5);
     /// <summary>
@@ -71,7 +71,7 @@ public sealed class FanWatch
             foreach (var f in known)
             {
                 var fan = _fans[f.Key];
-                if (fan.Told || fan.HotSince is not { } since || now - since < (double.IsFinite(fan.Rested) ? StillWhenItRests : Still)) continue;
+                if (fan.Told || fan.HotSince is not { } since || now - since < Still) continue;
                 if (!Proven(f, fan, known)) continue;
                 fan.Told = true;
                 stopped.Add(f.Key);
