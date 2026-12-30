@@ -51,6 +51,7 @@ public class RelatedTypesTests
     [InlineData("ppt", "ms-powerpoint.presentation.macroEnabled.main", "pptm")]
     [InlineData("visio", "ms-visio.drawing.main", "vsdx")]
     [InlineData("xl", "something.new", "xlsx")]
+    [InlineData("XL", "ms-excel.sheet.macroEnabled.main", "xlsm")]
     [InlineData("word", null, "docx")]
     public void A_document_found_by_content_gets_its_own_extension(string folder, string? type, string expected) => Assert.Equal(expected, FileCheck.ZipKind(Document(folder, type)));
 

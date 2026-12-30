@@ -518,10 +518,10 @@ public static partial class FileCheck
             }
             foreach (var e in zip.Entries)
             {
-                if (e.FullName.StartsWith("word/", StringComparison.Ordinal)) return Office(zip) ?? "docx";
-                if (e.FullName.StartsWith("xl/", StringComparison.Ordinal)) return Office(zip) ?? "xlsx";
-                if (e.FullName.StartsWith("ppt/", StringComparison.Ordinal)) return Office(zip) ?? "pptx";
-                if (e.FullName.StartsWith("visio/", StringComparison.Ordinal)) return Office(zip) ?? "vsdx";
+                if (e.FullName.StartsWith("word/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "docx";
+                if (e.FullName.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "xlsx";
+                if (e.FullName.StartsWith("ppt/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "pptx";
+                if (e.FullName.StartsWith("visio/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "vsdx";
                 if (e.FullName == "AndroidManifest.xml") return "apk";
                 if (e.FullName == "META-INF/MANIFEST.MF") return "jar";
             }
@@ -536,7 +536,7 @@ public static partial class FileCheck
     /// </summary>
     private static string? Office(ZipArchive zip)
     {
-        if (zip.GetEntry("[Content_Types].xml") is not { Length: < 16 << 20 } list) return null;
+        if (zip.Entries.FirstOrDefault(e => e.FullName.Equals("[Content_Types].xml", StringComparison.OrdinalIgnoreCase)) is not { Length: < 16 << 20 } list) return null;
         using var reader = new StreamReader(list.Open(), Encoding.UTF8);
         string types = reader.ReadToEnd();
         foreach (var (type, extension) in OfficeTypes) if (types.Contains(type, StringComparison.OrdinalIgnoreCase)) return extension;

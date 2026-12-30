@@ -53,11 +53,12 @@ public static partial class FileCheck
                 int length = r[e + 64] | r[e + 65] << 8;
                 if (length is < 4 or > 64) continue;
                 string name = string.Concat(Enumerable.Range(0, length / 2 - 1).Select(i => (char)(r[e + 2 * i] | r[e + 2 * i + 1] << 8)));
-                kind = name switch
+                // Office does not mind in which case the names are written, and some programs write them in another.
+                kind = name.ToUpperInvariant() switch
                 {
-                    "WordDocument" => "doc", "Workbook" or "Book" => "xls", "PowerPoint Document" => "ppt", "VisioDocument" => "vsd", "__properties_version1.0" => "msg",
-                    _ when name.Equals("EncryptedPackage", StringComparison.OrdinalIgnoreCase) => Locked,
-                    "Root Entry" when r.UInt(e + 80) == 0x000C1084 => "msi", _ => kind,
+                    "WORDDOCUMENT" => "doc", "WORKBOOK" or "BOOK" => "xls", "POWERPOINT DOCUMENT" => "ppt", "VISIODOCUMENT" => "vsd", "__PROPERTIES_VERSION1.0" => "msg",
+                    "ENCRYPTEDPACKAGE" => Locked,
+                    "ROOT ENTRY" when r.UInt(e + 80) == 0x000C1084 => "msi", _ => kind,
                 };
             }
             long place = folder / (size / 4);
