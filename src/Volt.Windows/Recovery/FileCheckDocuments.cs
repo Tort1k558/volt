@@ -75,6 +75,8 @@ public static partial class FileCheck
         {
             int kind = r[at + 2], flags = r[at + 3] | r[at + 4] << 8, head = r[at + 5] | r[at + 6] << 8;
             if (n == 0 && kind != 0x73) return null; // an archive begins with its own header
+            const int namesLocked = 0x80;
+            if (n == 0 && (flags & namesLocked) != 0) return LockedEnd(r, at + head);
             if (kind is < 0x72 or > 0x7B || head < 7) return n > 1 ? at : null; // very old archives have no end mark
             long data = (flags & 0x8000) != 0 ? r.UInt(at + 7) : 0;
             if (kind == 0x74 && (flags & 0x100) != 0) data += (long)r.UInt(at + 32) << 32;
@@ -86,6 +88,36 @@ public static partial class FileCheck
         return null;
     }
 
+    /// <summary>
+    /// An archive whose names are encrypted hides its length as well. But everything in it looks like noise, so it goes on until something
+    /// else is seen: zeros, text, or the beginning of another file. What is taken too much lies behind the end mark, where RAR does not look.
+    /// </summary>
+    private static long? LockedEnd(Reader r, long from)
+    {
+        const int sector = 512, cluster = 4096;
+        const int noisy = 170; // 512 bytes of noise hold about 221 different values
+        const long fewest = 64;
+        var d = new byte[sector];
+        for (long at = (from + sector - 1) / sector * sector; ; at += sector)
+        {
+            int n = (int)Math.Min(sector, r.Length - at);
+            if (n <= 0) return r.Length;
+            for (int i = 0; i < n; i++) d[i] = r[at + i];
+            var s = d.AsSpan(0, n);
+            // Only beginnings that hardly ever come about by chance.
+            if (at % cluster == 0 && Detect(s) is { } other && other is not ("exe" or "mp3" or "bmp" or "ts")) return at - from >= fewest ? at : null;
+            if (n < sector) return r.Length;
+            var seen = new HashSet<byte>();
+            foreach (byte b in s) seen.Add(b);
+            if (seen.Count >= noisy) continue;
+            // The rest of the last sector is filled up with zeros. A few of them more do no harm.
+            int last = s.LastIndexOfAnyExcept((byte)0) + 1;
+            long end = last < sector - 16 ? at + last : at;
+            while (end > from && r[end - 1] == 0) end--;
+            return end - from >= fewest ? Math.Min(end + 16, r.Length) : null;
+        }
+    }
+
     private static long? Rar5(Reader r)
     {
         long at = 8;
@@ -94,8 +126,9 @@ public static partial class FileCheck
         {
             long p = at + 4, head = Number(ref p), begin = p, kind = Number(ref p), flags = Number(ref p);
             if (head is < 2 or > 2 << 20 || kind is < 1 or > 5) return null;
-            if (n == 0 && kind != 1) return null; // encrypted names, or no archive at all
-            if (kind == 4) return null; // names are encrypted, and with them the lengths
+            if (n == 0 && kind == 4 && head < 256) return LockedEnd(r, begin + head);
+            if (n == 0 && kind != 1) return null; // no archive at all
+            if (kind == 4) return LockedEnd(r, begin + head);
             if ((flags & 1) != 0) Number(ref p);
             long data = (flags & 2) != 0 ? Number(ref p) : 0;
             at = begin + head + data;

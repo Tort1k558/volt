@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Recovery by content finds RAR archives with a password and hidden names. They do not say how long they are, so Volt takes what looks encrypted up to where something else begins.
+
+### Fixed
+- Recovery by content: a raw picture of a Panasonic or Leica camera that was cut off hid the whole one behind it.
+- Recovery by content: WEBM, OPUS, M4V and M4B files get their own extension.
+
 ## [1.0.0-beta.28] — 2026-12-30
 
 ### Fixed

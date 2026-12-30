@@ -268,7 +268,7 @@ public static partial class FileCheck
     /// The end is only what the file itself claims, and nothing on the way to it was checked. A file that was cut off claims too
     /// much, and other files may lie in the rest of that room.
     /// </summary>
-    public static bool Claimed(string format) => format is "ole" or "rar" or "psd" or "asf" or "pst";
+    public static bool Claimed(string format) => format is "ole" or "rar" or "psd" or "asf" or "pst" or "rw2";
 
     /// <summary>Olympus writes a few KB behind the end its files name; they are added when a file is found without its size.</summary>
     public static int Margin(string format) => format == "orf" ? 8192 : 0;
@@ -586,12 +586,14 @@ public static partial class FileCheck
             if (format == "ole") return Ole2(r)?.Kind ?? "ole";
             if (format == "asf") return HasPictures(r) ? "wmv" : "wma";
             if (format == "ts") return r[0] == 0x47 && r[188] == 0x47 ? "ts" : "mts";
+            if (format == "mkv") return Enumerable.Range(4, 60).Any(i => r.Text(i, 4) == "webm") ? "webm" : "mkv";
+            if (format == "ogg") return r.Text(28, 8) == "OpusHead" ? "opus" : "ogg";
             if (format != "mp4") return format;
             if (r.Text(4, 4) != "ftyp") return "mov";
             string brand = r.Text(8, 4), all = r.Text(8, (int)Math.Clamp(r.Big(0) - 8L, 4, 256));
             return brand switch
             {
-                "crx " => "cr3", "qt  " => "mov", "M4A " or "M4B " => "m4a", "avif" or "avis" => "avif",
+                "crx " => "cr3", "qt  " => "mov", "M4A " => "m4a", "M4B " => "m4b", "M4V " or "M4VH" or "M4VP" => "m4v", "avif" or "avis" => "avif",
                 "heic" or "heix" or "heim" or "heis" or "hevc" => "heic", "mif1" or "msf1" => all.Contains("avif") ? "avif" : "heic",
                 _ => brand.StartsWith("3gp", StringComparison.Ordinal) ? "3gp" : "mp4",
             };
