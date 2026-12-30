@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why is my PC so slow? Find the cause in Windows 11 | Volt</title>
+  <meta name="description" content="Slow PC or drive at 100 %? How to see what holds Windows 11 up, which busy processes are harmless, and which popular tips do not help.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/slow-pc/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/slow-pc/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/slow-pc/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/slow-pc/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Why is my PC so slow? Find the cause in Windows 11 | Volt">
+  <meta property="og:description" content="Slow PC or drive at 100 %? How to see what holds Windows 11 up, which busy processes are harmless, and which popular tips do not help.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/slow-pc/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/slow-pc/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>Why is my PC so slow?</h1>
+<p class="lead">Look while it is slow. Something is holding the PC up at that moment: a program, the memory, the drive or a driver.</p>
+<h2>Find the cause</h2>
+<ol class="steps">
+  <li><b>Open the Task Manager while it is slow</b>Press Ctrl+Shift+Esc and sort by processor, then by memory, then by disk.</li>
+  <li><b>Is one program at the top?</b>Close it and see whether that helps. If it keeps coming back, update it or turn it off at startup.</li>
+  <li><b>Is the memory nearly full?</b>Then Windows moves data to the drive and back, and everything waits. Close the largest programs.</li>
+  <li><b>Is only one program or website slow?</b>Then the cause is there or in your internet connection, not in the PC.</li>
+</ol>
+<h2>What you may find</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">What you see</th><th scope="col">What it means</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Antimalware Service Executable (MsMpEng)</th><td>The antivirus of Windows is checking files, for example after updates. It stops by itself, which may take an hour.</td></tr>
+    <tr><th scope="row">Windows Modules Installer Worker (TiWorker)</th><td>Windows is installing updates. Let it finish and do not switch the PC off.</td></tr>
+    <tr><th scope="row">SearchIndexer</th><td>The search of Windows is reading new files. It ends by itself.</td></tr>
+    <tr><th scope="row">Disk at 100 %, memory full</th><td>Windows is probably using the page file. Close programs; the drive is not to blame.</td></tr>
+    <tr><th scope="row">Disk at 100 %, little is transferred</th><td>The drive itself may be slow. Keep 10 to 15 % free, copy what matters and check its health.</td></tr>
+    <tr><th scope="row">Processor stuck at a low clock</th><td>Happens to laptops after sleep, with a weak charger or when too hot. Shut down completely, unplug the charger for a minute and start again.</td></tr>
+  </tbody>
+</table></div>
+<h2>Slow only when starting?</h2>
+<p>Turn off programs you do not need at startup. If it takes long before Windows even appears, that is the BIOS: look for “Fast Boot” there and unplug USB devices you do not need.</p>
+<h2>What does not help</h2>
+<p>Registry cleaners and “RAM cleaners” do not make Windows faster, and turning off the page file makes programs crash.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Ask Volt while it is slow</h2>
+<p>Choose “The PC is slow” on the Home page. In six seconds Volt names the cause: a program, the memory, the drive, drivers or a processor that is stuck. When the drive is busy, it can find the program and the folder behind it in 12 more seconds. That needs administrator rights.</p>
+<a class="shot p-overview" href="../img/overview-en.png" title="Open the whole picture"><img src="../img/overview-en.png" width="1384" height="861" alt="Home page of Volt: the question What happened with nine answers, and tiles for processor, graphics card, memory and drives" loading="lazy"></a>
+<p class="caption">If nothing holds the PC up at that moment, Volt says so. Then ask again when it is slow.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows 11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../game-stutters/">Game stutters</a></li>
+  <li><a href="../blue-screen/">Blue screen, sudden shutdown</a></li>
+  <li><a href="../recover-deleted-files/">Files are gone</a></li>
+  <li><a href="../fake-usb-stick/">Suspicious USB stick</a></li>
+  <li><a href="../no-sound/">No sound, crackling</a></li>
+  <li><a href="../disk-full/">Disk is full</a></li>
+  <li><a href="../overheating/">Hot or noisy</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

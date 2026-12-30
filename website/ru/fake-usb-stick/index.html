@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поддельная флешка: как проверить реальный объём | Volt</title>
+  <meta name="description" content="Поддельная флешка или карта памяти показывает 1 ТБ, хранит 32 ГБ и молча портит остальное. Как проверить настоящий объём с программой и без неё.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/fake-usb-stick/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/fake-usb-stick/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/fake-usb-stick/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/fake-usb-stick/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Поддельная флешка: как проверить реальный объём | Volt">
+  <meta property="og:description" content="Поддельная флешка или карта памяти показывает 1 ТБ, хранит 32 ГБ и молча портит остальное. Как проверить настоящий объём с программой и без неё.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/fake-usb-stick/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../fake-usb-stick/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Не подделка ли флешка? Как проверить её объём</h1>
+<p class="lead">Поддельная флешка показывает 1 ТБ, а хранить может всего 32 ГБ. Она без ошибок принимает всё подряд, и узнаёте вы об этом, только когда файлы не открываются.</p>
+<div class="bar"><div role="img" aria-label="Полоса: 32 ГБ — малая часть от 1 ТБ"><i></i></div><p>Цветная часть — то, что на самом деле хранит флешка «на 1 ТБ» с 32 ГБ внутри. Остальное пропадает.</p></div>
+<h2>Как проверить вручную</h2>
+<ol class="steps">
+  <li><b>Скопируйте с флешки свои файлы</b>На подделке новые данные могут испортить то, что там уже лежит.</li>
+  <li><b>Заполните её большими файлами</b>Удобнее всего видео. Заполняйте почти до конца, сколько бы времени это ни заняло.</li>
+  <li><b>Выньте её и вставьте снова</b>Так вы увидите, что флешка сохранила на самом деле.</li>
+  <li><b>Откройте файлы, прежде всего записанные последними</b>Или скопируйте их обратно и сравните с оригиналами. Верные имя и размер ничего не доказывают.</li>
+</ol>
+<h2>Что значит результат</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Что видно</th><th scope="col">Что это значит</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Открывается всё</th><td>Тот объём, который вы заполнили, настоящий.</td></tr>
+    <tr><th scope="row">С какого-то места не открывается ничего</th><td>Скорее всего, подделка. Верните её.</td></tr>
+    <tr><th scope="row">Испорчены отдельные файлы в разных местах</th><td>Флешка, вероятно, изношена или неисправна.</td></tr>
+  </tbody>
+</table></div>
+<h2>Если это подделка</h2>
+<p>Больше ничего на неё не копируйте и спасите то, что ещё открывается. Верните её продавцу. Форматирование памяти не добавит, поэтому не поможет.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">С Volt это минуты</h2>
+<p>Вставьте флешку, откройте «Скорость дисков», выберите её и нажмите «Проверить объём».</p>
+<p><b>Пустую флешку</b> с FAT32 или exFAT Volt проверит полностью: расставит метки по всему объёму и прочитает их обратно. Удалённые раньше файлы после этого могут уже не вернуться.</p>
+<p><b>Флешку с файлами</b> он только прочитает и посмотрит, с какого места фото, видео и документы перестают быть целыми.</p>
+<p class="caption">Быстрая проверка смотрит места через равные промежутки и редкую подделку может не заметить.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows 11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../game-stutters/">Игра дёргается</a></li>
+  <li><a href="../blue-screen/">Синий экран, ПК гаснет</a></li>
+  <li><a href="../recover-deleted-files/">Пропали файлы</a></li>
+  <li><a href="../no-sound/">Нет звука или трещит</a></li>
+  <li><a href="../disk-full/">Кончилось место</a></li>
+  <li><a href="../slow-pc/">ПК тормозит</a></li>
+  <li><a href="../overheating/">Греется или шумит</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>
