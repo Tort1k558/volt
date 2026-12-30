@@ -76,6 +76,8 @@ public class HeatReportTests
         Assert.Null(DiskDetails.WearOf("HDD", 0));
         Assert.Null(DiskDetails.WearOf("", 0));
         Assert.Equal(7, DiskDetails.WearOf("SSD", 7));
+        Assert.Null(DiskDetails.WearOf("SSD", 0)); // "not known" as well, and not "as new"
+        Assert.Null(DiskDetails.WearOf("SSD", null));
     }
 
     [Fact]
