@@ -173,6 +173,75 @@ public class DriveAnswersTests
         Assert.Equal("", DiskVerdict.Of(new() { Health = "healthy", ReliabilityAvailable = true, ReadErrorsUncorrected = 0, WriteErrorsUncorrected = 7 }).Act);
     }
 
+    /// <summary>Who only reads files sees that they are spoiled and not why: a game that scrambles its pictures looks the same.</summary>
+    [Fact]
+    public void Reading_files_accuses_nobody_of_forgery()
+    {
+        var page = Page();
+        page.ShowStick(seen: true);
+        Assert.Equal("warn", page.CapacityKind);
+        Assert.Contains("1791", page.CapacityTitle);
+        Assert.Contains("1840", page.CapacityTitle);
+        foreach (string language in new[] { "en", "ru" })
+        {
+            var texts = Volt.Core.Localization.Localizer.Load(language);
+            Assert.DoesNotMatch("(?i)forge|поддел", texts["ds.size.seen-forged"]);
+            Assert.Contains("exFAT", texts["ds.size.seen-forged.text"]);
+        }
+        page.ShowStick();
+        Assert.Equal("bad", page.CapacityKind); // the marks do know
+    }
+
+    // ---- what a test has left behind ----
+    private const string Left = "volt-diskspeed-0123456789abcdef0123456789abcdef.tmp";
+    private static DiskSpeedViewModel Page(string? temp = null)
+    {
+        var main = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+        return temp is null ? new(main) : new(main) { Temp = temp };
+    }
+
+    /// <summary>The PC lost its power during a test on the system drive: its file lies among the temporary ones.</summary>
+    [Fact]
+    public async Task A_test_file_among_the_temporary_ones_is_found_and_only_that_is_deleted()
+    {
+        using var temp = new TempDir();
+        string[] foreign = ["volt-diskspeed-old.tmp", "volt-diskspeed-0123456789abcdef0123456789abcdeg.tmp", "volt-diskspeed-0123456789ABCDEF0123456789ABCDEF.tmp", "my " + Left, Left + ".bak", "volt-diskspeed-0123456789abcdef0123456789abcdef0.tmp"];
+        foreach (string f in foreign) File.WriteAllText(Path.Combine(temp.Path, f), "mine");
+        string file = Path.Combine(temp.Path, Left), running = Path.Combine(temp.Path, Left.Replace('0', '1')), inside = Directory.CreateDirectory(Path.Combine(temp.Path, "folder")).FullName;
+        File.WriteAllBytes(file, new byte[5000]);
+        File.WriteAllBytes(Path.Combine(inside, Left), new byte[10]);
+        // Another Volt is measuring: its file is a minute old and in use.
+        using (new FileStream(running, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            var page = Page(temp.Path);
+            page.Drive = new(temp.Path[..2], "SSD", "NVMe", "SSD", 100 * Gb);
+            await page.LookForLeftAsync();
+            Assert.True(page.HasLeftTest);
+            Assert.Equal(5000, DiskSpeed.LeftBehind(temp.Path));
+            await page.CleanTestAsync();
+            Assert.False(page.HasLeftTest);
+            Assert.Equal(Loc.T("ds.left.deleted"), page.Status);
+            Assert.False(File.Exists(file));
+            Assert.True(File.Exists(running));
+        }
+        Assert.All(foreign, f => Assert.True(File.Exists(Path.Combine(temp.Path, f)), f));
+        Assert.True(File.Exists(Path.Combine(inside, Left)));
+    }
+
+    [Fact]
+    public void No_link_is_followed_to_a_test_file()
+    {
+        using TempDir drive = new(), other = new();
+        string mine = Path.Combine(other.Path, Left), folder = Path.Combine(drive.Path, DiskSpeed.Folder);
+        File.WriteAllText(mine, "somebody's");
+        using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{folder}\" \"{other.Path}\"") { CreateNoWindow = true, UseShellExecute = false })!) p.WaitForExit();
+        Assert.True(Directory.Exists(folder));
+        Assert.Equal(0, DiskSpeed.LeftBehind(folder));
+        DiskSpeed.CleanUp(folder);
+        Assert.Equal("somebody's", File.ReadAllText(mine));
+        Directory.Delete(folder);
+    }
+
     // ---- speed ----
     /// <summary>The stick was pulled out after the page had listed it: the button did nothing at all.</summary>
     [Fact]
@@ -245,6 +314,60 @@ public class MarkDistanceTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             try { Part(select, "detach vdisk"); File.Delete(file); File.Delete(script); }
             catch (Exception ex) { output.WriteLine(ex.Message); } // what went wrong before says more
+        }
+    }
+
+    /// <summary>Pulled out while a test writes, connected again: the file is told of, found and deleted, and nothing else.</summary>
+    [Theory]
+    [InlineData("exfat", true)]
+    [InlineData("ntfs", true)]
+    [InlineData("ntfs", false)]
+    public async Task What_a_test_leaves_on_a_drive_that_is_pulled_out_can_be_deleted(string system, bool longTest)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+        string file = Path.Combine(Path.GetTempPath(), $"volt-pull-{Guid.NewGuid():N}.vhdx"), script = file + ".txt", select = $"select vdisk file=\"{file}\"";
+        string letter = "NOPQRS".First(c => !Directory.Exists($"{c}:\\")) + ":", folder = $@"{letter}\{DiskSpeed.Folder}", foreign = Path.Combine(folder, "volt-diskspeed-mine.tmp");
+        void Part(params string[] lines)
+        {
+            File.WriteAllLines(script, lines);
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskpart.exe", $"/s \"{script}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+            string said = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.True(p.ExitCode == 0, said);
+        }
+        try
+        {
+            Part($"create vdisk file=\"{file}\" maximum=9000 type=expandable", select, "attach vdisk", "create partition primary", $"format fs={system} quick", "assign letter=" + letter[..1]);
+            await Task.Delay(1500);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(foreign, "mine");
+            var page = new DiskSpeedViewModel((MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel)));
+            page.Drive = new(letter, "Stick", "USB", "", 8L << 30) { Stick = true, FileSystem = system == "exfat" ? "exFAT" : "NTFS" };
+            var test = longTest ? page.WriteLongAsync() : page.StartAsync();
+            for (int i = 0; i < 600 && Directory.GetFiles(folder).Length < 2; i++) await Task.Delay(20);
+            await Task.Delay(300);
+            Part(select, "detach vdisk");
+            await test.WaitAsync(TimeSpan.FromSeconds(120));
+            output.WriteLine("PULLED " + page.Status);
+            Assert.Contains("GB", page.Status);
+            Assert.StartsWith(Loc.T("ds.lost.file").Split('{')[0], page.Status);
+            Assert.False(page.HasLeftTest);
+
+            Part(select, "attach vdisk");
+            for (int i = 0; i < 100 && !Directory.Exists(folder); i++) await Task.Delay(100);
+            await page.LoadAsync(quiet: true);
+            output.WriteLine("BACK " + page.LeftTestText);
+            Assert.Equal(letter, page.Drive!.Letter);
+            Assert.True(page.HasLeftTest);
+            Assert.InRange(DiskSpeed.LeftBehind(folder), 1L << 30, 5L << 30);
+            await page.CleanTestAsync();
+            Assert.False(page.HasLeftTest);
+            Assert.Equal([foreign], Directory.GetFiles(folder));
+        }
+        finally
+        {
+            try { Part(select, "detach vdisk"); } catch (Exception ex) { output.WriteLine(ex.Message); }
+            try { File.Delete(file); File.Delete(script); } catch (Exception ex) { output.WriteLine(ex.Message); }
         }
     }
 }

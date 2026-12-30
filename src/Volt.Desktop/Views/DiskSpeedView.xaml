@@ -40,6 +40,10 @@
                         </WrapPanel>
                         <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding Status, Converter={StaticResource Visible}}"/>
                         <ProgressBar Height="6" Margin="0,8,0,2" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
+                        <DockPanel Margin="0,8,0,0" Visibility="{Binding HasLeftTest, Converter={StaticResource Visible}}">
+                            <Button DockPanel.Dock="Right" Content="{i:T ds.left.delete}" Command="{Binding CleanTestCommand}" VerticalAlignment="Center" Margin="14,0,0,0" AutomationProperties.AutomationId="DeleteTestFile"/>
+                            <TextBlock Text="{Binding LeftTestText}" Style="{StaticResource Body}" VerticalAlignment="Center"/>
+                        </DockPanel>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Padding="18,14" Visibility="{Binding HasStick, Converter={StaticResource Visible}}">

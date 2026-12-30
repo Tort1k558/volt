@@ -42,8 +42,8 @@ public static class LongWrite
     {
         TimeSpan limit = longest ?? Longest;
         bytes = bytes / Piece * Piece;
+        DiskSpeed.CleanUp(directory);
         Directory.CreateDirectory(directory);
-        DiskSpeed.RemoveLeftovers(directory);
         string path = Path.Combine(directory, $"volt-diskspeed-{Guid.NewGuid():N}.tmp");
         // Removed by Windows even when Volt is killed. No buffers of Windows, and nothing counts before the drive has it.
         using var file = File.OpenHandle(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Delete, FileOptions.DeleteOnClose | FileOptions.WriteThrough | (FileOptions)0x20000000);

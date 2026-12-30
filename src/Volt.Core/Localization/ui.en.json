@@ -2689,8 +2689,8 @@
   "ds.size.looking": "Reading the beginnings of the files. Nothing is written.",
   "ds.size.seen-ok": "The files are intact: {0} looked at",
   "ds.size.seen-ok.text": "The last of them lies at {0}, so at least that much is real. Whether the rest is, only the full check can tell, and for that the drive must be empty and formatted as exFAT.",
-  "ds.size.seen-forged": "This looks like a forgery: after {0} the files are spoiled",
-  "ds.size.seen-forged.text": "Before that place the files are intact, behind it {0} of {1} hold nothing usable, although their names are there. Copy nothing more to this drive, and save from it what still opens.",
+  "ds.size.seen-forged": "Behind {0} the files are spoiled: {1} of {2}",
+  "ds.size.seen-forged.text": "Before that place they are intact. Reading alone cannot tell why. Forged drives look like this, but so does a drive that was pulled out too early, and so do files that a game or a program has scrambled itself. To be certain: save what still opens to another drive, format this one as exFAT and press the button again; an empty drive is checked fully.",
   "ds.size.seen-broken": "Files on this drive are empty inside: {0}",
   "ds.size.seen-broken.text": "That is {0} of {1} looked at. It may be forged, worn out, or was pulled out too early. Keep nothing on it that exists nowhere else.",
   "health.disk.retried.title": "{0} does not always answer: Windows had to ask again {1} times",
@@ -3438,5 +3438,10 @@
   "gpu.lost.careful": "Fill in more careful values",
   "panel.failed": "The panel could not be opened: {0}",
   "settings.panelInTray": "Open the panel also when Volt starts in the tray",
-  "settings.panelInTray.text": "For a screen that shows nothing else. The panel must have been open when Volt ended."
+  "settings.panelInTray.text": "For a screen that shows nothing else. The panel must have been open when Volt ended.",
+  "ds.left.test": "A test that was cut off has left its file here: {0}. It is of no use.",
+  "ds.left.delete": "Delete",
+  "ds.left.deleted": "The test file has been deleted.",
+  "ds.left.held": "The test file could not be deleted: another program holds it, or the drive is write-protected.",
+  "ds.lost.file": "The connection to the drive was lost in the middle, so there is no result. A test file of {0} may be left on it: connect the drive again, and you can delete it here. If this happens without anybody touching it, try another port and cable first."
 }
