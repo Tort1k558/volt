@@ -20,6 +20,9 @@ public sealed record CrashFacts
     public long GpuTestErrors { get; init; }
     /// <summary>Hardware errors that Windows logged for the drive it runs from; null when there were none or nobody could look.</summary>
     public (string Model, int Count, DateTime LastUtc)? SystemDriveErrors { get; init; }
+    /// <summary>The graphics card stopped responding without a blue screen, and how often the PC went down with that.</summary>
+    public IReadOnlyList<DateTime> GraphicsHangs { get; init; } = [];
+    public int HangStops { get; init; }
     /// <summary>What hangs on a PCI Express connection of this PC.</summary>
     public Func<PciPlace, IReadOnlyList<string>> Behind { get; init; } = _ => [];
 }
@@ -32,7 +35,11 @@ public sealed record CrashEvidence(string Key, params object[] Args);
 /// <param name="Change">True when the step changes something, so its effect on new crashes can be judged.</param>
 public sealed record CrashStep(string Id, string Page, bool Change);
 
-public sealed record CrashSuspect(string Id, int Score, IReadOnlyList<CrashEvidence> Evidence, IReadOnlyList<CrashStep> Steps);
+public sealed record CrashSuspect(string Id, int Score, IReadOnlyList<CrashEvidence> Evidence, IReadOnlyList<CrashStep> Steps)
+{
+    /// <summary>What a change has to stop; null = the blue screens.</summary>
+    public IReadOnlyList<DateTime>? TimesUtc { get; init; }
+}
 
 /// <param name="Kind">"waiting", "helped" or "failed".</param>
 public sealed record StepOutcome(string Kind, int QuietDays, int NeededDays, int NewCrashes);
@@ -156,8 +163,12 @@ public static class CrashInvestigator
             var evidence = new List<CrashEvidence>();
             if (resets > 0) evidence.Add(new("gpu", resets));
             if (drivers.Count > 0) evidence.Add(new("named", drivers[0].ProbableDriver!, drivers.Count));
+            // Once in three months happens on sound PCs too.
+            bool hangs = facts.GraphicsHangs.Count >= 2 || facts.HangStops > 0;
+            if (hangs) evidence.Add(new("gpuHang", facts.GraphicsHangs.Count));
+            if (facts.HangStops > 0) evidence.Add(new("gpuHangStop", facts.HangStops));
             if (facts.GpuTestErrors > 0) evidence.Add(new("testErrors", facts.GpuTestErrors));
-            Add("gpu", (resets + drivers.Count) * 4 + (facts.GpuTestErrors > 0 ? 6 : 0), evidence, [new("gpu.reset", "nav.overclock", true), new("gpu.driver", "nav.drivers", true), new("gpu.test", "nav.stress", false)]);
+            Add("gpu", (resets + drivers.Count + facts.HangStops) * 4 + (hangs ? Math.Min(facts.GraphicsHangs.Count, 6) : 0) + (facts.GpuTestErrors > 0 ? 6 : 0), evidence, [new("gpu.reset", "nav.overclock", true), new("gpu.driver", "nav.drivers", true), new("gpu.test", "nav.stress", false)]);
         }
         {
             var broken = crashes.Where(c => c.Hardware is { Kind: "pcie" }).ToList();
@@ -189,7 +200,7 @@ public static class CrashInvestigator
             Add("usb", usb * 4, [new("usb", usb)], [new("usb.unplug", "", true), new("power.drivers", "nav.drivers", true)]);
             Add("windows", system * 4, [new("windows", system)], [new("win.repair", "", true)]);
         }
-        return suspects.OrderByDescending(s => s.Score).ToList();
+        return suspects.OrderByDescending(s => s.Score).Select(s => s.Id == "gpu" && facts.GraphicsHangs.Count > 0 ? s with { TimesUtc = [.. crashes.Select(c => c.TimeUtc), .. facts.GraphicsHangs] } : s).ToList();
     }
 
     /// <summary>

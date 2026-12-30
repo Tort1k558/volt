@@ -18,6 +18,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Crashes: crashes of programs explain the error and name the other program whose library it was; about 20 more stop codes are explained; drivers are called by maker and purpose.
 - Temperatures are judged by the limit of your own processor or NVIDIA card, and Sensors shows how far away it is. One number for all called a healthy Intel processor too hot and a Ryzen at its limit normal.
 - Sensors have plain names, can be chosen by kind, and Volt says which are hidden and why. Empty connectors of the board are left out.
+- Crashes: a plan for PCs that go off or freeze without a blue screen. Volt finds graphics card hangs, heat shutdowns and watchdog restarts, and says so when the cause cannot be known.
+- Stability: a check during which the PC went down stays in the history; every result says what it does not prove.
 
 ### Fixed
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
@@ -25,6 +27,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Memory: two modules in newer Intel PCs were called single-channel, and on many AMD boards the channels were not recognised.
 - A graphics card that runs with 8 of 16 lanes is no longer a warning: laptops and many boards do that on purpose, and games lose little.
 - Games: on systems where PresentMon stays silent at first, an open Volt window could keep a recording without any FPS.
+- Crashes: the hint to test the memory no longer appears for programs with faults of their own.
 
 ## [1.0.0-beta.29] — 2026-12-30
 
