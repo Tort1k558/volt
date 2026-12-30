@@ -71,6 +71,7 @@ public static class HealthCheck
         Try(items => Awake(items, StayAwake.Now()), "power");
         Try(items => Uptime(items));
         Try(items => PendingReboot(items, RebootReasons()));
+        Try(items => Updates(items, UpdateFailures.Judge(UpdateFailures.Read(), DateTime.UtcNow)));
         Try(items => Firmware(items, BootPerformance.FirmwareSeconds()));
         Try(items => Boot(items, BootPerformance.Read()));
         Try(items => Shutdown(items, ShutdownPerformance.Read(), ShutdownPerformance.WipesPageFile()));
@@ -417,6 +418,12 @@ public static class HealthCheck
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
         items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
             main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits.Length > 0 ? culprits : "—"));
+    }
+
+    internal static void Updates(List<HealthItem> items, FailingUpdate? f)
+    {
+        if (f is not null) items.Add(new("system", "update." + f.Kind, f.Kind == "newer" ? HealthLevel.Info : HealthLevel.Warning, f.Title, f.Times.ToString(CultureInfo.InvariantCulture),
+            "0x" + f.Code.ToString("X8", CultureInfo.InvariantCulture), f.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
     }
 
     internal static void Firmware(List<HealthItem> items, double? seconds)

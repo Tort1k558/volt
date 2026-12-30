@@ -143,16 +143,43 @@ public sealed class TroubleViewModel : ObservableObject
 
     private Task SoundAsync()
     {
-        Show(Loc.T("trouble.nosound.listening"), "", []);
+        Show(Loc.T("trouble.nosound.listening"), "", [Microphone]);
         return AskAsync(_ => Task.Run(() => SoundReport.Judge(Volt.Windows.Audio.SoundCheck.Look(TimeSpan.FromSeconds(3)))), ShowSound, "trouble.nosound.failed");
+    }
+
+    private static TroubleAction Open(string key, string page, bool main) => new(Loc.T(key), new(() =>
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); } catch (Exception) { /* the page is missing in this Windows */ }
+    }), main);
+
+    private TroubleAction Microphone => new(Loc.T("trouble.mic.check"), new(() => _ = MicrophoneAsync()), false);
+
+    /// <summary>Speaking takes a moment: five seconds are enough to begin and to say something.</summary>
+    internal Task MicrophoneAsync()
+    {
+        Show(Loc.T("trouble.mic.listening"), Loc.T("trouble.mic.listening.text"), []);
+        return AskAsync(token => Task.Run(() => MicrophoneReport.Judge(Volt.Windows.Audio.SoundCheck.ListenToMicrophones(TimeSpan.FromSeconds(5), token)), token), ShowMicrophone, "trouble.nosound.failed");
+    }
+
+    internal void ShowMicrophone(MicVerdict v)
+    {
+        string program = v.Program.Length > 0 ? FreezeReport.Friendly(v.Program + ".exe") : "";
+        string text = v.Key == "closed" ? Loc.T("trouble.mic.closed." + v.Closed)
+            : Loc.F($"trouble.mic.{v.Key}.text", program, v.Name, v.Other, double.IsFinite(v.Volume) ? (v.Volume * 100).ToString("0", Loc.Instance.Localizer.Culture) : "");
+        var again = new TroubleAction(Loc.T("trouble.nosound.again"), new(() => _ = MicrophoneAsync()), v.Key is "zero" or "quiet" or "busy");
+        TroubleAction[] actions = v.Key switch
+        {
+            "service" or "busy" => [again],
+            "closed" => [Open("trouble.mic.privacy", "ms-settings:privacy-microphone", true), again],
+            "elsewhere" => [Open("trouble.nosound.mixer", "ms-settings:apps-volume", true), again],
+            "failed" => [Go("nav.drivers", _main.Drivers), again],
+            _ => [Open("trouble.nosound.settings", "ms-settings:sound", v.Key is not ("zero" or "quiet" or "hears")), again],
+        };
+        Show(Loc.F("trouble.mic." + v.Key, program, v.Name, v.Other), text, actions);
     }
 
     internal void ShowSound(SoundVerdict v)
     {
-        static TroubleAction Open(string key, string page, bool main) => new(Loc.T(key), new(() =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); } catch (Exception) { /* the page is missing in this Windows */ }
-        }), main);
         string program = v.Program.Length > 0 ? FreezeReport.Friendly(v.Program + ".exe") : "";
         var again = new TroubleAction(Loc.T("trouble.nosound.again"), new(() => _ = SoundAsync()), v.Key == "silent");
         // The mixer holds the output of every program, the sound page the default one and its volume.
@@ -167,7 +194,7 @@ public sealed class TroubleViewModel : ObservableObject
             "arrives" => [Open("trouble.nosound.settings", "ms-settings:sound", true), crackles, again],
             _ => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
         };
-        Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default), actions);
+        Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default), [.. actions, Microphone]);
     }
 
     private Task NetworkAsync()
@@ -197,9 +224,11 @@ public sealed class TroubleViewModel : ObservableObject
         if (s.Outside.Answers) measured.Add(Loc.F("trouble.net.outside", Ms(s.Outside.Median), s.Outside.Lost, s.Outside.Sent));
         if (double.IsFinite(s.ThroughTunnel)) measured.Add(Loc.F("trouble.net.through", s.Tunnel, Ms(s.ThroughTunnel)));
         string program = s.Program.Length > 0 ? Loc.F("trouble.net.program", FreezeReport.Friendly(s.Program + ".exe")) + " " : "";
-        string text = Loc.F($"trouble.net.{key}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c));
-        Show(Loc.F("trouble.net." + key, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median)), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
-            [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true)]);
+        string text = Loc.F($"trouble.net.{key}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c), s.DeadProxy);
+        Show(Loc.F("trouble.net." + key, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
+            key is "proxyHere" or "proxyAway"
+                ? [Open("trouble.net.proxy.settings", "ms-settings:network-proxy", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true)]);
     }
 
     private Task GameAsync()
