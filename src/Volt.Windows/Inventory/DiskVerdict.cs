@@ -60,7 +60,8 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
         if (d.Health == "warning") warning.Add(new("windowsWarning"));
         return new(failing.Count > 0 ? HealthLevel.Problem : warning.Count > 0 ? HealthLevel.Warning : d.Health == "healthy" ? HealthLevel.Ok : HealthLevel.NotChecked, [.. failing, .. warning])
         {
-            Looked = d.Nvme is not null || d.Smart.Count > 0 || d.ReadErrorsUncorrected is not null,
+            // Errors of writing are shown and not judged, but nobody promises anything beside them.
+            Looked = (d.Nvme is not null || d.Smart.Count > 0 || d.ReadErrorsUncorrected is not null) && d.WriteErrorsUncorrected is not > 0,
             Settled = failing.Count == 0 && warning.Count > 0 && d.Trend is { Settled: true }
                 && warning.All(r => r.Key is "mediaErrors" or "readErrors" || r.Key == "counter" && r.Args[0] is string name && name != DiskDetails.AttributeName(197) && name != DiskDetails.AttributeName(198)),
         };

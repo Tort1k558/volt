@@ -170,6 +170,7 @@ public class DriveAnswersTests
         var card = new DiskCard(new() { Model = "USB HDD", Interface = "USB", MediaType = "HDD", Health = "healthy", ReliabilityAvailable = true, PowerOnHours = 31000 }, elevated: true);
         Assert.NotEqual(Loc.T("disk.act.none"), card.Act);
         Assert.Equal("none", DiskVerdict.Of(new() { Health = "healthy", ReliabilityAvailable = true, ReadErrorsUncorrected = 0 }).Act);
+        Assert.Equal("", DiskVerdict.Of(new() { Health = "healthy", ReliabilityAvailable = true, ReadErrorsUncorrected = 0, WriteErrorsUncorrected = 7 }).Act);
     }
 
     // ---- speed ----
