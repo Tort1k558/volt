@@ -30,7 +30,7 @@ public sealed class GameSummary
 }
 
 /// <summary>A lasting change of a game, with what was different on the PC and in the measurements.</summary>
-public sealed class GameShiftCard(GameShift shift, List<ConfigChange> changes, Dictionary<MetricRole, double> before, Dictionary<MetricRole, double> after, bool knownPc)
+public sealed class GameShiftCard(GameShift shift, List<ConfigChange> changes, Dictionary<MetricRole, double> before, Dictionary<MetricRole, double> after, bool knownPc) : SpokenItem
 {
     private static CultureInfo C => Loc.Instance.Localizer.Culture;
     private const int MostChanges = 5;

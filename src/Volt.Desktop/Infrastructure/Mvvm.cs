@@ -19,6 +19,8 @@ public abstract class ObservableObject : INotifyPropertyChanged
         return true;
     }
 
+    public override string ToString() => SpokenName.Of(this);
+
     /// <summary>Raises change notifications for every property, e.g. after the language changed.</summary>
     protected void RaiseAll() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 }

@@ -63,7 +63,7 @@
         </DockPanel>
 
         </StackPanel>
-        <TabControl Background="Transparent" BorderThickness="0" SelectedIndex="{Binding SelectedTab}">
+        <TabControl AutomationProperties.Name="{i:T nav.optimization}" Background="Transparent" BorderThickness="0" SelectedIndex="{Binding SelectedTab}">
             <TabItem x:Name="SettingsTab" Header="{i:T opt.tab.settings}">
                 <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
@@ -119,7 +119,7 @@
                             </Style>
                         </DataGrid.Resources>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="{i:T opt.startup.enabled}" Width="235" MinWidth="215" IsReadOnly="True">
+                            <DataGridTemplateColumn Header="{i:T opt.startup.enabled}" Width="215" MinWidth="205" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <DockPanel>
@@ -129,14 +129,19 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{i:T opt.startup.name}" Binding="{Binding Name}" Width="200" MinWidth="170" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
-                            <DataGridTextColumn Header="{i:T boot.col.delay}" Binding="{Binding Delay}" SortMemberPath="Worst" Width="Auto" MinWidth="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
-                            <DataGridTextColumn Binding="{Binding Work}" SortMemberPath="Seconds" Width="Auto" MinWidth="125" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
+                            <DataGridTextColumn Header="{i:T opt.startup.name}" Binding="{Binding Name}" Width="2*" MinWidth="100" IsReadOnly="True">
+                                <DataGridTextColumn.ElementStyle>
+                                    <!-- The command is told here because its column is left out in a narrow window. -->
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MiddleCell}"><Setter Property="ToolTip" Value="{Binding Command}"/></Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{i:T boot.col.delay}" Binding="{Binding Delay}" SortMemberPath="Worst" Width="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Binding="{Binding Work}" SortMemberPath="Seconds" Width="125" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
                                 <DataGridTextColumn.Header><TextBlock Text="{i:T boot.col.work}" ToolTip="{i:T boot.work.about}"/></DataGridTextColumn.Header>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{i:T opt.startup.publisher}" Binding="{Binding Publisher}" Width="180" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
-                            <DataGridTextColumn Header="{i:T opt.startup.location}" Binding="{Binding Location}" Width="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
-                            <DataGridTextColumn Header="{i:T opt.startup.command}" Binding="{Binding Command}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Header="{i:T opt.startup.publisher}" Binding="{Binding Publisher}" Width="2*" MinWidth="120" i:Room.From="640" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Header="{i:T opt.startup.location}" Binding="{Binding Location}" Width="140" i:Room.From="840" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Header="{i:T opt.startup.command}" Binding="{Binding Command}" Width="3*" MinWidth="120" i:Room.From="840" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

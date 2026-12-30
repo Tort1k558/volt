@@ -3,6 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <!-- As high as the window, but never so low that nothing is left for the content; then the page scrolls. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="620">
     <DockPanel Margin="{StaticResource PageMargin}">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,10,8">
             <Button DockPanel.Dock="Right" Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="150" VerticalAlignment="Center" ToolTip="Ctrl+Alt+O"/>
@@ -34,7 +37,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border Style="{StaticResource Card}" Padding="16,10,10,6" Margin="0,0,0,8">
-                                <DockPanel>
+                                <DockPanel KeyboardNavigation.TabNavigation="Local">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
                                         <Button Content="&#xE70E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Padding="8,6" MinHeight="0" Margin="0,0,4,0" CommandParameter="{Binding}"
                                                 Command="{Binding DataContext.UpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="{i:T overlay.up}" AutomationProperties.Name="{i:T overlay.up}"/>
@@ -42,7 +45,7 @@
                                                 Command="{Binding DataContext.DownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" ToolTip="{i:T overlay.down}" AutomationProperties.Name="{i:T overlay.down}"/>
                                     </StackPanel>
                                     <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" Width="130" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,6,10,0" TextWrapping="Wrap"/>
-                                    <StackPanel>
+                                    <StackPanel KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
                                         <ItemsControl ItemsSource="{Binding Items}" Focusable="False">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
@@ -117,4 +120,6 @@
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>

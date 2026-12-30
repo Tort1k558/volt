@@ -31,7 +31,7 @@
                     <Style TargetType="ColumnDefinition">
                         <Setter Property="Width" Value="260"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Width" Value="190"/></DataTrigger>
+                            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Width" Value="0"/></DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </ColumnDefinition.Style>
@@ -63,7 +63,7 @@
                         <TextBlock DockPanel.Dock="Right" Text="{Binding Avg}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         <StackPanel>
                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </DockPanel>
                 </DataTemplate>
@@ -71,6 +71,14 @@
         </ListBox>
 
         <DockPanel Grid.Row="1" Grid.Column="1" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}">
+            <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Games}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" Margin="0,0,10,10" AutomationProperties.Name="{i:T nav.games}">
+                <ComboBox.Style>
+                    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                </Style>
+                </ComboBox.Style>
+            </ComboBox>
             <!-- The game has been running differently for some time -->
             <ContentControl DockPanel.Dock="Top" Content="{Binding Shift}" Focusable="False" Visibility="{Binding HasShift, Converter={StaticResource Visible}}">
                 <ContentControl.ContentTemplate>
@@ -128,12 +136,12 @@
             <DataGrid ItemsSource="{Binding Selected.Runs}" SelectedItem="{Binding SelectedRun}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal" CanUserAddRows="False" SelectionMode="Single" AutomationProperties.Name="{i:T games.runs}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="{i:T games.col.date}" Binding="{Binding Date}" Width="Auto"/>
-                    <DataGridTextColumn Header="{i:T sessions.name}" Binding="{Binding Name}" Width="*" MinWidth="90"/>
-                    <DataGridTextColumn Header="{i:T games.col.duration}" Binding="{Binding Duration}" Width="Auto"/>
-                    <DataGridTextColumn Header="{i:T frames.avg}" Binding="{Binding Avg}" Width="Auto"/>
-                    <DataGridTextColumn Header="{i:T frames.low1}" Binding="{Binding Low1}" Width="Auto"/>
-                    <DataGridTextColumn Header="{i:T games.col.stutters}" Binding="{Binding StuttersPerMinute}" Width="Auto"/>
+                    <DataGridTextColumn Header="{i:T games.col.date}" Binding="{Binding Date}" Width="152"/>
+                    <DataGridTextColumn Header="{i:T sessions.name}" Binding="{Binding Name}" Width="*" MinWidth="90" i:Room.From="560"/>
+                    <DataGridTextColumn Header="{i:T games.col.duration}" Binding="{Binding Duration}" Width="80" i:Room.From="560"/>
+                    <DataGridTextColumn Header="{i:T frames.avg}" Binding="{Binding Avg}" Width="110"/>
+                    <DataGridTextColumn Header="{i:T frames.low1}" Binding="{Binding Low1}" Width="82"/>
+                    <DataGridTextColumn Header="{i:T games.col.stutters}" Binding="{Binding StuttersPerMinute}" Width="116"/>
                 </DataGrid.Columns>
             </DataGrid>
         </DockPanel>

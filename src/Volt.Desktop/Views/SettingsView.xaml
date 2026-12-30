@@ -39,7 +39,7 @@
             <c:SettingRow Glyph="&#xE710;" Title="{i:T settings.extraGames}" Description="{i:T settings.extraGamesHint}" IsEnabled="{Binding AutoRecordGames}">
                 <TextBox Text="{Binding ExtraGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.extraGames}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE711;" Title="{i:T settings.notGames}">
+            <c:SettingRow Glyph="&#xE711;" Title="{i:T settings.notGames}" Description="{i:T settings.extraGamesHint}">
                 <TextBox Text="{Binding NotGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.notGames}"/>
             </c:SettingRow>
 

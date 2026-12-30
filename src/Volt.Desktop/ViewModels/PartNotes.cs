@@ -5,7 +5,7 @@ using Volt.Windows.Inventory;
 namespace Volt.Desktop.ViewModels;
 
 /// <summary>One short line on the card of a part: whether it is all right and as fast as it can be.</summary>
-public sealed record PartNote(HealthLevel Level, string Text, string? Tip)
+public sealed record PartNote(HealthLevel Level, string Text, string? Tip) : SpokenRecord
 {
     public string Kind => Level switch { HealthLevel.Ok => "ok", HealthLevel.Info => "info", HealthLevel.Warning => "warn", HealthLevel.Problem => "bad", _ => "none" };
     public string Glyph => Level switch { HealthLevel.Ok => "\uE73E", HealthLevel.Info => "\uE946", HealthLevel.Warning => "\uE7BA", HealthLevel.Problem => "\uEA39", _ => "\uE9CE" };

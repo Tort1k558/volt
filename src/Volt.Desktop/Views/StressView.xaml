@@ -185,7 +185,7 @@
                         <TextBlock Text="{i:T stab.params}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                     </DockPanel>
                 </Expander.Header>
-                <TabControl>
+                <TabControl AutomationProperties.Name="{i:T nav.stress}">
             <TabItem Header="{i:T stress.tab.cpu}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,8,4,0">
                     <StackPanel>

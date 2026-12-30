@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Startup: shows how much work each program really makes after sign-in, where Task Manager only says "High".
 - Internet trouble: recognises a dead DNS server, a network that wants a sign-in, a dead VPN and IPv6 that leads nowhere. For this the button also opens the test page of Microsoft that Windows itself uses.
 - Volt warns when your processor or NVIDIA card is at its own limit and when a fan stops in the heat. A click opens the page with the answer. Each warning can be silenced for itself, serious ones for a week.
+- Volt follows the contrast themes and the text size of Windows, works with the keyboard alone, and screen readers know its tabs, charts and rows.
 
 ### Changed
 - First start: Volt opens at once and asks about administrator rights in its window, not before it. A "no" is remembered.
@@ -21,6 +22,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - A damaged file with recordings is told and set aside also when Volt had ended properly. Before, nothing was recorded and nothing was said.
 - Compare: picture and HTML always belong to the numbers shown. My PC: two graphics cards of the same name keep their own notes.
+- Tables fit a narrow window.
 
 ## [1.0.0-beta.30] — 2026-12-30
 

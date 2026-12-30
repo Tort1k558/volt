@@ -351,9 +351,21 @@ public sealed class ChartView : FrameworkElement
         InvalidateVisual();
     }
 
+    /// <summary>Time and value under the cursor, for screen readers.</summary>
+    private string Spoken => double.IsNaN(CursorX) ? "" : $"{ValueFormatter.Duration((long)CursorX)}  {ValueAt(CursorX, Infrastructure.Loc.Instance.Localizer.Culture)}";
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => Infrastructure.Loc.T("chart.nodata"), () => Spoken);
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        string before = Spoken;
+        Move(e);
+        if (e.Handled && Spoken != before)
+            System.Windows.Automation.Peers.UIElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(System.Windows.Automation.ValuePatternIdentifiers.ValueProperty, before, Spoken);
+    }
+
+    private void Move(KeyEventArgs e)
+    {
         double step = (To - From) / 100;
         if (double.IsNaN(CursorX)) CursorX = (From + To) / 2;
         switch (e.Key)

@@ -32,6 +32,8 @@ public sealed class LatencyCurveView : FrameworkElement
     public static string SizeText(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB"
         : bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.#} MB" : $"{bytes / 1024.0:0.#} KB";
 
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => Infrastructure.Loc.T("latency.tab.curve"));
+
     protected override void OnRender(DrawingContext dc)
     {
         var culture = Infrastructure.Loc.Instance.Localizer.Culture;
@@ -132,6 +134,8 @@ public sealed class LatencyMatrixView : FrameworkElement
         int n = Matrix?.GetLength(0) ?? 0;
         return n == 0 ? new Size(0, 0) : new Size(Header + n * Cell + 4, Header + n * Cell + 4);
     }
+
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => Infrastructure.Loc.T("latency.tab.matrix"));
 
     protected override void OnRender(DrawingContext dc)
     {

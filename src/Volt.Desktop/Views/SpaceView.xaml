@@ -47,7 +47,7 @@
 
     <DockPanel Margin="{StaticResource PageMargin}">
         <TextBlock DockPanel.Dock="Top" Text="{i:T nav.space}" Style="{StaticResource PageTitle}"/>
-        <TabControl SelectedIndex="{Binding Tab}">
+        <TabControl AutomationProperties.Name="{i:T nav.space}" SelectedIndex="{Binding Tab}">
             <!-- ============ Helper ============ -->
             <TabItem Header="{i:T space.helper}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

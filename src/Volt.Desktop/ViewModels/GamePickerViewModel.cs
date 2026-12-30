@@ -5,7 +5,7 @@ using Volt.Desktop.Services;
 namespace Volt.Desktop.ViewModels;
 
 /// <param name="State">"now" = recorded at this moment, "game", "not" = the user has refused it, "" = not taken for a game.</param>
-public sealed record GamePickRow(string Path, string State)
+public sealed record GamePickRow(string Path, string State) : SpokenRecord
 {
     public string Name => GameRules.NameOf(Path);
     public string Folder => System.IO.Path.GetDirectoryName(Path) ?? "";

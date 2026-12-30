@@ -19,6 +19,13 @@ public sealed class TExtension : MarkupExtension
         new Binding($"[{Key}]") { Source = Loc.Instance, Mode = BindingMode.OneWay }.ProvideValue(serviceProvider);
 }
 
+/// <summary>A row → what a screen reader calls it.</summary>
+public sealed class RowName : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is null ? "" : SpokenName.Of(value);
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
 public sealed class IsNarrowPane : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>

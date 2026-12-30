@@ -9,7 +9,7 @@ using Volt.Desktop.Services;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class CommunityRow
+public sealed class CommunityRow : SpokenItem
 {
     public int Rank { get; init; }
     public string Cpu { get; init; } = "";

@@ -16,7 +16,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _textSize = Services.TextSize.Read();
+        (Width, Height) = (Math.Min(Width * _textSize, SystemParameters.WorkArea.Width), Math.Min(Height * _textSize, SystemParameters.WorkArea.Height));
         SizeChanged += (_, _) => UpdateLayoutMode();
+        // It is changed in the settings of Windows, so Volt was in the background meanwhile.
+        Activated += (_, _) => { if (Services.TextSize.Read() is var now && now != _textSize) SetTextSize(now); };
         SourceInitialized += OnSourceInitialized;
         Closed += (_, _) => TakeKeys(false);
         // Ctrl+1…9 in the preview phase, so lists and text boxes cannot swallow it.
@@ -34,12 +38,20 @@ public partial class MainWindow : Window
         DataContextChanged += (_, _) =>
         {
             if (Vm is not { } vm) return;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ViewModels.MainViewModel.AskClose) && !vm.AskClose) GiveFocusBack();
+                // In a low window the entry may lie below the edge when a page is opened from elsewhere.
+                if (e.PropertyName == nameof(ViewModels.MainViewModel.SelectedAbove) && vm.SelectedAbove is { } entry) Nav.ScrollIntoView(entry);
+            };
             vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModels.MainViewModel.IsRecording) && !vm.IsRecording) rest.Later(); };
             rest.Later(); // started into the tray
             vm.Search.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(ViewModels.SearchViewModel.IsOpen) && vm.Search.IsOpen)
-                    Dispatcher.BeginInvoke(() => { SearchBox.Focus(); SearchBox.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
+                if (e.PropertyName != nameof(ViewModels.SearchViewModel.IsOpen)) return;
+                if (!vm.Search.IsOpen) { GiveFocusBack(); return; }
+                RememberFocus();
+                Dispatcher.BeginInvoke(() => { SearchBox.Focus(); SearchBox.SelectAll(); }, System.Windows.Threading.DispatcherPriority.Input);
             };
         };
         Closing += (_, e) =>
@@ -49,6 +61,7 @@ public partial class MainWindow : Window
             if (action == Services.CloseAction.Close) return;
             e.Cancel = true;
             if (action == Services.CloseAction.Hide) { Hide(); return; }
+            if (!vm.AskClose) RememberFocus();
             vm.AskClose = true;
             Dispatcher.BeginInvoke(() => KeepButton.Focus(), System.Windows.Threading.DispatcherPriority.Input);
         };
@@ -90,19 +103,54 @@ public partial class MainWindow : Window
         UpdateLayoutMode();
     }
 
+    private double _textSize = 1;
+
+    /// <summary>The text size chosen in Windows, 1 to 2.25.</summary>
+    internal void SetTextSize(double wish)
+    {
+        _textSize = wish;
+        UpdateLayoutMode();
+    }
+
+    // ---- where the keyboard was before a question or the search lay over the page ----
+    private IInputElement? _focusBefore;
+    private object? _pageBefore;
+
+    private void RememberFocus() => (_focusBefore, _pageBefore) = (System.Windows.Input.Keyboard.FocusedElement, Vm?.CurrentPage);
+
+    /// <summary>What had the focus is hidden now, and Windows would leave the keyboard nowhere. On another page the entry of the side bar gets it.</summary>
+    private void GiveFocusBack() => Dispatcher.BeginInvoke(() =>
+    {
+        if (Vm is not { } vm || !IsVisible || System.Windows.Input.Keyboard.FocusedElement is UIElement { IsVisible: true } and not Window) return;
+        if (_focusBefore is UIElement { IsVisible: true, IsEnabled: true } before and not Window && ReferenceEquals(_pageBefore, vm.CurrentPage) && before.Focus()) return;
+        var list = vm.SelectedAbove is null ? NavBottom : Nav;
+        if (list.ItemContainerGenerator.ContainerFromItem(vm.SelectedNav) is UIElement entry) entry.Focus(); else list.Focus();
+    }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+
     private void UpdateLayoutMode()
     {
         if (Vm is null || Sidebar is null) return;
-        bool narrow = ActualWidth < 900;
+        double scale = Services.TextSize.Fit(_textSize, ActualWidth, ActualHeight);
+        if (Shell.LayoutTransform is not System.Windows.Media.ScaleTransform now || now.ScaleX != scale)
+        {
+            var larger = new System.Windows.Media.ScaleTransform(scale, scale);
+            larger.Freeze();
+            Shell.LayoutTransform = larger;
+            Application.Current.Resources["TextSize"] = larger;
+            // Letters fitted to whole points of the screen are blurred when they are enlarged.
+            System.Windows.Media.TextOptions.SetTextFormattingMode(this, scale > 1 ? System.Windows.Media.TextFormattingMode.Ideal : System.Windows.Media.TextFormattingMode.Display);
+        }
+        double width = ActualWidth / scale;
+        bool narrow = width < 900;
         bool compact = narrow || _collapseNavigation;
         Vm.CompactNav = compact;
         Sidebar.Width = compact ? 64 : 216;
         AppName.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         MenuToggle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         CompactLogo.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
-        OverlayLabel.Visibility = PanelLabel.Visibility = ActualWidth < 1050 ? Visibility.Collapsed : Visibility.Visible;
-        SearchLabel.Visibility = SearchShortcut.Visibility = ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
-        SearchButton.Width = ActualWidth < 760 ? 38 : 232;
+        OverlayLabel.Visibility = PanelLabel.Visibility = width < 1050 ? Visibility.Collapsed : Visibility.Visible;
+        SearchLabel.Visibility = SearchShortcut.Visibility = width < 760 ? Visibility.Collapsed : Visibility.Visible;
+        SearchButton.Width = width < 760 ? 38 : 232;
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)

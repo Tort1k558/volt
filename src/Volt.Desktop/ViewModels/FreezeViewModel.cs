@@ -7,7 +7,7 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record FreezeStep(string Name, string Role, string Glyph, bool Last);
+public sealed record FreezeStep(string Name, string Role, string Glyph, bool Last) : SpokenRecord;
 
 /// <summary>One examined delay in words. Threads of one program are shown as one step.</summary>
 public sealed class FreezeReport

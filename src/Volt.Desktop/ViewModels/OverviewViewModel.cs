@@ -111,7 +111,7 @@ public sealed class OverviewViewModel : PageViewModel
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
 
-    public sealed record AttentionItem(string Symbol, string Text, PageViewModel Target, RelayCommand Open);
+    public sealed record AttentionItem(string Symbol, string Text, PageViewModel Target, RelayCommand Open) : SpokenRecord;
 
     public ObservableCollection<AttentionItem> Attention { get; } = [];
     public bool HasAttention => Attention.Count > 0;

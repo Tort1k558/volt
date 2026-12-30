@@ -8,6 +8,7 @@
     <Grid Height="{Binding ViewportHeight, ElementName=Page}">
     <Grid.Style>
         <Style TargetType="Grid">
+            <Setter Property="MinHeight" Value="430"/>
             <Style.Triggers>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
@@ -71,7 +72,7 @@
             </StackPanel>
         </Border>
 
-        <TabControl Background="Transparent" BorderThickness="0">
+        <TabControl AutomationProperties.Name="{i:T nav.latency}" Background="Transparent" BorderThickness="0">
             <TabItem Header="{i:T latency.tab.curve}">
                 <Grid>
                 <c:EmptyState Margin="0,8,0,0" Glyph="&#xE916;" Title="{i:T latency.empty.title}" Text="{i:T latency.empty}" Visibility="{Binding HasCurve, Converter={StaticResource Hidden}}">

@@ -7,7 +7,7 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record ModuleRow(string Slot, string Name, string Speed, string Note, bool Warn, bool Above);
+public sealed record ModuleRow(string Slot, string Name, string Speed, string Note, bool Warn, bool Above) : SpokenRecord;
 
 /// <summary>Installed memory modules with their rated speed and the RAM test inside Windows.</summary>
 public sealed class MemoryViewModel : PageViewModel

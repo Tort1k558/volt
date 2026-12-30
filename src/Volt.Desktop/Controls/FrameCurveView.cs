@@ -33,6 +33,8 @@ public sealed class FrameCurveView : FrameworkElement
     /// <summary>Maps a percentile to 0..1 so that 90–99.9 take half of the width.</summary>
     private static double Pos(double p) => p <= 90 ? p / 90 * 0.5 : 0.5 + (p - 90) / 9.9 * 0.5;
 
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => Infrastructure.Loc.T("compare.frames.curve"));
+
     protected override void OnRender(DrawingContext dc)
     {
         var culture = Infrastructure.Loc.Instance.Localizer.Culture;

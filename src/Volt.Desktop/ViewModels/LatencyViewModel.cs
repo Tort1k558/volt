@@ -10,7 +10,7 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class LatencySummaryRow(string name, string value, string note)
+public sealed class LatencySummaryRow(string name, string value, string note) : SpokenItem
 {
     public string Name { get; } = name;
     public string Value { get; } = value;

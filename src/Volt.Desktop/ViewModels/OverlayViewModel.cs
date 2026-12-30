@@ -14,7 +14,7 @@ public sealed class OverlayItemRow(string key, string title, OverlayViewModel ow
     public void Refresh() => Raise(nameof(On));
 }
 
-public sealed record OverlayGroupRow(string Key, IReadOnlyList<OverlayItemRow> Items)
+public sealed record OverlayGroupRow(string Key, IReadOnlyList<OverlayItemRow> Items) : SpokenRecord
 {
     public string Title => Loc.T("overlay.group." + Key);
     public bool IsSensors => Key == "sensors";

@@ -20,7 +20,7 @@
                         <DataTemplate>
                             <DockPanel Margin="0,4,10,4">
                                 <Button DockPanel.Dock="Right" Content="{i:T picker.game}" Command="{Binding DataContext.GameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                        Style="{DynamicResource AccentButtonStyle}" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsNoGame, Converter={StaticResource Visible}}"/>
+                                        VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsNoGame, Converter={StaticResource Visible}}"/>
                                 <Button DockPanel.Dock="Right" Content="{i:T picker.notGame}" Command="{Binding DataContext.NotGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                         VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsGame, Converter={StaticResource Visible}}"/>
                                 <StackPanel VerticalAlignment="Center">

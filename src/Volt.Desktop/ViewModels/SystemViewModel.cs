@@ -12,7 +12,7 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record InfoRow(string Name, string Value, string Group = "hw.specs")
+public sealed record InfoRow(string Name, string Value, string Group = "hw.specs") : SpokenRecord
 {
     public string? Target { get; init; }
     /// <summary>The part it is about, as <see cref="PartNotes"/> names them.</summary>

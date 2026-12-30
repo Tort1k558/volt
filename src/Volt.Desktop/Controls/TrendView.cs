@@ -28,6 +28,8 @@ public sealed class TrendView : FrameworkElement
     public double[]? Average { get => (double[]?)GetValue(AverageProperty); set => SetValue(AverageProperty, value); }
     public double[]? Low { get => (double[]?)GetValue(LowProperty); set => SetValue(LowProperty, value); }
 
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => string.Join(", ", (Average ?? []).Select(v => v.ToString("0", Infrastructure.Loc.Instance.Localizer.Culture))));
+
     protected override void OnRender(DrawingContext dc)
     {
         Brush Res(string key, Brush fallback) => TryFindResource(key) as Brush ?? fallback;
