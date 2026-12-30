@@ -74,6 +74,55 @@ public class AppCrashTests
     public void A_missing_library_is_told(string code, string kind) =>
         Assert.Equal(kind, Assert.Single(AppCrashes.Group([new(DateTime.UtcNow, "browser.exe", "KERNELBASE.dll", code)])).ModuleKind);
 
+    private static string Meaning(string code, string module = "KERNELBASE.dll", string by = "", string net = "") => AppCrashes.KindOf(new AppCrash(DateTime.UtcNow, "a.exe", module, code, "", by, net));
+
+    /// <summary>All of these were called "Windows module" or "the program's own module".</summary>
+    [Theory]
+    [InlineData("0xC0000409", "ucrtbase.dll", "itself")] // superuser.com/questions/1397010, 146 000 views
+    [InlineData("c000001d", "lmstudiocore.dll", "instruction")] // lmstudio-bug-tracker 2515: a processor without AVX2
+    [InlineData("c0000374", "ntdll.dll", "heap")]
+    [InlineData("0xC0000006", "qbittorrent.exe", "read")] // qBittorrent 18838: the drive was pulled out
+    [InlineData("c00000fd", "ntdll.dll", "stack")]
+    [InlineData("e0434352", "KERNELBASE.dll", "net")]
+    [InlineData("c0000005", "MSVCP140.dll", "runtime")]
+    [InlineData("80000003", "nvgpucomp64.dll", "gpu")] // solidcraft 6523
+    [InlineData("c0000005", "ntdll.dll", "system")]
+    [InlineData("c0000005", "Game.exe", "app")]
+    public void The_code_of_the_error_is_explained(string code, string module, string kind) => Assert.Equal(kind, Meaning(code, module));
+
+    [Theory]
+    [InlineData(@"D:\Games\Fallout\game.exe", "RTSSHooks64.dll", @"C:\Program Files (x86)\RivaTuner Statistics Server\RTSSHooks64.dll", "RivaTuner Statistics Server (MSI Afterburner)")] // NVForever 4958
+    [InlineData(@"D:\Games\Fallout\game.exe", "RTSSHooks64.dll_unloaded", "RTSSHooks64.dll", "RivaTuner Statistics Server (MSI Afterburner)")] // Rubylight 361
+    [InlineData(@"C:\Windows\explorer.exe", "NCOverlays.dll", @"C:\Program Files\Nextcloud\shellext\NCOverlays.dll", "Nextcloud")] // nextcloud/desktop 11738
+    [InlineData(@"C:\Program Files\Nextcloud\nextcloud.exe", "NCOverlays.dll", @"C:\Program Files\Nextcloud\shellext\NCOverlays.dll", "")]
+    [InlineData(@"C:\Users\Anna\app\tool.exe", "coreclr.dll", @"C:\Program Files\dotnet\shared\Microsoft.NETCore.App\10.0.0\coreclr.dll", "")] // shared by many
+    [InlineData(@"C:\Windows\explorer.exe", "secret.dll", @"C:\Users\Anna\secret\secret.dll", "")] // never a private folder
+    [InlineData(@"C:\Windows\explorer.exe", "ntdll.dll", @"C:\Windows\System32\ntdll.dll", "")]
+    [InlineData("", "x.dll", @"C:\Program Files\Some\bin\x.dll", "")]
+    public void A_library_of_another_program_is_named(string app, string module, string path, string by) => Assert.Equal(by, AppCrashes.StrangerIn(app, module, path));
+
+    [Theory]
+    [InlineData("Application: Rapr.exe\nFramework Version: v4.0.30319\nDescription: The process was terminated due to an unhandled exception.\nException Info: System.IO.FileLoadException\n   at Rapr.Program.Main()", "Rapr.exe", "System.IO.FileLoadException", "net.missing")]
+    [InlineData("Приложение: Tool.exe\nСведения об исключении: System.Configuration.ConfigurationErrorsException: x\n", "Tool.exe", "System.Configuration.ConfigurationErrorsException", "net.settings")]
+    [InlineData("Application: a.exe\nException Info: System.InvalidOperationException: Cannot read keys", "a.exe", "System.InvalidOperationException", "net.other")]
+    public void The_error_of_a_net_program_is_found_in_any_language(string text, string app, string error, string kind)
+    {
+        Assert.Equal((app, error), AppCrashes.NetError(text));
+        Assert.Equal(kind, Meaning("e0434352", net: error));
+        Assert.Equal(kind == "net.other", Volt.Desktop.ViewModels.CrashesViewModel.MeaningOf(new("a.exe", "x", 1, DateTime.UtcNow, kind, Net: error)).Contains("InvalidOperationException", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Four_programs_without_anything_in_common_lead_to_the_memory_test()
+    {
+        AppCrashGroup G(string app, string module, string kind = "app") => new(app, module, 1, DateTime.UtcNow, kind);
+        AppCrashGroup[] three = [G("a.exe", "a.dll"), G("b.exe", "ntdll.dll", "system"), G("c.exe", "c.dll", "heap")];
+        Assert.Empty(AppCrashes.Unrelated(three));
+        Assert.Equal(4, AppCrashes.Unrelated([.. three, G("d.exe", "d.dll")]).Count);
+        Assert.Empty(AppCrashes.Unrelated([.. three, G("d.exe", "ntdll.dll", "system")])); // three places only
+        Assert.Empty(AppCrashes.Unrelated([.. three, G("d.exe", "nvwgf2umx.dll", "gpu"), G("e.exe", "RTSSHooks64.dll", "stranger")])); // these have a reason
+    }
+
     /// <summary>"Windows Explorer not responding" (superuser.com/questions/1826711): Windows notes every case, and nobody showed them.</summary>
     [Fact]
     public void Programs_that_did_not_respond_are_counted_and_named()

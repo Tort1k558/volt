@@ -244,7 +244,7 @@ if (args.Length > 0 && args[0] == "crash")
     foreach (string f in Directory.GetFiles(args[1], "*.dmp"))
     {
         var c = Volt.Windows.Crashes.CrashAnalyzer.ParseDump(f);
-        Console.WriteLine($"{Path.GetFileName(f)}: {c?.Code} {Volt.Windows.Crashes.CrashAnalyzer.Name(c?.BugCheck ?? 0)} driver={c?.ProbableDriver} stack=[{string.Join(", ", c?.StackDrivers ?? [])}]");
+        Console.WriteLine($"{Path.GetFileName(f)}: {c?.Code} {Volt.Windows.Crashes.CrashAnalyzer.Name(c?.BugCheck ?? 0)} driver={c?.ProbableDriver} stack=[{string.Join(", ", c?.StackDrivers ?? [])}]" + (c?.Hardware is { } h ? $" reported by {h.Kind} {h.Place}" : ""));
     }
     foreach (var c in Volt.Windows.Crashes.CrashAnalyzer.Read()) Console.WriteLine($"log {c.TimeUtc:u} {c.Code} {c.Source} {c.ProbableDriver}");
     return 0;

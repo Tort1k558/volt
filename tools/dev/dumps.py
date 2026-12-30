@@ -66,7 +66,7 @@ def main():
     print(len(sources), 'dumps:', dict(per))
     volt = {}
     for l in subprocess.run([cli, 'crash', str(work)], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout.splitlines():
-        if m := re.match(r'(\d+\.dmp): (\S*) .*driver=(\S*) stack=\[(.*)\]', l): volt[m[1]] = (m[2], m[3], m[4])
+        if m := re.match(r'(\d+\.dmp): (\S*) .*driver=(\S*) stack=\[(.*?)\]', l): volt[m[1]] = (m[2], m[3], m[4])
     tally = collections.Counter()
     for name, repo in sources.items():
         ms = {}
