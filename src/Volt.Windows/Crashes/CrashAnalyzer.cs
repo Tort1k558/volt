@@ -379,7 +379,13 @@ public static class CrashAnalyzer
 /// <param name="Owner">For programs that only run others (dotnet, python, java): the folder of the one they ran, or "".</param>
 /// <param name="By">The other program the faulting library belongs to, or "".</param>
 /// <param name="Net">Type of the .NET error, such as "System.IO.FileNotFoundException", or "".</param>
-public sealed record AppCrash(DateTime TimeUtc, string App, string Module, string Exception, string Owner = "", string By = "", string Net = "");
+public sealed record AppCrash(DateTime TimeUtc, string App, string Module, string Exception, string Owner = "", string By = "", string Net = "")
+{
+    /// <summary>Place in the module; the same one again means a fault in the program.</summary>
+    public string Place { get; init; } = "";
+    /// <summary>Somebody's own program under development, by its folder.</summary>
+    public bool OwnBuild { get; init; }
+}
 
 /// <summary>Program crashes grouped by program and faulting module, with the kind of module.</summary>
 public sealed record AppCrashGroup(string App, string Module, int Count, DateTime LastUtc, string ModuleKind, string Owner = "", string By = "", string Net = "")
@@ -405,12 +411,13 @@ public static class AppCrashes
                 using (e)
                 {
                     var p = e.Properties;
-                    if (p.Count < 7) continue;
+                    if (p.Count < 8) continue;
                     string app = p[0].Value?.ToString() ?? "", module = p[3].Value?.ToString() ?? "", path = p.Count > 10 ? p[10].Value?.ToString() ?? "" : "";
                     string code = p[6].Value is { } c ? (c is uint u ? $"0x{u:X8}" : c.ToString() ?? "") : "";
                     var time = e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue;
                     list.Add(new AppCrash(time, app, module, code, ProgramNames.OwnerOf(path), StrangerIn(path, module, p.Count > 11 ? p[11].Value?.ToString() ?? "" : ""),
-                        Code(code) == "E0434352" ? net.Where(n => n.App.Equals(app, StringComparison.OrdinalIgnoreCase) && (n.TimeUtc - time).Duration() < TimeSpan.FromMinutes(1)).Select(n => n.Error).FirstOrDefault() ?? "" : ""));
+                        Code(code) == "E0434352" ? net.Where(n => n.App.Equals(app, StringComparison.OrdinalIgnoreCase) && (n.TimeUtc - time).Duration() < TimeSpan.FromMinutes(1)).Select(n => n.Error).FirstOrDefault() ?? "" : "")
+                        { Place = p[7].Value?.ToString() ?? "", OwnBuild = Built(path) });
                 }
             }
         }
@@ -558,15 +565,21 @@ public static class AppCrashes
         return p[2].Equals("Common Files", StringComparison.OrdinalIgnoreCase) ? p.Length > 4 ? p[3] : "" : p[2];
     }
 
+    /// <summary>Folders in which programs lie while they are being written.</summary>
+    internal static bool Built(string path) => path.Split('\\').SkipLast(1).Any(p => p.ToLowerInvariant() is "debug" or "release" or "relwithdebinfo" or "repos" or "node_modules" or "venv" or ".venv" or "site-packages");
+
     /// <summary>
-    /// Programs that have nothing to do with each other and crash each in its own place. One faulty program is common, four at a time
-    /// are worth a look at the memory. What has a reason of its own does not count.
+    /// Programs that have nothing to do with each other and find their data damaged, each time somewhere else. That is how memory
+    /// errors look; a fault in a program strikes in the same place again. So a program that repeats itself does not count, nor
+    /// programs under development and those that only run others, and at least one must have crashed in two different places.
     /// </summary>
-    public static IReadOnlyList<string> Unrelated(IReadOnlyList<AppCrashGroup> groups)
+    public static IReadOnlyList<string> Unrelated(IEnumerable<AppCrash> crashes)
     {
-        var odd = groups.Where(g => g.ModuleKind is "app" or "system" or "heap" or "instruction").ToList();
-        var programs = odd.Select(g => g.Shown).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return programs.Count >= 4 && odd.Select(g => g.Module).Distinct(StringComparer.OrdinalIgnoreCase).Count() >= 4 ? programs : [];
+        string[] hosts = ["python.exe", "pythonw.exe", "node.exe", "dotnet.exe", "java.exe", "javaw.exe", "testhost.exe"];
+        var programs = crashes.Where(c => !c.OwnBuild && !hosts.Contains(c.App, StringComparer.OrdinalIgnoreCase) && KindOf(c) is "app" or "system" or "heap" or "instruction" && Code(c.Exception) is "C0000005" or "C0000374" or "C000001D" or "C0000096")
+            .GroupBy(c => c.App, StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.First().App, All: g.Count(), Places: g.Select(c => (c.Module.ToUpperInvariant(), c.Place)).Distinct().Count()))
+            .Where(p => p.All == p.Places).ToList();
+        return programs.Count >= 4 && programs.Any(p => p.Places >= 2) ? [.. programs.Select(p => p.Name)] : [];
     }
 
     /// <summary>

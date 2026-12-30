@@ -10,6 +10,7 @@ public sealed class CrashRecording(long id, Volt.Core.Analysis.LastMoments m)
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     private static string N(double v) => double.IsFinite(v) ? v.ToString("0", C) : "—";
     public long Id => id;
+    internal Volt.Core.Analysis.LastMoments Moments => m;
     public string Kind => m.Verdict switch { "hot" or "memory" => "bad", "calm" => "ok", _ => "none" };
     public string Badge => Loc.T("last.badge." + m.Verdict);
     public string Text => Loc.T("last." + m.Verdict);
@@ -168,7 +169,7 @@ public sealed partial class CrashesViewModel : PageViewModel
     }
 
     /// <summary>Made-up last moments for design checks.</summary>
-    public void ShowExample()
+    public void ShowExample(bool stops = false)
     {
         CrashRecording Make(double temp) => new(0, new(DateTime.UtcNow.AddHours(-2), temp, 41, 68, 84, 97, 71, 78));
         if (_all.Count == 0)
@@ -187,7 +188,18 @@ public sealed partial class CrashesViewModel : PageViewModel
             ShowUnrelated(["a", "b", "c", "d"]);
             (YearCount, AppCrashCount, AppCrashSummary) = (_all.Count, 7, Loc.F("appcrash.summary", 7, 1));
             foreach (string p in new[] { nameof(HasTopDrivers), nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
-            _facts = ReadFacts();
+            (_facts, _) = ReadFacts(new([], []));
+            BuildPlan();
+        }
+        if (stops)
+        {
+            // A PC that never shows a blue screen but goes off, freezes and loses its graphics card.
+            var now = DateTime.UtcNow;
+            _crashes = [];
+            _facts = new() { GraphicsHangs = [now.AddDays(-2), now.AddDays(-9), now.AddDays(-20)], HangStops = 1 };
+            _stops = [new(now.AddDays(-2), "button") { Clue = "gpu" }, new(now.AddDays(-4), "power"), new(now.AddDays(-6), "restart"), new(now.AddDays(-19), "restart"), new(now.AddDays(-25), "button"), new(now.AddDays(-30), "button")];
+            _moments = [new(now.AddDays(-4), 74, 62, 71, 84, 98, 61, 58) { PowerEnd = 298, PowerPeak = 312 }];
+            ShowStops(new([], _stops), []);
             BuildPlan();
         }
         _all[0] = new CrashRow(_all[0].Info, Make(63));
@@ -271,7 +283,11 @@ public sealed partial class CrashesViewModel : PageViewModel
         try
         {
             var (crashes, needsAdmin) = await Task.Run(() => (CrashAnalyzer.Read(), CrashAnalyzer.DumpsNeedAdmin()));
-            (var appGroups, _appsSince) = await Task.Run(() => (AppCrashes.Group(AppCrashes.Read(30)), AppCrashes.Since(30)));
+            (var appGroups, var unrelated, _appsSince) = await Task.Run(() =>
+            {
+                var all = AppCrashes.Read(30);
+                return (AppCrashes.Group(all), AppCrashes.Unrelated(all), AppCrashes.Since(30));
+            });
             _mostly = AppCrashes.Mostly(appGroups);
             foreach (string p in new[] { nameof(AppCrashTitle), nameof(AppCrashStat) }) Raise(p);
             AppCrashRows.Clear();
@@ -279,7 +295,7 @@ public sealed partial class CrashesViewModel : PageViewModel
             foreach (var g in appGroups.Take(10))
                 AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.Shown, g.Module.Length > 0 ? g.Module : "?", g.Count),
                     Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + MeaningOf(g), g.ModuleKind == "gpu"));
-            ShowUnrelated(AppCrashes.Unrelated(appGroups));
+            ShowUnrelated(unrelated);
             ShowHardware(await Task.Run(ReadHardware));
             AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
             _shortage = await Task.Run(() => MemoryShortages.Report(MemoryShortages.Read(), DateTime.UtcNow, MemoryShortages.LimitNow()));
@@ -296,6 +312,8 @@ public sealed partial class CrashesViewModel : PageViewModel
                         .Select(x => new StopRow(x.Stop.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop." + x.Stop.Kind), x.Recording!, x.Stop.Kind is "power" or "restart", x.Stop.TimeUtc)).ToList());
             });
             _all = rows;
+            _stops = history.Stops;
+            _moments = [.. stopRows.Where(r => r.Traceless && r.TimeUtc > DateTime.UtcNow.AddDays(-StopPlan.Days)).Select(r => r.Recording.Moments)];
             LastCrash = StopRow.Latest([.. stopRows, .. rows.Where(r => r.HasRecording).Select(r => new StopRow(r.Time, Loc.T("crash.blueScreen") + " " + r.Name, r.Recording!, false, r.Info.TimeUtc, r.Hint))], DateTime.UtcNow);
             Raise(nameof(LastCrash));
             Raise(nameof(HasLastCrash));
@@ -314,7 +332,7 @@ public sealed partial class CrashesViewModel : PageViewModel
             foreach (string p in new[] { nameof(SinceText), nameof(HasDumps), nameof(LogUnread), nameof(LogRead) }) Raise(p);
             foreach (string p in new[] { nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
             _crashes = crashes;
-            (_facts, InnocentText) = await Task.Run(() => (ReadFacts(), crashes.Count > 0 ? ReadInnocent() : ""));
+            ((_facts, _cutTests), InnocentText) = await Task.Run(() => (ReadFacts(history), crashes.Count > 0 ? ReadInnocent() : ""));
             BuildPlan();
             _loaded = true;
             FilterRows();

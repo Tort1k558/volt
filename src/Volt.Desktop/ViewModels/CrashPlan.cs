@@ -53,8 +53,10 @@ public sealed record CrashEvidenceLine(string Text, string? Hint)
 public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnlyList<CrashEvidenceLine> Evidence, IReadOnlyList<CrashStepRow> Steps)
 {
     public string Title => Loc.T($"inv.suspect.{Suspect.Id}");
-    public string Label => Loc.T(Main ? "inv.main" : "inv.also");
-    public string Kind => Main ? "bad" : "warn";
+    /// <summary>For these the log knows no culprit, and none is claimed.</summary>
+    private bool Open => Suspect.Id is "off" or "freeze";
+    public string Label => Loc.T(Open ? "inv.open" : Main ? "inv.main" : "inv.also");
+    public string Kind => Main && !Open ? "bad" : "warn";
     public string Glyph => Suspect.Id switch
     {
         "memory" => "\uE964", "driver" => "\uE90F", "storage" => "\uEDA2", "gpu" or "monitor" => "\uE7F4", "cpu" => "\uE950", _ => "\uE945",
@@ -78,11 +80,18 @@ public sealed partial class CrashesViewModel
         if (p is CrashStepRow { HasPage: true } row && Main.FindPage(row.Step.Page) is { } page) Main.Navigate(page);
     });
 
-    private CrashFacts ReadFacts()
+    private IReadOnlyList<SuddenStop> _stops = [];
+    private List<Volt.Core.Analysis.LastMoments> _moments = [];
+    private int _cutTests;
+    /// <summary>Blue screens first, then what went off or froze without one.</summary>
+    private static List<CrashSuspect> Everything(IReadOnlyList<CrashInfo> crashes, CrashFacts facts, IReadOnlyList<SuddenStop> stops, IReadOnlyList<Volt.Core.Analysis.LastMoments> moments, int cutTests) =>
+        [.. CrashInvestigator.Build(crashes, facts).Take(3), .. StopPlan.Build(stops, moments, cutTests, DateTime.UtcNow).Take(2)];
+
+    private (CrashFacts Facts, int CutTests) ReadFacts(StopHistory history)
     {
         IEnumerable<TestRun> Runs(string kind) => Services.Database.ListRuns(kind).Select(r => new TestRun(r.StartedUtc, r.Json));
-        DateTime? Changed(string prefix) => Services.Settings.CrashSteps.Where(s => s.Key.StartsWith(prefix, StringComparison.Ordinal) && s.Key != "mem.test" && s.Key != "cpu.test" && s.Key != "gpu.test").Select(s => (DateTime?)s.Value).Max();
-        var changed = new[] { Changed("mem."), Changed("cpu.") }.Max();
+        DateTime? Changed(string prefix) => Services.Settings.CrashSteps.Where(s => s.Key.StartsWith(prefix, StringComparison.Ordinal) && s.Key != "mem.test" && s.Key != "cpu.test" && s.Key != "gpu.test" && s.Key != "stop.record" && s.Key != "stop.load").Select(s => (DateTime?)s.Value).Max();
+        var changed = new[] { Changed("mem."), Changed("cpu."), Changed("stop.") }.Max();
         var tests = TestHistory.Read(Runs(StressViewModel.RunKind), Runs(MemoryViewModel.MemoryRunKind), changed);
         long gpuErrors = 0;
         foreach (var run in Runs(GpuStressPanel.RunKind).Where(r => Changed("gpu.") is not { } at || r.StartedUtc >= at))
@@ -93,19 +102,23 @@ public sealed partial class CrashesViewModel
                     if (json.RootElement.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number) gpuErrors += e.GetInt64();
             }
             catch (JsonException) { }
-        return new CrashFacts
+        var since = DateTime.UtcNow.AddDays(-StopPlan.Days);
+        return (new CrashFacts
         {
+            GraphicsHangs = [.. history.Hangs.Where(t => t > since)], HangStops = history.Stops.Count(s => s.Clue == "gpu" && s.TimeUtc > since),
             Memory = MemoryModules.Read(), ToolDrivers = CrashInvestigator.RunningToolDrivers(), HibernationEnabled = HibernationTweak.Enabled(),
             Dumps = CrashInvestigator.DumpCount(), TestErrors = tests.MemoryErrors, CpuTestErrors = tests.CpuErrors, LastTestUtc = tests.LastPassUtc, GpuTestErrors = gpuErrors, SystemDriveErrors = DiskErrors.OfSystemDrive(), Behind = PciDevices.Behind,
-        };
+        }, tests.CutUtc.Count(t => t > since));
     }
 
     /// <summary>Suspects with evidence for the report, without the page.</summary>
     internal List<CrashSuspectCard> Investigate(List<CrashInfo> crashes)
     {
         var culture = Loc.Instance.Localizer.Culture;
-        if (crashes.Count == 0) return [];
-        return CrashInvestigator.Build(crashes, ReadFacts()).Take(3).Select((s, i) => new CrashSuspectCard(s, i == 0, s.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList(), [])).ToList();
+        var history = StopHistory.Read();
+        if (crashes.Count + history.Stops.Count + history.Hangs.Count == 0) return [];
+        var (facts, cut) = ReadFacts(history);
+        return Everything(crashes, facts, history.Stops, [], cut).Select((s, i) => new CrashSuspectCard(s, i == 0, s.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList(), [])).ToList();
     }
 
     private string ReadInnocent()
@@ -127,13 +140,13 @@ public sealed partial class CrashesViewModel
         Suspects.Clear();
         int number = 1;
         var used = new HashSet<string>();
-        foreach (var suspect in CrashInvestigator.Build(_crashes, _facts).Take(3))
+        foreach (var suspect in Everything(_crashes, _facts, _stops, _moments, _cutTests))
         {
             var steps = new List<CrashStepRow>();
             foreach (var step in suspect.Steps.Where(s => used.Add(s.Id)))
             {
                 DateTime? done = marks.TryGetValue(step.Id, out var at) ? at : null;
-                var outcome = step.Change && done is { } changed ? CrashInvestigator.Judge(_crashes.Select(c => c.TimeUtc), changed, now) : null;
+                var outcome = step.Change && done is { } changed ? CrashInvestigator.Judge(suspect.TimesUtc ?? _crashes.Select(c => c.TimeUtc), changed, now) : null;
                 steps.Add(new CrashStepRow(number++, step, done, outcome, this));
             }
             var evidence = suspect.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList();
