@@ -57,6 +57,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
         CopyCommand = new RelayCommand(Copy, () => _result is not null);
         LongCommand = new RelayCommand(() => _ = WriteLongAsync(), () => StartCommand.CanExecute(null));
         CleanCommand = new RelayCommand(() => _ = CleanAsync(), () => !Running && Drive is not null);
+        CleanTestCommand = new RelayCommand(() => _ = CleanTestAsync(), () => !Running && Drive is not null);
     }
 
     public RelayCommand StartCommand { get; }
@@ -65,27 +66,28 @@ public sealed class DiskSpeedViewModel : PageViewModel
     public RelayCommand SizeCommand { get; }
     public RelayCommand LongCommand { get; }
     public RelayCommand CleanCommand { get; }
+    public RelayCommand CleanTestCommand { get; }
 
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     public List<SpeedDrive> Drives { get; private set; } = [];
-    public SpeedDrive? Drive { get => _drive; set { if (value is null || !Set(ref _drive, value)) return; _capacity = null; _long = null; _samples = null; RaiseSize(); RaiseLong(); CommandManager.InvalidateRequerySuggested(); } }
+    public SpeedDrive? Drive { get => _drive; set { if (value is null || !Set(ref _drive, value)) return; _capacity = null; _long = null; _samples = null; (_left, _leftTest) = (0, 0); RaiseSize(); RaiseLong(); CommandManager.InvalidateRequerySuggested(); _ = LookForLeftAsync(); } }
 
     // ---- is a stick as large as it says? ----
     private CapacityResult? _capacity;
     public bool HasStick => Drive?.Stick == true;
     public bool HasCapacity => _capacity is not null;
-    public string CapacityKind => _capacity?.Verdict switch { "ok" or "seen-ok" => "ok", "forged" or "seen-forged" => "bad", _ => "warn" };
+    public string CapacityKind => _capacity?.Verdict switch { "ok" or "seen-ok" => "ok", "forged" => "bad", _ => "warn" }; // who only reads files cannot know why they are spoiled
     public string CapacityTitle => _capacity is not { } c ? "" : c.Verdict switch
     {
         "ok" => Loc.F("ds.size.ok", ValueFormatter.Bytes(c.Claimed, C)),
         "forged" => Loc.F("ds.size.forged", ValueFormatter.Bytes(c.Good, C), ValueFormatter.Bytes(c.Claimed, C)),
         "seen-ok" => Loc.F("ds.size.seen-ok", c.Marks),
-        "seen-forged" => Loc.F("ds.size.seen-forged", ValueFormatter.Bytes(c.Good, C)),
+        "seen-forged" => Loc.F("ds.size.seen-forged", ValueFormatter.Bytes(c.Good, C), c.Failed, c.Marks),
         "seen-broken" => Loc.F("ds.size.seen-broken", c.Failed),
         _ => Loc.T("ds.size.broken"),
     };
     public string CapacityText => _capacity is not { } c ? "" : c.Verdict == "ok" ? Loc.F("ds.size.ok.text", c.Marks) : c.Verdict == "seen-ok" ? Loc.F("ds.size.seen-ok.text", ValueFormatter.Bytes(c.Good, C)) : Loc.F($"ds.size.{c.Verdict}.text", c.Failed, c.Marks, Safe(c.Good));
-    private void RaiseSize() { foreach (string p in new[] { nameof(HasStick), nameof(HasCapacity), nameof(CapacityKind), nameof(CapacityTitle), nameof(CapacityText), nameof(LeftText), nameof(HasLeft) }) Raise(p); }
+    private void RaiseSize() { foreach (string p in new[] { nameof(HasStick), nameof(HasCapacity), nameof(CapacityKind), nameof(CapacityTitle), nameof(CapacityText), nameof(LeftText), nameof(HasLeft), nameof(LeftTestText), nameof(HasLeftTest) }) Raise(p); }
 
     /// <summary>A twentieth less than what came back, in whole gigabytes as Windows counts them: the true end lies a little behind the last good mark.</summary>
     internal static string Safe(long good) => ((long)(good * 0.95) >> 30).ToString(C);
@@ -101,14 +103,51 @@ public sealed class DiskSpeedViewModel : PageViewModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = Loc.F("ds.failed", ex.Message); }
         await LookForLeftAsync();
     }
-    private async Task LookForLeftAsync()
+
+    // ---- and a test file ----
+    private long _leftTest;
+    public bool HasLeftTest => _leftTest > 0 && !Running;
+    public string LeftTestText => _leftTest > 0 ? Loc.F("ds.left.test", ValueFormatter.Bytes(_leftTest, C)) : "";
+    internal async Task CleanTestAsync()
+    {
+        if (Drive is not { } drive) return;
+        await Task.Run(() => DiskSpeed.CleanUp(FolderOn(drive)));
+        await LookForLeftAsync();
+        Status = Loc.T(_leftTest == 0 ? "ds.left.deleted" : "ds.left.held");
+    }
+
+    /// <summary>The drive that went away in the middle of a test; when it is back, what the test has left there is looked for.</summary>
+    private string? _lost;
+    private string _letters = "";
+    private int _ticks;
+    private bool _looking;
+    public override void OnTick()
+    {
+        if (Running || _looking) return;
+        string letters = string.Concat(Directory.GetLogicalDrives());
+        bool changed = _letters.Length > 0 && letters != _letters;
+        _letters = letters;
+        if (changed) _ = LoadAsync(quiet: true);
+        else if (_lost is { } lost && ++_ticks % 3 == 0) _ = AskAgainAsync(lost); // a card reader keeps its letter without a card
+    }
+    private async Task AskAgainAsync(string letter)
+    {
+        _looking = true;
+        try { if (await Task.Run(() => { try { return new DriveInfo(letter).IsReady; } catch (Exception) { return false; } })) await LoadAsync(quiet: true); }
+        finally { _looking = false; }
+    }
+
+    internal async Task LookForLeftAsync()
     {
         var drive = Drive;
-        long left = drive is { Stick: true } ? await Task.Run(() => RealCapacity.LeftBehind(drive.Letter + "\\")) : 0;
-        if (drive != Drive) return;
-        _left = left;
+        if (drive is null) return;
+        var (marks, test) = await Task.Run(() => LeftOn(drive));
+        if (drive != Drive || Running) return;
+        (_left, _leftTest) = (marks, test);
         RaiseSize();
     }
+
+    private (long Marks, long Test) LeftOn(SpeedDrive drive) => (drive.Stick ? RealCapacity.LeftBehind(drive.Letter + "\\") : 0, DiskSpeed.LeftBehind(FolderOn(drive)));
 
     // ---- does a large copy stay fast? ----
     private LongWriteResult? _long;
@@ -141,7 +180,8 @@ public sealed class DiskSpeedViewModel : PageViewModel
     internal async Task WriteLongAsync()
     {
         if (Drive is not { } drive || Running) return;
-        long size = LongWrite.SizeFor(new DriveInfo(drive.Letter).AvailableFreeSpace, drive.FileSystem);
+        if (FreeOn(drive) is not { } free) { Status = Loc.T("ds.lost"); return; }
+        long size = LongWrite.SizeFor(free, drive.FileSystem);
         if (size == 0) { Status = LongText; return; }
         using var source = new CancellationTokenSource();
         _run = source;
@@ -161,30 +201,43 @@ public sealed class DiskSpeedViewModel : PageViewModel
             Status = "";
         }
         catch (OperationCanceledException) { Status = Loc.T("ds.stopped"); }
-        catch (Exception ex) { Status = Failed(drive, ex); }
+        catch (Exception ex) { Status = Failed(drive, ex, size); }
         finally
         {
             _run = null;
             RaiseAll();
             CommandManager.InvalidateRequerySuggested();
         }
+        await LookForLeftAsync();
+    }
+
+    /// <summary>Null when the drive has gone since the page has listed it.</summary>
+    private static long? FreeOn(SpeedDrive drive)
+    {
+        try { return new DriveInfo(drive.Letter).AvailableFreeSpace; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>On the system drive ordinary users may only write to their own folders.</summary>
-    private static T InFolder<T>(SpeedDrive drive, Func<string, T> work)
+    internal string Temp { get; init; } = Path.GetTempPath();
+    private bool Own(SpeedDrive drive) => !Temp.StartsWith(drive.Letter, StringComparison.OrdinalIgnoreCase);
+    private string FolderOn(SpeedDrive drive) => Own(drive) ? $@"{drive.Letter}\{DiskSpeed.Folder}" : Temp;
+    private T InFolder<T>(SpeedDrive drive, Func<string, T> work)
     {
-        bool own = !Path.GetTempPath().StartsWith(drive.Letter, StringComparison.OrdinalIgnoreCase);
-        string folder = own ? drive.Letter + @"\VoltDiskTest" : Path.GetTempPath();
+        bool own = Own(drive);
+        string folder = FolderOn(drive);
         try { return work(folder); }
         finally { if (own) try { Directory.Delete(folder); } catch (IOException) { /* not empty: not ours alone */ } catch (UnauthorizedAccessException) { } }
     }
 
     /// <summary>An error number says little to somebody whose cable has slipped.</summary>
-    private static string Failed(SpeedDrive drive, Exception ex)
+    /// <param name="file">Size of a test file that may be left on the drive; 0 when there was none.</param>
+    private string Failed(SpeedDrive drive, Exception ex, long file = 0)
     {
         bool gone = ex is DriveLostException;
         if (!gone) try { gone = !new DriveInfo(drive.Letter).IsReady; } catch (Exception) { /* then the error itself is shown */ }
-        return gone ? Loc.T("ds.lost") : Loc.F("ds.failed", ex.Message);
+        if (!gone) return Loc.F("ds.failed", ex.Message);
+        _lost = drive.Letter;
+        return file > 0 ? Loc.F("ds.lost.file", ValueFormatter.Bytes(file, C)) : Loc.T("ds.lost");
     }
 
     /// <summary>What an NVMe drive tells about its heat; null for others and without administrator rights.</summary>
@@ -323,13 +376,15 @@ public sealed class DiskSpeedViewModel : PageViewModel
 
     public override void OnShown() { if (!Running) _ = LoadAsync(); }
 
-    private async Task LoadAsync()
+    /// <param name="quiet">A drive came or went while the page is open: results on it stay.</param>
+    internal async Task LoadAsync(bool quiet = false)
     {
-        var drives = await Task.Run(() =>
+        string? lost = _lost;
+        var (drives, back) = await Task.Run(() =>
         {
             List<DiskDetail> disks;
             try { disks = DiskDetails.Read(); } catch (Exception) { disks = []; }
-            return DriveInfo.GetDrives().Where(d => d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady).Select(d =>
+            var all = DriveInfo.GetDrives().Where(d => d.DriveType is DriveType.Fixed or DriveType.Removable && d.IsReady).Select(d =>
             {
                 string letter = d.Name[..2];
                 var disk = disks.FirstOrDefault(x => x.Volumes.Any(v => v.StartsWith(letter, StringComparison.OrdinalIgnoreCase)));
@@ -342,11 +397,23 @@ public sealed class DiskSpeedViewModel : PageViewModel
                     Ailing = disk is not null && DiskVerdict.Of(disk) is { Level: HealthLevel.Warning or HealthLevel.Problem, Settled: false },
                 };
             }).ToList();
+            // It may have got another letter.
+            return (all, lost is null ? null : all.FirstOrDefault(d => LeftOn(d) is var (marks, test) && marks + test > 0));
         });
         if (Running) return;
-        string? keep = Drive?.Letter;
+        if (lost is not null && (back is not null || drives.Exists(d => d.Letter == lost))) _lost = null;
+        _letters = string.Concat(Directory.GetLogicalDrives());
+        var former = Drive;
+        string? keep = back?.Letter ?? former?.Letter;
         Drives = drives;
         Raise(nameof(Drives));
+        if (quiet && former is not null && keep == former.Letter && drives.Find(d => d.Letter == keep && d.Model == former.Model && d.Total == former.Total) is { } still)
+        {
+            _drive = still;
+            Raise(nameof(Drive));
+            await LookForLeftAsync();
+            return;
+        }
         _drive = null;
         Drive = Drives.FirstOrDefault(d => d.Letter == keep) ?? Drives.FirstOrDefault(d => d.Letter == Environment.SystemDirectory[..2]) ?? Drives.FirstOrDefault();
         Select();
@@ -357,7 +424,8 @@ public sealed class DiskSpeedViewModel : PageViewModel
     {
         if (Drive is not { } drive) return;
         long size = SizeIndex == 1 ? 4L << 30 : 1L << 30;
-        if (new DriveInfo(drive.Letter).AvailableFreeSpace < size + DiskSpeedOptions.Reserve) { Status = Loc.F("ds.space", ValueFormatter.Bytes(size + DiskSpeedOptions.Reserve, C)); return; }
+        if (FreeOn(drive) is not { } free) { Status = Loc.T("ds.lost"); return; }
+        if (free < size + DiskSpeedOptions.Reserve) { Status = Loc.F("ds.space", ValueFormatter.Bytes(size + DiskSpeedOptions.Reserve, C)); return; }
         using var source = new CancellationTokenSource();
         _run = source;
         _result = null;
@@ -383,7 +451,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
             try { Services.Database.SaveRun(RunKind, started, $"{drive.Model} {drive.Letter}", JsonSerializer.Serialize(new Stored(drive.Model, drive.Letter, _result))); } catch (Exception) { /* history is optional */ }
         }
         catch (OperationCanceledException) { Status = Loc.T("ds.stopped"); }
-        catch (Exception ex) { Status = Failed(drive, ex); }
+        catch (Exception ex) { Status = Failed(drive, ex, size); }
         finally
         {
             _run = null;
@@ -391,6 +459,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
             RaiseAll();
             CommandManager.InvalidateRequerySuggested();
         }
+        await LookForLeftAsync();
     }
 
     private static string PaceOf(int number)

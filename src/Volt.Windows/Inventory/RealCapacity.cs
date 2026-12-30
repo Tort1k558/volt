@@ -31,10 +31,11 @@ public static partial class RealCapacity
     /// Always a power of two: forged drives mostly drop the upper bits of an address, and then a mark far behind falls exactly
     /// on one in front instead of somewhere between two of them, where nobody would notice.
     /// </summary>
-    internal static long StepFor(long bytes)
+    /// <param name="unit">The smallest piece of room a file can take there.</param>
+    internal static long StepFor(long bytes, long unit = Mark)
     {
         long step = 16L << 20;
-        while (bytes / step > 256) step *= 2;
+        while (bytes / step > 256 || step < unit * 2) step *= 2;
         return step;
     }
 
@@ -83,7 +84,9 @@ public static partial class RealCapacity
         try
         {
             var drive = new DriveInfo(root);
-            long step = StepFor(drive.TotalSize), last = 0;
+            // exFAT may be formatted with clusters of up to 32 MB. A mark takes a whole one, and counted as 1 MB it pushed all others out
+            // of their distance, so that a forged drive could pass.
+            long unit = Math.Max(Mark, ClusterOf(root)), step = StepFor(drive.TotalSize, unit), last = 0, largest = LargestFile / unit * unit, reserve = Math.Max(Reserve, unit * 2);
             var marks = new List<(long Place, SafeFileHandle File)>();
             // Everything is deleted by closing it, also when Volt ends in the middle. Not one byte of the room between is written.
             SafeFileHandle Make(long length)
@@ -96,10 +99,10 @@ public static partial class RealCapacity
             while (true)
             {
                 token.ThrowIfCancellationRequested();
-                bool more = drive.AvailableFreeSpace > step + Reserve;
+                bool more = drive.AvailableFreeSpace > step + reserve;
                 // The last mark lies at the very end, wherever that is.
-                long gap = more ? step - Mark : drive.AvailableFreeSpace - Reserve - Mark;
-                for (long left = gap; marks.Count > 0 && left > 0; left -= LargestFile) Make(Math.Min(left, LargestFile));
+                long gap = more ? step - unit : drive.AvailableFreeSpace - reserve - unit;
+                for (long left = gap; marks.Count > 0 && left > 0; left -= largest) Make(Math.Min(left, largest));
                 if (marks.Count > 0 && !more && gap <= 0) break;
                 var mark = Make(Mark);
                 last = PlaceOf(mark, root) ?? (marks.Count == 0 ? 0 : last + step);
@@ -155,7 +158,14 @@ public static partial class RealCapacity
                 }
                 progress?.Invoke(0.5 + (i + 1) * 0.5 / places.Count);
             }
-            return Judge(places, good, claimed);
+            var result = Judge(places, good, claimed);
+            if (result.Verdict != "forged") return result;
+            // A worn drive that stops answering in the middle also loses everything from one place on. A forged one still has its beginning.
+            Fill(expected, run, 0);
+            data.Clear();
+            bool answers;
+            try { read(0, data); answers = data.SequenceEqual(expected); } catch (IOException) { StillThere(); answers = false; }
+            return answers ? result : result with { Verdict = "broken" };
         }
         finally { NativeMemory.AlignedFree(memory); }
     }
@@ -187,6 +197,8 @@ public static partial class RealCapacity
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetDiskFreeSpaceW(string root, out uint sectors, out uint bytes, out uint free, out uint total);
+
+    private static long ClusterOf(string root) => GetDiskFreeSpaceW(root, out uint sectors, out uint bytes, out _, out _) ? (long)sectors * bytes : 0;
 
     /// <summary>Where a file begins on the volume; needs no administrator rights.</summary>
     private static long? PlaceOf(SafeFileHandle file, string root)

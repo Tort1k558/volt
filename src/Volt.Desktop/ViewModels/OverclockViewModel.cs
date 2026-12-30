@@ -132,8 +132,22 @@ public sealed class OverclockViewModel : PageViewModel
         catch (Exception) { return null; }
     }
 
-    private static string? Lost(AppServices services, AmdTuningState? now) => services.Settings.GpuTuned is not { } saved || now is null ? null
-        : TuningLoss.Judge(saved, now, DriverOf(services.Snapshot(), saved.Card), now.AtFactory ? LastCrash() : null);
+    private static string? Lost(AppServices services, AmdTuningState? now)
+    {
+        if (services.Settings.GpuTuned is not { } saved || now is null) return null;
+        string driver = DriverOf(services.Snapshot(), saved.Card);
+        if (now.AtFactory) return TuningLoss.Judge(saved, now, driver, LastCrash());
+        var after = TuningLoss.After(saved, now, driver, DateTime.UtcNow);
+        // The settings belong to the thread of the window, and this one comes from the checks in the background.
+        if (!ReferenceEquals(after, saved))
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                if (!ReferenceEquals(services.Settings.GpuTuned, saved)) return; // applied or reset meanwhile
+                services.Settings.GpuTuned = after;
+                services.Settings.Save();
+            });
+        return null;
+    }
 
     /// <summary>For the health check, so that it is noticed without opening the page. The card is only asked when something was set through Volt.</summary>
     internal static IEnumerable<Volt.Windows.Inventory.HealthItem> LossCheck(AppServices services)
