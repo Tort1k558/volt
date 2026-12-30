@@ -385,7 +385,9 @@ public static partial class FileCheck
     /// <summary>Samsung: blocks with a name each, and behind them a list that says how far back every one of them begins.</summary>
     private static long? Samsung(Reader r, long end)
     {
-        if (r.UInt(end) >> 24 != 0x0A || r[end] != 0 || r[end + 1] != 0 || r.UInt(end + 4) is 0 or > 64 || !char.IsAsciiLetter((char)r[end + 8])) return null;
+        // Two zeros, the kind, the length of the name and the name.
+        long letters = r.UInt(end + 4);
+        if (r[end] != 0 || r[end + 1] != 0 || letters is < 3 or > 64 || !r.Text(end + 8, (int)letters).All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or ' ' or '-')) return null;
         const long farthest = 256L << 20;
         for (long at = end; (at = r.Find("SEFH"u8, at, Math.Min(r.Length, end + farthest))) >= 0; at += 4)
         {

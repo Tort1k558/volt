@@ -18,9 +18,10 @@ public class BehindPhotoTests
     private static byte[] Film(int content = 20_000) =>
         [.. Big(20), .. "ftypmp42"u8, .. Big(0), .. "isom"u8, .. Big(16), .. "moov"u8, .. new byte[8], .. Big((uint)content + 8), .. "mdat"u8, .. Noise(content, 2)];
 
-    private static byte[] Samsung(string name, byte[] data)
+    /// <param name="kind">0x0A30 = moving photo, 0x0840 = a photo with the focus chosen later.</param>
+    private static byte[] Samsung(string name, byte[] data, ushort kind = 0x0A30)
     {
-        byte[] block = [0, 0, 0x30, 0x0A, .. Little((uint)name.Length), .. Encoding.ASCII.GetBytes(name), .. data];
+        byte[] block = [0, 0, (byte)kind, (byte)(kind >> 8), .. Little((uint)name.Length), .. Encoding.ASCII.GetBytes(name), .. data];
         return [.. block, .. "SEFH"u8, .. Little(106), .. Little(1), 0, 0, 0x30, 0x0A, .. Little((uint)block.Length), .. Little((uint)block.Length), .. Little(24), .. "SEFT"u8];
     }
 
@@ -32,6 +33,8 @@ public class BehindPhotoTests
         byte[] google = [.. Photo(), .. Film()], samsung = [.. Photo(), .. Samsung("MotionPhoto_Data", Film())];
         Assert.Equal(google.Length, Found(google));
         Assert.Equal(samsung.Length, Found(samsung));
+        byte[] focus = [.. Photo(), .. Samsung("FocusShot_Meta_Info", Photo(), 0x0840)];
+        Assert.Equal(focus.Length, Found(focus));
         Assert.Equal(Photo().Length, Found(Photo()));
         Assert.True(FileCheck.Complete("jpg", new MemoryStream(samsung)));
     }
