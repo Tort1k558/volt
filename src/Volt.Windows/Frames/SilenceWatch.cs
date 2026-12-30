@@ -13,6 +13,25 @@ internal sealed class SilenceWatch
     /// <summary>True while frames are not followed to the screen.</summary>
     public bool Plain { get; private set; }
 
+    internal const double Quiet = 60, Longest = 600;
+    private double _quiet = Quiet;
+
+    /// <summary>Frames arrive: the next silence is looked at soon again.</summary>
+    public void Works() => _quiet = Quiet;
+
+    /// <summary>
+    /// PresentMon sometimes goes on running and tells of no frame any more, after the monitor was off for example (CapFrameX #395); only a
+    /// new start helps. But where nothing moves on the screen there is nothing to tell, so it is tried less and less often.
+    /// </summary>
+    /// <param name="seconds">Since the last frame, or since the last start when that was later.</param>
+    /// <returns>True when it has to be started anew, in the way that has worked.</returns>
+    public bool Stalled(double seconds)
+    {
+        if (seconds < _quiet) return false;
+        _quiet = Math.Min(_quiet * 2, Longest);
+        return true;
+    }
+
     /// <summary>Takes the last switch back.</summary>
     public void Keep() => Plain = !Plain;
 
