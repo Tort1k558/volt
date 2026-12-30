@@ -84,7 +84,7 @@
                             <DataGridTextColumn Header="A" Binding="{Binding A}" Width="62"/>
                             <DataGridTextColumn Header="B" Binding="{Binding B}" Width="62"/>
                             <DataGridTextColumn Header="B − A" Binding="{Binding Delta}" Width="124"/>
-                            <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="86"/>
+                            <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="100"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <Border Style="{StaticResource Card}" Padding="4" Margin="0">
