@@ -46,7 +46,7 @@
             <DockPanel Margin="0,6,0,8">
                 <ProgressBar DockPanel.Dock="Right" Value="{Binding ProgressValue, Mode=OneWay}" Maximum="100" Width="220" Height="6" VerticalAlignment="Center"
                              Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
-                <TextBlock Text="{Binding Progress}" Style="{StaticResource Body}" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Progress}" Style="{StaticResource Body}" VerticalAlignment="Center" Visibility="{Binding Progress, Converter={StaticResource Visible}}"/>
             </DockPanel>
         </StackPanel>
 

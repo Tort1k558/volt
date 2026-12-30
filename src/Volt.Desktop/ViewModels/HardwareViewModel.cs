@@ -6,8 +6,8 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record SlotTile(string Name, string Value, bool Occupied);
-public sealed record PropertyGroup(string Title, List<InfoRow> Rows);
+public sealed record SlotTile(string Name, string Value, bool Occupied) : SpokenRecord;
+public sealed record PropertyGroup(string Title, List<InfoRow> Rows) : SpokenRecord;
 
 public sealed partial class SystemViewModel
 {

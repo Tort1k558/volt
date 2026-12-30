@@ -39,7 +39,7 @@ public sealed class CrashStepRow(int number, CrashStep step, DateTime? doneUtc, 
 }
 
 /// <param name="Hint">Codes and addresses for those who look them up, shown when the mouse rests on the line; null when there are none.</param>
-public sealed record CrashEvidenceLine(string Text, string? Hint)
+public sealed record CrashEvidenceLine(string Text, string? Hint) : SpokenRecord
 {
     public static CrashEvidenceLine Of(CrashEvidence e, CultureInfo culture)
     {
@@ -50,7 +50,7 @@ public sealed record CrashEvidenceLine(string Text, string? Hint)
     }
 }
 
-public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnlyList<CrashEvidenceLine> Evidence, IReadOnlyList<CrashStepRow> Steps)
+public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnlyList<CrashEvidenceLine> Evidence, IReadOnlyList<CrashStepRow> Steps) : SpokenRecord
 {
     public string Title => Loc.T($"inv.suspect.{Suspect.Id}");
     /// <summary>For these the log knows no culprit, and none is claimed.</summary>

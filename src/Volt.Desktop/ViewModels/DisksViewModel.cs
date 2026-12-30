@@ -112,7 +112,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             return rows;
         }
     }
-    public sealed record Stat(string Label, string Value, string? Hint = null);
+    public sealed record Stat(string Label, string Value, string? Hint = null) : SpokenRecord;
     /// <summary>Remaining life in percent when the drive reports wear; otherwise the ring is full and only its colour speaks.</summary>
     public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : OnlyWindows || Verdict.Level is HealthLevel.NotChecked ? 0 : 100;
     public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol;
@@ -155,10 +155,10 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
 }
 
 /// <summary>What keeps one drive busy, in words.</summary>
-public sealed class DiskBusyCard(DiskLoad load, DiskDetail? disk, string? foreignDriver = null)
+public sealed class DiskBusyCard(DiskLoad load, DiskDetail? disk, string? foreignDriver = null) : SpokenItem
 {
     private static CultureInfo C => Loc.Instance.Localizer.Culture;
-    public sealed record User(string Name, string Share, string Folder);
+    public sealed record User(string Name, string Share, string Folder) : SpokenRecord;
     public string Title => Loc.F("dbusy.drive", disk is null ? $"#{load.Disk}" : disk.Volumes.Count > 0 ? string.Join(" ", disk.Volumes) : disk.Model, (load.Busy * 100).ToString("0", C), ValueFormatter.Bytes((long)load.BytesPerSecond, C));
     public List<User> Users => load.Users.Where(u => u.Share >= 0.05).Take(4).Select(u =>
         new User(FreezeReport.Friendly(u.Name.Length == 0 || u.Name is "System" ? u.Name : u.Name + ".exe") + (u.Processes > 1 ? $" × {u.Processes}" : ""), $"{(u.Share * 100).ToString("0", C)} %", u.Folder)).ToList();

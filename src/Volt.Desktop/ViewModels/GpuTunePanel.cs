@@ -10,7 +10,7 @@ using Volt.Gpu;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record TuneFigure(string Label, string Before, string After, string Change, string Kind);
+public sealed record TuneFigure(string Label, string Before, string After, string Change, string Kind) : SpokenRecord;
 
 /// <summary>"Cooler and quieter": the automatic undervolt of the graphics card.</summary>
 public sealed class GpuTunePanel : ObservableObject

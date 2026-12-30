@@ -22,7 +22,7 @@ public sealed class CrashRecording(long id, Volt.Core.Analysis.LastMoments m)
     public string PowerAdvice => m.PowerVerdict is { Length: > 0 } p ? Loc.T("last.power." + p) : "";
 }
 
-public sealed record StopGroup(string Kind, int Count, string Dates)
+public sealed record StopGroup(string Kind, int Count, string Dates) : SpokenRecord
 {
     public string Title => Loc.T("stop." + Kind);
     public string Advice => Loc.T($"stop.{Kind}.advice");
@@ -31,7 +31,7 @@ public sealed record StopGroup(string Kind, int Count, string Dates)
 
 /// <param name="Traceless">Neither the button nor a shutdown: here the power supply is a suspect.</param>
 /// <param name="Hint">What a stop code usually means; "" for a stop without one.</param>
-public sealed record StopRow(string Time, string What, CrashRecording Recording, bool Traceless, DateTime TimeUtc = default, string Hint = "")
+public sealed record StopRow(string Time, string What, CrashRecording Recording, bool Traceless, DateTime TimeUtc = default, string Hint = "") : SpokenRecord
 {
     /// <summary>Fresh enough to be the reason why somebody opens this page.</summary>
     public const int RecentDays = 7;
@@ -41,7 +41,7 @@ public sealed record StopRow(string Time, string What, CrashRecording Recording,
     public string PowerAdvice => Traceless ? Recording.PowerAdvice : "";
 }
 
-public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
+public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null) : SpokenItem
 {
     public CrashRecording? Recording => recording;
     public bool HasRecording => recording is not null;
@@ -62,7 +62,7 @@ public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
 
 /// <summary>Who reported hardware errors, how often, and what to do.</summary>
 /// <param name="again">The same advice stands above already.</param>
-public sealed class HardwareRow(HardwareErrorGroup g, IReadOnlyList<string> devices, bool again = false)
+public sealed class HardwareRow(HardwareErrorGroup g, IReadOnlyList<string> devices, bool again = false) : SpokenItem
 {
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     private string Key => g.Kind.Length > 0 ? g.Kind : "unknown";
@@ -235,7 +235,7 @@ public sealed partial class CrashesViewModel : PageViewModel
     public RelayCommand OpenPageFileCommand => _openPageFile ??= new RelayCommand(() => Main.Navigate(Main.Optimization));
     private static string Gb(long bytes) => (bytes / (double)(1L << 30)).ToString("0", Loc.Instance.Localizer.Culture);
 
-    public sealed record AppCrashRow(string Title, string Detail, bool IsGpu);
+    public sealed record AppCrashRow(string Title, string Detail, bool IsGpu) : SpokenRecord;
     /// <summary>What a crash of a program means, and what to do.</summary>
     internal static string MeaningOf(AppCrashGroup g) => g.ModuleKind == "instruction" && System.Runtime.Intrinsics.X86.X86Base.IsSupported && !System.Runtime.Intrinsics.X86.Avx2.IsSupported ? Loc.T("appcrash.kind.instruction.old")
         : Loc.F("appcrash.kind." + g.ModuleKind, g.By, g.Net[(g.Net.LastIndexOf('.') + 1)..]);

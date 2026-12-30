@@ -6,7 +6,7 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
+public sealed class StutterRow(StutterFinding finding, SessionEvent? ev) : SpokenItem
 {
     public SessionEvent? Event => ev;
     public string Time => ValueFormatter.Duration((long)finding.OffsetMs);
@@ -18,7 +18,7 @@ public sealed class StutterRow(StutterFinding finding, SessionEvent? ev)
 }
 
 /// <summary>"Why did it stutter": the answer for a whole recording, in words.</summary>
-public sealed record CaughtRow(string Count, string Text, string Kind);
+public sealed record CaughtRow(string Count, string Text, string Kind) : SpokenRecord;
 
 public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEvent> events, BottleneckResult limits, IReadOnlyList<Volt.Storage.VoltDatabase.FreezeRow> freezes, IReadOnlyList<GpuUser>? gpuUsers = null, WrongCard? wrongCard = null)
 {

@@ -6,7 +6,7 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class HealthRow(HealthItem item)
+public sealed class HealthRow(HealthItem item) : SpokenItem
 {
     public string? Destination => Item.Key switch
     {

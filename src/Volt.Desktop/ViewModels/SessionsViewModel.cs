@@ -69,7 +69,7 @@ public sealed record GameFilter(string? App, string Title)
     public override string ToString() => Title;
 }
 
-public sealed class EventItem(SessionEvent ev, string title, string time, string severity, string message, string next, string limits)
+public sealed class EventItem(SessionEvent ev, string title, string time, string severity, string message, string next, string limits) : SpokenItem
 {
     public SessionEvent Event { get; } = ev;
     public string Title { get; } = title;
@@ -86,7 +86,7 @@ public sealed class EventItem(SessionEvent ev, string title, string time, string
     public string Glyph => Event.Kind == EventKind.Marker ? "\uE7C1" : Event.Severity switch { Core.Model.Severity.Critical => "\uE783", Core.Model.Severity.Warning => "\uE7BA", _ => "\uE946" };
 }
 
-public sealed class CheckItem(string name, string state, string symbol)
+public sealed class CheckItem(string name, string state, string symbol) : SpokenItem
 {
     public string Kind => Symbol switch { "✓" => "ok", "⚠" => "warn", _ => "none" };
     public string Name { get; } = name;
@@ -95,7 +95,7 @@ public sealed class CheckItem(string name, string state, string symbol)
 }
 
 /// <summary>A run measured with the key while playing.</summary>
-public sealed class RunItem(MeasuredRun run, FrameStatistics stats)
+public sealed class RunItem(MeasuredRun run, FrameStatistics stats) : SpokenItem
 {
     public string Name => Loc.F("testrun.name", run.Number);
     public string Time => $"{ValueFormatter.Duration(run.FromMs)} – {ValueFormatter.Duration(run.ToMs)}";

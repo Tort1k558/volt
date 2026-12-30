@@ -1,11 +1,12 @@
 using System.Collections;
 using System.Windows;
 using System.Windows.Media;
+using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.Controls;
 
 /// <summary>One part of a <see cref="ShareBar"/>: label, share 0..1 and a brush resource key (for example "Line0Brush").</summary>
-public sealed record ShareSegment(string Label, double Share, string BrushKey)
+public sealed record ShareSegment(string Label, double Share, string BrushKey) : SpokenRecord
 {
     public string Percent => $"{Share * 100:0} %";
 }

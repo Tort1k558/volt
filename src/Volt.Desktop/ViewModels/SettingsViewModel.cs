@@ -196,7 +196,7 @@ public sealed class SettingsViewModel : PageViewModel
 
 
     public sealed record MetricChoice(string Key, string Title, string Unit);
-    public sealed class AlertRow(CustomAlert alert, SettingsViewModel owner)
+    public sealed class AlertRow(CustomAlert alert, SettingsViewModel owner) : SpokenItem
     {
         public CustomAlert Alert => alert;
         public string Text => Loc.F(alert.Above ? "alert.rule.above" : "alert.rule.below", alert.Title,

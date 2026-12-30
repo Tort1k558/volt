@@ -12,7 +12,7 @@ using Volt.Storage;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class BenchRow(BenchResult r, System.Globalization.CultureInfo culture)
+public sealed class BenchRow(BenchResult r, System.Globalization.CultureInfo culture) : SpokenItem
 {
     public BenchResult Result => r;
     public string Name => Loc.Instance.Localizer.Has("bench.test." + r.Id) ? Loc.T("bench.test." + r.Id) : r.Id;

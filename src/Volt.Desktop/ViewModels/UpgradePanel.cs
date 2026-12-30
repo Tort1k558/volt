@@ -3,7 +3,7 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record UpgradeStep(string Label, string Fps, string Gain, string Kind);
+public sealed record UpgradeStep(string Label, string Fps, string Gain, string Kind) : SpokenRecord;
 
 /// <summary>"Is a new graphics card worth it?" for one recorded game.</summary>
 public sealed class UpgradePanel(UpgradeResult result)

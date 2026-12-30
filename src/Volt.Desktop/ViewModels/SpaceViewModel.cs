@@ -96,7 +96,7 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
     public string ActionText => HasAction ? Loc.T("space.do." + Action) : "";
 }
 
-public sealed class MovedRow(MovedFolder moved)
+public sealed class MovedRow(MovedFolder moved) : SpokenItem
 {
     public MovedFolder Moved => moved;
     public string Text => Loc.F("space.moved.row", moved.Source, moved.Target);

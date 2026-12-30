@@ -5,7 +5,7 @@ using Volt.Windows.Inventory;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class DriverRow(DriverEntry entry)
+public sealed class DriverRow(DriverEntry entry) : SpokenItem
 {
     public DriverEntry Entry { get; } = entry;
     /// <summary>Windows knows some devices by their code only; the code stands in the hint and can be searched for.</summary>

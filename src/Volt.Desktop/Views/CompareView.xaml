@@ -83,7 +83,7 @@
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="A" Binding="{Binding A}" Width="58"/>
                             <DataGridTextColumn Header="B" Binding="{Binding B}" Width="58"/>
-                            <DataGridTextColumn Header="B − A" Binding="{Binding Delta}" Width="116"/>
+                            <DataGridTextColumn Header="B − A" Binding="{Binding Delta}" Width="126"/>
                             <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="92"/>
                         </DataGrid.Columns>
                     </DataGrid>
@@ -107,16 +107,15 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Metric}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Metric}"/>
+                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
                                             <TextBlock Text="{Binding Device}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{i:T report.col.unit}" Binding="{Binding Unit}" Width="56"/>
-                            <DataGridTextColumn Header="{i:T compare.col.avgA}" Binding="{Binding AvgA}" Width="78"/>
-                            <DataGridTextColumn Header="{i:T compare.col.avgB}" Binding="{Binding AvgB}" Width="78"/>
-                            <DataGridTextColumn Header="{i:T compare.col.deltaAvg}" Binding="{Binding DeltaAvg}" Width="82">
+                            <DataGridTextColumn Header="{i:T compare.col.avgA}" Binding="{Binding AvgA}" Width="88"/>
+                            <DataGridTextColumn Header="{i:T compare.col.avgB}" Binding="{Binding AvgB}" Width="88"/>
+                            <DataGridTextColumn Header="{i:T compare.col.deltaAvg}" Binding="{Binding DeltaAvg}" Width="92">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
                                 </DataGridTextColumn.ElementStyle>

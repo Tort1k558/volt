@@ -130,6 +130,7 @@
     </Style>
 
     <!-- Tabs inside pages: plain labels with an accent underline under the selected one -->
+    <i:RowName x:Key="RowName"/>
     <i:IsNarrowPane x:Key="IsNarrowPane"/>
     <!-- PART_SelectedContentHost: by this name WPF finds what is on a tab; under any other it does not exist for screen readers. -->
     <!-- Vertical list on the left (Disks) -->
@@ -330,7 +331,11 @@
         <Setter Property="HeadersVisibility" Value="Column"/>
         <Setter Property="MinRowHeight" Value="32"/>
         <Setter Property="i:Room.Watch" Value="True"/>
+        <Setter Property="KeyboardNavigation.TabNavigation" Value="Once"/>
     </Style>
+
+    <!-- The row itself, that is its name, see SpokenName -->
+    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}"><Setter Property="AutomationProperties.Name" Value="{Binding Converter={StaticResource RowName}}"/></Style>
 
     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
         <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>

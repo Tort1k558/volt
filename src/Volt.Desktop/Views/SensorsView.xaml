@@ -49,7 +49,7 @@
     </UserControl.Resources>
     <!-- As high as the window, but never so low that nothing is left for the content; then the page scrolls. -->
     <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="520">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="500">
     <DockPanel Margin="{StaticResource HostedPageMargin}">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <TextBlock Text="{i:T nav.sensors}" Style="{StaticResource PageTitle}" Margin="0,0,16,0"/>

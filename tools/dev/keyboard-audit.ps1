@@ -1,9 +1,9 @@
 # Keyboard and screen reader audit with real keys, for servers only: it opens a window and takes the keyboard.
 # Every page is walked through with Tab. Wrong are: a focus nobody can see, a trap, a focus on something screen readers do not know,
-# a Tab key that opens tabs, a control without a name, a row that is called like a class of the program, an icon read aloud as a letter,
+# a Tab key that opens tabs or has to be pressed a hundred times, a control without a name, a row that is called like a class of the program, an icon read aloud as a letter,
 # and a search that does not give the focus back.
 # Usage: powershell -File tools\dev\keyboard-audit.ps1 -Exe path\Volt.exe [-Lang ru] [-Out folder]
-param([Parameter(Mandatory)][string]$Exe, [string]$Lang = 'en', [string]$Out = "$env:TEMP\volt-keys", [int]$Most = 170, [string]$More = '')
+param([Parameter(Mandatory)][string]$Exe, [string]$Lang = 'en', [string]$Out = "$env:TEMP\volt-keys", [int]$Most = 100, [string]$More = '')
 if (-not $env:CI) { 'This script takes the keyboard and belongs on a server (CI=true).'; exit 2 }
 $env:VOLT_NO_ELEVATE = '1'; New-Item -ItemType Directory $Out -Force | Out-Null
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -55,7 +55,7 @@ function Walk($page, $from) {
     elseif ($now.Off) { Bad "$page | focus outside of what is seen: $($now.Type) '$($now.Name)'" }
     $before = $now
   }
-  if ($stops -ge $Most) { "KEYS $page`: more than $Most stops" }
+  if ($stops -ge $Most) { Bad "$page | more than $Most times the Tab key to get through the page" }
   $log | Set-Content "$Out\$Lang-$($page -replace '\W', '_').txt" -Encoding UTF8
   "KEYS $page`: $stops stops"
 }
@@ -67,6 +67,15 @@ function Names($page) {
     elseif (-not $n -and -not $c.IsOffscreen -and $type -match '^(Button|CheckBox|ComboBox|Edit|Slider|RadioButton|List|DataGrid|Tab|TabItem|ListItem|Hyperlink|ProgressBar)$' -and $c.ClassName -notmatch 'RepeatButton|ScrollBar|^ItemsControl$' -and $c.AutomationId -notmatch '^PART_|HeaderSite') { $key = "$type without a name: $($c.ClassName) $($c.AutomationId)" } else { continue }
     if (-not $said[$key]) { $said[$key] = 1; Bad "$page | $key" } } catch { } }
 }
+# The button in a cell of a table: the Tab key does not stop there, so Space on the cell has to press it.
+function Cells($page) {
+  $table = $root.FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition $AE::ControlTypeProperty, $CT::DataGrid)); if (-not $table -or $table.Current.IsOffscreen) { return }
+  $toggle = $table.FindFirst($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition $AE::IsTogglePatternAvailableProperty, $true)); if (-not $toggle) { return }
+  $cell = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($toggle); $pattern = [System.Windows.Automation.TogglePattern]::Pattern
+  try { $before = $toggle.GetCurrentPattern($pattern).Current.ToggleState; $cell.SetFocus(); Start-Sleep -Milliseconds 400; [Keys2]::Press(0x20); Start-Sleep -Milliseconds 700; $after = $toggle.GetCurrentPattern($pattern).Current.ToggleState } catch { "KEYS $page`: the cell could not be tried: $($_.Exception.Message)"; return }
+  if ($after -eq $before) { Bad "$page | Space does not press the button in a cell: $($toggle.Current.Name)" } else { [Keys2]::Press(0x20); $script:cells++; "KEYS $page`: Space presses the button in a cell" }
+}
+$cells = 0
 foreach ($n in $pages) {
   $item = Rows | Where-Object { $_.Current.Name -eq $n -and $_.Current.BoundingRectangle.X -lt 200 } | Select-Object -First 1
   $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep 7
@@ -74,8 +83,9 @@ foreach ($n in $pages) {
   Names $n; Walk $n $item
   # The tabs of a section: every one is a page of its own.
   $tabs = @($root.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition $AE::ControlTypeProperty, $CT::TabItem)) | Where-Object { -not $_.Current.IsOffscreen }) + @(Rows | Where-Object { $_.Current.BoundingRectangle.X -gt 230 -and $_.Current.BoundingRectangle.Y -lt 135 -and $_.Current.BoundingRectangle.Y -gt 60 })
-  foreach ($tab in @($tabs | Select-Object -Skip 1 -First 5)) { try { $tn = "$n / $($tab.Current.Name)"; $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep 3; Names $tn; Walk $tn $tab } catch { "KEYS $n`: a tab went away" } }
+  foreach ($tab in @($tabs | Select-Object -Skip 1 -First 5)) { try { $tn = "$n / $($tab.Current.Name)"; $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep 3; Names $tn; Walk $tn $tab; Cells $tn } catch { "KEYS $n`: a tab went away" } }
 }
+if (-not $cells) { Bad 'tables | no button in a cell was tried' }
 # The search: Esc gives the focus back, Enter opens a page and leaves the focus in the window.
 $first = Rows | Where-Object { $_.Current.Name -eq $pages[0] } | Select-Object -First 1; $first.SetFocus(); Start-Sleep 1; $was = Now
 [Keys2]::Press(0x11, 0x4B); Start-Sleep 1; $in = Now; if ($in.Type -ne 'Edit') { Bad "search | Ctrl+K leads to $($in.Type) '$($in.Name)'" }

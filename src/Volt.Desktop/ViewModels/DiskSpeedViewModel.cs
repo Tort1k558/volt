@@ -20,9 +20,9 @@ public sealed record SpeedDrive(string Letter, string Model, string Interface, s
 }
 
 /// <summary>One cell: the number in the chosen unit and a bar compared with the fastest line of the same kind.</summary>
-public sealed record SpeedCell(string Value, double Bar, bool Active, bool Uneven);
+public sealed record SpeedCell(string Value, double Bar, bool Active, bool Uneven) : SpokenRecord;
 
-public sealed record SpeedRow(string Title, string Hint, SpeedCell Read, SpeedCell Write)
+public sealed record SpeedRow(string Title, string Hint, SpeedCell Read, SpeedCell Write) : SpokenRecord
 {
     public string AccessibleName => $"{Title}: {Read.Value} / {Write.Value}";
 }

@@ -4,7 +4,7 @@ using Volt.Desktop.Infrastructure;
 namespace Volt.Desktop.ViewModels;
 
 /// <param name="names">How people call it, separated by spaces; never shown.</param>
-public sealed class SearchItem(string title, string subtitle, string glyph, string kind, Action run, string names = "")
+public sealed class SearchItem(string title, string subtitle, string glyph, string kind, Action run, string names = "") : SpokenItem
 {
     internal string[] TitleWords { get; } = [.. SearchMatch.Words(title)];
     internal string[] AboutWords { get; } = [.. SearchMatch.Words(subtitle + " " + kind)];

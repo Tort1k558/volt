@@ -164,7 +164,17 @@ public class InterfaceTests
     private sealed class Row : Volt.Desktop.Infrastructure.ObservableObject { public string Title => "Processor"; }
 
     [Fact]
-    public void A_row_is_not_called_like_its_class() => Assert.Equal("Processor", new Row().ToString());
+    public void A_row_is_not_called_like_its_class()
+    {
+        Assert.Equal("Processor", new Row().ToString());
+        Assert.Equal("Disk", new Volt.Desktop.ViewModels.InfoRow("Disk", "1 TB").ToString());
+        // Every kind of row has something to be called by, and none is left out.
+        var rows = typeof(Volt.Desktop.ViewModels.MainViewModel).Assembly.GetTypes().Where(t => t is { IsPublic: true, IsAbstract: false } or { IsNestedPublic: true, IsAbstract: false })
+            .Where(t => t.Namespace == "Volt.Desktop.ViewModels" && Regex.IsMatch(t.Name, "(Row|Card|Item|RowItem)$")).ToList();
+        Assert.True(rows.Count > 30);
+        Assert.Empty(rows.Where(t => t.GetMethod("ToString", Type.EmptyTypes)!.DeclaringType is var d && (d == typeof(object) || (d == t && t.GetMethod("<Clone>$") is not null))).Select(t => t.Name));
+        Assert.Empty(rows.Where(t => !Volt.Desktop.Infrastructure.SpokenName.Has(t)).Select(t => t.Name));
+    }
 
     [Fact]
     public void Tabs_are_known_to_screen_readers_and_one_stop_of_the_Tab_key()

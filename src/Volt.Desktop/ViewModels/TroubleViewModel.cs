@@ -5,12 +5,12 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed record TroubleChoice(string Key, string Glyph)
+public sealed record TroubleChoice(string Key, string Glyph) : SpokenRecord
 {
     public string Title => Loc.T("trouble." + Key);
 }
 
-public sealed record TroubleAction(string Title, RelayCommand Run, bool Main);
+public sealed record TroubleAction(string Title, RelayCommand Run, bool Main) : SpokenRecord;
 
 /// <summary>
 /// "What happened?" on the start page: the user names the problem in plain words and gets either the page that already

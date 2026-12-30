@@ -296,7 +296,8 @@
                             <TextBlock Text="{Binding NoEventsText}" Style="{StaticResource Body}" Foreground="{DynamicResource OkBrush}" Margin="0,0,0,8"
                                        Visibility="{Binding NoEventsText, Converter={StaticResource Visible}}"/>
                             <TextBlock Text="{i:T sessions.eventHint}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
-                            <ItemsControl ItemsSource="{Binding Events}" Focusable="False">
+                            <!-- A long recording has hundreds: one stop of the Tab key, the arrows go from one to the next. -->
+                            <ItemsControl ItemsSource="{Binding Events}" Focusable="False" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Expander Style="{StaticResource RowCard}" Tag="{Binding Title}" Margin="0,0,4,6">

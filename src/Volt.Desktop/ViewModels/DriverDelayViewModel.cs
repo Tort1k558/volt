@@ -7,7 +7,7 @@ using Volt.Windows.Latency;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class DriverDelayRow(DriverLatency d, double seconds)
+public sealed class DriverDelayRow(DriverLatency d, double seconds) : SpokenItem
 {
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     private static string Us(double v) => v <= 0 ? "—" : v.ToString(v >= 100 ? "N0" : "0.0", C);

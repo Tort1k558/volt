@@ -5,7 +5,7 @@
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
     <UserControl.Resources>
         <DataTemplate x:Key="Drive">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,12,12,12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="2,2,10,12">
                 <StackPanel>
                     <!-- Hero: life ring, name, health pill and the key numbers -->
                     <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12">

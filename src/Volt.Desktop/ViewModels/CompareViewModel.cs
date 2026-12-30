@@ -7,11 +7,12 @@ using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class CompareRowItem(CompareRow row, System.Globalization.CultureInfo culture)
+public sealed class CompareRowItem(CompareRow row, System.Globalization.CultureInfo culture) : SpokenItem
 {
     public string Device => row.DeviceName;
     public string Metric => row.Metric.Name;
     public string Unit => row.Metric.Unit;
+    public string Title => Unit.Length > 0 ? $"{Metric} ({Unit})" : Metric;
     public string AvgA => ValueFormatter.Number(row.A.Avg, row.Metric.Kind, culture);
     public string AvgB => ValueFormatter.Number(row.B.Avg, row.Metric.Kind, culture);
     public string DeltaAvg => ValueFormatter.Delta(row.DeltaAvg, row.Metric.Kind, culture);
@@ -22,7 +23,7 @@ public sealed class CompareRowItem(CompareRow row, System.Globalization.CultureI
     public bool IsKey => row.Metric.Role != MetricRole.None;
 }
 
-public sealed class FrameCompareRow(string name, string a, string b, string delta, bool? better)
+public sealed class FrameCompareRow(string name, string a, string b, string delta, bool? better) : SpokenItem
 {
     public string Name { get; } = name;
     public string A { get; } = a;
