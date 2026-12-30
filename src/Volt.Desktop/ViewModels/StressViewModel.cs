@@ -323,7 +323,7 @@ public sealed partial class StressViewModel : PageViewModel
             foreach (var run in Services.Database.ListRuns(RunKind).Concat(Services.Database.ListRuns(GpuStressPanel.RunKind)).OrderByDescending(r => r.StartedUtc))
                 History.Add(run);
         }
-        catch (Exception) { }
+        catch (Exception ex) { Main.NoticeDamage(ex); }
     }
 
     public override void OnLanguageChanged()

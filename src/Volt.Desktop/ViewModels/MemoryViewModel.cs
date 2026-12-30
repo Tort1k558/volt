@@ -101,7 +101,7 @@ public sealed class MemoryViewModel : PageViewModel
             var run = Services.Database.ListRuns(MemoryRunKind).OrderByDescending(r => r.StartedUtc).FirstOrDefault();
             _last = run is not null && System.Text.Json.JsonSerializer.Deserialize<Saved>(run.Json) is { } s ? (run.StartedUtc, s) : null;
         }
-        catch (Exception) { _last = null; }
+        catch (Exception ex) { _last = null; Main.NoticeDamage(ex); }
         RaiseAnswer();
     }
     private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(Steps), nameof(HasErrors) }) Raise(p); }

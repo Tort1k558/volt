@@ -1566,7 +1566,16 @@ public sealed class VoltDatabase : IDisposable
     /// <summary>The same, and on the drive when it returns.</summary>
     public void SaveRunDurable(string kind, DateTime startedUtc, string summary, string json) => Durable(() => SaveRun(kind, startedUtc, summary, json));
 
+    /// <summary>Damaged pages were met while a result was stored. Most callers go on without their history, so it is told here.</summary>
+    public event Action<Exception>? Damaged;
+
     public long SaveRun(string kind, DateTime startedUtc, string summary, string json)
+    {
+        try { return InsertRun(kind, startedUtc, summary, json); }
+        catch (SqliteException ex) when (IsDamage(ex)) { Damaged?.Invoke(ex); throw; }
+    }
+
+    private long InsertRun(string kind, DateTime startedUtc, string summary, string json)
     {
         lock (_lock)
         {

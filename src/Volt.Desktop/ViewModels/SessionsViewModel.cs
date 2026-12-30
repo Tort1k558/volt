@@ -548,7 +548,7 @@ public sealed class SessionsViewModel : PageViewModel
             list = Services.Database.ListSessions();
             apps = Services.Database.ListFrameSessions().ToDictionary(s => s.Id, s => s.App);
         }
-        catch (Exception) { return; }
+        catch (Exception ex) { Main.NoticeDamage(ex); return; }
 
         var items = list.Select(info => new SessionItem(this, info, apps.GetValueOrDefault(info.Id, "")) { Stats = _knownStats.TryGetValue(info.Id, out var known) ? known : null }).ToList();
         var filters = FiltersOf(items);

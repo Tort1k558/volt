@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.31] — 2026-12-30
 
 ### Added
 - Crackling and hitches: say "it happened just now" with a button or Ctrl+Alt+M, and Volt tells whether a driver was there, or that drivers are not the cause and where to look instead.
@@ -27,6 +27,26 @@ versions follow [Semantic Versioning](https://semver.org/).
 - "Internet trouble" recognises sign-in pages in any character set and says when no name server is set.
 - Fewer false alarms: fans that rest on purpose, and laptops and cards that are built to work at their limit (told once a day).
 - Errors of two drives of the same model are given to the right one; where that is not possible, Volt says so.
+- Damaged recordings are told and set aside also when the background recording is off.
+- Recordings of a newer version in your own data folder are no longer called a missing drive.
+
+### Tested
+- The first start with an ordinary account on a server, with real clicks: "No", "Yes", a refusal in the question of Windows, and an existing installation. Nobody can agree to that question on a server, so the last step after "Yes" is not tried.
+- "The PC is slow" in twelve situations built on two servers; a dead DNS server, a sign-in page and broken IPv6 set up on servers; the driver behind ndis.sys under network load.
+- Installing, updating and removing with winget on a server; keyboard and contrast themes on all pages.
+- Two independent reviews before the release. What they found and could show is repaired, except for small things. Known: a fan of the case that follows the graphics card can cause one false alarm after a start of Volt; with two drives of the same model a warning put off for a week may also hide one about the other drive when Windows changes their numbers.
+- Not tested: a PC that really crackles, a real hotel network or VPN, a failing drive, a fan that stops, laptops, NVIDIA cards, a real screen reader.
+
+### По-русски
+- **Треск и рывки:** нажмите «Сейчас было» или Ctrl+Alt+M, когда затрещало, и Volt скажет, мешал ли в этот момент драйвер. За частями Windows вроде ndis.sys он называет настоящий драйвер.
+- **ПК тормозит:** Volt называет программу, которая занимает диск, в том числе антивирус, и узнаёт неисправный или полный диск и ограничение в схеме питания.
+- **Автозагрузка:** видно, сколько работы каждая программа создаёт после входа.
+- **Интернет:** Volt узнаёт неработающий DNS-сервер, сеть, которая требует входа, неработающий VPN и IPv6, который никуда не ведёт. Для этого кнопка открывает ещё и проверочную страницу Microsoft, которой пользуется сама Windows.
+- **Предупреждения:** процессор или карта NVIDIA дошли до своего предела, вентилятор остановился при нагреве. Каждое можно отключить отдельно, серьёзные откладываются на неделю.
+- **Отчёт о ПК** начинается с того, что не так и что делать. Его удобно читать с телефона.
+- **Первый запуск:** Volt сразу открывает окно и спрашивает о правах администратора в нём. Ответ «Нет» запоминается. Для уже установленных копий всё по-старому.
+- **Доступность:** контрастные темы и размер текста Windows, работа с одной клавиатуры, вкладки и таблицы видны экранному диктору.
+- **Исправлено:** запись событий Windows больше не остаётся работать, если закрыть Volt во время замера; о повреждённом файле записей Volt сообщает всегда.
 
 ## [1.0.0-beta.30] — 2026-12-30
 
