@@ -40,6 +40,17 @@ public class StartupCostTests
     }
 
     [Fact]
+    public void What_runs_others_is_not_counted_for_each_of_them()
+    {
+        const string host = @"C:\Windows\System32\rundll32.exe";
+        List<List<StartedProgram>> starts = [[new(host, 5, 50), new(host, 0.1, 1), new(Discord, 2, 20)]];
+        StartupItem Entry(string name) => new() { Name = name, Command = $@"{host} C:\Drivers\{name}.dll,Start" };
+        Assert.Null(StartupCost.Of(starts, Entry("Tray").Starts)); // both would have been told 5.1 s
+        Assert.Null(StartupCost.Of(starts, Entry("Touchpad").Starts));
+        Assert.NotNull(StartupCost.Of(starts, p => p == Discord));
+    }
+
+    [Fact]
     public void Only_the_starts_of_this_user_and_of_late_are_taken_and_a_broken_file_hides_nothing()
     {
         using var dir = new TempDir();

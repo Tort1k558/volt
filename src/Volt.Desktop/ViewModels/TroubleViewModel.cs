@@ -236,8 +236,10 @@ public sealed class TroubleViewModel : ObservableObject
         if (s.Outside.Answers) measured.Add(Loc.F("trouble.net.outside", Ms(s.Outside.Median), s.Outside.Lost, s.Outside.Sent));
         if (double.IsFinite(s.ThroughTunnel)) measured.Add(Loc.F("trouble.net.through", s.Tunnel, Ms(s.ThroughTunnel)));
         string program = s.Program.Length > 0 ? Loc.F("trouble.net.program", FreezeReport.Friendly(s.Program + ".exe")) + " " : "";
-        string text = Loc.F($"trouble.net.{key}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c), s.DeadProxy, s.NameServer);
-        Show(Loc.F("trouble.net." + key, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy, s.NameServer), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
+        // A connection set up by hand without any name server is not one whose server is silent.
+        string words = key == "dnsDead" && s.NameServer.Length == 0 ? "dnsNone" : key;
+        string text = Loc.F($"trouble.net.{words}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c), s.DeadProxy, s.NameServer);
+        Show(Loc.F("trouble.net." + words, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy, s.NameServer), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
             key == "portal" ? [Open("trouble.net.portal.action", "http://www.msftconnecttest.com/redirect", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
                 : key == "dnsDead" ? [Open("trouble.net.dns.settings", "ms-settings:network-status", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
                 : key is "proxyHere" or "proxyAway"

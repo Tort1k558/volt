@@ -105,6 +105,7 @@ public static unsafe class BusyWatch
     /// <summary>The names of the services that live in a process, as Windows shows them.</summary>
     public static string ServicesIn(int pid)
     {
+        if (pid <= 0) return ""; // that is the number of all services that do not run
         try
         {
             using var s = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", $"SELECT DisplayName FROM Win32_Service WHERE ProcessId={pid}");
