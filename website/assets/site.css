@@ -56,6 +56,7 @@ h3 { font-size: 1.1875rem; font-weight: 600; }
 p { margin: 0; text-wrap: pretty; }
 a { color: var(--accent); text-underline-offset: .2em; }
 code { font: .92em/1.4 "Cascadia Mono", Consolas, ui-monospace, monospace; background: var(--sunken); padding: .12em .4em; border-radius: 5px; white-space: nowrap; }
+code.long { white-space: normal; }
 svg { width: 1.375rem; height: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 

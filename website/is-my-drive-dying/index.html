@@ -65,15 +65,15 @@
   <li><b>Copy your files to another drive</b>Begin with what exists nowhere else: photos, documents, work. Do it before any test and any repair.</li>
   <li><b>Do not repair before you have the copy</b>That means <code>chkdsk /r</code> and the repair functions of the makers’ tools. Seagate itself asks for a backup before its repair: what stood in an unreadable sector is already lost.</li>
   <li><b>Does it click, disappear or read very slowly?</b>Then switch it off. If the files matter and there is no copy, take it to a data recovery service.</li>
-  <li><b>Only now look at the values</b>The free program <a href="https://www.smartmontools.org/">smartctl</a> shows all of them. Windows itself shows a few in the terminal, opened as administrator: <code>Get-PhysicalDisk | Get-StorageReliabilityCounter | Format-List DeviceId, ReadErrorsUncorrected, Wear, Temperature</code></li>
+  <li><b>Only now look at the values</b>The free program <a href="https://www.smartmontools.org/">smartctl</a> shows all of them. Windows itself shows a few in the terminal, opened as administrator: <code class="long">Get-PhysicalDisk | Get-StorageReliabilityCounter | Format-List DeviceId, ReadErrorsUncorrected, Wear, Temperature</code></li>
 </ol>
 <h2>The numbers that matter</h2>
 <p>Look at the raw value, often called “count” or “raw”. For the first four, zero is good.</p>
 <div class="scroll"><table>
   <thead><tr><th scope="col">Value</th><th scope="col">What it means</th></tr></thead>
   <tbody>
-    <tr><th scope="row">5: reallocated sectors</th><td>Places the drive has given up and replaced by spare ones. In a study by Google, hard disks failed 14 times more often in the 60 days after the first one than disks without any.</td></tr>
-    <tr><th scope="row">187: reported uncorrectable errors</th><td>Data the drive could not read correctly. Backblaze, which runs tens of thousands of hard disks, plans the replacement as soon as this is above zero.</td></tr>
+    <tr><th scope="row">5: reallocated sectors</th><td>Places the drive has given up and replaced by spare ones. In a study by Google, hard disks failed 14 times more often in the 60 days after the first one than disks without any. SSDs retire some blocks as they age; there, look at the spare blocks too.</td></tr>
+    <tr><th scope="row">187: reported uncorrectable errors</th><td>Data the drive could not read correctly. Backblaze, which runs tens of thousands of hard disks, wrote in 2014 that it plans the replacement as soon as this is above zero.</td></tr>
     <tr><th scope="row">197: pending sectors</th><td>Places the drive cannot read at the moment. The number can go down again. On SSDs of Crucial and Micron it jumps to 1 and back, and Volt does not count that as a fault.</td></tr>
     <tr><th scope="row">198: offline uncorrectable</th><td>Unreadable places found by the drive’s own check. It often goes together with 197.</td></tr>
     <tr><th scope="row">199: CRC errors</th><td>Errors on the way between drive and PC. Usually the SATA cable or its plug is behind it, not the drive. The number never goes down, so only new errors count.</td></tr>
@@ -92,7 +92,7 @@
 </table></div>
 <h2>Does the number grow?</h2>
 <p>That decides more than the number itself. Backblaze gives an example: one disk gets 20 errors in a day, another has collected 60 in five years, about one a month. The first one is in trouble.</p>
-<p>So write the values down with the date and look again in a week. If one of the first four has grown, replace the drive. If they have stood still for months, the drive may go on working, with a backup.</p>
+<p>So write the values down with the date and look again in a week. If one of the first four has grown on a hard disk, replace it. On an SSD, make sure of your backup and look at the spare blocks and the wear as well. If they have stood still for months, the drive may go on working, with a backup.</p>
 <h2>All values are fine?</h2>
 <p>Then still keep a backup. At Backblaze 23 % of the failed disks had shown no warning in the five values the company watches; in Google’s older study it was more than a third, over all values. “Passed” only means that the drive has not found a fault.</p>
 <h2>Sources</h2>
