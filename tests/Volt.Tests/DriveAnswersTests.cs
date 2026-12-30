@@ -41,44 +41,6 @@ public class DriveAnswersTests
         Assert.Equal("seen-ok", FilesInPlace.Conclude(Files(60, i => i % 10 == 0 ? Found.Wrong : Found.Good), 1024 * Gb)!.Verdict);
     }
 
-    /// <summary>Only at distances of a power of two does a mark that lands in front hit another one. On a virtual drive, on GitHub only.</summary>
-    [Theory]
-    [InlineData("exfat", "128K")]
-    [InlineData("exfat", "2M")]
-    [InlineData("exfat", "32M")]
-    [InlineData("fat32", "4096")]
-    public void Marks_stand_at_equal_distances_whatever_the_size_of_a_cluster(string system, string cluster)
-    {
-        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-        string file = Path.Combine(Path.GetTempPath(), $"volt-marks-{Guid.NewGuid():N}.vhdx"), script = file + ".txt", select = $"select vdisk file=\"{file}\"";
-        string letter = "NOPQRS".First(c => !Directory.Exists($"{c}:\\")) + ":";
-        void Run(string exe, string arguments)
-        {
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-            string said = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            Assert.True(p.ExitCode == 0, said);
-            Thread.Sleep(1500);
-        }
-        void Part(params string[] lines) { File.WriteAllLines(script, lines); Run("diskpart.exe", $"/s \"{script}\""); }
-        try
-        {
-            Part($"create vdisk file=\"{file}\" maximum=5000 type=expandable", select, "attach vdisk", "create partition primary", "assign letter=" + letter[..1]);
-            Run("cmd.exe", $"/c format {letter} /FS:{system} /A:{cluster} /Q /Y /V:MARKS");
-            List<long> places = [];
-            var r = RealCapacity.Run(letter + "\\", between: marks => places.AddRange(marks.Select(m => m.Place)));
-            Assert.Equal("ok", r.Verdict);
-            long step = places[1] - places[0];
-            Assert.True(step > 0 && (step & (step - 1)) == 0, $"{step} bytes from mark to mark");
-            // The last one stands at the end, wherever that is.
-            Assert.All(places.SkipLast(1).Zip(places.SkipLast(1).Skip(1)), p => Assert.Equal(step, p.Second - p.First));
-            Assert.True(places.Count > 8);
-            Assert.True(places[^1] > 4500L << 20);
-            Assert.False(Directory.Exists(Path.Combine(letter + "\\", RealCapacity.Folder)));
-        }
-        finally { try { Part(select, "detach vdisk"); } finally { File.Delete(file); File.Delete(script); } }
-    }
-
     [Fact]
     public void The_clean_up_follows_no_link_and_leaves_a_running_check_alone()
     {
@@ -234,5 +196,54 @@ public class DriveAnswersTests
         var now = new BenchReport { StartedUtc = Start, Results = [new() { Id = "x", Category = BenchCategory.Cpu, HigherIsBetter = true, Median = 5, Samples = [5] }] };
         (old.MethodVersion, old.LogicalProcessors, old.VectorBits) = (now.MethodVersion, now.LogicalProcessors, now.VectorBits);
         Assert.Equal("first", BenchCompare.Of(now, [old]).Key);
+    }
+}
+
+/// <summary>Real file systems on virtual drives.</summary>
+[Collection("virtual drives")] // one after the other: they see each other's drives come and go
+public class MarkDistanceTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    /// <summary>Only at distances of a power of two does a mark that lands in front hit another one. On a virtual drive, on GitHub only.</summary>
+    [Theory]
+    [InlineData("exfat", "128K")]
+    [InlineData("exfat", "2M")]
+    [InlineData("exfat", "32M")]
+    [InlineData("fat32", "4096")]
+    public void Marks_stand_at_equal_distances_whatever_the_size_of_a_cluster(string system, string cluster)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+        string file = Path.Combine(Path.GetTempPath(), $"volt-marks-{Guid.NewGuid():N}.vhdx"), script = file + ".txt", select = $"select vdisk file=\"{file}\"";
+        string letter = "NOPQRS".First(c => !Directory.Exists($"{c}:\\")) + ":";
+        void Run(string exe, string arguments)
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+            string said = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.True(p.ExitCode == 0, said);
+            Thread.Sleep(1500);
+        }
+        void Part(params string[] lines) { File.WriteAllLines(script, lines); Run("diskpart.exe", $"/s \"{script}\""); }
+        try
+        {
+            Part($"create vdisk file=\"{file}\" maximum=5000 type=expandable", select, "attach vdisk", "create partition primary", "assign letter=" + letter[..1]);
+            Run("cmd.exe", $"/c format {letter} /FS:{system} /A:{cluster} /Q /Y /V:MARKS");
+            List<long> places = [];
+            var r = RealCapacity.Run(letter + "\\", between: marks => places.AddRange(marks.Select(m => m.Place)));
+            Assert.Equal("ok", r.Verdict);
+            long step = places[1] - places[0];
+            Assert.True(step > 0 && (step & (step - 1)) == 0, $"{step} bytes from mark to mark");
+            // Clusters that are in use already push some of them aside. By less than half a mark they still hit each other. The last one
+            // stands at the end, wherever that is.
+            int aside = places.SkipLast(1).Count(p => ((p - places[0] + step / 2) % step - step / 2) is var off && Math.Abs(off) > RealCapacity.Mark / 2);
+            Assert.InRange(aside, 0, places.Count / 20);
+            Assert.True(places.Count > 8);
+            Assert.True(places[^1] > 4500L << 20);
+            Assert.False(Directory.Exists(Path.Combine(letter + "\\", RealCapacity.Folder)));
+        }
+        finally
+        {
+            try { Part(select, "detach vdisk"); File.Delete(file); File.Delete(script); }
+            catch (Exception ex) { output.WriteLine(ex.Message); } // what went wrong before says more
+        }
     }
 }

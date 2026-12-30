@@ -46,6 +46,9 @@ public static class BenchCompare
     internal const double Least = 0.05, LeastWithFew = 0.08;
     internal const double Busy = 10, NearLimit = 2;
 
+    /// <summary>A damaged old result is no result, and must not take the new one with it.</summary>
+    private static bool Whole(BenchReport r) => r.Results is { } l && l.TrueForAll(x => x is { Id: not null, Samples: not null });
+
     private static bool OnBattery(BenchReport r) => r.Snapshot?.Conditions.OnAcPower == false;
     private static bool Disturbed(BenchReport r) => r.Circumstances?.BackgroundCpu >= Busy;
 
@@ -60,7 +63,7 @@ public static class BenchCompare
     /// <summary>The earlier runs it is fair to compare with, newest first.</summary>
     internal static List<BenchReport> Fair(BenchReport now, IEnumerable<BenchReport> all)
     {
-        var earlier = all.Where(r => r.StartedUtc < now.StartedUtc && Comparable(r, now)).OrderByDescending(r => r.StartedUtc).ToList();
+        var earlier = all.Where(r => Whole(r) && r.StartedUtc < now.StartedUtc && Comparable(r, now)).OrderByDescending(r => r.StartedUtc).ToList();
         // A run on battery or beside a busy program would make every other one look fast.
         var calm = earlier.Where(r => !OnBattery(r) && !Disturbed(r)).ToList();
         return (calm.Count > 0 ? calm : earlier).Take(Last).ToList();
