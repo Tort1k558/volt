@@ -52,7 +52,8 @@ public class DriveMemoryTests
         var item = HealthCheck.OfDrive(d);
         Assert.Equal(("disk.settled", HealthLevel.Info), (item.Key, item.Level));
         var card = new DiskCard(d, elevated: true);
-        Assert.Equal("info", card.HealthKind);
+        Assert.Equal(("info", "✓", 100d), (card.HealthKind, card.LifeText, card.LifeLeft)); // no sign of warning next to "no need to act"
+        Assert.Equal(Volt.Desktop.Infrastructure.Loc.T("disk.settledShort"), card.LifeCaption);
         Assert.Contains(Start.ToLocalTime().ToString("d", Volt.Desktop.Infrastructure.Loc.Instance.Localizer.Culture), card.Act);
         Assert.Equal("growing", DiskVerdict.Of(Day(41, bad: 9)).Act); // it begins again
         Assert.Equal("settled", DiskVerdict.Of(Day(80, bad: 9)).Act);

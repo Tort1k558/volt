@@ -3340,9 +3340,9 @@
   "ds.long.uneven": "The speed swings between {1} and {0} MB/s",
   "ds.long.uneven.text": "Another program was using the drive, or it was busy with its own housekeeping. Close other programs and repeat; if it stays so, look at \"Disks\".",
   "ds.long.time": "Writing 50 GB would take about {0}.",
-  "ds.long.seconds": "{0} s",
-  "ds.long.minutes": "{0} min",
-  "ds.long.hours": "{0} h",
+  "ds.long.seconds": "{0} s",
+  "ds.long.minutes": "{0} min",
+  "ds.long.hours": "{0} h",
   "ds.long.disturbed": "Other programs used the drive at the same time, so repeat it when they are closed.",
   "disk.act.now": "Copy everything important off it today, then replace it.",
   "disk.act.growing": "It is getting worse. Make a backup now and plan a new drive.",
@@ -3363,5 +3363,6 @@
   "fit.disk.settled": "Old errors, no new ones",
   "health.disk.cable.title": "{0}: errors on the way to the PC, mostly the cable",
   "health.disk.cable.advice": "The drive itself is fine. Replace the SATA cable or use another port.",
-  "fit.disk.cable": "Transfer errors: probably the cable"
+  "fit.disk.cable": "Transfer errors: probably the cable",
+  "disk.settledShort": "old errors"
 }

@@ -65,7 +65,7 @@ public sealed class WriteCurveView : FrameworkElement
         line.Freeze();
         dc.DrawGeometry(null, new Pen(Res("Line3Brush", Brushes.SteelBlue), 2) { LineJoin = PenLineJoin.Round }, line);
         if (DropAt > 0) dc.DrawLine(new Pen(Res("WarningBrush", Brushes.Orange), 1.5) { DashStyle = DashStyles.Dash }, new Point(X(DropAt), above), new Point(X(DropAt), above + h));
-        var end = T((all / 1e9).ToString("0.#", culture) + " GB");
+        var end = T(Volt.Core.Localization.ValueFormatter.Bytes((long)all, culture));
         dc.DrawText(T("0"), new Point(left, above + h + 4));
         dc.DrawText(end, new Point(left + w - end.Width, above + h + 4));
         var unit = T(Infrastructure.Loc.T("ds.unit.mb"));

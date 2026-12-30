@@ -129,7 +129,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
         {
             if (_long is not { Verdict: var v } r) return "";
             var parts = new List<string> { Loc.T($"ds.long.{v.Key}.text") };
-            if (v.Key is "steady" or "drop" && v.EndMBps > 0) parts.Add(Loc.F("ds.long.time", Lasting(v.TimeFor(50_000_000_000))));
+            if (v.Key is "steady" or "drop" && v.EndMBps > 0) parts.Add(Loc.F("ds.long.time", Lasting(v.TimeFor(50L << 30))));
             if (_hot) parts.Add(Loc.T("ds.hot"));
             if (r.Disturbed) parts.Add(Loc.T("ds.long.disturbed"));
             return string.Join(" ", parts);

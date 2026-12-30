@@ -99,7 +99,7 @@
                     </DockPanel>
                 </Border>
                 <!-- A large copy: the speed behind the fast part of the drive -->
-                <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,4,0,0">
+                <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,4,12,4">
                     <StackPanel>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="{i:T ds.long.start}" Command="{Binding LongCommand}" VerticalAlignment="Center" Margin="14,0,0,0" AutomationProperties.AutomationId="LongWrite"/>
