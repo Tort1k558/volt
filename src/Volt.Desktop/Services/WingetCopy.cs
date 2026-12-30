@@ -34,13 +34,16 @@ public static class WingetCopy
     /// winget removes the old files one by one, and only Volt.exe resists while it runs: an update then left nothing but Volt.exe.
     /// With all files in use it stops before the first one is gone, and works as soon as Volt has been closed.
     /// </summary>
-    public static void HoldFiles() { if (Running) _held ??= Hold(Updater.AppFolder); }
+    /// <param name="data">Folders of settings and recordings: beside the program in a portable copy, and Volt has to write there.</param>
+    public static void HoldFiles(params string[] data) { if (Running) _held ??= Hold(Updater.AppFolder, data); }
 
-    internal static List<FileStream> Hold(string app)
+    internal static List<FileStream> Hold(string app, params string[] data)
     {
         var held = new List<FileStream>();
+        var own = data.Select(d => Plain(d) + Path.DirectorySeparatorChar).ToList();
         // The list of winget itself (".db") stays free.
-        foreach (string file in Directory.EnumerateFiles(app, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".db", StringComparison.OrdinalIgnoreCase)))
+        foreach (string file in Directory.EnumerateFiles(app, "*", SearchOption.AllDirectories)
+            .Where(f => !f.EndsWith(".db", StringComparison.OrdinalIgnoreCase) && !own.Any(d => Path.GetFullPath(f).StartsWith(d, StringComparison.OrdinalIgnoreCase))))
             try { held.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* somebody else has it */ }
         return held;

@@ -124,7 +124,11 @@ public sealed class AppServices : IDisposable
     /// <summary>Where a damaged database was moved at start (shown to the user once), or null.</summary>
     public static string? BrokenDatabase { get; private set; }
 
-    public static AppServices Create(AppSettings settings, bool example = false)
+    /// <summary>
+    /// The recordings, or an empty stand-in where they cannot be kept. Those of a newer Volt are an error in a chosen folder too: they were
+    /// called a drive that is not connected, and new recordings went somewhere else.
+    /// </summary>
+    internal static (VoltDatabase Database, string? Broken) OpenDatabase(AppSettings settings)
     {
         string dir = settings.EffectiveDataDirectory;
         VoltDatabase db;
@@ -133,14 +137,20 @@ public sealed class AppServices : IDisposable
         {
             db = VoltDatabase.OpenOrRecover(dir, out broken);
         }
-        catch (Exception) when (dir != AppSettings.DefaultDirectory)
+        catch (Exception ex) when (dir != AppSettings.DefaultDirectory && ex is not NewerDatabaseException)
         {
             // A custom directory that is not available: the default one for this time.
             settings.FolderMissing = true;
             try { db = VoltDatabase.OpenOrRecover(AppSettings.DefaultDirectory, out broken); }
-            catch (Exception ex) when (VoltDatabase.CannotWrite(ex)) { (db, broken) = (VoltDatabase.OpenWithoutSaving(AppSettings.DefaultDirectory), null); }
+            catch (Exception again) when (VoltDatabase.CannotWrite(again)) { (db, broken) = (VoltDatabase.OpenWithoutSaving(AppSettings.DefaultDirectory), null); }
         }
         catch (Exception ex) when (VoltDatabase.CannotWrite(ex)) { (db, broken) = (VoltDatabase.OpenWithoutSaving(dir), null); }
+        return (db, broken);
+    }
+
+    public static AppServices Create(AppSettings settings, bool example = false)
+    {
+        var (db, broken) = OpenDatabase(settings);
         BrokenDatabase = broken;
         Volt.Windows.Drivers.DriverUpdater.StateFile = Path.Combine(settings.EffectiveDataDirectory, "update-block.json");
 

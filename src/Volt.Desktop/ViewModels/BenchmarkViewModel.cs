@@ -150,7 +150,7 @@ public sealed class BenchmarkViewModel : PageViewModel
     {
         History.Clear();
         try { foreach (var run in Services.Database.ListRuns(RunKind)) History.Add(run); }
-        catch (Exception) { /* history is optional */ }
+        catch (Exception ex) { Main.NoticeDamage(ex); /* history is optional */ }
         BuildTrend();
     }
 

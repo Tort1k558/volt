@@ -86,4 +86,72 @@ public class FirstDayTests
         // The number of the device may hold a serial number: it stays out of recordings and reports.
         Assert.DoesNotContain("DeviceId", System.Text.Json.JsonSerializer.Serialize(cards[0]), StringComparison.Ordinal);
     }
+
+    /// <summary>Found in a review: with the background recording off, damage was never told and the file never set aside.</summary>
+    [Fact]
+    public void Damage_met_by_a_recording_is_looked_at_by_the_next_start()
+    {
+        using var dir = new TempDir();
+        using (var db = VoltDatabase.OpenOrRecover(dir.Path, out _)) db.SaveRun("test", DateTime.UtcNow, "", "{}");
+        Damage(Path.Combine(dir.Path, VoltDatabase.FileName), "sessions");
+        using (var db = VoltDatabase.OpenOrRecover(dir.Path, out string? moved))
+        {
+            Assert.Null(moved);
+            var watch = new DamageWatch(db.CheckAtNextStart);
+            Assert.False(watch.Notice(new IOException()));
+            var error = Assert.ThrowsAny<Exception>(() => db.CreateSession(new SessionInfo { Name = "x", StartedUtc = DateTime.UtcNow }, [], []));
+            Assert.True(watch.Notice(error));
+            Assert.False(watch.Notice(error)); // told once
+            Assert.True(watch.Found);
+        }
+        using (VoltDatabase.OpenOrRecover(dir.Path, out string? moved)) Assert.True(File.Exists(moved));
+    }
+
+    /// <summary>Benchmarks, memory tests and others go on without their history when it cannot be stored, and said nothing.</summary>
+    [Fact]
+    public void Damage_met_by_storing_a_result_is_told()
+    {
+        using var dir = new TempDir();
+        using (VoltDatabase.OpenOrRecover(dir.Path, out _)) { }
+        Damage(Path.Combine(dir.Path, VoltDatabase.FileName), "test_runs");
+        using var db = VoltDatabase.OpenOrRecover(dir.Path, out _);
+        Exception? told = null;
+        db.Damaged += ex => told = ex;
+        Assert.ThrowsAny<SqliteException>(() => db.SaveRun("test", DateTime.UtcNow, "", "{}"));
+        Assert.True(told is not null && VoltDatabase.IsDamage(told));
+    }
+
+    /// <summary>Overwrites the first page of a table.</summary>
+    private static void Damage(string file, string table)
+    {
+        long page;
+        using (var c = new SqliteConnection($"Data Source={file};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);"; cmd.ExecuteNonQuery();
+            cmd.CommandText = $"SELECT rootpage FROM sqlite_master WHERE name='{table}';"; page = (long)cmd.ExecuteScalar()!;
+        }
+        using var s = new FileStream(file, FileMode.Open);
+        s.Position = (page - 1) * 4096;
+        s.Write(Enumerable.Repeat((byte)0xFF, 4096).ToArray());
+    }
+
+    /// <summary>Found in a review: Volt said that the drive of the chosen folder was not connected, and recorded somewhere else.</summary>
+    [Fact]
+    public void Recordings_of_a_newer_volt_in_a_chosen_folder_are_not_a_missing_drive()
+    {
+        using var dir = new TempDir();
+        using (VoltDatabase.Open(dir.Path)) { }
+        using (var c = new SqliteConnection($"Data Source={Path.Combine(dir.Path, VoltDatabase.FileName)};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "INSERT INTO schema_migrations(version, applied_utc) VALUES(9999, 'x'); PRAGMA user_version=9999;";
+            cmd.ExecuteNonQuery();
+        }
+        var settings = new AppSettings { DataDirectory = dir.Path };
+        Assert.Throws<NewerDatabaseException>(() => AppServices.OpenDatabase(settings));
+        Assert.False(settings.FolderMissing);
+    }
 }

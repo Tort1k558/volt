@@ -300,6 +300,22 @@ public sealed class UpdaterTests : IDisposable
     public void CopiesOfWingetAreRecognised(string folder, bool winget) =>
         Assert.Equal(winget, WingetCopy.Is(folder, ["", @"D:\Programs\Volt\"]));
 
+    /// <summary>Found in a review: a portable copy keeps its data beside the program, and from the second start on no setting was stored.</summary>
+    [Fact]
+    public void ARunningCopyCanStillWriteItsOwnData()
+    {
+        Write(@"data\settings.json", "{}");
+        string data = Path.Combine(App, "data"), file = Path.Combine(data, "settings.json");
+        var held = WingetCopy.Hold(App, data);
+        try
+        {
+            new AppSettings { BackgroundMinutes = 45 }.Save(file);
+            Assert.Equal(45, AppSettings.Load(file).BackgroundMinutes);
+            Assert.ThrowsAny<IOException>(() => File.Delete(Path.Combine(App, "Volt.exe")));
+        }
+        finally { held.ForEach(x => x.Dispose()); }
+    }
+
     [Fact]
     public void FilesOfARunningCopyCannotBeRemovedHalfway()
     {
