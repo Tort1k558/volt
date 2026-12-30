@@ -48,7 +48,8 @@ public static class DiskDetails
 
     /// <summary>
     /// Only flash memory wears out by writing. Windows says 0 for hard disks, and also for every SSD that does not tell its wear in a way
-    /// Windows knows. "100 % left" would be a promise nobody has made. NVMe drives tell it themselves, see <see cref="NvmeHealth"/>; there 0 is real.
+    /// Windows knows. "100 % left" would be a promise nobody has made. The drives are asked themselves then, see <see cref="SataWear"/> and
+    /// <see cref="NvmeHealth"/>; there 0 is real.
     /// </summary>
     internal static int? WearOf(string mediaType, int? wear) => mediaType is "SSD" or "SCM" && wear > 0 ? wear : null;
 
@@ -101,6 +102,11 @@ public static class DiskDetails
                 }
                 catch (ManagementException) { /* needs administrator rights */ }
                 catch (UnauthorizedAccessException) { }
+
+                if (d is { WearPercent: null, MediaType: "SSD", Interface: "SATA" or "ATA", DiskNumber: >= 0 })
+                {
+                    try { d.WearPercent = SataWear.Read(d.DiskNumber); } catch (Exception) { /* then it stays unknown */ }
+                }
 
                 if (d.Nvme is { } n)
                 {
