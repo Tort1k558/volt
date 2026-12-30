@@ -8,7 +8,18 @@ namespace Volt.Windows.Inventory;
 public readonly record struct DiskError(DateTime TimeUtc, int Id, int Number);
 
 /// <summary>A drive that was connected: number, model and kind of connection as Windows noted them.</summary>
-public readonly record struct DiskSeen(DateTime TimeUtc, int Number, string Model, int Bus);
+/// <param name="Id">Windows gives it to the drive itself: it stays when the number changes, and tells equal models apart.</param>
+public readonly record struct DiskSeen(DateTime TimeUtc, int Number, string Model, int Bus, Guid Id = default);
+
+/// <summary>A drive that is connected now.</summary>
+public readonly record struct DiskNow(int Number, string Model);
+
+/// <summary>What a drive has reported.</summary>
+/// <param name="Number">Its present number; -1 when it cannot be told which of <paramref name="Alike"/> equal drives it was.</param>
+public readonly record struct DiskFault(string Model, int Count, DateTime LastUtc, int Number = -1, int Alike = 1)
+{
+    public bool Unsure => Alike > 1 && Number < 0;
+}
 
 /// <summary>
 /// Errors of drives with the drive they belong to. Numbers of drives are given anew all the time, so a number alone would blame the
@@ -67,7 +78,7 @@ public static partial class DiskErrors
         try
         {
             using var reader = new EventLogReader(new EventLogQuery("Microsoft-Windows-Partition/Diagnostic", PathType.LogName, "*[System[EventID=1006]]"));
-            using var fields = new EventLogPropertySelector(["Event/EventData/Data[@Name='DiskNumber']", "Event/EventData/Data[@Name='Model']", "Event/EventData/Data[@Name='BusType']", "Event/EventData/Data[@Name='Capacity']"]);
+            using var fields = new EventLogPropertySelector(["Event/EventData/Data[@Name='DiskNumber']", "Event/EventData/Data[@Name='Model']", "Event/EventData/Data[@Name='BusType']", "Event/EventData/Data[@Name='Capacity']", "Event/EventData/Data[@Name='DiskId']"]);
             for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
                 using (e)
                 {
@@ -75,7 +86,7 @@ public static partial class DiskErrors
                     var v = record.GetPropertyValues(fields);
                     // Without a size the entry tells that a drive was taken out.
                     if (v[0] is null || v[2] is null || v[3] is null || Convert.ToUInt64(v[3], CultureInfo.InvariantCulture) == 0) continue;
-                    list.Add(new(at.ToUniversalTime(), Convert.ToInt32(v[0], CultureInfo.InvariantCulture), (v[1]?.ToString() ?? "").Trim(), Convert.ToInt32(v[2], CultureInfo.InvariantCulture)));
+                    list.Add(new(at.ToUniversalTime(), Convert.ToInt32(v[0], CultureInfo.InvariantCulture), (v[1]?.ToString() ?? "").Trim(), Convert.ToInt32(v[2], CultureInfo.InvariantCulture), v[4] is Guid id ? id : default));
                 }
         }
         catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or FormatException or OverflowException) { /* the drives stay unknown */ }
@@ -83,38 +94,67 @@ public static partial class DiskErrors
     }
 
     /// <summary>The same for the drive Windows runs from. The drives are only asked when there are errors at all.</summary>
-    public static (string Model, int Count, DateTime LastUtc)? OfSystemDrive(int days = 90)
+    public static DiskFault? OfSystemDrive(int days = 90)
     {
         try
         {
             if (Read(days) is not { Count: > 0 } errors || Seen() is not { Count: > 0 } seen) return null;
             string system = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:").TrimEnd('\\');
-            var own = DiskDetails.Read().Where(d => d.Volumes.Contains(system, StringComparer.OrdinalIgnoreCase)).Select(d => d.Model);
-            return OfConnected(errors, seen, own) is [var first, ..] ? first : null;
+            var disks = DiskDetails.Read();
+            if (disks.Find(d => d.Volumes.Contains(system, StringComparer.OrdinalIgnoreCase)) is not { } own) return null;
+            // It is evidence against this drive, so one of two equal ones is not enough.
+            return OfConnected(errors, seen, Now(disks)).Where(f => !f.Unsure && f.Number == own.DiskNumber).Select(f => (DiskFault?)f).FirstOrDefault();
         }
         catch (Exception) { return null; }
     }
 
     internal const int ManyRetries = 5;
 
+    public static List<DiskNow> Now(IEnumerable<DiskDetail> disks) => disks.Select(d => new DiskNow(d.DiskNumber, d.Model.Trim())).ToList();
+
+    /// <summary>
+    /// Which of the connected drives an error belongs to; null when it is none of them. Of equal ones only the identity tells, and copied
+    /// drives share even that.
+    /// </summary>
+    private static DiskNow? Owner(DiskSeen then, IReadOnlyList<DiskSeen> seen, List<DiskNow> alike)
+    {
+        if (alike.Count == 0) return null;
+        if (alike.Count == 1) return alike[0];
+        var same = then.Id == default ? [] : alike.Where(d => Which(seen, d.Number, DateTime.MaxValue) is { } s && s.Id == then.Id && s.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)).ToList();
+        return same.Count == 1 ? same[0] : new(-1, then.Model);
+    }
+
+    private static List<DiskFault> ByDrive(IEnumerable<DiskError> errors, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected, Func<DiskSeen, bool> counts)
+    {
+        List<DiskNow> Alike(string model) => connected.Where(d => d.Model.Length > 0 && d.Model.Trim().Equals(model, StringComparison.OrdinalIgnoreCase)).ToList();
+        var found = new List<(DateTime At, DiskNow Drive, int Alike)>();
+        foreach (var e in errors)
+            if (Which(seen, e.Number, e.TimeUtc) is { } then && !Virtual(then.Bus) && counts(then) && Alike(then.Model) is var alike && Owner(then, seen, alike) is { } owner)
+                found.Add((e.TimeUtc, owner, alike.Count));
+        return found.GroupBy(x => (Model: x.Drive.Model.ToUpperInvariant(), x.Drive.Number))
+            .Select(g => new DiskFault(g.First().Drive.Model.Trim(), g.Count(), g.Max(x => x.At), g.Key.Number, g.First().Alike)).OrderByDescending(f => f.Count).ToList();
+    }
+
     /// <summary>
     /// Built-in drives that had to be asked again and again. Once or twice happens when a PC wakes up, and drives that can be pulled out
     /// do it whenever somebody does so.
     /// </summary>
-    public static List<(string Model, int Count, DateTime LastUtc)> Retried(IReadOnlyList<DiskError> retries, IReadOnlyList<DiskSeen> seen, IEnumerable<string> connected)
+    public static List<DiskFault> Retried(IReadOnlyList<DiskError> retries, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected) =>
+        ByDrive(retries, seen, connected, d => !Removable(d.Bus)).Where(f => f.Count >= ManyRetries).ToList();
+
+    /// <summary>Errors reported by the hardware of drives that are connected now.</summary>
+    public static List<DiskFault> OfConnected(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected) =>
+        ByDrive(errors.Where(e => ByHardware(e.Id)), seen, connected, _ => true);
+
+    /// <summary>Errors of the drive with this number: how many, and whether they may also belong to its equal.</summary>
+    public static (int Count, bool Unsure) OfDrive(IReadOnlyList<DiskFault> faults, int number, string model)
     {
-        var models = connected.Select(m => m.Trim()).Where(m => m.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return retries.Select(e => (Error: e, Disk: Which(seen, e.Number, e.TimeUtc)))
-            .Where(x => x.Disk is { } d && !Virtual(d.Bus) && !Removable(d.Bus) && models.Contains(d.Model)).GroupBy(x => x.Disk!.Value.Model, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (g.Key, Count: g.Count(), g.Max(x => x.Error.TimeUtc))).Where(x => x.Count >= ManyRetries).OrderByDescending(x => x.Count).ToList();
+        int own = faults.Where(f => !f.Unsure && f.Number == number).Sum(f => f.Count);
+        // What is known for certain comes first.
+        return own >= 2 ? (own, false) : faults.Where(f => f.Unsure && f.Model.Equals(model.Trim(), StringComparison.OrdinalIgnoreCase)).Sum(f => f.Count) is > 0 and var shared ? (own + shared, true) : (own, false);
     }
 
-    /// <summary>Errors reported by the hardware of drives that are connected now, by model.</summary>
-    public static List<(string Model, int Count, DateTime LastUtc)> OfConnected(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen, IEnumerable<string> connected)
-    {
-        var models = connected.Select(m => m.Trim()).Where(m => m.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return errors.Where(e => ByHardware(e.Id)).Select(e => (Error: e, Disk: Which(seen, e.Number, e.TimeUtc)))
-            .Where(x => x.Disk is { } d && !Virtual(d.Bus) && models.Contains(d.Model)).GroupBy(x => x.Disk!.Value.Model, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (g.Key, g.Count(), g.Max(x => x.Error.TimeUtc))).OrderByDescending(x => x.Item2).ToList();
-    }
+    /// <summary>The name in a message about one moment: the number it had then is added when the PC has known several of this model.</summary>
+    internal static string NameOf(DiskSeen drive, IEnumerable<DiskSeen> seen) =>
+        seen.Where(s => s.Id != default && s.Model.Equals(drive.Model, StringComparison.OrdinalIgnoreCase)).Select(s => s.Id).Distinct().Count() > 1 ? $"{drive.Model} (#{drive.Number})" : drive.Model;
 }

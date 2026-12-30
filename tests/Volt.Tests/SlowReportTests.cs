@@ -69,6 +69,7 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         var s = State(disk: 99, programs: [P("a.exe", 1) with { Moved = 90e6 }]);
         Assert.Equal("dying", SlowReport.Judge(s with { DriveErrors = 4 }).Key);
+        Assert.Equal("dyingAlike", SlowReport.Judge(s with { DriveErrors = 4, ErrorsOfAlike = true }).Key);
         Assert.Equal("disk", SlowReport.Judge(s with { DriveErrors = 1 }).Key); // once may have been a cable
         Assert.Equal("fine", SlowReport.Judge(s with { DriveErrors = 4, DiskBusy = 5 }).Key);
     }
@@ -108,7 +109,7 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void Every_answer_has_its_words()
     {
-        foreach (string key in new[] { "stuck", "memory", "disk", "cpu", "many", "drivers", "thread", "fine", "hoard", "dying", "plan", "full" })
+        foreach (string key in new[] { "stuck", "memory", "disk", "cpu", "many", "drivers", "thread", "fine", "hoard", "dying", "dyingAlike", "plan", "full" })
             foreach (string part in new[] { "", ".text" }) Assert.NotEqual($"trouble.slow.{key}{part}", Loc.F($"trouble.slow.{key}{part}", "1", "2"));
         Assert.Equal(("C: D:", "2"), (BusyWatch.Letters("0 C: D:"), BusyWatch.Letters("2")));
     }

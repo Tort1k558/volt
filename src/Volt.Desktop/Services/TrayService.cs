@@ -128,12 +128,18 @@ public sealed class TrayService : IDisposable
         var now = DateTime.UtcNow;
         var limits = _services.Settings.UsesOwnLimits ? _services.Limits : TemperatureLimits.Unknown;
         var cpu = AlertPolicy.TooHot(cpuTemp, limits.Cpu, _services.Settings.AlertCpuTemperature);
-        if (_policy.Lasts("cpu", cpu.Hit, now, cpu.Lasting))
+        bool AtLimit(string key, bool hit)
+        {
+            if (!_policy.AtLimit(key, hit, now, _services.Settings.LimitsTold)) return false;
+            _services.Settings.Save();
+            return true;
+        }
+        if (limits.Cpu is not null ? AtLimit("cpu", cpu.Hit) : _policy.Lasts("cpu", cpu.Hit, now, cpu.Lasting))
             Show(new("cpu", limits.Cpu is { } own ? Infrastructure.Loc.F("alert.cpuLimit", cpuTemp!.Value.ToString("0"), own.ToString("0")) : Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0"))));
         // The limit of the driver is that of the ordinary temperature, the one from the settings that of the hottest point.
         double? core = Value(MetricRole.GpuTemperature), coreLimit = card is not null && limits.Cards.TryGetValue(card, out double told) ? told : null;
         var chip = AlertPolicy.TooHot(core, coreLimit, double.PositiveInfinity);
-        if (_policy.Lasts("gpu:own", chip.Hit, now, chip.Lasting)) Show(new("gpu", Infrastructure.Loc.F("alert.gpuLimit", core!.Value.ToString("0"), coreLimit!.Value.ToString("0"))));
+        if (AtLimit("gpu:own", chip.Hit)) Show(new("gpu", Infrastructure.Loc.F("alert.gpuLimit", core!.Value.ToString("0"), coreLimit!.Value.ToString("0"))));
         else if (_policy.Lasts("gpu", gpuTemp >= _services.Settings.AlertGpuTemperature && !chip.Hit, now)) Show(new("gpu", Infrastructure.Loc.F("alert.gpuTemp", gpuTemp!.Value.ToString("0"))));
         WatchFans(metrics, live, cpuTemp, now);
         for (int i = 0; i < metrics.Count && i < live.Length; i++)

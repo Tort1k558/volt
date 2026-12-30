@@ -45,12 +45,12 @@ public class CrashInvestigatorTests
     [Fact]
     public void Errors_of_the_drive_add_to_a_suspicion_but_make_none()
     {
-        var facts = new CrashFacts { SystemDriveErrors = ("ARDOR", 3, new DateTime(2026, 12, 23, 0, 0, 0, DateTimeKind.Utc)) };
+        var facts = new CrashFacts { SystemDriveErrors = new("ARDOR", 3, new DateTime(2026, 12, 23, 0, 0, 0, DateTimeKind.Utc)) };
         Assert.Empty(CrashInvestigator.Build([], facts));
         Assert.DoesNotContain(CrashInvestigator.Build([Crash(0x116)], facts), s => s.Id == "storage");
         int Score(CrashFacts f) => CrashInvestigator.Build(Real, f).Single(s => s.Id == "storage").Score;
         Assert.Equal(2, Score(facts) - Score(new CrashFacts()));
-        Assert.Equal(Score(new CrashFacts()), Score(new CrashFacts { SystemDriveErrors = ("ARDOR", 1, DateTime.UtcNow) }));
+        Assert.Equal(Score(new CrashFacts()), Score(new CrashFacts { SystemDriveErrors = new("ARDOR", 1, DateTime.UtcNow) }));
         var storage = CrashInvestigator.Build(Real, facts).Single(s => s.Id == "storage");
         Assert.Contains(storage.Evidence, e => e.Key == "driveErrors");
         Assert.Equal("disk.copy", storage.Steps[0].Id);

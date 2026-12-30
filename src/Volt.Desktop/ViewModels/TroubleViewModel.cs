@@ -118,7 +118,7 @@ public sealed class TroubleViewModel : ObservableObject
         string title = v.Key switch
         {
             "stuck" => Loc.F("trouble.slow.stuck", N(s.GHz, "0.0#"), N(s.RatedGHz, "0.0#")),
-            "disk" or "dying" => Loc.F("trouble.slow." + v.Key, s.Disk),
+            "disk" or "dying" or "dyingAlike" => Loc.F("trouble.slow." + v.Key, s.Disk),
             "plan" => Loc.F("trouble.slow.plan", s.PlanPercent),
             _ => Loc.F("trouble.slow." + v.Key, name),
         };
@@ -138,13 +138,13 @@ public sealed class TroubleViewModel : ObservableObject
         };
         // Work of the system itself is mostly that of a driver, and there is a page that names it.
         bool system = v is { Key: "cpu" or "thread", Program.Name: "System" };
-        var again = new TroubleAction(Loc.T("trouble.slow.again"), new(() => _ = SlowAsync()), v.Key is not ("disk" or "drivers" or "stuck" or "dying" or "hoard" or "plan" or "full") && !system);
+        var again = new TroubleAction(Loc.T("trouble.slow.again"), new(() => _ = SlowAsync()), v.Key is not ("disk" or "drivers" or "stuck" or "dying" or "dyingAlike" or "hoard" or "plan" or "full") && !system);
         TroubleAction[] actions = v.Key switch
         {
             "disk" => [new(Loc.T("trouble.slow.disk.action"), new(() => { _main.Navigate(_main.Disks); _ = _main.Disks.FindBusyAsync(); }), true), again],
             "drivers" => [Go("nav.dpc", _main.DriverDelay, main: true), again],
             _ when system => [Go("nav.dpc", _main.DriverDelay, main: true), again],
-            "dying" => [Go("nav.disks", _main.Disks, main: true), again],
+            "dying" or "dyingAlike" => [Go("nav.disks", _main.Disks, main: true), again],
             "full" => [new(Loc.T("nav.space"), new(() => { _main.Space.Tab = 0; _main.Navigate(_main.Space); }), true), again],
             "plan" => [Open("trouble.slow.plan.action", "powercfg.cpl", true), again],
             "stuck" or "hoard" => [Go("nav.health", _main.Health, main: true), again],

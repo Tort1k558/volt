@@ -49,11 +49,11 @@ public static unsafe class BusyWatch
         GlobalMemoryStatusEx(ref memory);
         double rated = 0;
         try { rated = ProcessorPace.RatedGHz(); } catch (System.Management.ManagementException) { /* then the clock cannot be judged */ }
-        int errors = disk.Busy >= 80 ? Errors(Letters(disk.Instance)) : 0;
+        (int errors, bool alike) = disk.Busy >= 80 ? Errors(disk.Instance) : (0, false);
         var users = disk.Busy >= 80 && errors < 2 ? DriveUsers(disk.Instance, token) : [];
         return new(Math.Clamp(PdhQuery.Read(cpu) ?? programs.Sum(p => p.Cpu), 0, 100), (PdhQuery.Read(dpc) ?? 0) + (PdhQuery.Read(interrupt) ?? 0), disk.Busy, Letters(disk.Instance),
             (long)memory.FreePhysical, (long)memory.AllPhysical, InventoryService.OnBattery() ? 0 : ProcessorPace.MeasureGHz(), rated, programs)
-            { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, DriveUsers = users, PlanPercent = PlanPercent() };
+            { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, ErrorsOfAlike = alike, DriveUsers = users, PlanPercent = PlanPercent() };
     }
 
     /// <summary>The search of Windows works in three programs, and none of them alone looks like much.</summary>
@@ -73,16 +73,16 @@ public static unsafe class BusyWatch
         catch (Exception ex) when (ex is not OperationCanceledException) { return []; } // the counters have to do
     }
 
-    /// <summary>What the drive with these letters has reported in the last 30 days; 0 also when it cannot be told which drive it was.</summary>
-    private static int Errors(string letters)
+    /// <summary>What this drive has reported in the last 30 days, and whether it may have been an equal one; 0 also when nothing tells which drive it was.</summary>
+    private static (int Count, bool Alike) Errors(string instance)
     {
         try
         {
-            if (DiskErrors.Read(30) is not { Count: > 0 } errors || DiskErrors.Seen() is not { Count: > 0 } seen) return 0;
-            var models = DiskDetails.Read().Where(d => d.Volumes.Any(v => v.Length > 1 && letters.Contains(v[..2], StringComparison.OrdinalIgnoreCase))).Select(d => d.Model);
-            return DiskErrors.OfConnected(errors, seen, models).Select(e => e.Count).DefaultIfEmpty(0).Max();
+            if (DiskErrors.Read(30) is not { Count: > 0 } errors || DiskErrors.Seen() is not { Count: > 0 } seen || !int.TryParse(instance.Split(' ')[0], out int number)) return (0, false);
+            var disks = DiskErrors.Now(DiskDetails.Read());
+            return disks.Exists(d => d.Number == number) ? DiskErrors.OfDrive(DiskErrors.OfConnected(errors, seen, disks), number, disks.Find(d => d.Number == number).Model) : (0, false);
         }
-        catch (Exception) { return 0; }
+        catch (Exception) { return (0, false); }
     }
 
     /// <summary>"Maximum processor state" of the active power plan, for the present source of power; 100 when it is not told.</summary>

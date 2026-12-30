@@ -19,7 +19,7 @@ public sealed record CrashFacts
     public DateTime? LastTestUtc { get; init; }
     public long GpuTestErrors { get; init; }
     /// <summary>Hardware errors that Windows logged for the drive it runs from; null when there were none or nobody could look.</summary>
-    public (string Model, int Count, DateTime LastUtc)? SystemDriveErrors { get; init; }
+    public DiskFault? SystemDriveErrors { get; init; }
     /// <summary>The graphics card stopped responding without a blue screen, and how often the PC went down with that.</summary>
     public IReadOnlyList<DateTime> GraphicsHangs { get; init; } = [];
     public int HangStops { get; init; }
