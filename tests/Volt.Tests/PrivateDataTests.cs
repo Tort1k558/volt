@@ -19,6 +19,9 @@ public class PrivateDataTests
     public void Names_of_people_and_pcs_are_cut_out(string text, string expected) => Assert.Equal(expected, PrivateData.Clean(text, "ivan", "DESKTOP-4F2K"));
 
     [Fact]
+    public void A_PC_named_after_its_owner_leaves_no_piece_behind() => Assert.Equal("on •••", PrivateData.Clean("on ANNA-PC", "anna", "ANNA-PC"));
+
+    [Fact]
     public void Ordinary_words_as_account_names_do_not_spoil_the_report() => Assert.Equal("Intel user mode, Max 5 Hz", PrivateData.Clean("Intel user mode, Max 5 Hz", "User", "INTEL", "Ma", ""));
 
     [Fact]

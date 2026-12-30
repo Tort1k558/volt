@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Интернет есть, а сайты не открываются: проверьте прокси | Volt</title>
+  <meta name="description" content="Интернет подключён, но браузер не открывает ни одного сайта? Часто программа для VPN оставила после себя прокси. Как проверить и что ещё бывает.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/pages-do-not-open/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/pages-do-not-open/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/pages-do-not-open/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/pages-do-not-open/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Интернет есть, а сайты не открываются: проверьте прокси | Volt">
+  <meta property="og:description" content="Интернет подключён, но браузер не открывает ни одного сайта? Часто программа для VPN оставила после себя прокси. Как проверить и что ещё бывает.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/pages-do-not-open/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../pages-do-not-open/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Интернет есть, а сайты не открываются</h1>
+<p class="lead">Игры и мессенджеры работают, а браузер не открывает ничего. Часто Windows всё ещё направляет браузеры на прокси, который оставила программа для VPN.</p>
+<h2>Сначала проверьте прокси</h2>
+<ol class="steps">
+  <li><b>Откройте параметры прокси</b>«Параметры», «Сеть и Интернет», «Прокси».</li>
+  <li><b>Посмотрите на «Использовать прокси-сервер»</b>Включено, хотя вы ничего не настраивали? Адрес, который начинается с <code>127.0.0.1</code> или <code>localhost</code>, — это ваш же ПК: там должна отвечать программа, но её больше нет.</li>
+  <li><b>Пользуетесь такой программой для VPN или прокси?</b>Запустите её снова. Сайты открылись? Тогда выключите VPN в самой программе, чтобы она убрала за собой.</li>
+  <li><b>Если нет, выключите прокси</b>И загрузите страницу ещё раз.</li>
+</ol>
+<div class="note"><b>Это рабочий ПК?</b> Не выключайте прокси, а спросите администратора. Он может отвечать только на работе или через рабочий VPN.</div>
+<h2>Если дело не в прокси</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Что заметно</th><th scope="col">Что это значит</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Не открывается только один сайт</th><td>Скорее всего, дело в нём, а не в вашем ПК.</td></tr>
+    <tr><th scope="row">На других устройствах дома то же самое</th><td>Перезагрузите роутер. Если не поможет, звоните провайдеру.</td></tr>
+    <tr><th scope="row">Сайты открываются очень долго или их адрес не найден</th><td>Медленно или совсем не работает поиск адресов (DNS). Перезагрузите роутер или укажите другой DNS-сервер в параметрах сети.</td></tr>
+    <tr><th scope="row">Без VPN всё работает</th><td>Выберите в программе для VPN другой сервер.</td></tr>
+    <tr><th scope="row">После перезагрузки прокси снова включён</th><td>Его каждый раз задаёт какая-то программа. Поищите VPN или прокси, который запускается вместе с Windows.</td></tr>
+  </tbody>
+</table></div>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Двенадцать секунд с Volt</h2>
+<p>Выберите на Главной «Проблемы с интернетом». Volt скажет, отвечает ли роутер, есть ли за ним интернет, находятся ли адреса и не направляет ли Windows браузеры на прокси, который не отвечает. Кнопка откроет параметры прокси, а менять ли их, решаете вы.</p>
+<p class="caption">Для этого Volt отправляет маленькие пакеты на открытые серверы Cloudflare, Google и Яндекса. О вашем ПК ничего не передаётся. Прокси, заданный сценарием, он не проверяет.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../windows-update-fails/">Не ставится обновление</a></li>
+  <li><a href="../slow-pc/">ПК тормозит</a></li>
+  <li><a href="../microphone-not-working/">Меня не слышно</a></li>
+  <li><a href="../#problems">Все проблемы</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>

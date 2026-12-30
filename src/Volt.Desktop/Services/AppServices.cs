@@ -104,7 +104,9 @@ public sealed class AppServices : IDisposable
     public static string AppVersion { get; } =
         typeof(AppServices).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.1.0";
 
-    public bool KernelDriverAvailable => Lhm.DriverAvailable;
+    /// <summary>Pictures for the website: the sensors and parts of a made-up PC, because a server has none worth showing.</summary>
+    public bool Example { get; private init; }
+    public bool KernelDriverAvailable => Example || Lhm.DriverAvailable;
     /// <summary>The sensors of the processor are read with instructions that only Intel and AMD have. Told also when Windows translates Volt.</summary>
     public static bool Arm { get; } = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture is System.Runtime.InteropServices.Architecture.Arm64;
     /// <summary>Never sends anybody after a driver that cannot help.</summary>
@@ -122,7 +124,7 @@ public sealed class AppServices : IDisposable
     /// <summary>Where a damaged database was moved at start (shown to the user once), or null.</summary>
     public static string? BrokenDatabase { get; private set; }
 
-    public static AppServices Create(AppSettings settings)
+    public static AppServices Create(AppSettings settings, bool example = false)
     {
         string dir = settings.EffectiveDataDirectory;
         VoltDatabase db;
@@ -147,8 +149,8 @@ public sealed class AppServices : IDisposable
         var capture = new Volt.Windows.Frames.PresentMonCapture();
         var frames = new Volt.Windows.Frames.FrameSource(capture) { Ordinary = GameRules.IsOrdinary };
         var network = new NetworkSource(() => settings.PingHost);
-        var hub = new SensorHub([new WindowsNativeSource(), lhm, new StorageHealthSource(), frames, network], settings.PeriodMs);
-        var services = new AppServices(settings, db, hub, lhm, capture, frames);
+        var hub = new SensorHub(example ? [new Volt.Core.Testing.TraceSource(Volt.Core.Testing.DemoData.Sensors())] : [new WindowsNativeSource(), lhm, new StorageHealthSource(), frames, network], settings.PeriodMs);
+        var services = new AppServices(settings, db, hub, lhm, capture, frames) { Example = example };
         frames.TargetReplaced += qpcMs => _ = Task.Run(() =>
         {
             if (!services.Recorder.IsRecording) return;
@@ -171,6 +173,7 @@ public sealed class AppServices : IDisposable
 
     public ConfigSnapshot Snapshot(bool refresh = false, bool includeDrivers = false)
     {
+        if (Example) return _snapshot ??= Volt.Core.Testing.DemoData.Snapshot(DateTime.UtcNow);
         if (_snapshot is null || refresh || (includeDrivers && _snapshot.Drivers.Count == 0))
             _snapshot = InventoryService.Capture(KernelDriverAvailable, includeDrivers);
         return _snapshot;
