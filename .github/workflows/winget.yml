@@ -45,6 +45,6 @@ jobs:
           $start = [Diagnostics.ProcessStartInfo]::new($exe, '--snapshot=C:\shot --snapshot-pages=settings --snapshot-wait=3000 --lang=en'); $start.UseShellExecute = $false
           $p = [Diagnostics.Process]::Start($start)
           if (-not $p.WaitForExit(120000) -or -not (Test-Path C:\shot\settings.png)) { 'Volt did not start'; exit 1 }
-          winget uninstall --manifest C:\m --disable-interactivity
+          winget uninstall --manifest C:\m --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE -or (Test-Path $exe)) { "uninstall ended with $LASTEXITCODE"; exit 1 }
           exit 0
