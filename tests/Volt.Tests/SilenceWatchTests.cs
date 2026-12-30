@@ -85,6 +85,50 @@ public class SilenceWatchTests
         finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
     }
 
+    /// <summary>
+    /// Volt records first and the game comes later. The silence until then says nothing about PresentMon, so the full way has to come
+    /// back; where it really stays silent, it is tried only this once.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_game_that_comes_late_does_not_lose_the_time_of_the_graphics_card(bool broken)
+    {
+        string work = Path.Combine(Path.GetTempPath(), "volt-late-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            string script = Path.Combine(work, "pm.cmd"), game = Path.Combine(work, "game.txt"), starts = Path.Combine(work, "starts.txt");
+            File.WriteAllText(script, $"""
+                @echo off
+                echo %* | find "--terminate_existing_session" >nul && exit /b 0
+                echo %*>>"{starts}"
+                set deaf={(broken ? "1" : "")}
+                echo %* | find "--no_track_display" >nul && set deaf=
+                echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime
+                :next
+                echo Volt.exe,{Environment.ProcessId},1000.5,16.6
+                if exist "{game}" if not defined deaf echo game.exe,42,1000.5,16.6
+                ping -n 2 127.0.0.1 >nul
+                goto next
+                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            using (var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 5 })
+            {
+                var heard = new TaskCompletionSource();
+                capture.FrameReceived += f => { if (f.ProcessId == 42) heard.TrySetResult(); };
+                Assert.True(capture.Start());
+                // The game begins while PresentMon does not follow frames to the screen.
+                for (int i = 0; i < 300 && !(File.Exists(starts) && File.ReadAllText(starts).Contains("--no_track_display", StringComparison.Ordinal)); i++) await Task.Delay(100);
+                File.WriteAllText(game, "");
+                await heard.Task.WaitAsync(TimeSpan.FromSeconds(60));
+                await Task.Delay(20_000); // 100 seconds of its time
+                Assert.Equal(broken, capture.Plain);
+            }
+            Assert.Equal(broken ? 4 : 3, File.ReadAllLines(starts).Length);
+        }
+        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+    }
+
     [Fact]
     public void Silence_after_frames_is_asked_about_less_and_less_often()
     {

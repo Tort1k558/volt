@@ -44,7 +44,7 @@ public sealed class ReferenceCatalog
         name = Regex.Replace(name, @"^\s*(?:\d+(?:ST|ND|RD|TH) GEN\s+)?(?:(?:AMD|INTEL|NVIDIA|ATI)\s+)+", "");
         if (category == "cpu")
         {
-            name = Regex.Replace(name, @"\s+@\s*\d+(?:\.\d+)?\s*GHZ$|\s+WITH RADEON\b.*$|\b\d+-CORE\b|\b(?:CPU|PROCESSOR)\b", "");
+            name = Regex.Replace(name, @"\s+@\s*\d+(?:\.\d+)?\s*GHZ$|\s+(?:WITH|W/) RADEON\b.*$|\b(?:\d+|DUAL|TRIPLE|QUAD|SIX|EIGHT|TWELVE|SIXTEEN)-CORE\b|\b(?:CPU|PROCESSOR)\b", "");
             name = Regex.Replace(name, @"\b\d+(ST|ND|RD|TH) GEN\b", "");
         }
         else
@@ -54,20 +54,25 @@ public sealed class ReferenceCatalog
         return category + ":" + Regex.Replace(name, @"[\s\-]+", "");
     }
 
-    public IReadOnlyDictionary<string, string>? Find(string category, string model, long vramBytes = 0)
+    public IReadOnlyDictionary<string, string>? Find(string category, string model, long vramBytes = 0) => Matches(category, model, vramBytes) is [var only] ? only : null;
+
+    /// <summary>One value of a model. Some are listed twice, for two sockets for example; what all entries agree on is no guess.</summary>
+    public string? Value(string category, string model, string field) =>
+        Matches(category, model, 0).Select(r => r.GetValueOrDefault(field)).Distinct().ToList() is [{ } agreed] ? agreed : null;
+
+    private List<Dictionary<string, string>> Matches(string category, string model, long vramBytes)
     {
         // Windows names a card "GeForce RTX 3060"; the tables may list it as "GeForce RTX 3060 12 GB". The memory size
         // the card actually reports picks that variant; without it nothing is guessed.
         if (!_models.TryGetValue(Key(category, model), out var matches))
         {
-            if (category != "gpu" || vramBytes <= 0) return null;
+            if (category != "gpu" || vramBytes <= 0) return [];
             long gb = (long)Math.Round(vramBytes / 1073741824d);
-            if (!_models.TryGetValue(Key(category, $"{model} {gb} GB"), out matches)) return null;
+            if (!_models.TryGetValue(Key(category, $"{model} {gb} GB"), out matches)) return [];
         }
-        var valid = matches.Where(r => vramBytes <= 0 ||
+        return matches.Where(r => vramBytes <= 0 ||
             !double.TryParse(r.GetValueOrDefault("memorySize"), CultureInfo.InvariantCulture, out double gb) ||
             Math.Abs(vramBytes / 1073741824d - gb) < 0.125).ToList();
-        return valid.Count == 1 ? valid[0] : null;
     }
 
     // Treat model marks as such; they do not prove what the PCI controller is reporting.

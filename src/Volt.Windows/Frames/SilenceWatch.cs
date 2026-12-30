@@ -32,6 +32,9 @@ internal sealed class SilenceWatch
         return true;
     }
 
+    /// <summary>Frames arrive without following them. Whether they do with it as well shows only now that something is there to be told of.</summary>
+    public void TryFully() => (Plain, _wait) = (false, First);
+
     /// <summary>Takes the last switch back.</summary>
     public void Keep() => Plain = !Plain;
 
