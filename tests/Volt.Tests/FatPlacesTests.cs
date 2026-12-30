@@ -24,6 +24,7 @@ public class FatPlacesTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             long total = Total / Sector;
             for (int i = 0; i < 4; i++) _fat = (((total - Reserved - 2 * _fat) / 8 + 2) * 4 + 511) / 512;
+            _fat = (_fat + 3) / 4 * 4; // so that clusters begin at a multiple of 4096
             _base = (Reserved + 2 * _fat) * Sector;
             _owner = new int[(Total - _base) / Cluster + 2];
             int folders = (files + PerFolder - 1) / PerFolder, rootClusters = (folders * 32 + Cluster - 1) / Cluster;
@@ -124,7 +125,7 @@ public class FatPlacesTests(Xunit.Abstractions.ITestOutputHelper output)
         // Three files in every hundredth of a second; writers side by side are not always in the order of the drive.
         var card = new Card(files, i => large && i % 9000 == 8999 ? 24_000 : 1 + i % 2, i => i / 3 + (atOnce > 1 ? random.Next(atOnce) : 0));
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        using var volume = LostVolume.Open(card);
+        var volume = LostVolume.Open(card);
         var found = volume.Deleted(_ => { }, default);
         int right = 0, hidden = 0;
         foreach (var f in found)
