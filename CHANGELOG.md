@@ -8,7 +8,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Recovery by content: workbooks and documents with macros, templates and slide shows get their own extension. Before, a workbook with macros was called ".xlsx", and Excel refuses to open it under that name although nothing is wrong with it.
 - Recovery by content: Office documents with a password were called ".ole", which nothing opens. Now they are called "password-0001.docx", and the page says that the ending may have to be ".xlsx" or ".pptx".
-- Recovery by content: documents of programs that write the names inside in another case were called ".ole" or ".zip".
+- Recovery by content: documents of programs that write the names inside in another case or with backslashes were called ".ole" or ".zip".
 
 ## [1.0.0-beta.27] — 2026-12-30
 

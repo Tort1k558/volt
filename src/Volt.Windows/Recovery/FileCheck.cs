@@ -518,10 +518,11 @@ public static partial class FileCheck
             }
             foreach (var e in zip.Entries)
             {
-                if (e.FullName.StartsWith("word/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "docx";
-                if (e.FullName.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "xlsx";
-                if (e.FullName.StartsWith("ppt/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "pptx";
-                if (e.FullName.StartsWith("visio/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "vsdx";
+                string name = e.FullName.Replace('\\', '/'); // some programs write the folders the way of Windows
+                if (name.StartsWith("word/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "docx";
+                if (name.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "xlsx";
+                if (name.StartsWith("ppt/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "pptx";
+                if (name.StartsWith("visio/", StringComparison.OrdinalIgnoreCase)) return Office(zip) ?? "vsdx";
                 if (e.FullName == "AndroidManifest.xml") return "apk";
                 if (e.FullName == "META-INF/MANIFEST.MF") return "jar";
             }
