@@ -333,6 +333,36 @@ if (!reportOnly)
                             }
                         }
                         if (p == "sessions" && e.Args.Contains("--snapshot-picker")) _main.Sessions.Picker.ShowExample();
+                        // "--snapshot-delete": the Del key in the boxes and in the list, as Windows would send it; what came of it goes into delete.txt.
+                        if (p == "sessions" && e.Args.Contains("--snapshot-delete"))
+                        {
+                            await Task.Delay(3000);
+                            var list = Parts<System.Windows.Controls.ListBox>(window).First(x => x.Name == "List");
+                            var boxes = Parts<System.Windows.Controls.TextBox>(window).Where(x => x.IsVisible).ToList();
+                            int asked = 0;
+                            bool answer = false;
+                            _main.Sessions.Ask = _ => { asked++; return answer; };
+                            async Task<string> Press(string what, UIElement on)
+                            {
+                                asked = 0;
+                                var selected = _main.Sessions.Selected?.Id;
+                                on.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, System.Windows.Input.Key.Delete) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+                                await Task.Delay(1500);
+                                var there = _services.Database.ListSessions();
+                                return $"{what}: asked {asked}, left {there.Count}, selected one {(there.Any(s => s.Id == selected) ? "there" : "gone")}";
+                            }
+                            UIElement Row() => (UIElement)list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem);
+                            var said = new List<string>();
+                            answer = true; // a question from a box would be answered with yes
+                            foreach (var box in boxes) said.Add(await Press("box", box));
+                            answer = false;
+                            said.Add(await Press("list, no", Row()));
+                            answer = true;
+                            said.Add(await Press("list, yes", Row()));
+                            File.WriteAllLines(Path.Combine(snapshotDir, "delete.txt"), said);
+                        }
+                        // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
+                        if (p == "overview" && e.Args.Contains("--snapshot-trouble")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("game", "")); await Task.Delay(1500); }
                         // "--snapshot-many": sixty recordings of four games.
                         if (p == "sessions" && e.Args.Contains("--snapshot-many")) await _main.Settings.LoadManyAsync();
                         if (p == "games" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); _main.Games.ShowExample(); }

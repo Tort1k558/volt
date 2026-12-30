@@ -239,7 +239,7 @@ public sealed class SessionsViewModel : PageViewModel
     public SessionsViewModel(MainViewModel main) : base(main)
     {
         SaveMetaCommand = new RelayCommand(SaveMeta, () => _data is not null && (Name != _data.Info.Name || Note != _data.Info.Note));
-        DeleteCommand = new RelayCommand(Delete, () => _selected is not null && !IsCurrentRecording(_selected.Id));
+        DeleteCommand = new RelayCommand(() => _ = DeleteSelectedAsync(), () => _selected is not null && !IsCurrentRecording(_selected.Id));
         ExportHtmlCommand = new RelayCommand(() => Export(html: true), () => _data is not null);
         ExportJsonCommand = new RelayCommand(() => Export(html: false), () => _data is not null);
         ExportCsvCommand = new RelayCommand(ExportCsv, () => _data is not null);
@@ -307,27 +307,88 @@ public sealed class SessionsViewModel : PageViewModel
 
     // ---- many at once ----
     private RelayCommand? _deleteShown, _neverRecord;
-    private List<SessionItem> Deletable => Sessions.Where(s => Shown(s) && !IsCurrentRecording(s.Id)).ToList();
+    private List<SessionItem> Deletable => Sessions.Where(s => Shown(s) && s.Info.Status != SessionStatus.Recording && !IsCurrentRecording(s.Id)).ToList();
     public string DeleteShownText => Loc.F("sessions.deleteShown", Filtered ? Deletable.Count : 0);
     /// <summary>Only what a filter has picked: without one it would be everything.</summary>
     public RelayCommand DeleteShownCommand => _deleteShown ??= new RelayCommand(() => _ = DeleteShownAsync(), () => Filtered && Deletable.Count > 0);
 
-    private async Task DeleteShownAsync()
+    /// <summary>The question before anything is deleted; replaceable for tests.</summary>
+    internal Func<string, bool> Ask { get; set; } = text => Confirm.Ask(text, MessageBoxImage.Warning);
+    private bool _deleting;
+
+    internal async Task DeleteShownAsync()
     {
+        if (_deleting || !Filtered) return;
+        // What was shown when the question was asked, whatever happens to the list and the filters while it is open.
         var items = Deletable;
+        if (items.Count == 0) return;
         int noted = items.Count(s => s.Info.Note.Length > 0);
-        string text = Loc.F("sessions.deleteShownConfirm", items.Count, items[^1].Info.StartedUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture), items[0].Info.StartedUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture));
+        string Day(DateTime utc) => utc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
+        string text = Loc.F("sessions.deleteShownConfirm", items.Count, Day(items.Min(s => s.Info.StartedUtc)), Day(items.Max(s => s.Info.StartedUtc)));
         if (noted > 0) text += "\n" + Loc.F("sessions.deleteShownNoted", noted);
-        if (!Confirm.Ask(text, MessageBoxImage.Warning)) return;
-        try { await Task.Run(() => { foreach (var s in items) Services.Database.DeleteSession(s.Id); }); }
-        finally
-        {
-            Game = GameFilters.FirstOrDefault();
-            (Filter, OnlyWithEvents) = ("", false);
-            Services.NotifySessionsChanged();
-        }
+        int deleted = await DeleteAsync(items, text);
         // The file keeps its size: Windows gets the room back only when it is rebuilt.
-        Main.ShowBanner(Loc.F("sessions.deletedShown", items.Count), error: false, Loc.T("compact.button"), () => Main.Settings.CompactCommand.Execute(null));
+        if (deleted == items.Count) Main.ShowBanner(Loc.F("sessions.deletedShown", deleted), error: false, Loc.T("compact.button"), () => Main.Settings.CompactCommand.Execute(null));
+    }
+
+    /// <summary>The selected recording, by the menu or the Del key.</summary>
+    internal async Task DeleteSelectedAsync()
+    {
+        // The selection may change while the question is open, for example when a game ends and its recording is opened.
+        if (_deleting || _selected is not { } item || IsCurrentRecording(item.Id)) return;
+        await DeleteAsync([item], Loc.F("sessions.deleteConfirm", item.Name));
+    }
+
+    /// <summary>Asks and deletes; tells by itself when something could not be deleted. Returns how many are gone.</summary>
+    private async Task<int> DeleteAsync(IReadOnlyList<SessionItem> items, string question)
+    {
+        _deleting = true;
+        try
+        {
+            if (!Ask(question)) return 0;
+            _reading++; // nobody counts the frames of what is about to go
+            var (gone, problem) = await Task.Run(() => Erase(items));
+            foreach (long id in gone) _knownStats.Remove(id);
+            var left = Sessions.Where(s => Shown(s) && !gone.Contains(s.Id)).ToList();
+            // The next one of those that are seen; a filter that shows nothing any more has done its work.
+            if (_selected is { } selected && gone.Contains(selected.Id))
+            {
+                int at = Sessions.IndexOf(selected);
+                _pendingSelect = (left.FirstOrDefault(s => Sessions.IndexOf(s) > at) ?? left.LastOrDefault())?.Id;
+            }
+            if (left.Count == 0 && gone.Count > 0 && Filtered)
+            {
+                Game = GameFilters.FirstOrDefault();
+                (Filter, OnlyWithEvents) = ("", false);
+            }
+            Services.NotifySessionsChanged();
+            if (problem is not null) Main.ShowBanner(Loc.F("sessions.deletePartly", gone.Count, items.Count, problem), error: true);
+            else if (gone.Count < items.Count) Main.ShowBanner(Loc.F("sessions.deleteSome", gone.Count, items.Count));
+            return gone.Count;
+        }
+        finally { _deleting = false; }
+    }
+
+    private (HashSet<long> Gone, string? Problem) Erase(IReadOnlyList<SessionItem> items)
+    {
+        var gone = new HashSet<long>();
+        try
+        {
+            var now = Services.Database.ListSessions().ToDictionary(s => s.Id);
+            foreach (var s in items)
+            {
+                // Numbers of deleted recordings are given out again: the same number may meanwhile be another recording, even the one that runs.
+                if (!now.TryGetValue(s.Id, out var info) || info.StartedUtc != s.Info.StartedUtc || info.Status == SessionStatus.Recording || IsCurrentRecording(s.Id)) continue;
+                Services.Database.DeleteSession(s.Id);
+                gone.Add(s.Id);
+            }
+            return (gone, null);
+        }
+        catch (Exception ex)
+        {
+            return (gone, ex is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 } ? Loc.T("sessions.deleteBusy")
+                : ex is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 13 } ? Loc.T("sessions.deleteFull") : ex.Message);
+        }
     }
 
     /// <summary>Something that is no game was recorded.</summary>
@@ -691,18 +752,6 @@ public sealed class SessionsViewModel : PageViewModel
         _data.Info.Name = name;
         _data.Info.Note = Note ?? "";
         _pendingSelect = _data.Info.Id;
-        Services.NotifySessionsChanged();
-    }
-
-    private void Delete()
-    {
-        if (_selected is null) return;
-        var answer = MessageBox.Show(Loc.F("sessions.deleteConfirm", _selected.Name), "Volt", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
-        long id = _selected.Id;
-        int index = Sessions.IndexOf(_selected);
-        Services.Database.DeleteSession(id);
-        _pendingSelect = Sessions.ElementAtOrDefault(index + 1)?.Id ?? Sessions.ElementAtOrDefault(index - 1)?.Id;
         Services.NotifySessionsChanged();
     }
 

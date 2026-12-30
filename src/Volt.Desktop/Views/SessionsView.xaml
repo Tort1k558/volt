@@ -77,7 +77,7 @@
                     <CheckBox Content="{i:T sessions.onlyEvents}" IsChecked="{Binding OnlyWithEvents}"/>
                 </DockPanel>
             </StackPanel>
-            <ListBox ItemsSource="{Binding SessionsView}" SelectedItem="{Binding Selected}"
+            <ListBox x:Name="List" ItemsSource="{Binding SessionsView}" SelectedItem="{Binding Selected}"
                  Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{i:T nav.sessions}"
                  Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">

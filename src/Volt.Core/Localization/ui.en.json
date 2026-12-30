@@ -3132,5 +3132,9 @@
   "stab.v.ok.advice.long": "More load will hardly show more. Idle, sleep and a part of the memory were not tested: run the memory test too.",
   "stab.v.ok.advice.cpu": "Only the processor was tested, all cores together. After undervolting run \"Cores one by one\" too.",
   "stab.v.ok.advice.cores": "Each core held at a high clock. Memory and full load on all cores were not tested.",
-  "stab.v.ok.advice.gpu": "Only the graphics card was tested, under steady load. Games change the load quickly, so play for an hour as well."
+  "stab.v.ok.advice.gpu": "Only the graphics card was tested, under steady load. Games change the load quickly, so play for an hour as well.",
+  "sessions.deletePartly": "Deleted {0} of {1} recording(s); the others are still there. {2}",
+  "sessions.deleteSome": "Deleted {0} of {1} recording(s). The others are being recorded or were gone already.",
+  "sessions.deleteBusy": "Another program holds the database. Try again in a moment.",
+  "sessions.deleteFull": "The drive is full: make some room first, deleting needs a little of it too."
 }
