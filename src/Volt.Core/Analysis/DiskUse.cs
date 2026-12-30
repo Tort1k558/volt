@@ -6,7 +6,11 @@ public readonly record struct DiskRequest(int Disk, string Process, int ProcessI
 /// <param name="Share">Share of the busy time of the drive, 0..1.</param>
 /// <param name="Folder">Where most of it happens, or the single file; "" when Windows did not tell.</param>
 /// <param name="Processes">So many processes of that name took part.</param>
-public sealed record DiskUser(string Name, double Share, string Folder, int Processes);
+public sealed record DiskUser(string Name, double Share, string Folder, int Processes)
+{
+    /// <summary>The one of them that kept the drive busy most; 0 when it is not known.</summary>
+    public int Pid { get; init; }
+}
 
 /// <param name="Busy">Share of the time with at least one request on its way, 0..1.</param>
 /// <param name="Jumps">Share of requests far away from the one before: poison for a hard disk.</param>
@@ -58,7 +62,8 @@ public static class DiskUse
         int jumps = 0;
         foreach (var r in list.OrderBy(r => r.End)) { if (before >= 0 && Math.Abs(r.Offset - before) > 1 << 20) jumps++; before = r.Offset + r.Size; }
         var users = list.Select((r, i) => (Request: r, Share: shares[i])).GroupBy(x => x.Request.Process, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new DiskUser(g.Key, busy > 0 ? g.Sum(x => x.Share) / busy : 0, Place(g.Select(x => (x.Request.File, x.Share)).ToList()), g.Select(x => x.Request.ProcessId).Distinct().Count()))
+            .Select(g => new DiskUser(g.Key, busy > 0 ? g.Sum(x => x.Share) / busy : 0, Place(g.Select(x => (x.Request.File, x.Share)).ToList()), g.Select(x => x.Request.ProcessId).Distinct().Count())
+                { Pid = g.GroupBy(x => x.Request.ProcessId).MaxBy(p => p.Sum(x => x.Share))!.Key })
             .OrderByDescending(u => u.Share).ToList();
         return new(disk, span > 0 ? Math.Min(1, busy / span) : 0, span > 0 ? list.Sum(r => (double)r.Size) / span * 1000 : 0, list.Count > 1 ? jumps / (list.Count - 1.0) : 0, users) { Requests = list.Count, EachMs = busy / list.Count, BytesEach = list.Average(r => (double)r.Size), MostlyWrites = list.Count(r => r.Write) * 2 > list.Count };
     }

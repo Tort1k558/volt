@@ -55,8 +55,7 @@ public static class SlowReport
             // Whoever looks for a program now loses the time in which the files can still be copied.
             if (s.DriveErrors >= 2) return new("dying");
             if (s.DriveUsers is [var seen, ..])
-                return new("disk", seen.Share >= 0.5 && seen.Name.Length > 0 && seen.Name != "System"
-                    ? s.Programs.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p.Name).Equals(seen.Name, StringComparison.OrdinalIgnoreCase)) ?? new(seen.Name + ".exe", 0, 0, 0, 0) : null);
+                return new("disk", seen.Share >= 0.5 && seen.Name.Length > 0 && seen.Name != "System" ? Seen(s, seen) : null);
             // Named only when most of it is his: what passes through the memory of Windows is counted as well.
             var mover = s.Programs.Where(p => !IsPart(p)).MaxBy(p => p.Moved);
             return new("disk", mover is not null && mover.Moved >= 1 << 20 && mover.Moved >= s.Programs.Sum(p => p.Moved) * 0.5 ? mover : null);
@@ -64,9 +63,20 @@ public static class SlowReport
         if (s.Drivers >= 10) return new("drivers");
         if (s.Cpu >= 70) return top is not null && top.Cpu >= s.Cpu * 0.4 ? new("cpu", top) : new("many", top);
         // A program that waits for one thread is slow by itself, however much of the processor is free.
-        if (s.Programs.MaxBy(p => p.OneCore) is { OneCore: >= 0.9 and < 1.5 } one) return new("thread", one);
+        // One that works on several cores is not stuck, but it must not hide another one that is.
+        if (s.Programs.Where(p => p.OneCore is >= 0.9 and < 1.5).MaxBy(p => p.OneCore) is { } one) return new("thread", one);
         if (s.PlanPercent is > 0 and <= 80) return new("plan");
         return new(s.ShortOfSpace > 0 ? "full" : "fine");
+    }
+
+    /// <summary>
+    /// All services of Windows run as "svchost", and each process stands in the list for itself. Any other than the very one that was seen
+    /// would put the blame on services that have nothing to do with it.
+    /// </summary>
+    private static BusyProgram Seen(SlowState s, DiskUser seen)
+    {
+        var same = s.Programs.Where(p => Path.GetFileNameWithoutExtension(p.Name).Equals(seen.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return same.FirstOrDefault(p => p.Pid == seen.Pid) ?? (seen.Name.Equals("svchost", StringComparison.OrdinalIgnoreCase) ? null : same.FirstOrDefault()) ?? new(seen.Name + ".exe", 0, 0, 0, seen.Pid);
     }
 
     private static SlowVerdict Memory(SlowState s)

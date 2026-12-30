@@ -3300,5 +3300,7 @@
   "update.error.winget": "winget has installed this copy, so Volt does not replace itself. Update it with: {0}",
   "common.progress": "Working",
   "common.divider": "Divider, moved with the arrow keys",
-  "sensors.kinds": "Kind of sensor"
+  "sensors.kinds": "Kind of sensor",
+  "trouble.net.dnsNone": "This connection has no server that looks up names of sites",
+  "trouble.net.dnsNone.text": "The line works, but without such a server no page opens by its name. Open the properties of your connection in the network settings, edit \"DNS server assignment\" and choose \"Automatic (DHCP)\", or \"Manual\" and enter 1.1.1.1 and 8.8.8.8."
 }

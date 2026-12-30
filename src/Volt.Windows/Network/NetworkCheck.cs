@@ -52,7 +52,7 @@ public static class NetworkCheck
         string dead = await proxy;
         double nameMs = await names;
         bool line = await reaches || paths.Any(p => p.Answers), elsewhere = direct && line && !double.IsFinite(nameMs) && await ElsewhereAsync(token);
-        string nameServer = direct ? string.Join(", ", real.GetIPProperties().DnsAddresses.OrderBy(a => a.AddressFamily != AddressFamily.InterNetwork).Take(2)) : "";
+        string nameServer = direct ? NameServers(real.GetIPProperties().DnsAddresses) : "";
         return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, nameMs,
             (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set, DeadProxy = dead, ProxyHere = SystemProxy.IsHere(dead),
             Portal = await portal, Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
@@ -62,6 +62,12 @@ public static class NetworkCheck
 
     /// <summary>An address of the newer kind that is good for the whole internet, not only between neighbours, at home or in a tunnel of Windows.</summary>
     internal static bool ForInternet(IPAddress a) => a.AddressFamily == AddressFamily.InterNetworkV6 && (a.GetAddressBytes()[0] & 0xE0) == 0x20 && !a.IsIPv6Teredo;
+
+    /// <summary>
+    /// The first two name servers this PC was given. Where none is set Windows tells three addresses that lead nowhere (fec0:0:0:ffff::1
+    /// to 3), and nobody could do anything with those.
+    /// </summary>
+    internal static string NameServers(IEnumerable<IPAddress> told) => string.Join(", ", told.Where(a => !a.IsIPv6SiteLocal).OrderBy(a => a.AddressFamily != AddressFamily.InterNetwork).Take(2));
 
     /// <summary>Whether one of them accepts a connection. Nothing is sent.</summary>
     private static async Task<bool> ReachesAsync(IPAddress[] servers, CancellationToken token)
@@ -87,7 +93,8 @@ public static class NetworkCheck
             using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1 << 20 };
             using var answer = await client.GetAsync(page, token);
             int status = (int)answer.StatusCode;
-            return status is >= 300 and < 400 or 511 || status == 200 && !(await answer.Content.ReadAsStringAsync(token)).Contains("Microsoft Connect Test", StringComparison.Ordinal);
+            // As bytes: a sign-in page in windows-1251 or with a made-up character set cannot be read as text, and that ended the whole measurement.
+            return status is >= 300 and < 400 or 511 || status == 200 && (await answer.Content.ReadAsByteArrayAsync(token)).AsSpan().IndexOf("Microsoft Connect Test"u8) < 0;
         }
         catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return false; }
     }
@@ -260,7 +267,7 @@ public static class NetworkCheck
             if (TraceEventSession.IsElevated() != true) return;
             try
             {
-                _session = new TraceEventSession("Volt_Network") { StopOnDispose = true };
+                _session = Latency.OwnTraces.Guarded(new TraceEventSession("Volt_Network") { StopOnDispose = true });
                 _session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
                 void Add(int process, int size) { if (process > 4 && process != Environment.ProcessId) lock (_bytes) _bytes[process] = _bytes.GetValueOrDefault(process) + size; }
                 var k = _session.Source.Kernel;
