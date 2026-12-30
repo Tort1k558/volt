@@ -43,7 +43,7 @@
             <TextBlock Text="{i:T system.loading}" Style="{StaticResource Muted}" Margin="12,0,0,0"/>
         </StackPanel>
         <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="3" Margin="0,0,0,8"
-                     Visibility="{Binding ReadingSoftware, Converter={StaticResource Visible}}"/>
+                     Visibility="{Binding Working, Converter={StaticResource Visible}}"/>
         <TextBlock DockPanel.Dock="Top" Text="{i:T hw.none}" Style="{StaticResource Muted}" Visibility="{Binding NoMatches, Converter={StaticResource Visible}}"/>
         <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding VisibleSections}" SelectedItem="{Binding Selected}" DisplayMemberPath="Title" IsSynchronizedWithCurrentItem="False"
                   AutomationProperties.Name="{i:T nav.system}" Margin="0,0,0,10">

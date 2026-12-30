@@ -351,7 +351,7 @@ if (!reportOnly)
                                     _main.Space.Map.Toggle(row);
                             _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
                         }
-                        if (p == "system") for (int i = 0; i < 80 && _main.SystemPage.Loading; i++) await Task.Delay(500);
+                        if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
                         // "--snapshot-section=<key>": a part of the made-up PC instead of its summary.
                         if (p == "system" && e.Args.Contains("--snapshot-example")) _main.SystemPage.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-section=", StringComparison.Ordinal))?[19..]);
                         if (p == "health") for (int i = 0; i < 80 && (_main.Health.Busy || _main.Health.Rows.Count == 0); i++) await Task.Delay(500); // a picture of "Checking…" shows nothing

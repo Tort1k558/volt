@@ -39,6 +39,7 @@ public sealed partial class SystemViewModel : PageViewModel
 
     public SystemViewModel(MainViewModel main) : base(main)
     {
+        Source = Build;
         CopyValueCommand = new RelayCommand(value =>
         {
             if (value is not string text) return;
@@ -70,20 +71,21 @@ public sealed partial class SystemViewModel : PageViewModel
         base.OnLanguageChanged();
     }
 
-    private async Task LoadAsync()
+    internal async Task LoadAsync()
     {
         if (Loading) return;
         Loading = true;
         _ = LoadSoftwareAsync();
         try
         {
-            var (sections, findings) = await Task.Run(() => Build(judge: true));
-            _findings = findings;
+            var (sections, questions) = await Task.Run(Source);
             string? keep = _loaded ? Selected?.Key : null;
+            Forget();
             Sections.Clear();
             foreach (var s in sections.Where(s => s.Rows.Count > 0)) Sections.Add(s);
             ApplySearch(keep);
             _loaded = true;
+            foreach (var question in questions) _ = JudgeAsync(question, _round);
             Updated = Loc.F("system.updated", DateTime.Now.ToString("T", Loc.Instance.Localizer.Culture));
         }
         catch (Exception ex)
@@ -98,7 +100,7 @@ public sealed partial class SystemViewModel : PageViewModel
         }
     }
 
-    public List<InfoSection> BuildSections() => Build(judge: false).Sections;
+    public List<InfoSection> BuildSections() => Build().Sections;
 
     /// <summary>What changed in the PC over time: differences between stored configurations, newest first, and Windows updates.</summary>
     private InfoSection BuildHistory()
@@ -154,21 +156,13 @@ public sealed partial class SystemViewModel : PageViewModel
         if (_loaded) _ = LoadAsync();
     }
 
-    /// <param name="judge">Also look whether the parts are all right and as fast as they can be.</param>
-    private (List<InfoSection> Sections, List<HealthItem> Findings) Build(bool judge)
+    /// <returns>The sections, and what is asked afterwards: whether the parts are all right and as fast as they can be.</returns>
+    private (List<InfoSection> Sections, List<Func<Task<List<HealthItem>>>> Questions) Build()
     {
         var culture = Loc.Instance.Localizer.Culture;
         var snap = Services.Snapshot(refresh: true);
         List<DisplayInfo> displays = [];
         try { displays = Displays.Read(); } catch (Exception) { /* display enumeration is optional */ }
-        // Beside the rest, because drives take their time to answer.
-        var findings = Task.Run(() =>
-        {
-            if (!judge) return new List<HealthItem>();
-            List<DiskDetail> disks = [];
-            try { disks = DiskDetails.Read(); } catch (Exception) { /* nothing is said about the drives then */ }
-            return HealthCheck.OfParts(snap, disks, displays);
-        });
         var cpu = Services.Cpu(refresh: true);
         var os = ExtendedInventory.ReadOs();
         var security = ExtendedInventory.ReadSecurity();
@@ -307,7 +301,7 @@ public sealed partial class SystemViewModel : PageViewModel
         }
         AddHardware(list, snap, devices);
         list.Add(BuildHistory());
-        return (list, findings.GetAwaiter().GetResult());
+        return (list, [() => Task.Run(() => HealthCheck.OfParts(snap, displays)), AskDrives]);
     }
 
     private string AsText()

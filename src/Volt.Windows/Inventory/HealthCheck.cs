@@ -90,15 +90,19 @@ public static class HealthCheck
     }
 
     /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
-    public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DiskDetail> disks, IReadOnlyList<DisplayInfo> displays) => AskAll([
+    public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DisplayInfo> displays) => AskAll([
         (items => Memory(snapshot, items, BlueScreens()), "memory"),
         (items => GpuLink(items), "graphics"),
         (items => items.AddRange(snapshot.Gpus.Where(g => g.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Name))), "graphics"),
         (items => DisplayRefresh(displays, items), "graphics"),
-        (items => { items.AddRange(disks.Select(OfDrive)); Links(items, disks); }, "storage"),
-        (items => items.AddRange(UsbLink.SlowDrives().Select(d => new HealthItem("storage", "usb.slow", HealthLevel.Warning, d.Model) { Subject = $"disk:{d.Number}" })), "storage"),
         (items => Power(snapshot, items), "power"),
         (items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power"),
+    ]);
+
+    /// <summary>The same for the drives, apart from the others: a hard disk that sleeps takes ten seconds and more to answer.</summary>
+    public static List<HealthItem> OfDrives(IReadOnlyList<DiskDetail> disks) => AskAll([
+        (items => { items.AddRange(disks.Select(OfDrive)); Links(items, disks); }, "storage"),
+        (items => items.AddRange(UsbLink.SlowDrives().Select(d => new HealthItem("storage", "usb.slow", HealthLevel.Warning, d.Model) { Subject = $"disk:{d.Number}" })), "storage"),
     ]);
 
     /// <summary>The health of one drive. "Good" needs the drive's own counters; the word of Windows alone is not enough.</summary>

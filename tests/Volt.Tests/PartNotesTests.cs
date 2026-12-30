@@ -147,7 +147,7 @@ public class PartNotesTests
     public void The_real_PC_is_judged_without_failing()
     {
         var snapshot = InventoryService.Capture(kernelDriverAvailable: false);
-        var items = HealthCheck.OfParts(snapshot, DiskDetails.Read(), Displays.Read());
+        var items = HealthCheck.OfParts(snapshot, Displays.Read()).Concat(HealthCheck.OfDrives(DiskDetails.Read())).ToList();
         Assert.DoesNotContain(items, i => i.Key == "failed");
         Assert.All(snapshot.Disks, d => Assert.NotEmpty(PartNotes.For($"disk:{d.Number}", items)));
         Assert.Null(SataWear.Identity(250)); // no such drive
