@@ -20,7 +20,7 @@
             </Style.Triggers>
         </Style>
     </Grid.Style>
-    <Grid Margin="24,16,12,12">
+    <Grid Margin="{StaticResource HostedPageMargin}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition x:Name="ListRow" Height="*"/>
@@ -42,11 +42,8 @@
         </DockPanel>
 
         <!-- Empty state -->
-        <Border Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource Card}" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="640"
-                Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+        <c:EmptyState Grid.Row="1" Grid.ColumnSpan="3" Glyph="&#xE7FC;" Title="{i:T sessions.empty.title}" Text="{Binding EmptyText}" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
             <StackPanel>
-                <TextBlock Text="{i:T sessions.empty.title}" Style="{StaticResource SectionTitle}"/>
-                <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Body}" Margin="0,0,0,12"/>
                 <Border Style="{StaticResource Banner}" Margin="0,0,0,12" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}">
                     <StackPanel>
                         <TextBlock Text="{i:T sessions.needsAdmin}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
@@ -58,7 +55,7 @@
                     <Button Content="{i:T settings.demo}" Command="{Binding LoadDemoCommand}" Margin="0,0,8,4"/>
                 </WrapPanel>
             </StackPanel>
-        </Border>
+        </c:EmptyState>
 
         <!-- Session list -->
         <DockPanel x:Name="ListPane" Grid.Row="1" Grid.Column="0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}">

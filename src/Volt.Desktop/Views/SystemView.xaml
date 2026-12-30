@@ -11,7 +11,7 @@
             <Setter Property="Padding" Value="0"/>
         </Style>
     </UserControl.Resources>
-    <DockPanel Margin="24,16,16,14">
+    <DockPanel Margin="{StaticResource HostedPageMargin}">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <Grid Width="270" Margin="0,0,10,6">
                 <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" Height="36" Padding="32,0,32,0"

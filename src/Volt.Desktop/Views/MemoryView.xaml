@@ -3,10 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <DockPanel Margin="24,20,16,16">
+    <DockPanel Margin="{StaticResource PageMargin}">
         <TextBlock DockPanel.Dock="Top" Text="{i:T nav.memory}" Style="{StaticResource PageTitle}"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="0,8,8,0">
+            <StackPanel Margin="0,8,-2,0">
                 <Border Style="{StaticResource Card}" Padding="20,16">
                     <StackPanel>
                         <TextBlock Text="{i:T mem.question}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
@@ -36,7 +36,7 @@
                         <Expander Header="{i:T mem.errors}" Visibility="{Binding HasErrors, Converter={StaticResource Visible}}">
                         <ItemsControl ItemsSource="{Binding MemErrors}" Focusable="False" Margin="0,6,0,0">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate><TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource ErrorBrush}"/></DataTemplate>
+                                <DataTemplate><TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource CriticalBrush}"/></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         </Expander>
@@ -70,7 +70,7 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-                <Expander Header="{i:T mem.options}" Margin="0,0,10,12">
+                <Expander Header="{i:T mem.options}" Margin="0,0,12,12">
                     <StackPanel Margin="4">
                         <WrapPanel>
                             <TextBlock Text="{i:T oc.mem.passes}" VerticalAlignment="Center" Margin="0,0,8,4" Foreground="{DynamicResource TextBrush}"/>
@@ -80,7 +80,7 @@
                                 <ComboBoxItem Tag="{x:Static i:Ints.Ten}" Content="10"/>
                                 <ComboBoxItem Tag="{x:Static i:Ints.Thirty}" Content="30"/>
                             </ComboBox>
-                            <Slider Minimum="0.1" Maximum="0.9" Value="{Binding MemShare}" Width="180" Margin="0,0,8,4" VerticalAlignment="Center" AutomationProperties.Name="{i:T oc.mem.passes}"
+                            <Slider Minimum="0.1" Maximum="0.9" Value="{Binding MemShare}" Width="180" Margin="0,0,8,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding MemShareText}"
                                     IsEnabled="{Binding MemRunning, Converter={StaticResource Not}}"/>
                             <TextBlock Text="{Binding MemShareText}" VerticalAlignment="Center" Margin="0,0,16,4" Foreground="{DynamicResource TextBrush}"/>
                         </WrapPanel>

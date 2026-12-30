@@ -22,8 +22,8 @@
             </Border>
         </DataTemplate>
     </UserControl.Resources>
-    <DockPanel Margin="24,16,16,12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+    <DockPanel Margin="{StaticResource PageMargin}">
+        <c:SideBySide DockPanel.Dock="Top" Margin="0,0,10,10">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                 <Button Content="{i:T crash.openFolder}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,0" Visibility="{Binding HasDumps, Converter={StaticResource Visible}}"/>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}"/>
@@ -32,7 +32,7 @@
                 <TextBlock Text="{i:T nav.crashes}" Style="{StaticResource PageTitle}"/>
                 <TextBlock Text="{Binding SinceText}" Style="{StaticResource Muted}" Visibility="{Binding SinceText, Converter={StaticResource Visible}}"/>
             </StackPanel>
-        </DockPanel>
+        </c:SideBySide>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
             <Border Style="{StaticResource Banner}" Visibility="{Binding LogUnread, Converter={StaticResource Visible}}">

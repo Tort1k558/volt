@@ -102,15 +102,14 @@ public sealed class SearchViewModel : ObservableObject
         void Act(string key, string glyph, Action run) => list.Add(new SearchItem(Loc.T(key), "", glyph, action, run, Names(Loc.T(key))));
         Act(_main.IsRecording ? "record.stop" : "record.start", "\uE7C8", _main.ToggleRecording);
         if (_main.IsRecording) Act("record.marker", "\uE7C1", () => _main.AddMarker());
-        Act("overlay.toggle", "\uE7F4", _main.ToggleOverlay);
-        Act("panel.open", "\uE7F4", () => _main.OpenPanelCommand.Execute(null));
+        Act("overlay.toggle", "\uE8A7", _main.ToggleOverlay);
+        Act("panel.open", "\uE80A", () => _main.OpenPanelCommand.Execute(null));
         if (_main.Background.Running)
         {
             list.Add(new SearchItem(Loc.T("background.save5"), "", "\uE74E", action, () => _ = _main.SaveLastAsync(5)));
             list.Add(new SearchItem(Loc.T("background.save30"), "", "\uE74E", action, () => _ = _main.SaveLastAsync(30)));
         }
         Act("bench.run", "\uEC4A", () => { _main.Navigate(_main.Benchmark); _main.Benchmark.RunCommand.Execute(null); });
-        list.Add(new SearchItem(Loc.T("nav.diskspeed") + " (CrystalDiskMark)", Loc.T("nav.tools"), "\uE9D9", page, () => _main.Navigate(_main.DiskSpeed)));
         Act("latency.runAll", "\uE916", () => { _main.Navigate(_main.Latency); _main.Latency.RunAllCommand.Execute(null); });
         Act("health.recheck", "\uE9F5", () => { _main.Navigate(_main.Health); _main.Health.RefreshCommand.Execute(null); });
         Act("search.disk", "\uE9D9", () => { _main.Navigate(_main.Disks); _ = _main.Disks.FindBusyAsync(); });

@@ -3,8 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <DockPanel Margin="24,16,16,12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+    <DockPanel Margin="{StaticResource HostedPageMargin}">
+        <c:SideBySide DockPanel.Dock="Top" Margin="0,0,10,10">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                 <Button Content="{i:T dbusy.ask}" Command="{Binding BusyCommand}" Margin="0,0,8,0"/>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}"/>
@@ -13,7 +13,7 @@
                 <TextBlock Text="{i:T nav.disks}" Style="{StaticResource PageTitle}"/>
                 <TextBlock Text="{i:T disk.subtitle}" Style="{StaticResource Muted}"/>
             </StackPanel>
-        </DockPanel>
+        </c:SideBySide>
         <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Visibility="{Binding NotElevated, Converter={StaticResource Visible}}">
             <DockPanel>
                 <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}">
@@ -77,7 +77,7 @@
                 <DataTemplate>
                     <StackPanel Margin="0,2">
                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
-                        <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                        <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
                         <c:Pill Text="{Binding Health}" Kind="{Binding HealthKind}" HorizontalAlignment="Left" Margin="0,4,0,0"/>
                     </StackPanel>
                 </DataTemplate>

@@ -52,7 +52,9 @@ public sealed class OverviewCard : ObservableObject
     public string Title => Loc.T(TitleKey);
     /// <summary>Drives that Windows can write to, for the rows about free space.</summary>
     public Dictionary<string, OverviewRow> Volumes { get; } = [];
-    public string Headline { get => _headline; set => Set(ref _headline, value); }
+    public string Headline { get => _headline; set { if (Set(ref _headline, value)) Raise(nameof(Spoken)); } }
+    /// <summary>For screen readers: the tile is one button, and its name alone would hide the reading.</summary>
+    public string Spoken => string.Join(", ", new[] { Title, Name, Headline }.Where(t => t.Length > 0));
     /// <summary>0..100 for the load bar; NaN hides it.</summary>
     public double Bar { get => _bar; set { if (Set(ref _bar, value)) Raise(nameof(HasBar)); } }
     public bool HasBar => !double.IsNaN(_bar);
@@ -60,7 +62,7 @@ public sealed class OverviewCard : ObservableObject
     public int ColorIndex { get; init; }
     private ChartSeries? _spark;
     public ChartSeries? Spark { get => _spark; set => Set(ref _spark, value); }
-    public void Refresh() { Raise(nameof(Title)); foreach (var r in Rows) r.Refresh(); }
+    public void Refresh() { Raise(nameof(Title)); Raise(nameof(Spoken)); foreach (var r in Rows) r.Refresh(); }
 }
 
 public sealed class SourceLine(string text, bool limited)

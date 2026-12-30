@@ -11,27 +11,22 @@
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
-    <DockPanel Margin="24,20,16,16">
+    <DockPanel Margin="{StaticResource HostedPageMargin}">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="{i:T nav.compare}" Style="{StaticResource PageTitle}"/>
             <TextBlock Text="{i:T compare.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
 
-            <Border Style="{StaticResource Card}" MaxWidth="560" HorizontalAlignment="Left" Visibility="{Binding NotEnough, Converter={StaticResource Visible}}">
-                <StackPanel>
-                    <TextBlock Text="{i:T compare.empty.title}" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="{i:T compare.empty.text}" Style="{StaticResource Body}"/>
-                </StackPanel>
-            </Border>
+            <c:EmptyState Glyph="&#xE8AB;" Title="{i:T compare.empty.title}" Text="{i:T compare.empty.text}" Visibility="{Binding NotEnough, Converter={StaticResource Visible}}"/>
 
             <Grid Visibility="{Binding NotEnough, Converter={StaticResource Hidden}}" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*" MaxWidth="360"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="90"/>
+                    <ColumnDefinition Width="76"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="90"/>
-                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="76"/>
+                    <ColumnDefinition Width="0.01*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition/>
