@@ -97,7 +97,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             var rows = new List<InfoRow>();
             void Add(string key, string? value) { if (!string.IsNullOrEmpty(value)) rows.Add(new InfoRow(Loc.T(key), value)); }
             Add("disk.temperature", d.Temperature is { } t && d.TemperatureMax is { } m ? $"{t} °C ({Loc.F("disk.limit", m)})" : null); // without a limit it stands above already
-            Add("disk.wear", d.WearPercent is { } w ? Loc.F("disk.wearValue", w, Math.Max(0, 100 - w)) : null);
+            Add("disk.wear", d.WearPercent is { } w ? Loc.F("disk.wearValue", w, Math.Max(0, 100 - w)) : d.MediaType == "SSD" && d.CountersRead ? Loc.T("disk.wearUnknown") : null);
             if (d.Nvme is { } n)
             {
                 Add("disk.read", $"{n.DataReadTB.ToString("0.00", C)} TB");
