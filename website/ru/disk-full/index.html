@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Диск C: заполнен: что занимает место на Windows 11 | Volt</title>
+  <meta name="description" content="Кончилось место на диске C:? Что обычно занимает больше всего в Windows 11, что можно удалить, что лучше не трогать и как увидеть, куда оно ушло.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/disk-full/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/disk-full/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/disk-full/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/disk-full/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Диск C: заполнен: что занимает место на Windows 11 | Volt">
+  <meta property="og:description" content="Кончилось место на диске C:? Что обычно занимает больше всего в Windows 11, что можно удалить, что лучше не трогать и как увидеть, куда оно ушло.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/disk-full/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../disk-full/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Диск C: заполнен. Что заняло место?</h1>
+<p class="lead">Сначала ищите немногие крупные вещи. Одна забытая игра или виртуальный диск могут занимать больше, чем все временные файлы вместе.</p>
+<h2>Что обычно занимает больше всего</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Что</th><th scope="col">Что можно сделать</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Игры</th><td>Переносите их самим магазином. В Steam: «Настройки», «Хранилище», выбрать игры, «Переместить». Тогда они продолжат обновляться.</td></tr>
+    <tr><th scope="row">Файл гибернации</th><td>Часто это 40 % объёма оперативной памяти. Если гибернация не нужна, отключите её от имени администратора: <code>powercfg /hibernate off</code>. Быстрый запуск тоже отключится, обычный сон останется.</td></tr>
+    <tr><th scope="row">Диски Docker и Linux (WSL)</th><td>Эти файлы растут, но сами не уменьшаются. Сначала удалите лишнее внутри, затем сожмите их.</td></tr>
+    <tr><th scope="row">Модели ИИ</th><td>Могут лежать на другом диске. С жёсткого диска они загружаются дольше.</td></tr>
+    <tr><th scope="row">Кеши средств разработки</th><td>При необходимости скачаются заново.</td></tr>
+    <tr><th scope="row">Временные файлы, кеш браузера</th><td>Удалять безопасно, но они появятся снова.</td></tr>
+    <tr><th scope="row">Корзина</th><td>Очищайте, только если уверены. Потом файлы вернуть трудно, а с SSD обычно невозможно.</td></tr>
+  </tbody>
+</table></div>
+<h2>Это лучше не трогать</h2>
+<div class="panel not"><ul>
+<li><b>Файл подкачки.</b> Без него программы падают, хотя память вроде бы свободна. Доверьте его размер Windows.</li>
+<li><b>Незнакомые папки в AppData.</b> Это могут быть части программ. Сначала выясните, чьи они.</li>
+<li><b>Кеши шейдеров.</b> Игры соберут их заново и при первом запуске могут подтормаживать.</li>
+<li><b>Дампы сбоев,</b> пока вы ищете причину синих экранов.</li>
+</ul></div>
+<p>Почти полный SSD может замедлиться. Старайтесь держать свободными 10–15 %.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">С Volt это видно сразу</h2>
+<p>В разделе «Место на диске» «Помощник» узнаёт эти крупные вещи и предлагает подходящее действие. «Карта папок» показывает, куда ушло остальное, а «Очистка» сначала перечисляет, что удалит. Когда Volt переносит папку на другой диск, он сверяет каждый файл, и папку можно вернуть.</p>
+<a class="shot p-space" href="../../img/space-ru.png" title="Открыть картинку целиком"><img src="../../img/space-ru.png" width="1384" height="861" alt="Карта папок: дерево папок с размерами и карта из цветных плиток" loading="lazy"></a>
+<p class="caption">Без прав администратора карта видит не всё и говорит, сколько места ей не видно.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../game-stutters/">Игра дёргается</a></li>
+  <li><a href="../blue-screen/">Синий экран, ПК гаснет</a></li>
+  <li><a href="../recover-deleted-files/">Пропали файлы</a></li>
+  <li><a href="../fake-usb-stick/">Подозрительная флешка</a></li>
+  <li><a href="../no-sound/">Нет звука или трещит</a></li>
+  <li><a href="../slow-pc/">ПК тормозит</a></li>
+  <li><a href="../overheating/">Греется или шумит</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why does my game stutter? How to find the cause | Volt</title>
+  <meta name="description" content="Stutters with a high FPS? Five things to try first, what each cause looks like, and how to find out what the game was waiting for.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/game-stutters/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/game-stutters/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/game-stutters/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/game-stutters/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Why does my game stutter? How to find the cause | Volt">
+  <meta property="og:description" content="Stutters with a high FPS? Five things to try first, what each cause looks like, and how to find out what the game was waiting for.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/game-stutters/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/game-stutters/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>Why does my game stutter?</h1>
+<p class="lead">A high average FPS does not help when single frames take far too long. Find out what the game waited for, and you know what to change.</p>
+<h2>Try this first</h2>
+<ol class="steps">
+  <li><b>Close what works on the graphics card</b>Video exports, AI programs and browsers take its time and its memory.</li>
+  <li><b>Lower the texture quality</b>That hardly affects FPS but frees video memory.</li>
+  <li><b>Cap the frame rate slightly below your average</b>The frames become more even.</li>
+  <li><b>Play the same place twice</b>No stutter the second time? Then the game was probably compiling shaders, and it will pass.</li>
+  <li><b>Move the game to an SSD</b>And leave some free space on it. Games that load their world while you play need this most.</li>
+</ol>
+<h2>What helps against which cause</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Cause</th><th scope="col">What to do</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Graphics card cannot keep up</th><td>Lower the resolution, shadows or ray tracing, or turn on FSR or DLSS.</td></tr>
+    <tr><th scope="row">Video memory is full</th><td>Lower the texture quality. Close browsers and other programs that use the graphics card.</td></tr>
+    <tr><th scope="row">Processor is fully loaded</th><td>Lower draw distance, crowds and physics. Close background programs.</td></tr>
+    <tr><th scope="row">Not enough RAM</th><td>Close memory-hungry programs before you play. If that is not enough, more RAM will help.</td></tr>
+    <tr><th scope="row">Another program gets in the way</th><td>Close it, or move its schedule to a time when you do not play.</td></tr>
+    <tr><th scope="row">Processor or graphics card slows down</th><td>Check temperature and power limits, and the Windows power plan.</td></tr>
+  </tbody>
+</table></div>
+<h2>Before you buy a new part</h2>
+<p>Turn off V-Sync and the frame-rate limit in the game and measure again. While a limit is on, a measurement cannot show what a faster part would bring.</p>
+<p>If only online games lag, the connection may be the reason. Try a cable instead of Wi-Fi, pause downloads and switch off the VPN.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Let Volt find the cause</h2>
+<p>Start Volt as administrator, leave it in the tray and play for 10 to 15 minutes. Then open Games: the summary shows average FPS, 1 % low, the stutters and their causes. Where Volt could examine a stutter, it names the program or file behind it.</p>
+<a class="shot p-stutters" href="../img/stutters-en.png" title="Open the whole picture"><img src="../img/stutters-en.png" width="1384" height="861" alt="Summary of a demo recording: an antivirus is behind 6 of 7 examined stutters" loading="lazy"></a>
+<p class="caption">A demo recording. Some causes stay invisible, and Volt says so then.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../blue-screen/">Blue screen, sudden shutdown</a></li>
+  <li><a href="../recover-deleted-files/">Files are gone</a></li>
+  <li><a href="../fake-usb-stick/">Suspicious USB stick</a></li>
+  <li><a href="../no-sound/">No sound, crackling</a></li>
+  <li><a href="../disk-full/">Disk is full</a></li>
+  <li><a href="../slow-pc/">PC is slow</a></li>
+  <li><a href="../overheating/">Hot or noisy</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

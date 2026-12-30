@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Volt has a [website](https://tort1k558.github.io/volt/) with short guides for eight common PC problems, in English and Russian. They help without Volt too.
 - Home, "Nobody hears me": finds where your voice gets lost: privacy settings, a muted, disabled or wrong microphone, or a program that listens to another one. Volt listens for five seconds, looks at the loudness only and stores nothing.
 - Internet trouble: names a proxy that no longer answers, often left behind by a VPN. Before, Volt could call such a connection fine.
 - All checks: a Windows update that fails again and again, with the cause when its error code has a known one.

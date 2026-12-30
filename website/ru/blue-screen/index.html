@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Синий экран или ПК сам выключается: что проверить | Volt</title>
+  <meta name="description" content="Синие экраны, перезагрузки, ПК внезапно гаснет: что и в каком порядке проверять и почему до входа в BIOS нужно сохранить ключ BitLocker.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/blue-screen/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/blue-screen/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/blue-screen/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/blue-screen/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Синий экран или ПК сам выключается: что проверить | Volt">
+  <meta property="og:description" content="Синие экраны, перезагрузки, ПК внезапно гаснет: что и в каком порядке проверять и почему до входа в BIOS нужно сохранить ключ BitLocker.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/blue-screen/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../blue-screen/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Синий экран или ПК просто гаснет: что проверить</h1>
+<p class="lead">Не меняйте детали наугад. Идите по шагам, меняйте что-то одно и смотрите, прекратились ли сбои.</p>
+<div class="note"><b>Прежде чем менять что-то в BIOS,</b> сохраните ключ восстановления BitLocker: <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a>. Многие ПК зашифрованы, а владельцы об этом не знают. После изменений Windows может спросить ключ, и без него до данных не добраться.</div>
+<h2>После синего экрана</h2>
+<ol class="steps">
+  <li><b>Проверьте память</b>Даже одна ошибка решает вопрос. Отсутствие ошибок исправность не доказывает. MemTest86+ с флешки проверит и ту часть памяти, которую занимает Windows.</li>
+  <li><b>Верните памяти паспортную частоту</b>Выключите в BIOS XMP, EXPO или DOCP. Если сбои прекратятся, дело было в памяти.</li>
+  <li><b>Отмените разгон и андервольт</b>Верните процессор и видеокарту к стандартным настройкам, включая PBO и Curve Optimizer.</li>
+  <li><b>Временно удалите утилиты мониторинга и разгона</b>Многие ставят драйверы, которые работают с железом напрямую. К ним относится и драйвер PawnIO, которым может пользоваться Volt.</li>
+  <li><b>Обновите драйверы</b>Если дамп сбоя называет драйвер, начните с него. Затем чипсет, сеть и видеокарта.</li>
+  <li><b>Сохраните улики</b>Не давайте чистильщикам опустошать <code>C:\Windows\Minidump</code> и оставьте файл подкачки на диске с Windows. Без дампа не узнать, какой драйвер виноват.</li>
+</ol>
+<h2>Если ПК гаснет без синего экрана</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Когда это бывает</th><th scope="col">Что подозревать первым</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Под полной нагрузкой</th><td>Блок питания или его кабели. Для проверки снизьте лимит мощности видеокарты. Если ПК перестал гаснуть, это указывает на блок питания.</td></tr>
+    <tr><th scope="row">В покое</th><td>Сеть, розетку, плохо вставленный кабель или кнопку Reset. Потом сам блок питания и плату.</td></tr>
+    <tr><th scope="row">Когда очень горячо</th><td>Кулер, вентиляторы, пыль и термопасту.</td></tr>
+    <tr><th scope="row">Закрывается только игра</th><td>Windows могло не хватить памяти. Доверьте размер файла подкачки самой Windows.</td></tr>
+  </tbody>
+</table></div>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Чем поможет Volt</h2>
+<p>Страница «Сбои» читает журнал и дампы Windows, называет главного подозреваемого и даёт план. Если Volt в это время работал, видны ещё температуры, загрузка, память и потребление за последние минуты перед сбоем.</p>
+<a class="shot p-crashes" href="../../img/crashes-ru.png" title="Открыть картинку целиком"><img src="../../img/crashes-ru.png" width="1384" height="861" alt="Страница «Сбои»: главный подозреваемый — оперативная память, доводы и три шага" loading="lazy"></a>
+<p class="caption">Подозреваемые — это версии, а не доказательства. План нужен, чтобы их проверить.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../game-stutters/">Игра дёргается</a></li>
+  <li><a href="../recover-deleted-files/">Пропали файлы</a></li>
+  <li><a href="../fake-usb-stick/">Подозрительная флешка</a></li>
+  <li><a href="../no-sound/">Нет звука или трещит</a></li>
+  <li><a href="../disk-full/">Кончилось место</a></li>
+  <li><a href="../slow-pc/">ПК тормозит</a></li>
+  <li><a href="../overheating/">Греется или шумит</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>

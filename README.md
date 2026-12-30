@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="../../releases"><b>⬇ Download</b></a> &nbsp;·&nbsp;
+  <a href="https://tort1k558.github.io/volt/">Website</a> &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">How do I…?</a> &nbsp;·&nbsp;
   <a href="docs/FEATURES.md">All features</a> &nbsp;·&nbsp;
   <a href="README.ru.md">Русский</a>
@@ -29,20 +30,18 @@ Most hardware tools show dozens of numbers and leave the conclusions to you. **V
 
 | What happened | What Volt does |
 |---|---|
-| A game stutters | Records it and names the cause: video memory, another program, loading, clocks |
-| Blue screen, PC goes off | Names the main suspect and gives you a plan, step by step |
-| Files are gone | Finds what was deleted and shows what is intact before you save it |
-| A document was not saved | Brings out the copies that Word, Excel, PowerPoint, Notepad and Notepad++ have made |
-| Disk is full | Shows what took the space and helps to clean up or move it |
-| Hot or noisy | Tells whether the temperatures are normal |
-| Internet trouble | Finds in 12 seconds where the delay is: at home, at the provider or in the VPN |
-| The PC is slow | Names the cause: a program, the memory, the drive or a driver |
-| A stick cannot be ejected, a file cannot be deleted, a drive is write-protected | Names the program or the cause |
-| A USB device keeps disconnecting | Names which one and how often |
-| No sound, crackling | Finds where the sound gets lost and which driver gets in the way |
-| Starts slowly | Shows which program holds up the start |
-| Does not sleep, or wakes by itself | Names the program, the timer, the network or the device |
-| A suspicious USB stick | Checks whether its size is real |
+| [A game stutters](https://tort1k558.github.io/volt/game-stutters/) | Records it and names the cause: video memory, another program, loading, clocks |
+| [Blue screen, PC goes off](https://tort1k558.github.io/volt/blue-screen/) | Names the main suspect and gives you a plan, step by step |
+| [Files are gone](https://tort1k558.github.io/volt/recover-deleted-files/) | Finds what was deleted and shows what is intact before you save it |
+| [Disk is full](https://tort1k558.github.io/volt/disk-full/) | Shows what took the space and helps to clean up or move it |
+| [Hot or noisy](https://tort1k558.github.io/volt/overheating/) | Tells whether the temperatures are normal |
+| [The PC is slow](https://tort1k558.github.io/volt/slow-pc/) | Names the cause: a program, the memory, the drive or a driver |
+| [No sound, crackling](https://tort1k558.github.io/volt/no-sound/) | Finds where the sound gets lost and which driver gets in the way |
+| [A suspicious USB stick](https://tort1k558.github.io/volt/fake-usb-stick/) | Checks whether its size is real |
+
+The links lead to short guides that also help without Volt.
+
+**It also answers:** why the internet lags, why nobody hears you, why a Windows update keeps failing, why the PC starts slowly, does not sleep or wakes by itself, which program keeps a file or a stick busy, which USB device keeps disconnecting, and where the document is that you did not save. → [How do I…?](docs/GUIDE.md)
 
 <table>
   <tr>
