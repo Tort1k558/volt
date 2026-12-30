@@ -107,10 +107,11 @@
                                                     <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="2"/>
                                                     <c:PercentBar Value="{Binding Share}" Fill="{DynamicResource Line0Brush}"/>
                                                 </Grid>
+                                                <c:Pill Text="{Binding VerdictText}" Kind="{Binding VerdictKind}" HorizontalAlignment="Right" Margin="0,10,0,0"/>
                                             </StackPanel>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
-                                                <TextBlock Text="{Binding Location}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}"/>
+                                                <TextBlock Text="{Binding Location}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Location}" Visibility="{Binding HasMap, Converter={StaticResource Visible}}"/>
                                                 <TextBlock Text="{Binding Text}" Style="{StaticResource Body}" Margin="0,6,0,0"/>
                                                 <TextBlock Text="{Binding NoTargetText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
                                                            Visibility="{Binding NoTarget, Converter={StaticResource Visible}}"/>
@@ -120,7 +121,7 @@
                                                     <Button Content="{Binding ActionText}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"
                                                             Command="{Binding DataContext.ActCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                                             Visibility="{Binding HasAction, Converter={StaticResource Visible}}"/>
-                                                    <Button Content="{i:T space.onMap}" Margin="0,0,8,4"
+                                                    <Button Content="{i:T space.onMap}" Margin="0,0,8,4" Visibility="{Binding HasMap, Converter={StaticResource Visible}}"
                                                             Command="{Binding DataContext.MapCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                                                 </WrapPanel>
                                             </StackPanel>

@@ -251,6 +251,10 @@ public static class InventoryService
         return Native.GetPerformanceInfo(ref info, info.cb) ? (long)(info.PhysicalTotal * info.PageSize) : 0;
     }
 
+    /// <summary>A laptop, or a PC whose power supply with a battery reports to Windows. Unknown counts as yes: open work is at stake.</summary>
+    public static bool HasBattery() => !Native.GetSystemPowerStatus(out var status) || HasBattery(status.BatteryFlag);
+    internal static bool HasBattery(byte flag) => flag == 255 || (flag & 128) == 0; // 255 = unknown, 128 = there is none
+
     /// <summary>Whether the PC runs on its battery at this moment. Takes no time.</summary>
     public static bool OnBattery() => Native.GetSystemPowerStatus(out var status) && status.ACLineStatus == 0;
 

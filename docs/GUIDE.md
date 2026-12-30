@@ -73,7 +73,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 ## 7. No space left, slow start
 
-1. **Disk space → Helper** recognises the big things and offers a fitting action. The **Folder map** shows where the rest went.
+1. **Disk space → Helper** recognises the big things, says for each whether it may go, and offers a fitting action. Begin at the top. The **Folder map** shows where the rest went.
 2. **Cleanup** first shows what it would delete and how much.
 3. **Windows settings → Startup**: how long the start takes and which program delays it.
 
@@ -92,6 +92,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 **Everything is slow?** "Home → The PC is slow" while it happens. In six seconds Volt names the cause: a program, the memory, the drive or drivers. When it is the drive, it finds the program and the folder in 12 more seconds, which needs administrator rights.
 
 **A file or folder cannot be deleted because it is "open in another program"?** "Disk space → File… or Folder…". Volt names the program that is using it. A stick cannot be ejected? Try it in the usual way, and when Windows refuses press "Stick" in the same place. Volt closes nothing itself.
+
+**The printer does not print?** Home → All checks. When documents hang in the queue for more than ten minutes, Volt says why: paused, no paper, or a printer that does not answer at its address.
 
 **A stick or card is "write-protected"?** Plug it in and open the health check. Volt says what forbids writing: a mark in Windows, a setting of this PC or the drive itself. If it is the drive itself, copy your data at once.
 
