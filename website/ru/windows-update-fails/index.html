@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Не ставится обновление Windows: что значит код ошибки | Volt</title>
+  <meta name="description" content="Обновление Windows 11 раз за разом не ставится? Что значат 0x80070070, 0x800f081f, 0xC1900101 и другие коды ошибок и что делать с каждым.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/windows-update-fails/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/windows-update-fails/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/windows-update-fails/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/windows-update-fails/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Не ставится обновление Windows: что значит код ошибки | Volt">
+  <meta property="og:description" content="Обновление Windows 11 раз за разом не ставится? Что значат 0x80070070, 0x800f081f, 0xC1900101 и другие коды ошибок и что делать с каждым.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/windows-update-fails/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../windows-update-fails/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Обновление Windows раз за разом не ставится</h1>
+<p class="lead">Код рядом с неудачным обновлением часто называет причину. Один раз — случайность. Если не ставится одно и то же, найдите его код здесь.</p>
+<h2>Попробуйте сначала это</h2>
+<ol class="steps">
+  <li><b>Перезагрузите ПК и повторите</b>Сразу, ничего больше не открывая.</li>
+  <li><b>Освободите место на диске с Windows</b>Свободными должны быть хотя бы 20 ГБ.</li>
+  <li><b>Отключите VPN и прокси</b>Только на время обновления. Программы, блокирующие телеметрию, часто закрывают и серверы обновлений.</li>
+  <li><b>Запишите код ошибки</b>«Параметры», «Центр обновления Windows». Если его там нет, посмотрите в журнале обновлений.</li>
+</ol>
+<h2>Что значит код</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Ошибка</th><th scope="col">Причина и что делать</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">0x80070070</th><td>Не хватает места. Освободите на диске с Windows хотя бы 20 ГБ.</td></tr>
+    <tr><th scope="row">0x80073712, 0x80073701, 0x8007371B, 0x800F081F, 0x800F0831, 0x80070570</th><td>Повреждены файлы самой Windows. Как их починить, написано ниже.</td></tr>
+    <tr><th scope="row">0x80072EE2, 0x80072EE7, 0x80072EFD, 0x80072EFE, 0x80D02002, 0x8024402C, 0x80244022</th><td>Нет связи с серверами Microsoft. Отключите VPN, прокси и блокировщики.</td></tr>
+    <tr><th scope="row">0x80070422</th><td>Отключена служба обновления. Откройте «Службы» и выберите для «Центра обновления Windows» тип запуска «Вручную».</td></tr>
+    <tr><th scope="row">0xC1900101</th><td>Обычно не подходит драйвер, и Windows вернулась к прежней версии. Обновите драйверы, отсоедините лишние USB-устройства и на время обновления удалите сторонний антивирус.</td></tr>
+    <tr><th scope="row">0x80070020</th><td>Файлы занимает другая программа, чаще всего сторонний антивирус. Перезагрузите ПК и повторите, ничего не открывая.</td></tr>
+    <tr><th scope="row">0x80070103</th><td>Чаще всего это не страшно: такой же или более новый драйвер уже стоит. Можно ничего не делать.</td></tr>
+  </tbody>
+</table></div>
+<h2>Как починить файлы Windows</h2>
+<p>Откройте терминал от имени администратора и введите по очереди две команды. Потом перезагрузите ПК и повторите обновление. Ваши файлы это не затрагивает.</p>
+<p><code>DISM /Online /Cleanup-Image /RestoreHealth</code></p>
+<p><code>sfc /scannow</code></p>
+<h2>Вашего кода здесь нет?</h2>
+<p>Запустите средство устранения неполадок: «Параметры», «Система», «Устранение неполадок», «Другие средства», «Центр обновления Windows».</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt сам посмотрит код</h2>
+<p>Откройте на Главной «Все проверки». Если за последние 30 дней одно и то же обновление не ставилось несколько раз, Volt назовёт его, скажет, сколько было попыток и что значит код. Сам он здесь ничего не чинит, а говорит, что делать.</p>
+<p class="caption">Если код не указывает на одну определённую причину, Volt так и скажет и гадать не станет.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../disk-full/">Кончилось место</a></li>
+  <li><a href="../pages-do-not-open/">Не открываются сайты</a></li>
+  <li><a href="../blue-screen/">Синий экран, ПК гаснет</a></li>
+  <li><a href="../pc-does-not-sleep/">Не засыпает, просыпается</a></li>
+  <li><a href="../#problems">Все проблемы</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>

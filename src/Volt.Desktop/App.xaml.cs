@@ -180,7 +180,8 @@ if (!reportOnly)
         Mark("language and theme");
         try
         {
-            _services = AppServices.Create(settings);
+            // "--snapshot-sensors": the sensors of a made-up PC.
+            _services = AppServices.Create(settings, snapshotDir is not null && e.Args.Contains("--snapshot-sensors"));
         }
         catch (Exception ex)
         {

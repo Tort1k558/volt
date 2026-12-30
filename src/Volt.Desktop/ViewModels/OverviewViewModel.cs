@@ -115,6 +115,7 @@ public sealed class OverviewViewModel : PageViewModel
     /// </summary>
     public async Task CheckAttentionAsync()
     {
+        if (Services.Example) { _checked = true; RaiseStatus(); return; }
         try
         {
             var snapshot = await Task.Run(Services.SnapshotNow);
