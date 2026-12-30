@@ -65,8 +65,8 @@
   <thead><tr><th scope="col">What you measure</th><th scope="col">How Volt judges it</th></tr></thead>
   <tbody>
     <tr><th scope="row">Processor with nothing to do</th><td>From about 70 °C that lasts, the heat does not get away.</td></tr>
-    <tr><th scope="row">Processor under load</th><td>Too hot from 90 °C. A peak of one second is normal; only what lasts counts.</td></tr>
-    <tr><th scope="row">Graphics card, hottest point</th><td>Too hot from 100 °C.</td></tr>
+    <tr><th scope="row">Processor under load</th><td>Every processor has a limit of its own. When it stays there, it lowers its clock to protect itself. Under full load some go that far on purpose; in games it is a reason to look at the cooler. If the limit is not known, Volt takes 90 °C.</td></tr>
+    <tr><th scope="row">Graphics card, hottest point</th><td>Too hot from 100 °C, or when an NVIDIA card is close to its own limit.</td></tr>
     <tr><th scope="row">Drive</th><td>Above about 60 °C it may slow down.</td></tr>
   </tbody>
 </table></div>
@@ -83,7 +83,7 @@
 <p>Make the graphics card cooler, and its fans turn more slowly. A slightly lower power limit or voltage does that, and so does a frame-rate cap. After lowering the voltage, test whether the card still works without errors.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Measure it with Volt</h2>
-<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load. The tray can warn you when it gets too hot.</p>
+<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load and for your processor. The tray can warn you when it gets too hot.</p>
 <a class="shot p-stress" href="../img/stress-en.png" title="Open the whole picture"><img src="../img/stress-en.png" width="1384" height="861" alt="Stability page: six ready-made checks and live gauges for load and temperature" loading="lazy"></a>
 <p class="caption">The processor temperature needs administrator rights and the PawnIO driver. Volt can tune AMD graphics cards only, and it does not control fans.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
