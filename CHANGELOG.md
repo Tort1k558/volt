@@ -6,7 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
-- Recovery from FAT32 with many small files: the search could take many minutes, because each file cost dozens of reads. Now it is a few.
+- Recovery from FAT32 with many small files: the search could take many minutes, because each file cost dozens of reads. Now one read serves several files.
 
 ## [1.0.0-beta.24] — 2026-12-30
 

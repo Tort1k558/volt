@@ -83,7 +83,7 @@ public class FatPlacesTests(Xunit.Abstractions.ITestOutputHelper output)
         public long OffsetOf(uint cluster) => _base + (cluster - 2L) * Cluster;
         public void Read(long offset, Span<byte> buffer)
         {
-            if (offset >= _base && buffer.Length <= 512) Interlocked.Increment(ref Reads);
+            if (offset >= _base) Interlocked.Increment(ref Reads);
             buffer.Clear();
             for (long at = offset; at < offset + buffer.Length;)
             {
@@ -113,11 +113,11 @@ public class FatPlacesTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("one after the other", 1)]
-    [InlineData("eight at once", 8)]
-    [InlineData("with large files between", 1)]
-    [InlineData("in another order than the time", 400)]
-    public void Small_files_are_found_with_few_reads(string how, int atOnce)
+    [InlineData("one after the other", 1, 0.3)]
+    [InlineData("eight at once", 8, 0.3)]
+    [InlineData("with large files between", 1, 0.3)]
+    [InlineData("in another order than the time", 400, 1.5)]
+    public void Small_files_are_found_with_few_reads(string how, int atOnce, double most)
     {
         const int files = 200_000;
         var random = new Random(3);
@@ -135,9 +135,9 @@ public class FatPlacesTests(Xunit.Abstractions.ITestOutputHelper output)
         }
         // Windows writes 0 for the place of an empty file, and so does a file at an exact multiple of 65536: nobody can tell.
         hidden = card.Places.Values.Count(p => (p & 0xFFFF) == 0);
-        output.WriteLine($"PLACES {how}: {found.Count} found, {right} at the right place, {(double)card.Reads / files:0.0} reads for each, {clock.ElapsedMilliseconds} ms");
+        output.WriteLine($"PLACES {how}: {found.Count} found, {right} at the right place, {(double)card.Reads / files:0.00} reads for each, {clock.ElapsedMilliseconds} ms");
         Assert.Equal(files - hidden, found.Count);
-        Assert.InRange((double)card.Reads / files, 0, 4);
+        Assert.InRange((double)card.Reads / files, 0, most);
         Assert.InRange(right, files * 0.99, files);
     }
 }

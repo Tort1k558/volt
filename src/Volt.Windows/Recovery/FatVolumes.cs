@@ -648,6 +648,7 @@ internal sealed class FatVolume : LostVolume
         var open = new List<((Item Item, string Path, uint Near) File, List<uint> Places, bool Seen)>();
         var taken = new ClusterSet(_fat.Length);
         var head = new byte[512];
+        var heads = new Heads(Source);
         var known = anchors.OrderBy(a => a.Time).ToList();
         void Place((Item Item, string Path, uint Near) file, uint start, List<(DateTime Time, uint Start, uint End)> notes)
         {
@@ -681,7 +682,7 @@ internal sealed class FatVolume : LostVolume
             {
                 // Text and unknown types prove little; they are placed at the end, beginning with the nearest place.
                 if (!FileCheck.Knows(extension)) { open.Add((file, free, false)); continue; }
-                Source.Read(Offset(close), head);
+                heads.Read(Offset(close), head);
                 if (FileCheck.HeaderFits(extension, head) == true) { Place(file, close, anchors); before = (then, close, Behind(close, file.Item.Size)); continue; }
             }
             if (undecided.TryGetValue(extension, out int more) && more > 0) { undecided[extension] = more - 1; open.Add((file, free, false)); continue; }
@@ -740,7 +741,7 @@ internal sealed class FatVolume : LostVolume
         // Enough: as much as can be asked of this kind of file. Many kinds have no beginning to know them by.
         (bool Fits, bool Full, bool Enough) Look(uint c, string extension, long size)
         {
-            Source.Read(Offset(c), head);
+            heads.Read(Offset(c), head);
             var content = head.AsSpan(0, (int)Math.Min(head.Length, size));
             bool? text = FileCheck.IsText(extension, content);
             bool? header = FileCheck.HeaderFits(extension, head);
@@ -761,6 +762,35 @@ internal sealed class FatVolume : LostVolume
                 if (full) filled.Add(c);
             }
             return Best(fits.Count > 0 ? fits : filled.Count > 0 ? filled : places, expected);
+        }
+    }
+
+    /// <summary>
+    /// Beginnings of files. Small ones lie side by side, and a stick takes nearly as long for 512 bytes as for 64 KB. So a place near
+    /// one of the last is read together with its surroundings; far ones, like those of large photos, alone.
+    /// </summary>
+    private sealed class Heads(IBlockSource source)
+    {
+        private const int Block = 64 << 10, Kept = 64;
+        private readonly Dictionary<long, byte[]> _blocks = [];
+        private readonly Queue<long> _order = new();
+        private long _last = long.MinValue / 2;
+
+        public void Read(long offset, byte[] head)
+        {
+            long number = offset / Block;
+            int inside = (int)(offset % Block);
+            bool near = Math.Abs(offset - _last) < 4 * Block;
+            _last = offset;
+            if (!_blocks.TryGetValue(number, out var block))
+            {
+                if (!near || inside + head.Length > Block || (number + 1) * Block > source.Length) { source.Read(offset, head); return; }
+                block = _order.Count >= Kept && _blocks.Remove(_order.Dequeue(), out var old) ? old : new byte[Block];
+                source.Read(number * Block, block);
+                _blocks[number] = block;
+                _order.Enqueue(number);
+            }
+            if (inside + head.Length > Block) source.Read(offset, head); else block.AsSpan(inside, head.Length).CopyTo(head);
         }
     }
 
