@@ -116,15 +116,21 @@ public static unsafe partial class DiskSpeed
         return [.. folder.EnumerateFiles("volt-diskspeed-*.tmp").Where(f => TestName().IsMatch(f.Name) && !f.Attributes.HasFlag(FileAttributes.ReparsePoint) && Free(f.FullName))];
     }
 
+    /// <summary>Two looks at the same moment would take each other for a running test.</summary>
+    private static readonly Lock Looking = new();
+
     private static bool Free(string file)
     {
-        try { using (File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.None)) return true; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        // An antivirus program may hold it for a moment, above all when the drive has just been connected.
+        for (int attempt = 0; ; attempt++)
+            try { using (File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.None)) return true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (attempt == 3) return false; Thread.Sleep(50); }
     }
 
     /// <summary>Bytes that test files of earlier times take; 0 when there are none.</summary>
     public static long LeftBehind(string directory)
     {
+        lock (Looking)
         try { return Leftovers(directory).Sum(f => Math.Max(1, f.Length)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
@@ -132,6 +138,7 @@ public static unsafe partial class DiskSpeed
     /// <summary>Deletes them and nothing else; the folder too when it is Volt's own and empty then.</summary>
     public static void CleanUp(string directory)
     {
+        lock (Looking)
         try
         {
             foreach (var f in Leftovers(directory))

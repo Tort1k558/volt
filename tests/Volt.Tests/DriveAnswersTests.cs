@@ -228,6 +228,17 @@ public class DriveAnswersTests
         Assert.True(File.Exists(Path.Combine(inside, Left)));
     }
 
+    /// <summary>Choosing a drive and opening the page look at the same time, and each took the other for a running test.</summary>
+    [Fact]
+    public void Looks_at_the_same_moment_do_not_hide_the_file_from_each_other()
+    {
+        using var temp = new TempDir();
+        File.WriteAllBytes(Path.Combine(temp.Path, Left), new byte[700]);
+        var seen = new long[200];
+        Parallel.For(0, seen.Length, i => seen[i] = DiskSpeed.LeftBehind(temp.Path));
+        Assert.All(seen, s => Assert.Equal(700, s));
+    }
+
     [Fact]
     public void No_link_is_followed_to_a_test_file()
     {
