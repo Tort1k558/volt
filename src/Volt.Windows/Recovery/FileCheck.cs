@@ -185,6 +185,8 @@ public static partial class FileCheck
         }
         if (format is "mp3" or "mpg") return Measure(format, stream) >= stream.Length * 0.99 ? true : null;
         if (format == "ogg") return Measure(format, stream) is { } end && end >= stream.Length * 0.99 ? true : HeaderFits(extension, head) == true ? false : null;
+        // Some programs hang labels behind the sound.
+        if (format == "flac") return Measure(format, stream) is { } sound ? sound >= stream.Length * 0.99 ? true : null : HeaderFits(extension, head) == true ? false : null;
         if (format == "raf") return Measure(format, stream) is null ? false : null;
         if (format is null || !Structured.Contains(format)) return null;
         if (Measure(format, stream) is not { } measured) return false;
@@ -252,7 +254,7 @@ public static partial class FileCheck
     // ---- length of a file whose end nobody has written down ----
 
     public static readonly string[] Searchable = ["jpg", "png", "gif", "pdf", "zip", "7z", "mp4", "webp", "wav", "avi", "mkv", "sqlite", "tiff", "orf", "raf", "rw2", "ts",
-        "ole", "rar", "rtf", "psd", "asf", "mpg", "mp3", "ogg", "pst"];
+        "ole", "rar", "rtf", "psd", "asf", "mpg", "mp3", "ogg", "flac", "pst"];
 
     /// <summary>Such files may end anywhere: found by content, nobody can tell whether there was more.</summary>
     public static bool OpenEnded(string format) => format is "ts" or "mp3" or "mpg" or "ogg";
@@ -271,7 +273,7 @@ public static partial class FileCheck
         "jpg" => Jpeg(r), "png" => PngLength(r), "gif" => Gif(r), "pdf" => Pdf(r, ends), "zip" => Zip(r), "mp4" => Mp4(r), "mkv" => Mkv(r),
         "7z" => SevenZipEnd(r), "webp" or "wav" => 8L + r.UInt(4), "avi" => Avi(r), "ts" => Packets(r, everyOne: false), "sqlite" => Sqlite(r), "bmp" => r.UInt(2),
         "tiff" or "orf" => Tiff(r)?.End, "raf" => Raf(r), "rw2" => Panasonic(r),
-        "ole" => Ole2(r)?.End, "rar" => Rar(r), "rtf" => Rtf(r), "psd" => Photoshop(r), "asf" => Windowsmedia(r), "mpg" => Program(r), "mp3" => Mp3(r), "ogg" => Ogg(r), "pst" => Outlook(r), _ => null,
+        "ole" => Ole2(r)?.End, "rar" => Rar(r), "rtf" => Rtf(r), "psd" => Photoshop(r), "asf" => Windowsmedia(r), "mpg" => Program(r), "mp3" => Mp3(r), "ogg" => Ogg(r), "flac" => Flac(r), "pst" => Outlook(r), _ => null,
     };
 
     /// <summary>
