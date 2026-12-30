@@ -141,6 +141,9 @@ public partial class App : Application
         {
             try { Services.ElevatedLauncher.CreateTask(); } catch (Exception) { /* the app still runs elevated now */ }
         }
+        // Whoever installs with winget may not sit at the screen, and winget-pkgs tries every program out that way. The very first start
+        // of such a copy therefore shows the window without the question of Windows; Home offers the restart as administrator.
+        else if (!isReport && !File.Exists(AppSettings.SettingsPath) && WingetCopy.Running) settings.Save();
         else if (settings.AlwaysAdmin && !noElevate && !isReport && !Services.ElevatedLauncher.IsElevated())
         {
             // Volt already runs (elevated): bring it to the front instead of starting the task again.

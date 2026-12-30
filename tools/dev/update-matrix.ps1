@@ -1,7 +1,8 @@
 # Updates real old releases to the newest one, the way the button does it, and looks whether the recordings and settings are
 # still there. Downloads from GitHub into %TEMP%; every copy has its own data and starts without a window or tray icon.
+# -Package: a ZIP built from this code that is to play the old version named by -From, to test what is not released yet.
 # Usage: update-matrix.ps1 -From 0.70.0,0.92.0 -To 0.127.0 -Python <python.exe>
-param([Parameter(Mandatory)][string]$From, [Parameter(Mandatory)][string]$To, [Parameter(Mandatory)][string]$Python)
+param([Parameter(Mandatory)][string]$From, [Parameter(Mandatory)][string]$To, [Parameter(Mandatory)][string]$Python, [string]$Package)
 . "$PSScriptRoot\quiet.ps1"
 $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'; $env:PYTHONIOENCODING = 'utf-8'
 $count = @'
@@ -23,7 +24,8 @@ foreach ($v in $From.Split(',')) {
     $w = "$env:TEMP\volt-upd-$v"; Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $w | Out-Null
     "=== $v"
     $full = if ($v -match '-') { $v } else { "$v-alpha.1" } # up to 0.201 all of them were called so
-    try { Invoke-WebRequest "https://github.com/Tort1k558/volt/releases/download/v$full/Volt-$full-win-x64.zip" -OutFile "$w\old.zip" -UseBasicParsing } catch { "  no download: $($_.Exception.Message)"; continue }
+    if ($Package) { Copy-Item $Package "$w\old.zip" } else {
+    try { Invoke-WebRequest "https://github.com/Tort1k558/volt/releases/download/v$full/Volt-$full-win-x64.zip" -OutFile "$w\old.zip" -UseBasicParsing } catch { "  no download: $($_.Exception.Message)"; continue } }
     Expand-Archive "$w\old.zip" "$w\x"; $exe = (Get-ChildItem "$w\x" -Recurse -Filter Volt.exe | Select-Object -First 1).FullName; $app = Split-Path $exe
     Set-Content "$app\portable.txt" ''; New-Item -ItemType Directory "$app\data" -Force | Out-Null
     [IO.File]::WriteAllText("$app\data\settings.json", '{"PeriodMs":2000,"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":false,"AutoRecordIntroduced":true,"WelcomeDismissed":true,"Favorites":["cpu/load/total"]}')

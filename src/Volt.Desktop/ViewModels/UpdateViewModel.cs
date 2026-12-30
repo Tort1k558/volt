@@ -21,7 +21,8 @@ public sealed class UpdateViewModel : ObservableObject
     {
         _main = main;
         CheckCommand = new RelayCommand(() => _ = CheckAsync(quiet: false), () => !_checking && !Installing);
-        InstallCommand = new RelayCommand(() => _ = InstallAsync(), () => Available && !Installing);
+        InstallCommand = new RelayCommand(() => _ = InstallAsync(), () => Available && !Installing && !ByWinget);
+        CopyCommand = new RelayCommand(() => { try { Clipboard.SetText(WingetCommand); } catch (System.Runtime.InteropServices.COMException) { /* another program holds the clipboard; the text can be marked */ } });
         CancelCommand = new RelayCommand(() => _run?.Cancel(), () => Installing && !_final);
         PageCommand = new RelayCommand(() => { if (_release is { } r) Open(r.Url); });
         RevertCommand = new RelayCommand(Revert, () => CanRevert && !Installing);
@@ -30,6 +31,7 @@ public sealed class UpdateViewModel : ObservableObject
 
     public RelayCommand CheckCommand { get; }
     public RelayCommand InstallCommand { get; }
+    public RelayCommand CopyCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand PageCommand { get; }
     public RelayCommand RevertCommand { get; }
@@ -67,6 +69,10 @@ public sealed class UpdateViewModel : ObservableObject
         return string.Join("\n", part.Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Take(most)
             .Select(l => "•  " + l[2..].Replace("**", "").Replace("`", "")).Select(l => l.Length > 170 ? l[..169] + "…" : l));
     }
+    /// <summary>winget has installed this copy and has to update it, see <see cref="WingetCopy"/>.</summary>
+    public bool ByWinget => WingetCopy.Running;
+    public string WingetCommand => WingetCopy.Command;
+    public bool CanInstall => !Installing && !ByWinget;
     public bool Installing => _run is not null;
     public double Percent { get => _percent; private set => Set(ref _percent, value); }
     public string Status { get => _status; private set { if (Set(ref _status, value)) { Raise(nameof(HasStatus)); Raise(nameof(ShowPlainStatus)); } } }
@@ -87,7 +93,7 @@ public sealed class UpdateViewModel : ObservableObject
 
     private void Refresh()
     {
-        foreach (string p in new[] { nameof(Available), nameof(ShowPlainStatus), nameof(Title), nameof(Notes), nameof(Installing), nameof(CanRevert), nameof(Ask) }) Raise(p);
+        foreach (string p in new[] { nameof(Available), nameof(ShowPlainStatus), nameof(Title), nameof(Notes), nameof(Installing), nameof(CanInstall), nameof(CanRevert), nameof(Ask) }) Raise(p);
         CommandManager.InvalidateRequerySuggested();
     }
     public void OnLanguageChanged() { Status = ""; RaiseAll(); }

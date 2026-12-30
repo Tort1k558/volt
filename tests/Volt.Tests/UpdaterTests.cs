@@ -285,4 +285,31 @@ public sealed class UpdaterTests : IDisposable
     [InlineData(unchecked((int)0x80070027), true)]
     [InlineData(unchecked((int)0x80070020), false)]
     public void A_full_drive_is_called_by_its_name(int code, bool full) => Assert.Equal(full, Updater.Full(new IOException("x", code)));
+
+    /// <summary>winget keeps a checksum of every file: after an update by Volt itself it can neither remove nor update the program.</summary>
+    [Theory]
+    [InlineData(@"C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\Tort1k558.Volt_Microsoft.Winget.Source_8wekyb3d8bbwe", true)]
+    [InlineData(@"C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\Tort1k558.Volt__DefaultSource\", true)]
+    [InlineData(@"C:\Program Files\WinGet\Packages\tort1k558.volt__DefaultSource", true)]
+    [InlineData(@"D:\Programs\Volt", true)] // "--location", known from the list of installed programs
+    [InlineData(@"D:\Programs\Volt 2", false)]
+    [InlineData(@"D:\Programs", false)]
+    [InlineData(@"C:\Users\a\Downloads\Volt", false)]
+    [InlineData(@"C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\Other.Program__DefaultSource\Volt", false)]
+    [InlineData(@"D:\WinGet\Volt", false)]
+    public void CopiesOfWingetAreRecognised(string folder, bool winget) =>
+        Assert.Equal(winget, WingetCopy.Is(folder, ["", @"D:\Programs\Volt\"]));
+
+    [Fact]
+    public async Task ACopyOfWingetIsNotTouched()
+    {
+        string app = Path.Combine(_temp.Path, "WinGet", "Packages", "Tort1k558.Volt__DefaultSource");
+        Directory.CreateDirectory(app);
+        File.WriteAllText(Path.Combine(app, "Volt.exe"), "old program");
+        string name = $"Volt-{Version}-win-x64.zip";
+        var release = new OnlineService.ReleaseInfo("v" + Version, "", true, DateTime.UtcNow, "", [new(name, Prefix + name, 1, null), new(name + ".sha256", Prefix + name + ".sha256", 0, null)]);
+        var ex = await Assert.ThrowsAsync<UpdateException>(() => new Updater(app, new HttpClient(new Server([])), Prefix).PrepareAsync(release, (_, _) => { }, default));
+        Assert.Equal("winget", ex.Key);
+        Assert.Equal(["Volt.exe"], Directory.EnumerateFileSystemEntries(app).Select(f => Path.GetFileName(f)!));
+    }
 }

@@ -3203,5 +3203,8 @@
   "health.print.disabled.advice": "If you want to print, open Services, set \"Print Spooler\" to \"Automatic\" and start it.",
   "health.print.stopped.title": "The print service has stopped",
   "health.print.stopped.detail": "The service \"Print Spooler\" should be running and is not. Without it there are no printers.",
-  "health.print.stopped.advice": "Start it in Services. If it stops again, remove the printer whose driver was installed last and install it anew."
+  "health.print.stopped.advice": "Start it in Services. If it stops again, remove the printer whose driver was installed last and install it anew.",
+  "update.winget": "winget has installed this copy and updates it too. Close Volt, also in the notification area, and enter in the terminal:",
+  "update.winget.later": "winget may offer a new version some time later than it appears here.",
+  "update.error.winget": "winget has installed this copy, so Volt does not replace itself. Update it with: {0}"
 }

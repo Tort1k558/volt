@@ -49,8 +49,14 @@
                             <TextBlock Text="{Binding Notes}" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding Notes, Converter={StaticResource Visible}}"/>
                             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,0" Visibility="{Binding HasStatus, Converter={StaticResource Visible}}"/>
                             <ProgressBar Height="6" Margin="0,8,0,0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Visibility="{Binding Installing, Converter={StaticResource Visible}}"/>
+                            <StackPanel Margin="0,10,0,0" Visibility="{Binding ByWinget, Mode=OneWay, Converter={StaticResource Visible}}">
+                                <TextBlock Text="{i:T update.winget}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBox Text="{Binding WingetCommand, Mode=OneWay}" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" Margin="0,8,0,0" MaxWidth="420" HorizontalAlignment="Left" AutomationProperties.Name="{i:T space.do.copy}"/>
+                                <TextBlock Text="{i:T update.winget.later}" Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0"/>
+                            </StackPanel>
                             <WrapPanel Margin="0,12,0,0">
-                                <Button Content="{i:T update.install}" Command="{Binding InstallCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" Visibility="{Binding Installing, Converter={StaticResource Hidden}}"/>
+                                <Button Content="{i:T space.do.copy}" Command="{Binding CopyCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" Visibility="{Binding ByWinget, Mode=OneWay, Converter={StaticResource Visible}}"/>
+                                <Button Content="{i:T update.install}" Command="{Binding InstallCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" Visibility="{Binding CanInstall, Converter={StaticResource Visible}}"/>
                                 <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" Visibility="{Binding Installing, Converter={StaticResource Visible}}"/>
                                 <Button Content="{i:T update.open}" Command="{Binding PageCommand}"/>
                             </WrapPanel>
