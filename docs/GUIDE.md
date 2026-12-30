@@ -19,8 +19,8 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 ## 2. Did a change help: cooler, driver, setting?
 
-1. Record the game **before** and **after** the change, in the same place and for about the same time.
-2. Tick both recordings in Games and press **Compare selected**. Differences under 3 % are treated as noise. Volt warns when the conditions differed.
+1. In the game press **Ctrl+Alt+B**, play a minute in one place, press it again: that is a test run, and the overlay tells its result. Do the same after the change, in the same place. Without the key, whole recordings are compared, menus and loading screens included.
+2. Tick both recordings in Games and press **Compare selected**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
 
 ## 3. Blue screens, freezes, sudden shutdowns
 
@@ -94,6 +94,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 ## 8. Ask for help on a forum
 
 - **Home → All checks → PC report…** is one HTML file: what matters first, then details and the configuration. It contains no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, cannot be recognised: have a look before you send it.
+- Result of a game or a comparison for a chat: **Copy as picture**, then Ctrl+V there. It names the game, the parts of the PC and what you called the recordings.
 - Report about a game: recording → "…" → HTML. A chart: right-click → "Save as PNG…".
 
 ## Keyboard shortcuts
@@ -106,6 +107,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 | Ctrl+Alt+Shift+F | Explain why a program just froze |
 | Ctrl+R | Start / stop recording |
 | Ctrl+M, Ctrl+Alt+M | Marker in the recording (the second also works from a game) |
+| Ctrl+Alt+B | Begin / end a test run while recording |
 | Ctrl+Alt+O | Overlay over the game |
 | F1 | Shortcut list |
 

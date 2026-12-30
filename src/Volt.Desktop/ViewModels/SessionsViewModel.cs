@@ -79,6 +79,21 @@ public sealed class CheckItem(string name, string state, string symbol)
     public string Symbol { get; } = symbol;
 }
 
+/// <summary>A run measured with the key while playing.</summary>
+public sealed class RunItem(MeasuredRun run, FrameStatistics stats)
+{
+    public string Name => Loc.F("testrun.name", run.Number);
+    public string Time => $"{ValueFormatter.Duration(run.FromMs)} – {ValueFormatter.Duration(run.ToMs)}";
+    public string Result
+    {
+        get
+        {
+            var c = Loc.Instance.Localizer.Culture;
+            return stats.HasData ? Loc.F("testrun.row", stats.AverageFps.ToString("0", c), stats.Low1Fps.ToString("0", c), stats.Stutters) : "—";
+        }
+    }
+}
+
 public sealed class MetricChoice(int index, string title)
 {
     public int Index { get; } = index;
@@ -133,6 +148,7 @@ public sealed class SessionsViewModel : PageViewModel
         StutterReport Stutters, BottleneckResult? Limits, UpgradeResult? Upgrade, List<VoltDatabase.FreezeRow> Freezes, IReadOnlyList<GpuUser> GpuUsers)
     {
         public WrongCard? WrongCard { get; init; }
+        public IReadOnlyList<RunItem> Runs { get; init; } = [];
     }
 
     /// <summary>
@@ -151,8 +167,42 @@ public sealed class SessionsViewModel : PageViewModel
         var ms = new double[frames.Count];
         for (int i = 0; i < at.Length; i++) (at[i], ms[i]) = ((long)frames[i].OffsetMs, frames[i].FrameMs);
         return new(session, db.FramesApp(id), at, ms, FrameStats.Compute(ms), FrameStats.OtherLows(ms, 1), FrameStats.Bunch(ms),
-            StutterAnalyzer.Analyze(frames, active, session), BottleneckAnalyzer.Analyze(session, frames, active), UpgradeEstimator.Estimate(frames, active), freezes, users) { WrongCard = db.LoadWrongCard(id) };
+            StutterAnalyzer.Analyze(frames, active, session), BottleneckAnalyzer.Analyze(session, frames, active), UpgradeEstimator.Estimate(frames, active), freezes, users) { WrongCard = db.LoadWrongCard(id), Runs = [.. MeasuredRuns.Of(session).Select(r => new RunItem(r, FrameStats.Compute(Between(at, ms, r.FromMs, r.ToMs))))] };
     }
+
+    private static List<double> Between(long[] at, double[] ms, long from, long to)
+    {
+        var part = new List<double>();
+        for (int i = 0; i < at.Length; i++) if (at[i] >= from && at[i] <= to) part.Add(ms[i]);
+        return part;
+    }
+
+    /// <summary>The runs measured with the key while playing.</summary>
+    public IReadOnlyList<RunItem> Runs { get; private set; } = [];
+    public bool HasRuns => Runs.Count > 0;
+    public bool SeveralRuns => Runs.Count > 1;
+    private RelayCommand? _compareRuns, _copyPicture;
+    public RelayCommand CompareRunsCommand => _compareRuns ??= new RelayCommand(() =>
+    {
+        if (_data is null) return;
+        Main.Compare.Select(_data.Info.Id, _data.Info.Id);
+        Main.Navigate(Main.Compare);
+    });
+
+    // ---- a picture to share ----
+    public RelayCommand CopyPictureCommand => _copyPicture ??= new RelayCommand(() =>
+    {
+        if (Picture() is not { } picture) return;
+        bool copied = ResultPicture.Copy(picture);
+        Main.ShowBanner(Loc.T(copied ? "picture.copied" : "picture.failed"), error: !copied);
+    });
+
+    internal PictureContent? Picture() => _data is null || !HasFrames ? null : new(
+        _framesApp.Length > 0 ? _framesApp : Loc.T("games.unknownApp"),
+        _data.Info.StartedUtc.ToLocalTime().ToString("D", Loc.Instance.Localizer.Culture) + "  ·  " + ValueFormatter.Duration((long)(_frameStats.DurationSeconds * 1000)), "",
+        [Loc.T("frames.avg"), Loc.T("frames.low1"), Loc.T("frames.low01"), Loc.T("games.col.stutters")],
+        [new("", [FpsAverage, FpsLow1, FpsLow01, Num(_frameStats.Stutters / Math.Max(1e-9, _frameStats.DurationSeconds / 60), "0.0")], _frameMs)],
+        [ResultPicture.PcLine(_data.Info.Snapshot)]);
 
     private RelayCommand? _comparePrevious, _gameHistory;
     private long? PreviousRun => Services.Database.ListFrameSessions().Where(s => _framesApp.Length > 0 && s.App.Equals(_framesApp, StringComparison.OrdinalIgnoreCase)
@@ -458,6 +508,8 @@ public sealed class SessionsViewModel : PageViewModel
 
         Bands = data.Events.Select(e => new ChartBand(e.StartMs, e.EndMs, EventText.Title(e, loc), e.EndMs <= e.StartMs, e.Severity == Severity.Critical)).ToList();
         ResetZoom();
+        Runs = opened.Runs;
+        foreach (string p in new[] { nameof(Runs), nameof(HasRuns), nameof(SeveralRuns) }) Raise(p);
         BuildFrames(opened);
         RaiseDetail();
     }

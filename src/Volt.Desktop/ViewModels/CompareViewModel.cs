@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Volt.Core.Analysis;
 using Volt.Core.Localization;
 using Volt.Core.Model;
+using Volt.Desktop.Controls;
 using Volt.Desktop.Infrastructure;
 
 namespace Volt.Desktop.ViewModels;
@@ -31,6 +32,20 @@ public sealed class FrameCompareRow(string name, string a, string b, string delt
     public string Verdict { get; } = better switch { true => "✓ " + Loc.T("compare.better"), false => "✗ " + Loc.T("compare.worse"), _ => "" };
 }
 
+/// <summary>What of a recording is compared: all of it or a run the player has measured. Number 0 = all.</summary>
+public sealed record CompareSection(int Number, long FromMs, long ToMs)
+{
+    public string Title => Number == 0 ? Loc.T("compare.whole") : Loc.F("testrun.name", Number);
+    public override string ToString() => Title;
+
+    public static List<CompareSection> Of(SessionData data) =>
+        [new(0, 0, TimeRange.Whole(data).ToMs), .. MeasuredRuns.Of(data).Select(r => new CompareSection(r.Number, r.FromMs, r.ToMs))];
+
+    /// <summary>Whoever has measured a run means it and not the hour around it. Within one recording the last two runs are compared.</summary>
+    public static (CompareSection A, CompareSection B) Default(List<CompareSection> a, List<CompareSection> b, bool sameRecording) =>
+        (sameRecording && a.Count > 1 ? a[^2] : a[^1], b[^1]);
+}
+
 public sealed class CompareViewModel : PageViewModel
 {
     private SessionInfo? _a, _b;
@@ -44,9 +59,97 @@ public sealed class CompareViewModel : PageViewModel
 
     public CompareViewModel(MainViewModel main) : base(main)
     {
-        CompareCommand = new RelayCommand(() => _ = RunAsync(), () => _a is not null && _b is not null && _a.Id != _b.Id);
+        CompareCommand = new RelayCommand(() => _ = RunAsync(), () => _a is not null && _b is not null);
         SaveHtmlCommand = new RelayCommand(SaveHtml, () => _result is not null);
-        SwapCommand = new RelayCommand(() => { (_a, _b) = (_b, _a); Raise(nameof(A)); Raise(nameof(B)); _ = LoadAsync(); });
+        SwapCommand = new RelayCommand(Swap, () => _dataA is not null && _dataB is not null);
+        CopyPictureCommand = new RelayCommand(() =>
+        {
+            if (Picture() is not { } picture) return;
+            bool copied = ResultPicture.Copy(picture);
+            Main.ShowBanner(Loc.T(copied ? "picture.copied" : "picture.failed"), error: !copied);
+        }, () => HasFrames);
+    }
+
+    /// <summary>The chosen intervals change sides together with their recordings.</summary>
+    private void Swap()
+    {
+        (_a, _b) = (_b, _a);
+        (_dataA, _dataB) = (_dataB, _dataA);
+        (_framesA, _framesB) = (_framesB, _framesA);
+        (_appA, _appB) = (_appB, _appA);
+        (SectionsA, SectionsB) = (SectionsB, SectionsA);
+        (_sectionA, _sectionB) = (_sectionB, _sectionA);
+        (_fromA, _toA, _fromB, _toB) = (_fromB, _toB, _fromA, _toA);
+        RaiseSides();
+        _ = RunAsync();
+    }
+
+    private void RaiseSides()
+    {
+        // The lists before what is chosen in them: a box that does not know the choice yet would drop it.
+        foreach (string p in new[] { nameof(A), nameof(B), nameof(SectionsA), nameof(SectionsB), nameof(HasSectionsA), nameof(HasSectionsB), nameof(SectionA), nameof(SectionB), nameof(FromA), nameof(ToA), nameof(FromB), nameof(ToB) }) Raise(p);
+    }
+
+    // ---- a run instead of the whole recording ----
+    private string _appA = "", _appB = "";
+    private CompareSection? _sectionA, _sectionB;
+    public List<CompareSection> SectionsA { get; private set; } = [];
+    public List<CompareSection> SectionsB { get; private set; } = [];
+    public bool HasSectionsA => SectionsA.Count > 1;
+    public bool HasSectionsB => SectionsB.Count > 1;
+    /// <summary>Null after somebody has typed times of his own.</summary>
+    public CompareSection? SectionA { get => _sectionA; set { if (value is null || value == _sectionA) return; UseA(value); RaiseSides(); _ = RunAsync(); } }
+    public CompareSection? SectionB { get => _sectionB; set { if (value is null || value == _sectionB) return; UseB(value); RaiseSides(); _ = RunAsync(); } }
+    private void UseA(CompareSection s) => (_sectionA, _fromA, _toA) = (s, ValueFormatter.Duration(s.FromMs), ValueFormatter.Duration(s.ToMs));
+    private void UseB(CompareSection s) => (_sectionB, _fromB, _toB) = (s, ValueFormatter.Duration(s.FromMs), ValueFormatter.Duration(s.ToMs));
+
+    // ---- the answer ----
+    private RunComparison? _verdict;
+    private FrameStatistics _statsA, _statsB;
+    public bool HasVerdict => _verdict is not null;
+    public string VerdictTitle => _verdict is { } v ? TitleOf(v) : "";
+    public string VerdictText => _verdict is { } v ? TextOf(v, _statsA, _statsB) : "";
+    public string VerdictBadge => _verdict is { Outcome: not (RunOutcome.Short or RunOutcome.Generated) } v ? Percent(v.Average) + " FPS" : "";
+    public string VerdictKind => _verdict?.Outcome switch { RunOutcome.Better => "ok", RunOutcome.Worse => "bad", RunOutcome.Mixed or RunOutcome.Generated => "warn", _ => "none" };
+
+    private static string Percent(double share) => (share * 100).ToString("+0;−0;0", Loc.Instance.Localizer.Culture) + " %";
+
+    internal static string TitleOf(RunComparison v) => v.Outcome switch
+    {
+        RunOutcome.Better => Loc.T(v.AverageSign > 0 ? "compare.verdict.faster" : "compare.verdict.smoother"),
+        RunOutcome.Worse => Loc.T(v.AverageSign < 0 ? "compare.verdict.slower" : "compare.verdict.rougher"),
+        RunOutcome.Mixed => Loc.T(v.AverageSign > 0 ? "compare.verdict.moreFps" : "compare.verdict.fewerFps"),
+        RunOutcome.Same => Loc.T("compare.verdict.same"),
+        RunOutcome.Generated => Loc.T("compare.verdict.generated"),
+        _ => Loc.F("compare.verdict.short", (int)RunVerdict.LeastSeconds),
+    };
+
+    internal static string TextOf(RunComparison v, FrameStatistics a, FrameStatistics b)
+    {
+        var c = Loc.Instance.Localizer.Culture;
+        if (v.Outcome == RunOutcome.Short) return "";
+        if (v.Outcome == RunOutcome.Generated) return Loc.T("compare.verdict.generated.text");
+        string text = Loc.F("compare.verdict.numbers", a.AverageFps.ToString("0", c), b.AverageFps.ToString("0", c), a.Low1Fps.ToString("0", c), b.Low1Fps.ToString("0", c));
+        return v.Outcome == RunOutcome.Same ? text + " " + Loc.F("compare.verdict.same.text", (v.AverageLimit * 100).ToString("0", c)) : text;
+    }
+
+    internal PictureContent? Picture()
+    {
+        if (!HasFrames || _dataA is null || _dataB is null || _a is null || _b is null) return null;
+        var c = Loc.Instance.Localizer.Culture;
+        bool sameGame = _appA.Equals(_appB, StringComparison.OrdinalIgnoreCase), sameRecording = _a.Id == _b.Id;
+        string Game(string app) => app.Length > 0 ? app : Loc.T("games.unknownApp");
+        PictureRow Row(string side, string recording, CompareSection? section, FrameStatistics s, List<FrameTiming> frames, string from, string to) => new(
+            side + "  " + (sameRecording ? section?.Title ?? $"{from} – {to}" : recording),
+            [s.AverageFps.ToString("0", c), s.Low1Fps.ToString("0", c), s.Low01Fps.ToString("0", c), (s.Stutters / Math.Max(1e-9, s.DurationSeconds / 60)).ToString("0.0", c)],
+            ValueFormatter.TryParseDuration(from, out long f) && ValueFormatter.TryParseDuration(to, out long t) ? Within(frames, f, t) : []);
+        string pcA = ResultPicture.PcLine(_dataA.Info.Snapshot), pcB = ResultPicture.PcLine(_dataB.Info.Snapshot);
+        return new(sameGame ? Game(_appA) : $"{Game(_appA)} / {Game(_appB)}",
+            Loc.F("compare.picture.time", ValueFormatter.Duration((long)(_statsA.DurationSeconds * 1000)), ValueFormatter.Duration((long)(_statsB.DurationSeconds * 1000))),
+            VerdictTitle + (VerdictBadge.Length > 0 ? $"  ({VerdictBadge})" : ""),
+            [Loc.T("frames.avg"), Loc.T("frames.low1"), Loc.T("frames.low01"), Loc.T("games.col.stutters")],
+            [Row("A", _a.Name, _sectionA, _statsA, _framesA, FromA, ToA), Row("B", _b.Name, _sectionB, _statsB, _framesB, FromB, ToB)],
+            pcA == pcB ? [pcA] : ["A:  " + pcA, "B:  " + pcB]);
     }
 
     public ObservableCollection<SessionInfo> SessionList { get; } = [];
@@ -59,6 +162,7 @@ public sealed class CompareViewModel : PageViewModel
     public RelayCommand CompareCommand { get; }
     public RelayCommand SwapCommand { get; }
     public RelayCommand SaveHtmlCommand { get; }
+    public RelayCommand CopyPictureCommand { get; }
 
     /// <summary>Self-contained HTML: both sessions, the ranges, warnings, frames and every compared metric.</summary>
     public string BuildHtml()
@@ -73,6 +177,7 @@ public sealed class CompareViewModel : PageViewModel
         sb.Append("<h1>Volt — ").Append(E(Loc.T("nav.compare"))).Append("</h1><table>");
         sb.Append("<tr><th>A</th><td>").Append(E($"{_a?.Name} · {_a?.StartedUtc.ToLocalTime().ToString("g", c)} · {FromA}–{ToA}")).Append("</td></tr>");
         sb.Append("<tr><th>B</th><td>").Append(E($"{_b?.Name} · {_b?.StartedUtc.ToLocalTime().ToString("g", c)} · {FromB}–{ToB}")).Append("</td></tr></table>");
+        if (HasVerdict) sb.Append("<h2>").Append(E(VerdictTitle)).Append("</h2><p>").Append(E(VerdictText)).Append("</p>");
         foreach (var w in Warnings) sb.Append("<p class=\"warn\">").Append(E(w)).Append("</p>");
         if (FrameRows.Count > 0)
         {
@@ -115,10 +220,12 @@ public sealed class CompareViewModel : PageViewModel
 
     public SessionInfo? A { get => _a; set { if (Set(ref _a, value)) _ = LoadAsync(); } }
     public SessionInfo? B { get => _b; set { if (Set(ref _b, value)) _ = LoadAsync(); } }
-    public string FromA { get => _fromA; set => Set(ref _fromA, value); }
-    public string ToA { get => _toA; set => Set(ref _toA, value); }
-    public string FromB { get => _fromB; set => Set(ref _fromB, value); }
-    public string ToB { get => _toB; set => Set(ref _toB, value); }
+    public string FromA { get => _fromA; set { if (Set(ref _fromA, value)) TypedA(); } }
+    public string ToA { get => _toA; set { if (Set(ref _toA, value)) TypedA(); } }
+    public string FromB { get => _fromB; set { if (Set(ref _fromB, value)) TypedB(); } }
+    public string ToB { get => _toB; set { if (Set(ref _toB, value)) TypedB(); } }
+    private void TypedA() { _sectionA = null; Raise(nameof(SectionA)); }
+    private void TypedB() { _sectionB = null; Raise(nameof(SectionB)); }
 
     public bool OnlyKey
     {
@@ -153,9 +260,12 @@ public sealed class CompareViewModel : PageViewModel
     {
         if (_a is null && _b is null && SessionList.Count >= 2)
         {
-            // Default: the two most recent sessions, older as A.
-            _b = SessionList[0];
-            _a = SessionList[1];
+            // Default: the newest recording of a game and the one of the same game before it; two different games say nothing.
+            var games = Services.Database.ListFrameSessions().Where(s => SessionList.Any(x => x.Id == s.Id)).OrderByDescending(s => s.StartedUtc).ToList();
+            var newest = games.FirstOrDefault(s => s.App.Length > 0 && games.Count(x => x.App.Equals(s.App, StringComparison.OrdinalIgnoreCase)) > 1);
+            var before = newest is null ? null : games.First(s => s.Id != newest.Id && s.App.Equals(newest.App, StringComparison.OrdinalIgnoreCase));
+            _b = SessionList.FirstOrDefault(s => s.Id == newest?.Id) ?? SessionList[0];
+            _a = SessionList.FirstOrDefault(s => s.Id == before?.Id) ?? SessionList[1];
             Raise(nameof(A));
             Raise(nameof(B));
             _ = LoadAsync();
@@ -165,23 +275,28 @@ public sealed class CompareViewModel : PageViewModel
     private async Task LoadAsync()
     {
         _result = null;
+        (_dataA, _dataB) = (null, null);
         Rows.Clear();
         Warnings.Clear();
+        FillFrames(default, default);
         Raise(nameof(HasResult));
         if (_a is null || _b is null) return;
         long ia = _a.Id, ib = _b.Id;
         var (da, db, fa0, fb0) = await Task.Run(() => (Services.Database.LoadSession(ia), Services.Database.LoadSession(ib),
             Services.Database.LoadFrameTimings(ia), Services.Database.LoadFrameTimings(ib)));
+        var (appA, appB) = (Services.Database.FramesApp(ia), Services.Database.FramesApp(ib));
         if (_a?.Id != ia || _b?.Id != ib) return;
+        (_appA, _appB) = (appA, appB);
         _framesA = fa0;
         _framesB = fb0;
         _dataA = da;
         _dataB = db;
         if (da is null || db is null) return;
-        FromA = "0:00";
-        ToA = ValueFormatter.Duration(TimeRange.Whole(da).ToMs);
-        FromB = "0:00";
-        ToB = ValueFormatter.Duration(TimeRange.Whole(db).ToMs);
+        (SectionsA, SectionsB) = (CompareSection.Of(da), CompareSection.Of(db));
+        var (first, second) = CompareSection.Default(SectionsA, SectionsB, ia == ib);
+        UseA(first);
+        UseB(second);
+        RaiseSides();
         await RunAsync();
     }
 
@@ -199,16 +314,25 @@ public sealed class CompareViewModel : PageViewModel
         var db = _dataB;
         var (framesA, framesB) = (_framesA, _framesB);
         // Two long games are millions of frames: sorting them belongs on a worker thread as well.
-        var (result, a, b) = await Task.Run(() => (SessionComparer.Compare(da, new TimeRange(fa, ta), db, new TimeRange(fb, tb)), Pace(framesA, fa, ta), Pace(framesB, fb, tb)));
-        if (da != _dataA || db != _dataB) return; // another recording was chosen meanwhile
+        int number = ++_calculation;
+        var (result, a, b, verdict) = await Task.Run(() =>
+        {
+            var (x, y) = (Within(framesA, fa, ta), Within(framesB, fb, tb));
+            return (SessionComparer.Compare(da, new TimeRange(fa, ta), db, new TimeRange(fb, tb)), Pace(x), Pace(y), RunVerdict.Judge(x, y));
+        });
+        if (number != _calculation || da != _dataA || db != _dataB) return; // something else was chosen meanwhile
         _result = result;
+        _verdict = verdict;
         FillFrames(a, b);
         Fill();
     }
 
-    private static (FrameStatistics Stats, double[]? Curve) Pace(List<FrameTiming> frames, long from, long to)
+    private int _calculation;
+
+    private static List<double> Within(List<FrameTiming> frames, long from, long to) => frames.Where(p => p.OffsetMs >= from && p.OffsetMs <= to).Select(p => p.FrameMs).ToList();
+
+    private static (FrameStatistics Stats, double[]? Curve) Pace(List<double> times)
     {
-        var times = frames.Where(p => p.OffsetMs >= from && p.OffsetMs <= to).Select(p => p.FrameMs).ToList();
         var stats = FrameStats.Compute(times);
         return (stats, stats.HasData ? FrameStats.PercentileCurve(times) : null);
     }
@@ -217,6 +341,8 @@ public sealed class CompareViewModel : PageViewModel
     {
         FrameRows.Clear();
         var (sa, sb) = (a.Stats, b.Stats);
+        (_statsA, _statsB) = (sa, sb);
+        if (!sa.HasData || !sb.HasData) _verdict = null; // a comparison of sensors alone
         CurveA = a.Curve;
         CurveB = b.Curve;
         if (sa.HasData && sb.HasData)
@@ -238,7 +364,7 @@ public sealed class CompareViewModel : PageViewModel
             Row("frames.max", sa.MaxMs, sb.MaxMs, "0.0", false);
             Row("compare.frames.stuttersPerMin", sa.Stutters / Math.Max(1e-9, sa.DurationSeconds / 60), sb.Stutters / Math.Max(1e-9, sb.DurationSeconds / 60), "0.0", false);
         }
-        Raise(nameof(HasFrames));
+        foreach (string p in new[] { nameof(HasFrames), nameof(HasVerdict), nameof(VerdictTitle), nameof(VerdictText), nameof(VerdictBadge), nameof(VerdictKind) }) Raise(p);
     }
 
     private void Fill()
@@ -247,6 +373,7 @@ public sealed class CompareViewModel : PageViewModel
         Warnings.Clear();
         if (_result is null) { Raise(nameof(HasResult)); return; }
         var culture = Loc.Instance.Localizer.Culture;
+        if (_appA.Length > 0 && _appB.Length > 0 && !_appA.Equals(_appB, StringComparison.OrdinalIgnoreCase)) Warnings.Add("⚠ " + Loc.F("compare.warn.game", _appA, _appB));
         foreach (var row in _result.Rows.Select(r => new CompareRowItem(r, culture)).Where(r => !OnlyKey || r.IsKey)) Rows.Add(row);
         foreach (var w in _result.Warnings)
         {
@@ -264,7 +391,11 @@ public sealed class CompareViewModel : PageViewModel
 
     public override void OnLanguageChanged()
     {
+        FillFrames((_statsA, CurveA), (_statsB, CurveB));
+        // The names of the sections are texts as well; new lists make the boxes read them again.
+        (SectionsA, SectionsB) = ([.. SectionsA], [.. SectionsB]);
         Fill();
         base.OnLanguageChanged();
+        RaiseSides();
     }
 }

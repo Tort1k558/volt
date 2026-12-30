@@ -714,6 +714,8 @@ public sealed class MainViewModel : ObservableObject
                     AppVersion = AppServices.AppVersion,
                     Snapshot = snapshot,
                 };
+                (_runs, _lastRun) = (0, default);
+                Services.Run.Reset();
                 Services.Frames.Recording = true;
                 Services.Recorder.Start(info, hub.Devices, hub.Metrics);
                 hub.RefreshSlowSources();
@@ -806,6 +808,8 @@ public sealed class MainViewModel : ObservableObject
 
     private void OnRecordingStateChanged()
     {
+        // The game was closed in the middle of a run: it has no end, and half of it would look like a result.
+        if (!IsRecording && Services.Run.Running) Services.Run.Reset();
         Raise(nameof(IsRecording));
         Raise(nameof(RecordingTime));
         Raise(nameof(RecordButtonText));
@@ -820,6 +824,54 @@ public sealed class MainViewModel : ObservableObject
         if (!IsRecording) return;
         Services.Recorder.AddMarker(label);
         ShowBanner(Loc.F("banner.marker", RecordingTime));
+    }
+
+    // ---- a test run inside of a recording ----
+    private int _runs;
+    private FrameStatistics _lastRun;
+
+    /// <summary>
+    /// The first press begins a run, the second ends it and tells the result at once. An hour of playing with menus and loading
+    /// screens in it cannot be compared with another hour; the same minute of the same place can.
+    /// </summary>
+    public void ToggleRun()
+    {
+        if (!IsRecording) return;
+        double now = Volt.Windows.Frames.PresentMonCapture.NowQpcMs();
+        if (Services.Run.Running) _ = FinishRunAsync(now);
+        else if (Services.Run.Begin(now)) SayRun(Loc.T("testrun.begun"));
+    }
+
+    private async Task FinishRunAsync(double now)
+    {
+        if (Services.Run.End(now) is not { } span) { SayRun(Loc.F("testrun.short", (int)(MeasuredRuns.LeastMs / 1000))); return; }
+        long recording = Services.Recorder.SessionId;
+        int number = ++_runs;
+        Services.Recorder.AddRun(number, Loc.F("testrun.name", number), span.FromMs - Services.Hub.ClockOriginQpcMs, span.ToMs - Services.Hub.ClockOriginQpcMs);
+        for (int i = 0; i < 20 && !Services.Run.Settled; i++) await Task.Delay(250);
+        // Another recording has begun meanwhile and has emptied the meter.
+        if (recording != Services.Recorder.SessionId) return;
+        var stats = Services.Run.Take();
+        SayRun(RunText(number, stats, _lastRun));
+        if (stats.HasData) _lastRun = stats;
+    }
+
+    internal static string RunText(int number, FrameStatistics now, FrameStatistics before)
+    {
+        if (!now.HasData) return Loc.F("testrun.noFrames", number);
+        string N(double v) => v.ToString("0", Loc.Instance.Localizer.Culture);
+        string text = Loc.F("testrun.result", number, N(now.AverageFps), N(now.Low1Fps), now.Stutters);
+        return before.HasData ? text + " " + Loc.F("testrun.before", N(before.AverageFps), N(before.Low1Fps)) : text;
+    }
+
+    /// <summary>In the overlay when it is shown; otherwise a notification, and a sound because Windows holds those back during a game.</summary>
+    private void SayRun(string text)
+    {
+        ShowBanner(text);
+        Services.RunResult = (text, DateTime.UtcNow.AddSeconds(30));
+        if (OverlayVisible) return;
+        System.Media.SystemSounds.Asterisk.Play();
+        Tray?.Notify(text);
     }
 
     public void Shutdown()
