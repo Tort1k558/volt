@@ -4,6 +4,14 @@ namespace Volt.Tests;
 
 public class SilenceWatchTests
 {
+    /// <summary>Reads a file into which the stand-in may be writing at this moment; neither of the two may lock the other out.</summary>
+    private static string ReadBeside(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(file);
+        return reader.ReadToEnd();
+    }
+
     [Fact]
     public void Silence_is_tried_the_other_way_and_taken_back_when_that_does_not_help()
     {
@@ -118,7 +126,7 @@ public class SilenceWatchTests
                 capture.FrameReceived += f => { if (f.ProcessId == 42) heard.TrySetResult(); };
                 Assert.True(capture.Start());
                 // The game begins while PresentMon does not follow frames to the screen.
-                for (int i = 0; i < 300 && !(File.Exists(starts) && File.ReadAllText(starts).Contains("--no_track_display", StringComparison.Ordinal)); i++) await Task.Delay(100);
+                for (int i = 0; i < 300 && !(File.Exists(starts) && ReadBeside(starts).Contains("--no_track_display", StringComparison.Ordinal)); i++) await Task.Delay(100);
                 File.WriteAllText(game, "");
                 await heard.Task.WaitAsync(TimeSpan.FromSeconds(60));
                 await Task.Delay(20_000); // 100 seconds of its time
