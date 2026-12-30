@@ -21,6 +21,12 @@ public class OwnLimitTests
     [InlineData("AMD Ryzen 7 7800X3D 8-Core Processor", null, 89)]
     [InlineData("AMD Ryzen 9 7950X 16-Core Processor", null, 95)]
     [InlineData("AMD Ryzen 7 5800H with Radeon Graphics", null, 105)]
+    [InlineData("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics", null, 100)] // Windows writes "w/" for newer laptops
+    [InlineData("AMD Ryzen AI 9 HX 370 w/ Radeon 890M", null, 100)]
+    [InlineData("AMD Ryzen 5 1600 Six-Core Processor", null, 95)] // and the number as a word for the first two generations
+    [InlineData("AMD Ryzen 7 2700X Eight-Core Processor", null, 85)]
+    [InlineData("11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz", 100, 100)] // listed twice, with the same limit
+    [InlineData("12th Gen Intel(R) Core(TM) i5-1235U", 100, 100)]
     [InlineData("AMD Ryzen Threadripper 2990WX 32-Core Processor", null, 68)]
     [InlineData("13th Gen Intel(R) Core(TM) i7-13700K", 100, 100)]
     [InlineData("Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz", 100, 100)] // its maker lists none, the processor tells it

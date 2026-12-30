@@ -35,6 +35,8 @@ public sealed class PresentMonCapture : IDisposable
     /// <summary>Frames have arrived since the capture was started, whichever process of PresentMon told of them.</summary>
     private volatile bool _worked;
     private long _last;
+    /// <summary>Whether silence came from PresentMon or only from the lack of a game has been looked at, once while Volt runs.</summary>
+    private bool _tried;
 
     /// <summary>PresentMon only works here without following frames to the screen: no time of the graphics card, no delay.</summary>
     public bool Plain => _silence.Plain && _heard;
@@ -110,11 +112,26 @@ public sealed class PresentMonCapture : IDisposable
     private void Listen()
     {
         double Passed(long since) => Stopwatch.GetElapsedTime(since).TotalSeconds * SecondsPerSecond;
-        if (_heard && Running && Passed(Volatile.Read(ref _last)) < SilenceWatch.Quiet) { _silence.Works(); return; }
+        if (_heard && Running && Passed(Volatile.Read(ref _last)) < SilenceWatch.Quiet)
+        {
+            _silence.Works();
+            if (_tried || !_silence.Plain) return;
+        }
         if (!Monitor.TryEnter(_gate)) return;
         try
         {
             if (_watch is null) return;
+            if (!_tried && _heard && Running && _silence.Plain)
+            {
+                // Volt was recording before the game began, and the silence until then has led to the way that knows less. On most
+                // PCs the full one works; where it does not, the silence that follows leads back here, and then for good.
+                _tried = true;
+                End();
+                _silence.TryFully();
+                _worked = false;
+                Launch();
+                return;
+            }
             if (!Running)
             {
                 // It has ended by itself in the middle of a game. What never worked is not tried again: rights may be missing.

@@ -11,7 +11,7 @@ public static class HeatLimits
     /// <param name="fromChip">What the processor told the sensor library ("TjMax"); null when it told nothing.</param>
     public static double? Processor(string name, ReferenceCatalog catalog, double? fromChip)
     {
-        if (catalog.Find("cpu", name) is { } spec && spec.TryGetValue("limit", out string? told) && int.TryParse(told, out int limit)) return limit;
+        if (int.TryParse(catalog.Value("cpu", name, "limit"), out int limit)) return limit;
         // The library assumes 100 for processors it does not know. Those of the 2nd to the 9th generation it does ask, and nearly all say 100.
         bool asked = Regex.IsMatch(name, @"\bi[3579]-[2-9]\d{3}(?!\d)");
         return fromChip is >= 60 and <= 115 and var chip && (chip != 100 || asked) ? chip : null;
