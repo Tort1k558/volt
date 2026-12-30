@@ -631,6 +631,28 @@ public static partial class FileCheck
         return index && media ? at : null;
     }
 
+    /// <summary>Many programs give music the same mark as films. The index names every track: "vide" or "soun".</summary>
+    private static bool OnlySound(Reader r)
+    {
+        long at = 0, end = 0;
+        while (at + 8 <= r.Length)
+        {
+            long size = r.Big(at);
+            if (size == 1) size = (long)((ulong)r.Big(at + 8) << 32 | r.Big(at + 12));
+            if (size < 8 || at + size > r.Length) return false;
+            if (r.Text(at + 4, 4) == "moov") { end = at + size; break; }
+            at += size;
+        }
+        bool sound = false;
+        for (; end > 0 && (at = r.Find("hdlr"u8, at, end - 16)) >= 0; at += 4)
+        {
+            string track = r.Text(at + 12, 4);
+            if (track == "vide") return false;
+            sound |= track == "soun";
+        }
+        return sound;
+    }
+
     /// <summary>The usual extension for content that was found without a name.</summary>
     public static string Extension(string format, Stream stream)
     {
@@ -652,7 +674,7 @@ public static partial class FileCheck
             {
                 "crx " => "cr3", "qt  " => "mov", "M4A " => "m4a", "M4B " => "m4b", "M4V " or "M4VH" or "M4VP" => "m4v", "avif" or "avis" => "avif",
                 "heic" or "heix" or "heim" or "heis" or "hevc" => "heic", "mif1" or "msf1" => all.Contains("avif") ? "avif" : "heic",
-                _ => brand.StartsWith("3gp", StringComparison.Ordinal) ? "3gp" : "mp4",
+                _ => brand.StartsWith("3gp", StringComparison.Ordinal) ? "3gp" : OnlySound(r) ? "m4a" : "mp4",
             };
         }
         catch (EndOfStreamException) { return format == "tiff" ? "tif" : format; }
