@@ -10,7 +10,7 @@ public sealed class HealthRow(HealthItem item)
 {
     public string? Destination => Item.Key switch
     {
-        "disk.lowSpace" => "nav.space",
+        "disk.lowSpace" or "update.space" => "nav.space",
         "usb.size" => "nav.diskspeed",
         _ when Item.Area == "devices" => "nav.drivers",
         _ when Item.Area == "crashes" => "nav.crashes",

@@ -35,7 +35,7 @@ Most hardware tools show dozens of numbers and leave the conclusions to you. **V
 | A document was not saved | Brings out the copies that Word, Excel, PowerPoint, Notepad and Notepad++ have made |
 | Disk is full | Shows what took the space and helps to clean up or move it |
 | Hot or noisy | Tells whether the temperatures are normal |
-| Internet lags | Finds in 12 seconds where the delay is: at home, at the provider or in the VPN |
+| Internet trouble | Finds in 12 seconds where the delay is: at home, at the provider or in the VPN |
 | The PC is slow | Names the cause: a program, the memory, the drive or a driver |
 | A stick cannot be ejected, a file cannot be deleted, a drive is write-protected | Names the program or the cause |
 | A USB device keeps disconnecting | Names which one and how often |
@@ -75,7 +75,7 @@ Most hardware tools show dozens of numbers and leave the conclusions to you. **V
 
 - **It changes nothing on its own.** Settings, drivers and graphics tuning are applied only after you choose and confirm them. Windows settings can be undone from a journal.
 - **You can check where it comes from.** GitHub signs every package: `gh attestation verify Volt-<version>-win-x64.zip --repo Tort1k558/volt` proves that it was built from this code. Download Volt only from the releases page.
-- **It stays offline.** Volt uses the network only when you ask or have agreed to it: update check, driver search, community results, a ping host you set, or measuring your connection with "Internet lags". It never reads serial numbers, and cuts your name and the name of the PC out of reports.
+- **It stays offline.** Volt uses the network only when you ask or have agreed to it: update check, driver search, community results, a ping host you set, or measuring your connection with "Internet trouble". It never reads serial numbers, and cuts your name and the name of the PC out of reports.
 - **It does not guess.** A missing value is shown as "no access" or "not supported", never as zero. The [diagnostic rules](docs/DIAGNOSTICS.md) and [benchmark method](docs/BENCHMARKS.md) are public.
 - **It is a beta.** So far it has been tested mostly on one PC (Ryzen 5 3600, Radeon RX 6700 XT). Intel and NVIDIA reports are especially welcome.
 

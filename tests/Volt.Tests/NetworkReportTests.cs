@@ -54,6 +54,8 @@ public class NetworkReportTests
     [InlineData("offline")]
     [InlineData("noRouter")]
     [InlineData("noInternet")]
+    [InlineData("proxyHere")]
+    [InlineData("proxyAway")]
     [InlineData("homeWifi")]
     [InlineData("homeCable")]
     [InlineData("busy")]

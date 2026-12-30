@@ -12,7 +12,7 @@ internal static class SearchMatch
     internal static readonly string[] Known =
     [
         "trouble.game", "trouble.net", "trouble.crash", "trouble.sound", "trouble.slow", "trouble.space", "trouble.heat", "trouble.boot", "trouble.files",
-        "search.hold", "search.readonly", "search.usb", "search.sleep", "search.disk", "nav.recovery", "nav.memory", "nav.stress", "nav.diskspeed", "nav.dpc", "nav.cleaner", "nav.health",
+        "search.mic", "search.hold", "search.readonly", "search.usb", "search.sleep", "search.disk", "nav.recovery", "nav.memory", "nav.stress", "nav.diskspeed", "nav.dpc", "nav.cleaner", "nav.health",
         "nav.overlay", "nav.disks", "nav.sensors", "nav.drivers", "nav.optimization", "nav.system", "nav.overclock", "nav.benchmark", "report.pc.button",
     ];
 

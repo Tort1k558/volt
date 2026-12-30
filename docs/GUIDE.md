@@ -79,9 +79,15 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **The PC does not fall asleep, or wakes up by itself?** Home → All checks, as administrator. Volt tells what keeps it awake at this moment, and who wakes it when that has happened at least three times in two weeks. Or press Ctrl+K and start typing "asleep".
 
-**The internet or an online game lags?** "Home → Internet lags" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
+**The internet or an online game lags?** "Home → Internet trouble" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
 
-**No sound?** Start some music and press "Home → Trouble with sound". Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.
+**The connection is there, but no page opens?** The same button. Volt tells when Windows sends browsers to a proxy that does not answer; a program for a VPN often leaves it behind.
+
+**No sound?** Start some music and press "Home → Sound or microphone". Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.
+
+**Nobody hears you?** "Home → Sound or microphone → Nobody hears me", and say something for 5 seconds. Volt tells whether Windows keeps programs away from the microphone, whether it is muted, or whether the program listens to another one. Only the loudness is looked at, nothing is stored.
+
+**A Windows update fails again and again?** Home → All checks: when its error code has a known cause, Volt names it.
 
 **Everything is slow?** "Home → The PC is slow" while it happens. In six seconds Volt names the cause: a program, the memory, the drive or drivers. When it is the drive, it finds the program and the folder in 12 more seconds, which needs administrator rights.
 
