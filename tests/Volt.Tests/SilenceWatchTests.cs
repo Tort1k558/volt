@@ -59,6 +59,32 @@ public class SilenceWatchTests
         finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
     }
 
+    /// <summary>Seen on a server: the real PresentMon tells of the window of Volt and of no game until it need not follow frames to the screen.</summary>
+    [Fact]
+    public async Task The_window_of_volt_is_no_sign_that_games_are_heard()
+    {
+        string work = Path.Combine(Path.GetTempPath(), "volt-own-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            string script = Path.Combine(work, "pm.cmd");
+            File.WriteAllText(script, $"""
+                @echo off
+                echo %* | find "--terminate_existing_session" >nul && exit /b 0
+                echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime
+                echo Volt.exe,{Environment.ProcessId},1000.5,16.6
+                echo %* | find "--no_track_display" >nul && echo game.exe,42,1000.5,16.6
+                ping -n 60 127.0.0.1 >nul
+                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            using var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 10 };
+            var game = new TaskCompletionSource();
+            capture.FrameReceived += f => { if (f.ProcessId == 42) game.TrySetResult(); };
+            Assert.True(capture.Start());
+            await game.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+    }
+
     [Fact]
     public void Silence_after_frames_is_asked_about_less_and_less_often()
     {
