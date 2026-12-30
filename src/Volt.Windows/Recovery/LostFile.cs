@@ -50,6 +50,8 @@ public sealed class LostFile
     public bool Pieced { get; init; }
     /// <summary>FAT had lost the first letter of the name; it was told from other files or from the names cameras use.</summary>
     public bool LetterTold { get; init; }
+    /// <summary>An Office document with a password, found by its content: its extension is only the most likely one.</summary>
+    public bool Locked { get; init; }
     /// <summary>Encrypted by Windows (EFS): the content cannot be read without the key.</summary>
     public bool Encrypted { get; init; }
 

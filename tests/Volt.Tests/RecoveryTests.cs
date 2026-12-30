@@ -763,6 +763,8 @@ public class RecoveryTests
     [InlineData("Workbook", "xls")]
     [InlineData("PowerPoint Document", "ppt")]
     [InlineData("__properties_version1.0", "msg")]
+    [InlineData("EncryptedPackage", "docx")] // with a password
+    [InlineData("ENCRYPTEDPACKAGE", "docx")] // some programs write it so
     public void Old_office_files_are_found_with_their_end_and_kind(string stream, string kind)
     {
         byte[] file = Office(stream, 60);

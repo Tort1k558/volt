@@ -174,7 +174,8 @@ public static partial class FileCheck
             var r = new Reader(stream);
             return Packets(r, everyOne: true) is { } whole ? whole >= stream.Length * 0.99 : null;
         }
-        if (format is "ole" or "rar" or "psd" or "asf" or "pst" && HeaderFits(extension, head) == true)
+        // Documents with a password are kept in the old container, whatever they are called.
+        if (format is "ole" or "rar" or "psd" or "asf" or "pst" && (HeaderFits(extension, head) == true || format == "ole" && Expected(extension) == "zip"))
         {
             // Where the file should end is known; what lies in between nobody checks.
             stream.Position = 0;
