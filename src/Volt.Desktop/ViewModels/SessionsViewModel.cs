@@ -129,7 +129,7 @@ public sealed class SessionsViewModel : PageViewModel
     public const int SummaryTab = 0, EventsTab = 1, ChartsTab = 2;
 
     /// <summary>A recording with everything that has to be calculated from its frames.</summary>
-    internal sealed record Opened(SessionData? Data, string App, long[] FrameAt, double[] FrameMs, FrameStatistics Stats, (double CapFrameX, double Afterburner) Lows,
+    internal sealed record Opened(SessionData? Data, string App, long[] FrameAt, double[] FrameMs, FrameStatistics Stats, (double CapFrameX, double Afterburner) Lows, int Bunch,
         StutterReport Stutters, BottleneckResult? Limits, UpgradeResult? Upgrade, List<VoltDatabase.FreezeRow> Freezes, IReadOnlyList<GpuUser> GpuUsers)
     {
         public WrongCard? WrongCard { get; init; }
@@ -145,12 +145,12 @@ public sealed class SessionsViewModel : PageViewModel
         var frames = db.LoadFrameTimings(id);
         var freezes = db.ListFreezes(id);
         var users = db.LoadGpuUsers(id);
-        if (session is null || frames.Count == 0) return new(session, db.FramesApp(id), [], [], default, (double.NaN, double.NaN), StutterReport.Empty, null, null, freezes, users);
+        if (session is null || frames.Count == 0) return new(session, db.FramesApp(id), [], [], default, (double.NaN, double.NaN), 0, StutterReport.Empty, null, null, freezes, users);
         var active = db.LoadActivity(id);
         var at = new long[frames.Count];
         var ms = new double[frames.Count];
         for (int i = 0; i < at.Length; i++) (at[i], ms[i]) = ((long)frames[i].OffsetMs, frames[i].FrameMs);
-        return new(session, db.FramesApp(id), at, ms, FrameStats.Compute(ms), FrameStats.OtherLows(ms, 1),
+        return new(session, db.FramesApp(id), at, ms, FrameStats.Compute(ms), FrameStats.OtherLows(ms, 1), FrameStats.Bunch(ms),
             StutterAnalyzer.Analyze(frames, active, session), BottleneckAnalyzer.Analyze(session, frames, active), UpgradeEstimator.Estimate(frames, active), freezes, users) { WrongCard = db.LoadWrongCard(id) };
     }
 
@@ -247,6 +247,8 @@ public sealed class SessionsViewModel : PageViewModel
     public string FpsLow01 => Num(_frameStats.Low01Fps, "0");
     /// <summary>What other programs call "1 % low" for the same frames.</summary>
     public string OtherLows { get; private set; } = "";
+    /// <summary>The frames look generated: then the numbers above need a word.</summary>
+    public string Bunches { get; private set; } = "";
     public string FrameMedian => Num(_frameStats.MedianMs, "0.0") + " ms";
     public string FrameP99 => Num(_frameStats.P99Ms, "0.0") + " ms";
     public string FrameMax => Num(_frameStats.MaxMs, "0") + " ms";
@@ -259,7 +261,9 @@ public sealed class SessionsViewModel : PageViewModel
         _frameStats = opened.Stats;
         var other = opened.Lows;
         OtherLows = _frameStats.HasData ? Loc.F("frames.others", Num(other.CapFrameX, "0"), Num(other.Afterburner, other.Afterburner < 10 ? "0.0" : "0")) : "";
+        Bunches = opened.Bunch > 1 && _frameStats.HasData ? Loc.F("frames.bunches", opened.Bunch, Num(_frameStats.AverageFps / opened.Bunch, "0"), Num(_frameStats.AverageFps, "0")) : "";
         Raise(nameof(OtherLows));
+        Raise(nameof(Bunches));
         RenderFrameChart();
         foreach (string p in new[] { nameof(HasFrames), nameof(FramesApp), nameof(FpsAverage), nameof(FpsLow1), nameof(FpsLow01), nameof(FrameMedian), nameof(FrameP99), nameof(FrameMax), nameof(Stutters), nameof(FramesCount) })
             Raise(p);

@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Games: when the frames of a recording come in bunches, as they often do with frame generation, Volt says so, how many FPS the game itself makes then, and that "1 % low" says little in this case.
+
 ## [1.0.0-beta.26] — 2026-12-30
 
 ### Added
