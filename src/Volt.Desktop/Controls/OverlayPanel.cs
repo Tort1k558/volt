@@ -64,11 +64,22 @@ public sealed class OverlayPanel : Border
         Apply();
     }
 
+    /// <summary>The preview lies on a page that grows with the text size of Windows, and the overlay does not.</summary>
+    public void OnPage(double enlarged)
+    {
+        if (Math.Abs(enlarged - _page) < 0.01) return;
+        _page = enlarged;
+        Apply();
+    }
+    private double _page = 1;
+
+    internal static double ScaleOf(double chosen, bool grows, double monitor, double page) => Math.Clamp(chosen, 0.6, 2.5) * (grows ? monitor : 1) / page;
+
     /// <summary>Takes over size, background and the chosen items.</summary>
     public void Apply()
     {
         var s = _services.Settings;
-        double scale = Math.Clamp(s.OverlayScale, 0.6, 2.5) * (s.OverlayGrows ? _enlarged : 1);
+        double scale = ScaleOf(s.OverlayScale, s.OverlayGrows, _enlarged, _page);
         _graph.Shaded = s.OverlayOpacity < 0.5;
         Background = new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(s.OverlayOpacity * 255, 0, 255), 0, 0, 0));
         LayoutTransform = new ScaleTransform(scale, scale);
@@ -99,7 +110,10 @@ public sealed class OverlayPanel : Border
         }
         bool sample = _preview && Role(MetricRole.Fps) is null;
         if (Items.Contains("graph"))
+        {
             _graph.Frames = sample ? Sample(now) : game is { } pid ? _services.Capture.Since(now - 4000).Where(f => f.ProcessId == pid).Select(f => f.FrameTimeMs).ToArray() : [];
+            _graph.Visibility = _graph.Frames.Length > 1 ? Visibility.Visible : Visibility.Collapsed; // without a game its place would be an empty box
+        }
         if (Items.Contains("low1") && !sample && game is { } target && DateTime.UtcNow - _lowAt > TimeSpan.FromSeconds(1))
         {
             _lowAt = DateTime.UtcNow;
@@ -121,7 +135,7 @@ public sealed class OverlayPanel : Border
             "framemax" => Show(Frames(MetricRole.FrameTimeMax, 18), "0", 3, Loc.T("overlay.unit.ms")) is { } m ? m with { Text = "max " + m.Text } : null,
             "low1" => Show(sample ? 71 : _low, "0", 3, "") is { } l ? l with { Text = "1% " + l.Text } : null,
             "latency" => Show(sample ? 24 : Metric("frames/latency"), "0", 3, Loc.T("overlay.unit.ms")) is { } d ? d with { Text = "↔ " + d.Text } : null,
-            "game" => (sample ? Loc.T("overlay.sampleGame") : _services.Frames.CurrentTargetName) is { Length: > 0 } n ? new OverlayValue(n.Length > 28 ? n[..28] : n) : null,
+            "game" => (sample ? Loc.T("overlay.sampleGame") : _services.Frames.CurrentTargetName) is { Length: > 0 } n ? new OverlayValue(n.Length > 28 ? n[..27] + "…" : n) : null,
             "cpu.load" => Show(Role(MetricRole.CpuLoadTotal), "0", 3, "%"),
             "cpu.temp" => Show(Role(MetricRole.CpuTemperature), "0", 3, "°C", 80, 90),
             "cpu.clock" => Show(Role(MetricRole.CpuFrequency) / 1000, "0.00", 4, Loc.T("overlay.unit.ghz")),

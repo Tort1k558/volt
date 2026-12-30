@@ -30,7 +30,7 @@ public class SilenceWatchTests
         Assert.False(w.Switch(10, false)); // and it gets its time again
     }
 
-    private const string Header = "echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime", Sleep = "ping -n 90 127.0.0.1 >nul";
+    private const string Header = "echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime", Sleep = "ping -n 900 127.0.0.1 >nul"; // longer than any test waits: when it ends, it is started anew for that reason
 
     /// <summary>A stand-in for PresentMon that, as on Windows 11 26H2, only speaks when it need not follow frames to the screen.</summary>
     [Theory]

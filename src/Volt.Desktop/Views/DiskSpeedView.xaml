@@ -31,7 +31,9 @@
                 <Border Style="{StaticResource Card}" Padding="18,14">
                     <StackPanel>
                         <WrapPanel>
-                            <ComboBox ItemsSource="{Binding Drives}" SelectedItem="{Binding Drive}" IsEnabled="{Binding Idle}" MinWidth="330" Margin="0,0,8,6" AutomationProperties.Name="{i:T space.drive}"/>
+                            <ComboBox ItemsSource="{Binding Drives}" SelectedItem="{Binding Drive}" IsEnabled="{Binding Idle}" MinWidth="330" Margin="0,0,8,6" AutomationProperties.Name="{i:T space.drive}" ToolTip="{Binding Drive}">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
                             <ComboBox ItemsSource="{Binding Sizes}" SelectedIndex="{Binding SizeIndex}" IsEnabled="{Binding Idle}" MinWidth="90" Margin="0,0,14,6" ToolTip="{i:T bench.fileSize}" AutomationProperties.Name="{i:T bench.fileSize}"/>
                             <CheckBox Content="{i:T ds.withWrite}" IsChecked="{Binding WithWrite}" IsEnabled="{Binding Idle}" VerticalAlignment="Center" Margin="0,0,16,6"/>
                             <Button Content="{i:T ds.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="130" Margin="0,0,8,6" AutomationProperties.AutomationId="StartDiskSpeed"

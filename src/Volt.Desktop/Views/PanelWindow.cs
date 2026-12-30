@@ -65,14 +65,14 @@ public sealed class PanelWindow : Window
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) => Refresh();
-        SourceInitialized += (_, _) => ComeBack();
+        SourceInitialized += (_, _) => { ComeBack(); HwndSource.FromHwnd(Self)?.AddHook(OnMessage); };
         Loaded += (_, _) => { _timer.Start(); Refresh(); };
         SizeChanged += (_, _) => Fit(_grid.ActualWidth, _grid.ActualHeight);
         Closing += (_, _) => Remember();
         Closed += (_, _) => { _timer.Stop(); Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnMonitorsChanged; };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnMonitorsChanged;
         MouseDoubleClick += (_, _) => ToggleFull();
-        KeyDown += (_, e) => { if (e.Key == Key.Escape && _full) ToggleFull(); };
+        KeyDown += (_, e) => { if (e.Key == Key.F11 || e.Key == Key.Escape && _full) ToggleFull(); };
     }
 
     // ---- where it stands ----
@@ -89,7 +89,11 @@ public sealed class PanelWindow : Window
             if (_services.Settings.PanelFull && !all[PanelLayout.On(r, whole)].First) SetFull(true);
         }
         // The first time: on the monitor on which nobody works.
-        else if (all.Where(m => !m.First).Select(m => m.Work).FirstOrDefault() is { Width: > 0 } other) Put(Middle(other));
+        else
+        {
+            if (all.Where(m => !m.First).Select(m => m.Work).FirstOrDefault() is { Width: > 0 } other) Put(Middle(other));
+            _services.Settings.PanelPlace = PanelLayout.Text(Here());
+        }
         _services.Settings.PanelOpen = true;
         _services.Settings.Save();
     }
@@ -110,6 +114,22 @@ public sealed class PanelWindow : Window
 
     internal PixelRect Here() { GetWindowRect(Self, out var r); return new(r.Left, r.Top, r.Right, r.Bottom); }
 
+    /// <summary>
+    /// The user has let go of the window. Kept at once: a PC with a screen in its case is often just switched off, and what Volt only notes
+    /// at its end is lost then.
+    /// </summary>
+    private IntPtr OnMessage(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (message == ExitSizeMove && !_full && WindowState == WindowState.Normal)
+        {
+            _exiled = false;
+            (_services.Settings.PanelPlace, _services.Settings.PanelFull) = (PanelLayout.Text(Here()), false);
+            _services.Settings.Save();
+        }
+        return IntPtr.Zero;
+    }
+    private const int ExitSizeMove = 0x232;
+
     private void Remember()
     {
         var s = _services.Settings;
@@ -117,14 +137,27 @@ public sealed class PanelWindow : Window
         {
             s.PanelFull = _full;
             // Of a window that fills the monitor the place before that is kept, and it lies on the same monitor.
-            if (!_full && WindowState == WindowState.Normal) s.PanelPlace = PanelLayout.Text(Here());
+            if (!_full && WindowState == WindowState.Normal) s.PanelPlace = PanelLayout.Keep(s.PanelPlace, Here(), _monitors().Select(m => m.Whole).ToList());
         }
         // Closed together with Volt it comes back; the main window has gone by then.
         s.PanelOpen = Application.Current?.MainWindow is null;
         s.Save();
     }
 
-    private void ToggleFull() { _exiled = false; SetFull(!_full); }
+    private void ToggleFull()
+    {
+        _exiled = false;
+        SetFull(!_full);
+        _services.Settings.PanelFull = _full;
+        _services.Settings.Save();
+    }
+
+    /// <summary>"Panel" was pressed while there is one already.</summary>
+    public void Raise()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
 
     /// <summary>
     /// Takes exactly the area of the monitor. A maximised window without a border is seven pixels larger on every side and lies on the

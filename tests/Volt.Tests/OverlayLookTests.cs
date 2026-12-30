@@ -30,6 +30,14 @@ public class OverlayLookTests
         Assert.True(new AppSettings { OverlayScale = 1.5, OverlayAutoSize = true }.OverlayGrows);
     }
 
+    /// <summary>Found in a review: with large text the preview was twice as large as the overlay, and on a 4K monitor half as large.</summary>
+    [Theory]
+    [InlineData(1, true, 1.33, 1, 1.33)]
+    [InlineData(1, true, 2, 2, 1)] // the page is enlarged by two already
+    [InlineData(1.5, false, 2, 1, 1.5)] // one size everywhere
+    [InlineData(1, false, 1, 2.25, 0.444)]
+    public void The_preview_is_as_large_as_the_overlay(double chosen, bool grows, double monitor, double page, double expected) => Assert.Equal(expected, OverlayPanel.ScaleOf(chosen, grows, monitor, page), 2);
+
     [Fact]
     public void The_overlay_goes_to_the_largest_other_monitor()
     {
@@ -145,6 +153,18 @@ public class OverlayLookTests
         // Three columns, as it always was, are never better.
         double three = Math.Min((width / 3 - PanelLayout.Around - PanelLayout.Across) / 4.7, (height / Math.Ceiling(tiles / 3.0) - PanelLayout.Around - PanelLayout.Down) / 2.05);
         Assert.True(letters >= Math.Min(200, three) - 0.01);
+    }
+
+    /// <summary>A monitor that is switched off is gone for Windows, which moves the window to another one.</summary>
+    [Fact]
+    public void A_place_nobody_has_chosen_is_not_remembered()
+    {
+        PixelRect main = Screen(2560, 1440), left = Screen(1920, 480, -1920), moved = new(60, 60, 960, 500);
+        const string place = "-1900,20,-1000,460";
+        Assert.Equal(place, PanelLayout.Keep(place, moved, [main])); // its monitor is off
+        Assert.Equal(PanelLayout.Text(moved), PanelLayout.Keep(place, moved, [main, left])); // moved by keys, for example
+        Assert.Equal(PanelLayout.Text(moved), PanelLayout.Keep("", moved, [main]));
+        Assert.Equal(PanelLayout.Text(moved), PanelLayout.Keep("nonsense", moved, [main]));
     }
 
     [Fact]

@@ -182,14 +182,23 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="{Binding GpuStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,12,8" Visibility="{Binding NoTuning, Converter={StaticResource Hidden}}"/>
+                <TextBlock Text="{Binding GpuStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,12,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding NoTuning}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                <DataTrigger Binding="{Binding GpuStatus}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <c:EmptyState Margin="0,0,12,12" Glyph="&#xE7F4;" Title="{i:T oc.gpu.none}" Text="{Binding GpuStatus}" Visibility="{Binding Nothing, Converter={StaticResource Visible}}">
                     <WrapPanel>
                         <Button Content="{i:T oc.gpu.stress}" Command="{Binding StressGpuCommand}" Margin="0,0,8,4"/>
                         <Button Content="{i:T nav.sensors}" Command="{Binding SensorsCommand}" Margin="0,0,8,4"/>
                     </WrapPanel>
                 </c:EmptyState>
-                <TextBlock Text="{i:T oc.gpu.howto}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasGpuTuning, Converter={StaticResource Visible}}"/>
+                <TextBlock Text="{i:T oc.gpu.howto}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding HasGpuTuning, Converter={StaticResource Visible}}"/>
                 <Expander Style="{StaticResource RowCard}" Tag="{i:T oc.cpu.title}" Margin="0,14,10,0" Visibility="{Binding HasCpuAdvice, Converter={StaticResource Visible}}">
                     <Expander.Header>
                         <DockPanel>

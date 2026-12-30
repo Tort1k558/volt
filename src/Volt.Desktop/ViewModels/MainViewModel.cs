@@ -168,7 +168,7 @@ public sealed class MainViewModel : ObservableObject
         OpenPanelCommand = new RelayCommand(() =>
         {
             var existing = Application.Current.Windows.OfType<Views.PanelWindow>().FirstOrDefault();
-            if (existing is not null) { existing.Activate(); return; }
+            if (existing is not null) { existing.Raise(); return; }
             OpenPanel(activate: true);
         });
         SaveLastCommand = new RelayCommand(p => _ = SaveLastAsync(p is int m ? m : int.TryParse(p as string, out int n) ? n : 5), _ => Background.Running);
