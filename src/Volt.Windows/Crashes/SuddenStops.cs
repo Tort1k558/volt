@@ -12,10 +12,18 @@ namespace Volt.Windows.Crashes;
 /// "button": switched off with the power button, as people do when nothing responds any more; "transition": it ended while
 /// shutting down or going to sleep; "wake": it had gone into hibernation, but Windows could not go on from there and started
 /// anew; "restart": no trace, but it was starting again within a minute, which a power failure
-/// seldom looks like; "power": no trace at all and dark for longer.
+/// seldom looks like; "power": no trace at all and dark for longer; "hung": a watchdog reset it because Windows no longer responded;
+/// "heat": Windows switched off because it became too hot.
 /// </param>
 /// <param name="Dark">Time from the last sign of life to the next start, at most; null when unknown.</param>
-public sealed record SuddenStop(DateTime TimeUtc, string Kind, TimeSpan? Dark = null);
+public sealed record SuddenStop(DateTime TimeUtc, string Kind, TimeSpan? Dark = null)
+{
+    /// <summary>What Windows wrote down just before or after: "gpu", "hardware", "battery" or "".</summary>
+    public string Clue { get; init; } = "";
+    /// <summary>The start after it, and the last sign of life before it.</summary>
+    public DateTime? BootUtc { get; init; }
+    public DateTime? AliveUtc { get; init; }
+}
 
 /// <summary>Several unexpected ends, blue screens included, each soon after the start before.</summary>
 public sealed record StopSeries(DateTime FirstUtc, DateTime LastUtc, int Count);
@@ -25,6 +33,9 @@ public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList
 {
     /// <summary>Every unexpected end, blue screens included, by the time Windows noted it.</summary>
     public IReadOnlyList<DateTime> UnexpectedUtc { get; init; } = [];
+
+    /// <summary>Times at which the graphics card stopped responding without a blue screen.</summary>
+    public IReadOnlyList<DateTime> Hangs { get; init; } = [];
 
     /// <summary>Newest first.</summary>
     public IReadOnlyList<StopSeries> Series { get; init; } = [];
@@ -96,12 +107,13 @@ public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList
             // The log may not reach back to the start.
             if (at < 0 || e.TimeUtc - boots[at] > TimeSpan.FromHours(1)) { if (stop is not null) stops.Add(stop); continue; }
             DateTime boot = boots[at], before = at > 0 ? boots[at - 1] : DateTime.MinValue;
-            var signs = beats.Where(b => b > before && b <= boot).Cast<DateTime?>().Append(LastSignOfLife(boot) is { } s && s > before ? s : null).ToList();
-            var alive = signs.Max();
+            var lives = beats.Where(b => b > before && b <= boot).Cast<DateTime?>().Append(LastSignOfLife(boot) is { } s && s > before ? s : null).ToList();
+            var alive = lives.Max();
             if (stop?.Kind != "wake") all.Add((boot, alive)); // the PC had not gone down by itself
-            if (stop is not null) stops.Add(WithDark(stop, boot, alive));
+            if (stop is not null) stops.Add(WithDark(stop, boot, alive) with { BootUtc = boot, AliveUtc = alive });
         }
-        return new(boots, stops.OrderByDescending(s => s.TimeUtc).ToList()) { UnexpectedUtc = ends.Select(e => e.TimeUtc).ToList(), Series = FindSeries(all) };
+        var signs = StopSigns.Read(days);
+        return new(boots, signs.Explain(stops)) { Hangs = signs.Hangs, UnexpectedUtc = ends.Select(e => e.TimeUtc).ToList(), Series = FindSeries(all) };
     }
 
     /// <summary>Kernel-Power 41 for one stop; null for a blue screen, which is reported elsewhere.</summary>

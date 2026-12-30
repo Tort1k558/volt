@@ -204,6 +204,9 @@ public sealed class LhmSource : ISensorSource
     /// <summary>Rated timings from the memory modules. They never change, so they are read once and are no sensors.</summary>
     public IReadOnlyList<(string Module, string Name, double Nanoseconds)> MemoryTimings => _memoryTimings;
 
+    /// <summary>The highest temperature of an Intel processor as the library knows it ("TjMax"); null for others and without the driver.</summary>
+    public double? ProcessorLimit { get; private set; }
+
     /// <summary>True when the kernel driver is installed and this process may use it.</summary>
     public bool DriverAvailable { get; private set; }
 
@@ -289,6 +292,9 @@ public sealed class LhmSource : ISensorSource
             device = new DeviceInfo(key, kind, name);
         }
 
+        if (DriverAvailable && hardware.HardwareType == HardwareType.Cpu && hardware.Sensors.Where(s => s.SensorType == SensorType.Temperature)
+                .SelectMany(s => s.Parameters).Where(p => p.Name.StartsWith("TjMax", StringComparison.Ordinal)).Select(p => (double)p.Value).ToList() is { Count: > 0 } limits)
+            ProcessorLimit = Math.Min(ProcessorLimit ?? double.MaxValue, limits.Min());
         var sensors = hardware.Sensors.OrderBy(s => s.SensorType).ThenBy(s => s.Index).ToList();
         bool vendorGpuMemory = sensors.Any(s => s.SensorType == SensorType.SmallData && s.Name.StartsWith("GPU Memory", StringComparison.Ordinal));
         bool vendorGpuLoad = sensors.Any(s => s.SensorType == SensorType.Load && s.Name == "GPU Core");

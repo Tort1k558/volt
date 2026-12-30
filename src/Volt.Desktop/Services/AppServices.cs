@@ -200,6 +200,12 @@ public sealed class AppServices : IDisposable
             Math.Max(1, l3Count));
     }
 
+    private Task<TemperatureLimits>? _limits;
+    /// <summary>Asked once, after the sensors have started.</summary>
+    public Task<TemperatureLimits> LimitsAsync() => _limits ??= Task.Run(() => TemperatureLimits.Read(Snapshot().Cpu.Name, Lhm.ProcessorLimit, Hub.Devices));
+    /// <summary>What is known at this moment.</summary>
+    public TemperatureLimits Limits => _limits is { IsCompletedSuccessfully: true } known ? known.Result : TemperatureLimits.Unknown;
+
     /// <summary>Current CPU temperature from the live buffer, or null when no sensor delivers it.</summary>
     public double? CpuTemperature()
     {
