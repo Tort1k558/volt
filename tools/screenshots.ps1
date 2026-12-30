@@ -20,7 +20,8 @@ if ($WithoutDisks) {
     foreach ($lang in 'ru', 'en') {
         Remove-Item "$work\volt\data\volt.db*" -Force -ErrorAction SilentlyContinue
         Shot $lang 'settings' '--demo', '--snapshot-wait=500'
-        Shot $lang 'overview,crashes,stress,overlay,compare'
+        Shot $lang 'overview,stress,overlay,compare' '--snapshot-sensors'
+        Shot $lang 'crashes,system' '--snapshot-example', '--snapshot-sensors', '--snapshot-wait=4000'
         Shot $lang 'sessions' '--snapshot-tab=0'
         Rename-Item "$work\out-$lang\sessions.png" 'stutters.png' -ErrorAction SilentlyContinue
         foreach ($f in Get-ChildItem "$work\out-$lang" -Filter *.png) { if ($f.BaseName -ne 'settings') { Copy-Item $f.FullName (Join-Path $OutDir "$($f.BaseName)-$lang.png") -Force; Say "$($f.BaseName)-$lang" } }
@@ -69,9 +70,12 @@ DiskPartRun "select vdisk file=`"$vhd`"", 'detach vdisk'
 foreach ($lang in 'ru', 'en') {
     Remove-Item "$work\volt\data\volt.db*" -Force -ErrorAction SilentlyContinue
     Shot $lang 'settings' '--demo', '--snapshot-wait=500'   # loads the two sample recordings in this language
-    Shot $lang 'overview,crashes,stress,overlay,compare'
+    Shot $lang 'overview,stress,overlay,compare' '--snapshot-sensors'
+    Shot $lang 'crashes,system' '--snapshot-example', '--snapshot-sensors', '--snapshot-wait=4000'
     Shot $lang 'sessions' '--snapshot-tab=0'
     Rename-Item "$work\out-$lang\sessions.png" 'stutters.png' -ErrorAction SilentlyContinue
+    Shot $lang 'diskspeed' '--snapshot-stick', '--snapshot-wait=1500'
+    Rename-Item "$work\out-$lang\diskspeed.png" 'stick.png' -ErrorAction SilentlyContinue
     if ($withMap) { Shot $lang 'space' "--snapshot-map=$($letter):\Games", '--snapshot-wait=3000' }
     Shot $lang 'diskspeed' '--snapshot-example', '--snapshot-wait=1500'
     Shot $lang 'recovery' "--snapshot-recover=$work\volt-rec-flash.img|$work\lost\$lang", '--snapshot-folder=Holiday', '--snapshot-wait=2500'
