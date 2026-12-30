@@ -107,7 +107,7 @@ public class BrokenWayTests
             using var client = await server.AcceptTcpClientAsync();
             await using var stream = client.GetStream();
             _ = await stream.ReadAsync(new byte[4096]);
-            await stream.WriteAsync([.. Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: 4\r\nConnection: close\r\n\r\n"), 0xC2, 0xF5, 0xEE, 0xE4]);
+            await stream.WriteAsync((byte[])[.. Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: 4\r\nConnection: close\r\n\r\n"), 0xC2, 0xF5, 0xEE, 0xE4]);
         });
         Assert.True(await NetworkCheck.PortalAsync($"http://127.0.0.1:{port}/", default));
         await answer;
