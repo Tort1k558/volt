@@ -127,7 +127,7 @@ public class LateDrivesTests
     });
 
     [Fact]
-    public void Drives_are_not_asked_again_while_they_wake_up()
+    public async Task Drives_are_not_asked_again_while_they_wake_up()
     {
         using var awake = new ManualResetEventSlim();
         int asked = 0;
@@ -138,8 +138,8 @@ public class LateDrivesTests
         var first = page.AskDrives();
         Assert.Same(first, page.AskDrives());
         awake.Set();
-        Assert.True(first.Wait(TimeSpan.FromSeconds(30)));
-        Assert.True(page.AskDrives().Wait(TimeSpan.FromSeconds(30))); // afterwards they are asked anew
+        await first.WaitAsync(TimeSpan.FromSeconds(30));
+        await page.AskDrives().WaitAsync(TimeSpan.FromSeconds(30)); // afterwards they are asked anew
         Assert.Equal(2, asked);
     }
 }
