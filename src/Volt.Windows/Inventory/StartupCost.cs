@@ -59,12 +59,18 @@ public static class StartupCost
     }
 
     /// <summary>
+    /// Programs of Windows that run others: three entries through "rundll32.exe" would each be told the cost of all three. The notes do not
+    /// say which was which, so none gets it.
+    /// </summary>
+    private static bool RunsOthers(string path) => Path.GetFileName(path).ToLowerInvariant() is "rundll32.exe" or "cmd.exe" or "conhost.exe" or "powershell.exe" or "pwsh.exe" or "wscript.exe" or "cscript.exe" or "mshta.exe" or "msiexec.exe" or "regsvr32.exe";
+
+    /// <summary>
     /// What the program and everything it starts from its own folder used, as the middle value of the starts in which it ran; null when
     /// it ran in none of them.
     /// </summary>
     public static (double CpuSeconds, double Megabytes)? Of(IReadOnlyList<List<StartedProgram>> starts, Func<string, bool> belongs)
     {
-        var sums = starts.Select(s => s.Where(p => belongs(p.Path)).ToList()).Where(p => p.Count > 0).Select(p => (Cpu: p.Sum(x => x.CpuSeconds), Mb: p.Sum(x => x.Megabytes))).ToList();
+        var sums = starts.Select(s => s.Where(p => !RunsOthers(p.Path) && belongs(p.Path)).ToList()).Where(p => p.Count > 0).Select(p => (Cpu: p.Sum(x => x.CpuSeconds), Mb: p.Sum(x => x.Megabytes))).ToList();
         return sums.Count == 0 ? null : (sums.Select(s => s.Cpu).Order().ElementAt(sums.Count / 2), sums.Select(s => s.Mb).Order().ElementAt(sums.Count / 2));
     }
 }

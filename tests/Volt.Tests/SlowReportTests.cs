@@ -53,6 +53,29 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(SlowReport.Judge(s with { DriveUsers = [new("System", 0.9, "", 1)] }).Program);
     }
 
+    /// <summary>All services run as "svchost.exe"; the one that computes most is seldom the one that reads.</summary>
+    [Fact]
+    public void The_service_that_uses_the_drive_is_named_and_not_any_other()
+    {
+        BusyProgram Service(int pid, double cpu) => new("svchost.exe", cpu, cpu / 100 * 8, 1 << 20, pid);
+        var s = State(disk: 99, programs: [Service(700, 9), Service(800, 1), P("a.exe", 1)]);
+        Assert.Equal(800, SlowReport.Judge(s with { DriveUsers = [new("svchost", 0.9, "", 1) { Pid = 800 }] }).Program?.Pid);
+        Assert.Equal(900, SlowReport.Judge(s with { DriveUsers = [new("svchost", 0.9, "", 1) { Pid = 900 }] }).Program?.Pid); // began after the look
+        Assert.Equal("", BusyWatch.ServicesIn(0));
+        // Where that number comes from: the process with most of the time.
+        DiskRequest Read(int pid, double start, double end) => new(0, "svchost", pid, "", 4096, false, 0, start, end);
+        Assert.Equal(800, Assert.Single(Assert.Single(DiskUse.Analyze([Read(700, 0, 1), Read(700, 2, 3), Read(800, 4, 90)], 100)).Users).Pid);
+    }
+
+    [Fact]
+    public void A_program_on_many_cores_does_not_hide_one_that_is_stuck()
+    {
+        var render = new BusyProgram("render.exe", 25, 4, 1 << 20, 1) { OneCore = 4 };
+        var stuck = new BusyProgram("old.exe", 6, 1, 1 << 20, 2) { OneCore = 0.99 };
+        Assert.Equal(("thread", "old.exe"), SlowReport.Judge(State(cpu: 32, programs: [render, stuck])) is var v ? (v.Key, v.Program?.Name) : default);
+        Assert.Equal("fine", SlowReport.Judge(State(cpu: 26, programs: [render])).Key);
+    }
+
     /// <summary>With rights and an answer nobody is sent to look for rights once more.</summary>
     [Fact]
     public void When_nobody_stands_out_the_greatest_are_named()

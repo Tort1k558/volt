@@ -502,6 +502,7 @@ public sealed class MainViewModel : ObservableObject
             SensorsReady = true;
             Freeze.Apply();
             _ = Update.CheckDailyAsync();
+            if (Services.Elevated) _ = Task.Run(() => Volt.Windows.Latency.DiskTracer.EndLeftOver(Path.GetTempPath()));
             Overview.OnSensorsReady();
             Sensors.OnSensorsReady();
             // The PC froze while the graphics card was being tuned: factory settings before anything else.

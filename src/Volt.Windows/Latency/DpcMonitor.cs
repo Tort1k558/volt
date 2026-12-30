@@ -109,7 +109,7 @@ public sealed class DpcMonitor
         // One pair of both clocks is enough to find the moments of the user on the axis of the trace.
         (DateTime Utc, double Ms) clock = default;
 
-        using var session = new TraceEventSession(SessionName) { StopOnDispose = true };
+        using var session = OwnTraces.Guarded(new TraceEventSession(SessionName) { StopOnDispose = true });
         session.EnableKernelProvider(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt | KernelTraceEventParser.Keywords.ImageLoad);
         var kernel = session.Source.Kernel;
         map.Listen(kernel);
@@ -192,7 +192,7 @@ internal sealed class InsideWatch : IDisposable
     private const string SessionName = "Volt_Inside";
     /// <summary>A driver call is over long before that many looks have been taken.</summary>
     private const int Kept = 512;
-    private readonly TraceEventSession _session = new(SessionName) { StopOnDispose = true };
+    private readonly TraceEventSession _session = OwnTraces.Guarded(new(SessionName) { StopOnDispose = true });
     private readonly DriverMap _map = new();
     private readonly Dictionary<int, Queue<(double Ms, ulong[] Stack)>> _looks = [];
     private readonly List<(ulong Routine, ulong[] Stack)> _found = [];

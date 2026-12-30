@@ -12,15 +12,46 @@ namespace Volt.Windows.Latency;
 /// </summary>
 public static class DiskTracer
 {
-    private const string SessionName = "Volt_DiskUse";
+    internal const string SessionName = "Volt_DiskUse";
+    private const string FilePrefix = "diskuse-";
+    /// <summary>There is one trace of this name. "The PC is slow" used to end the one of the page Disks and to delete its file.</summary>
+    private static readonly SemaphoreSlim Gate = new(1, 1);
 
     public static List<DiskLoad> Measure(TimeSpan duration, string directory, IProgress<double>? progress, CancellationToken token)
     {
-        Directory.CreateDirectory(directory);
-        string file = Path.Combine(directory, $"diskuse-{Environment.ProcessId}.etl");
+        Gate.Wait(token);
+        try { return MeasureAlone(duration, directory, progress, token); }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>Ends the trace of a Volt that was killed while it measured, and deletes its file. Its number is in the name of the file.</summary>
+    public static int EndLeftOver(string directory) => EndLeftOver(directory, OwnTraces.IsVolt);
+
+    internal static int EndLeftOver(string directory, Func<int, bool> runs)
+    {
+        int ended = 0;
         try
         {
-            using (var session = new TraceEventSession(SessionName, file) { StopOnDispose = true, BufferSizeMB = 32 })
+            foreach (string file in Directory.GetFiles(directory, FilePrefix + "*.etl"))
+            {
+                if (!int.TryParse(Path.GetFileNameWithoutExtension(file)[FilePrefix.Length..], out int pid) || pid == Environment.ProcessId || runs(pid)) continue;
+                using (var session = TraceEventSession.GetActiveSession(SessionName))
+                    if (session?.FileName is { } own && Path.GetFileName(own).Equals(Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) session.Stop(noThrow: true);
+                File.Delete(file);
+                ended++;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { /* the next start tries again */ }
+        return ended;
+    }
+
+    private static List<DiskLoad> MeasureAlone(TimeSpan duration, string directory, IProgress<double>? progress, CancellationToken token)
+    {
+        Directory.CreateDirectory(directory);
+        string file = Path.Combine(directory, $"{FilePrefix}{Environment.ProcessId}.etl");
+        try
+        {
+            using (var session = OwnTraces.Guarded(new TraceEventSession(SessionName, file) { StopOnDispose = true, BufferSizeMB = 32 }))
             {
                 session.EnableKernelProvider(KernelTraceEventParser.Keywords.DiskIO | KernelTraceEventParser.Keywords.DiskFileIO | KernelTraceEventParser.Keywords.Process | KernelTraceEventParser.Keywords.Thread);
                 var clock = System.Diagnostics.Stopwatch.StartNew();

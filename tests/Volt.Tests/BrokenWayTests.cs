@@ -93,6 +93,42 @@ public class BrokenWayTests
         await answer;
     }
 
+    /// <summary>Such a page used to end the whole measurement with "The network could not be measured".</summary>
+    [Theory]
+    [InlineData("text/html; charset=windows-1251")]
+    [InlineData("text/html; charset=none-of-these")]
+    public async Task A_sign_in_page_in_any_character_set_is_noticed(string type)
+    {
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        int port = ((IPEndPoint)server.LocalEndpoint).Port;
+        var answer = Task.Run(async () =>
+        {
+            using var client = await server.AcceptTcpClientAsync();
+            await using var stream = client.GetStream();
+            _ = await stream.ReadAsync(new byte[4096]);
+            await stream.WriteAsync((byte[])[.. Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: 4\r\nConnection: close\r\n\r\n"), 0xC2, 0xF5, 0xEE, 0xE4]);
+        });
+        Assert.True(await NetworkCheck.PortalAsync($"http://127.0.0.1:{port}/", default));
+        await answer;
+    }
+
+    [Fact]
+    public void Addresses_that_windows_makes_up_are_no_name_servers()
+    {
+        static string Of(params string[] told) => NetworkCheck.NameServers(told.Select(IPAddress.Parse));
+        Assert.Equal("192.168.1.1", Of("fec0:0:0:ffff::1", "fec0:0:0:ffff::2", "fec0:0:0:ffff::3", "192.168.1.1"));
+        Assert.Equal("192.168.1.1, 2a02:6b8::feed:ff", Of("2a02:6b8::feed:ff", "192.168.1.1"));
+        Assert.Equal("", Of("fec0:0:0:ffff::1", "fec0:0:0:ffff::2"));
+
+        // Then nobody is silent; none is set.
+        var trouble = new Volt.Desktop.ViewModels.TroubleViewModel(null!);
+        trouble.ShowNetwork(Fine with { NameMs = double.NaN, NamesElsewhere = true, NameServer = "" });
+        Assert.Equal(Loc.T("trouble.net.dnsNone"), trouble.Title);
+        trouble.ShowNetwork(Fine with { NameMs = double.NaN, NamesElsewhere = true, NameServer = "192.168.1.1" });
+        Assert.Contains("192.168.1.1", trouble.Title);
+    }
+
     [Fact]
     public async Task Without_an_answer_there_is_no_sign_in() => Assert.False(await NetworkCheck.PortalAsync("http://127.0.0.1:9/", default));
 
