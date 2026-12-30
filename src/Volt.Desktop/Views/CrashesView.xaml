@@ -196,7 +196,7 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                                    <TextBlock Text="{Binding Advice}" Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding Advice}" Style="{StaticResource Body}" Margin="0,4,0,0" Visibility="{Binding Advice, Converter={StaticResource Visible}}"/>
                                 </StackPanel>
                             </DockPanel>
                         </DataTemplate>

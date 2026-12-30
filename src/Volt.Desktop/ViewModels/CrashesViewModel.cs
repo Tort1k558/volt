@@ -48,7 +48,7 @@ public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
     public string Time => c.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture);
     public string Code => c.Code;
     public string Name => CrashAnalyzer.Name(c.BugCheck);
-    public string Driver => c.ProbableDriver is { } driver ? Loc.T("crash.driver") + ": " + Named(driver)
+    public string Driver => c.Hardware is { Kind.Length: > 0 } h ? Loc.F("whea.by", Loc.T("whea." + h.Kind)) : c.ProbableDriver is { } driver ? Loc.T("crash.driver") + ": " + Named(driver)
         : (c.Source == "dump" ? Loc.T("crash.noDriver") : "");
     /// <summary>"rtwlane.sys (Realtek, Wi-Fi)"</summary>
     internal static string Named(string driver) => DriverDelayViewModel.Known(driver) is { Length: > 0 } about ? $"{driver} ({about})" : driver;
@@ -60,7 +60,8 @@ public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
 }
 
 /// <summary>Who reported hardware errors, how often, and what to do.</summary>
-public sealed class HardwareRow(HardwareErrorGroup g, IReadOnlyList<string> devices)
+/// <param name="again">The same advice stands above already.</param>
+public sealed class HardwareRow(HardwareErrorGroup g, IReadOnlyList<string> devices, bool again = false)
 {
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     private string Key => g.Kind.Length > 0 ? g.Kind : "unknown";
@@ -69,7 +70,7 @@ public sealed class HardwareRow(HardwareErrorGroup g, IReadOnlyList<string> devi
     public string Badge => g.Fatal ? "bad" : "warn";
     /// <summary>The number of the thread helps whoever tunes single cores, but only when it is always the same one.</summary>
     public string Detail => Loc.F(g.Fatal ? "whea.fatal" : "whea.corrected", g.LastUtc.ToLocalTime().ToString("g", C)) + (g.Kind is "cache" or "core" && g.Apics.Count == 1 && g.Count > 1 ? " " + Loc.F("whea.thread", g.Apics[0]) : "");
-    public string Advice => Loc.T("whea." + Key + ".advice");
+    public string Advice => again ? "" : Loc.T("whea." + Key + ".advice");
 }
 
 public sealed class DriverCount(string driver, int count)
@@ -178,7 +179,7 @@ public sealed partial class CrashesViewModel : PageViewModel
             foreach (var c in _crashes.Where(c => c.BugCheck == 0x124)) c.Hardware = new(c.TimeUtc, true, "pcie");
             _all = [.. _crashes.Select(c => new CrashRow(c))];
             var now = DateTime.UtcNow;
-            ShowHardware([new(new("pcie", true, null, 2, now.AddDays(-15), []), ["Intel(R) Arc(TM) B580 Graphics"]), new(new("pcie", false, null, HardwareErrors.Most, now, []), ["Qualcomm QCA9377 802.11ac Wireless Network Adapter"]), new(new("cache", false, null, 14, now, [4]), [])]);
+            ShowHardware([new(new("pcie", true, null, 2, now.AddDays(-15), []), ["Intel(R) Arc(TM) B580 Graphics"]), new(new("pcie", false, null, HardwareErrors.Most, now, []), ["Qualcomm QCA9377 802.11ac Wireless Network Adapter"], again: true), new(new("cache", false, null, 14, now, [4]), [])]);
             foreach (var g in _crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!)) TopDrivers.Add(new DriverCount(g.Key, g.Count()));
             AppCrashRows.Clear();
             foreach (var g in new AppCrashGroup[] { new("ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7, now, "gpu"), new("OtherGame.exe", "RTSSHooks64.dll", 4, now, "stranger", By: "RivaTuner Statistics Server (MSI Afterburner)"), new("ExampleTool.exe", "KERNELBASE.dll", 3, now, "net.missing", Net: "System.IO.FileNotFoundException"), new("ExampleAi.exe", "example.dll", 2, now, "instruction") })
@@ -205,7 +206,11 @@ public sealed partial class CrashesViewModel : PageViewModel
         foreach (var row in rows) HardwareRows.Add(row);
         foreach (string p in new[] { nameof(HasHardware), nameof(HardwareSummary) }) Raise(p);
     }
-    private static List<HardwareRow> ReadHardware() => [.. HardwareErrors.Group(HardwareErrors.Read()).Take(6).Select(g => new HardwareRow(g, g.Place is { } p ? Volt.Windows.Inventory.PciDevices.Behind(p) : []))];
+    private static List<HardwareRow> ReadHardware()
+    {
+        var told = new HashSet<string>();
+        return [.. HardwareErrors.Group(HardwareErrors.Read()).Take(6).Select(g => new HardwareRow(g, g.Place is { } p ? Volt.Windows.Inventory.PciDevices.Behind(p) : [], !told.Add(g.Kind)))];
+    }
 
     // ---- not enough memory ----
     private ShortageReport? _shortage;

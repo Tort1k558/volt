@@ -2823,5 +2823,6 @@
   "appcrash.kind.net.access": "the program was refused access to a file or folder ({1}): an antivirus or missing rights to the folder are common reasons",
   "appcrash.kind.net.memory": "the program got no more memory ({1}): close other programs and check the size of the page file",
   "appcrash.unrelated": "{0} programs crashed, each in a place of its own. Each may have its own fault, but memory errors look like this too. It is worth running the memory test.",
-  "inv.ev.wheaUnknown": "A hardware error whose record does not name the part, times: {0}. Returning the processor to default settings is only the usual first try."
+  "inv.ev.wheaUnknown": "A hardware error whose record does not name the part, times: {0}. Returning the processor to default settings is only the usual first try.",
+  "whea.by": "Hardware error: {0}"
 }

@@ -223,6 +223,8 @@ public static class CrashAnalyzer
         }
         // Parts of Windows stay in the list for the curious, but are not named as the culprit.
         if (!power) info.ProbableDriver ??= info.StackDrivers.FirstOrDefault(m => !OfWindows(m));
+        // The hardware reported the error; the driver that ran at that moment is a bystander.
+        if (info.BugCheck == 0x124) info.ProbableDriver = null;
         return info;
     }
 

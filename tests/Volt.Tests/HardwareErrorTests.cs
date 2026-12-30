@@ -39,6 +39,35 @@ public class HardwareErrorTests
         Assert.Equal(new HardwareError(Day, true, "pcie", new PciPlace(0x8086, 0x460D, 0, 1, 0, true)), e);
     }
 
+    /// <summary>In the real dump a filter of drives stood on the stack and was called the probable driver.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // the record was not saved: the parameters still tell the kind
+    public void A_dump_tells_who_reported_it_and_accuses_no_driver(bool saved)
+    {
+        var b = new byte[0x5000];
+        void P(int at, ulong v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        void N(int at, uint v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        "PAGEDU64"u8.CopyTo(b);
+        N(0x38, 0x124); P(0x40, 4); P(0x48, 0xffff900000001028);
+        const int list = 0x2400, pool = list + 144, stack = 0x3000, blocks = 0x3800;
+        N(0x2000 + 40, stack); N(0x2000 + 44, 64); N(0x2000 + 48, list); N(0x2000 + 52, 1); N(0x2000 + 56, pool);
+        N(list, pool); P(list + 56, 0xfffff80100000000); N(list + 72, 0x10000);
+        N(pool, 10); System.Text.Encoding.Unicode.GetBytes("filter.sys").CopyTo(b, pool + 4);
+        P(stack, 0xfffff80100000500);
+        if (saved)
+        {
+            N(0x2000 + 120, blocks); N(0x2000 + 124, 1);
+            P(blocks, 0xffff900000001000); N(blocks + 8, 0x4000); N(blocks + 12, 0x800);
+            GraphicsCard.CopyTo(b, 0x4028);
+        }
+        var c = CrashAnalyzer.ParseDump(b, "test.dmp", Day)!;
+        Assert.Equal(["filter.sys"], c.StackDrivers);
+        Assert.Null(c.ProbableDriver);
+        Assert.Equal("pcie", c.Hardware!.Kind);
+        Assert.Equal(saved, c.Hardware.Place is not null);
+    }
+
     [Theory]
     [InlineData("011D1E8AF94257459C33565E5CC3F7E8", "020000000100000046969E796371DB0104000000050000000000000000000000000000000700000036118000000000BE", "cache")] // SteamTools 3604, Intel
     [InlineData("011D1E8AF94257459C33565E5CC3F7E8", "0400000002000000142B28A62A0CDC01000000000000000000000000000000000000000005000000500104000000A0BA", "cache")] // MaaAssistantArknights 13672, AMD
