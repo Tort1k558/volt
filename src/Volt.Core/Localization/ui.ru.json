@@ -352,7 +352,7 @@
   "sensors.col.source": "Источник",
   "sensors.col.last": "Последнее значение",
   "sessions.import": "Импорт JSON…",
-  "sessions.compare": "Сравнить выбранные ({0} из 2)",
+  "sessions.compare": "Сравнить ({0} из 2)",
   "sessions.compareHint": "Отметьте в списке две записи, чтобы сравнить их.",
   "sessions.selectForCompare": "Выбрать для сравнения",
   "sessions.empty.title": "Записей пока нет",

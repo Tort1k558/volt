@@ -352,7 +352,7 @@
   "sensors.col.source": "Source",
   "sensors.col.last": "Last value",
   "sessions.import": "Import JSON…",
-  "sessions.compare": "Compare selected ({0} of 2)",
+  "sessions.compare": "Compare ({0} of 2)",
   "sessions.compareHint": "Tick two recordings in the list to compare them.",
   "sessions.selectForCompare": "Select for comparison",
   "sessions.empty.title": "No recordings yet",

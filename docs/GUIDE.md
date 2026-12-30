@@ -20,7 +20,7 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 ## 2. Did a change help: cooler, driver, setting?
 
 1. In the game press **Ctrl+Alt+B**, play a minute in one place, press it again: that is a test run, and the overlay tells its result. Do the same after the change, in the same place. Without the key, whole recordings are compared, menus and loading screens included.
-2. Tick both recordings in Games and press **Compare selected**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
+2. Tick both recordings in Games and press **Compare**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
 
 ## 3. Blue screens, freezes, sudden shutdowns
 

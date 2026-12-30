@@ -86,8 +86,12 @@ public sealed class CompareViewModel : PageViewModel
 
     private void RaiseSides()
     {
-        // The lists before what is chosen in them: a box that does not know the choice yet would drop it.
-        foreach (string p in new[] { nameof(A), nameof(B), nameof(SectionsA), nameof(SectionsB), nameof(HasSectionsA), nameof(HasSectionsB), nameof(SectionA), nameof(SectionB), nameof(FromA), nameof(ToA), nameof(FromB), nameof(ToB) }) Raise(p);
+        // Nothing may be selected while a box gets another list: it would stay empty, whatever it is told afterwards.
+        var (a, b) = (_sectionA, _sectionB);
+        (_sectionA, _sectionB) = (null, null);
+        foreach (string p in new[] { nameof(SectionA), nameof(SectionB), nameof(SectionsA), nameof(SectionsB) }) Raise(p);
+        (_sectionA, _sectionB) = (a, b);
+        foreach (string p in new[] { nameof(A), nameof(B), nameof(HasSectionsA), nameof(HasSectionsB), nameof(SectionA), nameof(SectionB), nameof(FromA), nameof(ToA), nameof(FromB), nameof(ToB) }) Raise(p);
     }
 
     // ---- a run instead of the whole recording ----

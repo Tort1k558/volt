@@ -275,6 +275,7 @@ if (!reportOnly)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
                         if (p == "compare" && e.Args.Contains("--snapshot-testrun")) _main.Sessions.CompareRunsCommand.Execute(null);
+                        if (p == "compare" && e.Args.Contains("--snapshot-swap")) { await Task.Delay(3000); _main.Compare.SwapCommand.Execute(null); }
                         // "--snapshot-opt=<n>": tab of Windows settings.
                         if (p == "optimization" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-opt=", StringComparison.Ordinal))?[15..], out int optTab)) _main.Optimization.SelectedTab = optTab;
                         // "--snapshot-freeze": the real recorder on whatever window is in front.

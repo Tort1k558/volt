@@ -64,11 +64,8 @@ public sealed class SessionItem : ObservableObject
 }
 
 /// <param name="App">Null = everything, "" = recordings without a game.</param>
-/// <remarks>No record: a box that is given a new list with equal entries keeps the old one selected and then shows nothing.</remarks>
-public sealed class GameFilter(string? app, string title)
+public sealed record GameFilter(string? App, string Title)
 {
-    public string? App { get; } = app;
-    public string Title { get; } = title;
     public override string ToString() => Title;
 }
 
@@ -494,8 +491,16 @@ public sealed class SessionsViewModel : PageViewModel
 
         var items = list.Select(info => new SessionItem(this, info, apps.GetValueOrDefault(info.Id, "")) { Stats = _knownStats.TryGetValue(info.Id, out var known) ? known : null }).ToList();
         var filters = FiltersOf(items);
-        if (!filters.Select(f => (f.App, f.Title)).SequenceEqual(GameFilters.Select(f => (f.App, f.Title)))) GameFilters = filters;
-        _game = GameFilters.FirstOrDefault(g => string.Equals(g.App, _game?.App, StringComparison.OrdinalIgnoreCase)) ?? GameFilters[0];
+        var chosen = _game?.App;
+        if (!filters.SequenceEqual(GameFilters))
+        {
+            // Nothing may be selected while the box gets another list: it would stay empty, whatever it is told afterwards.
+            _game = null;
+            Raise(nameof(Game));
+            GameFilters = filters;
+            Raise(nameof(GameFilters));
+        }
+        _game = GameFilters.FirstOrDefault(g => string.Equals(g.App, chosen, StringComparison.OrdinalIgnoreCase)) ?? GameFilters[0];
         // What was asked for must be seen: a new recording of another game would be hidden by the filter.
         if (wanted && items.FirstOrDefault(s => s.Id == keep) is { } hidden && !Shown(hidden)) (_game, _filter, _onlyWithEvents) = (GameFilters[0], "", false);
         Sessions.Clear();
@@ -504,7 +509,7 @@ public sealed class SessionsViewModel : PageViewModel
             Sessions.Add(item);
             if (compare.Contains(item.Id)) item.SelectedForCompare = true;
         }
-        foreach (string p in new[] { nameof(IsEmpty), nameof(GameFilters), nameof(HasGameFilters), nameof(Game), nameof(Filter), nameof(OnlyWithEvents), nameof(FilterCount), nameof(DeleteShownText) }) Raise(p);
+        foreach (string p in new[] { nameof(IsEmpty), nameof(HasGameFilters), nameof(Game), nameof(Filter), nameof(OnlyWithEvents), nameof(FilterCount), nameof(DeleteShownText) }) Raise(p);
         _ = ReadStatsAsync([.. items.Where(s => s.Stats is null && apps.ContainsKey(s.Id) && s.Info.Status != SessionStatus.Recording)]);
         var target = Sessions.FirstOrDefault(s => s.Id == keep) ?? (keep is null ? Sessions.FirstOrDefault(s => !IsCurrentRecording(s.Id)) : null);
         _selected = null;
