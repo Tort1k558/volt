@@ -63,7 +63,10 @@
             <c:SettingRow Glyph="&#xEA8F;" Title="{i:T settings.alerts}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Alerts}" AutomationProperties.Name="{i:T settings.alerts}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE950;" Title="{i:T settings.alertCpu}" IsEnabled="{Binding Alerts}">
+            <c:SettingRow Glyph="&#xE9CA;" Title="{i:T settings.ownLimits}" Description="{Binding OwnLimitsText}" IsEnabled="{Binding Alerts}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OwnLimits}" AutomationProperties.Name="{i:T settings.ownLimits}"/>
+            </c:SettingRow>
+            <c:SettingRow Glyph="&#xE950;" Title="{i:T settings.alertCpu}" IsEnabled="{Binding Alerts}" Visibility="{Binding CpuTemperatureCounts, Converter={StaticResource Visible}}">
                 <StackPanel Orientation="Horizontal">
                     <Slider Minimum="70" Maximum="105" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertCpuTemperature}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertCpu}"/>
                     <TextBlock Text="{Binding AlertCpuTemperature, StringFormat=\{0:0\} °C}" Width="52" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
@@ -78,6 +81,21 @@
             <c:SettingRow Glyph="&#xE7BA;" Title="{i:T settings.alertErrors}" IsEnabled="{Binding Alerts}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlertHardwareErrors}" AutomationProperties.Name="{i:T settings.alertErrors}"/>
             </c:SettingRow>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,4" Padding="16,12" Visibility="{Binding HasSilenced, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Text="{i:T settings.silenced}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
+                    <ItemsControl ItemsSource="{Binding Silenced}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,4,0,0">
+                                    <Button DockPanel.Dock="Right" Content="{i:T settings.silenced.again}" Command="{Binding AgainCommand}" Style="{StaticResource Chip}" Margin="8,0,0,0"/>
+                                    <TextBlock Text="{Binding Text}" Style="{StaticResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
             <Expander Style="{StaticResource RowCard}" Tag="{i:T alert.customTitle}" Margin="0,0,0,4">
                 <Expander.Header>
                     <DockPanel>

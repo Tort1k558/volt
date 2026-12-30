@@ -38,6 +38,11 @@ public sealed class AppSettings
     public bool Alerts { get; set; } = true;
     public double AlertCpuTemperature { get; set; } = 95;
     public double AlertGpuTemperature { get; set; } = 100;
+    /// <summary>Warn at the limit of this very processor and card. Null = not chosen: yes, unless somebody has set a temperature of his own.</summary>
+    public bool? AlertOwnLimits { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsesOwnLimits => AlertOwnLimits ?? AlertCpuTemperature == 95;
+    /// <summary>What the user does not want to be warned about, by the key of the warning.</summary>
+    public Dictionary<string, SilencedAlert> SilencedAlerts { get; set; } = [];
     public bool AlertHardwareErrors { get; set; } = true;
     /// <summary>Capture frame times with PresentMon while recording.</summary>
     public bool CaptureFrames { get; set; } = true;
@@ -209,6 +214,17 @@ public sealed class CustomAlert
     public bool Above { get; set; } = true;
     public double Threshold { get; set; }
     public int Seconds { get; set; } = 5;
+}
+
+public sealed class SilencedAlert
+{
+    /// <summary>Which drive or fan it is about.</summary>
+    public string Subject { get; set; } = "";
+    /// <summary>How bad it was then; anything worse is told again.</summary>
+    public int Level { get; set; }
+    /// <summary>Null = until the user turns it on again.</summary>
+    public DateTime? UntilUtc { get; set; }
+    public bool Holds(DateTime now) => UntilUtc is not { } until || now < until;
 }
 
 public sealed class MovedFolder

@@ -18,7 +18,7 @@ public class FormerDevicesTests
         var history = new InfoSection("History", "", "history");
         history.Rows.Add(new InfoRow("Driver: Headphones of Anna", "removed: 1") { Private = true });
         history.Rows.Add(new InfoRow("Driver: Realtek Audio", "1 to 2"));
-        string html = PcReport.Html([new InfoSection("First", "")], [history], []);
+        string html = PcReport.Html(new ReportContent { Details = { history } }, s => s);
         Assert.DoesNotContain("Anna", html);
         Assert.Contains("Realtek Audio", html);
     }
