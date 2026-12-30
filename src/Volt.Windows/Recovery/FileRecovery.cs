@@ -426,10 +426,12 @@ public sealed class FileRecovery : IDisposable
                     else if (VideoDate.Has(extension)) taken = VideoDate.Read(stream, DateTime.UtcNow);
                 }
                 catch (IOException ex) when (ex is not DriveGoneException) { }
-            int number = numbers[extension] = numbers.GetValueOrDefault(extension) + 1;
+            bool locked = format == "ole" && extension == FileCheck.Locked;
+            string called = locked ? "password" : extension;
+            int number = numbers[called] = numbers.GetValueOrDefault(called) + 1;
             result.Add(new LostFile
             {
-                Name = $"{extension}-{number:0000}.{extension}", FolderUnknown = true, Size = size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true,
+                Name = $"{called}-{number:0000}.{extension}", Locked = locked, FolderUnknown = true, Size = size, Source = LostSource.Content, Blocks = source, Extents = own, Guessed = true,
                 ModifiedUtc = taken,
                 State = complete switch { true when !FileCheck.OpenEnded(format) => LostState.Whole, false => LostState.Damaged, _ => LostState.Likely },
             });

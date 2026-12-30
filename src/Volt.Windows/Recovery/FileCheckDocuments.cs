@@ -8,6 +8,12 @@ public static partial class FileCheck
     private static readonly byte[] Asf = [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C];
 
     /// <summary>
+    /// A document of today's Office with a password is kept in the old container. Which program it belongs to is encrypted as well, so
+    /// it gets the most frequent extension, and the page says that it may be another one.
+    /// </summary>
+    internal const string Locked = "docx";
+
+    /// <summary>
     /// Office until 2003, Outlook messages, installers: a small file system in a file. The last sector in use is its end. The
     /// names of the streams tell which program wrote it.
     /// </summary>
@@ -50,6 +56,7 @@ public static partial class FileCheck
                 kind = name switch
                 {
                     "WordDocument" => "doc", "Workbook" or "Book" => "xls", "PowerPoint Document" => "ppt", "VisioDocument" => "vsd", "__properties_version1.0" => "msg",
+                    "EncryptedPackage" => Locked,
                     "Root Entry" when r.UInt(e + 80) == 0x000C1084 => "msi", _ => kind,
                 };
             }

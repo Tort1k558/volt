@@ -2734,5 +2734,6 @@
   "find.report.pc.button": "report share send forum support",
   "search.none": "Nothing found. Choose what has happened on the start page",
   "disk.wearUnknown": "could not be read",
-  "frames.bunches": "The frames come in bunches of {0}. That is how frame generation (DLSS, FSR, XeSS) often looks. If it is on, the game itself makes about {1} of the {2} FPS. \"1 % low\" then shows the pauses between the bunches and says little about how smooth the picture is."
+  "frames.bunches": "The frames come in bunches of {0}. That is how frame generation (DLSS, FSR, XeSS) often looks. If it is on, the game itself makes about {1} of the {2} FPS. \"1 % low\" then shows the pauses between the bunches and says little about how smooth the picture is.",
+  "rec.why.password": "An Office document with a password. Whether it is from Word, Excel or PowerPoint cannot be seen without the password, so Volt calls it \".docx\". If Word does not open it, change the ending to \".xlsx\" or \".pptx\"."
 }
