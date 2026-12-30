@@ -3,12 +3,21 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.28] — 2026-12-30
 
 ### Fixed
 - Recovery by content: workbooks and documents with macros, templates and slide shows get their own extension. Before, a workbook with macros was called ".xlsx", and Excel refuses to open it under that name although nothing is wrong with it.
 - Recovery by content: Office documents with a password were called ".ole", which nothing opens. Now they are called "password-0001.docx", and the page says that the ending may have to be ".xlsx" or ".pptx".
 - Recovery by content: documents of programs that write the names inside in another case or with backslashes were called ".ole" or ".zip".
+
+### Tested
+- 428 real documents (Word, Excel, PowerPoint, Outlook, Visio, OpenOffice, PDF, RTF) on a virtual exFAT drive whose tables were wiped before formatting: all came back, 420 of them the same to the last byte, the others 1 or 512 bytes shorter at the very end. 425 got the extension of their name; of the other three one has a password and two are old Word files under a wrong name.
+- All 13 documents with a password of the two collections are recognised.
+- Not tested: opening them in Office itself.
+
+### По-русски
+- **Документы, найденные по содержимому, получают верное расширение.** Книгу с макросами Volt называл «.xlsx», и Excel отказывался её открывать, хотя файл был цел. То же с документами Word и презентациями с макросами, шаблонами и показами.
+- **Документы Office с паролем узнаваемы.** Раньше они назывались «.ole», теперь «password-0001.docx», а под просмотром есть пояснение, как их открыть.
 
 ## [1.0.0-beta.27] — 2026-12-30
 
@@ -38,7 +47,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Drives: a SATA SSD that does not tell its wear was shown with "100 % left", whatever its age. Now Volt asks the drive itself, by the page the ATA standard has for it, and says so when it could not be read.
 
 ### Tested
-- 57 FLAC files of the set the makers of the format try players with, on virtual drives with exFAT, FAT32 and NTFS whose tables were wiped before formatting: all came back, the same to the last byte. Of 88 files, most of them odd on purpose, 78 were measured exactly; nearly all others are broken by design.
+- 57 FLAC files of the set the makers of the format try players with, on virtual drives with exFAT, FAT32 and NTFS whose tables were wiped before formatting: all came back, the same to the last byte. (Corrected later: on NTFS a part of the table may have survived the wiping.) Of 88 files, most of them odd on purpose, 78 were measured exactly; nearly all others are broken by design.
 - What a SATA SSD answers about its wear was tested with made-up answers only.
 - Not tested: a real SATA SSD, a real stick with music, and FLAC files that lie on the drive in pieces, which are not found by content.
 
