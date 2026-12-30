@@ -469,6 +469,16 @@ public sealed class MainViewModel : ObservableObject
             ?? Hubs.SelectMany(h => h.Sections).FirstOrDefault(s => s.Key == key)?.Page;
     }
 
+    /// <summary>A click on a warning leads to the page with the answer to it.</summary>
+    public void ShowWarning(Warning w)
+    {
+        if (FindPage(Warning.PageOf(w.Key)) is not { } page) return;
+        Navigate(page);
+        if (page != Sensors) return;
+        if (w.Key.StartsWith("custom:", StringComparison.Ordinal) && Services.Hub.Metrics.FirstOrDefault(m => w.Key.StartsWith("custom:" + m.Key, StringComparison.Ordinal)) is { } own) Sensors.FocusDevice(own.DeviceKey, own.Name);
+        else { Sensors.FocusDevice(null); Sensors.KindIndex = w.Key.StartsWith("fan:", StringComparison.Ordinal) ? 2 : 1; }
+    }
+
     /// <summary>Opens sensors in the background; the window is usable immediately.</summary>
     public async Task StartSensorsAsync()
     {

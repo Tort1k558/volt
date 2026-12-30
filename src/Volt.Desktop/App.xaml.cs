@@ -366,6 +366,7 @@ if (!reportOnly)
                         // "--snapshot-noaccess": the made-up PC as somebody without administrator rights sees it.
                         if (p == "sensors" && e.Args.Contains("--snapshot-example")) { _main.Sensors.ShowExample(access: !e.Args.Contains("--snapshot-noaccess")); if (e.Args.Contains("--snapshot-noaccess")) _main.Sensors.KindIndex = 1; }
                         if (p == "overview" && e.Args.Contains("--snapshot-limit")) _main.Trouble.ShowHeat(new(89, 78, 95, 40, 12) { CpuLimit = 90 });
+                        if (p == "settings" && e.Args.Contains("--snapshot-example")) _main.Settings.ShowExample();
                         if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
                         // "--snapshot-section=<key>": a part of the made-up PC instead of its summary.
                         if (p == "system" && e.Args.Contains("--snapshot-example")) _main.SystemPage.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-section=", StringComparison.Ordinal))?[19..]);
@@ -431,7 +432,8 @@ if (!reportOnly)
             toggleRecording: _main.ToggleRecording,
             addMarker: () => _main.AddMarker(),
             saveLast: () => _ = _main.SaveLastAsync(5),
-            exit: () => { window.ExitRequested = true; window.Close(); });
+            exit: () => { window.ExitRequested = true; window.Close(); },
+            show: w => { window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate(); _main.ShowWarning(w); });
         if (_showSignal is { } signal)
         {
             // Wait for "show" requests from later starts on a background thread.

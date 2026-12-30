@@ -16,7 +16,11 @@ public sealed class TrayService : IDisposable
 {
     private readonly AppServices _services;
     private readonly Forms.NotifyIcon _icon;
-    private readonly Forms.ToolStripMenuItem _recordItem, _markerItem, _saveItem;
+    private readonly Forms.ToolStripMenuItem _recordItem, _markerItem, _saveItem, _lastItem, _silenceItem;
+    private readonly Forms.ToolStripSeparator _lastLine;
+    private readonly FanWatch _fans = new();
+    /// <summary>The last warning, for the menu; and what a click on the notification that is shown leads to.</summary>
+    private Warning? _last, _shown;
     private IntPtr _iconHandle;
     private string _lastText = "";
     private DateTime _lastEventCheck = DateTime.UtcNow;
@@ -30,7 +34,7 @@ public sealed class TrayService : IDisposable
     /// <summary>Copies started by the benches in tools/dev must not bother whoever works at the PC: no icon, no notifications.</summary>
     private static readonly bool Quiet = Environment.GetEnvironmentVariable("VOLT_START_MINIMIZED") == "1";
 
-    public TrayService(AppServices services, Action open, Action toggleRecording, Action addMarker, Action saveLast, Action exit)
+    public TrayService(AppServices services, Action open, Action toggleRecording, Action addMarker, Action saveLast, Action exit, Action<Warning> show)
     {
         _services = services;
         var menu = new Forms.ContextMenuStrip();
@@ -43,6 +47,10 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(_markerItem);
         menu.Items.Add(_saveItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
+        _lastItem = new Forms.ToolStripMenuItem("", null, (_, _) => { if (_last is { } w) show(w); });
+        _silenceItem = new Forms.ToolStripMenuItem("", null, (_, _) => Silence());
+        _lastLine = new Forms.ToolStripSeparator();
+        menu.Items.AddRange([_lastItem, _silenceItem, _lastLine]);
         var exitItem = new Forms.ToolStripMenuItem("", null, (_, _) => exit()) { Tag = "tray.exit" };
         menu.Items.Add(exitItem);
         menu.Opening += (_, _) => RefreshMenu(exitItem);
@@ -50,7 +58,7 @@ public sealed class TrayService : IDisposable
         _icon = new Forms.NotifyIcon { ContextMenuStrip = menu, Text = "Volt", Visible = services.Settings.TrayIcon && !Quiet };
         _icon.Icon = LoadAppIcon();
         _icon.DoubleClick += (_, _) => open();
-        _icon.BalloonTipClicked += (_, _) => open();
+        _icon.BalloonTipClicked += (_, _) => { if (_shown is { } w) show(w); else open(); };
     }
 
     public bool Visible { get => _icon.Visible; set => _icon.Visible = value && !Quiet; }
@@ -70,6 +78,20 @@ public sealed class TrayService : IDisposable
         _saveItem.Text = Infrastructure.Loc.F("tray.saveLast", 5);
         _saveItem.Visible = _services.Settings.BackgroundRecording;
         exit.Text = Infrastructure.Loc.T("tray.exit");
+        _lastItem.Visible = _silenceItem.Visible = _lastLine.Visible = _last is not null;
+        if (_last is null) return;
+        // "&" would underline a letter of the name of a drive.
+        _lastItem.Text = Infrastructure.Loc.F("tray.lastWarning", _last.Name).Replace("&", "&&");
+        _silenceItem.Text = Infrastructure.Loc.T("tray.silence");
+    }
+
+    private void Silence()
+    {
+        if (_last is not { } w) return;
+        _services.Settings.SilencedAlerts[w.Key] = w.Subject;
+        _services.Settings.Save();
+        _last = null;
+        Notify(Infrastructure.Loc.F("tray.silenced", w.Name));
     }
 
     /// <summary>Called once a second on the UI thread.</summary>
@@ -104,13 +126,19 @@ public sealed class TrayService : IDisposable
         if (Value(MetricRole.CommitUsed) is { } promised && Value(MetricRole.CommitLimit) is { } limit) WatchMemory(promised, limit);
         WatchSpace();
         var now = DateTime.UtcNow;
-        if (_policy.Lasts("cpu", cpuTemp >= _services.Settings.AlertCpuTemperature, now))
-            Show( Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0")));
-        if (_policy.Lasts("gpu", gpuTemp >= _services.Settings.AlertGpuTemperature, now))
-            Show( Infrastructure.Loc.F("alert.gpuTemp", gpuTemp!.Value.ToString("0")));
+        var limits = _services.Settings.UsesOwnLimits ? _services.Limits : TemperatureLimits.Unknown;
+        var cpu = AlertPolicy.TooHot(cpuTemp, limits.Cpu, _services.Settings.AlertCpuTemperature);
+        if (_policy.Lasts("cpu", cpu.Hit, now, cpu.Lasting))
+            Show(new("cpu", limits.Cpu is { } own ? Infrastructure.Loc.F("alert.cpuLimit", cpuTemp!.Value.ToString("0"), own.ToString("0")) : Infrastructure.Loc.F("alert.cpuTemp", cpuTemp!.Value.ToString("0"))));
+        // The limit of the driver is that of the ordinary temperature, the one from the settings that of the hottest point.
+        double? core = Value(MetricRole.GpuTemperature), coreLimit = card is not null && limits.Cards.TryGetValue(card, out double told) ? told : null;
+        var chip = AlertPolicy.TooHot(core, coreLimit, double.PositiveInfinity);
+        if (_policy.Lasts("gpu:own", chip.Hit, now, chip.Lasting)) Show(new("gpu", Infrastructure.Loc.F("alert.gpuLimit", core!.Value.ToString("0"), coreLimit!.Value.ToString("0"))));
+        else if (_policy.Lasts("gpu", gpuTemp >= _services.Settings.AlertGpuTemperature && !chip.Hit, now)) Show(new("gpu", Infrastructure.Loc.F("alert.gpuTemp", gpuTemp!.Value.ToString("0"))));
+        WatchFans(metrics, live, cpuTemp, now);
         for (int i = 0; i < metrics.Count && i < live.Length; i++)
             if (metrics[i].Role == MetricRole.DiskHealth && live[i].Status == SampleStatus.Ok && live[i].Value >= 1 && _policy.Now("disk:" + metrics[i].DeviceKey, TimeSpan.FromDays(1), now))
-                Show( Infrastructure.Loc.F("alert.disk", _services.Hub.Devices.FirstOrDefault(d => d.Key == metrics[i].DeviceKey)?.Name ?? ""));
+                Show(DiskWarning(metrics[i].DeviceKey, DeviceName(metrics[i].DeviceKey)));
 
         if (_services.Settings.AlertHardwareErrors && (DateTime.UtcNow - _lastEventCheck).TotalSeconds >= 60)
         {
@@ -123,9 +151,36 @@ public sealed class TrayService : IDisposable
                 if (news.Count == 0) return;
                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
                 {
-                    foreach (var n in news) if (_policy.Now(n.Key, AlertPolicy.EventsApart(n.Rule), DateTime.UtcNow)) Show(n.Text);
+                    foreach (var n in news) if (_policy.Now(n.Key, AlertPolicy.EventsApart(n.Rule), DateTime.UtcNow)) Show(new(n.Key, n.Text, n.Subject));
                 });
             });
+        }
+    }
+
+    private string DeviceName(string key) => _services.Hub.Devices.FirstOrDefault(d => d.Key == key)?.Name ?? "";
+    internal static Warning DiskWarning(string device, string name) => new("disk:" + device, Infrastructure.Loc.F("alert.disk", name), name);
+
+    private void WatchFans(IReadOnlyList<MetricInfo> metrics, LiveValue[] live, double? cpuTemp, DateTime now)
+    {
+        var readings = new List<FanReading>();
+        for (int i = 0; i < metrics.Count && i < live.Length; i++)
+        {
+            if (metrics[i].Kind != MetricKind.FanSpeed) continue;
+            double? heat = cpuTemp;
+            // A card cools itself: its fans have nothing to do with the processor.
+            if (_services.Hub.Devices.FirstOrDefault(d => d.Key == metrics[i].DeviceKey)?.Kind == DeviceKind.Gpu)
+            {
+                heat = null;
+                for (int k = 0; k < metrics.Count && k < live.Length; k++)
+                    if (metrics[k].Role == MetricRole.GpuTemperature && metrics[k].DeviceKey == metrics[i].DeviceKey && live[k].Status == SampleStatus.Ok) heat = live[k].Value;
+            }
+            readings.Add(new(metrics[i].Key, metrics[i].DeviceKey, live[i].Status == SampleStatus.Ok ? live[i].Value : null, heat));
+        }
+        foreach (string key in _fans.Look(readings, now))
+        {
+            var fan = metrics.First(m => m.Key == key);
+            string name = ViewModels.SensorNames.Of(fan, _services.Hub.Devices.FirstOrDefault(d => d.Key == fan.DeviceKey)?.Kind ?? DeviceKind.Other);
+            Show(new("fan:" + key, Infrastructure.Loc.F("alert.fan", name, readings.First(r => r.Key == key).Heat!.Value.ToString("0")), name));
         }
     }
 
@@ -198,26 +253,29 @@ public sealed class TrayService : IDisposable
         {
             int i = -1;
             for (int k = 0; k < metrics.Count; k++) if (metrics[k].Key == a.MetricKey) { i = k; break; }
-            if (i < 0 || i >= live.Length || live[i].Status != SampleStatus.Ok) { _alertRuns[a] = 0; continue; }
+            string key = "custom:" + a.MetricKey + a.Above + a.Threshold;
+            if (i < 0 || i >= live.Length || live[i].Status != SampleStatus.Ok) { _alertRuns[a] = 0; _policy.Lasts(key, false, DateTime.UtcNow); continue; }
             double v = live[i].Value;
             bool hit = a.Above ? v > a.Threshold : v < a.Threshold;
             int run = hit ? _alertRuns.GetValueOrDefault(a) + 1 : 0;
             _alertRuns[a] = run;
-            if (run >= Math.Max(1, a.Seconds * 1000 / Math.Max(1, _services.Hub.PeriodMs)))
-                Alert("custom:" + a.MetricKey + a.Above + a.Threshold, Infrastructure.Loc.F(a.Above ? "alert.custom.above" : "alert.custom.below",
-                    a.Title, v.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), a.Threshold.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), metrics[i].Unit));
+            // What simply stays so is told once and not every ten minutes.
+            if (_policy.Lasts(key, run >= Math.Max(1, a.Seconds * 1000 / Math.Max(1, _services.Hub.PeriodMs)), DateTime.UtcNow, TimeSpan.Zero))
+                Show(new(key, Infrastructure.Loc.F(a.Above ? "alert.custom.above" : "alert.custom.below",
+                    a.Title, v.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), a.Threshold.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), metrics[i].Unit), a.Title));
         }
     }
 
     private readonly AlertPolicy _policy = new();
-    private void Alert(string key, string text) { if (_policy.Now(key, AlertPolicy.Apart, DateTime.UtcNow)) Show(text); }
-    private void Show(string text)
+    private void Alert(string key, string text) { if (_policy.Now(key, AlertPolicy.Apart, DateTime.UtcNow)) Show(new(key, text)); }
+    private void Show(Warning w)
     {
-        if (!_icon.Visible) return;
-        _icon.ShowBalloonTip(5000, "Volt", text, Forms.ToolTipIcon.Warning);
+        if (!_icon.Visible || _services.Settings.SilencedAlerts.ContainsKey(w.Key)) return;
+        _last = _shown = w;
+        _icon.ShowBalloonTip(5000, "Volt", w.Text, Forms.ToolTipIcon.Warning);
     }
 
-    public void Notify(string text) { if (_icon.Visible) _icon.ShowBalloonTip(4000, "Volt", text, Forms.ToolTipIcon.Info); }
+    public void Notify(string text) { _shown = null; if (_icon.Visible) _icon.ShowBalloonTip(4000, "Volt", text, Forms.ToolTipIcon.Info); }
 
     private void SetIconText(string text, bool isTemperature)
     {

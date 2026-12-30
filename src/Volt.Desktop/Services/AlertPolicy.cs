@@ -20,7 +20,8 @@ internal sealed class AlertPolicy
     private State Of(string key) => _states.TryGetValue(key, out var s) ? s : _states[key] = new();
 
     /// <summary>A value above its limit, asked again and again. True when the user should be told now.</summary>
-    public bool Lasts(string key, bool hit, DateTime now)
+    /// <param name="lasting">How long it has to last; <see cref="Lasting"/> when nothing is said.</param>
+    public bool Lasts(string key, bool hit, DateTime now, TimeSpan? lasting = null)
     {
         var s = Of(key);
         if (!hit)
@@ -31,10 +32,17 @@ internal sealed class AlertPolicy
         }
         s.LastHit = now;
         s.Since ??= now;
-        if (now - s.Since < Lasting || now - s.Told < (s.Known ? Reminder : Apart)) return false;
+        if (now - s.Since < (lasting ?? Lasting) || now - s.Told < (s.Known ? Reminder : Apart)) return false;
         (s.Known, s.Told) = (true, now);
         return true;
     }
+
+    /// <summary>At its own limit a processor protects itself, and some touch it under every full load; a minute of it is worth a word.</summary>
+    public static readonly TimeSpan AtOwnLimit = TimeSpan.FromMinutes(1);
+
+    /// <summary>By the limit of this very part where it is known, otherwise by the number from the settings.</summary>
+    public static (bool Hit, TimeSpan Lasting) TooHot(double? celsius, double? ownLimit, double general) =>
+        ownLimit is { } own ? (celsius >= own - 1, AtOwnLimit) : (celsius >= general, Lasting);
 
     /// <summary>A single event or a lasting state. True the first time and then after <paramref name="again"/>.</summary>
     public bool Now(string key, TimeSpan again, DateTime now)
@@ -46,21 +54,21 @@ internal sealed class AlertPolicy
     }
 
     /// <summary>What to tell about events from the log of Windows: a key to tell the same only once, and the text.</summary>
-    internal static List<(string Key, string Rule, string Text)> Of(IEnumerable<Volt.Core.Model.SessionEvent> events)
+    internal static List<(string Key, string Rule, string Text, string Subject)> Of(IEnumerable<Volt.Core.Model.SessionEvent> events)
     {
-        var list = new List<(string Key, string Rule, string Text)>();
+        var list = new List<(string Key, string Rule, string Text, string Subject)>();
         foreach (var e in events)
         {
             if (e.RuleId is not ("winlog.whea-corrected" or "winlog.whea-fatal" or "winlog.display-reset" or "winlog.disk-error")) continue;
-            var found = (Key: "event:" + e.RuleId, e.RuleId, Text: Infrastructure.Loc.T(e.RuleId + ".title"));
+            var found = (Key: "event:" + e.RuleId, e.RuleId, Text: Infrastructure.Loc.T(e.RuleId + ".title") + ". " + Infrastructure.Loc.T("alert.see"), Subject: "");
             if (e.RuleId == "winlog.disk-error")
             {
                 bool hard = e.Facts.TryGetValue("id", out var id) && int.TryParse(id?.ToString(), out int n) && Volt.Windows.Inventory.DiskErrors.ByHardware(n);
                 // Somebody has taken out a stick or an external drive; there is nothing to do about it.
                 if (!hard && e.Facts.ContainsKey("removable")) continue;
                 string drive = e.Facts.TryGetValue("drive", out var name) ? name?.ToString() ?? "" : "";
-                if (hard) found = ("event:disk-hard:" + drive, e.RuleId, drive.Length > 0 ? Infrastructure.Loc.F("alert.diskError.hard", drive) : Infrastructure.Loc.T("alert.diskError.hard.unknown"));
-                else if (drive.Length > 0) found = (found.Key + ":" + drive, e.RuleId, Infrastructure.Loc.F("alert.diskError", drive));
+                if (hard) found = ("event:disk-hard:" + drive, e.RuleId, drive.Length > 0 ? Infrastructure.Loc.F("alert.diskError.hard", drive) : Infrastructure.Loc.T("alert.diskError.hard.unknown"), drive);
+                else if (drive.Length > 0) found = (found.Key + ":" + drive, e.RuleId, Infrastructure.Loc.F("alert.diskError", drive), drive);
             }
             if (!list.Exists(x => x.Key == found.Key)) list.Add(found);
         }

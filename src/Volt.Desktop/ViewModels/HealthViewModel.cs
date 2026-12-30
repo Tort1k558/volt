@@ -23,7 +23,8 @@ public sealed class HealthRow(HealthItem item)
     public string ActionTitle => Destination is { } key && IsWarning ? Loc.T(key) : "";
     public HealthItem Item { get; } = item;
     public HealthLevel Level => Item.Level;
-    public string Symbol => Item.Level switch { HealthLevel.Ok => "✓", HealthLevel.Info => "ℹ", HealthLevel.Warning => "⚠", HealthLevel.Problem => "⛔", _ => "?" };
+    public string Symbol => SymbolOf(Item.Level);
+    internal static string SymbolOf(HealthLevel level) => level switch { HealthLevel.Ok => "✓", HealthLevel.Info => "ℹ", HealthLevel.Warning => "⚠", HealthLevel.Problem => "⛔", _ => "?" };
     public string LevelText => Loc.T("health.level." + Item.Level);
     public string Area => Loc.T("health.area." + Item.Area);
     /// <summary>A device Windows has no name for is known by its code only, for example PCI\\VEN_1022&amp;DEV_1639.</summary>

@@ -191,7 +191,7 @@ public sealed class SettingsViewModel : PageViewModel
     private string _newThreshold = "";
     private int _newSeconds = 5;
     public List<MetricChoice> AlertMetrics => !Services.Hub.IsOpen ? [] : Services.Hub.Metrics
-        .Select(m => new MetricChoice(m.Key, $"{Services.Hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey} — {m.Name}{(m.Unit.Length > 0 ? $", {m.Unit}" : "")}", m.Unit))
+        .Select(m => new MetricChoice(m.Key, $"{Services.Hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey} — {SensorNames.Of(m, Services.Hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Kind ?? Volt.Core.Model.DeviceKind.Other)}{(m.Unit.Length > 0 ? $", {m.Unit}" : "")}", m.Unit))
         .OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
     public MetricChoice? NewAlertMetric { get => _newMetric; set => Set(ref _newMetric, value); }
     public List<Choice<bool>> AlertConditions => [new(true, Loc.T("alert.above")), new(false, Loc.T("alert.below"))];
@@ -206,7 +206,43 @@ public sealed class SettingsViewModel : PageViewModel
     {
         AlertRows.Clear();
         foreach (var a in Services.Settings.CustomAlerts) AlertRows.Add(new AlertRow(a, this));
+        RefreshSilenced(Services.Settings.SilencedAlerts);
+        foreach (string p in new[] { nameof(OwnLimits), nameof(OwnLimitsText), nameof(CpuTemperatureCounts) }) Raise(p);
     }
+
+    // ---- what the user does not want to hear any more ----
+    public sealed record SilencedRow(string Text, RelayCommand AgainCommand);
+    public System.Collections.ObjectModel.ObservableCollection<SilencedRow> Silenced { get; } = [];
+    public bool HasSilenced => Silenced.Count > 0;
+    private void RefreshSilenced(IReadOnlyDictionary<string, string> silenced)
+    {
+        Silenced.Clear();
+        foreach (var (key, subject) in silenced)
+            Silenced.Add(new(Warning.NameOf(key, subject), new(() => { Services.Settings.SilencedAlerts.Remove(key); Services.Settings.Save(); RefreshAlerts(); })));
+        Raise(nameof(HasSilenced));
+    }
+
+    /// <summary>Two silenced warnings and known limits, for design checks.</summary>
+    public void ShowExample()
+    {
+        RefreshSilenced(new Dictionary<string, string> { ["cpu"] = "", ["disk:x"] = "Example HDD 2TB" });
+        _exampleLimits = new(90, new Dictionary<string, double> { ["x"] = 93 });
+        foreach (string p in new[] { nameof(OwnLimitsText), nameof(CpuTemperatureCounts) }) Raise(p);
+    }
+    private TemperatureLimits? _exampleLimits;
+
+    /// <summary>One number for all is too much for one processor and too little for another.</summary>
+    public bool OwnLimits
+    {
+        get => Services.Settings.UsesOwnLimits;
+        set { Services.Settings.AlertOwnLimits = value; Save(); foreach (string p in new[] { nameof(OwnLimits), nameof(CpuTemperatureCounts) }) Raise(p); }
+    }
+    public string OwnLimitsText => LimitsText(_exampleLimits ?? Services.Limits);
+    internal static string LimitsText(TemperatureLimits limits) => Loc.F("settings.ownLimits.text",
+        limits.Cpu is { } cpu ? $"{cpu:0} °C" : Loc.T("settings.ownLimits.unknown"),
+        limits.Cards.Count > 0 ? string.Join(", ", limits.Cards.Values.Select(l => $"{l:0} °C")) : Loc.T("settings.ownLimits.unknown"));
+    /// <summary>The number for the processor is only asked for when its own limit is not used or not known.</summary>
+    public bool CpuTemperatureCounts => Alerts && !(OwnLimits && (_exampleLimits ?? Services.Limits).Cpu is not null);
 
     private void AddAlert()
     {
@@ -244,7 +280,7 @@ public sealed class SettingsViewModel : PageViewModel
 
     public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Services.Settings.CloseAsked = true; Save(); } }
     internal void RaiseCloseToTray() => Raise(nameof(CloseToTray));
-    public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
+    public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); Raise(nameof(CpuTemperatureCounts)); } }
     public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }
     public double AlertCpuTemperature { get => Services.Settings.AlertCpuTemperature; set { Services.Settings.AlertCpuTemperature = Math.Round(value); Save(); } }
     public double AlertGpuTemperature { get => Services.Settings.AlertGpuTemperature; set { Services.Settings.AlertGpuTemperature = Math.Round(value); Save(); } }
