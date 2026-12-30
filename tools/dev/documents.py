@@ -17,7 +17,7 @@ foreach (string file in Directory.GetFiles(args[0]).Order())
     var real = File.ReadAllBytes(file); string own = Path.GetExtension(file)[1..].ToLowerInvariant(); if (real.Length < 64) continue;
     var mixed = new byte[real.Length + (2 << 20)]; new Random(1).NextBytes(mixed.AsSpan(real.Length)); real.CopyTo(mixed, 0);
     string? format = FileCheck.Detect(real.AsSpan(0, Math.Min(512, real.Length))); using var s = new MemoryStream(mixed); long? length = null; string kind = "-"; string error = "";
-    try { length = format is null ? null : FileCheck.Measure(format, s); kind = format is null ? "-" : FileCheck.Extension(format, s); } catch (Exception e) { error = e.GetType().Name; }
+    try { length = format is null ? null : FileCheck.Measure(format, s); kind = format is null ? "-" : FileCheck.Extension(format, length is { } n ? new MemoryStream(mixed, 0, (int)n) : s); } catch (Exception e) { error = e.GetType().Name; }
     bool? complete = null, half = null; try { complete = FileCheck.Complete(own, new MemoryStream(real)); half = FileCheck.Complete(own, new MemoryStream(real, 0, real.Length / 2)); } catch (Exception e) { error += "/" + e.GetType().Name; }
     Console.WriteLine($"{own}|{format ?? "-"}|{kind}|{length?.ToString() ?? "-"}|{real.Length}|{complete?.ToString() ?? "null"}|{half?.ToString() ?? "null"}|{error}|{Path.GetFileName(file)}");
 }
