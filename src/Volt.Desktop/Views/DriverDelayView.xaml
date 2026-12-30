@@ -51,11 +51,11 @@
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="{i:T dpc.col.driver}" Binding="{Binding Driver}" Width="150" MinWidth="130"/>
                                 <DataGridTextColumn Header="{i:T dpc.col.about}" Binding="{Binding About}" Width="*" MinWidth="180"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.max}" Binding="{Binding Max}" Width="Auto" MinWidth="110"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.long}" Binding="{Binding Long}" Width="Auto" MinWidth="110"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.average}" Binding="{Binding Average}" Width="Auto" MinWidth="100"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.count}" Binding="{Binding Count}" Width="Auto" MinWidth="80"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.cpu}" Binding="{Binding Cpu}" Width="Auto" MinWidth="90"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.max}" Binding="{Binding Max}" Width="Auto" MinWidth="135"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.long}" Binding="{Binding Long}" Width="Auto" MinWidth="125"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.average}" Binding="{Binding Average}" Width="Auto" MinWidth="120"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.count}" Binding="{Binding Count}" Width="Auto" MinWidth="95"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.cpu}" Binding="{Binding Cpu}" Width="Auto" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Expander>
