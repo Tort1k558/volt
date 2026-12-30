@@ -76,7 +76,7 @@
       "name": "What does it send to the internet?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Nothing by itself. Volt goes online only when you ask or have agreed: to look for updates or drivers, to load community results or to measure your connection. Recordings stay on your PC."
+        "text": "Nothing by itself. Volt goes online only when you ask or have agreed: to look for updates or drivers, to load community results or to measure your connection. That last check sends small packets to servers of Cloudflare, Google and Yandex and opens Microsoft’s test page msftconnecttest.com. Recordings stay on your PC."
       }
     },
     {
@@ -100,7 +100,7 @@
       "name": "How do I remove it?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "If you have let Volt start with Windows, turn that off in its settings first. Undo changes to Windows settings there too if you no longer want them. Then delete the folder with Volt.exe and the folder %LOCALAPPDATA%\\Volt, which holds your recordings. If you have installed PawnIO, remove it in the Windows settings."
+        "text": "First turn off in its settings that it starts with Windows and that it always runs as administrator, so that it removes its scheduled tasks. Undo changes to Windows settings there too if you no longer want them. Then delete the folder with Volt.exe and the folder %LOCALAPPDATA%\\Volt, which holds your recordings. If you have installed PawnIO, remove it in the Windows settings."
       }
     }
   ]
@@ -191,7 +191,7 @@
 <ul>
 <li><b>It is a beta.</b> So far it has been tested mostly on one PC with an AMD processor and graphics card. Reports from Intel and NVIDIA owners help a lot.</li>
 <li><b>Windows may warn you.</b> The releases are not code-signed yet, so SmartScreen may speak of an unknown publisher. Every release is <a href="https://github.com/Tort1k558/volt/actions">built in public</a> from the source code and comes with a SHA-256 checksum.</li>
-<li><b>It asks for administrator rights.</b> Some sensors, the examination of stutters and searching a drive for deleted files need them. You can decline and use the rest.</li>
+<li><b>It asks once about administrator rights,</b> in its own window. FPS in games, the examination of stutters, some sensors and searching a drive for deleted files need them. A “no” is remembered, and the rest works.</li>
 <li><b>Processor temperature needs a driver.</b> It is called <a href="https://pawnio.eu">PawnIO</a> and is installed separately. On ARM processors Volt cannot read this temperature.</li>
 </ul>
 </div>
@@ -233,7 +233,7 @@
 </details>
 <details>
   <summary>What does it send to the internet?</summary>
-  <p>Nothing by itself. Volt goes online only when you ask or have agreed: to look for updates or drivers, to load community results or to measure your connection. Recordings stay on your PC.</p>
+  <p>Nothing by itself. Volt goes online only when you ask or have agreed: to look for updates or drivers, to load community results or to measure your connection. That last check sends small packets to servers of Cloudflare, Google and Yandex and opens Microsoft’s test page msftconnecttest.com. Recordings stay on your PC.</p>
 </details>
 <details>
   <summary>Does it work on Windows&nbsp;10?</summary>
@@ -245,7 +245,7 @@
 </details>
 <details>
   <summary>How do I remove it?</summary>
-  <p>If you have let Volt start with Windows, turn that off in its settings first. Undo changes to Windows settings there too if you no longer want them. Then delete the folder with Volt.exe and the folder <code>%LOCALAPPDATA%\Volt</code>, which holds your recordings. If you have installed PawnIO, remove it in the Windows settings.</p>
+  <p>First turn off in its settings that it starts with Windows and that it always runs as administrator, so that it removes its scheduled tasks. Undo changes to Windows settings there too if you no longer want them. Then delete the folder with Volt.exe and the folder <code>%LOCALAPPDATA%\Volt</code>, which holds your recordings. If you have installed PawnIO, remove it in the Windows settings.</p>
 </details>
 </div>
 </div>

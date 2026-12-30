@@ -77,6 +77,7 @@ foreach ($lang in 'ru', 'en') {
     Rename-Item "$work\out-$lang\sessions.png" 'stutters.png' -ErrorAction SilentlyContinue
     Shot $lang 'diskspeed' '--snapshot-stick', '--snapshot-wait=1500'
     Rename-Item "$work\out-$lang\diskspeed.png" 'stick.png' -ErrorAction SilentlyContinue
+    Shot $lang 'dpc' '--snapshot-example', '--snapshot-wait=2000'
     # Only now: the start page would show it as one more drive.
     if ($withMap) { & subst "$($letter):" $disk; Shot $lang 'space' "--snapshot-map=$($letter):\Games", '--snapshot-wait=3000'; & subst "$($letter):" /d }
     Shot $lang 'diskspeed' '--snapshot-example', '--snapshot-wait=1500'

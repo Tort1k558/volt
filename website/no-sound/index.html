@@ -75,13 +75,20 @@
   <tbody>
     <tr><th scope="row">Bluetooth headphones sound like a telephone</th><td>A program is using their microphone, so they have switched to the mode for calls. Choose another microphone in that program or close it.</td></tr>
     <tr><th scope="row">It crackles, the mouse hitches too</th><td>Often a driver holds up the processor for too long. Update the sound driver from the maker of the motherboard, or try the standard one of Windows.</td></tr>
+    <tr><th scope="row">It crackles with Bluetooth headphones</th><td>Usually the radio link breaks off. Come closer, use Wi-Fi at 5 GHz, plug a USB receiver into the front or an extension cable, or compare with a wired headset.</td></tr>
+    <tr><th scope="row">It crackles through a USB device or a virtual mixer</th><td>USB: plug it directly into the PC, without a hub, and try another port. Voicemeeter and the like: raise the buffer there and set the same sample rate everywhere.</td></tr>
     <tr><th scope="row">It is gone after sleep</th><td>In the Device Manager open the properties of the sound device. If there is a “Power Management” tab, do not let Windows turn the device off.</td></tr>
   </tbody>
 </table></div>
+<h2>A tool names ndis.sys or dxgkrnl.sys?</h2>
+<p>There is no driver update for these files. They are parts of Windows that work for other drivers: behind ndis.sys there is often the network card or Wi-Fi, behind dxgkrnl.sys the graphics card. Update those, or switch Wi-Fi off for a try.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">What Volt can tell</h2>
 <p><b>No sound:</b> start music and choose “Sound or microphone” on the Home page. Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.</p>
-<p><b>Crackling:</b> start “Crackling and hitches” and do what usually causes it. Volt names the driver that holds up the PC again and again. This needs administrator rights.</p>
+<p><b>Crackling:</b> start “Crackling and hitches” as administrator and do what usually causes it. Each time it crackles, press “It happened just now” or Ctrl+Alt+M, at least twice in all. Volt compares these moments with what the drivers did and names the one that was there. If a part of Windows such as ndis.sys stands in front, it names the driver at work behind it when it can see it.</p>
+<a class="shot p-dpc" href="../img/dpc-en.png" title="Open the whole picture"><img src="../img/dpc-en.png" width="1384" height="861" alt="Crackling and hitches with made-up data: a Wi-Fi driver behind ndis.sys was there at the moments pointed out" loading="lazy"></a>
+<p class="caption">A made-up example.</p>
+<p><b>“No driver was in the way”</b> means: at most of the moments you pointed out, no driver had held the processor. Updating drivers would hardly help then. Volt says where to look instead, depending on whether your sound goes through Bluetooth, USB or a virtual device.</p>
 <p class="caption">Volt can follow the sound only as far as Windows does. It cannot see a broken cable or speakers that are switched off.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
 <p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
