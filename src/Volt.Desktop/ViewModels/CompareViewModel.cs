@@ -214,7 +214,8 @@ public sealed class CompareViewModel : PageViewModel
         catch (Exception ex) { Main.ShowBanner(Loc.F("common.saveFailed", ex.Message), error: true); }
     }
 
-    public bool NotEnough => SessionList.Count < 2;
+    /// <summary>One recording is enough when it holds two runs; then both sides have been chosen already.</summary>
+    public bool NotEnough => SessionList.Count < 2 && (_a is null || _b is null);
     public bool HasResult => _result is not null;
     public string Error { get => _error; set => Set(ref _error, value); }
 
@@ -253,6 +254,7 @@ public sealed class CompareViewModel : PageViewModel
         _b = SessionList.FirstOrDefault(s => s.Id == b);
         Raise(nameof(A));
         Raise(nameof(B));
+        Raise(nameof(NotEnough));
         _ = LoadAsync();
     }
 

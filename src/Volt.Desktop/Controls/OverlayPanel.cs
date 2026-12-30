@@ -137,7 +137,7 @@ public sealed class OverlayPanel : Border
         var lines = OverlayLayout.Build(Items, _services.Settings.OverlayOrder, Value, Label);
         if (!_preview && !_services.Capture.Running && Items.Contains("fps")) lines.Insert(0, new("other", "", [new(Loc.T("overlay.noFrames"))]));
         if (_services.Run.Running) lines.Insert(0, new("other", "", [new("◉ " + Loc.F("testrun.overlay", ValueFormatter.Duration((long)_services.Run.Elapsed(now))), 1)]));
-        else if (_services.RunResult is { Text.Length: > 0 } result && result.UntilUtc > DateTime.UtcNow) lines.Insert(0, new("other", "", [new(result.Text)]));
+        else if (_services.RunResult is { Text.Length: > 0 } result && result.UntilUtc > DateTime.UtcNow) lines.Insert(0, new("other", "", [new(_services.Settings.OverlayOneLine ? result.Text.Replace('\n', ' ') : result.Text)]));
         if (_services.Notice is { Text.Length: > 0 } notice && notice.UntilUtc > DateTime.UtcNow) lines.Insert(0, new("other", "", [new(notice.Text, 2)]));
         if (_services.MemoryLow) lines.Insert(0, new("other", "", [new(Loc.T("overlay.memoryLow"), 2)]));
         bool oneLine = _services.Settings.OverlayOneLine;

@@ -111,16 +111,16 @@
                             <DataGridTextColumn Header="{i:T report.col.device}" Binding="{Binding Device}" Width="*" MinWidth="130"/>
                             <DataGridTextColumn Header="{i:T report.col.metric}" Binding="{Binding Metric}" Width="*" MinWidth="180"/>
                             <DataGridTextColumn Header="{i:T report.col.unit}" Binding="{Binding Unit}" Width="Auto"/>
-                            <DataGridTextColumn Header="{i:T compare.col.avgA}" Binding="{Binding AvgA}" Width="Auto"/>
-                            <DataGridTextColumn Header="{i:T compare.col.avgB}" Binding="{Binding AvgB}" Width="Auto"/>
-                            <DataGridTextColumn Header="{i:T compare.col.deltaAvg}" Binding="{Binding DeltaAvg}" Width="Auto">
+                            <DataGridTextColumn Header="{i:T compare.col.avgA}" Binding="{Binding AvgA}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.avgB}" Binding="{Binding AvgB}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.deltaAvg}" Binding="{Binding DeltaAvg}" Width="Auto" MinWidth="92">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{i:T compare.col.maxA}" Binding="{Binding MaxA}" Width="Auto"/>
-                            <DataGridTextColumn Header="{i:T compare.col.maxB}" Binding="{Binding MaxB}" Width="Auto"/>
-                            <DataGridTextColumn Header="{i:T compare.col.deltaMax}" Binding="{Binding DeltaMax}" Width="Auto">
+                            <DataGridTextColumn Header="{i:T compare.col.maxA}" Binding="{Binding MaxA}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.maxB}" Binding="{Binding MaxB}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.deltaMax}" Binding="{Binding DeltaMax}" Width="Auto" MinWidth="92">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
                                 </DataGridTextColumn.ElementStyle>

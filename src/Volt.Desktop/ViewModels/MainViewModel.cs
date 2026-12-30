@@ -861,7 +861,7 @@ public sealed class MainViewModel : ObservableObject
         if (!now.HasData) return Loc.F("testrun.noFrames", number);
         string N(double v) => v.ToString("0", Loc.Instance.Localizer.Culture);
         string text = Loc.F("testrun.result", number, N(now.AverageFps), N(now.Low1Fps), now.Stutters);
-        return before.HasData ? text + " " + Loc.F("testrun.before", N(before.AverageFps), N(before.Low1Fps)) : text;
+        return before.HasData ? text + "\n" + Loc.F("testrun.before", N(before.AverageFps), N(before.Low1Fps)) : text;
     }
 
     /// <summary>In the overlay when it is shown; otherwise a notification, and a sound because Windows holds those back during a game.</summary>
