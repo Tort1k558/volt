@@ -21,7 +21,7 @@ Prepared, **not submitted**. The files describe one release for `winget install 
 
 | Point | What is known |
 |---|---|
-| Not signed | The rules read here do not demand a signature. But winget keeps the mark "from the internet", and Windows asks "The publisher could not be verified" at the start (seen on the server). A finding of the virus scan cannot be waived by anybody, and an unsigned program that reads drives directly and loads traces is more likely to get one. |
+| Not signed | The rules read here do not demand a signature. But winget keeps the mark "from the internet", and Windows asks "The publisher could not be verified" at the start (seen on the server). A finding of the virus scan cannot be waived by anybody, and our guess is that an unsigned program that reads drives directly is more likely to get one. |
 | Administrator rights | Not needed to install, so `ElevationRequirement` is not set. Volt asks for them at its first start. The test starts the program without them; if it stumbles over the question, the label `Validation-Executable-Error` needs an administrator of the repository. |
 | Portable folder with several files | The labels `Portable-Archive` and `Zip-Binary` block until somebody has looked. The same form is accepted for LibreHardwareMonitor 0.9.6. `ArchiveBinariesDependOnPath` puts the folder itself on the PATH, so Volt finds its files. |
 | Beta | No rule against it was found. winget sorts 1.0.0-beta.30 above beta.29 and 1.0.0 above both. Every beta needs its own pull request, so a submission makes more sense for 1.0. |
