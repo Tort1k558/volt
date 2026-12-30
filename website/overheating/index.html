@@ -74,7 +74,7 @@
 <h2>How to cool the PC down</h2>
 <ol class="steps">
   <li><b>Remove the dust</b>With the PC switched off: from the coolers, the fans and the openings of the case.</li>
-  <li><b>See whether everything turns</b>All fans, and the pump if you have water cooling.</li>
+  <li><b>See whether everything turns</b>All fans, and the pump if you have water cooling. Many graphics cards let their fans rest on purpose until about 60 °C.</li>
   <li><b>Check how the cooler sits</b>It must be tight. That matters most when the processor is hot even without work.</li>
   <li><b>Renew old thermal paste</b>The heat has to get from the processor into the cooler.</li>
   <li><b>Give the drive some air</b>An M.2 drive that gets hot needs airflow or a heatsink.</li>
@@ -83,9 +83,11 @@
 <p>Make the graphics card cooler, and its fans turn more slowly. A slightly lower power limit or voltage does that, and so does a frame-rate cap. After lowering the voltage, test whether the card still works without errors.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Measure it with Volt</h2>
-<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load and for your processor. The tray can warn you when it gets too hot.</p>
+<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load and for your processor.</p>
+<p><b>In the tray Volt warns</b> when the processor or an NVIDIA card has been at its own limit for a minute. It says so at most once a day, because many laptops and fast processors are built to work there.</p>
+<p><b>It also warns when a fan has stopped in the heat.</b> Many fans rest on purpose, so Volt would rather stay silent than give a false alarm: the fan must have turned for five minutes before, then stand still for three minutes at 75 °C or more, and hotter than it has ever rested by itself. When all fans of the board show zero at once, Volt takes the sensor for silent and says nothing.</p>
 <a class="shot p-stress" href="../img/stress-en.png" title="Open the whole picture"><img src="../img/stress-en.png" width="1384" height="861" alt="Stability page: six ready-made checks and live gauges for load and temperature" loading="lazy"></a>
-<p class="caption">The processor temperature needs administrator rights and the PawnIO driver. Volt can tune AMD graphics cards only, and it does not control fans.</p>
+<p class="caption">The processor temperature and the fans of the board need administrator rights and the PawnIO driver. Volt can tune AMD graphics cards only, and it does not control fans.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
 <p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
 </section>
