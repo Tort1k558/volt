@@ -153,7 +153,9 @@ public sealed class PanelWindow : Window
         }
     }
 
-    private bool Known(MetricRole role) => _example is not null ? _example.ContainsKey(role) : _services.Hub.IsOpen && _services.Hub.Metrics.Any(m => m.Role == role);
+    /// <summary>Has told a value since the panel was opened. A sensor may be in the list and stay silent for ever, for example without administrator rights.</summary>
+    private bool Known(MetricRole role) => _spoken.Contains(role) || V(role) is not null && _spoken.Add(role);
+    private readonly HashSet<MetricRole> _spoken = [];
 
     private double? V(MetricRole role)
     {

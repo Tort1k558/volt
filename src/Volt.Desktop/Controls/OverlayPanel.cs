@@ -29,7 +29,12 @@ public sealed class OverlayPanel : Border
     private readonly OutlinedText _text = new() { Margin = new Thickness(10, 6, 10, 6) };
     private double _enlarged = 1;
     private readonly FrameGraph _graph = new() { Width = 220, Height = 44, Margin = new Thickness(10, 0, 10, 8), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    /// <summary>
+    /// Every new picture of the overlay makes Windows put the screen together anew, and that costs the game a frame: on a server without a
+    /// graphics card 8 ms instead of 2. The values change once a second, and the graph needs no more than this.
+    /// </summary>
+    internal const int EveryMs = 500;
+    private readonly DispatcherTimer _timer = new();
     private double _low = double.NaN;
     private DateTime _lowAt;
 
@@ -41,6 +46,7 @@ public sealed class OverlayPanel : Border
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         Child = new StackPanel { Children = { _text, _graph } };
+        _timer.Interval = TimeSpan.FromMilliseconds(preview ? 250 : EveryMs);
         _timer.Tick += (_, _) => Refresh();
         Loaded += (_, _) => { Apply(); _timer.Start(); };
         Unloaded += (_, _) => _timer.Stop();
