@@ -104,15 +104,7 @@ public sealed partial class SystemViewModel : PageViewModel
         }
     }
 
-    /// <summary>Everything on the page, for the report: the sections and what was found out about the parts.</summary>
-    internal async Task<(List<InfoSection> Sections, List<HealthItem> Findings)> ForReportAsync()
-    {
-        var (sections, questions) = await Task.Run(Source);
-        var found = new List<HealthItem>();
-        foreach (var answer in questions.Select(q => q()).ToList())
-            try { found.AddRange(await answer); } catch (Exception) { /* nothing is said about these parts then */ }
-        return (sections, found);
-    }
+    public List<InfoSection> BuildSections() => Build().Sections;
 
     /// <summary>
     /// A driver that has gone. Headphones and phones are called after their owner, and only the names of those still paired are known and
