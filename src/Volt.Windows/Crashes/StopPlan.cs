@@ -81,11 +81,12 @@ public sealed record StopSigns
         var list = new List<SuddenStop>();
         foreach (var s in stops)
         {
-            if (s.BootUtc is not { } boot || s.Kind is "transition" or "wake") { list.Add(s); continue; }
+            if (s.BootUtc is not { } boot || s.Kind == "wake") { list.Add(s); continue; }
             var alive = s.AliveUtc;
             bool After(DateTime t) => t >= boot && t <= boot + Near;
             bool Before(DateTime t) => alive is { } a && t >= a - Near && t <= a.AddMinutes(2);
             if (heat.RemoveAll(t => After(t) || Before(t)) > 0) { list.Add(s with { Kind = "heat" }); continue; }
+            if (s.Kind == "transition") { list.Add(s); continue; }
             string kind = Watchdog.Any(After) ? "hung" : s.Kind;
             // The last change before the end; an old one may have been followed by others the log no longer holds.
             bool battery = kind is "power" or "restart" && alive is { } end && Power.Where(p => p.Utc <= end.AddMinutes(2) && p.Utc > end.AddDays(-2)).OrderBy(p => p.Utc).Select(p => (bool?)p.Mains).LastOrDefault() == false;

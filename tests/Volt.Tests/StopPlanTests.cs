@@ -64,7 +64,8 @@ public class StopPlanTests
         Assert.Equal("power", Of(new() { Hardware = [at.AddHours(2)], Watchdog = [at.AddDays(1)], Hangs = [at.AddHours(-3)] }));
         Assert.Equal("power battery", Of(new() { Power = [(at.AddHours(-3), true), (at.AddHours(-1), false)] }));
         Assert.Equal("power", Of(new() { Power = [(at.AddHours(-3), false), (at.AddHours(-1), true)] })); // plugged in again
-        Assert.Equal("transition", Of(new() { Heat = [at] , Watchdog = [at] }, "transition").Split(' ')[0]);
+        Assert.Equal("transition", Of(new() { Watchdog = [at.AddMinutes(1.5)] }, "transition"));
+        Assert.Equal("heat", Of(new() { Heat = [at] }, "transition")); // it was shutting down because of the heat
     }
 
     [Fact]
