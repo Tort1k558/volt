@@ -5,6 +5,7 @@ namespace Volt.Core.Analysis;
 public sealed record SoundOutput(string Id, string Name, bool IsDefault, bool Virtual, double Volume, bool Muted, double Level)
 {
     public bool Bluetooth { get; init; }
+    public bool Usb { get; init; }
 }
 
 /// <summary>A program that has opened an output.</summary>

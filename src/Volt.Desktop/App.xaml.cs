@@ -373,8 +373,15 @@ if (!reportOnly)
                         if (p == "latency" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1000); _main.Latency.ShowExample(); }
                         if (p == "disks" && e.Args.Contains("--snapshot-busy")) { await Task.Delay(4000); await _main.Disks.FindBusyAsync(); await Task.Delay(300); }
                         if (p == "disks" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Disks.ShowExample(); }
-                        if (p == "dpc" && e.Args.Contains("--snapshot-example")) _main.DriverDelay.ShowExample();
-                        if (p == "dpc" && e.Args.Contains("--snapshot-measure")) await _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(20));
+                        if (p == "dpc" && e.Args.Contains("--snapshot-example")) _main.DriverDelay.ShowExample(e.Args.Contains("--snapshot-elsewhere"));
+                        if (p == "dpc" && e.Args.Contains("--snapshot-measure")) 
+                        {
+                            // Once to the end with two moments pointed out, then a second time for a picture while it runs.
+                            var measuring = _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(25));
+                            foreach (int _ in Enumerable.Range(0, 2)) { await Task.Delay(8000); _main.AddMarker(); }
+                            await measuring;
+                            if (e.Args.Contains("--snapshot-running")) { _ = _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(60)); await Task.Delay(9000); _main.AddMarker(); }
+                        }
                         if (p == "diskspeed" && e.Args.Contains("--snapshot-example")) { await Task.Delay(2500); _main.DiskSpeed.ShowExample(); }
                     if (p == "diskspeed" && e.Args.Contains("--snapshot-stick")) { await Task.Delay(2500); _main.DiskSpeed.ShowStick(e.Args.Contains("--snapshot-seen")); }
                         // "--snapshot-recover=<image>|<folder>": searches the image of a volume and saves everything.

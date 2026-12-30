@@ -45,7 +45,9 @@ Most often the first step is the **Memory test**: restart the PC, open nothing e
 
 ## 5. Sound crackles, the mouse hitches
 
-**Crackling and hitches**: press Start and do what usually causes it. Volt names the driver that holds up the PC again and again, and says what to do about it.
+**Crackling and hitches**: press Start, do what usually causes it, and press the button or **Ctrl+Alt+M** each time it crackles or hitches. Volt then says whether a driver was there at those moments and what to do about it, or that no driver was in the way. After a change measure again in the same way: both results are shown.
+
+LatencyMon names ndis.sys, dxgkrnl.sys or Wdf01000.sys? Those are parts of Windows that work for other drivers. Volt looks inside and names the one behind them when it can.
 
 ## 6. Files are gone
 

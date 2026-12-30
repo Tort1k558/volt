@@ -2,6 +2,7 @@ using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
+using Volt.Core.Analysis;
 
 namespace Volt.Windows.Latency;
 
@@ -15,12 +16,16 @@ public sealed class DriverLatency
     public long IsrCount { get; set; }
     public double IsrTotalUs { get; set; }
     public double IsrMaxUs { get; set; }
-    public double MaxUs => Math.Max(DpcMaxUs, IsrMaxUs);
-    /// <summary>Calls of at least 500 and 1000 µs.</summary>
+    /// <summary>Longest time without a break in which this driver had the largest part; several calls in a row count as one.</summary>
+    public double StretchMaxUs { get; set; }
+    public double MaxUs => Math.Max(StretchMaxUs, Math.Max(DpcMaxUs, IsrMaxUs));
+    /// <summary>Times without a break of at least 500 and 1000 µs in which this driver had the largest part.</summary>
     public long Long { get; set; }
     public long VeryLong { get; set; }
+    /// <summary>Its own work, without interrupts of others in the middle of it.</summary>
+    public double OwnUs { get; set; }
     /// <summary>Share of one CPU spent in this driver's DPCs and ISRs.</summary>
-    public double CpuShare(double seconds) => seconds <= 0 ? 0 : (DpcTotalUs + IsrTotalUs) / 1e6 / seconds;
+    public double CpuShare(double seconds) => seconds <= 0 ? 0 : OwnUs / 1e6 / seconds;
 }
 
 public sealed class DpcReport
@@ -32,6 +37,50 @@ public sealed class DpcReport
     public double MaxDpcUs => Drivers.Select(d => d.DpcMaxUs).DefaultIfEmpty(0).Max();
     public double MaxIsrUs => Drivers.Select(d => d.IsrMaxUs).DefaultIfEmpty(0).Max();
     public string? Error { get; set; }
+    /// <summary>Every time without a break of at least 500 µs, on the time axis of the measurement.</summary>
+    public List<Volt.Core.Analysis.LongDelay> Delays { get; set; } = [];
+    /// <summary>The moments the user has pointed out, on the same axis.</summary>
+    public List<double> SaidMs { get; set; } = [];
+    /// <summary>Who was found at work inside the long calls of drivers that work for others; empty when nobody had to look.</summary>
+    public Dictionary<string, Dictionary<string, int>> Inside { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Which driver an address belongs to. Windows lists all loaded drivers when a trace begins.</summary>
+internal sealed class DriverMap
+{
+    private readonly List<(ulong Base, ulong End, string Name)> _all = [];
+    private bool _sorted;
+
+    public void Listen(KernelTraceEventParser kernel)
+    {
+        kernel.ImageDCStart += Add;
+        kernel.ImageLoad += Add;
+    }
+
+    private void Add(ImageLoadTraceData d)
+    {
+        if (d.ProcessID != 0 && d.ProcessID != 4) return; // drivers are loaded into the System process
+        string name = Path.GetFileName(d.FileName);
+        if (name.Length > 0) lock (_all) { _all.Add((d.ImageBase, d.ImageBase + (ulong)d.ImageSize, name)); _sorted = false; }
+    }
+
+    /// <summary>"" when it lies in no driver.</summary>
+    public string Of(ulong address)
+    {
+        lock (_all)
+        {
+            if (!_sorted) { _all.Sort((a, b) => a.Base.CompareTo(b.Base)); _sorted = true; }
+            int lo = 0, hi = _all.Count - 1;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (address < _all[mid].Base) hi = mid - 1;
+                else if (address >= _all[mid].End) lo = mid + 1;
+                else return _all[mid].Name;
+            }
+            return "";
+        }
+    }
 }
 
 /// <summary>
@@ -41,72 +90,160 @@ public sealed class DpcReport
 /// </summary>
 public sealed class DpcMonitor
 {
-    private sealed record Module(ulong Base, ulong End, string Name);
+    /// <summary>A session of its own: the one named "NT Kernel Logger" exists once, and taking it ended the measurement of other tools.</summary>
+    private const string SessionName = "Volt_Drivers";
+    private const string Unknown = "unknown";
 
     public static bool IsSupported => TraceEventSession.IsElevated() == true;
 
-    public static DpcReport Measure(TimeSpan duration, CancellationToken cancellation = default, IProgress<double>? progress = null)
+    /// <param name="said">Moments in which the user noticed something (Stopwatch time stamps); read at the end.</param>
+    public static DpcReport Measure(TimeSpan duration, CancellationToken cancellation = default, IProgress<double>? progress = null, Func<IReadOnlyList<long>>? said = null)
     {
         var report = new DpcReport();
         if (TraceEventSession.IsElevated() != true) { report.Error = "admin"; return report; }
 
-        var modules = new List<Module>();
-        var byDriver = new Dictionary<string, DriverLatency>(StringComparer.OrdinalIgnoreCase);
-        var pending = new List<(ulong Routine, double Us, bool Isr)>();
+        var map = new DriverMap();
+        var calls = new Dictionary<ulong, DriverLatency>();
+        var stretches = new BlockedStretches(DriverDelays.LongUs);
+        // One pair of both clocks is enough to find the moments of the user on the axis of the trace.
+        (long Stamp, double Ms) clock = default;
 
-        // The NT Kernel Logger session can only exist once system-wide; a leftover one from a crash is replaced.
-        using var session = new TraceEventSession(KernelTraceEventParser.KernelSessionName) { StopOnDispose = true };
-        session.EnableKernelProvider(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt
-                                     | KernelTraceEventParser.Keywords.ImageLoad);
+        using var session = new TraceEventSession(SessionName) { StopOnDispose = true };
+        session.EnableKernelProvider(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt | KernelTraceEventParser.Keywords.ImageLoad);
         var kernel = session.Source.Kernel;
-        void AddImage(ImageLoadTraceData d)
+        map.Listen(kernel);
+        // Added up at once: five minutes on a busy PC are millions of calls.
+        void Call(TraceEvent e, ulong routine, double ms, bool isr)
         {
-            if (d.ProcessID != 0 && d.ProcessID != 4) return; // drivers are loaded into the System process
-            string name = Path.GetFileName(d.FileName);
-            if (name.Length == 0) return;
-            lock (modules) modules.Add(new Module(d.ImageBase, d.ImageBase + (ulong)d.ImageSize, name));
-        }
-        kernel.ImageDCStart += AddImage;
-        kernel.ImageLoad += AddImage;
-        kernel.PerfInfoDPC += d => { lock (pending) pending.Add((d.Routine, d.ElapsedTimeMSec * 1000, false)); };
-        kernel.PerfInfoThreadedDPC += d => { lock (pending) pending.Add((d.Routine, d.ElapsedTimeMSec * 1000, false)); };
-        kernel.PerfInfoTimerDPC += d => { lock (pending) pending.Add((d.Routine, d.ElapsedTimeMSec * 1000, false)); };
-        kernel.PerfInfoISR += d => { lock (pending) pending.Add((d.Routine, d.ElapsedTimeMSec * 1000, true)); };
-
-        var processing = Task.Run(() => session.Source.Process());
-        var started = DateTime.UtcNow;
-        while (DateTime.UtcNow - started < duration && !cancellation.IsCancellationRequested)
-        {
-            Thread.Sleep(250);
-            progress?.Report(Math.Min(1, (DateTime.UtcNow - started) / duration));
-        }
-        report.Seconds = (DateTime.UtcNow - started).TotalSeconds;
-        session.Stop();
-        processing.Wait(TimeSpan.FromSeconds(10));
-
-        var sorted = modules.OrderBy(m => m.Base).ToList();
-        string Resolve(ulong address)
-        {
-            int lo = 0, hi = sorted.Count - 1;
-            while (lo <= hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (address < sorted[mid].Base) hi = mid - 1;
-                else if (address >= sorted[mid].End) lo = mid + 1;
-                else return sorted[mid].Name;
-            }
-            return "unknown";
-        }
-        foreach (var (routine, us, isr) in pending)
-        {
-            string name = Resolve(routine);
-            if (!byDriver.TryGetValue(name, out var d)) byDriver[name] = d = new DriverLatency { Driver = name };
-            if (us >= Volt.Core.Analysis.DriverDelays.LongUs) d.Long++;
-            if (us >= Volt.Core.Analysis.DriverDelays.VeryLongUs) d.VeryLong++;
+            if (clock.Stamp == 0) clock = (e.TimeStampQPC, e.TimeStampRelativeMSec);
+            double us = ms * 1000, end = e.TimeStampRelativeMSec * 1000;
+            if (!calls.TryGetValue(routine, out var d)) calls[routine] = d = new();
             if (isr) { d.IsrCount++; d.IsrTotalUs += us; d.IsrMaxUs = Math.Max(d.IsrMaxUs, us); }
             else { d.DpcCount++; d.DpcTotalUs += us; d.DpcMaxUs = Math.Max(d.DpcMaxUs, us); }
+            lock (stretches) stretches.Add(e.ProcessorNumber, end - us, end, routine);
         }
+        kernel.PerfInfoDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec, false);
+        kernel.PerfInfoThreadedDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec, false);
+        kernel.PerfInfoTimerDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec, false);
+        kernel.PerfInfoISR += d => Call(d, d.Routine, d.ElapsedTimeMSec, true);
+
+        string Main(BlockedStretch s) => s.Parts.GroupBy(x => map.Of(x.Key), StringComparer.OrdinalIgnoreCase).MaxBy(g => g.Sum(x => x.Value))!.Key is { Length: > 0 } name ? name : Unknown;
+
+        var processing = Task.Run(() => session.Source.Process());
+        InsideWatch? inside = null;
+        int looked = 0, carried = 0;
+        var started = DateTime.UtcNow;
+        try
+        {
+            while (DateTime.UtcNow - started < duration && !cancellation.IsCancellationRequested)
+            {
+                Thread.Sleep(250);
+                progress?.Report(Math.Min(1, (DateTime.UtcNow - started) / duration));
+                if (inside is not null) continue;
+                List<BlockedStretch> fresh;
+                lock (stretches) { fresh = stretches.Found.GetRange(looked, stretches.Found.Count - looked); looked = stretches.Found.Count; }
+                carried += fresh.Count(s => DriverDelays.IsCarrier(Main(s)));
+                // Only now: looking a thousand times a second keeps the processor from sleeping, which on a laptop changes what is measured.
+                if (carried >= 2) try { inside = new InsideWatch(DriverDelays.LongUs / 5); // a long time may consist of several calls } catch (Exception) { carried = int.MinValue; /* the answer then says that it is not known */ }
+            }
+            report.Seconds = (DateTime.UtcNow - started).TotalSeconds;
+        }
+        finally
+        {
+            session.Stop();
+            processing.Wait(TimeSpan.FromSeconds(10));
+            if (inside is not null) report.Inside = inside.Finish();
+        }
+
+        lock (stretches) stretches.Finish();
+        var byDriver = new Dictionary<string, DriverLatency>(StringComparer.OrdinalIgnoreCase);
+        DriverLatency Driver(string name) => byDriver.TryGetValue(name, out var d) ? d : byDriver[name] = new() { Driver = name };
+        foreach (var (routine, c) in calls)
+        {
+            var d = Driver(map.Of(routine) is { Length: > 0 } name ? name : Unknown);
+            d.DpcCount += c.DpcCount; d.DpcTotalUs += c.DpcTotalUs; d.DpcMaxUs = Math.Max(d.DpcMaxUs, c.DpcMaxUs);
+            d.IsrCount += c.IsrCount; d.IsrTotalUs += c.IsrTotalUs; d.IsrMaxUs = Math.Max(d.IsrMaxUs, c.IsrMaxUs);
+            d.OwnUs += stretches.OwnUs.GetValueOrDefault(routine);
+        }
+        foreach (var s in stretches.Found)
+        {
+            var d = Driver(Main(s));
+            d.Long++;
+            if (s.LengthUs >= DriverDelays.VeryLongUs) d.VeryLong++;
+            d.StretchMaxUs = Math.Max(d.StretchMaxUs, s.LengthUs);
+            report.Delays.Add(new(s.StartUs / 1000, s.LengthUs, d.Driver));
+        }
+        if (clock.Stamp != 0 && said is not null) report.SaidMs = said().Select(x => clock.Ms + (x - clock.Stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToList();
         report.Drivers = byDriver.Values.OrderByDescending(d => d.MaxUs).ToList();
         return report;
     }
+}
+
+/// <summary>
+/// Looks a thousand times a second at what every processor does and keeps the looks that fell into a long driver call. Their stacks
+/// show which driver was at work inside a routine of Windows. Needs administrator rights.
+/// </summary>
+internal sealed class InsideWatch : IDisposable
+{
+    private const string SessionName = "Volt_Inside";
+    /// <summary>A driver call is over long before that many looks have been taken.</summary>
+    private const int Kept = 512;
+    private readonly TraceEventSession _session = new(SessionName) { StopOnDispose = true };
+    private readonly DriverMap _map = new();
+    private readonly Dictionary<int, Queue<(double Ms, ulong[] Stack)>> _looks = [];
+    private readonly List<(ulong Routine, ulong[] Stack)> _found = [];
+    private readonly Task _processing;
+    /// <summary>All looks with a stack, to tell "nobody was there" from "Windows gave nothing".</summary>
+    public long Looks { get; private set; }
+
+    public InsideWatch(double longUs)
+    {
+        try
+        {
+            _session.EnableKernelProvider(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt | KernelTraceEventParser.Keywords.ImageLoad
+                | KernelTraceEventParser.Keywords.Profile, KernelTraceEventParser.Keywords.Profile);
+            var kernel = _session.Source.Kernel;
+            _map.Listen(kernel);
+            kernel.StackWalkStack += s =>
+            {
+                Looks++;
+                if (!_looks.TryGetValue(s.ProcessorNumber, out var queue)) _looks[s.ProcessorNumber] = queue = new();
+                var stack = new ulong[Math.Min(s.FrameCount, 48)];
+                for (int i = 0; i < stack.Length; i++) stack[i] = s.InstructionPointer(i);
+                queue.Enqueue((s.EventTimeStampRelativeMSec, stack));
+                if (queue.Count > Kept) queue.Dequeue();
+            };
+            void Call(TraceEvent e, ulong routine, double ms)
+            {
+                if (ms * 1000 < longUs || !_looks.TryGetValue(e.ProcessorNumber, out var queue)) return;
+                foreach (var (at, stack) in queue) if (at >= e.TimeStampRelativeMSec - ms && at <= e.TimeStampRelativeMSec && _found.Count < 100_000) _found.Add((routine, stack));
+            }
+            kernel.PerfInfoDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec);
+            kernel.PerfInfoThreadedDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec);
+            kernel.PerfInfoTimerDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec);
+            kernel.PerfInfoISR += d => Call(d, d.Routine, d.ElapsedTimeMSec);
+            _processing = Task.Run(() => _session.Source.Process());
+        }
+        catch { _session.Dispose(); throw; }
+    }
+
+    /// <summary>For every routine's driver, who was at work inside its long calls and how often.</summary>
+    public Dictionary<string, Dictionary<string, int>> Finish()
+    {
+        var all = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
+        try { _session.Stop(); } catch (Exception) { /* somebody has ended it; what there is counts */ }
+        if (!_processing.Wait(TimeSpan.FromSeconds(10))) return all;
+        foreach (var (routine, stack) in _found)
+        {
+            string driver = _map.Of(routine);
+            if (driver.Length == 0) continue;
+            string worker = DriverDelays.Worker(stack.Select(_map.Of).ToList(), driver);
+            if (!all.TryGetValue(driver, out var by)) all[driver] = by = new(StringComparer.OrdinalIgnoreCase);
+            by[worker] = by.GetValueOrDefault(worker) + 1;
+        }
+        Dispose();
+        return all;
+    }
+
+    public void Dispose() => _session.Dispose();
 }

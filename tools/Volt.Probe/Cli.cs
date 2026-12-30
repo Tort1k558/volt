@@ -47,8 +47,22 @@ internal static class Cli
         return 0;
     }
 
+    /// <summary>Looks into all driver calls of 20 µs and more, to check on a healthy PC what otherwise happens only on a sick one.</summary>
+    private static int Inside(string[] args)
+    {
+        using var watch = new Volt.Windows.Latency.InsideWatch(20);
+        Thread.Sleep(15_000);
+        var all = watch.Finish();
+        var lines = new List<string> { $"looks={watch.Looks}" };
+        foreach (var (routine, by) in all.OrderByDescending(a => a.Value.Values.Sum()))
+            lines.Add($"{routine,-20} {string.Join(", ", by.OrderByDescending(b => b.Value).Select(b => $"{b.Key} {b.Value}"))}   behind: {Volt.Core.Analysis.DriverDelays.Behind(routine, by)}");
+        if (args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) is { } file) File.WriteAllLines(file, lines); else lines.ForEach(Console.WriteLine);
+        return 0;
+    }
+
     public static int Dpc(string[] args)
     {
+        if (args.Contains("--inside")) return Inside(args);
         var r = Volt.Windows.Latency.DpcMonitor.Measure(TimeSpan.FromSeconds(10));
         var lines = new List<string> { $"error={r.Error} seconds={r.Seconds:0.0} dpc={r.TotalDpc} isr={r.TotalIsr} maxDpc={r.MaxDpcUs:0} maxIsr={r.MaxIsrUs:0}" };
         foreach (var d in r.Drivers.Take(15))
