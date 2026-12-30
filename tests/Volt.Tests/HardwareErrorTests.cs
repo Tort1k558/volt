@@ -182,7 +182,7 @@ public class HardwareErrorTests
         foreach (string language in new[] { "en", "ru" })
         {
             var texts = Localizer.Load(language);
-            Assert.Empty(keys.Distinct().Where(k => !texts.ContainsKey(k)));
+            Assert.All(keys.Distinct(), k => Assert.True(texts.ContainsKey(k), $"{language}: {k}"));
         }
     }
 
