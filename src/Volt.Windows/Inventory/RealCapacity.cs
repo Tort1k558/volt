@@ -12,12 +12,15 @@ public sealed record CapacityResult(long Claimed, long Good, int Marks, int Fail
 /// <summary>There is something on the drive, and a forged one would destroy it.</summary>
 public sealed class NotEmptyException : IOException;
 
+/// <summary>The drive went away in the middle: pulled out, a loose contact, or the PC slept. That says nothing about its size.</summary>
+public sealed class DriveLostException : IOException;
+
 /// <summary>
 /// "1 TB" sticks that hold 32 GB take every file without a word and lose most of them. Marks all over the free space show it in
 /// minutes: the room between them is only reserved, by files that are never written. A forged drive puts what is written far
 /// behind over what lies in front, therefore only an empty one is checked.
 /// </summary>
-public static class RealCapacity
+public static partial class RealCapacity
 {
     internal const int Mark = 1 << 20;
     private const int Sector = 4096;
@@ -40,11 +43,32 @@ public static class RealCapacity
     {
         foreach (var e in new DirectoryInfo(root).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
         {
-            if (e.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || e.Name.Equals(Folder, StringComparison.OrdinalIgnoreCase)) continue;
+            if (e.Name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || IsOurs(e)) continue;
             if (!e.Name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) || e is not DirectoryInfo bin) return false;
             if (bin.EnumerateFiles("*", new EnumerationOptions { AttributesToSkip = 0, RecurseSubdirectories = true }).Any(f => !f.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))) return false;
         }
         return true;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\d{5}\.tmp$")] private static partial System.Text.RegularExpressions.Regex MarkName();
+
+    /// <summary>The folder of a check that was cut off, with nothing in it but marks.</summary>
+    private static bool IsOurs(FileSystemInfo e) => e is DirectoryInfo d && d.Name.Equals(Folder, StringComparison.OrdinalIgnoreCase) && d.EnumerateFileSystemInfos().All(f => f is FileInfo && MarkName().IsMatch(f.Name));
+
+    /// <summary>
+    /// What a check has left on a drive that was pulled out in the middle. Windows deletes the marks when they are closed, and that it
+    /// cannot do on a drive that is gone: they then fill it to the brim. 0 when there is nothing.
+    /// </summary>
+    public static long LeftBehind(string root)
+    {
+        try { return new DirectoryInfo(Path.Combine(root, Folder)) is { Exists: true } d && IsOurs(d) ? Math.Max(1, d.EnumerateFiles().Sum(f => f.Length)) : 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    /// <summary>Deletes them, and nothing else.</summary>
+    public static void CleanUp(string root)
+    {
+        if (LeftBehind(root) > 0) Directory.Delete(Path.Combine(root, Folder), true);
     }
 
     /// <param name="root">"E:\".</param>
@@ -53,7 +77,7 @@ public static class RealCapacity
     {
         string folder = Path.Combine(root, Folder);
         if (!Empty(root)) throw new NotEmptyException();
-        if (Directory.Exists(folder)) Directory.Delete(folder, true); // left behind when the drive was pulled out
+        CleanUp(root);
         Directory.CreateDirectory(folder);
         var open = new List<SafeFileHandle>();
         try
@@ -83,10 +107,11 @@ public static class RealCapacity
                 if (!more) break;
             }
             marks.Sort((a, b) => a.Place.CompareTo(b.Place));
+            bool placed = PlaceOf(marks[0].File, root) is not null;
             return Check(marks.Select(m => m.Place).ToList(), drive.TotalSize,
                 (i, data) => RandomAccess.Write(marks[i].File, data, 0),
                 (i, data) => { if (RandomAccess.Read(marks[i].File, data, 0) < data.Length) throw new IOException("The end came too early."); },
-                progress, token, between is null ? null : () => between(marks));
+                progress, token, between is null ? null : () => between(marks), () => Mounted(marks[0].File) && (!placed || PlaceOf(marks[0].File, root) is not null));
         }
         finally
         {
@@ -101,8 +126,10 @@ public static class RealCapacity
     /// Writes from the end to the beginning, so that on a forged drive the marks in front are the ones that survive, and reads all of
     /// them only then. How far everything is right is how large the drive really is.
     /// </summary>
-    internal static unsafe CapacityResult Check(IReadOnlyList<long> places, long claimed, Transfer write, Transfer read, Action<double>? progress, CancellationToken token, Action? between = null)
+    internal static unsafe CapacityResult Check(IReadOnlyList<long> places, long claimed, Transfer write, Transfer read, Action<double>? progress, CancellationToken token, Action? between = null, Func<bool>? there = null)
     {
+        // An honest stick that is pulled out fails everywhere from that moment on, and looked exactly like a forged one.
+        void StillThere() { if (there?.Invoke() == false) throw new DriveLostException(); }
         void* memory = NativeMemory.AlignedAlloc(Mark * 2, Sector); // unbuffered reading and writing wants it that way
         try
         {
@@ -113,7 +140,7 @@ public static class RealCapacity
             {
                 token.ThrowIfCancellationRequested();
                 Fill(expected, run, i);
-                try { write(i, expected); good[i] = true; } catch (IOException) { /* it says so itself */ }
+                try { write(i, expected); good[i] = true; } catch (IOException) { StillThere(); /* it says so itself */ }
                 progress?.Invoke((places.Count - i) * 0.5 / places.Count);
             }
             between?.Invoke();
@@ -124,7 +151,7 @@ public static class RealCapacity
                 {
                     Fill(expected, run, i);
                     data.Clear();
-                    try { read(i, data); good[i] = data.SequenceEqual(expected); } catch (IOException) { good[i] = false; }
+                    try { read(i, data); good[i] = data.SequenceEqual(expected); } catch (IOException) { StillThere(); good[i] = false; }
                 }
                 progress?.Invoke(0.5 + (i + 1) * 0.5 / places.Count);
             }
@@ -154,6 +181,9 @@ public static class RealCapacity
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputSize, [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
+    /// <summary>Whether the file still belongs to a drive that is there. One that was connected again has lost all its open files.</summary>
+    private static bool Mounted(SafeFileHandle file) => DeviceIoControl(file, 0x00090028, [], 0, [], 0, out _, IntPtr.Zero) || Marshal.GetLastWin32Error() is 1 or 50 or 87; // a file system that does not know the question
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetDiskFreeSpaceW(string root, out uint sectors, out uint bytes, out uint free, out uint total);
