@@ -49,7 +49,7 @@
                     <Expander Header="{i:T dpc.details}" Margin="0,0,10,12">
                         <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False" AutomationProperties.Name="{i:T dpc.details}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="{i:T dpc.col.driver}" Binding="{Binding Driver}" Width="150"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.driver}" Binding="{Binding Driver}" Width="150" MinWidth="130"/>
                                 <DataGridTextColumn Header="{i:T dpc.col.about}" Binding="{Binding About}" Width="*" MinWidth="180"/>
                                 <DataGridTextColumn Header="{i:T dpc.col.max}" Binding="{Binding Max}" Width="Auto" MinWidth="110"/>
                                 <DataGridTextColumn Header="{i:T dpc.col.long}" Binding="{Binding Long}" Width="Auto" MinWidth="110"/>

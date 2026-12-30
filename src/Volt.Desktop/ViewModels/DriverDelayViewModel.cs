@@ -50,7 +50,7 @@ public sealed class DriverDelayViewModel : PageViewModel
     public int Duration { get => _duration; set { if (value >= 0) Set(ref _duration, value); } }
 
     // ---- "now it crackled" ----
-    private readonly List<long> _said = [];
+    private readonly List<DateTime> _said = [];
     private RelayCommand? _mark;
     public RelayCommand MarkCommand => _mark ??= new RelayCommand(Mark, () => Running);
     public string SaidText { get { lock (_said) return _said.Count == 0 ? "" : Loc.F("dpc.said", _said.Count); } }
@@ -63,8 +63,8 @@ public sealed class DriverDelayViewModel : PageViewModel
         lock (_said)
         {
             // Pressed twice for the same crackle.
-            if (_said.Count > 0 && Stopwatch.GetElapsedTime(_said[^1]) < TimeSpan.FromSeconds(1)) return;
-            _said.Add(Stopwatch.GetTimestamp());
+            if (_said.Count > 0 && (DateTime.UtcNow - _said[^1]).Duration() < TimeSpan.FromSeconds(1)) return;
+            _said.Add(DateTime.UtcNow);
         }
         Raise(nameof(SaidText));
     }
@@ -110,7 +110,7 @@ public sealed class DriverDelayViewModel : PageViewModel
             string about = About(Culprit) is { Length: > 0 } known ? known : Culprit, ms = (v.MaxUs / 1000).ToString("0.0", C);
             return v.Kind switch
             {
-                "elsewhere" => Loc.F("dpc.text.elsewhere", _heard.Said, _heard.Met),
+                "elsewhere" => Loc.F(_heard.Met == 0 ? "dpc.text.elsewhere.none" : "dpc.text.elsewhere", _heard.Said, _heard.Met),
                 "heard" => Loc.F("dpc.text.heard", about, _heard.ByDriver, _heard.Said, ms),
                 "busy" => Loc.F("dpc.text.busy", about, (r.Drivers.First(d => d.Driver == v.Culprit).CpuShare(r.Seconds) * 100).ToString("0", C)),
                 _ => Loc.F("dpc.text." + v.Kind, about, ms, v.Times.ToString("N0", C), r.Seconds.ToString("0", C)),

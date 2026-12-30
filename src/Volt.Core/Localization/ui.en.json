@@ -1967,8 +1967,8 @@
   "dpc.advice.other": "Update or remove the program this driver belongs to.",
   "dpc.details": "All drivers",
   "dpc.col.about": "What it is",
-  "dpc.col.max": "Longest delay, µs",
-  "dpc.col.long": "Delays over 500 µs",
+  "dpc.col.max": "Longest, µs",
+  "dpc.col.long": "Over 500 µs",
   "dpc.col.average": "Average, µs",
   "dpc.col.count": "Calls",
   "sessions.empty.auto": "Just start a game: Volt notices it, records it and shows here afterwards how it ran and what got in the way. It only has to be open or in the tray. For anything else use “Start recording”.",
@@ -3140,7 +3140,7 @@
   "dpc.running.key": "Do what usually causes it, and press the button each time it crackles or hitches. In a game or another program: Ctrl+Alt+M.",
   "dpc.mark": "It happened just now",
   "dpc.said": "Noted: {0}",
-  "dpc.kind.heard": "Culprit confirmed",
+  "dpc.kind.heard": "Matches what you noticed",
   "dpc.kind.busy": "Always busy",
   "dpc.kind.elsewhere": "Not the drivers",
   "dpc.title.heard": "{0} was there when it happened",
@@ -3148,7 +3148,7 @@
   "dpc.title.elsewhere": "It happened, but no driver was in the way",
   "dpc.text.heard": "{0}: in {1} of the {2} moments you pointed out it had held the processor just before, for up to {3} ms.",
   "dpc.text.busy": "{0}: takes {1} % of one processor core. Each call may be short, but together they slow the PC down and make sound and mouse hitch.",
-  "dpc.text.elsewhere": "You pointed out {0} moments, and only in {1} of them a driver had held the processor. Updating drivers because of such tools would hardly help.",
+  "dpc.text.elsewhere": "You pointed out {0} moments, and only in {1} of them a driver had held the processor before. Updating drivers would hardly help.",
   "dpc.behind": "Other tools would name {0} here. That is a part of Windows which works for other drivers: in {1} % of the looks into its long calls {2} was at work.",
   "dpc.behind.unknown": "{0} is a part of Windows that works for other drivers. Which one is behind it could not be seen this time; a longer measurement may show it.",
   "dpc.heard": "Of the {0} moments you pointed out, a driver had held the processor before {1}.",
@@ -3159,5 +3159,6 @@
   "dpc.sound.usb": "Your sound device hangs on USB: plug it directly into the PC, without a hub, and try another port.",
   "dpc.battery": "Measured on battery: power saving makes every driver slower. Plug in the charger and measure again before you change anything.",
   "dpc.before": "Measured before, on {0}: {1} delays over 0.5 ms per minute. Now: {2}.",
-  "dpc.advice.again": "Then measure again in the same way: Volt shows both results."
+  "dpc.advice.again": "Then measure again in the same way: Volt shows both results.",
+  "dpc.text.elsewhere.none": "You pointed out {0} moments, and in none of them a driver had held the processor before. Updating drivers would hardly help."
 }

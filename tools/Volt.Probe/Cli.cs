@@ -63,12 +63,20 @@ internal static class Cli
     public static int Dpc(string[] args)
     {
         if (args.Contains("--inside")) return Inside(args);
-        var r = Volt.Windows.Latency.DpcMonitor.Measure(TimeSpan.FromSeconds(10));
+        // "--low": 40 µs count as long, so that a healthy PC goes the whole way of a sick one; two moments are pointed out.
+        bool low = args.Contains("--low");
+        var begun = DateTime.UtcNow;
+        var r = low ? Volt.Windows.Latency.DpcMonitor.Measure(TimeSpan.FromSeconds(20), said: () => [begun.AddSeconds(6), begun.AddSeconds(14)], longUs: 40) : Volt.Windows.Latency.DpcMonitor.Measure(TimeSpan.FromSeconds(10));
         var lines = new List<string> { $"error={r.Error} seconds={r.Seconds:0.0} dpc={r.TotalDpc} isr={r.TotalIsr} maxDpc={r.MaxDpcUs:0} maxIsr={r.MaxIsrUs:0}" };
         foreach (var d in r.Drivers.Take(15))
             lines.Add($"{d.Driver,-24} dpc {d.DpcCount,7} max {d.DpcMaxUs,7:0.0} us  isr {d.IsrCount,7} max {d.IsrMaxUs,7:0.0} us  cpu {d.CpuShare(r.Seconds) * 100:0.000}%");
+        if (low)
+        {
+            lines.Add($"long delays {r.Delays.Count}, pointed out at {string.Join(" and ", r.SaidMs.Select(ms => $"{ms:0} ms"))} of the trace, matched {Volt.Core.Analysis.DriverDelays.Match(r.SaidMs, r.Delays, r.Seconds)}");
+            foreach (var (routine, by) in r.Inside) lines.Add($"inside {routine}: {string.Join(", ", by.OrderByDescending(b => b.Value).Take(4).Select(b => $"{b.Key} {b.Value}"))}, behind it {Volt.Core.Analysis.DriverDelays.Behind(routine, by)}");
+        }
         foreach (var l in lines) Console.WriteLine(l);
-        if (args.Length > 0) File.WriteAllLines(args[0], lines);
+        if (args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) is { } file) File.WriteAllLines(file, lines);
         return 0;
     }
 

@@ -96,17 +96,18 @@ public sealed class DpcMonitor
 
     public static bool IsSupported => TraceEventSession.IsElevated() == true;
 
-    /// <param name="said">Moments in which the user noticed something (Stopwatch time stamps); read at the end.</param>
-    public static DpcReport Measure(TimeSpan duration, CancellationToken cancellation = default, IProgress<double>? progress = null, Func<IReadOnlyList<long>>? said = null)
+    /// <param name="said">Moments in which the user noticed something ; read at the end.</param>
+    /// <param name="longUs">What counts as long; lower for a check on a healthy PC.</param>
+    public static DpcReport Measure(TimeSpan duration, CancellationToken cancellation = default, IProgress<double>? progress = null, Func<IReadOnlyList<DateTime>>? said = null, double longUs = DriverDelays.LongUs)
     {
         var report = new DpcReport();
         if (TraceEventSession.IsElevated() != true) { report.Error = "admin"; return report; }
 
         var map = new DriverMap();
         var calls = new Dictionary<ulong, DriverLatency>();
-        var stretches = new BlockedStretches(DriverDelays.LongUs);
+        var stretches = new BlockedStretches(longUs);
         // One pair of both clocks is enough to find the moments of the user on the axis of the trace.
-        (long Stamp, double Ms) clock = default;
+        (DateTime Utc, double Ms) clock = default;
 
         using var session = new TraceEventSession(SessionName) { StopOnDispose = true };
         session.EnableKernelProvider(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt | KernelTraceEventParser.Keywords.ImageLoad);
@@ -115,7 +116,7 @@ public sealed class DpcMonitor
         // Added up at once: five minutes on a busy PC are millions of calls.
         void Call(TraceEvent e, ulong routine, double ms, bool isr)
         {
-            if (clock.Stamp == 0) clock = (e.TimeStampQPC, e.TimeStampRelativeMSec);
+            if (clock.Utc == default) clock = (e.TimeStamp.ToUniversalTime(), e.TimeStampRelativeMSec);
             double us = ms * 1000, end = e.TimeStampRelativeMSec * 1000;
             if (!calls.TryGetValue(routine, out var d)) calls[routine] = d = new();
             if (isr) { d.IsrCount++; d.IsrTotalUs += us; d.IsrMaxUs = Math.Max(d.IsrMaxUs, us); }
@@ -146,7 +147,7 @@ public sealed class DpcMonitor
                 // Only now: looking a thousand times a second keeps the processor from sleeping, which on a laptop changes what is measured.
                 if (carried < 2) continue;
                 // A long time may consist of several calls, so shorter ones are looked into as well.
-                try { inside = new InsideWatch(DriverDelays.LongUs / 5); }
+                try { inside = new InsideWatch(longUs / 5); }
                 catch (Exception) { carried = int.MinValue; /* the answer then says that it is not known */ }
             }
             report.Seconds = (DateTime.UtcNow - started).TotalSeconds;
@@ -172,11 +173,11 @@ public sealed class DpcMonitor
         {
             var d = Driver(Main(s));
             d.Long++;
-            if (s.LengthUs >= DriverDelays.VeryLongUs) d.VeryLong++;
+            if (s.LengthUs >= longUs * DriverDelays.VeryLongUs / DriverDelays.LongUs) d.VeryLong++;
             d.StretchMaxUs = Math.Max(d.StretchMaxUs, s.LengthUs);
             report.Delays.Add(new(s.StartUs / 1000, s.LengthUs, d.Driver));
         }
-        if (clock.Stamp != 0 && said is not null) report.SaidMs = said().Select(x => clock.Ms + (x - clock.Stamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToList();
+        if (clock.Utc != default && said is not null) report.SaidMs = said().Select(x => clock.Ms + (x - clock.Utc).TotalMilliseconds).ToList();
         report.Drivers = byDriver.Values.OrderByDescending(d => d.MaxUs).ToList();
         return report;
     }
