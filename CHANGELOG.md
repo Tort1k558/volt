@@ -3,10 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.30] — 2026-12-30
 
 ### Added
-- Volt has a [website](https://tort1k558.github.io/volt/) with short guides for eight common PC problems, in English and Russian. They help without Volt too.
+- Volt has a [website](https://tort1k558.github.io/volt/) with short guides for twelve common PC problems, in English and Russian. They help without Volt too.
 - Home, "Nobody hears me": finds where your voice gets lost: privacy settings, a muted, disabled or wrong microphone, or a program that listens to another one. Volt listens for five seconds, looks at the loudness only and stores nothing.
 - Internet trouble: names a proxy that no longer answers, often left behind by a VPN. Before, Volt could call such a connection fine.
 - All checks: a Windows update that fails again and again, with the cause when its error code has a known one.
@@ -26,6 +26,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - All checks: why documents hang in the print queue.
 
 ### Fixed
+- Privacy: the PC report and the copied or saved "My PC" could contain names of Bluetooth devices that are no longer paired, for example headphones called after their owner. Such lines stay on the PC now.
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
 - Recovery by content: music in an MP4 container that is marked like a film is called ".m4a" and listed as music.
 - Memory: two modules in newer Intel PCs were called single-channel, and on many AMD boards the channels were not recognised.
@@ -34,11 +35,29 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Crashes: the hint to test the memory no longer appears for programs with faults of their own.
 - Deleting a recording could hit another one that was opened while the question was on the screen.
 - A test run is not lost when the game closes first.
+- Home: the tick of "No problems found" stands on green and not on amber.
 - Small windows: buttons move below their text instead of squeezing it into a column of letters, and Disks is no longer empty after Refresh.
 
 ### Changed
 - One look for empty pages, fold-outs, lists and tables; titles stay in place; Settings are shorter and plainer.
 - Windows settings: the print spooler setting is gone; on Windows 11 it changed nothing. Whoever has applied it can still undo it.
+
+### Tested
+- Everything new was tried with made-up data or on servers without real hardware: a virtual sound cable, a dead proxy address, update errors written into the log, paused and unreachable printers, a test game with the real PresentMon, four real crash dumps with hardware errors from public reports.
+- An independent review before the release tried to break the new parts; the two faults that mattered are repaired. Known: with two graphics cards of the same name My PC shows the notes of both on each.
+- Recordings of beta.29 open in this version, and new ones in beta.29.
+- Not tested: a real microphone or headset, a real game with the new key, NVIDIA cards, laptops, real printers and iPhone backups.
+
+### По-русски
+- **Главная:** «Меня не слышно» находит, где теряется голос. Volt называет мёртвый прокси после VPN, обновление Windows, которое раз за разом не ставится, и причину, по которой застряла печать.
+- **Мой ПК:** о каждой части видно, исправна ли она и на полной ли скорости. Температура оценивается по пределу именно вашего процессора или карты NVIDIA. У датчиков понятные названия.
+- **Игры:** Ctrl+Alt+B начинает и заканчивает тестовый прогон, итог виден прямо в оверлее. «Сравнение» сначала говорит, что лучше. Результат копируется картинкой, а незамеченную игру можно выбрать одним щелчком.
+- **Сбои:** план для ПК, который гаснет или зависает без синего экрана. Процессор больше не виноват по умолчанию: видно, какое устройство сообщило об ошибке. Вылеты программ объяснены.
+- **Место на диске:** у каждой крупной вещи написано, можно ли её убрать.
+- **Интерфейс:** единый вид страниц, маленькое окно больше не ломает текст, настройки короче.
+- **Личное:** в отчёт о ПК могли попасть имена Bluetooth-устройств, которые уже не подключены. Теперь они остаются на вашем ПК.
+- **Исправлено:** удаление записи могло задеть другую, открывшуюся, пока на экране был вопрос; две планки памяти в новых ПК с Intel назывались одноканальными.
+- У Volt появился [сайт](https://tort1k558.github.io/volt/ru/) с инструкциями по двенадцати частым проблемам ПК.
 
 ## [1.0.0-beta.29] — 2026-12-30
 

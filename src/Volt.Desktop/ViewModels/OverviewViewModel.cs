@@ -100,7 +100,8 @@ public sealed class OverviewViewModel : PageViewModel
     public string StatusTitle => Loc.T(StatusKind == "attention" ? "overview.attention.title" : "home." + StatusKind);
     public string StatusGlyph => StatusKind switch { "fine" => "\uE73E", "attention" => "\uE7BA", "checking" => "\uE895", _ => "\uE9CE" };
     public string StatusBrush => StatusKind switch { "fine" => "OkBrush", "attention" => "WarningBrush", _ => "MutedTextBrush" };
-    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush) }) Raise(p); }
+    public string StatusBack => StatusKind switch { "fine" => "OkBgBrush", "attention" => "WarnBgBrush", _ => "NeutralBgBrush" };
+    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
 
@@ -115,6 +116,7 @@ public sealed class OverviewViewModel : PageViewModel
     /// </summary>
     public async Task CheckAttentionAsync()
     {
+        if (Services.Example) { _checked = true; RaiseStatus(); return; }
         try
         {
             var snapshot = await Task.Run(Services.SnapshotNow);

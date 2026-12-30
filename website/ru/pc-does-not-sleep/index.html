@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ПК не засыпает или просыпается сам: кто виноват | Volt</title>
+  <meta name="description" content="Компьютер с Windows 11 не уходит в сон или сам включается ночью? Как найти программу, таймер, сетевую карту или мышь, которые мешают, и что сделать.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/pc-does-not-sleep/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/pc-does-not-sleep/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/pc-does-not-sleep/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/pc-does-not-sleep/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="ПК не засыпает или просыпается сам: кто виноват | Volt">
+  <meta property="og:description" content="Компьютер с Windows 11 не уходит в сон или сам включается ночью? Как найти программу, таймер, сетевую карту или мышь, которые мешают, и что сделать.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/pc-does-not-sleep/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../pc-does-not-sleep/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>ПК не засыпает или просыпается сам</h1>
+<p class="lead">Windows знает, кто не даёт компьютеру уснуть и кто его разбудил, просто сама об этом не говорит. Узнать помогут две команды.</p>
+<h2>Не засыпает</h2>
+<ol class="steps">
+  <li><b>Закройте то, что играет или качает</b>Фильмы, музыка, загрузки и звонки не дают уснуть нарочно. Хватит и забытой вкладки браузера.</li>
+  <li><b>Спросите Windows</b>Откройте терминал от имени администратора и введите <code>powercfg /requests</code>. Смотрите разделы DISPLAY, SYSTEM и AWAYMODE: названная там программа или драйвер и не даёт уснуть.</li>
+  <li><b>Закройте эту программу</b>Если названо звуковое устройство, найдите программу, которая его ещё занимает.</li>
+  <li><b>Проверьте время</b>«Параметры», «Система», «Питание»: не стоит ли для сна «Никогда»?</li>
+</ol>
+<h2>Просыпается сам</h2>
+<p>Сразу после этого введите в терминале <code>powercfg /lastwake</code>. Команда покажет, что разбудило ПК в последний раз.</p>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Кто будит</th><th scope="col">Как запретить</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Таймер: обновления, резервные копии</th><td>«Панель управления», «Электропитание», «Настройка схемы», «Изменить дополнительные параметры», «Сон», «Разрешить таймеры пробуждения»: отключите. Обновления тогда подождут, пока вы сами включите ПК.</td></tr>
+    <tr><th scope="row">Сетевая карта</th><td>«Диспетчер устройств», ваша сетевая карта, «Управление электропитанием»: разрешите будить ПК только «магическим пакетом» или запретите совсем.</td></tr>
+    <tr><th scope="row">Мышь, сразу после засыпания</th><td>Ей хватает лёгкого движения. «Диспетчер устройств», «Мыши», ваша мышь, «Управление электропитанием»: запретите ей будить компьютер. Клавиатура и кнопка питания по-прежнему смогут.</td></tr>
+  </tbody>
+</table></div>
+<h2>Утром все программы закрыты?</h2>
+<p>Значит, ПК не проснулся, а загрузился заново. После обновления это нормально: задайте период активности в дополнительных параметрах Центра обновления. Если обновления не было, Windows могла не выйти из гибернации. Обновите BIOS и драйвер накопителя или отключите гибернацию.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt прочитает это за вас</h2>
+<p>Запустите Volt от имени администратора и откройте на Главной «Все проверки». Volt назовёт программу или драйвер, которые прямо сейчас не дают ПК уснуть. Назовёт он и таймер, сетевую карту или устройство, если они будили ПК хотя бы трижды за две недели, и скажет, как это прекратить.</p>
+<p class="caption">О том, что разбудило ПК всего раз или два, Volt не говорит: это может быть случайностью.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../blue-screen/">Синий экран, ПК гаснет</a></li>
+  <li><a href="../slow-pc/">ПК тормозит</a></li>
+  <li><a href="../overheating/">Греется или шумит</a></li>
+  <li><a href="../windows-update-fails/">Не ставится обновление</a></li>
+  <li><a href="../#problems">Все проблемы</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>

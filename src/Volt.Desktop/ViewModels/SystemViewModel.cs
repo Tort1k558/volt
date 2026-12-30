@@ -121,6 +121,13 @@ public sealed partial class SystemViewModel : PageViewModel
     internal static bool IsGone(Volt.Core.Analysis.ConfigChange change, ConfigSnapshot now) =>
         change.Category == "driver" && !now.Drivers.Any(d => d.Split('|')[0] == change.Item);
 
+    /// <summary>
+    /// A driver that has gone. Headphones and phones are called after their owner, and only the names of those still paired are known and
+    /// can be cut out; so the names of former ones stay on this PC.
+    /// </summary>
+    internal static bool IsGone(Volt.Core.Analysis.ConfigChange change, ConfigSnapshot now) =>
+        change.Category == "driver" && !now.Drivers.Any(d => d.Split('|')[0] == change.Item);
+
     /// <summary>What changed in the PC over time: differences between stored configurations, newest first, and Windows updates.</summary>
     private InfoSection BuildHistory()
     {

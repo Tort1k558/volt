@@ -58,7 +58,7 @@
             <!-- PC status: problems as chips; limited sensor access is one of them, not a separate banner -->
             <Border Style="{StaticResource Card}" Padding="16,12">
                 <DockPanel>
-                    <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{DynamicResource BannerBrush}" VerticalAlignment="Top" Margin="0,2,14,0">
+                    <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="20" Background="{Binding StatusBack, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Top" Margin="0,2,14,0">
                         <TextBlock Text="{Binding StatusGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{Binding StatusBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel>

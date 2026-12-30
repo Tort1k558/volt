@@ -8,4 +8,8 @@
   <symbol id="slow" viewBox="0 0 24 24"><path d="M4.500 17.500a9 9 0 1 1 15 0M12 13.500 8 9.500"/><circle cx="12" cy="13.500" r="1.200"/></symbol>
   <symbol id="heat" viewBox="0 0 24 24"><path d="M9.500 13.500V5.500a2.500 2.500 0 0 1 5 0v8a4.200 4.200 0 1 1-5 0zM12 9v7.500"/></symbol>
   <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v11M7.500 11l4.500 4.500L16.500 11M5 19.500h14"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="update" viewBox="0 0 24 24"><path d="M19.500 5v4.500H15M4.500 19v-4.500H9M19 9.500a7.700 7.700 0 0 0-13.800-1M5 14.500a7.700 7.700 0 0 0 13.800 1"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M19.500 14.500A8.300 8.300 0 0 1 9.500 4.500a8.300 8.300 0 1 0 10 10z"/></symbol>
 </svg>

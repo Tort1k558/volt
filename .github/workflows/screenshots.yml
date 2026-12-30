@@ -1,0 +1,38 @@
+name: Screenshots
+
+# By hand, after pages of the program have changed. Everything in the pictures is made up. Look at the result, then copy it to
+# docs/screenshots; the README and the website show it from there.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        run: |
+          pip install pillow -q
+          # Windows makes no window larger than the screen, and that of the server has 1024x768.
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          ./build/fetch-presentmon.ps1
+          dotnet publish src/Volt.Desktop -c Release -r win-x64 --self-contained -o C:\v -v q --nologo
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory C:\shots | Out-Null
+          powershell -File tools/screenshots.ps1 -Volt C:\v -Python (Get-Command python).Source -OutDir C:\shots -Log C:\shots.log
+          Get-Content C:\shots.log
+          $count = @(Get-ChildItem C:\shots -Filter *.png).Count; "$count pictures"
+          if ($count -ne 22) { exit 1 }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: C:\shots

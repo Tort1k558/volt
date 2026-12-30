@@ -123,6 +123,28 @@ public static class DemoData
         return data;
     }
 
+    /// <summary>The calm run with the two values only the start page shows, to be replayed as the sensors of a made-up PC.</summary>
+    public static SessionData Sensors()
+    {
+        var data = Create(hot: false);
+        Series Of(MetricRole role) => data.Series.First(s => s.Metric.Role == role);
+        Series Derived(MetricInfo metric, Series from, Func<double, double> value) => new() { Metric = metric, T = from.T, V = from.V.Select(value).ToArray(), S = from.S };
+        double total = Of(MetricRole.RamTotal).V[0];
+        return new SessionData
+        {
+            Info = data.Info,
+            Devices = data.Devices,
+            Series =
+            [
+                .. data.Series,
+                Derived(new("memory/physical/used", "memory", "Physical memory in use", MetricKind.Data, Units.Megabyte, Source, MetricRole.RamUsed), Of(MetricRole.RamAvailable), v => total - v),
+                Derived(new("gpu/demo/frequency", "gpu/demo", "GPU Core", MetricKind.Frequency, Units.Megahertz, Source, MetricRole.GpuFrequency), Of(MetricRole.GpuLoad), v => v > 50 ? 2380 + v : 200 + 10 * v),
+            ],
+            FrameOffsetsMs = data.FrameOffsetsMs,
+            FrameUtcMs = data.FrameUtcMs,
+        };
+    }
+
     public static ConfigSnapshot Snapshot(DateTime takenUtc) => new()
     {
         TakenUtc = takenUtc,
