@@ -3396,7 +3396,7 @@
   "gpu.help.nvidia.start": "Let Afterburner apply settings at the start of Windows only after they have passed the GPU stress test and some evenings of games.",
   "gpu.help.amd.limit": "To tune it here, install the full Adrenalin driver, not only the one Windows brings.",
   "gpu.help.intel.limit": "Arc cards: lower the power limit in Intel Graphics Software step by step and compare recordings of a game.",
-  "gpu.what.voltage": "Lower = cooler and quieter. Too low and games or the driver crash; nothing breaks by it.",
+  "gpu.what.voltage": "Lower = cooler and quieter. Too low: games or the driver crash, and unsaved work may be lost. The card itself is not harmed.",
   "gpu.what.power": "How much electricity the card may use. Lower = cooler and a little slower. Higher needs a good power supply.",
   "gpu.what.clock": "The highest clock it may reach. More brings little speed and crashes first.",
   "gpu.what.vram": "Too high makes some cards slower without any error. Change it last.",
