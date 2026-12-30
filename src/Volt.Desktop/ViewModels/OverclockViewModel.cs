@@ -57,7 +57,7 @@ public sealed class OverclockViewModel : PageViewModel
         catch (Exception ex) { Main.ShowBanner(ex.Message, error: true); }
     }
 
-    private Dictionary<string, (double? Limit, double? Factory)> _power = [];
+    private Dictionary<string, (double? Limit, double? Factory)> _watts = [];
 
     private void ShowCards(IReadOnlyList<GpuFacts> facts)
     {
@@ -73,7 +73,7 @@ public sealed class OverclockViewModel : PageViewModel
         if (_example || !Main.SensorsReady) return;
         var hub = Services.Hub;
         var live = hub.Live.Snapshot();
-        ShowCards(hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => GpuFacts.Of(d, hub.Metrics, live, Services.Limits.Cards.TryGetValue(d.Key, out double l) ? l : null, _power.GetValueOrDefault(d.Key))).ToList());
+        ShowCards(hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => GpuFacts.Of(d, hub.Metrics, live, Services.Limits.Cards.TryGetValue(d.Key, out double l) ? l : null, _watts.GetValueOrDefault(d.Key))).ToList());
     }
 
     public override void OnTick() => ReadCards();
@@ -89,7 +89,7 @@ public sealed class OverclockViewModel : PageViewModel
         var told = await Task.Run(() => { try { return NvidiaTelemetry.Read(); } catch (Exception) { return []; } });
         static Dictionary<string, double> By(IEnumerable<DeviceInfo> cards, IEnumerable<(string, uint?)> values) => TemperatureLimits.Match(cards, values.Where(v => v.Item2 > 0).Select(v => (v.Item1, v.Item2!.Value / 1000.0)));
         var (limit, factory) = (By(awake, told.Select(t => (t.Name, t.LimitMilliwatts))), By(awake, told.Select(t => (t.Name, t.DefaultMilliwatts))));
-        _power = awake.ToDictionary(d => d.Key, d => (limit.TryGetValue(d.Key, out double a) ? a : (double?)null, factory.TryGetValue(d.Key, out double b) ? b : (double?)null));
+        _watts = awake.ToDictionary(d => d.Key, d => (limit.TryGetValue(d.Key, out double a) ? a : (double?)null, factory.TryGetValue(d.Key, out double b) ? b : (double?)null));
         ReadCards();
     }
 
