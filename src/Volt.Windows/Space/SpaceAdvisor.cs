@@ -26,11 +26,11 @@ public static class SpaceAdvisor
     {
         string system = Path.GetPathRoot(Environment.SystemDirectory)!;
         var found = new List<SpaceFinding>();
-        void AddFolder(string kind, string name, string path, string command = "")
+        void AddFolder(string kind, string name, string path, string command = "", long without = 0)
         {
             token.ThrowIfCancellationRequested();
             if (!path.StartsWith(system, StringComparison.OrdinalIgnoreCase) || FolderMover.IsLink(path)) return;
-            long bytes = DiskUsage.Measure(path, token);
+            long bytes = DiskUsage.Measure(path, token) - without;
             if (bytes >= Minimum) found.Add(new(kind, name, path, bytes, Command: command, Obstacle: kind is "models" or "phone" ? FolderMover.Obstacle(path) : ""));
         }
 
@@ -50,8 +50,10 @@ public static class SpaceAdvisor
         }
         foreach (string library in SteamLibraries())
         {
-            AddFolder("steam", "", Path.Combine(library, "steamapps", "common"));
+            int before = found.Count;
             foreach (string game in LeftGames(Path.Combine(library, "steamapps"))) AddFolder("leftgame", Path.GetFileName(game), game);
+            // What stands on a line of its own is not counted a second time.
+            AddFolder("steam", "", Path.Combine(library, "steamapps", "common"), without: found.Skip(before).Sum(f => f.Bytes));
         }
         foreach (string backup in PhoneBackups()) AddFolder("phone", "iPhone", backup);
         AddFolder("oldwindows", "", Path.Combine(system, "Windows.old"));
