@@ -57,7 +57,19 @@ public sealed unsafe class AmdTuning : IDisposable
         }
     }
 
-    /// <summary>Opens ADLX and selects the first AMD graphics card, or returns null (no AMD driver, older driver).</summary>
+    /// <summary>
+    /// Every newer Ryzen has a small graphics unit of its own, and the driver may list it first. It cannot be tuned, and then the real
+    /// card beside it seemed to have nothing to tune either (github.com/GPUOpen-LibrariesAndSDKs/ADLX/issues/10). -1 when there is none.
+    /// </summary>
+    internal static int Choose(IReadOnlyList<(bool Tunable, bool Discrete)> cards)
+    {
+        int best = -1, most = -1;
+        for (int i = 0; i < cards.Count; i++)
+            if ((cards[i].Tunable ? 2 : 0) + (cards[i].Discrete ? 1 : 0) is var worth && worth > most) (best, most) = (i, worth);
+        return best;
+    }
+
+    /// <summary>Opens ADLX and selects the AMD graphics card that can be tuned, or returns null (no AMD driver, older driver).</summary>
     public static AmdTuning? Open()
     {
         lock (Volt.Core.NativeGate.AmdDisplayLibrary) return OpenLocked();
@@ -75,11 +87,24 @@ public sealed unsafe class AmdTuning : IDisposable
             IntPtr list;
             if (Call(system, 1, &list) != 0 || list == IntPtr.Zero) { term(); NativeLibrary.Free(lib); return null; }
             IntPtr gpu = IntPtr.Zero;
-            uint count = ((delegate* unmanaged[Stdcall]<IntPtr, uint>)Method(list, 3))(list);
-            if (count > 0) ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Method(list, 11))(list, 0, &gpu);
-            Release(list);
+            uint count = Math.Min(((delegate* unmanaged[Stdcall]<IntPtr, uint>)Method(list, 3))(list), 16);
             IntPtr services;
-            if (gpu == IntPtr.Zero || Call(system, 8, &services) != 0) { if (gpu != IntPtr.Zero) Release(gpu); term(); NativeLibrary.Free(lib); return null; }
+            if (Call(system, 8, &services) != 0) services = IntPtr.Zero;
+            var cards = new List<(IntPtr Gpu, bool Tunable, bool Discrete)>();
+            for (uint i = 0; services != IntPtr.Zero && i < count; i++)
+            {
+                IntPtr one = IntPtr.Zero;
+                if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Method(list, 11))(list, i, &one) != 0 || one == IntPtr.Zero) continue;
+                byte tunable = 0;
+                int type = 0;
+                bool can = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, byte*, int>)Method(services, 8))(services, one, &tunable) == 0 && tunable != 0;
+                bool discrete = ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)Method(one, 5))(one, &type) == 0 && type == 2;
+                cards.Add((one, can, discrete));
+            }
+            Release(list);
+            int chosen = Choose(cards.Select(c => (c.Tunable, c.Discrete)).ToList());
+            for (int i = 0; i < cards.Count; i++) if (i == chosen) gpu = cards[i].Gpu; else Release(cards[i].Gpu);
+            if (gpu == IntPtr.Zero) { if (services != IntPtr.Zero) Release(services); term(); NativeLibrary.Free(lib); return null; }
             sbyte* name = null;
             ((delegate* unmanaged[Stdcall]<IntPtr, sbyte**, int>)Method(gpu, 7))(gpu, &name);
             return new AmdTuning(lib, system, services, gpu, name == null ? "AMD GPU" : new string(name), term);

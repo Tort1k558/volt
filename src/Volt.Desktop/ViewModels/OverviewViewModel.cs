@@ -159,6 +159,7 @@ public sealed class OverviewViewModel : PageViewModel
                     _ when i.Area == "storage" => Main.Disks,
                     "ram.slow" or "ram.single" or "ram.sameChannel" or "pagefile.off" => Main.Health,
                     "power.saver" => Main.Optimization,
+                    _ when i.Key.StartsWith("gpu.lost.", StringComparison.Ordinal) => Main.Overclock,
                     _ => Main.Health,
                 };
                 Attention.Add(new AttentionItem(row.Symbol, row.Title, target, Go(target)));

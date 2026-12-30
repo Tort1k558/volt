@@ -37,8 +37,61 @@ public sealed class BenchRow(BenchResult r, System.Globalization.CultureInfo cul
     private string Fmt(double v) => v.ToString(v >= 100 ? "0" : v >= 10 ? "0.0" : "0.00", culture);
 }
 
+public sealed record BenchPill(string Text, string Kind) : SpokenRecord;
+public sealed record BenchWhy(string Text) : SpokenRecord;
+
 public sealed class BenchmarkViewModel : PageViewModel
 {
+    // ---- faster or slower than usual, and why ----
+    private List<BenchReport> _earlier = [];
+    private BenchVerdict? _verdict;
+    public string VerdictTitle => _verdict is null ? "" : Loc.T("bench.verdict." + _verdict.Key);
+    public string VerdictText => _verdict switch
+    {
+        null => "",
+        { Runs: 0 } => Loc.T("bench.verdict.first.text"),
+        { } v => Loc.F(v.Runs < 3 ? "bench.verdict.few" : "bench.verdict.text", v.Runs),
+    };
+    public string VerdictGlyph => _verdict?.Key switch { "slower" => "\uE74B", "faster" => "\uE74A", "mixed" => "\uE8CB", "same" => "\uE73E", _ => "\uE946" };
+    public string VerdictBrush => _verdict?.Key switch { "slower" => "WarningBrush", "faster" or "same" => "OkBrush", _ => "Line0Brush" };
+    public IReadOnlyList<BenchPill> Deltas => _verdict is null ? [] : _verdict.Deltas.Select(PillOf).ToList();
+    public IReadOnlyList<BenchWhy> Why => _verdict is null ? [] : _verdict.Reasons.Select(r => new BenchWhy(Loc.F("bench.why." + r.Key, r.Args))).ToList();
+    public string WhyTitle => _verdict is null || Why.Count == 0 ? "" : Loc.T(_verdict.Key switch { "slower" or "mixed" => "bench.why.slower", "faster" => "bench.why.changed", _ => "bench.why.now" });
+
+    internal static BenchPill PillOf(BenchDelta d)
+    {
+        var c = Loc.Instance.Localizer.Culture;
+        string name = Loc.T("bench.cat." + (d.Category == BenchCategory.CpuExtended ? "cpuext" : d.Category.ToString().ToLowerInvariant()));
+        string change = d.Verdict == BenchChange.Same ? Loc.T("bench.verdict.asUsual") : (d.Change * 100).ToString("+0;−0", c) + " %";
+        return new($"{name}: {change}", d.Verdict switch { BenchChange.Slower => "warn", BenchChange.Faster => "ok", _ => "none" });
+    }
+
+    /// <summary>What others load the processor with before the first test, and which program it is most.</summary>
+    private static BenchCircumstances Around(CancellationToken token)
+    {
+        var seen = new BenchCircumstances();
+        try
+        {
+            var state = Volt.Windows.Inventory.BusyWatch.Look(TimeSpan.FromSeconds(3), token);
+            seen.BackgroundCpu = state.Cpu;
+            if (state.Programs is [var top, ..] && top.Cpu >= state.Cpu * 0.4) seen.BackgroundProgram = FreezeReport.Friendly(top.Name);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { /* then nothing is said about it */ }
+        return seen;
+    }
+
+    /// <summary>Notes the highest temperature of the processor until the run has ended.</summary>
+    private async Task WatchHeatAsync(BenchCircumstances seen, CancellationToken ended)
+    {
+        if (!Main.SensorsReady) return;
+        seen.CpuLimit = (await Services.LimitsAsync()).Cpu;
+        while (!ended.IsCancellationRequested)
+        {
+            if (Services.CpuTemperature() is { } t && !(t <= seen.CpuMax)) seen.CpuMax = t;
+            try { await Task.Delay(1000, ended); } catch (OperationCanceledException) { return; }
+        }
+    }
+
     public const string RunKind = "benchmark";
     private CancellationTokenSource? _cts;
     private bool _running;
@@ -89,11 +142,28 @@ public sealed class BenchmarkViewModel : PageViewModel
     /// <summary>Before the first result the button stands in the middle of the page.</summary>
     public bool CanRepeat => HasReport && !Running;
     /// <summary>Made-up results for design checks.</summary>
-    public void ShowExample() => Show(new BenchReport
+    public void ShowExample()
+    {
+        var now = Example();
+        BenchReport Before(int days, double factor)
+        {
+            var r = Example();
+            r.StartedUtc = now.StartedUtc.AddDays(-days);
+            foreach (var t in r.Results) t.Median *= t.Category == BenchCategory.Memory ? (t.HigherIsBetter ? 1.21 : 0.83) * factor : factor;
+            r.Snapshot = new() { RamModules = [new() { ConfiguredSpeed = 3600, CapacityBytes = 16L << 30 }] };
+            return r;
+        }
+        now.Snapshot = new() { RamModules = [new() { ConfiguredSpeed = 2133, CapacityBytes = 16L << 30 }] };
+        now.Circumstances = new() { BackgroundCpu = 14, BackgroundProgram = "OneDrive" };
+        _earlier = [Before(1, 1.01), Before(8, 0.99), Before(20, 1), Before(40, 1.02)];
+        Show(now);
+    }
+
+    private static BenchReport Example() => new()
     {
         StartedUtc = DateTime.UtcNow, DurationSeconds = 151,
-        Results = BenchScore.Reference.Select((x, i) => new BenchResult { Id = x.Key, Unit = "MB/s", Median = x.Value * (0.7 + i % 7 * 0.1), Min = x.Value * 0.7, Max = x.Value * 1.3, Spread = 0.02 + i % 3 * 0.01, Samples = [1], Error = i == 3 ? "Example error" : null }).ToList(),
-    });
+        Results = BenchScore.Reference.Select((x, i) => new BenchResult { Id = x.Key, Category = BenchScore.CategoryOf(x.Key), HigherIsBetter = !x.Key.EndsWith("latency", StringComparison.Ordinal), Unit = "MB/s", Median = x.Value * (0.7 + i % 7 * 0.1), Min = x.Value * 0.7, Max = x.Value * 1.3, Spread = 0.02 + i % 3 * 0.01, Samples = [1], Error = i == 3 ? "Example error" : null }).ToList(),
+    };
     public BenchReport? Report => _report;
     private CommunityPanel? _community;
     public CommunityPanel Community => _community ??= new CommunityPanel(this);
@@ -101,6 +171,7 @@ public sealed class BenchmarkViewModel : PageViewModel
     public string ScoreCpu => Score(_report?.Scores.Cpu);
     public string ScoreMemory => Score(_report?.Scores.Memory);
     public string ScoreCache => Score(_report?.Scores.Cache);
+    public string ScoreInfo => _report is null ? "" : Loc.F("bench.scoreInfo", _report.StartedUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture));
     public string ReportInfo => _report is null ? "" : Loc.F("bench.reportInfo",
         _report.StartedUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), _report.DurationSeconds.ToString("0", Loc.Instance.Localizer.Culture),
         _report.Runtime, _report.LogicalProcessors, _report.VectorBits, _report.MethodVersion) + (_report.Cancelled ? " · " + Loc.T("bench.cancelled") : "");
@@ -128,10 +199,10 @@ public sealed class BenchmarkViewModel : PageViewModel
     /// <summary>Overall and CPU scores of the saved runs with the current score formula, oldest first.</summary>
     private void BuildTrend()
     {
-        var points = History.Reverse()
-            .Select(r => { try { return JsonSerializer.Deserialize<BenchReport>(r.Json); } catch (Exception) { return null; } })
+        _earlier = History.Select(r => { try { return JsonSerializer.Deserialize<BenchReport>(r.Json); } catch (Exception) { return null; } }).OfType<BenchReport>().ToList();
+        var points = Enumerable.Reverse(_earlier)
             .Where(r => r?.Scores is { Overall: not null } s && s.FormulaVersion == BenchScore.FormulaVersion)
-            .Select(r => (Overall: r!.Scores.Overall!.Value, Cpu: r.Scores.Cpu ?? double.NaN))
+            .Select(r => (Overall: r.Scores.Overall!.Value, Cpu: r.Scores.Cpu ?? double.NaN))
             .ToList();
         TrendOverall = points.Count > 0 ? points.Select(p => p.Overall).ToArray() : null;
         TrendCpu = points.Count > 0 && points.All(p => !double.IsNaN(p.Cpu)) ? points.Select(p => p.Cpu).ToArray() : null;
@@ -188,7 +259,15 @@ public sealed class BenchmarkViewModel : PageViewModel
                 Progress = p.Run == 0 ? Loc.F("bench.preparing", p.Index + 1, p.Count, name) : Loc.F("bench.running", p.Index + 1, p.Count, name, p.Run, p.Runs);
                 ProgressValue = (p.Index + (double)p.Run / (p.Runs + 1)) / p.Count * 100;
             });
-            var report = await Task.Run(() => BenchRunner.Run(tests, context, progress));
+            Progress = Loc.T("bench.looking");
+            var token = _cts.Token;
+            var seen = await Task.Run(() => Around(token));
+            using var ended = new CancellationTokenSource();
+            var heat = WatchHeatAsync(seen, ended.Token);
+            BenchReport report;
+            try { report = await Task.Run(() => BenchRunner.Run(tests, context, progress)); }
+            finally { ended.Cancel(); await heat; }
+            report.Circumstances = seen;
             report.AppVersion = AppServices.AppVersion;
             report.Snapshot = await Task.Run(Services.SnapshotNow);
             Show(report);
@@ -217,6 +296,7 @@ public sealed class BenchmarkViewModel : PageViewModel
     private void Show(BenchReport? report)
     {
         _report = report;
+        _verdict = report is { Results.Count: > 0 } ? BenchCompare.Of(report, _earlier) : null;
         Rows.Clear();
         if (report is not null)
             foreach (var r in report.Results) Rows.Add(new BenchRow(r, Loc.Instance.Localizer.Culture));
@@ -225,7 +305,8 @@ public sealed class BenchmarkViewModel : PageViewModel
 
     private void RaiseReport()
     {
-        foreach (string p in new[] { nameof(HasReport), nameof(CanRepeat), nameof(ScoreOverall), nameof(ScoreCpu), nameof(ScoreMemory), nameof(ScoreCache), nameof(ScoreGpu), nameof(ScoreCpuExtended), nameof(ReportInfo) })
+        foreach (string p in new[] { nameof(HasReport), nameof(CanRepeat), nameof(ScoreOverall), nameof(ScoreCpu), nameof(ScoreMemory), nameof(ScoreCache), nameof(ScoreGpu), nameof(ScoreCpuExtended), nameof(ReportInfo), nameof(ScoreInfo),
+            nameof(VerdictTitle), nameof(VerdictText), nameof(VerdictGlyph), nameof(VerdictBrush), nameof(Deltas), nameof(Why), nameof(WhyTitle) })
             Raise(p);
     }
 
@@ -234,8 +315,16 @@ public sealed class BenchmarkViewModel : PageViewModel
         if (_report is null) return;
         var dialog = new SaveFileDialog { Filter = "JSON|*.json", FileName = $"volt-benchmark-{_report.StartedUtc.ToLocalTime():yyyyMMdd-HHmm}.json" };
         if (dialog.ShowDialog() != true) return;
-        File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(_report, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+        File.WriteAllText(dialog.FileName, ForExport(_report), new UTF8Encoding(false));
         Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+    }
+
+    /// <summary>Which programs run on a PC is nobody else's business.</summary>
+    internal static string ForExport(BenchReport report)
+    {
+        var copy = JsonSerializer.Deserialize<BenchReport>(JsonSerializer.Serialize(report))!;
+        if (copy.Circumstances is { } c) c.BackgroundProgram = "";
+        return JsonSerializer.Serialize(copy, new JsonSerializerOptions { WriteIndented = true });
     }
 
     private void DeleteHistory()
