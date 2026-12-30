@@ -238,11 +238,22 @@ if (!reportOnly)
                     {
                         await _main.StartRecordingAsync("Snapshot check");
                         await Task.Delay(seconds * 1000);
+                        // "--snapshot-testrun": two test runs as with the key, what was said about them goes into testrun.txt.
+                        if (e.Args.Contains("--snapshot-testrun"))
+                            for (int run = 0; run < 2; run++)
+                            {
+                                _main.ToggleRun();
+                                await Task.Delay(12_000);
+                                _main.ToggleRun();
+                                await Task.Delay(7000);
+                                File.AppendAllText(Path.Combine(snapshotDir, "testrun.txt"), _services.RunResult.Text + "\n");
+                            }
                         await _main.StopRecordingAsync();
                     }
                     foreach (string p in pages)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
+                        if (p == "compare" && e.Args.Contains("--snapshot-testrun")) _main.Sessions.CompareRunsCommand.Execute(null);
                         // "--snapshot-opt=<n>": tab of Windows settings.
                         if (p == "optimization" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-opt=", StringComparison.Ordinal))?[15..], out int optTab)) _main.Optimization.SelectedTab = optTab;
                         // "--snapshot-freeze": the real recorder on whatever window is in front.
@@ -394,6 +405,9 @@ if (!reportOnly)
                         // "--snapshot-fit": words that do not fit go into fit.txt.
                         if (e.Args.Contains("--snapshot-fit")) File.AppendAllLines(Path.Combine(snapshotDir, "fit.txt"), Infrastructure.CutText.Find(window).Append($"texts {Infrastructure.CutText.Count(window)}").Select(line => $"{p}: {line}"));
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
+                        // "--snapshot-picture": what "Copy as picture" would put on the clipboard.
+                        if (e.Args.Contains("--snapshot-picture") && (p == "sessions" ? _main.Sessions.Picture() : p == "compare" ? _main.Compare.Picture() : null) is { } picture)
+                            Controls.ResultPicture.Save(picture, Path.Combine(snapshotDir, p + "-picture.png"));
                         if (update)
                         {
                             await _main.Update.InstallAsync();
