@@ -1,0 +1,48 @@
+name: Winget package
+
+# Checks the manifests in packaging/winget and installs from them. Nothing is submitted to microsoft/winget-pkgs.
+on:
+  pull_request:
+    paths:
+      - packaging/winget/**
+      - .github/workflows/winget.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The manifests belong to a real release
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String packaging/winget/Tort1k558.Volt.yaml -Pattern '^PackageVersion: (.+)$').Matches[0].Groups[1].Value
+          python packaging/winget/fill.py $version
+          if ($LASTEXITCODE) { exit 1 }
+          git diff --exit-code -- packaging/winget
+      - name: Validate, install, start, uninstall
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory C:\m | Out-Null; Copy-Item packaging/winget/*.yaml C:\m
+          winget --version
+          winget validate --manifest C:\m --disable-interactivity
+          if ($LASTEXITCODE) { "validate ended with $LASTEXITCODE"; exit 1 }
+          winget settings --enable LocalManifestFiles | Out-Null
+          winget install --manifest C:\m --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { "install ended with $LASTEXITCODE"; exit 1 }
+          # A new terminal would find it like this.
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          $exe = (Get-Command Volt.exe -ErrorAction Stop).Source; "starts from $exe"; Get-ChildItem (Split-Path $exe) | Format-Table Name, Length, LinkType
+          if (-not (Get-ChildItem (Split-Path $exe) -Recurse -Filter PresentMon*.exe)) { 'its other files are not beside it'; exit 1 }
+          $env:VOLT_NO_ELEVATE = '1'
+          $p = Start-Process Volt.exe -ArgumentList '--snapshot=C:\shot', '--snapshot-pages=settings', '--snapshot-wait=3000', '--lang=en' -PassThru
+          if (-not $p.WaitForExit(120000) -or -not (Test-Path C:\shot\settings.png)) { 'Volt did not start'; exit 1 }
+          winget uninstall --manifest C:\m --disable-interactivity
+          if ($LASTEXITCODE -or (Test-Path $exe)) { "uninstall ended with $LASTEXITCODE"; exit 1 }
+          exit 0

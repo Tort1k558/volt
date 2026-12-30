@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+
+PackageIdentifier: Tort1k558.Volt
+PackageVersion: 1.0.0-beta.29
+PackageLocale: en-US
+Publisher: Tort1k558
+PublisherUrl: https://github.com/Tort1k558
+PublisherSupportUrl: https://github.com/Tort1k558/volt/issues
+PackageName: Volt
+PackageUrl: https://tort1k558.github.io/volt/
+License: MPL-2.0
+LicenseUrl: https://github.com/Tort1k558/volt/blob/main/LICENSE
+ShortDescription: Finds out why a Windows 11 PC stutters, crashes, overheats or loses files.
+Description: |-
+  Volt records what happens on the PC, points at the likely cause and says what to do next: stutters in games, blue screens, heat, sound, network, disk space and deleted files. It also says what it cannot prove.
+  This is a beta version. Volt asks for administrator rights, because some sensors and checks need them; without them the rest works. The processor temperature needs the separate PawnIO driver.
+Tags:
+- benchmark
+- blue-screen
+- diagnostics
+- disk-usage
+- file-recovery
+- fps
+- hardware-monitoring
+- memory-test
+- sensors
+- stress-test
+ReleaseNotesUrl: https://github.com/Tort1k558/volt/releases/tag/v1.0.0-beta.29
+Documentations:
+- DocumentLabel: Guide
+  DocumentUrl: https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md
+ManifestType: defaultLocale
+ManifestVersion: 1.12.0

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Windows update keeps failing: what the error means | Volt</title>
+  <meta name="description" content="A Windows 11 update fails again and again? What 0x80070070, 0x800f081f, 0xC1900101 and other error numbers mean and what to do about each.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/windows-update-fails/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/windows-update-fails/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/windows-update-fails/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/windows-update-fails/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Windows update keeps failing: what the error means | Volt">
+  <meta property="og:description" content="A Windows 11 update fails again and again? What 0x80070070, 0x800f081f, 0xC1900101 and other error numbers mean and what to do about each.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/windows-update-fails/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/windows-update-fails/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>Windows update keeps failing</h1>
+<p class="lead">The number beside the failed update often names the cause. Once is chance. If the same update fails several times, look the number up here.</p>
+<h2>Try this first</h2>
+<ol class="steps">
+  <li><b>Restart the PC and try again</b>Do it before you open anything else.</li>
+  <li><b>Make room on the Windows drive</b>At least 20 GB should be free.</li>
+  <li><b>Switch off VPN and proxy</b>Only for the time of the update. Programs that block telemetry often block the update servers too.</li>
+  <li><b>Write down the error number</b>Settings, Windows Update. If it is not there, look in the update history.</li>
+</ol>
+<h2>What the number means</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Error</th><th scope="col">Cause and remedy</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">0x80070070</th><td>Not enough room. Free at least 20 GB on the Windows drive.</td></tr>
+    <tr><th scope="row">0x80073712, 0x80073701, 0x8007371B, 0x800F081F, 0x800F0831, 0x80070570</th><td>Files of Windows itself are damaged. Repair them as described below.</td></tr>
+    <tr><th scope="row">0x80072EE2, 0x80072EE7, 0x80072EFD, 0x80072EFE, 0x80D02002, 0x8024402C, 0x80244022</th><td>The servers of Microsoft cannot be reached. Switch off VPN, proxy and blocking programs.</td></tr>
+    <tr><th scope="row">0x80070422</th><td>The update service is switched off. Open Services and set “Windows Update” to “Manual”.</td></tr>
+    <tr><th scope="row">0xC1900101</th><td>Usually a driver does not fit, and Windows went back. Update the drivers, unplug USB devices you do not need and remove antivirus programs of other makers until the update is done.</td></tr>
+    <tr><th scope="row">0x80070020</th><td>Another program holds the files, mostly an antivirus of another maker. Restart and try again before you open anything.</td></tr>
+    <tr><th scope="row">0x80070103</th><td>Mostly harmless: this driver or a newer one is already installed. You can leave it alone.</td></tr>
+  </tbody>
+</table></div>
+<h2>Repair the files of Windows</h2>
+<p>Open the terminal as administrator and enter these two commands, one after the other. Then restart and try the update again. Your own files stay as they are.</p>
+<p><code>DISM /Online /Cleanup-Image /RestoreHealth</code></p>
+<p><code>sfc /scannow</code></p>
+<h2>Your number is not here?</h2>
+<p>Run the troubleshooter of Windows: Settings, System, Troubleshoot, Other troubleshooters, Windows Update.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt looks the number up</h2>
+<p>On the Home page open “All checks”. When the same update has failed several times in the last 30 days, Volt names it, tells how often it failed and what the number means. Volt repairs nothing here, it says what to do.</p>
+<p class="caption">If a number does not point to one certain cause, Volt says that too and does not guess.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../disk-full/">Disk is full</a></li>
+  <li><a href="../pages-do-not-open/">Pages do not open</a></li>
+  <li><a href="../blue-screen/">Blue screen, sudden shutdown</a></li>
+  <li><a href="../pc-does-not-sleep/">Does not sleep, wakes up</a></li>
+  <li><a href="../#problems">All problems</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

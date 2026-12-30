@@ -11,7 +11,7 @@ import sys
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 BASE = "https://tort1k558.github.io/volt/"
 PREFIX = urlsplit(BASE).path
@@ -81,6 +81,19 @@ class Page(HTMLParser):
 
     def handle_data(self, data):
         self._text += data
+
+
+def frame(text, address, other):
+    """Head and foot of a page with full addresses, so that those of all pages of a language can be compared."""
+    found = re.findall(r'(?s)<a class="skip".*?</a>|<header.*?</header>|<footer.*?</footer>', text)
+
+    def full(match):
+        if match[2].startswith("#"):
+            return match[0]
+        link = urljoin(address, match[2])
+        return f'{match[1]}="{"the same page in the other language" if link == other else link}"'
+
+    return [re.sub(r'\b(href|src)="([^"]*)"', full, part) for part in found]
 
 
 def assemble(root, out):
@@ -170,6 +183,23 @@ def check(out):
             wrong.append(f"{name}: og:image does not exist: {image}")
 
     real = [n for n in pages if n != "404.html"]
+    # They are written into every page. The home page of the language is the pattern.
+    for name in real:
+        russian = name.startswith("ru/")
+        home = "ru/index.html" if russian else "index.html"
+        if home not in pages:
+            continue
+        mine, pattern = (
+            frame((out / n).read_text(encoding="utf-8"), address[n], BASE + ("" if russian else "ru/") + n.removeprefix("ru/").removesuffix("index.html"))
+            for n in (name, home)
+        )
+        if len(pattern) != 3 or mine != pattern:
+            different = [part.split(">")[0] + ">" for part, wanted in zip(mine, pattern) if part != wanted]
+            wrong.append(f"{name}: head or foot differs from {home}: {', '.join(different) or 'a part is missing'}")
+        links = {urljoin(address[home], link) for link in pages[home].links}
+        if name != home and address[name] not in links:
+            wrong.append(f"{name}: {home} does not lead to it")
+
     for what in ("title", "description"):
         seen = {}
         for name in real:

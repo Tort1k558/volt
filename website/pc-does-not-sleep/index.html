@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PC does not sleep or wakes up by itself: who does it | Volt</title>
+  <meta name="description" content="Windows 11 PC does not go to sleep, or wakes up by itself at night? How to find the program, timer, network card or mouse behind it and stop it.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/pc-does-not-sleep/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/pc-does-not-sleep/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/pc-does-not-sleep/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/pc-does-not-sleep/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="PC does not sleep or wakes up by itself: who does it | Volt">
+  <meta property="og:description" content="Windows 11 PC does not go to sleep, or wakes up by itself at night? How to find the program, timer, network card or mouse behind it and stop it.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/pc-does-not-sleep/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/pc-does-not-sleep/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>The PC does not sleep, or wakes up by itself</h1>
+<p class="lead">Windows knows who keeps the PC awake and who woke it. It just does not show it by itself. Two commands bring it out.</p>
+<h2>It does not fall asleep</h2>
+<ol class="steps">
+  <li><b>Close what plays or downloads</b>Films, music, downloads and calls keep the PC awake on purpose. A forgotten browser tab is enough.</li>
+  <li><b>Ask Windows</b>Open the terminal as administrator and enter <code>powercfg /requests</code>. Look under DISPLAY, SYSTEM and AWAYMODE: the program or driver named there keeps the PC awake.</li>
+  <li><b>Close that program</b>If a sound device is named, look for the program that still uses it.</li>
+  <li><b>Check the time</b>Settings, System, Power: is sleep set to “Never”?</li>
+</ol>
+<h2>It wakes up by itself</h2>
+<p>Right after it has happened, enter <code>powercfg /lastwake</code> in the terminal. It shows what woke the PC the last time.</p>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Who wakes it</th><th scope="col">How to stop it</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">A timer: updates, backups</th><td>Control Panel, Power Options, Change plan settings, Change advanced power settings, Sleep, “Allow wake timers”: Disable. Updates then wait until you use the PC.</td></tr>
+    <tr><th scope="row">The network card</th><td>Device Manager, your network card, Power Management: allow only a “magic packet” to wake the computer, or nothing at all.</td></tr>
+    <tr><th scope="row">The mouse, right after falling asleep</th><td>A small movement is enough. Device Manager, Mice, your mouse, Power Management: do not allow it to wake the computer. The keyboard and the power button still can.</td></tr>
+  </tbody>
+</table></div>
+<h2>In the morning all programs are closed?</h2>
+<p>Then the PC did not wake up, it started anew. After an update that is normal: set your active hours in the advanced options of Windows Update. If it happens without one, Windows may have failed to come back from hibernation. Update the BIOS and the driver of the drive, or turn off hibernation.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt reads it for you</h2>
+<p>Start Volt as administrator and open “All checks” on the Home page. Volt names the program or driver that keeps the PC awake at this moment. It also names the timer, the network card or the device that has woken it at least three times in two weeks, and how to stop that.</p>
+<p class="caption">What woke the PC only once or twice is not mentioned: that may be chance.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../blue-screen/">Blue screen, sudden shutdown</a></li>
+  <li><a href="../slow-pc/">PC is slow</a></li>
+  <li><a href="../overheating/">Hot or noisy</a></li>
+  <li><a href="../windows-update-fails/">Windows update fails</a></li>
+  <li><a href="../#problems">All problems</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

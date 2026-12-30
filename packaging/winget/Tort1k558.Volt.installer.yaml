@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+
+PackageIdentifier: Tort1k558.Volt
+PackageVersion: 1.0.0-beta.29
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.22000.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: Volt.exe
+# Volt looks for its other files beside the program. Without this line winget starts it through a link in another folder.
+ArchiveBinariesDependOnPath: true
+UpgradeBehavior: uninstallPrevious
+ReleaseDate: 2026-12-30
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Tort1k558/volt/releases/download/v1.0.0-beta.29/Volt-1.0.0-beta.29-win-x64.zip
+  InstallerSha256: D251484F430C8BDDF5569E6684EE960360730806E64281CBCBA7715C02CAA78E
+ManifestType: installer
+ManifestVersion: 1.12.0

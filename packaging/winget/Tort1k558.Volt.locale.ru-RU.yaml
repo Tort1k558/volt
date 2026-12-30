@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+
+PackageIdentifier: Tort1k558.Volt
+PackageVersion: 1.0.0-beta.29
+PackageLocale: ru-RU
+Publisher: Tort1k558
+PublisherUrl: https://github.com/Tort1k558
+PublisherSupportUrl: https://github.com/Tort1k558/volt/issues
+PackageName: Volt
+PackageUrl: https://tort1k558.github.io/volt/ru/
+License: MPL-2.0
+LicenseUrl: https://github.com/Tort1k558/volt/blob/main/LICENSE
+ShortDescription: Находит, почему ПК с Windows 11 тормозит, падает, греется или теряет файлы.
+Description: |-
+  Volt записывает, что происходит с компьютером, называет вероятную причину и советует, что делать дальше: рывки в играх, синие экраны, перегрев, звук, сеть, место на диске и удалённые файлы. И прямо говорит, чего доказать не может.
+  Это бета-версия. Volt просит права администратора: они нужны части датчиков и проверок, без них работает остальное. Для температуры процессора нужен отдельный драйвер PawnIO.
+ReleaseNotesUrl: https://github.com/Tort1k558/volt/releases/tag/v1.0.0-beta.29
+Documentations:
+- DocumentLabel: Руководство
+  DocumentUrl: https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md
+ManifestType: locale
+ManifestVersion: 1.12.0
