@@ -760,6 +760,8 @@ public class RecoveryTests
 
     [Theory]
     [InlineData("WordDocument", "doc")]
+    [InlineData("WORDDOCUMENT", "doc")]
+    [InlineData("worddocument", "doc")]
     [InlineData("Workbook", "xls")]
     [InlineData("PowerPoint Document", "ppt")]
     [InlineData("__properties_version1.0", "msg")]
