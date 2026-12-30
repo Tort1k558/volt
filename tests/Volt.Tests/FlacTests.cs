@@ -78,8 +78,8 @@ public class FlacTests
         Assert.Null(FileCheck.Measure("flac", new MemoryStream(Behind(foreign, 2))));
         Assert.False(FileCheck.Complete("flac", new MemoryStream(foreign)));
         Assert.False(FileCheck.Complete("flac", new MemoryStream(file[..(file.Length / 2)])));
-        // A label behind the sound does no harm.
-        Assert.True(FileCheck.Complete("flac", new MemoryStream([.. file, .. "TAG"u8, .. new byte[125]])));
+        // A label behind the sound does no harm, but nothing is promised then.
+        Assert.Null(FileCheck.Complete("flac", new MemoryStream([.. file, .. "TAG"u8, .. new byte[125]])));
         foreach (int length in new[] { 16, 40, 60, 100 }) Assert.Null(FileCheck.Measure("flac", new MemoryStream(file[..length])));
         Assert.Contains("flac", FileCheck.Searchable);
     }

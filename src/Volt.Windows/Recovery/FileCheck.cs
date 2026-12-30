@@ -185,8 +185,8 @@ public static partial class FileCheck
         }
         if (format is "mp3" or "mpg") return Measure(format, stream) >= stream.Length * 0.99 ? true : null;
         if (format == "ogg") return Measure(format, stream) is { } end && end >= stream.Length * 0.99 ? true : HeaderFits(extension, head) == true ? false : null;
-        // Some programs hang labels behind the sound.
-        if (format == "flac") return Measure(format, stream) is { } sound ? sound >= stream.Length * 0.99 ? true : null : HeaderFits(extension, head) == true ? false : null;
+        // Whole is only what ends with its last piece of sound. Some programs hang labels behind it, but a file cut in two looks alike.
+        if (format == "flac") return Measure(format, stream) is { } sound ? sound == stream.Length ? true : null : HeaderFits(extension, head) == true ? false : null;
         if (format == "raf") return Measure(format, stream) is null ? false : null;
         if (format is null || !Structured.Contains(format)) return null;
         if (Measure(format, stream) is not { } measured) return false;
