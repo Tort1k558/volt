@@ -6,7 +6,7 @@ namespace Volt.Gpu;
 /// <summary>Read-only snapshot. NVML is optional, supplied by the display driver.</summary>
 public static class NvidiaTelemetry
 {
-    public sealed record State(string Name, uint? LimitMilliwatts, uint? DefaultMilliwatts, uint? BusBits, string? Events);
+    public sealed record State(string Name, uint? LimitMilliwatts, uint? DefaultMilliwatts, uint? BusBits, string? Events, uint? MaxCelsius = null);
     private const string Library = "nvml.dll";
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -36,6 +36,22 @@ public static class NvidiaTelemetry
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int nvmlDeviceGetCurrentClocksThrottleReasons(IntPtr device, out ulong value);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int nvmlDeviceGetTemperatureThreshold(IntPtr device, int kind, out uint value);
+
+    /// <summary>
+    /// The temperature the card is allowed to reach before its driver slows it down. Newer cards may stop telling it this way
+    /// (nvml.h says so for Ada and later); then it is not known.
+    /// </summary>
+    private static uint? Hottest(IntPtr device)
+    {
+        const int slowdown = 1, highest = 3;
+        foreach (int kind in new[] { highest, slowdown })
+            if (ReadValue(device, (IntPtr d, out uint v) => nvmlDeviceGetTemperatureThreshold(d, kind, out v)) is >= 60 and <= 115 and var limit) return limit;
+        return null;
+    }
 
     private delegate int Getter(IntPtr device, out uint value);
 
@@ -80,7 +96,7 @@ public static class NvidiaTelemetry
                     result.Add(new(Encoding.UTF8.GetString(buffer).TrimEnd('\0'),
                         ReadValue(device, nvmlDeviceGetPowerManagementLimit),
                         ReadValue(device, nvmlDeviceGetPowerManagementDefaultLimit),
-                        ReadValue(device, nvmlDeviceGetMemoryBusWidth), events));
+                        ReadValue(device, nvmlDeviceGetMemoryBusWidth), events, Hottest(device)));
                 }
             }
             finally { nvmlShutdown(); }

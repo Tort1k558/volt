@@ -16,6 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Games: a result or a comparison can be copied as one picture for a chat.
 - Crashes: hardware errors (WHEA) say whether the processor, the memory or a device on PCI Express reported them, and which device. Before, the processor was always blamed.
 - Crashes: crashes of programs explain the error and name the other program whose library it was; about 20 more stop codes are explained; drivers are called by maker and purpose.
+- Temperatures are judged by the limit of your own processor or NVIDIA card, and Sensors shows how far away it is. One number for all called a healthy Intel processor too hot and a Ryzen at its limit normal.
+- Sensors have plain names, can be chosen by kind, and Volt says which are hidden and why. Empty connectors of the board are left out.
 
 ### Fixed
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.

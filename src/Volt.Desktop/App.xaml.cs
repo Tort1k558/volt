@@ -363,6 +363,9 @@ if (!reportOnly)
                                     _main.Space.Map.Toggle(row);
                             _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
                         }
+                        // "--snapshot-noaccess": the made-up PC as somebody without administrator rights sees it.
+                        if (p == "sensors" && e.Args.Contains("--snapshot-example")) { _main.Sensors.ShowExample(access: !e.Args.Contains("--snapshot-noaccess")); if (e.Args.Contains("--snapshot-noaccess")) _main.Sensors.KindIndex = 1; }
+                        if (p == "overview" && e.Args.Contains("--snapshot-limit")) _main.Trouble.ShowHeat(new(89, 78, 95, 40, 12) { CpuLimit = 90 });
                         if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
                         // "--snapshot-section=<key>": a part of the made-up PC instead of its summary.
                         if (p == "system" && e.Args.Contains("--snapshot-example")) _main.SystemPage.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-section=", StringComparison.Ordinal))?[19..]);
