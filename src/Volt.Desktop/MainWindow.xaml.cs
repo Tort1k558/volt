@@ -120,14 +120,14 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// A key Volt takes works in no other program, and Volt sits in the tray all day. So each is taken only while it is of use:
-    /// Ctrl+Alt+M and Ctrl+Alt+B while recording and Ctrl+Alt+O while a game runs; editors for programmers use both for other things.
+    /// Ctrl+Alt+M and Ctrl+Alt+B while recording (the first also while driver delays are measured) and Ctrl+Alt+O while a game runs; editors for programmers use both for other things.
     /// </summary>
     private void TakeKeys(bool on)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => TakeKeys(on)); return; }
         if (_source is null) return;
         var (marker, overlay) = Vm is { } vm ? MainViewModel.UsefulKeys(vm.IsRecording, vm.OverlayVisible, vm.WatchesGames, vm.GameRuns) : (false, false);
-        Take(HotkeyId, on && marker, MOD_CONTROL | MOD_ALT, 0x4D);
+        Take(HotkeyId, on && (marker || Vm is { DriverDelay.Running: true }), MOD_CONTROL | MOD_ALT, 0x4D);
         Take(RunHotkeyId, on && marker, MOD_CONTROL | MOD_ALT, 0x42);
         Take(OverlayHotkeyId, on && overlay, MOD_CONTROL | MOD_ALT, 0x4F);
         bool freeze = Take(FreezeHotkeyId, on, MOD_CONTROL | MOD_ALT | MOD_SHIFT, 0x46);

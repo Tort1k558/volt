@@ -10,7 +10,7 @@ public static partial class SoundCheck
     public static SoundState Look(TimeSpan duration)
     {
         if (!ServiceRuns()) return new(false, [], []);
-        var outputs = new List<(string Id, string Name, bool Default, bool Virtual, double Volume, bool Muted, IMeter Meter, bool Bluetooth)>();
+        var outputs = new List<(string Id, string Name, bool Default, bool Virtual, double Volume, bool Muted, IMeter Meter, bool Bluetooth, bool Usb)>();
         var streams = new List<(string Program, string Output, double Volume, bool Muted, IMeter Meter)>();
         var all = (IDevices)new DeviceEnumerator();
         string main = all.GetDefaultAudioEndpoint(0, 0, out var d) == 0 && d.GetId(out string id) == 0 ? id : "";
@@ -22,7 +22,7 @@ public static partial class SoundCheck
             volume.GetMute(out bool muted);
             // Virtual outputs hang on no bus: their "enumerator" is ROOT or SWD.
             string bus = Text(device, 24);
-            outputs.Add((own, Text(device, 14), own == main, bus is "ROOT" or "SWD", level, muted, meter, bus.StartsWith("BTH", StringComparison.OrdinalIgnoreCase)));
+            outputs.Add((own, Text(device, 14), own == main, bus is "ROOT" or "SWD", level, muted, meter, bus.StartsWith("BTH", StringComparison.OrdinalIgnoreCase), bus.StartsWith("USB", StringComparison.OrdinalIgnoreCase)));
             if (Open<ISessions>(device) is not { } manager || manager.GetSessionEnumerator(out var sessions) != 0 || sessions.GetCount(out int n) != 0) continue;
             for (int k = 0; k < n; k++)
             {
@@ -41,7 +41,7 @@ public static partial class SoundCheck
             for (int i = 0; i < loud.Length; i++) if (outputs[i].Meter.GetPeakValue(out float v) == 0) loud[i] = Math.Max(loud[i], v);
             for (int i = 0; i < sent.Length; i++) if (streams[i].Meter.GetPeakValue(out float v) == 0) sent[i] = Math.Max(sent[i], v);
         }
-        return new(true, outputs.Select((o, i) => new SoundOutput(o.Id, o.Name, o.Default, o.Virtual, o.Volume, o.Muted, loud[i]) { Bluetooth = o.Bluetooth }).ToList(),
+        return new(true, outputs.Select((o, i) => new SoundOutput(o.Id, o.Name, o.Default, o.Virtual, o.Volume, o.Muted, loud[i]) { Bluetooth = o.Bluetooth, Usb = o.Usb }).ToList(),
             streams.Select((s, i) => new SoundStream(s.Program, s.Output, s.Volume, s.Muted, sent[i])).ToList()) { Broken = Broken(), HeadsetUser = HeadsetUser(all) };
     }
 

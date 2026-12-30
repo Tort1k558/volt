@@ -300,6 +300,7 @@ public sealed class MainViewModel : ObservableObject
     public bool OverlayVisible => _overlay is not null;
     /// <summary>Which of the keys that work everywhere are of use at the moment has changed.</summary>
     public event Action? KeysChanged;
+    internal void RaiseKeysChanged() => KeysChanged?.Invoke();
     internal bool WatchesGames => _games is not null;
     internal bool GameRuns => _games?.CurrentGame is not null;
     /// <summary>When Volt does not look for games it cannot know, and the key for the overlay stays.</summary>
@@ -833,6 +834,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void AddMarker(string label = "")
     {
+        DriverDelay.Mark(); // the same key says "now it crackled" while driver delays are measured
         if (!IsRecording) return;
         Services.Recorder.AddMarker(label);
         ShowBanner(Loc.F("banner.marker", RecordingTime));

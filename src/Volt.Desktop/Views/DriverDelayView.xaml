@@ -16,6 +16,13 @@
                             <Button Content="{i:T common.stop}" Command="{Binding StopCommand}" MinWidth="140" Margin="0,0,8,0" Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
                             <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Style="{DynamicResource AccentButtonStyle}" Visibility="{Binding Elevated, Converter={StaticResource Hidden}}"/>
                         </WrapPanel>
+                        <StackPanel Visibility="{Binding Running, Converter={StaticResource Visible}}" Margin="0,14,0,0">
+                            <TextBlock Text="{Binding RunningText}" Style="{StaticResource Body}"/>
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button Content="{i:T dpc.mark}" Command="{Binding MarkCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="200" MinHeight="44" Margin="0,0,14,0"/>
+                                <TextBlock Text="{Binding SaidText}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                            </WrapPanel>
+                        </StackPanel>
                         <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" Margin="0,10,0,0" Visibility="{Binding Status, Converter={StaticResource Visible}}"/>
                         <ProgressBar Height="6" Margin="0,8,0,0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
                     </StackPanel>
@@ -26,24 +33,29 @@
                             <c:Pill Text="{Binding Badge}" Kind="{Binding Kind}" HorizontalAlignment="Left"/>
                             <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,0"/>
                             <TextBlock Text="{Binding Text}" Style="{StaticResource Body}" Margin="0,4,0,0"/>
+                            <TextBlock Text="{Binding BehindText}" Style="{StaticResource Body}" Margin="0,8,0,0" Visibility="{Binding BehindText, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding HeardText}" Style="{StaticResource Body}" Margin="0,8,0,0" Visibility="{Binding HeardText, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding SoundText}" Style="{StaticResource Body}" Margin="0,8,0,0" Visibility="{Binding SoundText, Converter={StaticResource Visible}}"/>
+                            <TextBlock Text="{Binding BatteryText}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding BatteryText, Converter={StaticResource Visible}}"/>
                             <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="12,10" Margin="0,12,0,0" Visibility="{Binding Advice, Converter={StaticResource Visible}}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Line0Brush}" Margin="0,2,10,0"/>
                                     <TextBlock Text="{Binding Advice}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                 </DockPanel>
                             </Border>
+                            <TextBlock Text="{Binding BeforeText}" Style="{StaticResource Muted}" Margin="0,12,0,0" Visibility="{Binding BeforeText, Converter={StaticResource Visible}}"/>
                         </StackPanel>
                     </Border>
                     <Expander Header="{i:T dpc.details}" Margin="0,0,12,12">
                         <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False" AutomationProperties.Name="{i:T dpc.details}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="{i:T dpc.col.driver}" Binding="{Binding Driver}" Width="150"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.driver}" Binding="{Binding Driver}" Width="150" MinWidth="130"/>
                                 <DataGridTextColumn Header="{i:T dpc.col.about}" Binding="{Binding About}" Width="*" MinWidth="180"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.max}" Binding="{Binding Max}" Width="Auto" MinWidth="110"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.long}" Binding="{Binding Long}" Width="Auto" MinWidth="110"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.average}" Binding="{Binding Average}" Width="Auto" MinWidth="100"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.count}" Binding="{Binding Count}" Width="Auto" MinWidth="80"/>
-                                <DataGridTextColumn Header="{i:T dpc.col.cpu}" Binding="{Binding Cpu}" Width="Auto" MinWidth="90"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.max}" Binding="{Binding Max}" Width="Auto" MinWidth="135"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.long}" Binding="{Binding Long}" Width="Auto" MinWidth="125"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.average}" Binding="{Binding Average}" Width="Auto" MinWidth="120"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.count}" Binding="{Binding Count}" Width="Auto" MinWidth="95"/>
+                                <DataGridTextColumn Header="{i:T dpc.col.cpu}" Binding="{Binding Cpu}" Width="Auto" MinWidth="140"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Expander>
