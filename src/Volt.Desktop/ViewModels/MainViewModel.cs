@@ -168,7 +168,7 @@ public sealed class MainViewModel : ObservableObject
         OpenPanelCommand = new RelayCommand(() =>
         {
             var existing = Application.Current.Windows.OfType<Views.PanelWindow>().FirstOrDefault();
-            if (existing is not null) { existing.Activate(); return; }
+            if (existing is not null) { existing.Raise(); return; }
             OpenPanel(activate: true);
         });
         SaveLastCommand = new RelayCommand(p => _ = SaveLastAsync(p is int m ? m : int.TryParse(p as string, out int n) ? n : 5), _ => Background.Running);
@@ -310,6 +310,7 @@ public sealed class MainViewModel : ObservableObject
         var panel = MakePanel?.Invoke() ?? new Views.PanelWindow(Services, PanelMonitors);
         panel.ShowActivated = activate;
         panel.Show();
+        if (!activate) panel.StayBehind();
     }
 
     /// <summary>A screen in the case should not have to be set up again after every start. Whatever goes wrong with it, Volt itself starts.</summary>

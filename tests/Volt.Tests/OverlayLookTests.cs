@@ -30,6 +30,14 @@ public class OverlayLookTests
         Assert.True(new AppSettings { OverlayScale = 1.5, OverlayAutoSize = true }.OverlayGrows);
     }
 
+    /// <summary>Found in a review: with large text the preview was twice as large as the overlay, and on a 4K monitor half as large.</summary>
+    [Theory]
+    [InlineData(1, true, 1.33, 1, 1.33)]
+    [InlineData(1, true, 2, 2, 1)] // the page is enlarged by two already
+    [InlineData(1.5, false, 2, 1, 1.5)] // one size everywhere
+    [InlineData(1, false, 1, 2.25, 0.444)]
+    public void The_preview_is_as_large_as_the_overlay(double chosen, bool grows, double monitor, double page, double expected) => Assert.Equal(expected, OverlayPanel.ScaleOf(chosen, grows, monitor, page), 2);
+
     [Fact]
     public void The_overlay_goes_to_the_largest_other_monitor()
     {
@@ -147,6 +155,18 @@ public class OverlayLookTests
         Assert.True(letters >= Math.Min(200, three) - 0.01);
     }
 
+    /// <summary>A monitor that is switched off is gone for Windows, which moves the window to another one.</summary>
+    [Fact]
+    public void A_place_nobody_has_chosen_is_not_remembered()
+    {
+        PixelRect main = Screen(2560, 1440), left = Screen(1920, 480, -1920), moved = new(60, 60, 960, 500);
+        const string place = "-1900,20,-1000,460";
+        Assert.Equal(place, PanelLayout.Keep(place, moved, [main])); // its monitor is off
+        Assert.Equal(PanelLayout.Text(moved), PanelLayout.Keep(place, moved, [main, left])); // moved by keys, for example
+        Assert.Equal(PanelLayout.Text(moved), PanelLayout.Keep("", moved, [main]));
+        Assert.Equal(PanelLayout.Text(moved), PanelLayout.Keep("nonsense", moved, [main]));
+    }
+
     [Fact]
     public void The_panel_comes_back_only_to_a_monitor_that_is_there()
     {
@@ -163,5 +183,41 @@ public class OverlayLookTests
         Assert.True(PanelLayout.ComesBack(true, inTray: true, alsoInTray: true, saved, [main, left]));
         Assert.False(PanelLayout.ComesBack(true, false, false, saved, [main])); // its monitor is off: not on the one people work on
         foreach (string nonsense in new[] { "", "1,2,3", "a,b,c,d", "0,0,5,5" }) Assert.Null(PanelLayout.Place(nonsense, [main]));
+    }
+
+    [Theory]
+    [InlineData("Chrome_WidgetWin_1", false, true)]
+    [InlineData("Chrome_WidgetWin_1", true, false)]
+    [InlineData("Progman", false, false)] // the desktop: below it nobody would find the panel
+    [InlineData("WorkerW", false, false)]
+    public void The_panel_comes_back_below_the_window_in_front(string name, bool alwaysOnTop, bool below) => Assert.Equal(below, PanelLayout.GoesBelow(name, alwaysOnTop));
+
+    // ---- rings ----
+    private static List<string> InRing(double size, double thickness, string text, string caption)
+    {
+        List<string> found = [];
+        OnWindowThread(() =>
+        {
+            var ring = new RingGauge { Thickness = thickness, Text = text, Caption = caption };
+            ring.Measure(new(size, size));
+            ring.Arrange(new(0, 0, size, size));
+            found = [.. Volt.Desktop.Infrastructure.CutText.InRing(ring)];
+        });
+        return found;
+    }
+
+    /// <summary>Seen on a screenshot: "Предупреждение" was cut off by the ring of a drive, and the check for cut text did not look there.</summary>
+    [Fact]
+    public void Every_word_in_a_ring_fits()
+    {
+        Assert.NotEmpty(InRing(92, 8, "⚠", "Предупреждение")); // the check sees it
+        foreach (string language in new[] { "en", "ru" })
+        {
+            var words = new Volt.Core.Localization.Localizer(language);
+            foreach (string key in new[] { "disk.lifeLeft", "disk.settledShort", "disk.notRead", "disk.health.critical", "disk.health.warningShort", "disk.health.healthy", "disk.health.unknown" })
+                foreach (string text in new[] { "100%", "⛔", "✓" }) Assert.Empty(InRing(92, 8, text, words.Get(key)));
+            foreach (string time in new[] { "4:59", "59:59", "1:00:00" }) Assert.Empty(InRing(120, 10, time, string.Format(words.Get("stab.remaining"), time)));
+        }
+        foreach (string text in new[] { "100%", "104 °C", "5850" }) Assert.Empty(InRing(80, 7, text, ""));
     }
 }

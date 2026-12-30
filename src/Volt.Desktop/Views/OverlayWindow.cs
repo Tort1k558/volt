@@ -97,6 +97,13 @@ public sealed class OverlayWindow : Window
         Place();
     }
 
+    /// <summary>How much larger the overlay is on the monitor of this window; for the preview.</summary>
+    internal static double SizeAt(IntPtr window)
+    {
+        IntPtr monitor = MonitorFromWindow(window, Nearest);
+        return AreaOf(monitor) is { Width: > 0 } area ? OverlayPlace.AutoSize(area, GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1) : 1;
+    }
+
     private void Place()
     {
         var self = new WindowInteropHelper(this).Handle;

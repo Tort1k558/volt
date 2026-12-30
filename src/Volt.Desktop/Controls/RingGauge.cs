@@ -63,15 +63,51 @@ public sealed class RingGauge : FrameworkElement
             }
         }
 
-        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        var face = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-        var main = new FormattedText(Text ?? "", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size * 0.24, Foreground, dpi);
-        var cap = new FormattedText(Caption ?? "", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI Variable Text, Segoe UI"), Math.Max(10, size * 0.09), CaptionBrush, dpi);
-        cap.MaxTextWidth = Math.Max(1, size - Thickness * 2 - 8);
-        cap.TextAlignment = TextAlignment.Center;
+        var (main, cap, _) = Words(size);
         double total = main.Height + (cap.Text.Length > 0 ? cap.Height : 0);
         dc.DrawText(main, new Point(center.X - main.Width / 2, center.Y - total / 2));
         if (cap.Text.Length > 0) dc.DrawText(cap, new Point(center.X - cap.MaxTextWidth / 2, center.Y - total / 2 + main.Height));
+    }
+
+    /// <summary>What does not fit into the ring in spite of everything, for the check of cut text: these words are drawn and stand in no TextBlock.</summary>
+    internal IReadOnlyList<(string Text, double Needed, double Room)> Unfit()
+    {
+        double size = Math.Min(ActualWidth, ActualHeight);
+        return size < 8 ? [] : Words(size).Unfit;
+    }
+
+    private const double LeastCaption = 9;
+
+    /// <summary>
+    /// A circle is narrower above and below its middle than across it, and a long word of the caption ran into the ring and was cut. The
+    /// letters get a little smaller where that helps.
+    /// </summary>
+    private (FormattedText Main, FormattedText Caption, List<(string, double, double)> Unfit) Words(double size)
+    {
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip, inner = size / 2 - Thickness;
+        double Across(double fromMiddle) => Math.Max(1, 2 * Math.Sqrt(Math.Max(0, inner * inner - fromMiddle * fromMiddle)) - 2);
+        var face = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        FormattedText Main(double letters) => new(Text ?? "", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, letters, Foreground, dpi);
+        var main = Main(size * 0.24);
+
+        FormattedText cap;
+        double room;
+        for (double letters = Math.Max(10, size * 0.09); ; letters -= 0.5)
+        {
+            cap = new FormattedText(Caption ?? "", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Variable Text, Segoe UI"), letters, CaptionBrush, dpi) { TextAlignment = TextAlignment.Center };
+            room = Across(main.Height / 2);
+            // A second line makes it higher, and there the circle is narrower.
+            for (int again = 0; again < 3; again++) { cap.MaxTextWidth = room; room = Across((main.Height + cap.Height) / 2); }
+            cap.MaxTextWidth = room;
+            if (cap.Text.Length == 0 || cap.MinWidth <= room || letters - 0.5 < LeastCaption) break;
+        }
+
+        double above = (main.Height + (cap.Text.Length > 0 ? cap.Height : 0)) / 2 - main.Height * 0.2; // there is nothing in the upper part of a line
+        for (double letters = size * 0.24 - 1; main.Width > Across(above) && letters >= 10; letters--) main = Main(letters);
+
+        List<(string, double, double)> unfit = [];
+        if (main.Width > Across(above)) unfit.Add((main.Text, main.Width, Across(above)));
+        if (cap.Text.Length > 0 && cap.MinWidth > room) unfit.Add((cap.Text, cap.MinWidth, room));
+        return (main, cap, unfit);
     }
 }

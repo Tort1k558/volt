@@ -30,8 +30,11 @@ internal static class CutText
     {
         if (at is UIElement { IsVisible: false }) return;
         if (at is TextBlock t && Cut(t) is { } how) found.Add($"{how}: {Text(t).ReplaceLineEndings(" ")} [{Place(t)}]");
+        if (at is Controls.RingGauge ring) found.AddRange(InRing(ring));
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) Walk(VisualTreeHelper.GetChild(at, i), found, width);
     }
+
+    internal static IEnumerable<string> InRing(Controls.RingGauge ring) => ring.Unfit().Select(u => $"broken {u.Needed:0} to {u.Room:0}: {u.Text} [RingGauge]");
 
     private static string Text(TextBlock t) => t.Text.Length > 0 ? t.Text : new TextRange(t.ContentStart, t.ContentEnd).Text;
 

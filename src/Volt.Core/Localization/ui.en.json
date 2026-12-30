@@ -835,7 +835,7 @@
   "community.shared": "The issue page is open in your browser; the result is also in the clipboard.",
   "panel.title": "Panel",
   "panel.open": "Panel",
-  "panel.hint": "Large tiles for a second monitor or a screen in the case. Double-click: full screen; Esc: back. It comes back with Volt where it was, except for a start in the tray.",
+  "panel.hint": "Large tiles for a second monitor or a screen in the case. Double-click or F11: full screen; Esc: back. It comes back with Volt where it was, except for a start in the tray.",
   "nav.optimization": "Windows settings",
   "opt.subtitle": "Select what you want and press \"Apply selected\". Windows changes only after you confirm.",
   "opt.needsAdmin": "Some settings require administrator privileges.",
@@ -1754,7 +1754,7 @@
   "overlay.up": "Move up",
   "overlay.down": "Move down",
   "overlay.remove": "Remove",
-  "overlay.find": "Add a sensor: type its name",
+  "overlay.find": "Type its name",
   "overlay.group.frames": "Frames",
   "overlay.group.cpu": "Processor",
   "overlay.group.gpu": "Graphics card",
@@ -3443,5 +3443,6 @@
   "ds.left.delete": "Delete",
   "ds.left.deleted": "The test file has been deleted.",
   "ds.left.held": "The test file could not be deleted: another program holds it, or the drive is write-protected.",
-  "ds.lost.file": "The connection to the drive was lost in the middle, so there is no result. A test file of {0} may be left on it: connect the drive again, and you can delete it here. If this happens without anybody touching it, try another port and cable first."
+  "ds.lost.file": "The connection to the drive was lost in the middle, so there is no result. A test file of {0} may be left on it: connect the drive again, and you can delete it here. If this happens without anybody touching it, try another port and cable first.",
+  "disk.health.warningShort": "warning"
 }
