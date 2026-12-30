@@ -3,6 +3,12 @@
                     xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
                     xmlns:c="clr-namespace:Volt.Desktop.Controls">
 
+    <!-- Buttons, boxes and lists of the Fluent theme take their corners from here -->
+    <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+    <!-- The title stands at the same place on every page. Pages inside a section begin below its header. -->
+    <Thickness x:Key="PageMargin">24,20,16,16</Thickness>
+    <Thickness x:Key="HostedPageMargin">24,16,16,16</Thickness>
+
     <Style x:Key="ToolIcon" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
         <Setter Property="FontSize" Value="16"/>
@@ -140,6 +146,16 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
+    <!-- Vertical list on the left (Disks) -->
+    <ControlTemplate x:Key="LeftTabs" TargetType="TabControl">
+        <DockPanel KeyboardNavigation.TabNavigation="Local">
+            <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" Margin="0,0,16,0" Padding="0,0,8,0" MinWidth="200">
+                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.DirectionalNavigation="Contained"/>
+            </Border>
+            <ContentPresenter ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+        </DockPanel>
+    </ControlTemplate>
+
     <Style TargetType="TabControl">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
@@ -148,25 +164,17 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TabControl">
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
-                        <Border x:Name="Strip" DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
-                            <TabPanel x:Name="Headers" IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
+                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
+                            <!-- Not a TabPanel: in two rows that one moves the row of the selected tab down, and the tabs change places under the mouse. -->
+                            <WrapPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.DirectionalNavigation="Contained"/>
                         </Border>
                         <ContentPresenter ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
                     </DockPanel>
-                    <ControlTemplate.Triggers>
-                        <!-- Vertical list of sections on the left (System, Disks) -->
-                        <Trigger Property="TabStripPlacement" Value="Left">
-                            <Setter TargetName="Strip" Property="DockPanel.Dock" Value="Left"/>
-                            <Setter TargetName="Strip" Property="BorderThickness" Value="0,0,1,0"/>
-                            <Setter TargetName="Strip" Property="Margin" Value="0,0,16,0"/>
-                            <Setter TargetName="Strip" Property="Padding" Value="0,0,8,0"/>
-                            <Setter TargetName="Strip" Property="MinWidth" Value="200"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
         <Style.Triggers>
+            <Trigger Property="TabStripPlacement" Value="Left"><Setter Property="Template" Value="{StaticResource LeftTabs}"/></Trigger>
             <MultiDataTrigger>
                 <MultiDataTrigger.Conditions>
                     <Condition Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource Self}}" Value="Left"/>
@@ -184,12 +192,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <Grid x:Name="Row" Margin="0,0,20,0" Background="Transparent">
+                    <Border x:Name="Row" Margin="0,0,20,0" Background="Transparent" CornerRadius="6">
+                    <Grid>
                         <ContentPresenter x:Name="Header" ContentSource="Header" Margin="2,6,2,9" VerticalAlignment="Center"/>
                         <Border x:Name="Underline" Height="3" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="0,0,0,-1"
                                 Background="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}" Visibility="Hidden"/>
                         <Border x:Name="Focus" BorderThickness="1" CornerRadius="4" Margin="-4,2,-4,4" BorderBrush="Transparent"/>
                     </Grid>
+                    </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -197,7 +207,8 @@
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Underline" Property="Visibility" Value="Visible"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <!-- Only the header: set on the tab itself, everything on its page inherits it and nothing stands out any more. -->
+                            <Setter TargetName="Header" Property="TextElement.FontWeight" Value="SemiBold"/>
                         </Trigger>
                         <!-- Left strip: full-width rows with a soft fill and an accent bar on the left, like the side bar -->
                         <Trigger Property="TabStripPlacement" Value="Left">
@@ -267,7 +278,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Item" Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                            <Setter TargetName="Item" Property="Background" Value="{DynamicResource HoverBrush}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Item" Property="Background" Value="{DynamicResource SelectedNavBrush}"/>
@@ -277,6 +288,40 @@
                             <Setter TargetName="Item" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.AccentColorBrushKey}}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The frame of a list has the corners of the cards around it. The rest is the template of the Fluent theme. -->
+    <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+                        <ScrollViewer x:Name="PART_ContentHost" Padding="{TemplateBinding Padding}" CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}" Focusable="False"
+                                      HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                      VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+                            <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                        </ScrollViewer>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsGrouping" Value="True"><Setter Property="ScrollViewer.CanContentScroll" Value="False"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Groups begin where everything else begins: WPF would indent them by five points. -->
+    <Style TargetType="GroupItem">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GroupItem">
+                    <StackPanel>
+                        <ContentPresenter x:Name="PART_Header"/>
+                        <ItemsPresenter x:Name="ItemsPresenter"/>
+                    </StackPanel>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -303,11 +348,24 @@
         <Setter Property="Padding" Value="10,8"/>
     </Style>
 
+    <!-- Values stand below their header and in the middle of the row -->
     <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DataGridCell">
+                    <Border x:Name="Cell" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" SnapsToDevicePixels="True">
+                        <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" SnapsToDevicePixels="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
         <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Background" Value="{DynamicResource SelectedNavBrush}"/>
-                <Setter Property="BorderBrush" Value="Transparent"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             </Trigger>
         </Style.Triggers>
@@ -392,7 +450,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="c:SettingRow">
                     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16,12" MinHeight="64">
-                        <DockPanel>
+                        <c:SideBySide>
                             <TextBlock DockPanel.Dock="Left" Text="{TemplateBinding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Width="24"
                                        Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Margin="0,0,16,0"/>
                             <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
@@ -400,7 +458,7 @@
                                 <TextBlock Text="{TemplateBinding Title}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="Desc" Text="{TemplateBinding Description}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
-                        </DockPanel>
+                        </c:SideBySide>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Description" Value="">
@@ -422,6 +480,7 @@
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <TextBlock x:Name="State" Text="{DynamicResource SwitchOff}" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" MinWidth="36" TextAlignment="Right"/>
                         <Grid Width="40" Height="20">
+                            <Border x:Name="Focus" CornerRadius="13" BorderThickness="2" BorderBrush="Transparent" Margin="-4"/>
                             <Border x:Name="Track" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource MutedTextBrush}" Background="Transparent"/>
                             <Ellipse x:Name="Knob" Width="12" Height="12" HorizontalAlignment="Left" Margin="4,0,0,0" Fill="{DynamicResource MutedTextBrush}"/>
                         </Grid>
@@ -441,7 +500,7 @@
                             <Setter TargetName="Knob" Property="Height" Value="14"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Track" Property="BorderThickness" Value="2"/>
+                            <Setter TargetName="Focus" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45"/>
@@ -450,6 +509,15 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="14"/>
+        <Setter Property="Padding" Value="16"/>
+        <Setter Property="Margin" Value="0,0,12,12"/>
     </Style>
 
     <!-- Section caption above a group of cards -->
@@ -551,21 +619,46 @@
         </Setter>
     </Style>
 
+    <!-- Every other fold-out looks the same; its name is its header -->
+    <Style TargetType="Expander" BasedOn="{StaticResource RowCard}">
+        <Setter Property="Tag" Value="{Binding Header, RelativeSource={RelativeSource Self}}"/>
+        <Setter Property="Margin" Value="0"/>
+    </Style>
+
+    <!-- Nothing here yet: icon, what is missing, how to get it, the button for the first step -->
+    <Style TargetType="c:EmptyState">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="VerticalAlignment" Value="Top"/>
+        <Setter Property="Margin" Value="0,0,10,12"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="c:EmptyState">
+                    <Border Style="{StaticResource Card}" Padding="24,22" Margin="0">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="48" Height="48" CornerRadius="24" Background="{DynamicResource Badge0Brush}" Margin="0,0,18,0" VerticalAlignment="Top">
+                                <TextBlock Text="{TemplateBinding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21" Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel>
+                                <TextBlock Text="{TemplateBinding Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{TemplateBinding Text}" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
+                                <ContentPresenter x:Name="Step" Margin="0,14,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="Step" Property="Visibility" Value="Collapsed"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Stat tile: small caption over a big number -->
     <Style x:Key="StatValue" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI"/>
         <Setter Property="FontSize" Value="26"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-    </Style>
-
-    <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="14"/>
-        <Setter Property="Padding" Value="16"/>
-        <Setter Property="Margin" Value="0,0,12,12"/>
     </Style>
 
     <Style x:Key="Banner" TargetType="Border">
@@ -580,7 +673,8 @@
     <Style x:Key="PageScroll" TargetType="ScrollViewer">
         <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
         <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
-        <Setter Property="Padding" Value="24,20,12,20"/>
+        <!-- No room below: it would cut the page off above the edge of the window. The content brings its own. -->
+        <Setter Property="Padding" Value="24,20,4,0"/>
         <Setter Property="Focusable" Value="False"/>
     </Style>
 

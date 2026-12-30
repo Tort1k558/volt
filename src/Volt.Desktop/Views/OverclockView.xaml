@@ -3,10 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <DockPanel Margin="24,20,16,16">
+    <DockPanel Margin="{StaticResource PageMargin}">
         <TextBlock DockPanel.Dock="Top" Text="{i:T nav.overclock}" Style="{StaticResource PageTitle}"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="0,8,8,0">
+            <StackPanel Margin="0,8,-2,0">
                 <Border Style="{StaticResource Banner}" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Margin="12,0,0,0"/>
@@ -110,11 +110,13 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="{Binding GpuStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,8"/>
-                <WrapPanel Margin="0,8,0,8" Visibility="{Binding NoTuning, Converter={StaticResource Visible}}">
-                    <Button Content="{i:T oc.gpu.stress}" Command="{Binding StressGpuCommand}" Margin="0,0,8,4"/>
-                    <Button Content="{i:T nav.sensors}" Command="{Binding SensorsCommand}" Margin="0,0,8,4"/>
-                </WrapPanel>
+                <TextBlock Text="{Binding GpuStatus}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,4,12,8" Visibility="{Binding NoTuning, Converter={StaticResource Hidden}}"/>
+                <c:EmptyState Margin="0,0,12,12" Glyph="&#xE7F4;" Title="{i:T oc.gpu.none}" Text="{Binding GpuStatus}" Visibility="{Binding NoTuning, Converter={StaticResource Visible}}">
+                    <WrapPanel>
+                        <Button Content="{i:T oc.gpu.stress}" Command="{Binding StressGpuCommand}" Margin="0,0,8,4"/>
+                        <Button Content="{i:T nav.sensors}" Command="{Binding SensorsCommand}" Margin="0,0,8,4"/>
+                    </WrapPanel>
+                </c:EmptyState>
                 <TextBlock Text="{i:T oc.gpu.howto}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasGpuTuning, Converter={StaticResource Visible}}"/>
                 <Expander Style="{StaticResource RowCard}" Tag="{i:T oc.cpu.title}" Margin="0,14,10,0" Visibility="{Binding HasCpuAdvice, Converter={StaticResource Visible}}">
                     <Expander.Header>

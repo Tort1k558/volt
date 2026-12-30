@@ -6,7 +6,7 @@
     <UserControl.Resources>
         <!-- A big number over a bar; the cell being measured has a coloured border -->
         <DataTemplate x:Key="Cell">
-            <Border x:Name="Box" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="Transparent" BorderThickness="1.5" CornerRadius="10" Padding="16,10" Margin="0,0,10,10">
+            <Border x:Name="Box" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16,10" Margin="0,0,10,10">
                 <StackPanel>
                     <DockPanel>
                         <TextBlock x:Name="Uneven" DockPanel.Dock="Right" Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"
@@ -24,10 +24,10 @@
             </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
-    <DockPanel Margin="24,20,16,16">
+    <DockPanel Margin="{StaticResource PageMargin}">
         <TextBlock DockPanel.Dock="Top" Text="{i:T nav.diskspeed}" Style="{StaticResource PageTitle}"/>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="0,8,8,0">
+            <StackPanel Margin="0,8,-2,0">
                 <Border Style="{StaticResource Card}" Padding="18,14">
                     <StackPanel>
                         <WrapPanel>
@@ -55,7 +55,7 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
-                <DockPanel Margin="2,4,10,8">
+                <DockPanel Margin="2,4,12,8">
                     <ListBox DockPanel.Dock="Right" SelectedIndex="{Binding Unit}" Style="{StaticResource Segmented}" AutomationProperties.Name="{i:T ds.unit}">
                         <ListBoxItem Content="{i:T ds.unit.mb}"/>
                         <ListBoxItem Content="IOPS"/>

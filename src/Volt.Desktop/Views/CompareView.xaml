@@ -7,22 +7,17 @@
         <DataTemplate x:Key="SessionTemplate">
             <StackPanel>
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding StartedUtc, Converter={StaticResource LocalTime}}" FontSize="11" Opacity="0.75"/>
+                <TextBlock Text="{Binding StartedUtc, Converter={StaticResource LocalTime}}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
     <!-- The whole page scrolls: beside a fixed upper part nothing was left for the tables in a small window. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-        <StackPanel Margin="24,20,16,16">
+        <StackPanel Margin="{StaticResource HostedPageMargin}">
             <TextBlock Text="{i:T nav.compare}" Style="{StaticResource PageTitle}"/>
             <TextBlock Text="{i:T compare.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
 
-            <Border Style="{StaticResource Card}" MaxWidth="560" HorizontalAlignment="Left" Visibility="{Binding NotEnough, Converter={StaticResource Visible}}">
-                <StackPanel>
-                    <TextBlock Text="{i:T compare.empty.title}" Style="{StaticResource SectionTitle}"/>
-                    <TextBlock Text="{i:T compare.empty.text}" Style="{StaticResource Body}"/>
-                </StackPanel>
-            </Border>
+            <c:EmptyState Glyph="&#xE8AB;" Title="{i:T compare.empty.title}" Text="{i:T compare.empty.text}" Visibility="{Binding NotEnough, Converter={StaticResource Visible}}"/>
 
             <StackPanel Visibility="{Binding NotEnough, Converter={StaticResource Hidden}}">
                 <WrapPanel Margin="0,0,0,8">
@@ -89,7 +84,7 @@
                             <DataGridTextColumn Header="A" Binding="{Binding A}" Width="62"/>
                             <DataGridTextColumn Header="B" Binding="{Binding B}" Width="62"/>
                             <DataGridTextColumn Header="B − A" Binding="{Binding Delta}" Width="124"/>
-                            <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="86"/>
+                            <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="100"/>
                         </DataGrid.Columns>
                     </DataGrid>
                     <Border Style="{StaticResource Card}" Padding="4" Margin="0">

@@ -32,6 +32,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Crashes: the hint to test the memory no longer appears for programs with faults of their own.
 - Deleting a recording could hit another one that was opened while the question was on the screen.
 - A test run is not lost when the game closes first.
+- Small windows: buttons move below their text instead of squeezing it into a column of letters, and Disks is no longer empty after Refresh.
+
+### Changed
+- One look for empty pages, fold-outs, lists and tables; titles stay in place; Settings are shorter and plainer.
 
 ## [1.0.0-beta.29] — 2026-12-30
 

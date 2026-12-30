@@ -29,6 +29,7 @@
     <SolidColorBrush x:Key="Badge1Brush" Color="#1AD6453B"/>
     <SolidColorBrush x:Key="Badge2Brush" Color="#1A1E8A47"/>
     <SolidColorBrush x:Key="Badge3Brush" Color="#1A7A4FD6"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#EDF1F9"/>
     <SolidColorBrush x:Key="ChipBrush" Color="#F1F3F6"/>
     <SolidColorBrush x:Key="BannerBorderBrush" Color="#F0D48A"/>
     <SolidColorBrush x:Key="OkBgBrush" Color="#1A1E8A47"/>

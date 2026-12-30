@@ -153,6 +153,7 @@ public sealed class ChartView : FrameworkElement
         }
         double YToPixel(double v) => Top + (1 - (v - min) / (max - min)) * plotH;
 
+        string above = "";
         for (int i = 0; i <= 4; i++)
         {
             double v = min + (max - min) * i / 4;
@@ -160,18 +161,24 @@ public sealed class ChartView : FrameworkElement
             dc.DrawLine(gridPen, new Point(Left, y), new Point(Left + plotW, y));
             if (!empty)
             {
-                var label = Text(ValueFormatter.Number(v, s?.Kind ?? MetricKind.Other, culture), muted);
+                string number = ValueFormatter.Number(v, s?.Kind ?? MetricKind.Other, culture);
+                if (number == above) continue; // a steady value: the same number on every line says nothing
+                above = number;
+                var label = Text(number, muted);
                 dc.DrawText(label, new Point(Left - 6 - label.Width, y - label.Height / 2));
             }
         }
         double span = Math.Max(1, To - From);
-        for (int i = 0; i <= 4; i++)
+        var taken = new List<(double From, double To)>();
+        foreach (int i in new[] { 0, 4, 2, 1, 3 }) // the ends first; in a narrow chart the others make way
         {
             double x = From + span * i / 4;
             string text = Labels == AxisLabels.Relative ? "−" + ValueFormatter.Duration((long)(To - x)) : ValueFormatter.Duration((long)x);
             if (Labels == AxisLabels.Relative && i == 4) text = Infrastructure.Loc.T("chart.now");
             var label = Text(text, muted);
             double px = XToPixel(x) - (i == 0 ? 0 : i == 4 ? label.Width : label.Width / 2);
+            if (taken.Any(o => px < o.To + 6 && px + label.Width > o.From - 6)) continue;
+            taken.Add((px, px + label.Width));
             dc.DrawText(label, new Point(px, Top + plotH + 3));
         }
 
