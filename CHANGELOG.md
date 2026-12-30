@@ -25,6 +25,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Tables fit a narrow window.
 - Closing Volt during a measurement no longer leaves a trace of Windows running.
 - "Internet trouble" recognises sign-in pages in any character set and says when no name server is set.
+- Fewer false alarms: fans that rest on purpose, and laptops and cards that are built to work at their limit (told once a day).
+- Errors of two drives of the same model are given to the right one; where that is not possible, Volt says so.
 
 ## [1.0.0-beta.30] — 2026-12-30
 
