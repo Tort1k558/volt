@@ -23,8 +23,8 @@ public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, stri
     /// <summary>Errors of its hardware the busy drive has reported lately.</summary>
     public int DriveErrors { get; init; }
     /// <summary>
-    /// Who really kept the drive busy, from a trace of its requests; null without administrator rights. What the antivirus reads
-    /// appears in no counter of its process.
+    /// Who really kept the drive busy, from a trace of its requests; null without administrator rights. The counters
+    /// of a process also hold what came from memory and never touched the drive, and miss what Windows fetched because of it.
     /// </summary>
     public DiskUser? DriveUser { get; init; }
     /// <summary>The most the power plan lets the processor do, in percent.</summary>

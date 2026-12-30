@@ -29,6 +29,14 @@ $e = Named 'single'; Start-Process $e -ArgumentList 'spin', 1, 40 -WindowStyle H
 $e = Named 'browser'; 1..60 | ForEach-Object { Start-Process $e -ArgumentList 'tabs', 40, 2, 90 -WindowStyle Hidden }; Start-Sleep 15
 Look 'sixty tabs with a little work' 'fine'; End 'browser'
 
+# Real programs of Windows at work. Before the memory runs out: afterwards all others fetch theirs back from the page file.
+Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue; Set-MpPreference -ScanAvgCPULoadFactor 100 -ErrorAction SilentlyContinue
+$job = Start-Job { foreach ($i in 1..5) { Start-MpScan -ScanType CustomScan -ScanPath 'C:\Program Files'; Start-MpScan -ScanType CustomScan -ScanPath C:\Windows } }; Start-Sleep 25
+"   scan running: $((Get-Process MsMpEng -ErrorAction SilentlyContinue).Count), $($job.State)"; Look 'the antivirus scans' '(cpu|disk|thread) MsMpEng.exe'; Stop-Job $job; Remove-Job $job -Force; Start-Sleep 15
+$p = Start-Process dism.exe -ArgumentList '/Online /Cleanup-Image /RestoreHealth' -PassThru -WindowStyle Hidden; Start-Sleep 25
+"   repair running: $(-not $p.HasExited)"; # When it leaves the drive time enough for others, nothing holds the PC up, and that is the right answer too.
+Look 'Windows works on its own parts' '(cpu|disk|thread) (TiWorker|dism|DismHost).exe|fine'; if (-not $p.HasExited) { $p.Kill() }; End 'TiWorker'
+
 # Memory runs out. What a leak has taken and never touches again, Windows compresses or writes to the drive.
 $e = Named 'leaky'; Start-Process $e -ArgumentList 'leak', 300, 60000, 150 -WindowStyle Hidden; Start-Sleep 60
 "   by Windows itself: $((Get-Process | Sort-Object PrivateMemorySize64 -Descending | Select-Object -First 3 | ForEach-Object { "$($_.Name) $([int]($_.PrivateMemorySize64 / 1MB)) MB asked for, $([int]($_.WorkingSet64 / 1MB)) MB in memory" }) -join '; ')"
@@ -39,14 +47,6 @@ Look 'a leak, and another program needs memory' 'memory leaky.exe'; End 'worker'
 # The drive: a program that only reads.
 $file = "$work\big.bin"; $f = [IO.File]::Create($file); $part = New-Object byte[] (4MB); (New-Object Random 1).NextBytes($part); 1..1000 | ForEach-Object { $f.Write($part, 0, $part.Length) }; $f.Close()
 $e = Named 'reader'; Start-Process $e -ArgumentList 'read', $file, 40 -WindowStyle Hidden; Start-Sleep 4; Look 'a program reads all the time' 'disk reader.exe'; End 'reader'
-
-# Real programs of Windows at work.
-Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue; Set-MpPreference -ScanAvgCPULoadFactor 100 -ErrorAction SilentlyContinue
-$job = Start-Job { foreach ($i in 1..5) { Start-MpScan -ScanType CustomScan -ScanPath 'C:\Program Files'; Start-MpScan -ScanType CustomScan -ScanPath C:\Windows } }; Start-Sleep 25
-"   scan running: $((Get-Process MsMpEng -ErrorAction SilentlyContinue).Count), $($job.State)"; Look 'the antivirus scans' '(cpu|disk|thread) MsMpEng.exe'; Stop-Job $job; Remove-Job $job -Force; Start-Sleep 15
-$p = Start-Process dism.exe -ArgumentList '/Online /Cleanup-Image /RestoreHealth' -PassThru -WindowStyle Hidden; Start-Sleep 25
-"   repair running: $(-not $p.HasExited)"; # When it leaves the drive time enough for others, nothing holds the PC up, and that is the right answer too.
-Look 'Windows works on its own parts' '(cpu|disk|thread) (TiWorker|dism|DismHost).exe|fine'; if (-not $p.HasExited) { $p.Kill() }; End 'TiWorker'
 
 # What is no program: a limit in the power plan, and a drive without room.
 $plan = (powercfg.exe /getactivescheme) -replace '.*: ([0-9a-f-]{36}).*', '$1'

@@ -42,7 +42,7 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(SlowReport.Judge(State(disk: 99, programs: [scan, P("System", 1) with { Moved = 300e6 }])).Program); // it only passes on what others write
     }
 
-    /// <summary>Seen on a server: while Defender kept the drive at 100 %, its own counters stood at 0.</summary>
+    /// <summary>Seen on a server: programs fetched their memory back from the page file, the drive stood at 100 %, and all counters at 0.</summary>
     [Fact]
     public void A_trace_of_the_drive_is_believed_before_the_counters()
     {
