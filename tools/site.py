@@ -4,6 +4,7 @@ The pictures come from docs/, so that a new screenshot of the app is on the webs
 Everything a visitor would notice ends the script with 1: a dead link, a missing title, a page that exists in one language only,
 or anything that is loaded from somebody else's server.
 """
+import html
 import json
 import re
 import shutil
@@ -83,6 +84,24 @@ class Page(HTMLParser):
         self._text += data
 
 
+def told(data, file):
+    """Search engines must not be told anything that a visitor does not see on the page."""
+    text = file.read_text(encoding="utf-8")
+
+    def plain(piece):
+        return html.unescape(re.sub("<[^>]+>", "", piece)).replace("\xa0", " ").strip()
+
+    if data["@type"] == "FAQPage":
+        seen = [(plain(q), plain(a)) for q, a in re.findall(r"(?s)<summary>(.*?)</summary>\s*<p>(.*?)</p>", text)]
+        if [(q["name"], q["acceptedAnswer"]["text"]) for q in data["mainEntity"]] != seen:
+            return ["the questions differ from those on the page"]
+    elif data["@type"] == "BreadcrumbList":
+        last = data["itemListElement"][-1]
+        if last["name"] != plain(re.search("(?s)<h1>(.*?)</h1>", text)[1]) or f'rel="canonical" href="{last["item"]}"' not in text:
+            return ["the path does not end at this page"]
+    return []
+
+
 def frame(text, address, other):
     """Head and foot of a page with full addresses, so that those of all pages of a language can be compared."""
     found = re.findall(r'(?s)<a class="skip".*?</a>|<header.*?</header>|<footer.*?</footer>', text)
@@ -158,9 +177,9 @@ def check(out):
             wrong.append(f"{name}: the id {double} exists twice")
         for text in page.data:
             try:
-                json.loads(text)
-            except ValueError as e:
-                wrong.append(f"{name}: JSON-LD: {e}")
+                wrong += [f"{name}: JSON-LD: {w}" for w in told(json.loads(text), out / name)]
+            except (ValueError, KeyError, IndexError) as e:
+                wrong.append(f"{name}: JSON-LD: {e!r}")
         if name == "404.html":
             continue
 

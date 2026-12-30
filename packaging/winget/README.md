@@ -5,9 +5,11 @@ Prepared, **not submitted**. The files describe one release for `winget install 
 - For a new release: `python packaging/winget/fill.py 1.0.0-beta.30` (without a version: the newest). It fills in version, date, address and SHA-256, and stops when the checksum file and GitHub disagree.
 - The workflow *Winget package* compares the files with the release, runs `winget validate`, installs, starts and uninstalls Volt.
 
-## Solve this first
+## A copy of winget and the update inside Volt
 
-**Volt updates itself, and winget does not know.** After the program file has changed, `winget uninstall` refuses: "Unable to remove Portable package as it has been modified" (tried on Windows Server 2025, winget 1.11). An upgrade begins with the same removal, so expect it to fail too. A copy that lies in `Microsoft\WinGet\Packages` should therefore point to `winget upgrade` instead of offering its own update.
+winget keeps a checksum of every file. When Volt has replaced itself, winget refuses to remove or update it ("modified", tried with beta.28 on a server). So a copy that winget has installed, for one user or for everybody, does not replace itself: its notice shows `winget upgrade Tort1k558.Volt` (`Services/WingetCopy.cs`). While such a copy runs it keeps its files in use, because winget otherwise deletes everything but Volt.exe and then gives up. `tools/dev/winget-test.ps1` tries all of this with builds of the present code.
+
+**Releases up to beta.30 do not know this yet.** Submit only a later one.
 
 ## What microsoft/winget-pkgs asks for
 
@@ -22,7 +24,7 @@ Prepared, **not submitted**. The files describe one release for `winget install 
 | Point | What is known |
 |---|---|
 | Not signed | The rules read here do not demand a signature. But winget keeps the mark "from the internet", and Windows asks "The publisher could not be verified" at the start (seen on the server). A finding of the virus scan cannot be waived by anybody, and our guess is that an unsigned program that reads drives directly is more likely to get one. |
-| Administrator rights | Not needed to install, so `ElevationRequirement` is not set. Volt asks for them at its first start. The test starts the program without them; if it stumbles over the question, the label `Validation-Executable-Error` needs an administrator of the repository. |
+| Administrator rights | Not needed to install, so `ElevationRequirement` is not set. Volt normally asks for them when it starts; the very first start of a copy of winget shows the window without that question, so that a test with nobody at the screen is not held up. From the second start on it asks as everywhere. |
 | Portable folder with several files | The labels `Portable-Archive` and `Zip-Binary` block until somebody has looked. The same form is accepted for LibreHardwareMonitor 0.9.6. `ArchiveBinariesDependOnPath` puts the folder itself on the PATH, so Volt finds its files. |
 | Beta | No rule against it was found. winget sorts 1.0.0-beta.30 above beta.29 and 1.0.0 above both. Every beta needs its own pull request, so a submission makes more sense for 1.0. |
 | Left behind | Uninstalling keeps `%LOCALAPPDATA%\Volt` with the recordings. |

@@ -171,6 +171,7 @@ if (!reportOnly)
                 Shutdown(0);
                 return;
             }
+            try { WingetCopy.HoldFiles(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a precaution */ }
         }
         if (snapshotDir is not null && e.Args.Contains("--snapshot-failstart")) throw new InvalidOperationException("asked for");
         if (Environment.GetEnvironmentVariable("VOLT_TEST_FAILSTART") == AppServices.AppVersion.Split('+')[0]) { using (Volt.Storage.VoltDatabase.Open(_dataDirectory)) { } throw new InvalidOperationException("asked for"); }

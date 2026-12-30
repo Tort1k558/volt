@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PC too hot or too loud? What temperatures are normal | Volt</title>
-  <meta name="description" content="Is 80 °C too hot for a processor or graphics card? Which limits Volt uses, what to check first, and how to make a PC cooler and quieter.">
+  <title>PC overheating or loud: which temperatures are normal | Volt</title>
+  <meta name="description" content="Is 80 °C too hot for a processor or graphics card? Which limits Volt uses, what to check first when a PC overheats, and how to make it quieter.">
   <link rel="canonical" href="https://tort1k558.github.io/volt/overheating/">
   <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/overheating/">
   <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/overheating/">
   <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/overheating/">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Volt">
-  <meta property="og:title" content="PC too hot or too loud? What temperatures are normal | Volt">
-  <meta property="og:description" content="Is 80 °C too hot for a processor or graphics card? Which limits Volt uses, what to check first, and how to make a PC cooler and quieter.">
+  <meta property="og:title" content="PC overheating or loud: which temperatures are normal | Volt">
+  <meta property="og:description" content="Is 80 °C too hot for a processor or graphics card? Which limits Volt uses, what to check first when a PC overheats, and how to make it quieter.">
   <meta property="og:url" content="https://tort1k558.github.io/volt/overheating/">
   <meta property="og:locale" content="en_US">
   <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
@@ -23,6 +23,26 @@
   <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="../assets/icon.png" type="image/png">
   <link rel="stylesheet" href="../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Volt",
+      "item": "https://tort1k558.github.io/volt/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "PC overheating or too loud? Which temperatures are normal",
+      "item": "https://tort1k558.github.io/volt/overheating/"
+    }
+  ]
+}
+  </script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -38,20 +58,20 @@
 <main id="main">
 <article class="narrow article">
 <p class="crumb"><a href="../#problems">All problems</a></p>
-<h1>PC too hot or too loud? What is normal</h1>
+<h1>PC overheating or too loud? Which temperatures are normal</h1>
 <p class="lead">Warm under load is normal. Hot without work is not. So look at the temperature together with what the PC is doing.</p>
-<h2>When it is too much</h2>
+<h2>How hot is too hot?</h2>
 <div class="scroll"><table>
   <thead><tr><th scope="col">What you measure</th><th scope="col">How Volt judges it</th></tr></thead>
   <tbody>
     <tr><th scope="row">Processor with nothing to do</th><td>From about 70 °C that lasts, the heat does not get away.</td></tr>
-    <tr><th scope="row">Processor under load</th><td>Too hot from 90 °C. A peak of one second is normal; only what lasts counts.</td></tr>
-    <tr><th scope="row">Graphics card, hottest point</th><td>Too hot from 100 °C.</td></tr>
+    <tr><th scope="row">Processor under load</th><td>Every processor has a limit of its own. When it stays there, it lowers its clock to protect itself. Under full load some go that far on purpose; in games it is a reason to look at the cooler. If the limit is not known, Volt takes 90 °C.</td></tr>
+    <tr><th scope="row">Graphics card, hottest point</th><td>Too hot from 100 °C, or when an NVIDIA card is close to its own limit.</td></tr>
     <tr><th scope="row">Drive</th><td>Above about 60 °C it may slow down.</td></tr>
   </tbody>
 </table></div>
 <p class="caption">These are the limits Volt works with. The maker of your part may state others.</p>
-<h2>What to do</h2>
+<h2>How to cool the PC down</h2>
 <ol class="steps">
   <li><b>Remove the dust</b>With the PC switched off: from the coolers, the fans and the openings of the case.</li>
   <li><b>See whether everything turns</b>All fans, and the pump if you have water cooling.</li>
@@ -63,7 +83,7 @@
 <p>Make the graphics card cooler, and its fans turn more slowly. A slightly lower power limit or voltage does that, and so does a frame-rate cap. After lowering the voltage, test whether the card still works without errors.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Measure it with Volt</h2>
-<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load. The tray can warn you when it gets too hot.</p>
+<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load and for your processor. The tray can warn you when it gets too hot.</p>
 <a class="shot p-stress" href="../img/stress-en.png" title="Open the whole picture"><img src="../img/stress-en.png" width="1384" height="861" alt="Stability page: six ready-made checks and live gauges for load and temperature" loading="lazy"></a>
 <p class="caption">The processor temperature needs administrator rights and the PawnIO driver. Volt can tune AMD graphics cards only, and it does not control fans.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>

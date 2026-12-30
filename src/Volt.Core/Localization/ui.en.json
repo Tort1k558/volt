@@ -3288,12 +3288,15 @@
   "tray.silence.week": "Remind me again in a week",
   "tray.silence.drive": "Remind me again in a week, or when it gets worse",
   "tray.silenced.week": "{0}: Volt will tell you again in a week. Your data may be at risk until then.",
-  "settings.silenced.until": "{0} (until {1}, or until it gets worse)",
+  "settings.silenced.until": "{0}: until {1}",
   "alert.disk.critical": "{0}: Windows calls this drive broken. Back up what matters on it now, then click for details.",
   "admin.ask": "Start Volt with administrator rights?",
   "admin.ask.text": "FPS in games, the search for causes of stutters and some details of drives need them. Windows asks once. Everything else works without.",
   "admin.ask.yes": "Yes, restart",
   "admin.declined.never": "Do not ask again",
   "app.startFailed.newer": "The recordings and history were written by a newer version of Volt, and this one is too old to read them. Nothing has been changed. Please use the newest version from github.com/Tort1k558/volt.",
-  "db.damagedNow": "The file with recordings and history is damaged, so nothing is being recorded now. Restart Volt: it will set the file aside and begin a new one."
+  "db.damagedNow": "The file with recordings and history is damaged, so nothing is being recorded now. Restart Volt: it will set the file aside and begin a new one.",
+  "update.winget": "winget has installed this copy and updates it too. Close Volt, also in the notification area, and enter in the terminal:",
+  "update.winget.later": "winget may offer a new version some time later than it appears here.",
+  "update.error.winget": "winget has installed this copy, so Volt does not replace itself. Update it with: {0}"
 }

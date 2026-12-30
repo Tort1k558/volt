@@ -6,6 +6,10 @@ on:
     paths:
       - packaging/winget/**
       - .github/workflows/winget.yml
+      - tools/dev/winget-test.ps1
+      - src/Volt.Desktop/Services/Update*.cs
+      - src/Volt.Desktop/Services/WingetCopy.cs
+      - src/Volt.Desktop/ViewModels/UpdateViewModel.cs
   workflow_dispatch:
 
 permissions:
@@ -47,4 +51,24 @@ jobs:
           if (-not $p.WaitForExit(120000) -or -not (Test-Path C:\shot\settings.png)) { 'Volt did not start'; exit 1 }
           winget uninstall --manifest C:\m --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE -or (Test-Path $exe)) { "uninstall ended with $LASTEXITCODE"; exit 1 }
+          exit 0
+
+  # The present code, called older and newer than every release: does it leave updates to winget, and can winget still handle it?
+  own:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build it twice
+        shell: pwsh
+        run: |
+          foreach ($v in '1.0.0-beta.1', '1.0.0-beta.999') { ./build/publish.ps1 -Version $v; if ($LASTEXITCODE) { exit 1 } }
+      - name: Install, look for updates, update, uninstall
+        shell: pwsh
+        run: |
+          ./tools/dev/winget-test.ps1 -Old 1.0.0-beta.1 -New 1.0.0-beta.999 *>&1 | Tee-Object winget.log
+          if (-not (Select-String winget.log -Pattern '^0 wrong')) { exit 1 }
           exit 0

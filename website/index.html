@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Volt: find out why your PC stutters, crashes or overheats</title>
+  <title>Volt: free PC diagnostics for Windows 11, open source</title>
   <meta name="description" content="Free, open-source diagnostics for Windows 11. Volt looks for the cause of stutters, blue screens, heat and lost files, and says what to do next.">
   <link rel="canonical" href="https://tort1k558.github.io/volt/">
   <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/">
@@ -11,7 +11,7 @@
   <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Volt">
-  <meta property="og:title" content="Volt: find out why your PC stutters, crashes or overheats">
+  <meta property="og:title" content="Volt: free PC diagnostics for Windows 11, open source">
   <meta property="og:description" content="Free, open-source diagnostics for Windows 11. Volt looks for the cause of stutters, blue screens, heat and lost files, and says what to do next.">
   <meta property="og:url" content="https://tort1k558.github.io/volt/">
   <meta property="og:locale" content="en_US">
@@ -47,6 +47,63 @@
     "price": "0",
     "priceCurrency": "USD"
   }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "inLanguage": "en",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is it really free?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. There is no paid version, no advertising and no account. The source code is public under the Mozilla Public License 2.0."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is it safe to run?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "You can check where the file comes from: GitHub signs every package, and gh attestation verify followed by the name of the ZIP file and --repo Tort1k558/volt confirms that it was built from this code. Download Volt only from its releases page."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What does it send to the internet?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Nothing by itself. Volt goes online only when you ask or have agreed: to look for updates or drivers, to load community results or to measure your connection. Recordings stay on your PC."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does it work on Windows 10?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Volt is made for Windows 11 and tested there. We make no promise for Windows 10."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does it slow down games?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Recording takes a little work, like any monitoring. If you want to be sure, compare the game with and without Volt running."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I remove it?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "If you have let Volt start with Windows, turn that off in its settings first. Undo changes to Windows settings there too if you no longer want them. Then delete the folder with Volt.exe and the folder %LOCALAPPDATA%\\Volt, which holds your recordings. If you have installed PawnIO, remove it in the Windows settings."
+      }
+    }
+  ]
 }
   </script>
 </head>

@@ -51,6 +51,7 @@ public sealed class Updater(string app, HttpClient http, string trustedPrefix)
         var sum = release.Assets!.FirstOrDefault(a => a.Name == name + ".sha256") ?? throw new UpdateException("noPackage");
         foreach (var a in new[] { package, sum }) if (!a.Url.StartsWith(trustedPrefix, StringComparison.Ordinal)) throw new UpdateException("noPackage");
 
+        if (WingetCopy.Is(app)) throw new UpdateException("winget", WingetCopy.Command);
         try { UpdateFiles.Begin(app); }
         catch (UnauthorizedAccessException) { throw new UpdateException("access"); }
         catch (IOException ex) { throw new UpdateException("busy", ex.Message); }

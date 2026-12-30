@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Volt: почему компьютер тормозит, греется или падает</title>
+  <title>Volt: бесплатная диагностика компьютера для Windows 11</title>
   <meta name="description" content="Бесплатная диагностика для Windows 11 с открытым кодом. Ищет причину рывков в играх, синих экранов, перегрева и пропажи файлов и советует, что делать.">
   <link rel="canonical" href="https://tort1k558.github.io/volt/ru/">
   <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/">
@@ -11,7 +11,7 @@
   <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Volt">
-  <meta property="og:title" content="Volt: почему компьютер тормозит, греется или падает">
+  <meta property="og:title" content="Volt: бесплатная диагностика компьютера для Windows 11">
   <meta property="og:description" content="Бесплатная диагностика для Windows 11 с открытым кодом. Ищет причину рывков в играх, синих экранов, перегрева и пропажи файлов и советует, что делать.">
   <meta property="og:url" content="https://tort1k558.github.io/volt/ru/">
   <meta property="og:locale" content="ru_RU">
@@ -47,6 +47,63 @@
     "price": "0",
     "priceCurrency": "USD"
   }
+}
+  </script>
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "inLanguage": "ru",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Он правда бесплатный?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Да. Нет ни платной версии, ни рекламы, ни аккаунтов. Исходный код открыт по лицензии Mozilla Public License 2.0."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Безопасно ли его запускать?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Можно проверить, откуда взялся файл: GitHub подписывает каждый выпуск. Команда gh attestation verify, затем имя ZIP-файла и --repo Tort1k558/volt, подтверждает, что он собран из этого кода. Скачивайте Volt только со страницы выпусков."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Что он отправляет в интернет?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Сам по себе ничего. В сеть Volt выходит только по вашей просьбе или с вашего согласия: проверить обновления, найти драйверы, загрузить результаты сообщества или измерить связь. Записи остаются на вашем ПК."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Работает ли он на Windows 10?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Volt сделан для Windows 11 и проверяется на ней. За Windows 10 мы не ручаемся."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Замедляет ли он игры?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Запись, как и любой мониторинг, требует немного ресурсов. Хотите убедиться сами — сравните игру с включённым и выключенным Volt."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Как его удалить?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Если вы включали запуск вместе с Windows, сначала отключите его в настройках Volt. Там же верните настройки Windows, если изменения больше не нужны. Затем удалите папку с Volt.exe и папку %LOCALAPPDATA%\\Volt, где лежат записи. Если вы ставили PawnIO, удалите его в параметрах Windows."
+      }
+    }
+  ]
 }
   </script>
 </head>
