@@ -3,6 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
+- Recovery by content: music in an MP4 container that is marked like a film is called ".m4a" and listed as music.
+
 ## [1.0.0-beta.29] — 2026-12-30
 
 ### Added
