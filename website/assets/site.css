@@ -97,6 +97,7 @@ section > .wrap > h2 + p { margin-top: .6rem; color: var(--muted); max-width: 40
 .row .p-stutters img { width: 178%; left: -64.5%; top: -47%; }
 .row .p-recovery img { top: -20%; }
 .volt .shot img { width: 121%; left: -19.5%; top: -9%; }
+.volt .p-longcopy img { top: -21%; }
 .caption { margin-top: .75rem; font-size: .9375rem; color: var(--muted); }
 
 /* What happened? */
@@ -192,6 +193,7 @@ tbody td { color: var(--muted); }
   a.shot.p-stutters img { width: 225%; left: -81.5%; top: -74%; }
   a.shot.p-recovery img { top: -38%; }
   a.shot.p-space img { top: -54%; }
+  a.shot.p-longcopy img { top: -66%; }
 
   /* Two columns do not fit: every row of a table becomes a small block. */
   thead { position: absolute; left: -999px; }
