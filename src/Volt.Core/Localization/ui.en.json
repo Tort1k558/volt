@@ -2733,5 +2733,5 @@
   "find.nav.benchmark": "benchmark performance score compare",
   "find.report.pc.button": "report share send forum support",
   "search.none": "Nothing found. Choose what has happened on the start page",
-  "disk.wearUnknown": "not told by the drive"
+  "disk.wearUnknown": "could not be read"
 }

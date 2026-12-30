@@ -6,7 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
-- Drives: a SATA SSD that does not tell its wear was shown with "100 % left", whatever its age. Now Volt says that the drive does not tell it.
+- Drives: a SATA SSD that does not tell its wear was shown with "100 % left", whatever its age. Now Volt asks the drive itself, by the page the ATA standard has for it, and says so when it could not be read.
 
 ## [1.0.0-beta.25] — 2026-12-30
 
