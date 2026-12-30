@@ -32,6 +32,8 @@ public sealed class RingGauge : FrameworkElement
     public Brush Foreground { get => (Brush)GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
     public Brush CaptionBrush { get => (Brush)GetValue(CaptionBrushProperty); set => SetValue(CaptionBrushProperty, value); }
 
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => $"{Text} {Caption}".Trim());
+
     protected override void OnRender(DrawingContext dc)
     {
         double size = Math.Min(ActualWidth, ActualHeight);

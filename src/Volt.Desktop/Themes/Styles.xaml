@@ -131,28 +131,14 @@
 
     <!-- Tabs inside pages: plain labels with an accent underline under the selected one -->
     <i:IsNarrowPane x:Key="IsNarrowPane"/>
-    <ControlTemplate x:Key="CompactSectionPicker" TargetType="TabControl">
-        <DockPanel>
-            <ComboBox DockPanel.Dock="Top" Margin="0,0,0,10" DisplayMemberPath="Title"
-                      AutomationProperties.Name="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
-                      ItemsSource="{TemplateBinding ItemsSource}"
-                      SelectedIndex="{Binding SelectedIndex, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"/>
-            <!-- Not SelectedContent: that comes from the tab, and without a strip of tabs there is none. The page of the drives was empty in every narrow window. -->
-            <ContentPresenter x:Name="Shown" Content="{TemplateBinding SelectedItem}" ContentTemplate="{TemplateBinding ContentTemplate}" Margin="{TemplateBinding Padding}"/>
-        </DockPanel>
-        <ControlTemplate.Triggers>
-            <!-- While the drives are being read there is nothing to show, and an empty frame looks like a drive without values. -->
-            <Trigger Property="SelectedItem" Value="{x:Null}"><Setter TargetName="Shown" Property="Visibility" Value="Collapsed"/></Trigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
-
+    <!-- PART_SelectedContentHost: by this name WPF finds what is on a tab; under any other it does not exist for screen readers. -->
     <!-- Vertical list on the left (Disks) -->
     <ControlTemplate x:Key="LeftTabs" TargetType="TabControl">
         <DockPanel KeyboardNavigation.TabNavigation="Local">
             <Border DockPanel.Dock="Left" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" Margin="0,0,16,0" Padding="0,0,8,0" MinWidth="200">
-                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
             </Border>
-            <ContentPresenter ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
         </DockPanel>
     </ControlTemplate>
 
@@ -165,23 +151,17 @@
                 <ControlTemplate TargetType="TabControl">
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
                         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,10">
-                            <!-- Not a TabPanel: in two rows that one moves the row of the selected tab down, and the tabs change places under the mouse. -->
-                            <WrapPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                            <!-- Not a TabPanel: in two rows that one moves the row of the selected tab down, and the tabs change places under the mouse.
+                                 "Once" as in a TabPanel: otherwise the Tab key opens one tab after the other and never reaches what is on them. -->
+                            <WrapPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle"/>
                         </Border>
-                        <ContentPresenter ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
                     </DockPanel>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
         <Style.Triggers>
             <Trigger Property="TabStripPlacement" Value="Left"><Setter Property="Template" Value="{StaticResource LeftTabs}"/></Trigger>
-            <MultiDataTrigger>
-                <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource Self}}" Value="Left"/>
-                    <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource IsNarrowPane}}" Value="True"/>
-                </MultiDataTrigger.Conditions>
-                <Setter Property="Template" Value="{StaticResource CompactSectionPicker}"/>
-            </MultiDataTrigger>
         </Style.Triggers>
     </Style>
 
@@ -313,6 +293,17 @@
         </Setter>
     </Style>
 
+    <!-- They only hold others; as stops of the Tab key they would be places where nothing can be seen or done. -->
+    <Style TargetType="ItemsControl"><Setter Property="Focusable" Value="False"/></Style>
+    <Style TargetType="ContentControl"><Setter Property="Focusable" Value="False"/></Style>
+    <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}"><Setter Property="AutomationProperties.Name" Value="{i:T common.progress}"/></Style>
+    <Style TargetType="GridSplitter"><Setter Property="AutomationProperties.Name" Value="{i:T common.divider}"/></Style>
+
+    <!-- Hints and menus are windows of their own and do not grow with the page. -->
+    <ScaleTransform x:Key="TextSize"/>
+    <Style TargetType="ToolTip" BasedOn="{StaticResource {x:Type ToolTip}}"><Setter Property="LayoutTransform" Value="{DynamicResource TextSize}"/></Style>
+    <Style TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}"><Setter Property="LayoutTransform" Value="{DynamicResource TextSize}"/></Style>
+
     <!-- Groups begin where everything else begins: WPF would indent them by five points. -->
     <Style TargetType="GroupItem">
         <Setter Property="Template">
@@ -338,6 +329,7 @@
         <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource GridBrush}"/>
         <Setter Property="HeadersVisibility" Value="Column"/>
         <Setter Property="MinRowHeight" Value="32"/>
+        <Setter Property="i:Room.Watch" Value="True"/>
     </Style>
 
     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">

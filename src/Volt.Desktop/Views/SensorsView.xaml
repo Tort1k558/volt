@@ -47,24 +47,42 @@
             <Setter Property="Margin" Value="10,0"/>
         </Style>
     </UserControl.Resources>
+    <!-- As high as the window, but never so low that nothing is left for the content; then the page scrolls. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="520">
     <DockPanel Margin="{StaticResource HostedPageMargin}">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <TextBlock Text="{i:T nav.sensors}" Style="{StaticResource PageTitle}" Margin="0,0,16,0"/>
             <TextBlock Text="{Binding Counts}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
         </WrapPanel>
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-            <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" Width="222" Height="36"
+            <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" Height="36"
                       Margin="0,0,8,6" AutomationProperties.Name="{i:T sensors.allDevices}" TextSearch.TextPath="Name">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Orientation="Horizontal" ToolTip="{Binding Name}">
+                        <DockPanel ToolTip="{Binding Name}">
                             <TextBlock Text="{Binding Glyph}" Style="{StaticResource ToolIcon}" Margin="0,0,8,0"/>
-                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="154" VerticalAlignment="Center"/>
-                        </StackPanel>
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="260" VerticalAlignment="Center"/>
+                        </DockPanel>
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
+                <ComboBox.Style>
+                    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                        <Setter Property="Width" Value="222"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Width" Value="160"/></DataTrigger></Style.Triggers>
+                    </Style>
+                </ComboBox.Style>
             </ComboBox>
-            <Grid Width="184" Height="36" Margin="0,0,12,6">
+            <!-- In a narrow window the kinds stand here instead of in a row of their own -->
+            <ComboBox ItemsSource="{Binding Kinds}" SelectedIndex="{Binding KindIndex}" Width="136" Height="36" Margin="0,0,8,6" AutomationProperties.Name="{i:T sensors.kinds}">
+                <ComboBox.Style>
+                    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                </Style>
+                </ComboBox.Style>
+            </ComboBox>
+            <Grid Width="150" Height="36" Margin="0,0,12,6">
                 <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T common.search}"
                          Padding="32,0,6,0" VerticalContentAlignment="Center"/>
                 <TextBlock Text="&#xE721;" Style="{StaticResource ToolIcon}" IsHitTestVisible="False"
@@ -82,9 +100,13 @@
             <Button Content="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding ResetStatsCommand}" Margin="0,0,0,6"
                     Visibility="{Binding ShowStats, Converter={StaticResource Visible}}" ToolTip="{i:T sensors.resetStats}" AutomationProperties.Name="{i:T sensors.resetStats}"/>
         </WrapPanel>
-        <ListBox DockPanel.Dock="Top" Style="{StaticResource Segmented}" ItemsSource="{Binding Kinds}" SelectedIndex="{Binding KindIndex}" Margin="0,0,0,10" HorizontalAlignment="Left"
-                 AutomationProperties.Name="{i:T sensors.kind.all}">
-            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+        <ListBox DockPanel.Dock="Top" ItemsSource="{Binding Kinds}" SelectedIndex="{Binding KindIndex}" Margin="0,0,0,10" HorizontalAlignment="Left"
+                 AutomationProperties.Name="{i:T sensors.kinds}">
+            <ListBox.Style>
+                <Style TargetType="ListBox" BasedOn="{StaticResource Segmented}">
+                    <Style.Triggers><DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                </Style>
+            </ListBox.Style>
         </ListBox>
         <DockPanel DockPanel.Dock="Bottom" Margin="4,8,0,0" Visibility="{Binding HiddenText, Converter={StaticResource Visible}}">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
@@ -256,4 +278,6 @@
             </DockPanel>
         </Grid>
     </DockPanel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>

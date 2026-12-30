@@ -429,13 +429,16 @@ public sealed class MainViewModel : ObservableObject
     }
     public void LeavePage()
     {
-        if (_bannerOfPage) Banner = "";
+        if (_bannerOfPage || (_bannerLeadsTo is { } goal && ReferenceEquals(goal, CurrentPage is HubViewModel hub ? hub.CurrentPage : CurrentPage))) Banner = "";
         _bannerOfPage = false;
     }
 
-    public void ShowBanner(string text, bool error, string action, Action? go)
+    private PageViewModel? _bannerLeadsTo;
+    /// <param name="leadsTo">The page behind the button: once it is open, by whatever way, the banner has nothing more to say.</param>
+    public void ShowBanner(string text, bool error, string action, Action? go, PageViewModel? leadsTo = null)
     {
         _bannerOfPage = false;
+        _bannerLeadsTo = leadsTo;
         BannerIsError = error;
         BannerAction = action;
         BannerCommand = go is null ? null : new RelayCommand(() => { Banner = ""; go(); });
@@ -504,7 +507,7 @@ public sealed class MainViewModel : ObservableObject
                 // After a crash of the PC the answer is on the page about crashes, not in the charts of a recording.
                 bool pc = kept.Count > 0 && end is null or { Kind: "pc" or "unknown" };
                 ShowBanner(Loc.F("run.end." + (end?.Kind ?? "unknown"), end?.Detail ?? "") + (kept.Count > 0 ? " " + Loc.T(pc ? "background.recovered.pc" : "background.recovered") : ""), end is { Kind: "crashed" },
-                    pc ? Loc.T("banner.whatHappened") : "", pc ? () => Navigate(Crashes) : null);
+                    pc ? Loc.T("banner.whatHappened") : "", pc ? () => Navigate(Crashes) : null, pc ? Crashes : null);
             }
             if (memory is not null) ShowBanner(memory, error: true);
             if (Services.Settings.Damage is { Length: > 0 } damage) ShowBanner(Loc.T("settings.damaged." + damage), error: damage == "lost");

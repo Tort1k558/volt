@@ -119,4 +119,62 @@ public class InterfaceTests
         Assert.True(margins.Count >= 15);
         Assert.All(margins.Where(m => m.Page != "CleanerView.xaml" && !m.Margin.StartsWith("0,", StringComparison.Ordinal)), m => Assert.Matches(@"^\{StaticResource (Hosted)?PageMargin\}$", m.Margin));
     }
+
+    [Fact]
+    public void Contrast_themes_get_only_the_colours_somebody_has_chosen()
+    {
+        System.Windows.Media.Color C(byte n) => System.Windows.Media.Color.FromRgb(n, n, n);
+        var map = Volt.Desktop.Services.ContrastColors.Map(C(1), C(2), C(3), C(4), C(5));
+        // A key that is missing keeps its usual colour, which may be unreadable there.
+        var own = Regex.Matches(File.ReadAllText(Path.Combine(Desktop(), "Themes", "Colors.Light.xaml")), @"x:Key=""(\w+Brush)""").Select(m => m.Groups[1].Value)
+            .Where(k => !Regex.IsMatch(k, "^(Accent(Fill|TextFill)|TextOnAccent|ListViewItem|ListBoxItem)"));
+        Assert.Empty(own.Except(map.Keys));
+        Assert.Equal(C(1), map["SelectedNavBrush"]);
+        Assert.Equal(C(2), map["MutedTextBrush"]);
+        Assert.NotEqual(map["AccentBrush"], map["AccentTextBrush"]);
+    }
+
+    [Theory]
+    [InlineData(1, 1280, 800, 1)]
+    [InlineData(1.5, 1280, 800, 1.5)]
+    [InlineData(2.25, 1920, 1080, 2.25)]
+    [InlineData(2.25, 1280, 800, 1.667)] // 480 points of height must be left
+    [InlineData(2.25, 600, 700, 1)]
+    [InlineData(1.5, 560, 340, 1)] // never smaller than without it
+    public void Large_text_grows_as_far_as_the_window_has_room(double wish, double width, double height, double scale) =>
+        Assert.Equal(scale, Volt.Desktop.Services.TextSize.Fit(wish, width, height), 3);
+
+    [Fact]
+    public void A_narrow_table_leaves_out_columns_instead_of_hiding_them_behind_its_edge() => Sta(() =>
+    {
+        var table = new DataGrid();
+        foreach (double from in new[] { 0.0, 500, 800 })
+        {
+            var column = new DataGridTextColumn();
+            Volt.Desktop.Infrastructure.Room.SetFrom(column, from);
+            table.Columns.Add(column);
+        }
+        string At(double width) { Volt.Desktop.Infrastructure.Room.Arrange(table, width); return string.Concat(table.Columns.Select(c => c.Visibility == Visibility.Visible ? '1' : '0')); }
+        Assert.Equal("100", At(440));
+        Assert.Equal("110", At(500));
+        Assert.Equal("111", At(900));
+        Assert.Equal("100", At(440));
+    });
+
+    private sealed class Row : Volt.Desktop.Infrastructure.ObservableObject { public string Title => "Processor"; }
+
+    [Fact]
+    public void A_row_is_not_called_like_its_class() => Assert.Equal("Processor", new Row().ToString());
+
+    [Fact]
+    public void Tabs_are_known_to_screen_readers_and_one_stop_of_the_Tab_key()
+    {
+        string styles = File.ReadAllText(Path.Combine(Desktop(), "Themes", "Styles.xaml"));
+        // WPF looks for this name; without it nothing on a tab exists for screen readers.
+        Assert.Equal(Regex.Matches(styles, @"ContentSource=""SelectedContent""").Count, Regex.Matches(styles, @"x:Name=""PART_SelectedContentHost"" ContentSource=""SelectedContent""").Count);
+        Assert.DoesNotMatch(@"<WrapPanel IsItemsHost=""True""(?![^>]*TabNavigation=""Once"")", styles);
+        var unnamed = Directory.GetFiles(Path.Combine(Desktop(), "Views"), "*.xaml").SelectMany(f => Regex.Matches(File.ReadAllText(f), "<(TabControl|DataGrid|GridSplitter|ListBox|ComboBox|Slider|TextBox)(?=[ >])[^>]*>")
+            .Where(m => m.Groups[1].Value != "GridSplitter" && !m.Value.Contains("AutomationProperties.Name") && !m.Value.Contains("ValueText")).Select(m => Path.GetFileName(f) + ": " + m.Value[..Math.Min(90, m.Value.Length)]));
+        Assert.Empty(unnamed);
+    }
 }

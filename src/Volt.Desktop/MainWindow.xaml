@@ -71,7 +71,9 @@
         <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding CurrentPage.BackCommand}"/>
     </Window.InputBindings>
 
+    <!-- The outer grid is as large as the window, the inner one is enlarged with the text size of Windows. -->
     <Grid>
+    <Grid x:Name="Shell">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
@@ -79,10 +81,10 @@
 
         <!-- Sidebar -->
         <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
-            <DockPanel x:Name="Sidebar" Width="216" LastChildFill="True">
+            <DockPanel x:Name="Sidebar" Width="216" LastChildFill="True" KeyboardNavigation.TabNavigation="Local">
                 <DockPanel DockPanel.Dock="Top" Height="62" Margin="12,0">
                     <Image x:Name="CompactLogo" Source="/Volt;component/Assets/volt.ico" Width="28" Height="28" Margin="6,0" Visibility="Collapsed"/>
-                    <Button x:Name="MenuToggle" DockPanel.Dock="Right" Click="ToggleNavigation" Width="38" Height="36"
+                    <Button x:Name="MenuToggle" DockPanel.Dock="Right" Click="ToggleNavigation" TabIndex="0" Width="38" Height="36"
                             ToolTip="{i:T nav.toggle}" AutomationProperties.Name="{i:T nav.toggle}"
                             Content="&#xE700;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16"
                             Padding="0" BorderThickness="0" Background="Transparent"/>
@@ -94,7 +96,7 @@
 
                 <ListBox x:Name="NavBottom" DockPanel.Dock="Bottom" ItemsSource="{Binding NavFooter}" SelectedItem="{Binding SelectedBelow}" Background="Transparent" BorderThickness="0" Margin="8,0,8,10"
                          ItemContainerStyle="{Binding ItemContainerStyle, ElementName=Nav}" ItemTemplate="{Binding ItemTemplate, ElementName=Nav}" AutomationProperties.Name="{i:T nav.settings}"/>
-                <ListBox x:Name="Nav" ItemsSource="{Binding NavView}" SelectedItem="{Binding SelectedAbove}"
+                <ListBox x:Name="Nav" TabIndex="1" ItemsSource="{Binding NavView}" SelectedItem="{Binding SelectedAbove}"
                          Background="Transparent" BorderThickness="0" Margin="8,8,8,0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          AutomationProperties.Name="{i:T nav.label}">
@@ -167,7 +169,7 @@
         <DockPanel Grid.Column="1">
             <Border DockPanel.Dock="Top" Background="{DynamicResource SidebarBrush}" Height="62"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,0">
-                <DockPanel VerticalAlignment="Center">
+                <DockPanel VerticalAlignment="Center" KeyboardNavigation.TabNavigation="Local">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button Command="{Binding ToggleOverlayCommand}" Margin="0,0,4,0"
                                 ToolTip="{i:T overlay.toggle.hint}" AutomationProperties.Name="{i:T overlay.toggle}">
@@ -204,7 +206,7 @@
                         <Button AutomationProperties.AutomationId="RecordButton" Command="{Binding ToggleRecordingCommand}"
                                 Content="{Binding RecordButtonText}" ToolTip="Ctrl+R" Style="{StaticResource RecordAction}"/>
                     </StackPanel>
-                    <Button x:Name="SearchButton" Command="{Binding Search.OpenCommand}" MaxWidth="340" Margin="0,0,6,0"
+                    <Button x:Name="SearchButton" TabIndex="0" Command="{Binding Search.OpenCommand}" MaxWidth="340" Margin="0,0,6,0"
                             Style="{StaticResource ToolAction}" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" ToolTip="Ctrl+K" AutomationProperties.Name="{i:T search.placeholder}">
                         <DockPanel>
@@ -221,10 +223,10 @@
             </Border>
             <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Margin="16,12,16,0"
                     Visibility="{Binding HasBanner, Converter={StaticResource Visible}}">
-                <DockPanel>
+                <DockPanel KeyboardNavigation.TabNavigation="Local">
                     <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DismissBannerCommand}" Padding="8,2" MinHeight="0"
                             AutomationProperties.Name="{i:T common.close}"/>
-                    <Button DockPanel.Dock="Right" Content="{Binding BannerAction}" Command="{Binding BannerCommand}" Margin="12,0,8,0" Visibility="{Binding BannerAction, Converter={StaticResource Visible}}"/>
+                    <Button DockPanel.Dock="Right" TabIndex="0" Content="{Binding BannerAction}" Command="{Binding BannerCommand}" Margin="12,0,8,0" Visibility="{Binding BannerAction, Converter={StaticResource Visible}}"/>
                     <TextBlock Text="{Binding Banner}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                 </DockPanel>
             </Border>
@@ -233,7 +235,7 @@
 
         <!-- Ctrl+K search palette -->
         <Grid Grid.ColumnSpan="2" Visibility="{Binding Search.IsOpen, Converter={StaticResource Visible}}" Background="#66000000"
-              MouseLeftButtonDown="OnSearchBackdrop">
+              MouseLeftButtonDown="OnSearchBackdrop" KeyboardNavigation.TabNavigation="Cycle">
             <Border MaxWidth="640" MaxHeight="520" VerticalAlignment="Top" Margin="16,64,16,12" CornerRadius="8" Padding="10"
                     Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                     MouseLeftButtonDown="OnSearchPanelClick">
@@ -245,6 +247,9 @@
                     <ListBox x:Name="SearchResults" ItemsSource="{Binding Search.Results}" SelectedItem="{Binding Search.Selected}" Margin="0,8,0,0"
                              BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" MouseDoubleClick="OnSearchDoubleClick" PreviewKeyDown="OnSearchKey"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{i:T search.results}">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="AutomationProperties.Name" Value="{Binding Title}"/></Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel Margin="2,2">
@@ -279,5 +284,6 @@
                 </StackPanel>
             </Border>
         </Grid>
+    </Grid>
     </Grid>
 </Window>

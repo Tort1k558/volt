@@ -3,6 +3,104 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <UserControl.Resources>
+        <DataTemplate x:Key="Drive">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,12,12,12">
+                <StackPanel>
+                    <!-- Hero: life ring, name, health pill and the key numbers -->
+                    <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12">
+                        <DockPanel>
+                            <c:RingGauge DockPanel.Dock="Left" Width="92" Height="92" Thickness="8" Value="{Binding LifeLeft}" Text="{Binding LifeText}" Caption="{Binding LifeCaption}"
+                                         Track="{DynamicResource BarTrackBrush}" Foreground="{DynamicResource TextBrush}" CaptionBrush="{DynamicResource MutedTextBrush}" Margin="0,0,20,0">
+                                <c:RingGauge.Style>
+                                    <Style TargetType="c:RingGauge">
+                                        <Setter Property="Stroke" Value="{DynamicResource OkBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HealthKind}" Value="warn"><Setter Property="Stroke" Value="{DynamicResource WarningBrush}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding HealthKind}" Value="bad"><Setter Property="Stroke" Value="{DynamicResource CriticalBrush}"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </c:RingGauge.Style>
+                            </c:RingGauge>
+                            <StackPanel VerticalAlignment="Center">
+                                <DockPanel>
+                                    <c:Pill DockPanel.Dock="Right" Text="{Binding Health}" Kind="{Binding HealthKind}" VerticalAlignment="Top" Margin="10,0,0,0"/>
+                                    <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,10"/>
+                                <ItemsControl ItemsSource="{Binding Stats}" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,28,0" ToolTip="{Binding Hint}">
+                                                <TextBlock Text="{Binding Value}" Style="{StaticResource StatValue}" FontSize="20"/>
+                                                <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="{i:T ds.measure}" HorizontalAlignment="Left" Margin="0,10,0,0" CommandParameter="{Binding}"
+                                        Command="{Binding DataContext.SpeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,0,0,8" Visibility="{Binding HasProblems, Converter={StaticResource Visible}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"/></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding NoDetails}" Style="{StaticResource Muted}" Visibility="{Binding NoDetails, Converter={StaticResource Visible}}"/>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12,8" Visibility="{Binding CanSelfTest, Converter={StaticResource Visible}}">
+                        <StackPanel>
+                            <DockPanel>
+                                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                                    <Button Content="{i:T selftest.short}" Command="{Binding ShortTestCommand}" Margin="0,0,8,4" ToolTip="{i:T selftest.shortHint}"/>
+                                    <Button Content="{i:T selftest.extended}" Command="{Binding ExtendedTestCommand}" Margin="0,0,8,4" ToolTip="{i:T selftest.extendedHint}"/>
+                                </WrapPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{i:T selftest.title}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                    <TextBlock Text="{Binding SelfTestText}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <ProgressBar Value="{Binding SelfTestProgress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,6,0,0"
+                                         Visibility="{Binding TestRunning, Converter={StaticResource Visible}}"/>
+                        </StackPanel>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Grid.IsSharedSizeScope="True" Margin="0,0,0,12">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="K" MinWidth="200"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource KeyText}"/>
+                                    <TextBox Grid.Column="1" Text="{Binding Value, Mode=OneWay}" Style="{StaticResource ValueText}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Expander Style="{StaticResource RowCard}" Tag="{i:T disk.smart.title}" Visibility="{Binding HasSmart, Converter={StaticResource Visible}}">
+                        <Expander.Header><TextBlock Text="{i:T disk.smart.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/></Expander.Header>
+                        <StackPanel>
+                            <DataGrid ItemsSource="{Binding Smart}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
+                                      MaxHeight="520" AutomationProperties.Name="SMART">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="50"/>
+                                    <DataGridTextColumn Header="{i:T disk.smart.name}" Binding="{Binding Name}" Width="*" MinWidth="120"/>
+                                    <DataGridTextColumn Header="{i:T disk.smart.value}" Binding="{Binding Value}" Width="Auto"/>
+                                    <DataGridTextColumn Header="{i:T disk.smart.worst}" Binding="{Binding Worst}" Width="Auto"/>
+                                    <DataGridTextColumn Header="{i:T disk.smart.threshold}" Binding="{Binding Threshold}" Width="Auto"/>
+                                    <DataGridTextColumn Header="{i:T disk.smart.raw}" Binding="{Binding Raw}" Width="Auto"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock Text="{i:T disk.note}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </ScrollViewer>
+        </DataTemplate>
+    </UserControl.Resources>
     <DockPanel Margin="{StaticResource HostedPageMargin}">
         <c:SideBySide DockPanel.Dock="Top" Margin="0,0,10,10">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
@@ -65,7 +163,31 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
         <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="4" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
-        <TabControl x:Name="Drives" AutomationProperties.Name="{i:T nav.disks}" ItemsSource="{Binding Disks}" SelectedIndex="0" TabStripPlacement="Left" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}">
+        <!-- In a narrow window: a drop-down list instead of the strip -->
+        <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Disks}" SelectedIndex="{Binding SelectedIndex, ElementName=Drives, Mode=TwoWay}" DisplayMemberPath="Title" Margin="0,0,0,10" AutomationProperties.Name="{i:T nav.disks}">
+            <ComboBox.Style>
+                <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                </Style>
+            </ComboBox.Style>
+        </ComboBox>
+        <Grid>
+        <ContentControl Content="{Binding SelectedItem, ElementName=Drives}" ContentTemplate="{StaticResource Drive}">
+            <ContentControl.Style>
+                <Style TargetType="ContentControl" BasedOn="{StaticResource {x:Type ContentControl}}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                </Style>
+            </ContentControl.Style>
+        </ContentControl>
+        <TabControl x:Name="Drives" AutomationProperties.Name="{i:T nav.disks}" ItemsSource="{Binding Disks}" SelectedIndex="0" TabStripPlacement="Left" ContentTemplate="{StaticResource Drive}">
+            <TabControl.Style>
+                <Style TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+                    <Setter Property="Visibility" Value="Visible"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                </Style>
+            </TabControl.Style>
             <TabControl.ItemContainerStyle>
                 <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
                     <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
@@ -82,104 +204,7 @@
                     </StackPanel>
                 </DataTemplate>
             </TabControl.ItemTemplate>
-            <TabControl.ContentTemplate>
-                <DataTemplate>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,12,12,12">
-                        <StackPanel>
-                            <!-- Hero: life ring, name, health pill and the key numbers -->
-                            <Border Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12">
-                                <DockPanel>
-                                    <c:RingGauge DockPanel.Dock="Left" Width="92" Height="92" Thickness="8" Value="{Binding LifeLeft}" Text="{Binding LifeText}" Caption="{Binding LifeCaption}"
-                                                 Track="{DynamicResource BarTrackBrush}" Foreground="{DynamicResource TextBrush}" CaptionBrush="{DynamicResource MutedTextBrush}" Margin="0,0,20,0">
-                                        <c:RingGauge.Style>
-                                            <Style TargetType="c:RingGauge">
-                                                <Setter Property="Stroke" Value="{DynamicResource OkBrush}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HealthKind}" Value="warn"><Setter Property="Stroke" Value="{DynamicResource WarningBrush}"/></DataTrigger>
-                                                    <DataTrigger Binding="{Binding HealthKind}" Value="bad"><Setter Property="Stroke" Value="{DynamicResource CriticalBrush}"/></DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </c:RingGauge.Style>
-                                    </c:RingGauge>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <DockPanel>
-                                            <c:Pill DockPanel.Dock="Right" Text="{Binding Health}" Kind="{Binding HealthKind}" VerticalAlignment="Top" Margin="10,0,0,0"/>
-                                            <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
-                                        </DockPanel>
-                                        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,10"/>
-                                        <ItemsControl ItemsSource="{Binding Stats}" Focusable="False">
-                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel Margin="0,0,28,0" ToolTip="{Binding Hint}">
-                                                        <TextBlock Text="{Binding Value}" Style="{StaticResource StatValue}" FontSize="20"/>
-                                                        <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}" FontSize="12"/>
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <Button Content="{i:T ds.measure}" HorizontalAlignment="Left" Margin="0,10,0,0" CommandParameter="{Binding}"
-                                                Command="{Binding DataContext.SpeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-                            <ItemsControl ItemsSource="{Binding Problems}" Focusable="False" Margin="0,0,0,8" Visibility="{Binding HasProblems, Converter={StaticResource Visible}}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate><TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"/></DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{Binding NoDetails}" Style="{StaticResource Muted}" Visibility="{Binding NoDetails, Converter={StaticResource Visible}}"/>
-                            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12,8" Visibility="{Binding CanSelfTest, Converter={StaticResource Visible}}">
-                                <StackPanel>
-                                    <DockPanel>
-                                        <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                                            <Button Content="{i:T selftest.short}" Command="{Binding ShortTestCommand}" Margin="0,0,8,4" ToolTip="{i:T selftest.shortHint}"/>
-                                            <Button Content="{i:T selftest.extended}" Command="{Binding ExtendedTestCommand}" Margin="0,0,8,4" ToolTip="{i:T selftest.extendedHint}"/>
-                                        </WrapPanel>
-                                        <StackPanel>
-                                            <TextBlock Text="{i:T selftest.title}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                                            <TextBlock Text="{Binding SelfTestText}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <ProgressBar Value="{Binding SelfTestProgress, Mode=OneWay}" Maximum="100" Height="4" Margin="0,6,0,0"
-                                                 Visibility="{Binding TestRunning, Converter={StaticResource Visible}}"/>
-                                </StackPanel>
-                            </Border>
-                            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Grid.IsSharedSizeScope="True" Margin="0,0,0,12">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="K" MinWidth="200"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Name}" Style="{StaticResource KeyText}"/>
-                                            <TextBox Grid.Column="1" Text="{Binding Value, Mode=OneWay}" Style="{StaticResource ValueText}"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <Expander Style="{StaticResource RowCard}" Tag="{i:T disk.smart.title}" Visibility="{Binding HasSmart, Converter={StaticResource Visible}}">
-                                <Expander.Header><TextBlock Text="{i:T disk.smart.title}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/></Expander.Header>
-                                <StackPanel>
-                                    <DataGrid ItemsSource="{Binding Smart}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
-                                              MaxHeight="520" AutomationProperties.Name="SMART">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="50"/>
-                                            <DataGridTextColumn Header="{i:T disk.smart.name}" Binding="{Binding Name}" Width="*" MinWidth="120"/>
-                                            <DataGridTextColumn Header="{i:T disk.smart.value}" Binding="{Binding Value}" Width="Auto"/>
-                                            <DataGridTextColumn Header="{i:T disk.smart.worst}" Binding="{Binding Worst}" Width="Auto"/>
-                                            <DataGridTextColumn Header="{i:T disk.smart.threshold}" Binding="{Binding Threshold}" Width="Auto"/>
-                                            <DataGridTextColumn Header="{i:T disk.smart.raw}" Binding="{Binding Raw}" Width="Auto"/>
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                    <TextBlock Text="{i:T disk.note}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
-                                </StackPanel>
-                            </Expander>
-                        </StackPanel>
-                    </ScrollViewer>
-                </DataTemplate>
-            </TabControl.ContentTemplate>
         </TabControl>
+        </Grid>
     </DockPanel>
 </UserControl>

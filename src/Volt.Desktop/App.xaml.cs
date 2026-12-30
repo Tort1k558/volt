@@ -220,6 +220,8 @@ if (!reportOnly)
             window.Top = 0;
             window.Width = double.Parse(size[0], System.Globalization.CultureInfo.InvariantCulture);
             window.Height = double.Parse(size[1], System.Globalization.CultureInfo.InvariantCulture);
+            // "--snapshot-text=<percent>": the text size of Windows for this run only.
+            if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-text=", StringComparison.Ordinal))?[16..], out int percent)) window.SetTextSize(percent / 100.0);
             window.Show();
             Mark("window shown");
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => Mark("first picture complete"));

@@ -70,7 +70,6 @@
             <TextBlock Text="{i:T drivers.allGood}" Style="{StaticResource Body}" Foreground="{DynamicResource OkBrush}" Margin="0,0,0,8"
                        Visibility="{Binding AllGood, Converter={StaticResource Visible}}"/>
         </StackPanel>
-        <TextBlock DockPanel.Dock="Bottom" Text="{i:T drivers.note}" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
         <DataGrid ItemsSource="{Binding View}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                   GridLinesVisibility="Horizontal" SelectionMode="Single" CanUserAddRows="False"
                   AutomationProperties.Name="{i:T nav.drivers}">
@@ -88,7 +87,7 @@
                         </Style>
                     </DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
-                <DataGridTemplateColumn Header="{i:T drivers.col.device}" SortMemberPath="Device" Width="2*" MinWidth="200">
+                <DataGridTemplateColumn Header="{i:T drivers.col.device}" SortMemberPath="Device" Width="2*" MinWidth="150">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <StackPanel>
@@ -98,9 +97,9 @@
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="1.2*" MinWidth="130"/>
-                <DataGridTextColumn Header="{i:T drivers.col.version}" Binding="{Binding Version}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" SortMemberPath="Entry.Date" Width="Auto"/>
+                <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="1.2*" MinWidth="110" i:Room.From="600"/>
+                <DataGridTextColumn Header="{i:T drivers.col.version}" Binding="{Binding Version}" Width="126"/>
+                <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" SortMemberPath="Entry.Date" Width="112"/>
             </DataGrid.Columns>
         </DataGrid>
     </DockPanel>

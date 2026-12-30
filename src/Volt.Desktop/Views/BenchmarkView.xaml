@@ -8,6 +8,7 @@
     <Grid Height="{Binding ViewportHeight, ElementName=Page}">
     <Grid.Style>
         <Style TargetType="Grid">
+            <Setter Property="MinHeight" Value="470"/>
             <Style.Triggers>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
@@ -49,7 +50,7 @@
             </DockPanel>
         </StackPanel>
 
-        <TabControl Background="Transparent" BorderThickness="0">
+        <TabControl AutomationProperties.Name="{i:T nav.benchmark}" Background="Transparent" BorderThickness="0">
             <TabItem Header="{i:T bench.tab.results}">
                 <DockPanel Margin="0,8,0,0">
                     <!-- Scores: overall big, categories as tiles -->
@@ -75,7 +76,7 @@
                     <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                               CanUserAddRows="False" Visibility="{Binding HasReport, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T nav.benchmark}">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="{i:T bench.col.test}" SortMemberPath="Name" Width="*" MinWidth="220">
+                            <DataGridTemplateColumn Header="{i:T bench.col.test}" SortMemberPath="Name" Width="2*" MinWidth="150">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel>
@@ -85,23 +86,23 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{i:T bench.col.result}" Binding="{Binding ValueText}" Width="150">
+                            <DataGridTextColumn Header="{i:T bench.col.result}" Binding="{Binding ValueText}" Width="110">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="ToolTip" Value="{Binding RangeTip}"/></Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{i:T bench.col.spread}" Binding="{Binding Spread}" Width="100"/>
-                            <DataGridTemplateColumn Header="{i:T bench.col.relative}" SortMemberPath="Relative" Width="260">
+                            <DataGridTextColumn Header="{i:T bench.col.spread}" Binding="{Binding Spread}" Width="90" i:Room.From="560"/>
+                            <DataGridTemplateColumn Header="{i:T bench.col.relative}" SortMemberPath="Relative" Width="1.2*" MinWidth="170">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" Background="Transparent" ToolTip="{Binding ReferenceTip}">
-                                            <Grid Width="160" Height="8" VerticalAlignment="Center">
+                                        <DockPanel Background="Transparent" ToolTip="{Binding ReferenceTip}">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding RelativeText}" Width="46" TextAlignment="Right" Margin="8,0,0,0"/>
+                                            <Grid Height="8" VerticalAlignment="Center">
                                                 <Border Background="{DynamicResource BarTrackBrush}" CornerRadius="4"/>
                                                 <c:PercentBar Value="{Binding Relative}" Maximum="200" Fill="{DynamicResource BarBrush}"/>
-                                                <Border Width="1" Background="{DynamicResource TextBrush}" HorizontalAlignment="Left" Margin="80,0,0,0"/>
+                                                <Border Width="1" Background="{DynamicResource TextBrush}" HorizontalAlignment="Center"/>
                                             </Grid>
-                                            <TextBlock Text="{Binding RelativeText}" Margin="8,0,0,0"/>
-                                        </StackPanel>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -158,12 +159,12 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="#" Binding="{Binding Rank}" Width="40"/>
                             <DataGridTextColumn Header="{i:T bench.score.overall}" Binding="{Binding Overall}" Width="80"/>
-                            <DataGridTextColumn Header="CPU" Binding="{Binding Cpu}" Width="260"/>
-                            <DataGridTextColumn Header="GPU" Binding="{Binding Gpu}" Width="200"/>
-                            <DataGridTextColumn Header="{i:T bench.cat.memory}" Binding="{Binding Memory}" Width="130"/>
-                            <DataGridTextColumn Header="{i:T bench.cat.cpu}" Binding="{Binding CpuScore}" Width="70"/>
-                            <DataGridTextColumn Header="{i:T bench.cat.memory}" Binding="{Binding MemoryScore}" Width="70"/>
-                            <DataGridTextColumn Header="GPU" Binding="{Binding GpuScore}" Width="*"/>
+                            <DataGridTextColumn Header="CPU" Binding="{Binding Cpu}" Width="2*" MinWidth="130"/>
+                            <DataGridTextColumn Header="GPU" Binding="{Binding Gpu}" Width="2*" MinWidth="130"/>
+                            <DataGridTextColumn Header="{i:T bench.cat.memory}" Binding="{Binding Memory}" Width="130" i:Room.From="760"/>
+                            <DataGridTextColumn Header="{i:T bench.cat.cpu}" Binding="{Binding CpuScore}" Width="90" i:Room.From="560"/>
+                            <DataGridTextColumn Header="{i:T bench.cat.memory}" Binding="{Binding MemoryScore}" Width="90" i:Room.From="640"/>
+                            <DataGridTextColumn Header="GPU" Binding="{Binding GpuScore}" Width="90" i:Room.From="560"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

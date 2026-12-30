@@ -111,7 +111,7 @@
         <!-- Detail: compact header, then tabs -->
         <DockPanel x:Name="DetailPane" Grid.Row="1" Grid.Column="2" Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <DockPanel>
+                <DockPanel KeyboardNavigation.TabNavigation="Local">
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                         <Button Content="{i:T common.save}" Command="{Binding SaveMetaCommand}" Margin="0,0,6,4"/>
                         <Button Content="{i:T games.compare}" Command="{Binding ComparePreviousCommand}" Margin="0,0,6,4" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
@@ -131,21 +131,21 @@
                             </Button.ContextMenu>
                         </Button>
                     </WrapPanel>
-                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Top"
+                    <TextBox TabIndex="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Top"
                              AutomationProperties.Name="{i:T sessions.name}" ToolTip="{i:T sessions.name}"/>
                 </DockPanel>
                 <TextBlock Text="{Binding InfoLine}" Style="{StaticResource Muted}" Margin="0,4,0,0"/>
                 <TextBlock Text="{Binding CoverageLine}" Style="{StaticResource Muted}" Visibility="{Binding CoverageLine, Converter={StaticResource Visible}}"/>
             </StackPanel>
 
-            <TabControl SelectedIndex="{Binding DetailTab}" Background="Transparent" BorderThickness="0">
+            <TabControl AutomationProperties.Name="{i:T nav.sessions}" SelectedIndex="{Binding DetailTab}" Background="Transparent" BorderThickness="0">
                 <TabItem Header="{i:T frames.tab}" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,8,8,0">
                         <StackPanel>
                             <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource MutedTextBrush}">
                                 <Run Text="{i:T frames.app}"/><Run Text=": "/><Run Text="{Binding FramesApp, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text=" · "/><Run Text="{Binding FramesCount, Mode=OneWay}"/>
                             </TextBlock>
-                            <c:AutoGrid MinColumnWidth="140" MaxColumns="4">
+                            <c:AutoGrid MinColumnWidth="152" MaxColumns="4">
                                 <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.avg}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding FpsAverage}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/></StackPanel></Border>
                                 <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.low1}" ToolTip="{i:T frames.low1.hint}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding FpsLow1}" Style="{StaticResource BigValue}"/></StackPanel></Border>
                                 <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.low01}" ToolTip="{i:T frames.low01.hint}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding FpsLow01}" Style="{StaticResource BigValue}"/></StackPanel></Border>
