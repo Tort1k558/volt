@@ -127,7 +127,7 @@ public static class PcReport
         string Game(long id) => services.Database.FramesApp(id) is { Length: > 0 } app ? app : "—";
     }
 
-    private static string Html(List<InfoSection> sections, List<InfoSection> configuration, string[] bluetooth)
+    internal static string Html(List<InfoSection> sections, List<InfoSection> configuration, string[] bluetooth)
     {
         string E(string s) => WebUtility.HtmlEncode(PrivateData.Clean(PrivateData.Clean(s, bluetooth)));
         var sb = new StringBuilder();
@@ -140,7 +140,7 @@ public static class PcReport
         void Table(InfoSection s)
         {
             sb.Append("<table>");
-            foreach (var r in s.Rows) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
+            foreach (var r in s.Rows.Where(r => !r.Private)) sb.Append("<tr><th>").Append(E(r.ReportLabel)).Append("</th><td>").Append(E(r.Value)).Append("</td></tr>");
             sb.Append("</table>");
         }
         for (int i = 0; i < sections.Count; i++)
