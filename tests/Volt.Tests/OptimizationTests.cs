@@ -132,7 +132,7 @@ public class OptimizationTests
         // A setting without an effect is never recommended; whoever has applied one still finds it.
         Assert.All(TweakCatalog.Create().Where(t => t.Retired), t => Assert.False(t.Recommended));
         Assert.True(TweakCatalog.Create().Single(t => t.Id == "backgroundapps").Retired); // breaks Start search and the Snipping Tool
-        Assert.Equal(["svc.diagtrack", "svc.spooler", "svc.wsearch"], TweakCatalog.Create().Where(t => t.Category == "services" && !t.Retired).Select(t => t.Id));
+        Assert.Equal(["svc.diagtrack", "svc.wsearch"], TweakCatalog.Create().Where(t => t.Category == "services" && !t.Retired).Select(t => t.Id));
     }
 
     /// <summary>Nothing stopped anybody from asking for 32 GB on a drive with 10 GB free.</summary>

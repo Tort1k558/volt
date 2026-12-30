@@ -117,11 +117,29 @@ public sealed class SettingsViewModel : PageViewModel
         get => string.Join(", ", Services.Settings.ExtraGames);
         set
         {
-            Services.Settings.ExtraGames = (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n).Distinct().ToList();
+            Services.Settings.ExtraGames = Names(value);
+            Services.Settings.NotGames = Services.Settings.NotGames.Except(Services.Settings.ExtraGames, StringComparer.OrdinalIgnoreCase).ToList();
             Save();
+            RaiseGames();
         }
     }
+
+    public string NotGames
+    {
+        get => string.Join(", ", Services.Settings.NotGames);
+        set
+        {
+            Services.Settings.NotGames = Names(value);
+            Services.Settings.ExtraGames = Services.Settings.ExtraGames.Except(Services.Settings.NotGames, StringComparer.OrdinalIgnoreCase).ToList();
+            Save();
+            RaiseGames();
+        }
+    }
+
+    private static List<string> Names(string? value) => (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    internal void RaiseGames() { Raise(nameof(ExtraGames)); Raise(nameof(NotGames)); }
 
     public bool TrayIcon
     {
@@ -242,7 +260,7 @@ public sealed class SettingsViewModel : PageViewModel
         limits.Cpu is { } cpu ? $"{cpu:0} °C" : Loc.T("settings.ownLimits.unknown"),
         limits.Cards.Count > 0 ? string.Join(", ", limits.Cards.Values.Select(l => $"{l:0} °C")) : Loc.T("settings.ownLimits.unknown"));
     /// <summary>The number for the processor is only asked for when its own limit is not used or not known.</summary>
-    public bool CpuTemperatureCounts => Alerts && !(OwnLimits && (_exampleLimits ?? Services.Limits).Cpu is not null);
+    public bool CpuTemperatureCounts => !(OwnLimits && (_exampleLimits ?? Services.Limits).Cpu is not null);
 
     private void AddAlert()
     {
@@ -280,7 +298,7 @@ public sealed class SettingsViewModel : PageViewModel
 
     public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Services.Settings.CloseAsked = true; Save(); } }
     internal void RaiseCloseToTray() => Raise(nameof(CloseToTray));
-    public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); Raise(nameof(CpuTemperatureCounts)); } }
+    public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
     public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }
     public double AlertCpuTemperature { get => Services.Settings.AlertCpuTemperature; set { Services.Settings.AlertCpuTemperature = Math.Round(value); Save(); } }
     public double AlertGpuTemperature { get => Services.Settings.AlertGpuTemperature; set { Services.Settings.AlertGpuTemperature = Math.Round(value); Save(); } }
@@ -414,8 +432,31 @@ public sealed class SettingsViewModel : PageViewModel
         });
         Services.NotifySessionsChanged();
         Main.Sessions.SelectSession(lastId);
-        Main.ShowBanner(Loc.T("demo.loaded"));
+        if (Main.CurrentPage is HubViewModel { CurrentPage: SessionsViewModel }) Main.ShowBanner(Loc.T("demo.loaded"));
+        else Main.ShowBanner(Loc.T("demo.loaded"), false, Loc.T("demo.open"), () => Main.Navigate(Main.Sessions));
         OnShown();
+    }
+
+    /// <summary>A list as after half a year of playing, for design checks.</summary>
+    internal async Task LoadManyAsync()
+    {
+        await Task.Run(() =>
+        {
+            string[] games = ["NightRacer", "Deep Harbour", "a-game-with-quite-a-long-name-win64-shipping", ""];
+            for (int i = 0; i < 60; i++)
+            {
+                string game = games[i % 7 % 4];
+                var start = DateTime.UtcNow.AddDays(-i * 3);
+                var data = DemoData.Create(hot: false, durationSeconds: 120, seed: i, startUtc: start);
+                data.Info.Name = Loc.F("session.gameName", game.Length > 0 ? game : Loc.T("record.marker"), start.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture));
+                long id = Services.Database.ImportSession(data);
+                if (game.Length == 0) continue;
+                var (offsets, times) = DemoFrames.Create(hot: i % 3 == 0, durationSeconds: 60, seed: i);
+                Services.Database.AppendPresentFrames(id, offsets.Select((o, k) => new Volt.Storage.VoltDatabase.PresentRow(o, times[k], 6, 20, 4)).ToList());
+                Services.Database.SetFramesApp(id, game);
+            }
+        });
+        Services.NotifySessionsChanged();
     }
 
     private void OpenLicenses()

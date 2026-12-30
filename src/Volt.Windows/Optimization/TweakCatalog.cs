@@ -185,7 +185,9 @@ public static class TweakCatalog
         new ServiceTweak { Id = "svc.fax", Category = "services", Service = "Fax", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         new ServiceTweak
         {
-            Id = "svc.spooler", Category = "services", Service = "Spooler", DesiredStart = 3, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Restart,
+            // Tried on Windows 11: the first program that looks for printers starts it again, so nothing is gained. On Windows Server
+            // nobody starts it, and even "Print to PDF" is gone.
+            Id = "svc.spooler", Category = "services", Service = "Spooler", DesiredStart = 3, Recommended = false, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Restart,
             Risk = TweakRisk.Moderate, Applicable = () => !HasRealPrinter(),
         },
         new ServiceTweak { Id = "svc.wsearch", Category = "services", Service = "WSearch", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },

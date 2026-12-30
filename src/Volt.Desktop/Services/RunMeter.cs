@@ -12,6 +12,7 @@ public sealed class RunMeter
     private readonly List<double> _frames = [];
     private double _from = double.NaN, _to = double.NaN;
     private bool _settled;
+    private double _last = double.NaN;
 
     public bool Running { get { lock (_lock) return !double.IsNaN(_from) && double.IsNaN(_to); } }
     /// <summary>PresentMon tells of a frame a second or more after it was shown; one from after the end means that all have arrived.</summary>
@@ -43,13 +44,23 @@ public sealed class RunMeter
         }
     }
 
+    /// <summary>The game or the recording ends before the second press: the run ends with its last frame. Null when that is too short.</summary>
+    public (double FromMs, double ToMs)? EndWithLastFrame()
+    {
+        double last;
+        lock (_lock) last = _last;
+        if (!double.IsNaN(last)) return End(last);
+        Reset();
+        return null;
+    }
+
     public void Frame(double atMs, double frameMs)
     {
         lock (_lock)
         {
             if (double.IsNaN(_from) || atMs < _from) return;
             if (atMs > _to) _settled = true;
-            else _frames.Add(frameMs);
+            else { _frames.Add(frameMs); _last = atMs + frameMs; }
         }
     }
 
@@ -69,6 +80,6 @@ public sealed class RunMeter
     private void Clear()
     {
         _frames.Clear();
-        (_from, _to, _settled) = (double.NaN, double.NaN, false);
+        (_from, _to, _last, _settled) = (double.NaN, double.NaN, double.NaN, false);
     }
 }

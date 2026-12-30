@@ -6,7 +6,7 @@ Start on Home: **"What happened?"** leads from the problem to the right page. Vo
 
 ## 1. A game is slow or stutters
 
-1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself.
+1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself. If it does not: start the game, return with Alt+Tab and choose it under **Games → Game not noticed?**. There, or with "…" at a recording, you also say what is no game.
 2. Open **Games**. The **Summary** begins with the answer: average FPS, 1 % low, how many stutters there were and why. Stutters that could be examined are named together with their culprit.
 3. **Game history…** tells whether the game has become lastingly better or worse, and what changed on the PC at that time. It needs at least 7 recordings longer than 3 minutes; bad news also appears on Home.
 4. Before playing, close what calculates on the graphics card: AI programs, video exports. If such a program holds much video memory, Volt says so when the game starts.
@@ -20,7 +20,7 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 ## 2. Did a change help: cooler, driver, setting?
 
 1. In the game press **Ctrl+Alt+B**, play a minute in one place, press it again: that is a test run, and the overlay tells its result. Do the same after the change, in the same place. Without the key, whole recordings are compared, menus and loading screens included.
-2. Tick both recordings in Games and press **Compare selected**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
+2. Tick both recordings in Games and press **Compare**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
 
 ## 3. Blue screens, freezes, sudden shutdowns
 
@@ -73,7 +73,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 ## 7. No space left, slow start
 
-1. **Disk space → Helper** recognises the big things and offers a fitting action. The **Folder map** shows where the rest went.
+1. **Disk space → Helper** recognises the big things, says for each whether it may go, and offers a fitting action. Begin at the top. The **Folder map** shows where the rest went.
 2. **Cleanup** first shows what it would delete and how much.
 3. **Windows settings → Startup**: how long the start takes and which program delays it.
 
@@ -92,6 +92,8 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 **Everything is slow?** "Home → The PC is slow" while it happens. In six seconds Volt names the cause: a program, the memory, the drive or drivers. When it is the drive, it finds the program and the folder in 12 more seconds, which needs administrator rights.
 
 **A file or folder cannot be deleted because it is "open in another program"?** "Disk space → File… or Folder…". Volt names the program that is using it. A stick cannot be ejected? Try it in the usual way, and when Windows refuses press "Stick" in the same place. Volt closes nothing itself.
+
+**The printer does not print?** Home → All checks. When documents hang in the queue for more than ten minutes, Volt says why: paused, no paper, or a printer that does not answer at its address.
 
 **A stick or card is "write-protected"?** Plug it in and open the health check. Volt says what forbids writing: a mark in Windows, a setting of this PC or the drive itself. If it is the drive itself, copy your data at once.
 

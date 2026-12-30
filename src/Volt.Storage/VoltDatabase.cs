@@ -187,6 +187,8 @@ public sealed class VoltDatabase : IDisposable
     }
 
     public string FilePath { get; }
+    /// <summary>How long another process may hold the database before a change is given up; replaceable for tests.</summary>
+    internal int PatienceSeconds { set => _connection.DefaultTimeout = value; }
     public static int LatestSchemaVersion => Migrations[^1].Version;
 
     /// <summary>
@@ -912,7 +914,8 @@ public sealed class VoltDatabase : IDisposable
         var stats = Volt.Core.Analysis.FrameStats.Compute(LoadFrameTimes(sessionId));
         lock (_lock)
         {
-            using var w = Command("INSERT OR REPLACE INTO frame_stats(session_id, frames, json) VALUES($s, $n, $j);");
+            // It may have been deleted while its frames were counted.
+            using var w = Command("INSERT OR REPLACE INTO frame_stats(session_id, frames, json) SELECT $s, $n, $j WHERE EXISTS (SELECT 1 FROM sessions WHERE id=$s);");
             w.Parameters.AddWithValue("$s", sessionId);
             w.Parameters.AddWithValue("$n", count);
             w.Parameters.AddWithValue("$j", System.Text.Json.JsonSerializer.Serialize(stats));

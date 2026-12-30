@@ -13,7 +13,7 @@
     <SolidColorBrush x:Key="WarningBrush" Color="#FFC266"/>
     <SolidColorBrush x:Key="CriticalBrush" Color="#FF8A80"/>
     <SolidColorBrush x:Key="RecordBrush" Color="#FF6B6B"/>
-    <SolidColorBrush x:Key="GridBrush" Color="#23272E"/>
+    <SolidColorBrush x:Key="GridBrush" Color="#263045"/>
     <SolidColorBrush x:Key="ChartBackgroundBrush" Color="#171F2E"/>
     <SolidColorBrush x:Key="BandBrush" Color="#FFC266"/>
     <SolidColorBrush x:Key="BandFillBrush" Color="#22FFC266"/>
@@ -22,14 +22,15 @@
     <SolidColorBrush x:Key="Line2Brush" Color="#6FD99A"/>
     <SolidColorBrush x:Key="Line3Brush" Color="#B794FF"/>
     <SolidColorBrush x:Key="BarBrush" Color="#6EA8FF"/>
-    <SolidColorBrush x:Key="BarTrackBrush" Color="#272B33"/>
+    <SolidColorBrush x:Key="BarTrackBrush" Color="#2B3548"/>
     <SolidColorBrush x:Key="SelectedNavBrush" Color="#233555"/>
     <SolidColorBrush x:Key="BannerBrush" Color="#2A2417"/>
     <SolidColorBrush x:Key="Badge0Brush" Color="#246EA8FF"/>
     <SolidColorBrush x:Key="Badge1Brush" Color="#24FF8A7A"/>
     <SolidColorBrush x:Key="Badge2Brush" Color="#246FD99A"/>
     <SolidColorBrush x:Key="Badge3Brush" Color="#24B794FF"/>
-    <SolidColorBrush x:Key="ChipBrush" Color="#1F2228"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#1E293C"/>
+    <SolidColorBrush x:Key="ChipBrush" Color="#1E283A"/>
     <SolidColorBrush x:Key="BannerBorderBrush" Color="#5C4A22"/>
     <SolidColorBrush x:Key="OkBgBrush" Color="#1F6FD99A"/>
     <SolidColorBrush x:Key="WarnBgBrush" Color="#24FFC266"/>

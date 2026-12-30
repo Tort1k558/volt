@@ -41,8 +41,14 @@ internal static class CutText
         // Icons are letters of a font of their own.
         if (text.Length < 2 || t.ActualWidth <= 0 || t.FontFamily.Source.Contains("Icons", StringComparison.Ordinal)) return null;
         if (LayoutInformation.GetLayoutClip(t) is { } clip && (clip.Bounds.Width < t.ActualWidth - 2 || clip.Bounds.Height < t.ActualHeight - 2)) return "clipped";
-        if (t.TextWrapping != TextWrapping.NoWrap) return null;
-        var needed = new FormattedText(text, CultureInfo.CurrentUICulture, t.FlowDirection, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, 1).WidthIncludingTrailingWhitespace;
+        double Width(string s) => new FormattedText(s, CultureInfo.CurrentUICulture, t.FlowDirection, new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, Brushes.Black, 1).WidthIncludingTrailingWhitespace;
+        if (t.TextWrapping != TextWrapping.NoWrap)
+        {
+            // Text that wraps always "fits", also in a column of single letters. A word broken in the middle gives it away; paths and codes may break.
+            double word = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(w => w.Trim('.', ',', ':', '?', '!', '(', ')')).Where(w => w.Length is > 1 and < 20 && w.All(char.IsLetter)).Select(Width).DefaultIfEmpty(0).Max();
+            return word > t.ActualWidth * 1.05 + 2 ? $"broken {word:0} to {t.ActualWidth:0}" : null;
+        }
+        double needed = Width(text);
         // The screen rounds letters to whole points, which makes a few of difference in a long word.
         return needed > t.ActualWidth * 1.05 + 2 ? $"cut {needed:0} to {t.ActualWidth:0}" : null;
     }

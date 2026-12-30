@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <DockPanel>
         <!-- Section header: big title and segmented switch between the pages of the section -->
-        <WrapPanel DockPanel.Dock="Top" Margin="24,18,16,0">
+        <WrapPanel DockPanel.Dock="Top" Margin="24,17,16,0">
+            <Border Height="41" Margin="0,0,0,6"/>
             <Button Command="{Binding BackCommand}" Style="{StaticResource Chip}" VerticalAlignment="Center" Margin="0,0,14,6" ToolTip="Alt+←"
                     Visibility="{Binding IsBehind, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding Title}">
                 <TextBlock><Run Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"/><Run Text="  "/><Run Text="{Binding Title, Mode=OneWay}"/></TextBlock>

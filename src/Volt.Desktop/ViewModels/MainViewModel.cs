@@ -611,7 +611,7 @@ public sealed class MainViewModel : ObservableObject
             || Services.Settings.GameProfiles.Values.Any(p => p.Record == true || p.Overlay == true);
         if (needed && _games is null)
         {
-            _games = new GameWatcher(() => Services.Settings.ExtraGames);
+            _games = new GameWatcher(() => Services.Settings.ExtraGames, () => Services.Settings.NotGames);
             _games.GameStarted += (game, pid) => Ui(() => { KeysChanged?.Invoke(); OnGameStarted(game, pid); });
             _games.GameStopped += game => Ui(() => { OnGameStopped(game); KeysChanged?.Invoke(); });
         }
@@ -621,6 +621,17 @@ public sealed class MainViewModel : ObservableObject
             _games = null;
         }
         KeysChanged?.Invoke();
+    }
+
+    /// <summary>The process that is followed as the game at the moment.</summary>
+    internal int? FollowedGame => _games?.CurrentPid;
+
+    /// <summary>The user has said what is a game and what is not.</summary>
+    internal void OnGamesNamed()
+    {
+        ApplyGameWatcher();
+        _games?.LookSoon();
+        Settings.RaiseGames();
     }
 
     private async void OnGameStarted(string game, int pid)
@@ -759,6 +770,7 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             string? app = Services.Frames.CurrentTargetName;
+            EndRunWithRecording();
             await Task.Run(() => Services.Recorder.Stop());
             long offsetBase = Services.Recorder.OffsetBaseMs;
             await Task.Run(() => { ReleaseRecordingCapture(); Services.BlackBox.EndGame(id, offsetBase); });
@@ -818,7 +830,7 @@ public sealed class MainViewModel : ObservableObject
 
     private void OnRecordingStateChanged()
     {
-        // The game was closed in the middle of a run: it has no end, and half of it would look like a result.
+        // The drive is full or failed: nothing more can be kept.
         if (!IsRecording && Services.Run.Running) Services.Run.Reset();
         Raise(nameof(IsRecording));
         Raise(nameof(RecordingTime));
@@ -864,6 +876,15 @@ public sealed class MainViewModel : ObservableObject
         var stats = Services.Run.Take();
         SayRun(RunText(number, stats, _lastRun));
         if (stats.HasData) _lastRun = stats;
+    }
+
+    /// <summary>Nobody presses a key in a game that has closed. What was played until then is a run as well, and it is said how it ended.</summary>
+    private void EndRunWithRecording()
+    {
+        if (!Services.Run.Running || Services.Run.EndWithLastFrame() is not { } span) return;
+        int number = ++_runs;
+        Services.Recorder.AddRun(number, Loc.F("testrun.name", number), span.FromMs - Services.Hub.ClockOriginQpcMs, span.ToMs - Services.Hub.ClockOriginQpcMs);
+        SayRun(RunText(number, Services.Run.Take(), _lastRun) + "\n" + Loc.T("testrun.cut"));
     }
 
     internal static string RunText(int number, FrameStatistics now, FrameStatistics before)

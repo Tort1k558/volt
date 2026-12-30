@@ -32,23 +32,44 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
     public double Share => owner.UsedBytes > 0 ? 100d * finding.Bytes / owner.UsedBytes : 0;
     public string Glyph => finding.Kind switch
     {
-        "models" => "\uE99A", "docker" or "wsl" => "\uE7B8", "steam" => "\uE7FC", "cache" => "\uE943", "hibernation" => "\uE708", _ => "\uE964",
+        "models" => "\uE99A", "docker" or "wsl" => "\uE7B8", "steam" or "leftgame" => "\uE7FC", "cleanup" => "\uE74D", "phone" => "\uE8EA", "oldwindows" or "setup" => "\uE770", "restore" => "\uE81C", "downloads" => "\uE896", "cache" => "\uE943", "hibernation" => "\uE708", _ => "\uE964",
     };
+
+    /// <summary>Whether it may go, in one word: ok, shrink, move, look or keep.</summary>
+    /// <param name="battery">Hibernation saves open work when it runs empty.</param>
+    internal static string VerdictOf(string kind, string? page, bool battery = false) => kind switch
+    {
+        "cleanup" => "ok",
+        "hibernation" => battery ? "look" : "ok",
+        "docker" or "wsl" => "shrink",
+        "pagefile" => page == "spare" ? "shrink" : "keep",
+        "models" or "phone" or "steam" => "move",
+        _ => "look",
+    };
+    private string Verdict => VerdictOf(finding.Kind, owner.PageAdvice?.Kind, owner.HasBattery);
+    internal static string HibernationText(bool battery, bool elevated) => Loc.T(battery ? "space.text.hibernation.battery" : "space.text.hibernation") + (elevated ? "" : " " + Loc.T("space.needsAdmin"));
+    public string VerdictText => Loc.T("space.verdict." + Verdict);
+    public string VerdictKind => Verdict switch { "ok" => "ok", "look" => "warn", "keep" => "none", _ => "info" };
+    /// <summary>What may go stands first; what should stay stands last.</summary>
+    internal int Rank => (finding.Kind == "cleanup" ? -1 : 0) + Array.IndexOf(["ok", "shrink", "move", "look", "keep"], Verdict);
+    public bool HasMap => finding.Path.Length > 0;
 
     public string Text => finding.Kind switch
     {
+        "cleanup" when finding.Reclaimable is > 0 and var bin => Loc.T("space.text.cleanup") + " " + Loc.F("space.text.cleanup.bin", Bytes(bin)),
+        "oldwindows" or "setup" when !owner.Elevated => Loc.T("space.text." + finding.Kind) + " " + Loc.T("space.text.partly"),
         "docker" when finding.Reclaimable is > 0 and var cache => Loc.F("space.text.docker.cache", Bytes(cache)),
         "docker" => Loc.T(VirtualDisk.DockerRunning() ? "space.text.docker.running" : "space.text.docker"),
         "pagefile" when owner.PageAdvice is { Kind: "short" } a => Loc.F("space.text.pagefile.short", a.Shortages) + a.Grown,
         "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)) + a.Grown,
-        "models" when finding.Obstacle.Length > 0 => Loc.T("space.error." + finding.Obstacle).TrimEnd(':', '.') + "." + (finding.Name == "Hugging Face" ? " " + Loc.T("space.text.models.hf") : ""),
+        "models" or "phone" when finding.Obstacle.Length > 0 => Loc.T("space.error." + finding.Obstacle).TrimEnd(':', '.') + "." + (finding.Name == "Hugging Face" ? " " + Loc.T("space.text.models.hf") : ""),
         "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
-        "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
+        "hibernation" => HibernationText(owner.HasBattery, owner.Elevated),
         _ => Loc.T($"space.text.{finding.Kind}"),
     };
 
-    public bool CanMove => finding.Kind == "models" && finding.Obstacle.Length == 0 && Targets.Count > 0;
-    public bool NoTarget => finding.Kind == "models" && finding.Obstacle.Length == 0 && Targets.Count == 0;
+    public bool CanMove => finding.Kind is "models" or "phone" && finding.Obstacle.Length == 0 && Targets.Count > 0;
+    public bool NoTarget => finding.Kind is "models" or "phone" && finding.Obstacle.Length == 0 && Targets.Count == 0;
     public string NoTargetText => Loc.F("space.noTarget", Bytes(finding.Bytes));
     /// <summary>Drives with enough room for this folder.</summary>
     public IReadOnlyList<TargetDrive> Targets => field ??= owner.Drives.Where(d => d.Free >= finding.Bytes + FolderMover.Reserve).ToList();
@@ -58,7 +79,11 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
     /// <summary>The main action; "" when there is only advice.</summary>
     public string Action => finding.Kind switch
     {
-        "models" => CanMove ? "move" : "",
+        "models" or "phone" => CanMove ? "move" : "",
+        "cleanup" => "clean",
+        "oldwindows" or "setup" => "storage",
+        "restore" => "protection",
+        "leftgame" or "downloads" => "open",
         "docker" when finding.Reclaimable is >= 1L << 30 => "dockercache",
         "docker" => VirtualDisk.DockerRunning() ? "" : "compact",
         "wsl" => "compact",
@@ -128,6 +153,7 @@ public sealed class SpaceViewModel : PageViewModel
     public int Tab { get => _tab; set { if (Set(ref _tab, value) && value == CleanupTab) Cleanup.OnShown(); } }
     public CleanerViewModel Cleanup => Main.Cleaner;
     public bool Elevated => Services.Elevated;
+    internal bool HasBattery { get; } = InventoryService.HasBattery();
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
     public bool Working => _work is not null;
     public bool NothingFound => _loaded && !Busy && Advice.Count == 0 && Caches.Count == 0;
@@ -160,6 +186,7 @@ public sealed class SpaceViewModel : PageViewModel
         try
         {
             var pending = Services.Settings.MovedFolders.ToList();
+            bool elevated = Elevated;
             var (findings, drives, page, moved) = await Task.Run(() =>
             {
                 // A move interrupted by a power loss is finished or undone before anything else is offered.
@@ -176,7 +203,9 @@ public sealed class SpaceViewModel : PageViewModel
                     peak = new(PageFile.Advice(state.Usage.Sum(u => (long)u.AllocatedMB), state.RamMB, most, shortage?.Count ?? 0), most, PageFile.Recommend(state.RamMB, most).InitialMB, shortage?.Count ?? 0, TrayService.PageFileNote());
                 }
                 catch (Exception) { }
-                return (SpaceAdvisor.Find(default), ReadDrives(), peak, alive);
+                var large = SpaceAdvisor.Find(default);
+                if (EasyPart(elevated) is { } easy) large.Add(easy);
+                return (large, ReadDrives(), peak, alive);
             });
             if (moved.Count != pending.Count) { Services.Settings.MovedFolders = moved; Services.Settings.Save(); }
             Drives = drives;
@@ -186,7 +215,7 @@ public sealed class SpaceViewModel : PageViewModel
             _used = _total - _free;
             Advice.Clear();
             Caches.Clear();
-            foreach (var f in findings) (f.Kind == "cache" ? Caches : Advice).Add(new SpaceAdvice(f, this));
+            foreach (var a in findings.Select(f => new SpaceAdvice(f, this)).OrderBy(a => a.Rank).ThenByDescending(a => a.Finding.Bytes)) (a.Finding.Kind == "cache" ? Caches : Advice).Add(a);
             Moved.Clear();
             foreach (var m in moved) Moved.Add(new MovedRow(m));
             _loaded = true;
@@ -198,6 +227,18 @@ public sealed class SpaceViewModel : PageViewModel
             Busy = false;
             foreach (string p in new[] { nameof(HasMoved), nameof(HasCaches), nameof(HasPnpm), nameof(CachesSummary), nameof(NothingFound), nameof(UsedPercent), nameof(FreeText), nameof(FreeKind), nameof(FreeLabel), nameof(FreeBrush) }) Raise(p);
         }
+    }
+
+    /// <summary>What "Cleanup" would delete as it is preset, and what lies in the Recycle Bin: the first step for everybody in a hurry.</summary>
+    private static SpaceFinding? EasyPart(bool elevated)
+    {
+        try
+        {
+            var all = Volt.Windows.Cleanup.SystemCleaner.Analyze(Volt.Windows.Cleanup.SystemCleaner.DefaultCategories().Where(c => c.DefaultOn || c.IsRecycleBin), elevated);
+            long easy = all.Where(e => e.Category.DefaultOn && e.Blocked is null).Sum(e => e.Bytes), bin = all.Where(e => e.Category.IsRecycleBin).Sum(e => e.Bytes);
+            return Math.Max(easy, bin) >= 100L << 20 ? new("cleanup", "", "", easy, bin >= 50L << 20 ? bin : null) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static List<TargetDrive> ReadDrives()
@@ -224,8 +265,20 @@ public sealed class SpaceViewModel : PageViewModel
         "hibernation" => HibernationAsync(),
         "pagefile" => OpenPageFile(),
         "copy" => CopyCommandText(advice),
+        "clean" => Do(() => Tab = CleanupTab),
+        "open" => Do(() => Open(advice.Finding.Path)),
+        "storage" => Do(() => Open("ms-settings:storagesense")),
+        "protection" => Do(() => Open("SystemPropertiesProtection.exe")),
         _ => Task.CompletedTask,
     };
+
+    private static Task Do(Action work) { work(); return Task.CompletedTask; }
+
+    private void Open(string what)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(what) { UseShellExecute = true }); }
+        catch (Exception ex) { Status = Loc.F("opt.failed", ex.Message); }
+    }
 
     private Task OpenPageFile()
     {
@@ -262,7 +315,7 @@ public sealed class SpaceViewModel : PageViewModel
     {
         if (advice.Target is not { } drive) return;
         string source = advice.Finding.Path, target = FreeName(Path.Combine(drive.Root, "VoltMoved", advice.Finding.Name + "-" + Path.GetFileName(source)));
-        string question = Loc.F("space.confirm.move", advice.Title, advice.Size, target) + (drive.Rotational ? "\n\n" + Loc.T("space.confirm.hdd") : "");
+        string question = Loc.F("space.confirm.move", advice.Title, advice.Size, target) + (drive.Rotational && advice.Finding.Kind == "models" ? "\n\n" + Loc.T("space.confirm.hdd") : "");
         var record = new MovedFolder { Source = source, Target = target };
         await RunAsync(question, token =>
         {

@@ -12,6 +12,7 @@ public sealed class HealthRow(HealthItem item)
     {
         "disk.lowSpace" or "update.space" => "nav.space",
         "usb.size" => "nav.diskspeed",
+        _ when Item.Key.StartsWith("print.", StringComparison.Ordinal) => null,
         _ when Item.Area == "devices" => "nav.drivers",
         _ when Item.Area == "crashes" => "nav.crashes",
         _ when Item.Area == "storage" => "nav.disks",

@@ -9,4 +9,10 @@ if (-not $p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; Write-Error 'V
 if (Test-Path "$Out\error.txt") { Get-Content "$Out\error.txt" -TotalCount 20; exit 1 }
 $missing = $pages.Split(',') | Where-Object { -not (Test-Path "$Out\$_.png") }
 if ($missing) { "No picture of: $($missing -join ', ')"; exit 1 }
+# The Del key: nothing in the boxes for names and filters, a question in the list, and only the selected recording goes.
+$p = Start-Process "$work\Volt.exe" -ArgumentList "--snapshot=$Out\delete", '--snapshot-pages=sessions', '--demo', '--snapshot-delete', '--snapshot-wait=500', "--lang=$Lang", '--size=1200x800' -PassThru -WindowStyle Hidden
+if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; 'The Del key: no answer.'; exit 1 }
+$said = @(Get-Content "$Out\delete\delete.txt", "$Out\delete\error.txt" -ErrorAction SilentlyContinue); $said
+$boxes = @($said | Where-Object { $_ -like 'box:*' })
+if ($boxes.Count -lt 2 -or ($boxes | Where-Object { $_ -ne 'box: asked 0, left 2, selected one there' }) -or $said[-2] -ne 'list, no: asked 1, left 2, selected one there' -or $said[-1] -ne 'list, yes: asked 1, left 1, selected one gone') { 'The Del key does something else.'; exit 1 }
 "All $($pages.Split(',').Count) pages drawn ($Lang)."

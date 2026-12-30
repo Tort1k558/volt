@@ -126,7 +126,7 @@ public sealed partial class SystemViewModel : PageViewModel
     {
         var section = new InfoSection(Loc.T("history.title"), "\uE81C", "history");
         var culture = Loc.Instance.Localizer.Culture;
-        var entries = new List<(DateTime When, string Name, string Value, bool Private)>();
+        var entries = new List<(DateTime When, string Name, string Value, bool Private, bool Change)>();
         try
         {
             var records = Services.Database.ConfigHistory();
@@ -139,13 +139,13 @@ public sealed partial class SystemViewModel : PageViewModel
                         : c.After.Length == 0 ? Loc.F("history.removed", c.Before)
                         : $"{c.Before} → {c.After}";
                     string label = c.Item is "CPU" or "Board" or "BIOS" or "RAM" or "Windows" ? Loc.T("history.cat." + c.Category) : $"{Loc.T("history.cat." + c.Category)}: {c.Item}";
-                    entries.Add((when, $"{when.ToString("g", culture)} · {label}", change, IsGone(c, records[^1].Snapshot)));
+                    entries.Add((when, $"{when.ToString("g", culture)} · {label}", change, IsGone(c, records[^1].Snapshot), true));
                 }
             }
             if (records.Count > 0)
             {
                 var first = records[0].CapturedUtc.ToLocalTime();
-                entries.Add((first, first.ToString("g", culture), Loc.T("history.first"), false));
+                entries.Add((first, first.ToString("g", culture), Loc.T("history.first"), false, false));
             }
         }
         catch (Exception) { /* no history yet */ }
@@ -159,12 +159,12 @@ public sealed partial class SystemViewModel : PageViewModel
                 {
                     var date = DateTime.TryParse(o["InstalledOn"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : DateTime.MinValue;
                     entries.Add((date, (date == DateTime.MinValue ? "—" : date.ToString("d", culture)) + " · " + Loc.T("history.update"),
-                        $"{o["HotFixID"]} {o["Description"]}".Trim(), false));
+                        $"{o["HotFixID"]} {o["Description"]}".Trim(), false, true));
                 }
             }
         }
         catch (Exception) { }
-        foreach (var e in entries.OrderByDescending(e => e.When).Take(80)) section.Rows.Add(new InfoRow(e.Name, e.Value) { Private = e.Private, At = e.When });
+        foreach (var e in entries.OrderByDescending(e => e.When).Take(80)) section.Rows.Add(new InfoRow(e.Name, e.Value) { Private = e.Private, At = e.Change ? e.When : null });
         if (section.Rows.Count == 0) section.Add(Loc.T("history.title"), Loc.T("history.empty"));
         return section;
     }
