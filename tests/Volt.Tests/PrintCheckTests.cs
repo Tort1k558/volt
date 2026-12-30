@@ -27,12 +27,23 @@ public class PrintCheckTests
     [Fact]
     public void Only_a_queue_that_does_not_get_on_is_trouble()
     {
-        Assert.Empty(PrintCheck.Stuck([Job(5)], Now));
-        Assert.Empty(PrintCheck.Stuck([Job(20, status: 0x10), Job(15, status: 0, id: 2)], Now)); // a long document is being printed
-        Assert.Empty(PrintCheck.Stuck([Job(500, status: 0x80), Job(400, status: 0x1000)], Now)); // printed and kept on purpose
-        var q = Assert.Single(PrintCheck.Stuck([Job(5, status: 0, id: 3), Job(20), Job(15, status: 0, id: 2)], Now));
+        Assert.Empty(PrintCheck.Waiting([Job(5)], Now));
+        Assert.Empty(PrintCheck.Waiting([Job(500, status: 0x80), Job(400, status: 0x1000)], Now)); // printed and kept on purpose
+        var q = Assert.Single(PrintCheck.Waiting([Job(5, status: 0, id: 3), Job(20), Job(15, status: 0, id: 2)], Now));
         Assert.Equal((1, 3), (q.First.Id, q.Count));
-        Assert.Equal(2, PrintCheck.Stuck([Job(20), Job(20, printer: "Home")], Now).Count);
+        Assert.Equal(2, PrintCheck.Waiting([Job(20), Job(20, printer: "Home")], Now).Count);
+    }
+
+    /// <summary>Windows tries a missing printer again and again and says "printing" for a minute each time (seen on a server).</summary>
+    [Fact]
+    public void A_long_document_is_told_from_a_printer_that_is_not_there()
+    {
+        const uint printing = 8208;
+        var office = new PrinterFacts("Office", 1024, false, "192.168.1.20", 9100);
+        WaitingJob[] jobs = [Job(20, printing), Job(15, status: 0, id: 2)];
+        Assert.Empty(PrintCheck.Judge(jobs, [office], Now, (_, _) => true));
+        Assert.Empty(PrintCheck.Judge(jobs, [office with { Host = "" }], Now, (_, _) => false)); // over USB
+        Assert.Equal(("address", 2), PrintCheck.Judge(jobs, [office], Now, (_, _) => false).Select(t => (t.Kind, t.Jobs)).Single());
     }
 
     [Fact]
