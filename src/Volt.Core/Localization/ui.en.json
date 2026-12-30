@@ -2769,5 +2769,6 @@
   "compare.verdict.generated": "These FPS cannot be compared",
   "compare.verdict.generated.text": "The frames of the two come in different bunches. That often means frame generation (DLSS, FSR, XeSS) in only one of them, or in different modes. Generated frames raise the number, not the response. Record both with the same setting.",
   "compare.verdict.numbers": "Average FPS {0} → {1}, 1 % low {2} → {3}.",
-  "compare.verdict.same.text": "Only a difference in FPS above {0} % would stand out from the scatter of these recordings."
+  "compare.verdict.same.text": "Only a difference in FPS above {0} % would stand out from the scatter of these recordings.",
+  "picture.measured": "measured for {0}"
 }

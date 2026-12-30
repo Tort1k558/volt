@@ -108,8 +108,8 @@
                     <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                               CanUserAddRows="False" MaxHeight="420" AutomationProperties.Name="{i:T compare.sensors}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{i:T report.col.device}" Binding="{Binding Device}" Width="*"/>
-                            <DataGridTextColumn Header="{i:T report.col.metric}" Binding="{Binding Metric}" Width="*"/>
+                            <DataGridTextColumn Header="{i:T report.col.device}" Binding="{Binding Device}" Width="*" MinWidth="130"/>
+                            <DataGridTextColumn Header="{i:T report.col.metric}" Binding="{Binding Metric}" Width="*" MinWidth="180"/>
                             <DataGridTextColumn Header="{i:T report.col.unit}" Binding="{Binding Unit}" Width="Auto"/>
                             <DataGridTextColumn Header="{i:T compare.col.avgA}" Binding="{Binding AvgA}" Width="Auto"/>
                             <DataGridTextColumn Header="{i:T compare.col.avgB}" Binding="{Binding AvgB}" Width="Auto"/>

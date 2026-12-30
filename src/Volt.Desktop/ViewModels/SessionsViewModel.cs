@@ -199,7 +199,7 @@ public sealed class SessionsViewModel : PageViewModel
 
     internal PictureContent? Picture() => _data is null || !HasFrames ? null : new(
         _framesApp.Length > 0 ? _framesApp : Loc.T("games.unknownApp"),
-        _data.Info.StartedUtc.ToLocalTime().ToString("D", Loc.Instance.Localizer.Culture) + "  ·  " + ValueFormatter.Duration((long)(_frameStats.DurationSeconds * 1000)), "",
+        _data.Info.StartedUtc.ToLocalTime().ToString("D", Loc.Instance.Localizer.Culture) + "  ·  " + Loc.F("picture.measured", ValueFormatter.Duration((long)(_frameStats.DurationSeconds * 1000))), "",
         [Loc.T("frames.avg"), Loc.T("frames.low1"), Loc.T("frames.low01"), Loc.T("games.col.stutters")],
         [new("", [FpsAverage, FpsLow1, FpsLow01, Num(_frameStats.Stutters / Math.Max(1e-9, _frameStats.DurationSeconds / 60), "0.0")], _frameMs)],
         [ResultPicture.PcLine(_data.Info.Snapshot)]);

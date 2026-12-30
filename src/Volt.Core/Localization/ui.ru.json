@@ -1002,7 +1002,7 @@
   "opt.svc.xbox.note": "Игры Game Pass лишатся облачных сохранений; оставьте, если играете в них.",
   "compare.frames.title": "Кадры: A и B",
   "compare.frames.curve": "Распределение времени кадра (синий A, оранжевый B; ниже — плавнее; правая половина — самые медленные 10 % кадров)",
-  "compare.frames.stuttersPerMin": "Подтормаживаний в минуту",
+  "compare.frames.stuttersPerMin": "Рывков в минуту",
   "compare.better": "B лучше",
   "compare.worse": "B хуже",
   "selftest.title": "Самотест накопителя",
@@ -2769,5 +2769,6 @@
   "compare.verdict.generated": "Эти FPS сравнивать нельзя",
   "compare.verdict.generated.text": "Кадры в двух записях идут разными пачками. Часто это значит, что генерация кадров (DLSS, FSR, XeSS) включена только в одной или в разных режимах. Она увеличивает число, но не отзывчивость. Запишите обе с одной настройкой.",
   "compare.verdict.numbers": "Средний FPS {0} → {1}, 1 % low {2} → {3}.",
-  "compare.verdict.same.text": "Из разброса этих записей выделялась бы только разница в FPS больше {0} %."
+  "compare.verdict.same.text": "Из разброса этих записей выделялась бы только разница в FPS больше {0} %.",
+  "picture.measured": "длительность {0}"
 }
