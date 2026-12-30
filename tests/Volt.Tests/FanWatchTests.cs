@@ -96,10 +96,28 @@ public class FanWatchTests
         Assert.Empty(Of(s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : null));                  // nobody knows how hot it is
     }
 
-    /// <summary>It has rested at up to 60 °C, so 80 are clearly too much.</summary>
+    /// <summary>It may follow another part, so only a processor at its limit tells that it is missing.</summary>
     [Fact]
-    public void A_fan_that_rests_can_break_as_well() =>
-        Assert.Equal([3180], Stopped(6000, s => s < 3000 && s % 800 < 400 ? 900 : 0, s => s >= 3000 ? 80 : s % 800 < 400 ? 62 : 58, _ => 700));
+    public void A_fan_that_rests_can_break_as_well()
+    {
+        static List<int> At(double heat, double? limit) => Stopped(6000, s => s < 3000 && s % 800 < 400 ? 900 : 0, s => s >= 3000 ? heat : s % 800 < 400 ? 62 : 58, _ => 700, limit: limit);
+        Assert.Empty(At(80, null));
+        Assert.Empty(At(88, 95));
+        Assert.Equal([3180], At(91, null));
+        Assert.Equal([3180], At(86, 90));
+    }
+
+    /// <summary>A case fan that follows the graphics card: it turns in games, rests without them, and then the processor works alone for an hour.</summary>
+    [Theory]
+    [InlineData(95.0)]
+    [InlineData(null)]
+    public void A_case_fan_that_follows_the_card_is_not_called_stopped(double? limit)
+    {
+        static bool Game(int s) => s < 7200 && s % 3600 < 1800;
+        Assert.Empty(Stopped(14400, s => Game(s) ? 800 : 0, s => Game(s) ? 70 : s < 7200 ? 45 : 84, _ => 1100, limit: limit));
+        // It stood still when Volt started and has turned only once since.
+        Assert.Empty(Stopped(7200, s => s is >= 60 and < 1800 ? 800 : 0, s => s < 1800 ? 60 : 84, _ => 1100, limit: limit));
+    }
 
     [Fact]
     public void All_fans_of_the_board_at_once_are_a_silent_chip() =>

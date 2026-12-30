@@ -63,7 +63,7 @@ public static class SystemEventCollector
                     ev.Facts["id"] = record.Id.ToString(CultureInfo.InvariantCulture);
                     if (drive is { } found)
                     {
-                        ev.Facts["drive"] = found.Model;
+                        ev.Facts["drive"] = DiskErrors.NameOf(found, drives!);
                         if (DiskErrors.Removable(found.Bus)) ev.Facts["removable"] = "1";
                     }
                     result.Add(ev);

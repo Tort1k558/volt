@@ -41,6 +41,8 @@ public sealed class AppSettings
     /// <summary>Warn at the limit of this very processor and card. Null = not chosen: yes, unless somebody has set a temperature of his own.</summary>
     public bool? AlertOwnLimits { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool UsesOwnLimits => AlertOwnLimits ?? AlertCpuTemperature == 95;
+    /// <summary>When the user was last told that a part works at its own limit.</summary>
+    public Dictionary<string, DateTime> LimitsTold { get; set; } = [];
     /// <summary>What the user does not want to be warned about, by the key of the warning.</summary>
     public Dictionary<string, SilencedAlert> SilencedAlerts { get; set; } = [];
     public bool AlertHardwareErrors { get; set; } = true;

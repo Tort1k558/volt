@@ -22,6 +22,8 @@ public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, stri
     public long ShortOfSpace { get; init; }
     /// <summary>Errors of its hardware the busy drive has reported lately.</summary>
     public int DriveErrors { get; init; }
+    /// <summary>There are several drives of this model, and it cannot be told which of them reported the errors.</summary>
+    public bool ErrorsOfAlike { get; init; }
     /// <summary>
     /// Who really kept the drive busy, from a trace of its requests, the greatest first; empty without administrator rights. The counters
     /// of a process also hold what came from memory and never touched the drive, and miss what Windows fetched because of it.
@@ -31,7 +33,7 @@ public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, stri
     public int PlanPercent { get; init; } = 100;
 }
 
-/// <param name="Key">stuck, memory, hoard, dying, disk, cpu, many, drivers, thread, plan, full or fine.</param>
+/// <param name="Key">stuck, memory, hoard, dying, dyingAlike, disk, cpu, many, drivers, thread, plan, full or fine.</param>
 public sealed record SlowVerdict(string Key, BusyProgram? Program = null);
 
 /// <summary>
@@ -53,7 +55,7 @@ public static class SlowReport
         if (s.DiskBusy >= 80 && s.Cpu < 90)
         {
             // Whoever looks for a program now loses the time in which the files can still be copied.
-            if (s.DriveErrors >= 2) return new("dying");
+            if (s.DriveErrors >= 2) return new(s.ErrorsOfAlike ? "dyingAlike" : "dying");
             if (s.DriveUsers is [var seen, ..])
                 return new("disk", seen.Share >= 0.5 && seen.Name.Length > 0 && seen.Name != "System" ? Seen(s, seen) : null);
             // Named only when most of it is his: what passes through the memory of Windows is counted as well.

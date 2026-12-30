@@ -3272,7 +3272,7 @@
   "tray.silence": "Do not warn about this any more",
   "tray.silenced": "No more warnings about: {0}. In Settings you can turn them on again.",
   "alert.cpuLimit": "For a minute the processor has been at its limit: {0} °C of {1}. It slows down to protect itself. Without heavy work, check the cooler.",
-  "alert.gpuLimit": "For a minute the graphics card has been at its limit: {0} °C of {1}. Check its fans and the dust.",
+  "alert.gpuLimit": "For a minute the graphics card has been at its limit: {0} °C of {1}. In games that is usual for many laptops. Otherwise check its fans and the dust.",
   "alert.fan": "{0} has stopped although it is {1} °C hot. Look whether it turns: a cable may be in its way.",
   "alert.see": "Click to see what is behind it.",
   "settings.ownLimits": "Warn at the own limit of the processor and the graphics card",
@@ -3302,5 +3302,13 @@
   "common.divider": "Divider, moved with the arrow keys",
   "sensors.kinds": "Kind of sensor",
   "trouble.net.dnsNone": "This connection has no server that looks up names of sites",
-  "trouble.net.dnsNone.text": "The line works, but without such a server no page opens by its name. Open the properties of your connection in the network settings, edit \"DNS server assignment\" and choose \"Automatic (DHCP)\", or \"Manual\" and enter 1.1.1.1 and 8.8.8.8."
+  "trouble.net.dnsNone.text": "The line works, but without such a server no page opens by its name. Open the properties of your connection in the network settings, edit \"DNS server assignment\" and choose \"Automatic (DHCP)\", or \"Manual\" and enter 1.1.1.1 and 8.8.8.8.",
+  "trouble.slow.dyingAlike": "The drive {0} is busy, and it or an equal one has reported errors",
+  "trouble.slow.dyingAlike.text": "This PC has several drives of this model, and Volt cannot tell which one it was. Copy your important files from all of them first. \"Disks\" shows their state.",
+  "health.disk.logged.alike.title": "One of the equal drives {0}: Windows logged hardware errors",
+  "health.disk.logged.alike.detail": "In 90 days: {1}, the last one {2}. The drive’s own counters can look fine all the same.",
+  "health.disk.logged.alike.advice": "Volt cannot tell which of the equal drives it was. Back up all of them until that is clear. A cable, the slot or the power can be behind it, too; if new errors come, replace the drive.",
+  "health.disk.retried.alike.title": "One of the equal drives {0} does not always answer: Windows had to ask again {1} times",
+  "health.disk.retried.alike.detail": "In 30 days, last on {2}. While Windows waits for the drive, the PC may freeze for some seconds.",
+  "health.disk.retried.alike.advice": "Volt cannot tell which of the equal drives it was. Back up all of them until that is clear. A SATA drive: try another cable and another port, that is the usual cause. An M.2 drive: seat it anew and look for new firmware on the page of its maker. If it goes on, replace the drive."
 }

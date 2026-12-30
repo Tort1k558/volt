@@ -87,7 +87,7 @@ public sealed class FanWatch
         if (rpm > 0)
         {
             // It has started by itself: up to that heat it rests on purpose. After a warning somebody has helped it, which teaches nothing.
-            if (fan is { Stopped: { } at, Told: false } && now - at >= Rest && fan.Turned >= Known) fan.Rested = Math.Max(fan.Rested, fan.Hottest);
+            if (fan is { Stopped: { } at, Told: false } && now - at >= Rest) fan.Rested = Math.Max(fan.Rested, fan.Hottest);
             fan.Turns();
             fan.Turned += passed;
             fan.Coolest = Math.Min(fan.Coolest, heat);
@@ -101,10 +101,13 @@ public sealed class FanWatch
     /// <summary>A zero may also come from a sensor that has fallen silent. Another fan of the same chip that turns speaks against that.</summary>
     private static bool Proven(FanReading f, Fan fan, List<FanReading> known)
     {
-        if (known.Any(o => o.Key != f.Key && o.Rpm > 0)) return true;
+        bool answers = known.Any(o => o.Key != f.Key && o.Rpm > 0);
         // The driver of a card tells the truth about its fans, but they rest together: without air the heat has to rise.
-        if (f.Card) return f.Heat >= fan.AtStop + Rise;
-        // All fans of a board at once: the chip does not answer. A single one: only when the processor is as hot as without a cooler.
-        return known.Count == 1 && f.Heat >= (f.Limit is { } limit ? limit - NearLimit : VeryHot);
+        if (f.Card) return answers || f.Heat >= fan.AtStop + Rise;
+        // All fans of a board at once: the chip does not answer.
+        if (!answers && known.Count > 1) return false;
+        // A fan that rests may follow the graphics card, and then the heat of the processor says nothing about it. Such a one, and a
+        // single one, are only told when the processor is as hot as without a cooler.
+        return answers && !double.IsFinite(fan.Rested) || f.Heat >= (f.Limit is { } limit ? limit - NearLimit : VeryHot);
     }
 }

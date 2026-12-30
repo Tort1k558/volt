@@ -40,6 +40,18 @@ internal sealed class AlertPolicy
     /// <summary>At its own limit a processor protects itself, and some touch it under every full load; a minute of it is worth a word.</summary>
     public static readonly TimeSpan AtOwnLimit = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// Many laptops, small cards and the fastest processors are built to work at their limit for hours, and the driver calls them
+    /// throttled all that time, so nothing tells a healthy one from a dusty one. Hearing it once a day is enough to look.
+    /// </summary>
+    /// <param name="told">When it was told last, by key; kept in the settings, or every start of Volt would tell it again.</param>
+    public bool AtLimit(string key, bool hit, DateTime now, IDictionary<string, DateTime> told)
+    {
+        if (!Lasts(key, hit, now, AtOwnLimit) || told.TryGetValue(key, out var last) && now >= last && now - last < TimeSpan.FromDays(1)) return false;
+        told[key] = now;
+        return true;
+    }
+
     /// <summary>By the limit of this very part where it is known, otherwise by the number from the settings.</summary>
     public static (bool Hit, TimeSpan Lasting) TooHot(double? celsius, double? ownLimit, double general) =>
         ownLimit is { } own ? (celsius >= own - 1, AtOwnLimit) : (celsius >= general, Lasting);

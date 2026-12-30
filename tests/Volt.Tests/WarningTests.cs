@@ -31,6 +31,28 @@ public class WarningTests
         Assert.False(AlertPolicy.TooHot(null, null, 95).Hit);
     }
 
+    /// <summary>
+    /// A laptop whose card works at the highest temperature of its driver, with a loading screen every twenty minutes. By the ordinary
+    /// rule that is told again after every pause.
+    /// </summary>
+    [Fact]
+    public void A_part_that_is_built_to_work_at_its_limit_is_mentioned_once_a_day()
+    {
+        static bool Hit(int s) => AlertPolicy.TooHot(s % 1200 < 1080 ? 87 : 80, 87, double.PositiveInfinity).Hit;
+        const int evening = 5 * 3600;
+        var p = new AlertPolicy();
+        Assert.True(Enumerable.Range(0, evening).Count(s => p.Lasts("gpu:own", Hit(s), Start.AddSeconds(s), AlertPolicy.AtOwnLimit)) > 10); // the rule before
+
+        var told = new Dictionary<string, DateTime>();
+        List<int> Evening(int day) { var fresh = new AlertPolicy(); return Enumerable.Range(0, evening).Where(s => fresh.AtLimit("gpu:own", Hit(s), Start.AddDays(day).AddSeconds(s), told)).ToList(); }
+        Assert.Equal([60], Evening(0));
+        Assert.Empty(Evening(0)); // Volt was started anew
+        Assert.Single(Evening(1));
+        Assert.True(new AlertPolicy().Now("cpu", TimeSpan.Zero, Start));
+        var other = new AlertPolicy();
+        Assert.Single(Enumerable.Range(0, 120), s => other.AtLimit("cpu", true, Start.AddSeconds(s), told)); // another part is news of its own
+    }
+
     /// <summary>An alert of the user on a value that simply stays there was repeated every ten minutes, all day.</summary>
     [Fact]
     public void An_own_alert_is_told_once_and_not_every_ten_minutes()

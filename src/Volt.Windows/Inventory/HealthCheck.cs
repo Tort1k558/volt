@@ -41,8 +41,8 @@ public static class HealthCheck
             Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
             Links(items, disks);
             RoundSize(items, disks);
-            if (Volt.Windows.Inventory.DiskErrors.ReadRetries(30) is { Count: >= Volt.Windows.Inventory.DiskErrors.ManyRetries } retries) Retried(items, Volt.Windows.Inventory.DiskErrors.Retried(retries, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
-            if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
+            if (Volt.Windows.Inventory.DiskErrors.ReadRetries(30) is { Count: >= Volt.Windows.Inventory.DiskErrors.ManyRetries } retries) Retried(items, Volt.Windows.Inventory.DiskErrors.Retried(retries, Volt.Windows.Inventory.DiskErrors.Seen(), Volt.Windows.Inventory.DiskErrors.Now(disks)), disks);
+            if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), Volt.Windows.Inventory.DiskErrors.Now(disks)), disks);
         }, "storage");
         Try(items => Protected(items, WriteProtection.Read()), "storage");
         Try(items => Restless(items, UsbWatch.Current?.Flapping() ?? [], UsbWatch.Current?.SinceUtc ?? DateTime.UtcNow, UsbWatch.Latest()), "devices");
@@ -103,7 +103,7 @@ public static class HealthCheck
 
     /// <summary>The same for the drives, apart from the others: a hard disk that sleeps takes ten seconds and more to answer.</summary>
     public static List<HealthItem> OfDrives(IReadOnlyList<DiskDetail> disks) => AskAll([
-        (items => { items.AddRange(disks.Select(OfDrive)); Links(items, disks); }, "storage"),
+        (items => { items.AddRange(disks.Select(d => OfDrive(d) with { Args = [NameOf(d, disks)] })); Links(items, disks); }, "storage"),
         (items => items.AddRange(UsbLink.SlowDrives().Select(d => new HealthItem("storage", "usb.slow", HealthLevel.Warning, d.Model) { Subject = $"disk:{d.Number}" })), "storage"),
     ]);
 
@@ -240,12 +240,17 @@ public static class HealthCheck
     private const int DiskErrorDays = 90;
 
     /// <summary>What Windows wrote down when a drive reported an error of its hardware. The drive's own counters may look fine all the same.</summary>
-    internal static void Logged(List<HealthItem> items, IEnumerable<(string Model, int Count, DateTime LastUtc)> errors)
+    internal static void Logged(List<HealthItem> items, IEnumerable<DiskFault> errors, IReadOnlyList<DiskDetail>? disks = null)
     {
         // Once may have been a loss of power or a cable.
         foreach (var e in errors.Where(e => e.Count >= 2))
-            items.Add(new("storage", "disk.logged", HealthLevel.Warning, e.Model, e.Count.ToString(CultureInfo.InvariantCulture), e.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), e.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
     }
+
+    /// <summary>Equal drives are told apart by their letters, or by their number when they have none.</summary>
+    internal static string NameOf(DiskDetail d, IReadOnlyList<DiskDetail> all) => all.Count(o => o.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)) < 2 ? d.Model
+        : $"{d.Model} ({(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : $"#{d.DiskNumber}")})";
+    private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
 
     internal static void Storage(List<HealthItem> items, IReadOnlyList<DiskDetail> disks, string system, long freeBytes, long totalBytes)
     {
@@ -258,7 +263,7 @@ public static class HealthCheck
         {
             var verdict = DiskVerdict.Of(d);
             if (verdict.Level == HealthLevel.Ok) fine++;
-            else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : "disk.errors", verdict.Level, d.Model) { Reasons = verdict.Reasons });
+            else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : "disk.errors", verdict.Level, NameOf(d, disks)) { Reasons = verdict.Reasons });
         }
         // What could not be judged is named; leaving it out would look like "fine".
         if (disks.Count == 0) items.Add(new("storage", "disk.none", HealthLevel.NotChecked));
@@ -362,9 +367,9 @@ public static class HealthCheck
         else if (names.Count > 0) items.Add(new("power", "awake.kept", HealthLevel.Info, string.Join(", ", names.Take(4))));
     }
 
-    internal static void Retried(List<HealthItem> items, IEnumerable<(string Model, int Count, DateTime LastUtc)> drives)
+    internal static void Retried(List<HealthItem> items, IEnumerable<DiskFault> drives, IReadOnlyList<DiskDetail>? disks = null)
     {
-        foreach (var d in drives) items.Add(new("storage", "disk.retried", HealthLevel.Warning, d.Model, d.Count.ToString(CultureInfo.InvariantCulture), d.LastUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)));
+        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), d.LastUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)));
     }
 
     /// <summary>
