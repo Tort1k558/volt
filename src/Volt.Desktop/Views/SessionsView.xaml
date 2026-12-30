@@ -2,7 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
-             xmlns:c="clr-namespace:Volt.Desktop.Controls">
+             xmlns:c="clr-namespace:Volt.Desktop.Controls"
+             xmlns:v="clr-namespace:Volt.Desktop.Views">
     <!-- As high as the window, but never so low that nothing is left for the recording itself; then the page scrolls. -->
     <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
     <Grid Height="{Binding ViewportHeight, ElementName=Page}">
@@ -15,7 +16,7 @@
                         <Condition Binding="{Binding HasSelection}" Value="True"/>
                         <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=820}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="MinHeight" Value="840"/>
+                    <Setter Property="MinHeight" Value="900"/>
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -33,9 +34,10 @@
         </Grid.ColumnDefinitions>
 
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
+            <v:GamePickerView DockPanel.Dock="Bottom" DataContext="{Binding Picker}" Visibility="{Binding IsOpen, Converter={StaticResource Visible}}"/>
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                <TextBlock Text="{Binding CompareHint}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
-                <Button Content="{i:T sessions.compare}" Command="{Binding CompareCommand}" Margin="0,0,8,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
+                <Button Content="{Binding CompareText}" ToolTip="{Binding CompareHint}" ToolTipService.ShowOnDisabled="True" Command="{Binding CompareCommand}" Margin="0,0,8,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
+                <Button Content="{i:T picker.button}" Command="{Binding Picker.ToggleCommand}" Margin="0,0,8,0"/>
                 <Button Content="{i:T sessions.import}" Command="{Binding ImportCommand}"/>
             </WrapPanel>
             <TextBlock Text="{i:T nav.sessions}" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
@@ -68,15 +70,18 @@
                     <TextBlock Text="{i:T sessions.filter}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"
                                Visibility="{Binding Filter, Converter={StaticResource Hidden}}"/>
                 </Grid>
+                <ComboBox ItemsSource="{Binding GameFilters}" SelectedItem="{Binding Game}" DisplayMemberPath="Title" Margin="0,6,0,0" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="{i:T sessions.whichGame}" Visibility="{Binding HasGameFilters, Converter={StaticResource Visible}}"/>
                 <DockPanel Margin="0,4,0,0">
                     <TextBlock DockPanel.Dock="Right" Text="{Binding FilterCount}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
                     <CheckBox Content="{i:T sessions.onlyEvents}" IsChecked="{Binding OnlyWithEvents}"/>
                 </DockPanel>
             </StackPanel>
-            <ListBox ItemsSource="{Binding SessionsView}" SelectedItem="{Binding Selected}"
+            <ListBox x:Name="List" ItemsSource="{Binding SessionsView}" SelectedItem="{Binding Selected}"
                  Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{i:T nav.sessions}"
                  Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+            <ListBox.InputBindings><KeyBinding Key="Delete" Command="{Binding DeleteCommand}"/></ListBox.InputBindings>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                     <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
@@ -89,10 +94,13 @@
                         <CheckBox DockPanel.Dock="Left" IsChecked="{Binding SelectedForCompare}" VerticalAlignment="Center" MinWidth="0" Margin="0,0,8,0"
                                   ToolTip="{i:T sessions.selectForCompare}" AutomationProperties.Name="{i:T sessions.selectForCompare}"/>
                         <StackPanel>
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
                             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Muted}" FontSize="12"/>
-                            <TextBlock Text="{Binding EventsText}" FontSize="12" Foreground="{DynamicResource WarningBrush}"
-                                       Visibility="{Binding EventsText, Converter={StaticResource Visible}}"/>
+                            <WrapPanel>
+                                <TextBlock Text="{Binding FpsText}" FontSize="12" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0" Visibility="{Binding FpsText, Converter={StaticResource Visible}}"/>
+                                <TextBlock Text="{Binding EventsText}" FontSize="12" Foreground="{DynamicResource WarningBrush}"
+                                           Visibility="{Binding EventsText, Converter={StaticResource Visible}}"/>
+                            </WrapPanel>
                         </StackPanel>
                     </DockPanel>
                 </DataTemplate>
@@ -119,7 +127,9 @@
                                     <MenuItem Header="{i:T sessions.exportJson}" Command="{Binding ExportJsonCommand}"/>
                                     <MenuItem Header="{i:T sessions.exportCsv}" Command="{Binding ExportCsvCommand}"/>
                                     <Separator/>
+                                    <MenuItem Header="{Binding NeverRecordText}" Command="{Binding NeverRecordCommand}" Visibility="{Binding HasApp, Converter={StaticResource Visible}}"/>
                                     <MenuItem Header="{i:T common.delete}" Command="{Binding DeleteCommand}"/>
+                                    <MenuItem Header="{Binding DeleteShownText}" Command="{Binding DeleteShownCommand}"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>

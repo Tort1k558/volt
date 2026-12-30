@@ -6,7 +6,7 @@ Start on Home: **"What happened?"** leads from the problem to the right page. Vo
 
 ## 1. A game is slow or stutters
 
-1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself.
+1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself. If it does not: start the game, return with Alt+Tab and choose it under **Games → Game not noticed?**. There, or with "…" at a recording, you also say what is no game.
 2. Open **Games**. The **Summary** begins with the answer: average FPS, 1 % low, how many stutters there were and why. Stutters that could be examined are named together with their culprit.
 3. **Game history…** tells whether the game has become lastingly better or worse, and what changed on the PC at that time. It needs at least 7 recordings longer than 3 minutes; bad news also appears on Home.
 4. Before playing, close what calculates on the graphics card: AI programs, video exports. If such a program holds much video memory, Volt says so when the game starts.
@@ -20,7 +20,7 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 ## 2. Did a change help: cooler, driver, setting?
 
 1. In the game press **Ctrl+Alt+B**, play a minute in one place, press it again: that is a test run, and the overlay tells its result. Do the same after the change, in the same place. Without the key, whole recordings are compared, menus and loading screens included.
-2. Tick both recordings in Games and press **Compare selected**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
+2. Tick both recordings in Games and press **Compare**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
 
 ## 3. Blue screens, freezes, sudden shutdowns
 
