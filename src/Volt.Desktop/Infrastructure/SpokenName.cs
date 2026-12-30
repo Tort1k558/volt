@@ -12,7 +12,7 @@ public abstract class SpokenItem { public override string ToString() => SpokenNa
 /// <summary>What a screen reader calls a row. Without it WPF reads out the name of the class: "Volt.Desktop.ViewModels.OverviewCard".</summary>
 internal static class SpokenName
 {
-    private static readonly string[] Names = ["Spoken", "AccessibleName", "Title", "Name", "Label", "Text", "What", "Time", "Device", "Driver", "Kind"];
+    private static readonly string[] Names = ["Spoken", "AccessibleName", "Title", "Name", "Label", "Text", "What", "Time", "Device", "Driver", "Cpu", "Kind"];
     private static readonly ConcurrentDictionary<Type, PropertyInfo?> Known = new();
 
     private static PropertyInfo? Find(Type row) => Known.GetOrAdd(row, type => Names.Select(n => type.GetProperty(n)).FirstOrDefault(p => p is { CanRead: true } && p.PropertyType == typeof(string)));

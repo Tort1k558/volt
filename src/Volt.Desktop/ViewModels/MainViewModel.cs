@@ -429,12 +429,12 @@ public sealed class MainViewModel : ObservableObject
     }
     public void LeavePage()
     {
-        if (_bannerOfPage || (_bannerLeadsTo is { } goal && ReferenceEquals(goal, CurrentPage is HubViewModel hub ? hub.CurrentPage : CurrentPage))) Banner = "";
+        if (_bannerOfPage || (_bannerLeadsTo is { } goal && (CurrentPage is HubViewModel hub ? hub.Contains(goal) : ReferenceEquals(goal, CurrentPage)))) Banner = "";
         _bannerOfPage = false;
     }
 
     private PageViewModel? _bannerLeadsTo;
-    /// <param name="leadsTo">The page behind the button: once it is open, by whatever way, the banner has nothing more to say.</param>
+    /// <param name="leadsTo">The page behind the button: once its section is open, by whatever way, the banner has nothing more to say.</param>
     public void ShowBanner(string text, bool error, string action, Action? go, PageViewModel? leadsTo = null)
     {
         _bannerOfPage = false;
