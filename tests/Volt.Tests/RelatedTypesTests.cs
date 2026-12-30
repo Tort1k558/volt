@@ -1,3 +1,5 @@
+using System.IO;
+using System.IO.Compression;
 using Volt.Windows.Recovery;
 
 namespace Volt.Tests;
@@ -23,6 +25,34 @@ public class RelatedTypesTests
         Assert.Null(FileCheck.HeaderFits(extension, Ole)); // with a password they are kept in the old container
         Assert.Equal(kind, LostFile.KindOf(extension));
     }
+
+    private static MemoryStream Document(string folder, string? type)
+    {
+        var file = new MemoryStream();
+        using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            if (type is not null)
+                using (var w = new StreamWriter(zip.CreateEntry("[Content_Types].xml").Open()))
+                    w.Write($"<Types><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/{folder}/main.xml\" ContentType=\"application/vnd.{type}+xml\"/></Types>");
+            using (var w = new StreamWriter(zip.CreateEntry(folder + "/main.xml").Open())) w.Write("<a/>");
+        }
+        return file;
+    }
+
+    /// <summary>Found without its name, a document needs the right one: Excel does not open a workbook with macros that is called ".xlsx".</summary>
+    [Theory]
+    [InlineData("xl", "openxmlformats-officedocument.spreadsheetml.sheet.main", "xlsx")]
+    [InlineData("xl", "ms-excel.sheet.macroEnabled.main", "xlsm")]
+    [InlineData("xl", "openxmlformats-officedocument.spreadsheetml.template.main", "xltx")]
+    [InlineData("word", "openxmlformats-officedocument.wordprocessingml.document.main", "docx")]
+    [InlineData("word", "ms-word.document.macroEnabled.main", "docm")]
+    [InlineData("word", "openxmlformats-officedocument.wordprocessingml.template.main", "dotx")]
+    [InlineData("ppt", "openxmlformats-officedocument.presentationml.slideshow.main", "ppsx")]
+    [InlineData("ppt", "ms-powerpoint.presentation.macroEnabled.main", "pptm")]
+    [InlineData("visio", "ms-visio.drawing.main", "vsdx")]
+    [InlineData("xl", "something.new", "xlsx")]
+    [InlineData("word", null, "docx")]
+    public void A_document_found_by_content_gets_its_own_extension(string folder, string? type, string expected) => Assert.Equal(expected, FileCheck.ZipKind(Document(folder, type)));
 
     [Theory]
     [InlineData("xlt")]

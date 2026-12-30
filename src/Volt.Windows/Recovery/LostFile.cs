@@ -87,7 +87,7 @@ public sealed class LostFile
         "mp4" or "mov" or "m4v" or "avi" or "mkv" or "webm" or "wmv" or "ts" or "mts" or "m2ts" or "3gp" or "asf" or "vob" or "mpg" or "mpeg" or "flv" or "lrv" or "lrf" or "insv" or "360" or "3g2" or "f4v" => "video",
         "mp3" or "wav" or "flac" or "m4a" or "ogg" or "oga" or "opus" or "aac" or "wma" or "mid" or "m4b" or "m4r" or "mka" => "music",
         "doc" or "docx" or "xls" or "xlsx" or "ppt" or "pptx" or "pdf" or "txt" or "rtf" or "odt" or "ods" or "odp" or "csv" or "md" or "epub" or "fb2" or "djvu" or "one" or "vsd" or "vsdx" or "pst"
-            or "docm" or "dot" or "dotx" or "dotm" or "xlsm" or "xlsb" or "xlt" or "xltx" or "xltm" or "pptm" or "pps" or "ppsx" or "ppsm" or "pot" or "potx" or "odg" or "pub" or "mpp" or "ost" or "msg" => "document",
+            or "docm" or "dot" or "dotx" or "dotm" or "xlsm" or "xlsb" or "xlt" or "xltx" or "xltm" or "pptm" or "pps" or "ppsx" or "ppsm" or "pot" or "potx" or "potm" or "vsdm" or "odg" or "pub" or "mpp" or "ost" or "msg" => "document",
         "zip" or "7z" or "rar" or "gz" or "tar" or "bz2" or "xz" or "iso" => "archive",
         _ => "other",
     };
