@@ -56,7 +56,7 @@ public static partial class FileCheck
                 kind = name switch
                 {
                     "WordDocument" => "doc", "Workbook" or "Book" => "xls", "PowerPoint Document" => "ppt", "VisioDocument" => "vsd", "__properties_version1.0" => "msg",
-                    "EncryptedPackage" => Locked,
+                    _ when name.Equals("EncryptedPackage", StringComparison.OrdinalIgnoreCase) => Locked,
                     "Root Entry" when r.UInt(e + 80) == 0x000C1084 => "msi", _ => kind,
                 };
             }
