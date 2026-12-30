@@ -33,6 +33,16 @@ public static class PanelLayout
         return r.Width >= 100 && r.Height >= 80 && monitors.Any(m => x >= m.Left && x < m.Right && y >= m.Top && y < m.Bottom) ? r : null;
     }
 
+    /// <summary>
+    /// What to remember of a window that is being closed. When the monitor of its last place is gone, Windows has moved it, and nobody
+    /// has chosen where it is now; a place the user drags it to is remembered at once.
+    /// </summary>
+    public static string Keep(string saved, PixelRect here, IReadOnlyList<PixelRect> monitors) => saved.Length > 0 && Place(saved, monitors) is null && Place(saved, [new(-100_000, -100_000, 100_000, 100_000)]) is not null ? saved : Text(here);
+
+    /// <param name="name">Class of the window in front. The desktop is one too, and lies below everything else.</param>
+    /// <param name="alwaysOnTop">Such a window is above the panel anyway.</param>
+    public static bool GoesBelow(string name, bool alwaysOnTop) => !alwaysOnTop && name is not ("Progman" or "WorkerW" or "Shell_TrayWnd");
+
     /// <summary>The monitor this place lies on; -1 = none that is there.</summary>
     public static int On(PixelRect place, IReadOnlyList<PixelRect> monitors)
     {

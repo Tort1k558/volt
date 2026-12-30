@@ -99,7 +99,7 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding Error}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Visibility="{Binding Failed, Converter={StaticResource Visible}}"/>
                                         </StackPanel>
                                     </DataTemplate>

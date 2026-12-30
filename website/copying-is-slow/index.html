@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copying files is slow or starts fast and then drops | Volt</title>
+  <meta name="description" content="Copying to a USB drive or SSD starts fast and then crawls? What is normal, when the USB port, small files, heat or a full drive slow it down, and what helps.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/copying-is-slow/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/copying-is-slow/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/copying-is-slow/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/copying-is-slow/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Copying files is slow or starts fast and then drops | Volt">
+  <meta property="og:description" content="Copying to a USB drive or SSD starts fast and then crawls? What is normal, when the USB port, small files, heat or a full drive slow it down, and what helps.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/copying-is-slow/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Volt",
+      "item": "https://tort1k558.github.io/volt/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Copying is slow, or starts fast and then crawls",
+      "item": "https://tort1k558.github.io/volt/copying-is-slow/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/copying-is-slow/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>Copying is slow, or starts fast and then crawls</h1>
+<p class="lead">A drop after some gigabytes is mostly no defect: that is how many SSDs and sticks are built. Other brakes you can remove.</p>
+<h2>Find the brake</h2>
+<ol class="steps">
+  <li><b>Copy one large file</b>A film of some gigabytes, for example. If that is fast and a folder of thousands of small files is not, the small files are the reason.</li>
+  <li><b>Watch the curve</b>Press “More details” in the copy window. Does it fall after some seconds or gigabytes and then stay level?</li>
+  <li><b>Try another port and cable</b>USB 2.0 carries 480 Mbit/s at most, so real drives stay below 50 MB/s there. A USB 3 drive does the same when port, hub or cable know only USB 2.0.</li>
+  <li><b>Do not forget the other end</b>A copy is only as fast as the slower of the two drives.</li>
+</ol>
+<h2>What you see and what helps</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">What you see</th><th scope="col">What it means</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Very fast for a moment, then slower</th><td>Windows first takes the data into memory. The speed after that is the real one.</td></tr>
+    <tr><th scope="row">It drops after some gigabytes</th><td>Most SSDs and many sticks have a small fast part, the SLC cache. When it is full, the rest goes in more slowly. At rest it empties again.</td></tr>
+    <tr><th scope="row">Level at 30 to 45 MB/s</th><td>That is typical of USB 2.0. If the drive can do more, use a USB 3 port and the cable that came with it.</td></tr>
+    <tr><th scope="row">Thousands of small files</th><td>Each one costs extra work. Pack them into one ZIP file first, best on an SSD.</td></tr>
+    <tr><th scope="row">A hard disk is involved</th><td>With small files its head has to move for each. Do not run two copies at the same time.</td></tr>
+    <tr><th scope="row">An SSD that is nearly full</th><td>Its fast part gets smaller, and it has to tidy up more. Keep 10 to 15 % free.</td></tr>
+    <tr><th scope="row">The drive is very hot</th><td>Then it slows itself down. An M.2 drive needs air or a heatsink.</td></tr>
+    <tr><th scope="row">A stick writes far more slowly than it reads</th><td>That is usual. The packet mostly names only the speed of reading.</td></tr>
+    <tr><th scope="row">It stops for seconds, again and again</th><td>That can be a drive in trouble. Copy the important files first, then read <a href="../is-my-drive-dying/">Is my drive dying?</a></td></tr>
+  </tbody>
+</table></div>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt shows where the speed drops</h2>
+<p>Open “Drive speed”. The four short tests tell whether the drive is as fast as others of its kind, and what holds it back: USB 2.0, heat, too little free space or errors of the drive.</p>
+<p><b>“Does a large copy stay fast?”</b> writes without a pause and draws the curve. You see after how many gigabytes it drops, and how long 50 GB would take. It ends after 3 minutes at the latest and deletes its file.</p>
+<a class="shot p-longcopy" href="../img/longcopy-en.png" title="Open the whole picture"><img src="../img/longcopy-en.png" width="1384" height="861" alt="Drive speed page with made-up data: writing falls from about 3000 to about 400 MB/s after some 40 GB" loading="lazy"></a>
+<p class="caption">A made-up SSD. The test writes up to half of the free space, at most 100 GB, and wears an SSD about as much as copying that amount.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../is-my-drive-dying/">Is my drive dying?</a></li>
+  <li><a href="../slow-pc/">PC is slow</a></li>
+  <li><a href="../disk-full/">Disk is full</a></li>
+  <li><a href="../fake-usb-stick/">Suspicious USB stick</a></li>
+  <li><a href="../#problems">All problems</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

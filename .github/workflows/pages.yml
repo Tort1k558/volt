@@ -86,7 +86,7 @@ jobs:
           } }
           # Words broken in the middle: buttons that take the room of their text leave it a column of single letters.
           # Large text of Windows: the same pages at 225 % in a large window.
-          foreach ($lang in 'ru', 'en') { foreach ($r in @('benchmark,latency,games,memory,dpc,diskspeed', '--snapshot-example', 100), @('health,crashes,disks,stress,space,optimization,overclock,settings', '', 100), @('settings', '--snapshot-scroll=600', 100), @('overview,health,crashes,system,sensors,disks,drivers,stress,memory,space,recovery,optimization,overlay,settings', '', 225)) {
+          foreach ($lang in 'ru', 'en') { foreach ($r in @('benchmark,latency,games,memory,dpc,diskspeed', '--snapshot-example', 100), @('health,crashes,disks,stress,space,optimization,overclock,settings', '', 100), @('settings', '--snapshot-scroll=600', 100), @('disks', '--snapshot-example --snapshot-drive=1', 100), @('disks', '--snapshot-example  --snapshot-drive=2', 225), @('overview,health,crashes,system,sensors,disks,drivers,stress,memory,space,recovery,optimization,overlay,settings', '', 225)) {
             $o = "C:\shots\words-$lang-$(($r[0] -split ',')[0])$($r[1].Length)-$($r[2])"; $size = if ($r[2] -eq 100) { '600x700' } else { '1360x1080' }; $p = Start-Process C:\v\Volt.exe -ArgumentList (@("--snapshot=$o", "--snapshot-pages=$($r[0])", "--snapshot-text=$($r[2])", '--snapshot-fit', "--size=$size", '--snapshot-wait=4000', "--lang=$lang") + @($r[1] | Where-Object { $_ })) -PassThru; if (-not $p.WaitForExit(200000)) { $p.Kill() }
             $fit = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $broken = @($fit | Where-Object { $_ -match ': broken |: clipped: .*\[DataGridColumnHeader' }); "FIT words $lang $($r[2]) % $($r[0]): $($broken.Count) broken"; if (-not $fit -or $broken) { $wrong++; $broken | Select-Object -First 6 | ForEach-Object { "FIT WRONG $_".Substring(0, [Math]::Min(170, "FIT WRONG $_".Length)) } }
           } }
@@ -137,7 +137,8 @@ jobs:
       - shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'; dotnet publish src/Volt.Desktop -c Release -r win-x64 --self-contained -o C:\v -v q --nologo | Select-String ' error '; Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue; Start-Sleep 3
-          powershell -File tools\dev\first-start.ps1 -V C:\v -Out C:\first; exit $LASTEXITCODE
+          powershell -File tools\dev\first-start.ps1 -V C:\v -Out C:\first; $first = $LASTEXITCODE
+          powershell -File tools\dev\panel.ps1 -V C:\v -Out C:\first; if ($first -or $LASTEXITCODE) { exit 1 }; exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

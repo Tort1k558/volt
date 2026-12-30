@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Медленно копируются файлы: скорость падает | Volt</title>
+  <meta name="description" content="Копирование на флешку или SSD начинается быстро, а потом еле идёт? Что нормально, когда тормозят порт USB, мелкие файлы, нагрев или полный диск и что поможет.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/copying-is-slow/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/copying-is-slow/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/copying-is-slow/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/copying-is-slow/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Медленно копируются файлы: скорость падает | Volt">
+  <meta property="og:description" content="Копирование на флешку или SSD начинается быстро, а потом еле идёт? Что нормально, когда тормозят порт USB, мелкие файлы, нагрев или полный диск и что поможет.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/copying-is-slow/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Volt",
+      "item": "https://tort1k558.github.io/volt/ru/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Файлы копируются медленно или скорость падает",
+      "item": "https://tort1k558.github.io/volt/ru/copying-is-slow/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../copying-is-slow/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Файлы копируются медленно или скорость падает</h1>
+<p class="lead">Падение через несколько гигабайт — чаще всего не поломка: так устроены многие SSD и флешки. Другие тормоза можно убрать.</p>
+<h2>Найдите, что тормозит</h2>
+<ol class="steps">
+  <li><b>Скопируйте один большой файл</b>Например, фильм на несколько гигабайт. Если он идёт быстро, а папка с тысячами мелких файлов нет, дело в мелких файлах.</li>
+  <li><b>Посмотрите на график</b>Нажмите «Подробнее» в окне копирования. Падает ли он через несколько секунд или гигабайт, а потом идёт ровно?</li>
+  <li><b>Попробуйте другой порт и кабель</b>USB 2.0 пропускает не больше 480 Мбит/с, и настоящие диски не выжимают из него и 50 МБ/с. С диском USB 3 будет то же, если порт, хаб или кабель умеют только USB 2.0.</li>
+  <li><b>Не забудьте про второй диск</b>Копирование идёт со скоростью более медленного из двух.</li>
+</ol>
+<h2>Что видно и что поможет</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Что видно</th><th scope="col">Что это значит</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Мгновение очень быстро, потом медленнее</th><td>Windows сначала берёт данные в память. Настоящая скорость — та, что потом.</td></tr>
+    <tr><th scope="row">Падает через несколько гигабайт</th><td>У большинства SSD и многих флешек есть небольшая быстрая часть, SLC-кеш. Когда она заполнена, остальное пишется медленнее. В покое она снова освобождается.</td></tr>
+    <tr><th scope="row">Ровно 30–45 МБ/с</th><td>Это похоже на USB 2.0. Если диск умеет больше, возьмите порт USB 3 и кабель из комплекта.</td></tr>
+    <tr><th scope="row">Тысячи мелких файлов</th><td>Каждый требует лишней работы. Сначала упакуйте их в один ZIP-файл, лучше на SSD.</td></tr>
+    <tr><th scope="row">Участвует жёсткий диск</th><td>На мелких файлах его головке приходится каждый раз переезжать. Не запускайте два копирования сразу.</td></tr>
+    <tr><th scope="row">SSD почти полон</th><td>Его быстрая часть уменьшается, а прибираться приходится больше. Держите свободными 10–15 %.</td></tr>
+    <tr><th scope="row">Накопитель очень горячий</th><td>Тогда он сам себя замедляет. Диску M.2 нужен обдув или радиатор.</td></tr>
+    <tr><th scope="row">Флешка пишет намного медленнее, чем читает</th><td>Это обычно. На упаковке чаще всего указана только скорость чтения.</td></tr>
+    <tr><th scope="row">Раз за разом замирает на секунды</th><td>Возможно, с диском беда. Сначала скопируйте важное, потом прочитайте <a href="../is-my-drive-dying/">«Умирает ли диск?»</a></td></tr>
+  </tbody>
+</table></div>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt покажет, где падает скорость</h2>
+<p>Откройте «Скорость дисков». Четыре коротких теста скажут, так ли быстр накопитель, как другие такие же, и что его сдерживает: USB 2.0, нагрев, мало свободного места или ошибки самого диска.</p>
+<p><b>«Не упадёт ли скорость при долгом копировании?»</b> пишет без паузы и рисует график. Видно, через сколько гигабайт скорость падает и сколько займут 50 ГБ. Проверка длится не больше 3 минут и удаляет свой файл.</p>
+<a class="shot p-longcopy" href="../../img/longcopy-ru.png" title="Открыть картинку целиком"><img src="../../img/longcopy-ru.png" width="1384" height="861" alt="Страница «Скорость дисков» с придуманными данными: примерно после 40 ГБ запись падает с 3000 до 400 МБ/с" loading="lazy"></a>
+<p class="caption">SSD придуман. Проверка пишет не больше половины свободного места и не больше 100 ГБ. Износ SSD такой же, как от копирования этого объёма.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../is-my-drive-dying/">Умирает ли диск?</a></li>
+  <li><a href="../slow-pc/">ПК тормозит</a></li>
+  <li><a href="../disk-full/">Кончилось место</a></li>
+  <li><a href="../fake-usb-stick/">Подозрительная флешка</a></li>
+  <li><a href="../#problems">Все проблемы</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>

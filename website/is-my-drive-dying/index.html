@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Is my hard drive or SSD dying? SMART values explained | Volt</title>
+  <meta name="description" content="SMART warning or strange noises? Copy your files first. Which SMART values matter, which huge numbers are normal and why it counts whether they grow.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/is-my-drive-dying/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/is-my-drive-dying/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/is-my-drive-dying/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/is-my-drive-dying/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Is my hard drive or SSD dying? SMART values explained | Volt">
+  <meta property="og:description" content="SMART warning or strange noises? Copy your files first. Which SMART values matter, which huge numbers are normal and why it counts whether they grow.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/is-my-drive-dying/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Volt",
+      "item": "https://tort1k558.github.io/volt/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Is my drive dying? What the SMART values mean",
+      "item": "https://tort1k558.github.io/volt/is-my-drive-dying/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/is-my-drive-dying/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>Is my drive dying? What the SMART values mean</h1>
+<p class="lead">First copy what you cannot lose, then look at the numbers. They can warn you, but they cannot promise that a drive will last.</p>
+<h2>Do this first</h2>
+<ol class="steps">
+  <li><b>Copy your files to another drive</b>Begin with what exists nowhere else: photos, documents, work. Do it before any test and any repair.</li>
+  <li><b>Do not repair before you have the copy</b>That means <code>chkdsk /r</code> and the repair functions of the makers’ tools. Seagate itself asks for a backup before its repair: what stood in an unreadable sector is already lost.</li>
+  <li><b>Does it click, disappear or read very slowly?</b>Then switch it off. If the files matter and there is no copy, take it to a data recovery service.</li>
+  <li><b>Only now look at the values</b>The free program <a href="https://www.smartmontools.org/">smartctl</a> shows all of them. Windows itself shows a few in the terminal, opened as administrator: <code class="long">Get-PhysicalDisk | Get-StorageReliabilityCounter | Format-List DeviceId, ReadErrorsUncorrected, Wear, Temperature</code></li>
+</ol>
+<h2>The numbers that matter</h2>
+<p>Look at the raw value, often called “count” or “raw”. For the first four, zero is good.</p>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Value</th><th scope="col">What it means</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">5: reallocated sectors</th><td>Places the drive has given up and replaced by spare ones. In a study by Google, hard disks failed 14 times more often in the 60 days after the first one than disks without any. SSDs retire some blocks as they age; there, look at the spare blocks too.</td></tr>
+    <tr><th scope="row">187: reported uncorrectable errors</th><td>Data the drive could not read correctly. Backblaze, which runs tens of thousands of hard disks, wrote in 2014 that it plans the replacement as soon as this is above zero.</td></tr>
+    <tr><th scope="row">197: pending sectors</th><td>Places the drive cannot read at the moment. The number can go down again. On SSDs of Crucial and Micron it jumps to 1 and back, and Volt does not count that as a fault.</td></tr>
+    <tr><th scope="row">198: offline uncorrectable</th><td>Unreadable places found by the drive’s own check. It often goes together with 197.</td></tr>
+    <tr><th scope="row">199: CRC errors</th><td>Errors on the way between drive and PC. Usually the SATA cable or its plug is behind it, not the drive. The number never goes down, so only new errors count.</td></tr>
+    <tr><th scope="row">NVMe: media errors</th><td>Data the SSD could not restore. Here, too, zero is good.</td></tr>
+    <tr><th scope="row">NVMe: available spare</th><td>When it falls to the threshold the drive itself names, the SSD is running out of spare blocks. Replace it.</td></tr>
+  </tbody>
+</table></div>
+<h2>What looks bad and is not</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">What you see</th><th scope="col">Why it is no alarm</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Enormous numbers at 1, 7 and 195</th><td>Some makers, Seagate for example, count every reading there and not only errors. Such a number cannot be read like the ones above.</td></tr>
+    <tr><th scope="row">An SSD with 100 % used</th><td>The writing the maker has planned for is used up. That is not a defect, but keep a backup and plan a new one.</td></tr>
+    <tr><th scope="row">Many unsafe shutdowns</th><td>So often the power went away without a warning, for example by the power button. Usually harmless. If the number grows quickly, check the power supply and the connection of the drive.</td></tr>
+  </tbody>
+</table></div>
+<h2>Does the number grow?</h2>
+<p>That decides more than the number itself. Backblaze gives an example: one disk gets 20 errors in a day, another has collected 60 in five years, about one a month. The first one is the more worrying.</p>
+<p>So write the values down with the date and look again in a week. If one of the first four has grown on a hard disk, replace it. On an SSD, make sure of your backup and look at the spare blocks and the wear as well. If they have stood still for months, the drive may go on working, with a backup.</p>
+<h2>All values are fine?</h2>
+<p>Then still keep a backup. At Backblaze 23 % of the failed disks had shown no warning in the five values the company watches; in Google’s older study it was more than a third, over all values. “Passed” only means that the drive has not found a fault.</p>
+<h2>Sources</h2>
+<ul class="links">
+  <li><a href="https://www.backblaze.com/blog/what-smart-stats-indicate-hard-drive-failures/">Backblaze: what the values say</a></li>
+  <li><a href="https://www.backblaze.com/blog/hard-drive-smart-stats/">Backblaze: value 187</a></li>
+  <li><a href="https://static.googleusercontent.com/media/research.google.com/en//archive/disk_failures.pdf">Google: failures of hard disks</a></li>
+  <li><a href="https://www.crucial.com/support/articles-faq-ssd/ssds-and-smart-data">Crucial: values of SSDs</a></li>
+  <li><a href="https://nvmexpress.org/wp-content/uploads/NVM-Express-1_4-2019.06.10-Ratified.pdf">NVMe standard</a></li>
+  <li><a href="https://www.seagate.com/support/kb/how-to-use-seatools-for-windows-202435en/">Seagate: SeaTools</a></li>
+  <li><a href="https://learn.microsoft.com/en-us/powershell/module/storage/get-storagereliabilitycounter">Microsoft: the command</a></li>
+</ul>
+<p class="caption">The studies are about hard disks in data centres. For SSDs there are fewer figures, and makers number their values differently.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt writes the numbers down for you</h2>
+<p>Start Volt as administrator and open “My PC”, “Disks”. One sentence says whether to act: copy everything today, plan a new drive, change the cable, or do nothing. Volt remembers the error counters and tells whether they have grown. It keeps no serial numbers.</p>
+<a class="shot p-disks" href="../img/disks-en.png" title="Open the whole picture"><img src="../img/disks-en.png" width="1384" height="861" alt="Disks page with made-up data: a hard disk whose reallocated sectors have grown, with the advice to make a backup now" loading="lazy"></a>
+<p class="caption">A made-up drive. Volt does not predict when a drive will fail. Two drives of the same model and size are not compared over time, because they could be mixed up. Drives in USB cases often do not tell their values.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../recover-deleted-files/">Files are gone</a></li>
+  <li><a href="../copying-is-slow/">Copying is slow</a></li>
+  <li><a href="../slow-pc/">PC is slow</a></li>
+  <li><a href="../blue-screen/">Blue screen, sudden shutdown</a></li>
+  <li><a href="../#problems">All problems</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

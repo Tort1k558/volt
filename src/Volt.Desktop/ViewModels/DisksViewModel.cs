@@ -119,7 +119,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     /// <summary>Remaining life in percent when the drive reports wear; otherwise the ring is full and only its colour speaks.</summary>
     public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : OnlyWindows || Verdict.Level is HealthLevel.NotChecked ? 0 : 100;
     public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol;
-    public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Verdict.Settled ? Loc.T("disk.settledShort") : Loc.T(OnlyWindows ? "disk.notRead" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
+    public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Verdict.Settled ? Loc.T("disk.settledShort") : Loc.T(OnlyWindows ? "disk.notRead" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warningShort", HealthLevel.Ok => "healthy", _ => "unknown" });
     public string HealthKind => OnlyWindows ? "none" : Verdict.Settled ? "info" : Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
     /// <summary>"0.0 years" says nothing about a new drive.</summary>
     internal static string UsedFor(double hours, CultureInfo culture) => hours >= 365 * 24 ? Loc.F("disk.yearsShort", (hours / 24 / 365).ToString("0.0", culture))
