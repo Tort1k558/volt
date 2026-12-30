@@ -64,8 +64,8 @@ public class WarningTests
     [Fact]
     public void Drives_are_silenced_one_by_one()
     {
-        var a = TrayService.DiskWarning("disk/a", "A");
-        var b = TrayService.DiskWarning("disk/b", "B");
+        var a = TrayService.DiskWarning("disk/a", "A", 1);
+        var b = TrayService.DiskWarning("disk/b", "B", 1);
         Assert.NotEqual(a.Key, b.Key);
         Assert.Contains("A", a.Text);
         Assert.Contains("A", a.Name);
@@ -88,48 +88,38 @@ public class WarningTests
     {
         using var dir = new TempDir();
         string path = Path.Combine(dir.Path, "settings.json");
-        new AppSettings { SilencedAlerts = { ["disk:disk/a"] = "A" } }.Save(path);
-        Assert.Equal("A", AppSettings.Load(path).SilencedAlerts["disk:disk/a"]);
+        new AppSettings { SilencedAlerts = { ["disk:disk/a"] = new() { Subject = "A", Level = 1, UntilUtc = Start } } }.Save(path);
+        var kept = AppSettings.Load(path).SilencedAlerts["disk:disk/a"];
+        Assert.Equal(("A", 1, Start), (kept.Subject, kept.Level, kept.UntilUtc));
         File.WriteAllText(path, "{}"); // settings of an older version
         Assert.Empty(AppSettings.Load(path).SilencedAlerts);
     }
 
-    /// <summary>One look a second at a fan; returns the seconds at which it is told that it has stopped.</summary>
-    private static List<int> Stopped(int seconds, Func<int, double?> rpm, Func<int, double?> heat, Func<int, double?>? second = null)
+    /// <summary>A drive that dies is not switched off for ever, and comes back at once when Windows gives it up.</summary>
+    [Fact]
+    public void Serious_warnings_are_put_off_for_a_week_or_until_it_gets_worse()
     {
-        var watch = new FanWatch();
-        return Enumerable.Range(0, seconds).Where(s =>
-        {
-            List<FanReading> all = [new("a", "board", rpm(s), heat(s))];
-            if (second is not null) all.Add(new("b", "board", second(s), heat(s)));
-            return watch.Look(all, Start.AddSeconds(s)).Contains("a");
-        }).ToList();
+        Warning drive = TrayService.DiskWarning("disk/a", "A", 1), broken = TrayService.DiskWarning("disk/a", "A", 2), heat = new("cpu", "hot");
+        var silenced = new Dictionary<string, SilencedAlert> { [drive.Key] = drive.Silence(Start), [heat.Key] = heat.Silence(Start) };
+        Assert.True(drive.IsSilenced(silenced, Start.AddDays(6)));
+        Assert.False(drive.IsSilenced(silenced, Start.AddDays(8)));
+        Assert.False(broken.IsSilenced(silenced, Start.AddMinutes(1)));
+        Assert.NotEqual(drive.Text, broken.Text);
+        silenced[broken.Key] = broken.Silence(Start);
+        Assert.True(broken.IsSilenced(silenced, Start.AddDays(6)));
+        Assert.True(drive.IsSilenced(silenced, Start.AddDays(6))); // better than it was
+        Assert.True(heat.IsSilenced(silenced, Start.AddYears(1))); // a matter of taste stays off
+        Assert.False(heat.IsSilenced(new Dictionary<string, SilencedAlert>(), Start));
+        Assert.Contains("A", SettingsViewModel.TextOf(drive.Key, silenced[drive.Key]));
+        Assert.Equal(heat.Name, SettingsViewModel.TextOf(heat.Key, silenced[heat.Key]));
     }
 
-    /// <summary>"One fan had a cable stuck in the blades and I didn't know" (github.com/Rem0o/FanControl.Releases/issues/807).</summary>
-    [Fact]
-    public void A_fan_that_stops_in_the_heat_is_told_once() => Assert.Equal([1030], Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : 75));
-
-    [Fact]
-    public void Fans_that_rest_on_purpose_are_left_alone()
-    {
-        Assert.Empty(Stopped(4000, s => s < 1000 ? 900 : 0, _ => 45));                                  // cool: it may rest
-        Assert.Empty(Stopped(4000, s => s % 800 < 400 ? 900 : 0, s => s % 800 < 400 ? 66 : 58));         // starts and stops by the heat
-        Assert.Empty(Stopped(4000, s => s % 800 < 400 ? 900 : 0, s => s % 800 < 400 ? 70 : 64));         // the same in a warm case
-        Assert.Empty(Stopped(4000, _ => 0, _ => 80));                                                    // an empty connector has never turned
-        Assert.Empty(Stopped(4000, s => s < 60 ? 900 : 0, _ => 80));                                     // one minute tells nothing about it
-        Assert.Empty(Stopped(4000, s => s < 1000 ? 900 : s % 20 < 15 ? 0 : 300, s => s < 1000 ? 45 : 75)); // turns after all, slowly
-        Assert.Empty(Stopped(4000, s => s < 1000 ? 900 : null, s => s < 1000 ? 45 : 75));                // no value is not zero
-        Assert.Empty(Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : null));                 // nobody knows how hot it is
-    }
-
-    [Fact]
-    public void All_fans_at_once_are_a_silent_chip_and_not_broken_fans()
-    {
-        Assert.Empty(Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : 75, s => s < 1000 ? 1200 : 0));
-        Assert.Equal([1030], Stopped(4000, s => s < 1000 ? 900 : 0, s => s < 1000 ? 45 : 75, _ => 1200));
-    }
-
-    [Fact]
-    public void A_fan_that_stops_again_is_told_again() => Assert.Equal([1030, 2030], Stopped(4000, s => s is < 1000 or >= 1500 and < 2000 ? 900 : 0, s => s is < 1000 or >= 1500 and < 2000 ? 45 : 75));
+    [Theory]
+    [InlineData("event:disk-hard:A", true)]
+    [InlineData("event:winlog.whea-fatal", true)]
+    [InlineData("event:winlog.whea-corrected", false)]
+    [InlineData("event:winlog.disk-error:A", false)]
+    [InlineData("fan:x", false)]
+    [InlineData("space", false)]
+    public void What_is_serious(string key, bool serious) => Assert.Equal(serious, new Warning(key, "").Serious);
 }

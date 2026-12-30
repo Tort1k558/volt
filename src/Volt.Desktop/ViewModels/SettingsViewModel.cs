@@ -232,18 +232,21 @@ public sealed class SettingsViewModel : PageViewModel
     public sealed record SilencedRow(string Text, RelayCommand AgainCommand);
     public System.Collections.ObjectModel.ObservableCollection<SilencedRow> Silenced { get; } = [];
     public bool HasSilenced => Silenced.Count > 0;
-    private void RefreshSilenced(IReadOnlyDictionary<string, string> silenced)
+    private void RefreshSilenced(IReadOnlyDictionary<string, SilencedAlert> silenced)
     {
         Silenced.Clear();
-        foreach (var (key, subject) in silenced)
-            Silenced.Add(new(Warning.NameOf(key, subject), new(() => { Services.Settings.SilencedAlerts.Remove(key); Services.Settings.Save(); RefreshAlerts(); })));
+        foreach (var (key, s) in silenced.Where(s => s.Value.Holds(DateTime.UtcNow)))
+            Silenced.Add(new(TextOf(key, s), new(() => { Services.Settings.SilencedAlerts.Remove(key); Services.Settings.Save(); RefreshAlerts(); })));
         Raise(nameof(HasSilenced));
     }
+
+    internal static string TextOf(string key, SilencedAlert s) => s.UntilUtc is { } until
+        ? Loc.F("settings.silenced.until", Warning.NameOf(key, s.Subject), until.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture)) : Warning.NameOf(key, s.Subject);
 
     /// <summary>Two silenced warnings and known limits, for design checks.</summary>
     public void ShowExample()
     {
-        RefreshSilenced(new Dictionary<string, string> { ["cpu"] = "", ["disk:x"] = "Example HDD 2TB" });
+        RefreshSilenced(new Dictionary<string, SilencedAlert> { ["cpu"] = new(), ["disk:x"] = new() { Subject = "Example HDD 2TB", UntilUtc = DateTime.UtcNow + Warning.PutOff } });
         _exampleLimits = new(90, new Dictionary<string, double> { ["x"] = 93 });
         foreach (string p in new[] { nameof(OwnLimitsText), nameof(CpuTemperatureCounts) }) Raise(p);
     }

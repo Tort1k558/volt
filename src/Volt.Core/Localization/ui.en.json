@@ -3227,5 +3227,10 @@
   "report.pc.lately": "Changed in the last 30 days",
   "report.pc.heat": "Temperatures",
   "report.pc.unchecked": "Not checked: {0}",
-  "report.pc.more": "{0} more in the details"
+  "report.pc.more": "{0} more in the details",
+  "tray.silence.week": "Remind me again in a week",
+  "tray.silence.drive": "Remind me again in a week, or when it gets worse",
+  "tray.silenced.week": "{0}: Volt will tell you again in a week. Your data may be at risk until then.",
+  "settings.silenced.until": "{0} (until {1}, or until it gets worse)",
+  "alert.disk.critical": "{0}: Windows calls this drive broken. Back up what matters on it now, then click for details."
 }

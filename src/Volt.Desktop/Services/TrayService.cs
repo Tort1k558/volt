@@ -82,16 +82,16 @@ public sealed class TrayService : IDisposable
         if (_last is null) return;
         // "&" would underline a letter of the name of a drive.
         _lastItem.Text = Infrastructure.Loc.F("tray.lastWarning", _last.Name).Replace("&", "&&");
-        _silenceItem.Text = Infrastructure.Loc.T("tray.silence");
+        _silenceItem.Text = Infrastructure.Loc.T(!_last.Serious ? "tray.silence" : _last.Level > 0 ? "tray.silence.drive" : "tray.silence.week");
     }
 
     private void Silence()
     {
         if (_last is not { } w) return;
-        _services.Settings.SilencedAlerts[w.Key] = w.Subject;
+        _services.Settings.SilencedAlerts[w.Key] = w.Silence(DateTime.UtcNow);
         _services.Settings.Save();
         _last = null;
-        Notify(Infrastructure.Loc.F("tray.silenced", w.Name));
+        Notify(Infrastructure.Loc.F(w.Serious ? "tray.silenced.week" : "tray.silenced", w.Name));
     }
 
     /// <summary>Called once a second on the UI thread.</summary>
@@ -137,8 +137,8 @@ public sealed class TrayService : IDisposable
         else if (_policy.Lasts("gpu", gpuTemp >= _services.Settings.AlertGpuTemperature && !chip.Hit, now)) Show(new("gpu", Infrastructure.Loc.F("alert.gpuTemp", gpuTemp!.Value.ToString("0"))));
         WatchFans(metrics, live, cpuTemp, now);
         for (int i = 0; i < metrics.Count && i < live.Length; i++)
-            if (metrics[i].Role == MetricRole.DiskHealth && live[i].Status == SampleStatus.Ok && live[i].Value >= 1 && _policy.Now("disk:" + metrics[i].DeviceKey, TimeSpan.FromDays(1), now))
-                Show(DiskWarning(metrics[i].DeviceKey, DeviceName(metrics[i].DeviceKey)));
+            if (metrics[i].Role == MetricRole.DiskHealth && live[i].Status == SampleStatus.Ok && live[i].Value >= 1 && _policy.Now($"disk:{metrics[i].DeviceKey}:{live[i].Value:0}", TimeSpan.FromDays(1), now))
+                Show(DiskWarning(metrics[i].DeviceKey, DeviceName(metrics[i].DeviceKey), (int)live[i].Value));
 
         if (_services.Settings.AlertHardwareErrors && (DateTime.UtcNow - _lastEventCheck).TotalSeconds >= 60)
         {
@@ -158,7 +158,7 @@ public sealed class TrayService : IDisposable
     }
 
     private string DeviceName(string key) => _services.Hub.Devices.FirstOrDefault(d => d.Key == key)?.Name ?? "";
-    internal static Warning DiskWarning(string device, string name) => new("disk:" + device, Infrastructure.Loc.F("alert.disk", name), name);
+    internal static Warning DiskWarning(string device, string name, int state) => new("disk:" + device, Infrastructure.Loc.F(state >= DiskHealthValue.Critical ? "alert.disk.critical" : "alert.disk", name), name, state);
 
     private void WatchFans(IReadOnlyList<MetricInfo> metrics, LiveValue[] live, double? cpuTemp, DateTime now)
     {
@@ -166,15 +166,17 @@ public sealed class TrayService : IDisposable
         for (int i = 0; i < metrics.Count && i < live.Length; i++)
         {
             if (metrics[i].Kind != MetricKind.FanSpeed) continue;
-            double? heat = cpuTemp;
+            double? heat = cpuTemp, limit = _services.Limits.Cpu;
+            bool ofCard = false;
             // A card cools itself: its fans have nothing to do with the processor.
             if (_services.Hub.Devices.FirstOrDefault(d => d.Key == metrics[i].DeviceKey)?.Kind == DeviceKind.Gpu)
             {
-                heat = null;
+                (heat, ofCard) = (null, true);
+                limit = _services.Limits.Cards.TryGetValue(metrics[i].DeviceKey, out double told) ? told : null;
                 for (int k = 0; k < metrics.Count && k < live.Length; k++)
                     if (metrics[k].Role == MetricRole.GpuTemperature && metrics[k].DeviceKey == metrics[i].DeviceKey && live[k].Status == SampleStatus.Ok) heat = live[k].Value;
             }
-            readings.Add(new(metrics[i].Key, metrics[i].DeviceKey, live[i].Status == SampleStatus.Ok ? live[i].Value : null, heat));
+            readings.Add(new(metrics[i].Key, metrics[i].DeviceKey, live[i].Status == SampleStatus.Ok ? live[i].Value : null, heat, ofCard, limit));
         }
         foreach (string key in _fans.Look(readings, now))
         {
@@ -270,7 +272,9 @@ public sealed class TrayService : IDisposable
     private void Alert(string key, string text) { if (_policy.Now(key, AlertPolicy.Apart, DateTime.UtcNow)) Show(new(key, text)); }
     private void Show(Warning w)
     {
-        if (!_icon.Visible || _services.Settings.SilencedAlerts.ContainsKey(w.Key)) return;
+        if (!_icon.Visible || w.IsSilenced(_services.Settings.SilencedAlerts, DateTime.UtcNow)) return;
+        // Its time is over, or it has become worse.
+        if (_services.Settings.SilencedAlerts.Remove(w.Key)) _services.Settings.Save();
         _last = _shown = w;
         _icon.ShowBalloonTip(5000, "Volt", w.Text, Forms.ToolTipIcon.Warning);
     }
