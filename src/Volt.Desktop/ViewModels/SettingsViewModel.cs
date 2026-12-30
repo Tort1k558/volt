@@ -229,7 +229,7 @@ public sealed class SettingsViewModel : PageViewModel
     }
 
     // ---- what the user does not want to hear any more ----
-    public sealed record SilencedRow(string Text, RelayCommand AgainCommand);
+    public sealed record SilencedRow(string Text, RelayCommand AgainCommand) : SpokenRecord;
     public System.Collections.ObjectModel.ObservableCollection<SilencedRow> Silenced { get; } = [];
     public bool HasSilenced => Silenced.Count > 0;
     private void RefreshSilenced(IReadOnlyDictionary<string, SilencedAlert> silenced)
