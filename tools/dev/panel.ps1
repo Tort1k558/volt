@@ -84,7 +84,7 @@ public static class P {
 }
 "@
 $setup = "$PSScriptRoot\display.ps1"; [P]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
-function Drag($h, $dx, $dy) { [T]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 400; $r = [P]::Rect($h).Split(','); $x = [int]$r[0] + 200; $y = [int]$r[1] + 14; [T]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200; [T]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); foreach ($i in 1..10) { Start-Sleep -Milliseconds 40; [T]::SetCursorPos([int]($x + $dx * $i / 10), [int]($y + $dy * $i / 10)) | Out-Null }; Start-Sleep -Milliseconds 200; [T]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2 }
+function Drag($h, [int]$dx, [int]$dy) { [T]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 400; $r = [P]::Rect($h).Split(','); $x = [int]$r[0] + 200; $y = [int]$r[1] + 14; [T]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200; [T]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); foreach ($i in 1..10) { Start-Sleep -Milliseconds 40; [T]::SetCursorPos([int]($x + $dx * $i / 10), [int]($y + $dy * $i / 10)) | Out-Null }; Start-Sleep -Milliseconds 200; [T]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2 }
 function Panel($id) { foreach ($x in [T]::Windows($id)) { $p = $x.Split('|'); if ($p[2] -like 'Volt * Panel') { return [IntPtr][long]$p[0] } }; [IntPtr]::Zero }
 function Kept { $j = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json; "open=$($j.PanelOpen) full=$($j.PanelFull) place=$($j.PanelPlace)" }
 function Begin($more = '--lang=en --theme=light') { $p = Start-Process "$V\Volt.exe" -ArgumentList ($more -split ' ') -PassThru; $null = $p.Handle; $p }
@@ -113,7 +113,7 @@ $j = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json; $p2 = $p; Say (S
 Say '=== the end of Windows, Volt in the tray'
 [P]::EndSession($p.Id); Start-Sleep 5; Check ($p.HasExited) 'Volt has ended'; Check ((Kept) -like 'open=True*') (Kept); if (-not $p.HasExited) { $p.Kill() }
 Say '=== moved, then full, then killed'
-Settings "{$base,`"PanelOpen`":true,`"PanelPlace`":`"500,300,1300,760`"}"; $p = Begin; $h = Wait-Main $p.Id; Start-Sleep 9; $q = Panel $p.Id; Drag $q -300 150; $at = [P]::Rect($q); $p.Kill(); Start-Sleep 2; Check ($at -ne '500,300,1300,760' -and (Kept) -eq "open=True full=False place=$at") "dragged to $at and killed: $(Kept)"
+Settings "{$base,`"PanelOpen`":true,`"PanelPlace`":`"500,300,1300,760`"}"; $p = Begin; $h = Wait-Main $p.Id; Start-Sleep 9; $q = Panel $p.Id; Drag $q (-300) 150; $at = [P]::Rect($q); $p.Kill(); Start-Sleep 2; Check ($at -ne '500,300,1300,760' -and (Kept) -eq "open=True full=False place=$at") "dragged to $at and killed: $(Kept)"
 $p = Begin; $h = Wait-Main $p.Id; Start-Sleep 9; $q = Panel $p.Id; [T]::SetForegroundWindow($q) | Out-Null; Double $q; $full = [P]::Rect($q); Start-Sleep 2; $p.Kill(); Start-Sleep 2; Check ((Kept) -like 'open=True full=True*') "full ($full) and killed: $(Kept)"
 Say '=== started in the tray'
 foreach ($wanted in 'false', 'true') { Settings "{$base,`"PanelOpen`":true,`"PanelPlace`":`"500,300,1300,760`",`"PanelInTray`":$wanted}"; $front = [P]::GetForegroundWindow(); $p = Begin '--minimized --lang=en'; Start-Sleep 16; $q = Panel $p.Id; Check (($q -ne [IntPtr]::Zero) -eq ($wanted -eq 'true')) "wanted $wanted`: $([P]::Rect($q))"; Check ([P]::GetForegroundWindow() -eq $front) 'the focus stays'; $p.Kill(); Start-Sleep 2; Say (Kept) }

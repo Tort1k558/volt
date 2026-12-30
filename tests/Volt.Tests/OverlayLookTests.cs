@@ -215,8 +215,8 @@ public class OverlayLookTests
         {
             var words = new Volt.Core.Localization.Localizer(language);
             foreach (string key in new[] { "disk.lifeLeft", "disk.settledShort", "disk.notRead", "disk.health.critical", "disk.health.warningShort", "disk.health.healthy", "disk.health.unknown" })
-                foreach (string text in new[] { "100%", "⛔", "✓" }) Assert.Empty(InRing(92, 8, text, words.T(key)));
-            foreach (string time in new[] { "4:59", "59:59", "1:00:00" }) Assert.Empty(InRing(120, 10, time, string.Format(words.T("stab.remaining"), time)));
+                foreach (string text in new[] { "100%", "⛔", "✓" }) Assert.Empty(InRing(92, 8, text, words.Get(key)));
+            foreach (string time in new[] { "4:59", "59:59", "1:00:00" }) Assert.Empty(InRing(120, 10, time, string.Format(words.Get("stab.remaining"), time)));
         }
         foreach (string text in new[] { "100%", "104 °C", "5850" }) Assert.Empty(InRing(80, 7, text, ""));
     }
