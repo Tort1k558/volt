@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.27] — 2026-12-30
 
 ### Added
 - Games: when the frames of a recording come in bunches, as they often do with frame generation, Volt says so, how many FPS the game itself makes then, and that "1 % low" says little in this case.
@@ -11,6 +11,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Recovery: workbooks and documents with macros, templates and slide shows (XLSM, XLSB, DOCM, DOTX, PPSX and others) are checked like their ordinary relatives and listed among the documents.
 - Games: when PresentMon goes on running but tells of no frame any more, after the monitor was off for example, it is started anew. Before, no FPS were recorded until Volt was started again.
+
+### Tested
+- Bunches of 2, 3, 4 and 6 frames are recognised in made-up recordings, and ordinary ones are left alone.
+- A stand-in for PresentMon that tells of one frame and then goes silent: the version before waited for ever, this one starts it anew.
+- Not tested: a real game with frame generation, the real PresentMon after the monitor was off, and a real deleted XLSM file from the search to Excel.
+
+### По-русски
+- **Генерация кадров (DLSS, FSR, XeSS):** если кадры в записи идут пачками, Volt скажет об этом, назовёт, сколько FPS считает сама игра, и предупредит, что «1 % low» тогда мало говорит о плавности.
+- **Запись FPS не пропадает,** если программа, считающая кадры, замолчала, например после выключения монитора. Volt запустит её заново.
+- **Восстановление:** документы с макросами, шаблоны и показы (XLSM, XLSB, DOCM, DOTX, PPSX и другие) проверяются как обычные и видны в разделе «Документы».
 
 ## [1.0.0-beta.26] — 2026-12-30
 
