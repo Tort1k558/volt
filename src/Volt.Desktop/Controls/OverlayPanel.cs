@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Volt.Core.Analysis;
@@ -27,9 +26,15 @@ public sealed class OverlayPanel : Border
     };
     private readonly AppServices _services;
     private readonly bool _preview;
-    private readonly TextBlock _text = new() { FontFamily = new FontFamily("Consolas"), FontSize = 14, FontWeight = FontWeights.SemiBold, LineHeight = 19, Margin = new Thickness(10, 6, 10, 6) };
+    private readonly OutlinedText _text = new() { Margin = new Thickness(10, 6, 10, 6) };
+    private double _enlarged = 1;
     private readonly FrameGraph _graph = new() { Width = 220, Height = 44, Margin = new Thickness(10, 0, 10, 8), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    /// <summary>
+    /// Every new picture of the overlay makes Windows put the screen together anew, and that costs the game a frame: on a server without a
+    /// graphics card 8 ms instead of 2. The values change once a second, and the graph needs no more than this.
+    /// </summary>
+    internal const int EveryMs = 500;
+    private readonly DispatcherTimer _timer = new();
     private double _low = double.NaN;
     private DateTime _lowAt;
 
@@ -41,6 +46,7 @@ public sealed class OverlayPanel : Border
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         Child = new StackPanel { Children = { _text, _graph } };
+        _timer.Interval = TimeSpan.FromMilliseconds(preview ? 250 : EveryMs);
         _timer.Tick += (_, _) => Refresh();
         Loaded += (_, _) => { Apply(); _timer.Start(); };
         Unloaded += (_, _) => _timer.Stop();
@@ -50,11 +56,20 @@ public sealed class OverlayPanel : Border
 
     private IReadOnlyCollection<string> Items => _services.Settings.OverlayItems ?? (IReadOnlyCollection<string>)OverlayLayout.Standard;
 
+    /// <summary>For monitors with more pixels; counts unless the user wants one size everywhere.</summary>
+    public void Enlarge(double factor)
+    {
+        if (Math.Abs(factor - _enlarged) < 0.01) return;
+        _enlarged = factor;
+        Apply();
+    }
+
     /// <summary>Takes over size, background and the chosen items.</summary>
     public void Apply()
     {
         var s = _services.Settings;
-        double scale = Math.Clamp(s.OverlayScale, 0.6, 2.5);
+        double scale = Math.Clamp(s.OverlayScale, 0.6, 2.5) * (s.OverlayGrows ? _enlarged : 1);
+        _graph.Shaded = s.OverlayOpacity < 0.5;
         Background = new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(s.OverlayOpacity * 255, 0, 255), 0, 0, 0));
         LayoutTransform = new ScaleTransform(scale, scale);
         _graph.Visibility = Items.Contains("graph") ? Visibility.Visible : Visibility.Collapsed;
@@ -141,19 +156,17 @@ public sealed class OverlayPanel : Border
         if (_services.Notice is { Text.Length: > 0 } notice && notice.UntilUtc > DateTime.UtcNow) lines.Insert(0, new("other", "", [new(notice.Text, 2)]));
         if (_services.MemoryLow) lines.Insert(0, new("other", "", [new(Loc.T("overlay.memoryLow"), 2)]));
         bool oneLine = _services.Settings.OverlayOneLine;
-        _text.Inlines.Clear();
+        var parts = new List<(string Text, Brush Brush)>();
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            if (i > 0) _text.Inlines.Add(oneLine ? new Run("  │  ") { Foreground = Dim } : new LineBreak());
+            if (i > 0) parts.Add((oneLine ? "  │  " : "\n", Dim));
             var brush = colours ? GroupBrushes.GetValueOrDefault(line.Group, Dim) : Dim;
-            if (line.Label.Length > 0) _text.Inlines.Add(new Run(line.Label + " ") { Foreground = brush });
+            if (line.Label.Length > 0) parts.Add((line.Label + " ", brush));
             for (int k = 0; k < line.Values.Count; k++)
-                _text.Inlines.Add(new Run((k > 0 ? "  " : "") + line.Values[k].Text)
-                {
-                    Foreground = line.Values[k].Level switch { 2 => TooHigh, 1 => High, _ => line.Group == "game" ? Dim : line.Group == "frames" && k == 0 && colours ? brush : Text },
-                });
+                parts.Add(((k > 0 ? "  " : "") + line.Values[k].Text, line.Values[k].Level switch { 2 => TooHigh, 1 => High, _ => line.Group == "game" ? Dim : line.Group == "frames" && k == 0 && colours ? brush : Text }));
         }
+        _text.Show(parts);
         _text.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         // Without anything to show there must be no empty dark box over the game.
         Visibility = lines.Count > 0 || Items.Contains("graph") && _graph.Frames.Length > 1 ? Visibility.Visible : Visibility.Hidden;

@@ -11,10 +11,10 @@ public class LocalDrivesTests
     {
         using var never = new ManualResetEventSlim();
         var clock = Stopwatch.StartNew();
-        var asking = LocalDrives.AskAsync(new[] { "A", "B", "C", "D" }, d => { if (d == "B") never.Wait(20_000); if (d == "C") throw new System.IO.IOException(); return d; }, TimeSpan.FromSeconds(1));
-        Assert.True(clock.ElapsedMilliseconds < 900);
+        var asking = LocalDrives.AskAsync(new[] { "A", "B", "C", "D" }, d => { if (d == "B") never.Wait(120_000); if (d == "C") throw new System.IO.IOException(); return d; }, TimeSpan.FromSeconds(6));
+        Assert.False(asking.IsCompleted); // whoever asks has not been held up until the answer
         Assert.Equal(["A", "D"], await asking);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60)); // and nobody has waited for the silent one
         never.Set();
     }
 

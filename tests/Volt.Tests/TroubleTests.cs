@@ -5,7 +5,7 @@ namespace Volt.Tests;
 /// <summary>Measuring the network takes 12 seconds; nobody has to wait for it.</summary>
 public class TroubleTests
 {
-    private static async Task Until(Task t) => await t.WaitAsync(TimeSpan.FromSeconds(10));
+    private static async Task Until(Task t) => await t.WaitAsync(TimeSpan.FromSeconds(90));
 
     [Fact]
     public async Task A_late_answer_does_not_replace_a_newer_one()

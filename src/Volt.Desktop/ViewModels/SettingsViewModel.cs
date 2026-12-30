@@ -303,6 +303,7 @@ public sealed class SettingsViewModel : PageViewModel
 
     public bool CloseToTray { get => Services.Settings.CloseToTray; set { Services.Settings.CloseToTray = value; Services.Settings.CloseAsked = true; Save(); } }
     internal void RaiseCloseToTray() => Raise(nameof(CloseToTray));
+    public bool PanelInTray { get => Services.Settings.PanelInTray; set { Services.Settings.PanelInTray = value; Save(); } }
     public bool Alerts { get => Services.Settings.Alerts; set { Services.Settings.Alerts = value; Save(); } }
     public bool AlertHardwareErrors { get => Services.Settings.AlertHardwareErrors; set { Services.Settings.AlertHardwareErrors = value; Save(); } }
     public double AlertCpuTemperature { get => Services.Settings.AlertCpuTemperature; set { Services.Settings.AlertCpuTemperature = Math.Round(value); Save(); } }

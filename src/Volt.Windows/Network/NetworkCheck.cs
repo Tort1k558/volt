@@ -86,11 +86,12 @@ public static class NetworkCheck
     /// Hotels, trains and providers whose bill is open answer every plain page with their own. Microsoft's test page has one certain
     /// text, so any other answer comes from somebody on the way. An error of the server proves nothing.
     /// </summary>
-    internal static async Task<bool> PortalAsync(string page, CancellationToken token)
+    /// <param name="patience">How long an answer may take; for tests on a loaded server.</param>
+    internal static async Task<bool> PortalAsync(string page, CancellationToken token, double patience = 8)
     {
         try
         {
-            using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1 << 20 };
+            using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(Math.Max(5, patience - 3)) }) { Timeout = TimeSpan.FromSeconds(patience), MaxResponseContentBufferSize = 1 << 20 };
             using var answer = await client.GetAsync(page, token);
             int status = (int)answer.StatusCode;
             // As bytes: a sign-in page in windows-1251 or with a made-up character set cannot be read as text, and that ended the whole measurement.

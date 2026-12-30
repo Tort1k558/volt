@@ -67,6 +67,10 @@ public sealed class FrameSource : ISensorSource
     public int? CurrentTarget { get; private set; }
     public string? CurrentTargetName => CurrentTarget is { } pid ? NameOf(pid) is var name && name != Exited ? name : null : null;
 
+    private volatile int _covers;
+    /// <summary>Whether the game hides every window above it; null when PresentMon does not follow frames to the screen or does not run.</summary>
+    public bool? Covers => !_capture.Running || _capture.Plain ? null : _covers == 1;
+
     public void Open() { }
 
     /// <summary>The name is looked up while the process lives: a recording ends with the game, and then it is too late to ask.</summary>
@@ -87,9 +91,10 @@ public sealed class FrameSource : ISensorSource
         if (target is null) lock (_target) target = _target.Look(Counts(frames), Front(), seconds, Recording);
         Follow(target);
         if (Recording && before is not null && target is not null && before != target) TargetReplaced?.Invoke(PresentMonCapture.NowQpcMs());
-        if (target is null) return;
+        if (target is null) { _covers = 0; return; }
         var mine = frames.Where(f => f.ProcessId == target).ToList();
         if (mine.Count == 0) { sink.Add(0, 0.0); return; } // the target presented nothing during this period: a real 0 FPS
+        _covers = mine.Count(f => f.Exclusive) * 2 > mine.Count ? 1 : 0;
         var times = mine.Select(f => f.FrameTimeMs).ToArray();
         // FPS over the frames that arrived in this period: 1000 / mean frame time.
         sink.Add(0, 1000 / times.Average());

@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Speed says whether the PC is faster or slower than usual and what may be behind it.
 - Drive speed: shows whether a large copy stays fast, and names USB 2.0, heat, a nearly full or a failing drive as the cause.
 - Disks: one sentence says whether to act; Volt remembers the error counters (without serial numbers) and tells whether they grow.
+- Overlay: letters with a dark edge, a size that follows the resolution of the monitor, and about half as many disturbances of the game. When a game covers it, it moves to the second monitor, or Volt says so.
+- Panel: large numbers on screens of any shape, only what the PC can measure. It comes back with Volt; for a start in the tray there is a switch.
 
 ### Fixed
 - Size check: a stick that is pulled out during the check is no longer called forged, and marks left on it can be deleted.
