@@ -66,6 +66,13 @@ public sealed class AppSettings
     public int KeepSessionsDays { get; set; }
     /// <summary>Start with administrator rights (all sensors, optimisation, self-tests); default on.</summary>
     public bool AlwaysAdmin { get; set; } = true;
+    /// <summary>
+    /// The first start: nobody has been asked about administrator rights yet. The question of Windows before there is any window of
+    /// Volt explains nothing, so Volt starts without and asks on its first page. Settings from before 1.0.0-beta.31 do not have it.
+    /// </summary>
+    public bool AskAdmin { get; set; }
+    /// <summary>Whether a start without the rights asks Windows for them.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool WantsAdmin => AlwaysAdmin && !AskAdmin;
     /// <summary>Per-game overrides, keyed by executable name (case-insensitive).</summary>
     public Dictionary<string, GameProfile> GameProfiles
     {
@@ -142,7 +149,7 @@ public sealed class AppSettings
 
     internal static AppSettings Load(string path)
     {
-        if (!File.Exists(path) && !File.Exists(path + ".bak")) return new AppSettings();
+        if (!File.Exists(path) && !File.Exists(path + ".bak")) return new AppSettings { AskAdmin = true };
         if (Read(path, out bool damaged) is { } settings)
         {
             // The first start after an update from a version that made no copy.
@@ -152,7 +159,7 @@ public sealed class AppSettings
         // Set aside, so that the next save neither writes over it nor makes it the copy.
         if (damaged) try { File.Move(path, path + ".damaged", overwrite: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         if (Read(path + ".bak", out _) is { } copy) { copy.Damage = damaged || !File.Exists(path) ? "backup" : "held"; return copy; }
-        return new AppSettings { Damage = damaged ? "lost" : "held" };
+        return new AppSettings { Damage = damaged ? "lost" : "held", AskAdmin = damaged };
     }
 
     private static AppSettings? Read(string path, out bool damaged)
@@ -165,12 +172,21 @@ public sealed class AppSettings
                 if (!File.Exists(path)) return null;
                 var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Options);
                 damaged = settings is null;
-                return settings;
+                return settings is null ? null : Whole(settings);
             }
             catch (JsonException) { damaged = true; return null; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); } // a virus scanner holds it for a moment
         }
         return null;
+    }
+
+    /// <summary>"null" where a list or a text belongs, from a hand or another program, would be an error every second.</summary>
+    private static AppSettings Whole(AppSettings s)
+    {
+        var standard = new AppSettings();
+        foreach (var p in typeof(AppSettings).GetProperties().Where(p => p.CanWrite && p.GetValue(s) is null && p.GetValue(standard) is not null)) p.SetValue(s, p.GetValue(standard));
+        if (s.BackgroundMinutes < 1) s.BackgroundMinutes = standard.BackgroundMinutes;
+        return s;
     }
 
     public void Save() => Save(SettingsPath);

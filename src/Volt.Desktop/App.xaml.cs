@@ -80,7 +80,7 @@ public partial class App : Application
         {
             // The texts themselves may be what is broken.
             string text;
-            try { text = Loc.F("app.startFailed", error.GetBaseException().Message); }
+            try { text = error.GetBaseException() is Volt.Storage.NewerDatabaseException ? Loc.T("app.startFailed.newer") : Loc.F("app.startFailed", error.GetBaseException().Message); }
             catch (Exception) { text = "Volt could not start / Volt не удалось запустить:\n" + error.GetBaseException().Message; }
             MessageBox.Show(text, "Volt", MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -89,6 +89,10 @@ public partial class App : Application
 
     private void Start(StartupEventArgs e)
     {
+        // The Volt that has started this one is still ending. Without waiting this one would take it for a running Volt and leave too.
+        if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith(ElevatedLauncher.AfterArgument, StringComparison.Ordinal))?[ElevatedLauncher.AfterArgument.Length..], out int before))
+            try { using var old = System.Diagnostics.Process.GetProcessById(before); old.WaitForExit(30_000); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { /* gone already */ }
         Volt.Windows.TaskPriority.Restore();
         Volt.Windows.Inventory.HealthCheck.ExtraChecks.Add(ResizableBarCheck);
         // Elevated helper mode: change autostart and exit without showing anything.
@@ -141,7 +145,7 @@ public partial class App : Application
         {
             try { Services.ElevatedLauncher.CreateTask(); } catch (Exception) { /* the app still runs elevated now */ }
         }
-        else if (settings.AlwaysAdmin && !noElevate && !isReport && !Services.ElevatedLauncher.IsElevated())
+        else if (settings.WantsAdmin && !noElevate && !isReport && !Services.ElevatedLauncher.IsElevated())
         {
             // Volt already runs (elevated): bring it to the front instead of starting the task again.
             if (System.Threading.Mutex.TryOpenExisting(@"Local\" + instanceId, out var running))
@@ -499,7 +503,7 @@ if (!reportOnly)
             }) { IsBackground = true, Name = "Volt single instance" };
             listener.Start();
         }
-        if (_elevationDeclined) _main.ShowBanner(Loc.T("admin.declined"));
+        if (_elevationDeclined) _main.ShowBanner(Loc.T("admin.declined"), false, Loc.T("admin.declined.never"), () => _main.Settings.AlwaysAdmin = false);
         var sensors = _main.StartSensorsAsync();
         // "--report=<file>" writes the PC report after sensors start and exits (for scripts and support).
         if (e.Args.FirstOrDefault(a => a.StartsWith("--report=", StringComparison.Ordinal)) is { } reportArg)

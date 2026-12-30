@@ -278,6 +278,19 @@ public sealed class VoltDatabase : IDisposable
     }
 
     public const string RunningMarker = "volt.running";
+
+    /// <summary>Whether this error means damaged pages: 11 = SQLITE_CORRUPT, 26 = SQLITE_NOTADB.</summary>
+    public static bool IsDamage(Exception ex) => ex is SqliteException { SqliteErrorCode: 11 or 26 };
+
+    /// <summary>
+    /// Damage has shown up while Volt runs. After an orderly end nobody would look for it, and every start would fail in silence
+    /// again; so the marker of an abnormal end stays, and the next start checks the file and sets it aside.
+    /// </summary>
+    public void CheckAtNextStart()
+    {
+        try { File.WriteAllText(Path.Combine(DirectoryPath, RunningMarker), "damaged"); _marker = null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* then the user is told all the same */ }
+    }
     private string? _marker;
 
     /// <summary>A marker whose process no longer runs means the last session ended abnormally.</summary>
@@ -351,7 +364,7 @@ public sealed class VoltDatabase : IDisposable
         int current = SchemaVersion();
         if (current > LatestSchemaVersion && ReaderNeeded() is var needed && needed > 0 && needed <= LatestSchemaVersion) return;
         if (current > LatestSchemaVersion)
-            throw new InvalidOperationException($"The database has schema {current}; this build understands up to {LatestSchemaVersion}.");
+            throw new NewerDatabaseException($"The database has schema {current}; this build understands up to {LatestSchemaVersion}.");
         foreach (var (version, sql) in Migrations)
         {
             if (version <= current) continue;
@@ -1636,3 +1649,6 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 }
+
+/// <summary>The database was written by a version of Volt that this one is too old for.</summary>
+public sealed class NewerDatabaseException(string message) : InvalidOperationException(message);

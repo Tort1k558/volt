@@ -56,6 +56,8 @@ public sealed class CompareViewModel : PageViewModel
     private bool _onlyKey = true;
     private string _error = "";
     private CompareResult? _result;
+    /// <summary>The times the numbers on the page were made from. Others may have been typed since, without pressing "Compare".</summary>
+    private (string FromA, string ToA, string FromB, string ToB, CompareSection? A, CompareSection? B) _told = ("", "", "", "", null, null);
 
     public CompareViewModel(MainViewModel main) : base(main)
     {
@@ -152,7 +154,7 @@ public sealed class CompareViewModel : PageViewModel
             Loc.F("compare.picture.time", ValueFormatter.Duration((long)(_statsA.DurationSeconds * 1000)), ValueFormatter.Duration((long)(_statsB.DurationSeconds * 1000))),
             VerdictTitle + (VerdictBadge.Length > 0 ? $"  ({VerdictBadge})" : ""),
             [Loc.T("frames.avg"), Loc.T("frames.low1"), Loc.T("frames.low01"), Loc.T("games.col.stutters")],
-            [Row("A", _a.Name, _sectionA, _statsA, _framesA, FromA, ToA), Row("B", _b.Name, _sectionB, _statsB, _framesB, FromB, ToB)],
+            [Row("A", _a.Name, _told.A, _statsA, _framesA, _told.FromA, _told.ToA), Row("B", _b.Name, _told.B, _statsB, _framesB, _told.FromB, _told.ToB)],
             pcA == pcB ? [pcA] : ["A:  " + pcA, "B:  " + pcB]);
     }
 
@@ -179,8 +181,8 @@ public sealed class CompareViewModel : PageViewModel
           .Append("table{border-collapse:collapse;width:100%;margin-bottom:16px}th,td{text-align:left;padding:3px 8px;border-bottom:1px solid #8884}td.n{text-align:right;font-variant-numeric:tabular-nums}")
           .Append(".better{color:#2a9d4b}.worse{color:#d1453b}.warn{color:#c98a00}</style></head><body>");
         sb.Append("<h1>Volt — ").Append(E(Loc.T("nav.compare"))).Append("</h1><table>");
-        sb.Append("<tr><th>A</th><td>").Append(E($"{_a?.Name} · {_a?.StartedUtc.ToLocalTime().ToString("g", c)} · {FromA}–{ToA}")).Append("</td></tr>");
-        sb.Append("<tr><th>B</th><td>").Append(E($"{_b?.Name} · {_b?.StartedUtc.ToLocalTime().ToString("g", c)} · {FromB}–{ToB}")).Append("</td></tr></table>");
+        sb.Append("<tr><th>A</th><td>").Append(E($"{_a?.Name} · {_a?.StartedUtc.ToLocalTime().ToString("g", c)} · {_told.FromA}–{_told.ToA}")).Append("</td></tr>");
+        sb.Append("<tr><th>B</th><td>").Append(E($"{_b?.Name} · {_b?.StartedUtc.ToLocalTime().ToString("g", c)} · {_told.FromB}–{_told.ToB}")).Append("</td></tr></table>");
         if (HasVerdict) sb.Append("<h2>").Append(E(VerdictTitle)).Append("</h2><p>").Append(E(VerdictText)).Append("</p>");
         foreach (var w in Warnings) sb.Append("<p class=\"warn\">").Append(E(w)).Append("</p>");
         if (FrameRows.Count > 0)
@@ -316,6 +318,7 @@ public sealed class CompareViewModel : PageViewModel
             Error = Loc.T("compare.badRange");
             return;
         }
+        var told = (FromA, ToA, FromB, ToB, _sectionA, _sectionB);
         var da = _dataA;
         var db = _dataB;
         var (framesA, framesB) = (_framesA, _framesB);
@@ -328,6 +331,7 @@ public sealed class CompareViewModel : PageViewModel
         });
         if (number != _calculation || da != _dataA || db != _dataB) return; // something else was chosen meanwhile
         _result = result;
+        _told = told;
         _verdict = verdict;
         FillFrames(a, b);
         Fill();

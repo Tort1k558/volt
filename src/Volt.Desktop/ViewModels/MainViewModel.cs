@@ -348,10 +348,16 @@ public sealed class MainViewModel : ObservableObject
         if (_lookingForRoom || !_started || Background.Running || !Services.Settings.BackgroundRecording) return;
         _lookingForRoom = true;
         try { _noRoom = await Task.Run(() => { if (!Background.HasRoom) return true; Background.Start(); return false; }); }
+        catch (Exception ex) when (!_damageTold && Volt.Storage.VoltDatabase.IsDamage(ex))
+        {
+            _damageTold = true;
+            Services.Database.CheckAtNextStart();
+            ShowBanner(Loc.T("db.damagedNow"), error: true);
+        }
         catch (Exception) { /* next minute */ }
         finally { _lookingForRoom = false; }
     }
-    private bool _started;
+    private bool _started, _damageTold;
 
     public NavItem? SelectedNav
     {

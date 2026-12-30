@@ -249,14 +249,16 @@ public sealed class SettingsViewModel : PageViewModel
 
     public bool AlwaysAdmin
     {
-        get => Services.Settings.AlwaysAdmin;
+        get => Services.Settings.WantsAdmin;
         set
         {
             Services.Settings.AlwaysAdmin = value;
+            Services.Settings.AskAdmin = false;
             Save();
             // Turning it off removes the launcher task when Volt has the rights to do so.
             if (!value && Services.Elevated) { try { Volt.Desktop.Services.ElevatedLauncher.DeleteTask(); } catch (Exception) { } }
             Raise();
+            Main.Overview.AdminAnswered();
         }
     }
 

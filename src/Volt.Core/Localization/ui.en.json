@@ -3203,5 +3203,11 @@
   "health.print.disabled.advice": "If you want to print, open Services, set \"Print Spooler\" to \"Automatic\" and start it.",
   "health.print.stopped.title": "The print service has stopped",
   "health.print.stopped.detail": "The service \"Print Spooler\" should be running and is not. Without it there are no printers.",
-  "health.print.stopped.advice": "Start it in Services. If it stops again, remove the printer whose driver was installed last and install it anew."
+  "health.print.stopped.advice": "Start it in Services. If it stops again, remove the printer whose driver was installed last and install it anew.",
+  "admin.ask": "Start Volt with administrator rights?",
+  "admin.ask.text": "FPS in games, the search for causes of stutters and some details of drives need them. Windows asks once. Everything else works without.",
+  "admin.ask.yes": "Yes, restart",
+  "admin.declined.never": "Do not ask again",
+  "app.startFailed.newer": "The recordings and history were written by a newer version of Volt, and this one is too old to read them. Nothing has been changed. Please use the newest version from github.com/Tort1k558/volt.",
+  "db.damagedNow": "The file with recordings and history is damaged, so nothing is being recorded now. Restart Volt: it will set the file aside and begin a new one."
 }

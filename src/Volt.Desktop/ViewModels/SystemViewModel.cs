@@ -179,7 +179,8 @@ public sealed partial class SystemViewModel : PageViewModel
         summary.Link("cpu", T("system.cpu"), $"{cpu.Name} — " + (cpu.Cores > 0 ? $"{cpu.Cores} {T("system.cores")}, " : "") + $"{cpu.Threads} {T("system.threads")}");
         summary.Link("board", T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}".Trim() is { Length: > 0 } board0 ? board0 : T("common.unknown"));
         summary.Link("ram", T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}{(snap.RamModules.Max(m => m.ConfiguredSpeed) is > 0 and var speed ? $", {speed} MT/s" : "")})" : ""), "ram");
-        foreach (var g in snap.Gpus) summary.Link("gpu", T("system.gpu"), $"{g.Name}, {B(g.DedicatedMemoryBytes)}", "gpu:" + g.Name);
+        var cards = snap.Gpus.Zip(HealthCheck.CardNames(snap.Gpus)).ToList();
+        foreach (var (g, name) in cards) summary.Link("gpu", T("system.gpu"), $"{name}, {B(g.DedicatedMemoryBytes)}", "gpu:" + name);
         foreach (var d in snap.Disks) summary.Link("storage", T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}".Trim(), $"disk:{d.Number}");
         for (int i = 0; i < displays.Count; i++) summary.Link("display", T("system.display.model"), $"{displays[i].Name}, {displays[i].Current.Width}×{displays[i].Current.Height}, {displays[i].Current.RefreshHz} Hz", $"display:{i}");
         var batteries = ExtendedInventory.ReadBatteries();
@@ -219,9 +220,9 @@ public sealed partial class SystemViewModel : PageViewModel
         list.Add(ram);
 
         var gpu = new InfoSection(T("system.gpu"), "\uE7F4", "gpu");
-        foreach (var g in snap.Gpus)
+        foreach (var (g, name) in cards)
         {
-            gpu.Add(g.Name, $"{T("system.vram")}: {B(g.DedicatedMemoryBytes)}");
+            gpu.Add(name, $"{T("system.vram")}: {B(g.DedicatedMemoryBytes)}");
             gpu.Add("   " + T("system.driver"), $"{g.DriverVersion} ({g.DriverDate})");
         }
         foreach (var d in devices.Where(d => d.Category == "Display" && d.Detail.Length > 0)) gpu.Add("   " + T("system.mode"), d.Detail);
