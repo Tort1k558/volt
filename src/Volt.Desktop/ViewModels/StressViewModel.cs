@@ -141,7 +141,7 @@ public sealed partial class StressViewModel : PageViewModel
             Services.Database.SaveRun(RunKind, _startedUtc, summary, JsonSerializer.Serialize(record));
             LoadHistory();
         }
-        catch (Exception) { /* history is optional */ }
+        catch (Exception ex) { Main.NoticeDamage(ex); /* history is optional */ }
         _test.Dispose();
         _test = null;
         RaiseRunning();
@@ -323,7 +323,7 @@ public sealed partial class StressViewModel : PageViewModel
             foreach (var run in Services.Database.ListRuns(RunKind).Concat(Services.Database.ListRuns(GpuStressPanel.RunKind)).OrderByDescending(r => r.StartedUtc))
                 History.Add(run);
         }
-        catch (Exception) { }
+        catch (Exception ex) { Main.NoticeDamage(ex); }
     }
 
     public override void OnLanguageChanged()

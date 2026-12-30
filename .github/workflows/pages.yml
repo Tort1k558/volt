@@ -124,3 +124,22 @@ jobs:
         with:
           name: access-${{ matrix.lang }}
           path: C:\keys
+
+  # The first start with an ordinary token, and starts with damaged files.
+  first:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'; dotnet publish src/Volt.Desktop -c Release -r win-x64 --self-contained -o C:\v -v q --nologo | Select-String ' error '; Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+          powershell -File tools\dev\first-start.ps1 -V C:\v -Out C:\first; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-start
+          path: C:\first

@@ -344,21 +344,25 @@ public sealed class MainViewModel : ObservableObject
     private int _ticks;
 
     /// <summary>Once a minute: the rolling recording comes back when there is room again.</summary>
-    private async Task LookForRoomAsync()
+    private async Task LookForRoomAsync(bool force = false)
     {
-        if (_lookingForRoom || !_started || Background.Running || !Services.Settings.BackgroundRecording) return;
+        if (_lookingForRoom || !(_started || force) || Background.Running || !Services.Settings.BackgroundRecording) return;
         _lookingForRoom = true;
         try { _noRoom = await Task.Run(() => { if (!Background.HasRoom) return true; Background.Start(); return false; }); }
-        catch (Exception ex) when (!_damageTold && Volt.Storage.VoltDatabase.IsDamage(ex))
-        {
-            _damageTold = true;
-            Services.Database.CheckAtNextStart();
-            ShowBanner(Loc.T("db.damagedNow"), error: true);
-        }
-        catch (Exception) { /* next minute */ }
+        catch (Exception ex) { NoticeDamage(ex); /* anything else: next minute */ }
         finally { _lookingForRoom = false; }
     }
-    private bool _started, _damageTold;
+    private bool _started;
+    private DamageWatch? _damage;
+
+    /// <summary>For every place that reads or writes recordings and goes on without them when that fails.</summary>
+    internal void NoticeDamage(Exception error)
+    {
+        _damage ??= new(Services.Database.CheckAtNextStart);
+        // At the start other notices would cover it; there it is told at the end.
+        if (_damage.Notice(error) && _started) Ui(TellDamage);
+    }
+    private void TellDamage() => ShowBanner(Loc.T("db.damagedNow"), error: true);
 
     public NavItem? SelectedNav
     {
@@ -577,7 +581,9 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             ApplyGameWatcher();
-            if (SensorsReady) { _started = true; await LookForRoomAsync(); }
+            if (SensorsReady) await LookForRoomAsync(force: true);
+            _started = true;
+            if (_damage is { Found: true }) TellDamage();
             Raise(nameof(BackgroundRunning));
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
@@ -762,6 +768,8 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex)
         {
             ShowBanner(Loc.F("banner.recordFailed", ex.Message), error: true);
+            NoticeDamage(ex);
+            if (Volt.Storage.VoltDatabase.IsDamage(ex)) TellDamage(); // says what to do, also the second time
         }
         finally
         {

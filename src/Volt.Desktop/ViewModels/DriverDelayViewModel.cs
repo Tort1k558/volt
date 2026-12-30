@@ -185,7 +185,9 @@ public sealed class DriverDelayViewModel : PageViewModel
         try
         {
             var progress = new Progress<double>(p => { if (Running) Percent = p * 100; });
-            var report = await Task.Run(() => DpcMonitor.Measure(duration, source.Token, progress, () => { lock (_said) return [.. _said]; }));
+            var measuring = Task.Run(() => DpcMonitor.Measure(duration, source.Token, progress, () => { lock (_said) return [.. _said]; }));
+            _measuring = measuring;
+            var report = await measuring;
             if (report.Error is not null) Status = Loc.F("dpc.failed", report.Error);
             else if (report.Seconds < 5) Status = Loc.T("dpc.tooShort");
             else if (report.TotalDpc + report.TotalIsr == 0) Status = Loc.T("dpc.empty"); // every PC has thousands; none means nothing was measured
@@ -224,5 +226,13 @@ public sealed class DriverDelayViewModel : PageViewModel
         Changed();
     }
 
-    public void Shutdown() => _run?.Cancel();
+    private Task? _measuring;
+
+    /// <summary>Waits for the end: a trace belongs to Windows and not to Volt, so one that is left goes on until the PC is switched off.</summary>
+    public void Shutdown()
+    {
+        if (_run is not { } run) return;
+        run.Cancel();
+        try { _measuring?.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { /* it has ended all the same */ }
+    }
 }
