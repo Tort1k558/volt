@@ -238,11 +238,22 @@ if (!reportOnly)
                     {
                         await _main.StartRecordingAsync("Snapshot check");
                         await Task.Delay(seconds * 1000);
+                        // "--snapshot-testrun": two test runs as with the key, what was said about them goes into testrun.txt.
+                        if (e.Args.Contains("--snapshot-testrun"))
+                            for (int run = 0; run < 2; run++)
+                            {
+                                _main.ToggleRun();
+                                await Task.Delay(12_000);
+                                _main.ToggleRun();
+                                await Task.Delay(7000);
+                                File.AppendAllText(Path.Combine(snapshotDir, "testrun.txt"), _services.RunResult.Text + "\n");
+                            }
                         await _main.StopRecordingAsync();
                     }
                     foreach (string p in pages)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
+                        if (p == "compare" && e.Args.Contains("--snapshot-testrun")) _main.Sessions.CompareRunsCommand.Execute(null);
                         // "--snapshot-opt=<n>": tab of Windows settings.
                         if (p == "optimization" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-opt=", StringComparison.Ordinal))?[15..], out int optTab)) _main.Optimization.SelectedTab = optTab;
                         // "--snapshot-freeze": the real recorder on whatever window is in front.
@@ -261,6 +272,7 @@ if (!reportOnly)
                         if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-held=")) is { } held) await (held.EndsWith("=eject", StringComparison.Ordinal) ? _main.Space.Holders.AskEjectAsync() : _main.Space.Holders.AskAsync(held["--snapshot-held=".Length..]));
                     if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-find=")) is { } find) { _main.Search.Open(); _main.Search.Query = find["--snapshot-find=".Length..]; await Task.Delay(1500); }
                     if (p == "overview" && e.Args.Contains("--snapshot-slow")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("slow", "")); await Task.Delay(9000); }
+                    if (p == "overview" && e.Args.Contains("--snapshot-mic")) { await Task.Delay(1500); await _main.Trouble.MicrophoneAsync(); }
                     if (p == "overview" && e.Args.Contains("--snapshot-nosound")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("sound", "")); await Task.Delay(5000); }
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }
                         if (e.Args.Contains("--snapshot-memorylow")) { _services.MemoryLow = true; _services.Notice = (Infrastructure.Loc.F("overlay.gpuHeld", "python", "7.9"), DateTime.UtcNow.AddMinutes(5)); await Task.Delay(700); }
@@ -351,7 +363,9 @@ if (!reportOnly)
                                     _main.Space.Map.Toggle(row);
                             _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
                         }
-                        if (p == "system") for (int i = 0; i < 80 && _main.SystemPage.Loading; i++) await Task.Delay(500);
+                        if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
+                        // "--snapshot-section=<key>": a part of the made-up PC instead of its summary.
+                        if (p == "system" && e.Args.Contains("--snapshot-example")) _main.SystemPage.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-section=", StringComparison.Ordinal))?[19..]);
                         if (p == "health") for (int i = 0; i < 80 && (_main.Health.Busy || _main.Health.Rows.Count == 0); i++) await Task.Delay(500); // a picture of "Checking…" shows nothing
                         // "--snapshot-expand": open what is folded and fold what is open; "--snapshot-scroll=<px>": look further down.
                         if (e.Args.Contains("--snapshot-expand")) { await Task.Delay(800); foreach (var x in Parts<System.Windows.Controls.Expander>(window).ToList()) x.IsExpanded = !x.IsExpanded; }
@@ -391,6 +405,9 @@ if (!reportOnly)
                         // "--snapshot-fit": words that do not fit go into fit.txt.
                         if (e.Args.Contains("--snapshot-fit")) File.AppendAllLines(Path.Combine(snapshotDir, "fit.txt"), Infrastructure.CutText.Find(window).Append($"texts {Infrastructure.CutText.Count(window)}").Select(line => $"{p}: {line}"));
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));
+                        // "--snapshot-picture": what "Copy as picture" would put on the clipboard.
+                        if (e.Args.Contains("--snapshot-picture") && (p == "sessions" ? _main.Sessions.Picture() : p == "compare" ? _main.Compare.Picture() : null) is { } picture)
+                            Controls.ResultPicture.Save(picture, Path.Combine(snapshotDir, p + "-picture.png"));
                         if (update)
                         {
                             await _main.Update.InstallAsync();

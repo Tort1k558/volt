@@ -344,6 +344,10 @@ public sealed class SettingsViewModel : PageViewModel
             before.Info.Name = Loc.T("demo.before");
             after.Info.Name = Loc.T("demo.after");
             before.Events.Add(new SessionEvent { Kind = EventKind.Marker, RuleId = RuleIds.Marker, StartMs = 300_000, EndMs = 300_000 });
+            void Run(SessionData data, int number, long from, long to) => data.Events.Add(Volt.Core.Analysis.MeasuredRuns.Marker(number, Loc.F("testrun.name", number), from, to));
+            Run(before, 1, 120_000, 210_000);
+            Run(before, 2, 390_000, 480_000);
+            Run(after, 1, 120_000, 210_000);
             var framesBefore = DemoFrames.Create(hot: true);
             var framesAfter = DemoFrames.Create(hot: false);
             before.Events.AddRange(Volt.Core.Analysis.FrameStats.StutterEvents(framesBefore.OffsetsMs, framesBefore.FrameMs));

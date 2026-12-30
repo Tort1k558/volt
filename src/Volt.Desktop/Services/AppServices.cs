@@ -36,6 +36,9 @@ public sealed class AppServices : IDisposable
     public bool MemoryLow { get; set; }
     /// <summary>A line for the overlay that goes away by itself.</summary>
     public (string Text, DateTime UntilUtc) Notice { get; set; }
+    /// <summary>The part of the recording the player is measuring, and what came out of the last one; the overlay shows both.</summary>
+    public RunMeter Run { get; } = new();
+    public (string Text, DateTime UntilUtc) RunResult { get; set; }
     public AppSettings Settings { get; }
     public VoltDatabase Database { get; }
     public SensorHub Hub { get; }
@@ -150,6 +153,7 @@ public sealed class AppServices : IDisposable
         {
             if (!services.Recorder.IsRecording) return;
             services.Recorder.ForgetFramesBefore(qpcMs - hub.ClockOriginQpcMs);
+            services.Run.Reset(); // it was measuring another program
             services.BlackBox.Forget();
         });
         // Frames of the reported application go into the current recording with their exact times.
@@ -160,6 +164,7 @@ public sealed class AppServices : IDisposable
             services.NoteAway(f, counts);
             if (!counts) return;
             services.Recorder.OnPresentFrame(f.QpcMs - hub.ClockOriginQpcMs, f.FrameTimeMs, f.GpuBusyMs, f.DisplayLatencyMs, f.CpuBusyMs);
+            services.Run.Frame(f.QpcMs, f.FrameTimeMs);
         };
         return services;
     }

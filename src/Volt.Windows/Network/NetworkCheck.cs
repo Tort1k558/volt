@@ -12,7 +12,7 @@ namespace Volt.Windows.Network;
 
 /// <summary>
 /// Measures where a delay on the way to the internet begins. Goes online only when the user asks: small packets to three
-/// well-known name servers, a few empty requests to one of them, and one look-up of a name. Nothing about the PC is sent.
+/// well-known name servers, a few empty requests to one of them, one look-up of a name, and a connection to the proxy when one is set. Nothing about the PC is sent.
 /// </summary>
 public static class NetworkCheck
 {
@@ -33,6 +33,7 @@ public static class NetworkCheck
         var router = Gateway(real) is { } gate ? Series(own, gate, duration, token) : Task.FromResult(none);
         var outside = Outside.Select(a => Series(own, a, duration, token)).ToArray();
         var names = NamesAsync(token);
+        var proxy = SystemProxy.DeadAsync(token);
         var through = tunnel.Length > 0 ? ThroughAsync(token) : Task.FromResult((-1, double.NaN));
         var paths = await Task.WhenAll(outside);
         var after = real.GetIPStatistics();
@@ -42,8 +43,9 @@ public static class NetworkCheck
         // The tunnel is compared with the same server when that answers, otherwise with the nearest one.
         var best = server >= 0 && paths[server].Answers ? paths[server] : paths.Where(p => p.Answers).OrderBy(p => p.Lost).ThenBy(p => p.Median).FirstOrDefault() ?? paths[0];
         var (most, set) = CardSpeed(real.Id);
+        string dead = await proxy;
         return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, await names,
-            (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set };
+            (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set, DeadProxy = dead, ProxyHere = SystemProxy.IsHere(dead) };
     }
 
     /// <summary>Own address on the way Windows would take to the internet. Connecting a datagram socket sends nothing.</summary>

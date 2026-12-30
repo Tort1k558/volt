@@ -60,6 +60,10 @@ public sealed class DriverDelayViewModel : PageViewModel
     public string Advice => Verdict is not { Kind: "warn" or "bad" } v ? "" : Loc.T("dpc.advice." + DriverDelays.KindOf(v.Culprit));
     public List<DriverDelayRow> Rows => _report is null ? [] : _report.Drivers.Where(d => d.DpcCount + d.IsrCount > 0).Take(25).Select(d => new DriverDelayRow(d, _report.Seconds)).ToList();
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Files = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What people know the driver by: "Realtek, Wi-Fi"; otherwise what its file says of itself. Empty when nobody knows.</summary>
+    internal static string Known(string driver) => KnownDrivers.Of(driver) is { } d ? $"{d.Maker}, {Loc.T("drv.kind." + d.Kind)}" : Files.GetOrAdd(driver, About);
+
     /// <summary>Name and maker from the driver file itself.</summary>
     internal static string About(string driver)
     {

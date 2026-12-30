@@ -45,6 +45,7 @@ public sealed record CrashEvidenceLine(string Text, string? Hint)
     {
         var args = e.Args.Select(a => a is DateTime d ? d.ToLocalTime().ToString("d", culture) : a).ToArray();
         string key = "inv.ev." + e.Key;
+        if (e.Key == "named" && args[0] is string driver) args[0] = CrashRow.Named(driver);
         return new(Loc.F(key, args), Loc.Instance.Localizer.Has(key + ".hint") ? Loc.F(key + ".hint", args) : null);
     }
 }
@@ -95,7 +96,7 @@ public sealed partial class CrashesViewModel
         return new CrashFacts
         {
             Memory = MemoryModules.Read(), ToolDrivers = CrashInvestigator.RunningToolDrivers(), HibernationEnabled = HibernationTweak.Enabled(),
-            Dumps = CrashInvestigator.DumpCount(), TestErrors = tests.MemoryErrors, CpuTestErrors = tests.CpuErrors, LastTestUtc = tests.LastPassUtc, GpuTestErrors = gpuErrors, SystemDriveErrors = DiskErrors.OfSystemDrive(),
+            Dumps = CrashInvestigator.DumpCount(), TestErrors = tests.MemoryErrors, CpuTestErrors = tests.CpuErrors, LastTestUtc = tests.LastPassUtc, GpuTestErrors = gpuErrors, SystemDriveErrors = DiskErrors.OfSystemDrive(), Behind = PciDevices.Behind,
         };
     }
 

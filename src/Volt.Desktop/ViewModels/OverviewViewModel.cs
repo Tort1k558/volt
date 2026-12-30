@@ -145,7 +145,7 @@ public sealed class OverviewViewModel : PageViewModel
                 var row = new HealthRow(i);
                 PageViewModel target = i.Key switch
                 {
-                    "disk.lowSpace" => Main.Space,
+                    "disk.lowSpace" or "update.space" => Main.Space,
                     "devices.problems" => Main.Drivers,
                     _ when i.Area == "crashes" => Main.Crashes,
                     _ when i.Area == "storage" => Main.Disks,

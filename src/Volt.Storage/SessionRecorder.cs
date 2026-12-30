@@ -173,6 +173,14 @@ public sealed class SessionRecorder : IDisposable
         AddMarker(label, (long)Math.Max(0, fromMs - _offsetBase), (long)Math.Max(0, toMs - _offsetBase), true);
     }
 
+    /// <summary>Keeps a run the player has measured; the offsets are on the sampler's monotonic axis.</summary>
+    public void AddRun(int number, string label, double fromMs, double toMs)
+    {
+        if (!_recording || _offsetBase < 0) return;
+        try { _db.AddEvent(_sessionId, Volt.Core.Analysis.MeasuredRuns.Marker(number, label, (long)Math.Max(0, fromMs - _offsetBase), (long)Math.Max(0, toMs - _offsetBase))); }
+        catch (SqliteException) { /* the writer thread will report a failing disk */ }
+    }
+
     private void AddMarker(string label, long start, long end, bool _)
     {
         if (!_recording) return;

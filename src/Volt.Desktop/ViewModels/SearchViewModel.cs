@@ -113,6 +113,7 @@ public sealed class SearchViewModel : ObservableObject
         Act("latency.runAll", "\uE916", () => { _main.Navigate(_main.Latency); _main.Latency.RunAllCommand.Execute(null); });
         Act("health.recheck", "\uE9F5", () => { _main.Navigate(_main.Health); _main.Health.RefreshCommand.Execute(null); });
         Act("search.disk", "\uE9D9", () => { _main.Navigate(_main.Disks); _ = _main.Disks.FindBusyAsync(); });
+        Act("search.mic", "\uE720", () => { _main.Navigate(_main.Overview); _ = _main.Trouble.MicrophoneAsync(); });
         Act("search.hold", "\uE72E", () => { _main.Navigate(_main.Space); _main.Space.Tab = 0; });
         Act("search.readonly", "\uE72E", () => { _main.Navigate(_main.Health); _main.Health.Filter = 0; _main.Health.RefreshCommand.Execute(null); });
         Act("search.usb", "\uE88E", () => { _main.Navigate(_main.Health); _main.Health.Filter = 0; _main.Health.RefreshCommand.Execute(null); });

@@ -7,7 +7,7 @@ namespace Volt.Desktop;
 
 public partial class MainWindow : Window
 {
-    private const int HotkeyId = 0x5600, OverlayHotkeyId = 0x5601, FreezeHotkeyId = 0x5602;
+    private const int HotkeyId = 0x5600, OverlayHotkeyId = 0x5601, FreezeHotkeyId = 0x5602, RunHotkeyId = 0x5603;
     private const int WM_HOTKEY = 0x0312;
     private const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     private HwndSource? _source;
@@ -120,7 +120,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// A key Volt takes works in no other program, and Volt sits in the tray all day. So each is taken only while it is of use:
-    /// Ctrl+Alt+M while recording and Ctrl+Alt+O while a game runs; editors for programmers use both for other things.
+    /// Ctrl+Alt+M and Ctrl+Alt+B while recording and Ctrl+Alt+O while a game runs; editors for programmers use both for other things.
     /// </summary>
     private void TakeKeys(bool on)
     {
@@ -128,6 +128,7 @@ public partial class MainWindow : Window
         if (_source is null) return;
         var (marker, overlay) = Vm is { } vm ? MainViewModel.UsefulKeys(vm.IsRecording, vm.OverlayVisible, vm.WatchesGames, vm.GameRuns) : (false, false);
         Take(HotkeyId, on && marker, MOD_CONTROL | MOD_ALT, 0x4D);
+        Take(RunHotkeyId, on && marker, MOD_CONTROL | MOD_ALT, 0x42);
         Take(OverlayHotkeyId, on && overlay, MOD_CONTROL | MOD_ALT, 0x4F);
         bool freeze = Take(FreezeHotkeyId, on, MOD_CONTROL | MOD_ALT | MOD_SHIFT, 0x46);
         if (Vm is { } model) model.Freeze.HotkeyFailed = !freeze;
@@ -147,6 +148,11 @@ public partial class MainWindow : Window
         if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId)
         {
             Vm?.AddMarker();
+            handled = true;
+        }
+        else if (msg == WM_HOTKEY && wParam.ToInt32() == RunHotkeyId)
+        {
+            Vm?.ToggleRun();
             handled = true;
         }
         else if (msg == WM_HOTKEY && wParam.ToInt32() == OverlayHotkeyId)

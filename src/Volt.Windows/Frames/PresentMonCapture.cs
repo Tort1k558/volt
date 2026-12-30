@@ -198,7 +198,8 @@ public sealed class PresentMonCapture : IDisposable
             while (!_stopping && (line = process.StandardOutput.ReadLine()) is not null)
             {
                 var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
-                if (f is not null) { Volatile.Write(ref _last, Stopwatch.GetTimestamp()); _heard = _worked = true; }
+                // The window of Volt is told of also where every game stays silent; taken for a sign of life, it kept PresentMon in the way that does not work.
+                if (f is { } told && told.ProcessId != Environment.ProcessId) { Volatile.Write(ref _last, Stopwatch.GetTimestamp()); _heard = _worked = true; }
                 if (f is null || !chains.Accept(f.Value.ProcessId, Address(line, chainCol), f.Value.QpcMs)) continue;
                 lock (_lock)
                 {

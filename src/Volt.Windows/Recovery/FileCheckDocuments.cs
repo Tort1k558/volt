@@ -260,10 +260,21 @@ public static partial class FileCheck
                 at += length;
                 frames++;
             }
-            if (frames >= 20 && r.Text(at, 3) == "TAG") at += 128;
         }
         catch (EndOfStreamException) { }
-        return frames >= 20 ? Math.Min(at, r.Length) : null;
+        if (frames < 20) return null;
+        try { while (Label(r, at) is { } next) at = next; } catch (EndOfStreamException) { }
+        return Math.Min(at, r.Length);
+    }
+
+    /// <summary>What music programs write behind the sound: cover, loudness and lyrics. Null when nothing of the kind begins here.</summary>
+    private static long? Label(Reader r, long at)
+    {
+        const int largest = 16 << 20;
+        if (r.Text(at, 3) == "TAG") return at + 128;
+        if (r.Text(at, 8) == "APETAGEX") return r.UInt(at + 12) is >= 32 and < largest and var size && at + 32 + size <= r.Length ? at + 32 + size : null;
+        if (r.Text(at, 11) == "LYRICSBEGIN") return r.Find("LYRICS200"u8, at, Math.Min(r.Length, at + (1 << 20))) is >= 0 and var end ? end + 9 : null;
+        return null;
     }
 
     private static readonly uint[] OggTable = [.. Enumerable.Range(0, 256).Select(i => { uint c = (uint)i << 24; for (int k = 0; k < 8; k++) c = (c & 0x80000000) != 0 ? c << 1 ^ 0x04C11DB7 : c << 1; return c; })];

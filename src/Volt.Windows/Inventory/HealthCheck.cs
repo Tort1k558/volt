@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Management;
-using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Volt.Core.Model;
 
@@ -13,6 +12,8 @@ public sealed record HealthItem(string Area, string Key, HealthLevel Level, para
 {
     /// <summary>Why a drive is judged this way.</summary>
     public IReadOnlyList<DiskReason> Reasons { get; init; } = [];
+    /// <summary>Which of several equal parts is meant: "disk:0", "display:1"; "" when the texts tell enough.</summary>
+    public string Subject { get; init; } = "";
 }
 
 /// <summary>
@@ -28,18 +29,7 @@ public static class HealthCheck
         var steps = new List<(Action<List<HealthItem>> Ask, string Area)>();
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
         void Try(Action<List<HealthItem>> a, string area = "system") => steps.Add((a, area));
-        static List<HealthItem> Answer((Action<List<HealthItem>> Ask, string Area) step)
-        {
-            var found = new List<HealthItem>();
-            try { step.Ask(found); } catch (Exception) { found.Add(new(step.Area, "failed", HealthLevel.NotChecked)); }
-            return found;
-        }
-        Try(items =>
-        {
-            int blueScreens = 0;
-            try { blueScreens = Crashes.CrashAnalyzer.Read(CrashDays).Count; } catch (Exception) { /* the memory is judged without them */ }
-            Memory(snapshot, items, blueScreens);
-        }, "memory");
+        Try(items => Memory(snapshot, items, BlueScreens()), "memory");
         Try(items => GpuLink(items), "graphics");
         Try(items => Graphics(items), "graphics");
         Try(items => Power(snapshot, items), "power");
@@ -49,6 +39,7 @@ public static class HealthCheck
             var drive = new DriveInfo(system);
             disks ??= DiskDetails.Read();
             Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
+            Links(items, disks);
             RoundSize(items, disks);
             if (Volt.Windows.Inventory.DiskErrors.ReadRetries(30) is { Count: >= Volt.Windows.Inventory.DiskErrors.ManyRetries } retries) Retried(items, Volt.Windows.Inventory.DiskErrors.Retried(retries, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), disks.Select(d => d.Model)));
@@ -71,6 +62,7 @@ public static class HealthCheck
         Try(items => Awake(items, StayAwake.Now()), "power");
         Try(items => Uptime(items));
         Try(items => PendingReboot(items, RebootReasons()));
+        Try(items => Updates(items, UpdateFailures.Judge(UpdateFailures.Read(), DateTime.UtcNow)));
         Try(items => Firmware(items, BootPerformance.FirmwareSeconds()));
         Try(items => Boot(items, BootPerformance.Read()));
         Try(items => Shutdown(items, ShutdownPerformance.Read(), ShutdownPerformance.WipesPageFile()));
@@ -78,12 +70,68 @@ public static class HealthCheck
         foreach (var extra in ExtraChecks) Try(items => items.AddRange(extra()));
         Try(items => GpuDriverAge(snapshot, items), "graphics");
         Try(items => DisplayRefresh(Displays.Read(), items), "graphics");
-        var answers = new List<HealthItem>[steps.Count];
-        Parallel.For(0, steps.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => answers[i] = Answer(steps[i]));
-        var all = answers.SelectMany(a => a).ToList();
+        var all = AskAll(steps);
         // Alone, because the others would slow it down. From the battery a laptop may save as much as it likes.
         if (snapshot.Conditions.OnAcPower != false) all.AddRange(Answer((items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()), "power")));
         return all;
+    }
+
+    private static List<HealthItem> Answer((Action<List<HealthItem>> Ask, string Area) step)
+    {
+        var found = new List<HealthItem>();
+        try { step.Ask(found); } catch (Exception) { found.Add(new(step.Area, "failed", HealthLevel.NotChecked)); }
+        return found;
+    }
+
+    private static List<HealthItem> AskAll(List<(Action<List<HealthItem>> Ask, string Area)> steps)
+    {
+        var answers = new List<HealthItem>[steps.Count];
+        Parallel.For(0, steps.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => answers[i] = Answer(steps[i]));
+        return answers.SelectMany(a => a).ToList();
+    }
+
+    /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
+    public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DisplayInfo> displays) => AskAll([
+        (items => Memory(snapshot, items, BlueScreens()), "memory"),
+        (items => GpuLink(items), "graphics"),
+        (items => items.AddRange(snapshot.Gpus.Where(g => g.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Name))), "graphics"),
+        (items => DisplayRefresh(displays, items), "graphics"),
+        (items => Power(snapshot, items), "power"),
+        (items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power"),
+    ]);
+
+    /// <summary>The same for the drives, apart from the others: a hard disk that sleeps takes ten seconds and more to answer.</summary>
+    public static List<HealthItem> OfDrives(IReadOnlyList<DiskDetail> disks) => AskAll([
+        (items => { items.AddRange(disks.Select(OfDrive)); Links(items, disks); }, "storage"),
+        (items => items.AddRange(UsbLink.SlowDrives().Select(d => new HealthItem("storage", "usb.slow", HealthLevel.Warning, d.Model) { Subject = $"disk:{d.Number}" })), "storage"),
+    ]);
+
+    /// <summary>The health of one drive. "Good" needs the drive's own counters; the word of Windows alone is not enough.</summary>
+    internal static HealthItem OfDrive(DiskDetail d)
+    {
+        var verdict = DiskVerdict.Of(d);
+        string key = verdict.Level switch
+        {
+            HealthLevel.Problem => "disk.failing", HealthLevel.Warning => "disk.errors", HealthLevel.Ok => d.CountersRead ? "disk.good" : "disk.noCounters", _ => "disk.unknown",
+        };
+        return new("storage", key, key == "disk.noCounters" ? HealthLevel.NotChecked : verdict.Level, d.Model) { Reasons = verdict.Reasons, Subject = $"disk:{d.DiskNumber}" };
+    }
+
+    /// <summary>
+    /// A fast drive in an old slot is often all the board has, so that is worth knowing and no reason to worry. Only a drive that has lost
+    /// three quarters of its connection is a warning: it is in the wrong slot, or has bad contact.
+    /// </summary>
+    internal static void Links(List<HealthItem> items, IReadOnlyList<DiskDetail> disks)
+    {
+        foreach (var d in disks)
+            if (d.Link is { } l)
+                items.Add(new("storage", l.State switch { LinkState.Full => "link.full", LinkState.Resting => "link.rest", _ => l.Sata ? "link.sata" : "link.slow" },
+                    l.State switch { LinkState.Full => HealthLevel.Ok, LinkState.MuchSlower => HealthLevel.Warning, _ => HealthLevel.Info }, d.Model, l.Now, l.Can) { Subject = $"disk:{d.DiskNumber}" });
+    }
+
+    private static int BlueScreens()
+    {
+        try { return Crashes.CrashAnalyzer.Read(CrashDays).Count; } catch (Exception) { return 0; /* the memory is judged without them */ }
     }
 
     public static int? RatedSpeedFromPart(string part) => MemoryModules.RatedSpeed(part).Mts;
@@ -118,15 +166,16 @@ public static class HealthCheck
             items.Add(new("memory", "ram.speedUnknownRating", HealthLevel.Info, configured.ToString(CultureInfo.InvariantCulture)));
         }
 
-        // Channel letters from slot names like DIMM_A1 / ChannelB-DIMM0 / "Controller0-ChannelA".
-        var channels = modules.Select(m => Regex.Match(m.Slot, @"(?:DIMM[_ ]?|Channel[ ]?|CH)([A-H])", RegexOptions.IgnoreCase))
-            .Where(x => x.Success).Select(x => x.Groups[1].Value.ToUpperInvariant()).Distinct().ToList();
+        var told = modules.Select(m => MemoryModules.Channel(m.Slot, m.Bank)).ToList();
+        var channels = told.OfType<string>().Distinct().ToList();
         if (modules.Count == 1)
             items.Add(new("memory", "ram.single", HealthLevel.Warning));
-        else if (channels.Count == 1 && modules.Count >= 2)
-            items.Add(new("memory", "ram.sameChannel", HealthLevel.Warning, channels[0]));
+        else if (channels.Count == 1 && !told.Contains(null))
+            items.Add(new("memory", "ram.sameChannel", HealthLevel.Warning, channels[0].Split('/')[^1]));
         else if (channels.Count >= 2)
             items.Add(new("memory", "ram.dual", HealthLevel.Ok, channels.Count.ToString(CultureInfo.InvariantCulture)));
+        else
+            items.Add(new("memory", "ram.channels", HealthLevel.NotChecked));
 
         if (modules.Select(m => m.CapacityBytes).Distinct().Count() > 1 || modules.Select(m => m.PartNumber).Distinct().Count() > 1)
             items.Add(new("memory", "ram.mixed", HealthLevel.Info, string.Join(" + ", modules.Select(m => $"{m.CapacityBytes >> 30} GB"))));
@@ -141,21 +190,20 @@ public static class HealthCheck
             using (item)
             {
                 string name = item["Name"]?.ToString() ?? "";
-                var link = PciLink.Read(item["PNPDeviceID"]?.ToString() ?? "");
-                if (link is null) continue;
-                string current = $"{PciLinkInfo.Generation(link.CurrentSpeed)} x{link.CurrentWidth}";
-                string max = $"{PciLinkInfo.Generation(link.MaxSpeed)} x{link.MaxWidth}";
-                if (link.BehindInternalSwitch)
-                    items.Add(new("graphics", "pcie.internal", HealthLevel.Info, name, current));
-                else if (link.CurrentWidth < link.MaxWidth)
-                    items.Add(new("graphics", "pcie.narrow", HealthLevel.Warning, name, current, max));
-                else if (link.CurrentSpeed < link.MaxSpeed)
-                    // GPUs lower the link speed at idle to save power; only the width is a reliable sign of a problem.
-                    items.Add(new("graphics", "pcie.idle", HealthLevel.Info, name, current, max));
-                else
-                    items.Add(new("graphics", "pcie.ok", HealthLevel.Ok, name, current));
+                if (PciLink.Read(item["PNPDeviceID"]?.ToString() ?? "") is { } link) items.Add(OfCard(name, link));
             }
         }
+    }
+
+    internal static HealthItem OfCard(string name, PciLinkInfo link)
+    {
+        string current = $"{PciLinkInfo.Generation(link.CurrentSpeed)} x{link.CurrentWidth}";
+        string max = $"{PciLinkInfo.Generation(link.MaxSpeed)} x{link.MaxWidth}";
+        if (link.BehindInternalSwitch) return new("graphics", "pcie.internal", HealthLevel.Info, name, current);
+        // Laptops and boards that share lanes give a card eight on purpose, and games hardly notice.
+        if (link.CurrentWidth < link.MaxWidth) return link.CurrentWidth >= 8 ? new("graphics", "pcie.eight", HealthLevel.Info, name, current, max) : new("graphics", "pcie.narrow", HealthLevel.Warning, name, current, max);
+        // GPUs lower the link speed at idle to save power; only the width is a reliable sign of a problem.
+        return link.CurrentSpeed < link.MaxSpeed ? new("graphics", "pcie.idle", HealthLevel.Info, name, current, max) : new("graphics", "pcie.ok", HealthLevel.Ok, name, current);
     }
 
     private static void Graphics(List<HealthItem> items)
@@ -387,15 +435,17 @@ public static class HealthCheck
 
     internal static void DisplayRefresh(IEnumerable<DisplayInfo> displays, List<HealthItem> items)
     {
+        int place = -1;
         foreach (var d in displays)
         {
+            string subject = $"display:{++place}";
             // At 4:2:2 people mostly gave up some color for HDR on purpose.
-            if (d.ReducedColor) items.Add(new("graphics", "display.chroma", d.Color == "YCbCr 4:2:0" ? HealthLevel.Warning : HealthLevel.Info, d.Name, d.Color));
+            if (d.ReducedColor) items.Add(new("graphics", "display.chroma", d.Color == "YCbCr 4:2:0" ? HealthLevel.Warning : HealthLevel.Info, d.Name, d.Color) { Subject = subject });
             string current = d.Current.RefreshHz.ToString(CultureInfo.InvariantCulture), max = d.MaxRefreshAtCurrent.ToString(CultureInfo.InvariantCulture);
             if (d.BelowMaxRefresh)
-                items.Add(new("graphics", "display.lowRefresh", HealthLevel.Warning, d.Name, current, max));
+                items.Add(new("graphics", "display.lowRefresh", HealthLevel.Warning, d.Name, current, max) { Subject = subject });
             else
-                items.Add(new("graphics", "display.ok", HealthLevel.Ok, d.Name, $"{d.Current.Width}×{d.Current.Height}", current));
+                items.Add(new("graphics", "display.ok", HealthLevel.Ok, d.Name, $"{d.Current.Width}×{d.Current.Height}", current) { Subject = subject });
         }
     }
 
@@ -417,6 +467,12 @@ public static class HealthCheck
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
         items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
             main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits.Length > 0 ? culprits : "—"));
+    }
+
+    internal static void Updates(List<HealthItem> items, FailingUpdate? f)
+    {
+        if (f is not null) items.Add(new("system", "update." + f.Kind, f.Kind == "newer" ? HealthLevel.Info : HealthLevel.Warning, f.Title, f.Times.ToString(CultureInfo.InvariantCulture),
+            "0x" + f.Code.ToString("X8", CultureInfo.InvariantCulture), f.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
     }
 
     internal static void Firmware(List<HealthItem> items, double? seconds)

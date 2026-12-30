@@ -7,54 +7,63 @@
         <DataTemplate x:Key="SessionTemplate">
             <StackPanel>
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                <TextBlock Text="{Binding StartedUtc, Converter={StaticResource LocalTime}}" FontSize="11" Opacity="0.75"/>
+                <TextBlock Text="{Binding StartedUtc, Converter={StaticResource LocalTime}}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"/>
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
-    <DockPanel Margin="{StaticResource HostedPageMargin}">
-        <StackPanel DockPanel.Dock="Top">
+    <!-- The whole page scrolls: beside a fixed upper part nothing was left for the tables in a small window. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="{StaticResource HostedPageMargin}">
             <TextBlock Text="{i:T nav.compare}" Style="{StaticResource PageTitle}"/>
             <TextBlock Text="{i:T compare.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
 
             <c:EmptyState Glyph="&#xE8AB;" Title="{i:T compare.empty.title}" Text="{i:T compare.empty.text}" Visibility="{Binding NotEnough, Converter={StaticResource Visible}}"/>
 
-            <Grid Visibility="{Binding NotEnough, Converter={StaticResource Hidden}}" Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*" MaxWidth="360"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="76"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="76"/>
-                    <ColumnDefinition Width="0.01*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition/>
-                    <RowDefinition Height="8"/>
-                    <RowDefinition/>
-                </Grid.RowDefinitions>
-                <TextBlock Text="A" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource TextBrush}"/>
-                <ComboBox Grid.Column="1" ItemsSource="{Binding SessionList}" SelectedItem="{Binding A}" ItemTemplate="{StaticResource SessionTemplate}" AutomationProperties.Name="{i:T compare.sessionA}"/>
-                <TextBlock Grid.Column="2" Text="{i:T compare.from}" VerticalAlignment="Center" Margin="12,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
-                <TextBox Grid.Column="3" Text="{Binding FromA}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.fromA}"/>
-                <TextBlock Grid.Column="4" Text="{i:T compare.to}" VerticalAlignment="Center" Margin="8,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
-                <TextBox Grid.Column="5" Text="{Binding ToA}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.toA}"/>
+            <StackPanel Visibility="{Binding NotEnough, Converter={StaticResource Hidden}}">
+                <WrapPanel Margin="0,0,0,8">
+                    <TextBlock Text="A" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Width="26" Foreground="{DynamicResource Line0Brush}"/>
+                    <ComboBox Width="300" ItemsSource="{Binding SessionList}" SelectedItem="{Binding A}" ItemTemplate="{StaticResource SessionTemplate}" Margin="0,0,12,4" AutomationProperties.Name="{i:T compare.sessionA}"/>
+                    <ComboBox MinWidth="140" ItemsSource="{Binding SectionsA}" SelectedItem="{Binding SectionA}" DisplayMemberPath="Title" VerticalAlignment="Center" Margin="0,0,12,4"
+                              AutomationProperties.Name="{i:T compare.sectionA}" Visibility="{Binding HasSectionsA, Converter={StaticResource Visible}}"/>
+                    <StackPanel Orientation="Horizontal" ToolTip="{i:T compare.timeHint}" Margin="0,0,0,4">
+                        <TextBlock Text="{i:T compare.from}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <TextBox Width="76" Text="{Binding FromA}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.fromA}"/>
+                        <TextBlock Text="{i:T compare.to}" VerticalAlignment="Center" Margin="8,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <TextBox Width="76" Text="{Binding ToA}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.toA}"/>
+                    </StackPanel>
+                </WrapPanel>
+                <WrapPanel Margin="0,0,0,8">
+                    <TextBlock Text="B" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Width="26" Foreground="{DynamicResource Line1Brush}"/>
+                    <ComboBox Width="300" ItemsSource="{Binding SessionList}" SelectedItem="{Binding B}" ItemTemplate="{StaticResource SessionTemplate}" Margin="0,0,12,4" AutomationProperties.Name="{i:T compare.sessionB}"/>
+                    <ComboBox MinWidth="140" ItemsSource="{Binding SectionsB}" SelectedItem="{Binding SectionB}" DisplayMemberPath="Title" VerticalAlignment="Center" Margin="0,0,12,4"
+                              AutomationProperties.Name="{i:T compare.sectionB}" Visibility="{Binding HasSectionsB, Converter={StaticResource Visible}}"/>
+                    <StackPanel Orientation="Horizontal" ToolTip="{i:T compare.timeHint}" Margin="0,0,0,4">
+                        <TextBlock Text="{i:T compare.from}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <TextBox Width="76" Text="{Binding FromB}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.fromB}"/>
+                        <TextBlock Text="{i:T compare.to}" VerticalAlignment="Center" Margin="8,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <TextBox Width="76" Text="{Binding ToB}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.toB}"/>
+                    </StackPanel>
+                </WrapPanel>
+                <WrapPanel Margin="0,0,0,4">
+                    <Button Content="{i:T compare.run}" Command="{Binding CompareCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"/>
+                    <Button Content="{i:T compare.swap}" Command="{Binding SwapCommand}" Margin="0,0,8,4"/>
+                    <Button Content="{i:T picture.copy}" Command="{Binding CopyPictureCommand}" ToolTip="{i:T picture.hint}" Margin="0,0,8,4"/>
+                    <Button Content="{i:T compare.saveHtml}" Command="{Binding SaveHtmlCommand}" Margin="0,0,0,4"/>
+                </WrapPanel>
+                <TextBlock Text="{i:T compare.rangeHint}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,10"/>
+            </StackPanel>
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource CriticalBrush}" TextWrapping="Wrap" Visibility="{Binding Error, Converter={StaticResource Visible}}" Margin="0,0,0,8"/>
 
-                <TextBlock Grid.Row="2" Text="B" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="{DynamicResource TextBrush}"/>
-                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding SessionList}" SelectedItem="{Binding B}" ItemTemplate="{StaticResource SessionTemplate}" AutomationProperties.Name="{i:T compare.sessionB}"/>
-                <TextBlock Grid.Row="2" Grid.Column="2" Text="{i:T compare.from}" VerticalAlignment="Center" Margin="12,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
-                <TextBox Grid.Row="2" Grid.Column="3" Text="{Binding FromB}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.fromB}"/>
-                <TextBlock Grid.Row="2" Grid.Column="4" Text="{i:T compare.to}" VerticalAlignment="Center" Margin="8,0,6,0" Foreground="{DynamicResource MutedTextBrush}"/>
-                <TextBox Grid.Row="2" Grid.Column="5" Text="{Binding ToB}" VerticalAlignment="Center" AutomationProperties.Name="{i:T compare.toB}"/>
-            </Grid>
-            <WrapPanel Visibility="{Binding NotEnough, Converter={StaticResource Hidden}}" Margin="0,0,0,8">
-                <Button Content="{i:T compare.run}" Command="{Binding CompareCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4"/>
-                <Button Content="{i:T compare.swap}" Command="{Binding SwapCommand}" Margin="0,0,8,4"/>
-                <Button Content="{i:T compare.saveHtml}" Command="{Binding SaveHtmlCommand}" Margin="0,0,12,4"/>
-                <CheckBox Content="{i:T compare.onlyKey}" IsChecked="{Binding OnlyKey}" VerticalAlignment="Center" Margin="0,0,12,4"/>
-                <TextBlock Text="{i:T compare.rangeHint}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
-            </WrapPanel>
-            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource CriticalBrush}" Visibility="{Binding Error, Converter={StaticResource Visible}}" Margin="0,0,0,8"/>
+            <!-- The answer first, the numbers behind it below -->
+            <Border Style="{StaticResource Card}" Padding="18,14" Visibility="{Binding HasVerdict, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <WrapPanel>
+                        <TextBlock Text="{Binding VerdictTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,12,0"/>
+                        <c:Pill Text="{Binding VerdictBadge}" Kind="{Binding VerdictKind}" VerticalAlignment="Center" Visibility="{Binding VerdictBadge, Converter={StaticResource Visible}}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding VerdictText}" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding VerdictText, Converter={StaticResource Visible}}"/>
+                </StackPanel>
+            </Border>
             <ItemsControl ItemsSource="{Binding Warnings}" Focusable="False" Margin="0,0,0,8">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -62,55 +71,61 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
             <Expander Header="{i:T compare.frames.title}" IsExpanded="True" Margin="0,0,0,8" Foreground="{DynamicResource TextBrush}"
                       Visibility="{Binding HasFrames, Converter={StaticResource Visible}}">
-                <Grid Margin="0,6,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                <c:MasonryPanel MinColumnWidth="470" MaxColumns="2" Margin="0,6,0,0">
                     <DataGrid ItemsSource="{Binding FrameRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                              CanUserAddRows="False" Margin="0,0,12,0" VerticalAlignment="Top" AutomationProperties.Name="{i:T compare.frames.title}">
+                              CanUserAddRows="False" Margin="0,0,12,8" VerticalAlignment="Top" AutomationProperties.Name="{i:T compare.frames.title}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="{i:T report.col.metric}" Binding="{Binding Name}" Width="Auto" MinWidth="170"/>
-                            <DataGridTextColumn Header="A" Binding="{Binding A}" Width="70"/>
-                            <DataGridTextColumn Header="B" Binding="{Binding B}" Width="70"/>
-                            <DataGridTextColumn Header="B − A" Binding="{Binding Delta}" Width="130"/>
-                            <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="90"/>
+                            <DataGridTextColumn Header="{i:T report.col.metric}" Binding="{Binding Name}" Width="*" MinWidth="110">
+                                <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="A" Binding="{Binding A}" Width="62"/>
+                            <DataGridTextColumn Header="B" Binding="{Binding B}" Width="62"/>
+                            <DataGridTextColumn Header="B − A" Binding="{Binding Delta}" Width="124"/>
+                            <DataGridTextColumn Header="" Binding="{Binding Verdict}" Width="86"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Border Grid.Column="1" Style="{StaticResource Card}" Padding="4" Margin="0">
+                    <Border Style="{StaticResource Card}" Padding="4" Margin="0">
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Top" Text="{i:T compare.frames.curve}" Style="{StaticResource Muted}" FontSize="12" Margin="6,0,0,4"/>
                             <c:FrameCurveView CurveA="{Binding CurveA}" CurveB="{Binding CurveB}" Height="240"/>
                         </DockPanel>
                     </Border>
-                </Grid>
+                </c:MasonryPanel>
             </Expander>
-            <TextBlock Text="{Binding Legend}" Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding HasResult, Converter={StaticResource Visible}}"/>
+
+            <Expander Header="{i:T compare.sensors}" IsExpanded="True" Foreground="{DynamicResource TextBrush}" Visibility="{Binding HasResult, Converter={StaticResource Visible}}">
+                <StackPanel Margin="0,6,0,0">
+                    <CheckBox Content="{i:T compare.onlyKey}" IsChecked="{Binding OnlyKey}" Margin="0,0,0,6"/>
+                    <!-- With a height of its own only the rows that are seen are built. -->
+                    <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                              CanUserAddRows="False" MaxHeight="420" AutomationProperties.Name="{i:T compare.sensors}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="{i:T report.col.device}" Binding="{Binding Device}" Width="*" MinWidth="130"/>
+                            <DataGridTextColumn Header="{i:T report.col.metric}" Binding="{Binding Metric}" Width="*" MinWidth="180"/>
+                            <DataGridTextColumn Header="{i:T report.col.unit}" Binding="{Binding Unit}" Width="Auto"/>
+                            <DataGridTextColumn Header="{i:T compare.col.avgA}" Binding="{Binding AvgA}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.avgB}" Binding="{Binding AvgB}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.deltaAvg}" Binding="{Binding DeltaAvg}" Width="Auto" MinWidth="92">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{i:T compare.col.maxA}" Binding="{Binding MaxA}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.maxB}" Binding="{Binding MaxB}" Width="Auto" MinWidth="92"/>
+                            <DataGridTextColumn Header="{i:T compare.col.deltaMax}" Binding="{Binding DeltaMax}" Width="Auto" MinWidth="92">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="{i:T compare.col.coverage}" Binding="{Binding Coverage}" Width="Auto"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Text="{Binding Legend}" Style="{StaticResource Muted}" FontSize="12" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Expander>
         </StackPanel>
-        <DataGrid ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                  CanUserAddRows="False" Visibility="{Binding HasResult, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T nav.compare}">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="{i:T report.col.device}" Binding="{Binding Device}" Width="*"/>
-                <DataGridTextColumn Header="{i:T report.col.metric}" Binding="{Binding Metric}" Width="*"/>
-                <DataGridTextColumn Header="{i:T report.col.unit}" Binding="{Binding Unit}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T compare.col.avgA}" Binding="{Binding AvgA}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T compare.col.avgB}" Binding="{Binding AvgB}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T compare.col.deltaAvg}" Binding="{Binding DeltaAvg}" Width="Auto">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="{i:T compare.col.maxA}" Binding="{Binding MaxA}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T compare.col.maxB}" Binding="{Binding MaxB}" Width="Auto"/>
-                <DataGridTextColumn Header="{i:T compare.col.deltaMax}" Binding="{Binding DeltaMax}" Width="Auto">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="{i:T compare.col.coverage}" Binding="{Binding Coverage}" Width="Auto"/>
-            </DataGrid.Columns>
-        </DataGrid>
-    </DockPanel>
+    </ScrollViewer>
 </UserControl>

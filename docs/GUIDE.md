@@ -19,8 +19,8 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 ## 2. Did a change help: cooler, driver, setting?
 
-1. Record the game **before** and **after** the change, in the same place and for about the same time.
-2. Tick both recordings in Games and press **Compare selected**. Differences under 3 % are treated as noise. Volt warns when the conditions differed.
+1. In the game press **Ctrl+Alt+B**, play a minute in one place, press it again: that is a test run, and the overlay tells its result. Do the same after the change, in the same place. Without the key, whole recordings are compared, menus and loading screens included.
+2. Tick both recordings in Games and press **Compare selected**; two runs of one recording: **Compare the last two**. Volt says which was better, or that the difference is no larger than the scatter. It warns when the conditions differed.
 
 ## 3. Blue screens, freezes, sudden shutdowns
 
@@ -79,9 +79,15 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **The PC does not fall asleep, or wakes up by itself?** Home → All checks, as administrator. Volt tells what keeps it awake at this moment, and who wakes it when that has happened at least three times in two weeks. Or press Ctrl+K and start typing "asleep".
 
-**The internet or an online game lags?** "Home → Internet lags" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
+**The internet or an online game lags?** "Home → Internet trouble" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
 
-**No sound?** Start some music and press "Home → Trouble with sound". Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.
+**The connection is there, but no page opens?** The same button. Volt tells when Windows sends browsers to a proxy that does not answer; a program for a VPN often leaves it behind.
+
+**No sound?** Start some music and press "Home → Sound or microphone". Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.
+
+**Nobody hears you?** "Home → Sound or microphone → Nobody hears me", and say something for 5 seconds. Volt tells whether Windows keeps programs away from the microphone, whether it is muted, or whether the program listens to another one. Only the loudness is looked at, nothing is stored.
+
+**A Windows update fails again and again?** Home → All checks: when its error code has a known cause, Volt names it.
 
 **Everything is slow?** "Home → The PC is slow" while it happens. In six seconds Volt names the cause: a program, the memory, the drive or drivers. When it is the drive, it finds the program and the folder in 12 more seconds, which needs administrator rights.
 
@@ -93,7 +99,9 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 ## 8. Ask for help on a forum
 
+- **What is in this PC?** "My PC → Copy in short": the main parts in a few lines for a chat or a shop, with what is not as fast as it could be.
 - **Home → All checks → PC report…** is one HTML file: what matters first, then details and the configuration. It contains no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, cannot be recognised: have a look before you send it.
+- Result of a game or a comparison for a chat: **Copy as picture**, then Ctrl+V there. It names the game, the parts of the PC and what you called the recordings.
 - Report about a game: recording → "…" → HTML. A chart: right-click → "Save as PNG…".
 
 ## Keyboard shortcuts
@@ -106,6 +114,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 | Ctrl+Alt+Shift+F | Explain why a program just froze |
 | Ctrl+R | Start / stop recording |
 | Ctrl+M, Ctrl+Alt+M | Marker in the recording (the second also works from a game) |
+| Ctrl+Alt+B | Begin / end a test run while recording |
 | Ctrl+Alt+O | Overlay over the game |
 | F1 | Shortcut list |
 

@@ -11,3 +11,4 @@ TestResults/
 bench-result.json
 docs/probe-raw.md
 docs/probe-admin.md
+__pycache__/

@@ -35,6 +35,8 @@ public sealed class DiskDetail
     public bool CountersRead => ReliabilityAvailable && (PowerOnHours ?? ReadErrorsTotal ?? ReadErrorsUncorrected ?? WriteErrorsUncorrected ?? WearPercent) is not null || Nvme is not null || Smart.Count > 0;
     public NvmeHealthLog? Nvme { get; set; }
     public int DiskNumber { get; set; } = -1;
+    /// <summary>How the drive is connected; null when nobody tells.</summary>
+    public DriveLink? Link { get; set; }
 }
 
 /// <summary>
@@ -57,6 +59,7 @@ public static class DiskDetails
     {
         var list = new List<DiskDetail>();
         var smartByInstance = ReadSmart();
+        var ids = DeviceIds();
         using var searcher = new ManagementObjectSearcher(Storage, "SELECT * FROM MSFT_PhysicalDisk");
         using var disks = searcher.Get();
         foreach (ManagementObject disk in disks)
@@ -115,10 +118,12 @@ public static class DiskDetails
                     d.Temperature ??= n.TemperatureC;
                 }
 
+                try { d.Link = DriveLinks.Read(d, ids.GetValueOrDefault(d.DiskNumber)); } catch (Exception) { /* then it stays unknown */ }
+
                 list.Add(d);
             }
         }
-        AttachSmart(list, smartByInstance);
+        AttachSmart(list, smartByInstance, ids);
         AttachVolumes(list);
         return list;
     }
@@ -225,11 +230,12 @@ public static class DiskDetails
         _ => "Vendor specific",
     };
 
-    private static void AttachSmart(List<DiskDetail> disks, Dictionary<string, SmartTable> smart)
+    /// <summary>
+    /// Windows names a drive by its place in the PC, and SMART by the same name with "_0" behind it. Used here only to
+    /// tell drives apart and to find their slot, and forgotten afterwards: for USB drives the name may contain a serial number.
+    /// </summary>
+    private static Dictionary<int, string> DeviceIds()
     {
-        if (smart.Count == 0) return;
-        // Windows names a drive by its place in the PC, and SMART by the same name with "_0" behind it. Used here only to
-        // tell drives apart, and forgotten afterwards: for USB drives the name may contain a serial number.
         var ids = new Dictionary<int, string>();
         try
         {
@@ -238,6 +244,12 @@ public static class DiskDetails
             foreach (ManagementObject o in drives) using (o) if (o["PNPDeviceID"]?.ToString() is { Length: > 0 } id) ids[Convert.ToInt32(o["Index"], CultureInfo.InvariantCulture)] = id;
         }
         catch (ManagementException) { }
+        return ids;
+    }
+
+    private static void AttachSmart(List<DiskDetail> disks, Dictionary<string, SmartTable> smart, Dictionary<int, string> ids)
+    {
+        if (smart.Count == 0) return;
         foreach (var d in disks)
         {
             if (InstanceOf([.. smart.Keys], ids.GetValueOrDefault(d.DiskNumber), d.Model, disks.Count(x => x.Model == d.Model)) is not { } instance) continue;

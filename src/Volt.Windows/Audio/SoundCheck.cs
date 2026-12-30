@@ -5,7 +5,7 @@ using Volt.Core.Analysis;
 namespace Volt.Windows.Audio;
 
 /// <summary>Looks where sound goes: outputs, programs and their levels. Only listens to the meters of Windows; records and changes nothing.</summary>
-public static class SoundCheck
+public static partial class SoundCheck
 {
     public static SoundState Look(TimeSpan duration)
     {

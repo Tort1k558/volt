@@ -28,9 +28,13 @@ public sealed record NetworkState(bool Connected, bool Wireless, NetworkPath Rou
     public double CardMbit { get; init; }
     /// <summary>Somebody has fixed the speed by hand.</summary>
     public bool LinkFixed { get; init; }
+    /// <summary>"host:port" of the proxy Windows sends browsers to although nobody answers there; "" when all is well.</summary>
+    public string DeadProxy { get; init; } = "";
+    /// <summary>That address is this PC itself.</summary>
+    public bool ProxyHere { get; init; }
 }
 
-/// <param name="Key">offline, noRouter, noInternet, homeWifi, homeCable, busy, provider, tunnel, dns, slowCable, slowSet, far, unknown or fine.</param>
+/// <param name="Key">offline, noRouter, noInternet, proxyHere, proxyAway, homeWifi, homeCable, busy, provider, tunnel, dns, slowCable, slowSet, far, unknown or fine.</param>
 public sealed record NetworkVerdict(string Key);
 
 /// <summary>Names the first part of the way where the delay begins: at home, own traffic, the provider or a VPN.</summary>
@@ -43,12 +47,15 @@ public static class NetworkReport
     public static NetworkVerdict Judge(NetworkState s)
     {
         if (!s.Connected) return new("offline");
+        string proxy = s.DeadProxy.Length == 0 ? "" : s.ProxyHere ? "proxyHere" : "proxyAway";
         if (!s.Outside.Answers)
         {
             // Some networks swallow pings although everything works. Names prove that only without a tunnel, which may answer them itself.
-            if (double.IsFinite(s.ThroughTunnel) || s.Tunnel.Length == 0 && double.IsFinite(s.NameMs)) return new("unknown");
+            if (double.IsFinite(s.ThroughTunnel) || s.Tunnel.Length == 0 && double.IsFinite(s.NameMs)) return new(proxy.Length > 0 ? proxy : "unknown");
             return new(s.Router.Answers ? "noInternet" : "noRouter");
         }
+        // The line works and no page opens: worse than any delay, and no ping shows it.
+        if (proxy.Length > 0) return new(proxy);
         if (s.Outside.Unsteady)
             // Many routers answer pings late although they pass everything on at once. Only together with a bad way outside it counts.
             return new(s.Router.Unsteady ? s.Wireless ? "homeWifi" : "homeCable" : s.DownMbit >= MuchDown || s.UpMbit >= MuchUp ? "busy" : "provider");

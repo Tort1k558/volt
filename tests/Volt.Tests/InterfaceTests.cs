@@ -113,10 +113,10 @@ public class InterfaceTests
     [Fact]
     public void Titles_do_not_jump_from_page_to_page()
     {
-        // Hosted pages begin below the header of their section, the others with their own title.
+        // Hosted pages begin below the header of their section, the others with their own title. A margin without a left side is that of the content in a page that scrolls.
         var margins = Directory.GetFiles(Path.Combine(Desktop(), "Views"), "*View.xaml")
-            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"^    <(?:DockPanel|Grid) Margin=""([^""]+)"">", RegexOptions.Multiline).Select(m => (Page: Path.GetFileName(f), Margin: m.Groups[1].Value))).ToList();
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"^ {4,8}<(?:DockPanel|Grid|StackPanel) Margin=""([^""]+)"">", RegexOptions.Multiline).Select(m => (Page: Path.GetFileName(f), Margin: m.Groups[1].Value))).ToList();
         Assert.True(margins.Count >= 15);
-        Assert.All(margins.Where(m => m.Page != "CleanerView.xaml"), m => Assert.Matches(@"^\{StaticResource (Hosted)?PageMargin\}$", m.Margin));
+        Assert.All(margins.Where(m => m.Page != "CleanerView.xaml" && !m.Margin.StartsWith("0,", StringComparison.Ordinal)), m => Assert.Matches(@"^\{StaticResource (Hosted)?PageMargin\}$", m.Margin));
     }
 }

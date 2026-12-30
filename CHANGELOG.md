@@ -3,6 +3,27 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Volt has a [website](https://tort1k558.github.io/volt/) with short guides for eight common PC problems, in English and Russian. They help without Volt too.
+- Home, "Nobody hears me": finds where your voice gets lost: privacy settings, a muted, disabled or wrong microphone, or a program that listens to another one. Volt listens for five seconds, looks at the loudness only and stores nothing.
+- Internet trouble: names a proxy that no longer answers, often left behind by a VPN. Before, Volt could call such a connection fine.
+- All checks: a Windows update that fails again and again, with the cause when its error code has a known one.
+- My PC says for every part whether it is all right and at full speed: memory, graphics card, drives, monitor, battery. "Copy in short" puts the PC into a few lines for a chat.
+- Games: Ctrl+Alt+B begins and ends a test run while recording; the overlay shows its FPS, 1 % low and stutters next to those of the run before.
+- Compare says first which run was better, or that there is no clear difference, and compares test runs, also two of one recording.
+- Games: a result or a comparison can be copied as one picture for a chat.
+- Crashes: hardware errors (WHEA) say whether the processor, the memory or a device on PCI Express reported them, and which device. Before, the processor was always blamed.
+- Crashes: crashes of programs explain the error and name the other program whose library it was; about 20 more stop codes are explained; drivers are called by maker and purpose.
+
+### Fixed
+- Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
+- Recovery by content: music in an MP4 container that is marked like a film is called ".m4a" and listed as music.
+- Memory: two modules in newer Intel PCs were called single-channel, and on many AMD boards the channels were not recognised.
+- A graphics card that runs with 8 of 16 lanes is no longer a warning: laptops and many boards do that on purpose, and games lose little.
+- Games: on systems where PresentMon stays silent at first, an open Volt window could keep a recording without any FPS.
+
 ## [1.0.0-beta.29] — 2026-12-30
 
 ### Added

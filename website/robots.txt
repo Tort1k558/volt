@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tort1k558.github.io/volt/sitemap.xml

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blue screen or sudden shutdown: what to check first | Volt</title>
+  <meta name="description" content="Blue screens, restarts or a PC that just goes off: what to check, in which order, and why to save your BitLocker key before you open the BIOS.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/blue-screen/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/blue-screen/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/blue-screen/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/blue-screen/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Blue screen or sudden shutdown: what to check first | Volt">
+  <meta property="og:description" content="Blue screens, restarts or a PC that just goes off: what to check, in which order, and why to save your BitLocker key before you open the BIOS.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/blue-screen/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/blue-screen/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>Blue screen, or the PC just goes off: what to check</h1>
+<p class="lead">Do not replace parts on a guess. Go step by step, change one thing at a time and see whether the crashes stop.</p>
+<div class="note"><b>Before you change anything in the BIOS,</b> save your BitLocker recovery key: <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a>. Many PCs are encrypted without their owners knowing. Windows may ask for the key after a change, and without it your data are out of reach.</div>
+<h2>After a blue screen</h2>
+<ol class="steps">
+  <li><b>Test the memory</b>A single error settles the matter. Finding none does not prove that the memory is sound. MemTest86+ from a USB stick also reaches the part of memory that Windows occupies.</li>
+  <li><b>Run the memory at its rated speed</b>Turn off XMP, EXPO or DOCP in the BIOS. If the crashes stop, the memory was the cause.</li>
+  <li><b>Undo overclocking and undervolting</b>Set processor and graphics card back to their defaults, including PBO and Curve Optimizer.</li>
+  <li><b>Remove monitoring and tuning tools for a while</b>Many bring drivers that work directly with the hardware. That includes the PawnIO driver Volt can use.</li>
+  <li><b>Update the drivers</b>If a crash dump names a driver, begin with that one. Then chipset, network and graphics card.</li>
+  <li><b>Keep the evidence</b>Do not let cleaners empty <code>C:\Windows\Minidump</code>, and keep the page file on the Windows drive. Without a dump the driver behind a crash cannot be named.</li>
+</ol>
+<h2>When it goes off without a blue screen</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">When it happens</th><th scope="col">What to suspect first</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Under full load</th><td>The power supply or its cables. As a test, lower the power limit of the graphics card. If the PC then stays on, that points to the power supply.</td></tr>
+    <tr><th scope="row">With nothing to do</th><td>The mains, the socket, a loose cable or the Reset button. Then the power supply itself and the board.</td></tr>
+    <tr><th scope="row">When it is very hot</th><td>The cooler, the fans, dust and the thermal paste.</td></tr>
+    <tr><th scope="row">Only the game closes</th><td>Windows may have run out of memory. Let Windows manage the size of the page file.</td></tr>
+  </tbody>
+</table></div>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">What Volt adds</h2>
+<p>The Crashes page reads the log and the dumps of Windows, names the main suspect and gives you the plan. If Volt was running, you also see temperatures, load, memory and power from the last minutes before the crash.</p>
+<a class="shot p-crashes" href="../img/crashes-en.png" title="Open the whole picture"><img src="../img/crashes-en.png" width="1384" height="861" alt="Crashes page: system memory is the main suspect, with evidence and three steps" loading="lazy"></a>
+<p class="caption">The suspects are leads, not proof. The plan is there to test them.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../game-stutters/">Game stutters</a></li>
+  <li><a href="../recover-deleted-files/">Files are gone</a></li>
+  <li><a href="../fake-usb-stick/">Suspicious USB stick</a></li>
+  <li><a href="../no-sound/">No sound, crackling</a></li>
+  <li><a href="../disk-full/">Disk is full</a></li>
+  <li><a href="../slow-pc/">PC is slow</a></li>
+  <li><a href="../overheating/">Hot or noisy</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>
