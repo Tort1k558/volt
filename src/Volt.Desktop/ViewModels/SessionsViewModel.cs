@@ -21,16 +21,25 @@ public sealed class SessionItem : ObservableObject
 {
     private readonly SessionsViewModel _owner;
     private bool _selectedForCompare;
+    private FrameStatistics? _stats;
 
-    public SessionItem(SessionsViewModel owner, SessionInfo info)
+    /// <param name="app">The game; empty when the recording has no frames.</param>
+    public SessionItem(SessionsViewModel owner, SessionInfo info, string app = "")
     {
         _owner = owner;
         Info = info;
+        App = app;
     }
 
     public SessionInfo Info { get; }
+    public string App { get; }
     public long Id => Info.Id;
     public string Name => Info.Name;
+    /// <summary>A recording Volt has named itself is called "game, date", and the date stands below anyway.</summary>
+    public string Title => App.Length > 0 && Name.StartsWith(App + ", ", StringComparison.OrdinalIgnoreCase) ? App : Name;
+    /// <summary>Known a moment after the list: whoever looks for the bad evening among fifty finds it by this.</summary>
+    public FrameStatistics? Stats { get => _stats; set { if (Set(ref _stats, value)) Raise(nameof(FpsText)); } }
+    public string FpsText => Stats is { HasData: true } s ? Loc.F("sessions.fps", s.AverageFps.ToString("0", Loc.Instance.Localizer.Culture), s.Low1Fps.ToString("0", Loc.Instance.Localizer.Culture)) : "";
     public string Subtitle
     {
         get
@@ -52,6 +61,12 @@ public sealed class SessionItem : ObservableObject
             if (Set(ref _selectedForCompare, value)) _owner.OnCompareSelectionChanged();
         }
     }
+}
+
+/// <param name="App">Null = everything, "" = recordings without a game.</param>
+public sealed record GameFilter(string? App, string Title)
+{
+    public override string ToString() => Title;
 }
 
 public sealed class EventItem(SessionEvent ev, string title, string time, string severity, string message, string next, string limits)
@@ -255,20 +270,84 @@ public sealed class SessionsViewModel : PageViewModel
             if (_sessionsView is null)
             {
                 _sessionsView = System.Windows.Data.CollectionViewSource.GetDefaultView(Sessions);
-                _sessionsView.Filter = o => o is SessionItem s && Matches(s, _filter, _onlyWithEvents);
+                _sessionsView.Filter = o => o is SessionItem s && Shown(s);
             }
             return _sessionsView;
         }
     }
 
-    public string Filter { get => _filter; set { if (Set(ref _filter, value ?? "")) { SessionsView.Refresh(); Raise(nameof(FilterCount)); } } }
-    public bool OnlyWithEvents { get => _onlyWithEvents; set { if (Set(ref _onlyWithEvents, value)) { SessionsView.Refresh(); Raise(nameof(FilterCount)); } } }
-    public string FilterCount => _filter.Length == 0 && !_onlyWithEvents ? "" : Loc.F("sessions.filterCount", Sessions.Count(s => Matches(s, _filter, _onlyWithEvents)), Sessions.Count);
+    public string Filter { get => _filter; set { if (Set(ref _filter, value ?? "")) ApplyFilter(); } }
+    public bool OnlyWithEvents { get => _onlyWithEvents; set { if (Set(ref _onlyWithEvents, value)) ApplyFilter(); } }
+    public string FilterCount => !Filtered ? "" : Loc.F("sessions.filterCount", Sessions.Count(Shown), Sessions.Count);
+
+    private bool Filtered => _filter.Length > 0 || _onlyWithEvents || _game?.App is not null;
+    private bool Shown(SessionItem s) => Matches(s, _filter, _onlyWithEvents) && (_game?.App is not { } app || s.App.Equals(app, StringComparison.OrdinalIgnoreCase));
+    private void ApplyFilter()
+    {
+        SessionsView.Refresh();
+        Raise(nameof(FilterCount));
+        Raise(nameof(DeleteShownText));
+    }
+
+    // ---- one game of many ----
+    private GameFilter? _game;
+    public List<GameFilter> GameFilters { get; private set; } = [];
+    public bool HasGameFilters => GameFilters.Count > 2;
+    public GameFilter? Game { get => _game; set { if (value is not null && Set(ref _game, value)) ApplyFilter(); } }
+
+    /// <summary>Everything, then the games with the latest one first, then what has no game.</summary>
+    internal static List<GameFilter> FiltersOf(IReadOnlyList<SessionItem> newestFirst)
+    {
+        var list = new List<GameFilter> { new(null, Loc.F("sessions.allGames", newestFirst.Count)) };
+        list.AddRange(newestFirst.Where(s => s.App.Length > 0).GroupBy(s => s.App, StringComparer.OrdinalIgnoreCase).Select(g => new GameFilter(g.Key, $"{g.Key} ({g.Count()})")));
+        int others = newestFirst.Count(s => s.App.Length == 0);
+        if (others > 0 && others < newestFirst.Count) list.Add(new("", Loc.F("sessions.noGame", others)));
+        return list;
+    }
+
+    // ---- many at once ----
+    private RelayCommand? _deleteShown, _neverRecord;
+    private List<SessionItem> Deletable => Sessions.Where(s => Shown(s) && !IsCurrentRecording(s.Id)).ToList();
+    public string DeleteShownText => Loc.F("sessions.deleteShown", Filtered ? Deletable.Count : 0);
+    /// <summary>Only what a filter has picked: without one it would be everything.</summary>
+    public RelayCommand DeleteShownCommand => _deleteShown ??= new RelayCommand(() => _ = DeleteShownAsync(), () => Filtered && Deletable.Count > 0);
+
+    private async Task DeleteShownAsync()
+    {
+        var items = Deletable;
+        int noted = items.Count(s => s.Info.Note.Length > 0);
+        string text = Loc.F("sessions.deleteShownConfirm", items.Count, items[^1].Info.StartedUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture), items[0].Info.StartedUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture));
+        if (noted > 0) text += "\n" + Loc.F("sessions.deleteShownNoted", noted);
+        if (!Confirm.Ask(text, MessageBoxImage.Warning)) return;
+        try { await Task.Run(() => { foreach (var s in items) Services.Database.DeleteSession(s.Id); }); }
+        finally
+        {
+            Game = GameFilters.FirstOrDefault();
+            (Filter, OnlyWithEvents) = ("", false);
+            Services.NotifySessionsChanged();
+        }
+        // The file keeps its size: Windows gets the room back only when it is rebuilt.
+        Main.ShowBanner(Loc.F("sessions.deletedShown", items.Count), error: false, Loc.T("compact.button"), () => Main.Settings.CompactCommand.Execute(null));
+    }
+
+    /// <summary>Something that is no game was recorded.</summary>
+    public bool HasApp => _data is not null && _framesApp.Length > 0;
+    public string NeverRecordText => Loc.F("sessions.neverRecord", _framesApp);
+    public RelayCommand NeverRecordCommand => _neverRecord ??= new RelayCommand(() =>
+    {
+        Services.Settings.CallNoGame(_framesApp);
+        Services.Settings.Save();
+        Main.OnGamesNamed();
+        Main.ShowBanner(Loc.F("picker.refused", _framesApp));
+    }, () => HasApp);
+
+    private GamePickerViewModel? _picker;
+    public GamePickerViewModel Picker => _picker ??= new GamePickerViewModel(Main);
 
     public static bool Matches(SessionItem s, string filter, bool onlyWithEvents)
     {
         if (onlyWithEvents && s.Info.EventCount == 0) return false;
-        string text = $"{s.Name} {s.Info.Note} {s.Subtitle}";
+        string text = $"{s.Name} {s.App} {s.Info.Note} {s.Subtitle}";
         return filter.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => text.Contains(w, StringComparison.CurrentCultureIgnoreCase));
     }
     public ObservableCollection<EventItem> Events { get; } = [];
@@ -396,27 +475,56 @@ public sealed class SessionsViewModel : PageViewModel
 
     private void Reload()
     {
+        bool wanted = _pendingSelect is not null;
         long? keep = _pendingSelect ?? _selected?.Id;
         var compare = Sessions.Where(s => s.SelectedForCompare).Select(s => s.Id).ToHashSet();
         _pendingSelect = null;
         List<SessionInfo> list;
-        try { list = Services.Database.ListSessions(); }
+        Dictionary<long, string> apps;
+        try
+        {
+            list = Services.Database.ListSessions();
+            apps = Services.Database.ListFrameSessions().ToDictionary(s => s.Id, s => s.App);
+        }
         catch (Exception) { return; }
 
+        var items = list.Select(info => new SessionItem(this, info, apps.GetValueOrDefault(info.Id, "")) { Stats = _knownStats.TryGetValue(info.Id, out var known) ? known : null }).ToList();
+        GameFilters = FiltersOf(items);
+        _game = GameFilters.FirstOrDefault(g => string.Equals(g.App, _game?.App, StringComparison.OrdinalIgnoreCase)) ?? GameFilters[0];
+        // What was asked for must be seen: a new recording of another game would be hidden by the filter.
+        if (wanted && items.FirstOrDefault(s => s.Id == keep) is { } hidden && !Shown(hidden)) (_game, _filter, _onlyWithEvents) = (GameFilters[0], "", false);
         Sessions.Clear();
-        foreach (var info in list)
+        foreach (var item in items)
         {
-            var item = new SessionItem(this, info);
             Sessions.Add(item);
-            if (compare.Contains(info.Id)) item.SelectedForCompare = true;
+            if (compare.Contains(item.Id)) item.SelectedForCompare = true;
         }
-        Raise(nameof(IsEmpty));
-        Raise(nameof(FilterCount));
+        foreach (string p in new[] { nameof(IsEmpty), nameof(GameFilters), nameof(HasGameFilters), nameof(Game), nameof(Filter), nameof(OnlyWithEvents), nameof(FilterCount), nameof(DeleteShownText) }) Raise(p);
+        _ = ReadStatsAsync([.. items.Where(s => s.Stats is null && apps.ContainsKey(s.Id) && s.Info.Status != SessionStatus.Recording)]);
         var target = Sessions.FirstOrDefault(s => s.Id == keep) ?? (keep is null ? Sessions.FirstOrDefault(s => !IsCurrentRecording(s.Id)) : null);
         _selected = null;
         Selected = target;
         if (target is null) Clear();
         Main.Compare.OnSessionsChanged();
+    }
+
+    private readonly Dictionary<long, FrameStatistics> _knownStats = [];
+    private int _reading;
+
+    /// <summary>Counting the frames of an old recording takes a moment the first time; the newest come first, and never beside a game.</summary>
+    private async Task ReadStatsAsync(List<SessionItem> items)
+    {
+        int number = ++_reading;
+        foreach (var item in items)
+        {
+            if (number != _reading || Services.Recorder.IsRecording) return;
+            try
+            {
+                if (await Task.Run(() => Services.Database.FrameStatsCached(item.Id)) is not { } stats) continue;
+                item.Stats = _knownStats[item.Id] = stats;
+            }
+            catch (Exception) { return; /* the list does without */ }
+        }
     }
 
     private void Clear()
@@ -517,6 +625,8 @@ public sealed class SessionsViewModel : PageViewModel
     private void RaiseDetail()
     {
         Raise(nameof(HasSelection));
+        Raise(nameof(HasApp));
+        Raise(nameof(NeverRecordText));
         Raise(nameof(InfoLine));
         Raise(nameof(CoverageLine));
         Raise(nameof(NoEventsText));
@@ -688,6 +798,7 @@ public sealed class SessionsViewModel : PageViewModel
 
     public override void OnTick()
     {
+        Picker.Tick();
         // While recording, the list shows the growing session without reloading its data.
         if (Services.Recorder.IsRecording)
         {

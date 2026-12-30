@@ -37,6 +37,9 @@
             <c:SettingRow Glyph="&#xE710;" Title="{i:T settings.extraGames}" IsEnabled="{Binding AutoRecordGames}">
                 <TextBox Text="{Binding ExtraGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.extraGames}"/>
             </c:SettingRow>
+            <c:SettingRow Glyph="&#xE711;" Title="{i:T settings.notGames}">
+                <TextBox Text="{Binding NotGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.notGames}"/>
+            </c:SettingRow>
 
             <!-- Start and tray -->
             <TextBlock Text="{i:T settings.section.start}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
