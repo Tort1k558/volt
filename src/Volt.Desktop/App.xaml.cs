@@ -202,6 +202,8 @@ if (!reportOnly)
             SessionEnding += (_, _) => { _endReason = "windows"; if (MainWindow is MainWindow w) w.ExitRequested = true; };
         }
         _main = new MainViewModel(_services) { RunLog = _runLog };
+        var forCard = _services;
+        Volt.Windows.Inventory.HealthCheck.ExtraChecks.Add(() => OverclockViewModel.LossCheck(forCard));
         Mark("pages");
         var window = new MainWindow { DataContext = _main };
         Mark("window created");
@@ -416,6 +418,8 @@ if (!reportOnly)
                             await Task.Delay(2500);
                             _main.Sessions.DetailTab = tab;
                         }
+                        // "--snapshot-card=nvidia|amd": the graphics card page of a made-up PC.
+                        if (p == "overclock" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-card=", StringComparison.Ordinal))?[16..] is { } madeUp) { await Task.Delay(1500); _main.Overclock.ShowExample(madeUp); }
                         // "--snapshot-tune=<ms per step>": graphics card tab with a simulated tuning run.
                         if (p == "overclock" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tune=", StringComparison.Ordinal))?[16..], out int stepMs))
                         {

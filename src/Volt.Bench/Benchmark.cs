@@ -98,6 +98,8 @@ public sealed class BenchReport
     public List<BenchResult> Results { get; set; } = [];
     public BenchScores Scores { get; set; } = new();
     public ConfigSnapshot? Snapshot { get; set; }
+    /// <summary>Null in runs of versions that did not look yet.</summary>
+    public BenchCircumstances? Circumstances { get; set; }
 }
 
 public readonly record struct BenchProgress(int Index, int Count, string TestId, int Run, int Runs);

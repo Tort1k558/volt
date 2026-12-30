@@ -69,6 +69,8 @@ public sealed class AppSettings
     public DateTime LastUpdateCheckUtc { get; set; }
     /// <summary>Shows functions that have not been tried on enough real hardware yet (automatic graphics card tuning).</summary>
     public bool Experimental { get; set; }
+    /// <summary>Settings of the graphics card made through Volt; null when there are none.</summary>
+    public Volt.Gpu.GpuTuned? GpuTuned { get; set; }
     /// <summary>Delete recordings older than this many days at start; 0 = keep forever.</summary>
     public int KeepSessionsDays { get; set; }
     /// <summary>Start with administrator rights (all sensors, optimisation, self-tests); default on.</summary>

@@ -192,7 +192,7 @@ public sealed class GpuTunePanel : ObservableObject
         {
             _run = null;
             Refresh();
-            if (save) await _owner.ReloadGpuAsync();
+            if (save) { await _owner.ReloadGpuAsync(); _owner.Remember(Applied); }
         }
     }
 
@@ -202,6 +202,7 @@ public sealed class GpuTunePanel : ObservableObject
         {
             await Task.Run(() => AmdTuning.Shared!.ResetToFactory());
             _result = null;
+            _owner.Remember(false);
             Error = Loc.T("oc.gpu.reset");
         }
         catch (Exception ex) { Error = Loc.F("oc.gpu.failed", ex.Message); }
