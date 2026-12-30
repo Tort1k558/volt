@@ -3,10 +3,19 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.25] — 2026-12-30
 
 ### Fixed
 - Recovery from FAT32 with many small files: the search could take many minutes, because each file cost dozens of reads. Now one read serves several files.
+
+### Tested
+- FAT32 made by Windows with 60 000 deleted small files: all found in 7 seconds instead of 44. With 200 000 the version before had not ended after seven minutes; the new one was tried with that many on a card that exists only in memory, where every place was found that FAT32 has not wiped out altogether.
+- A million deleted files on NTFS (16 seconds) and 200 000 on exFAT (9 seconds): all found.
+- 60 000 files after a quick format: 60 000 came back from exFAT, 59 998 from FAT32 and 59 787 from NTFS, the same to the last byte.
+- Not tested: a real stick with that many files.
+
+### По-русски
+- **Восстановление с флешек и карт FAT32, где много мелких файлов, стало в несколько раз быстрее:** 60 тысяч файлов за 7 секунд вместо 44. На 200 тысячах прежняя версия не справлялась и за семь минут.
 
 ## [1.0.0-beta.24] — 2026-12-30
 
