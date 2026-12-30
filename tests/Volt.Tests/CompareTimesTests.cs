@@ -38,7 +38,7 @@ public class CompareTimesTests
     private static async Task Test()
     {
         using var dir = new TempDir();
-        using var db = VoltDatabase.Open(dir.Path);
+        var db = VoltDatabase.Open(dir.Path); // closed by the services
         var capture = new PresentMonCapture { Find = () => null };
         var settings = new AppSettings { DataDirectory = dir.Path, AutoRecordIntroduced = true, AutoRecordGames = false, BackgroundRecording = false, CheckUpdates = false };
         using var services = new AppServices(settings, db, new SensorHub([]), new LhmSource(), capture, new FrameSource(capture));

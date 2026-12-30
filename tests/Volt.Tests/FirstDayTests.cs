@@ -56,7 +56,7 @@ public class FirstDayTests
         string file = Path.Combine(dir.Path, VoltDatabase.FileName);
         using (var db = VoltDatabase.OpenOrRecover(dir.Path, out _))
             for (int i = 0; i < 40; i++) db.SaveRun("test", DateTime.UtcNow, new string('x', 3000), "{}");
-        using (var s = new FileStream(file, FileMode.Open)) { s.Position = 4096 * 3; s.Write(new byte[s.Length - s.Position]); }
+        using (var s = new FileStream(file, FileMode.Open)) { s.Position = s.Length / 2; s.Write(new byte[s.Length - s.Position]); }
         using (var db = VoltDatabase.OpenOrRecover(dir.Path, out string? moved))
         {
             Assert.Null(moved); // as before: a file is not read through at every start
