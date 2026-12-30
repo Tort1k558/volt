@@ -29,6 +29,8 @@ public sealed class AppSettings
     /// <summary>Installations from before 0.31 had automatic recording off; it is switched on once and then left to the user.</summary>
     public bool AutoRecordIntroduced { get; set; }
     public List<string> ExtraGames { get; set; } = [];
+    /// <summary>Programs that are never taken for a game, by the name of the file or of their recordings.</summary>
+    public List<string> NotGames { get; set; } = [];
     public bool TrayIcon { get; set; } = true;
     public bool CloseToTray { get; set; }
     /// <summary>The question what closing the window should do has been answered.</summary>
@@ -77,6 +79,28 @@ public sealed class AppSettings
     /// <param name="file">Name of the executable: rules made for "javaw" before 0.200 still count for Minecraft.</param>
     public bool ShouldRecord(string game, string file = "") => ProfileOf(game, file)?.Record ?? AutoRecordGames;
     public bool ShouldShowOverlay(string game, string file = "") => ProfileOf(game, file)?.Overlay ?? OverlayOnGame;
+
+    /// <summary>The lists are replaced and not changed: the watcher reads them from another thread.</summary>
+    /// <param name="file">Name of the executable.</param>
+    /// <param name="game">Name of its recordings; the same for all but games inside of java or dotnet.</param>
+    public void CallGame(string file, string game)
+    {
+        NotGames = Without(NotGames, file, game);
+        ExtraGames = [.. Without(ExtraGames, file), file];
+        // Whoever says so wants it recorded, also when the general switch is off.
+        if (ShouldRecord(game, file)) return;
+        if (!GameProfiles.TryGetValue(game, out var own)) GameProfiles[game] = own = new GameProfile();
+        own.Record = true;
+    }
+
+    public void CallNoGame(string name)
+    {
+        ExtraGames = Without(ExtraGames, name);
+        NotGames = [.. Without(NotGames, name), name];
+    }
+
+    private static List<string> Without(List<string> list, params string[] names) => list.Where(x => !names.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList();
+
     private GameProfile? ProfileOf(string game, string file) => GameProfiles.TryGetValue(game, out var own) ? own : GameProfiles.GetValueOrDefault(file);
     /// <summary>User-defined alerts on any sensor.</summary>
     public List<CustomAlert> CustomAlerts { get; set; } = [];

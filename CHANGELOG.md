@@ -20,6 +20,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Sensors have plain names, can be chosen by kind, and Volt says which are hidden and why. Empty connectors of the board are left out.
 - Crashes: a plan for PCs that go off or freeze without a blue screen. Volt finds graphics card hangs, heat shutdowns and watchdog restarts, and says so when the cause cannot be known.
 - Stability: a check during which the PC went down stays in the history; every result says what it does not prove.
+- Games: a game Volt has not noticed is chosen from the running programs with one click, and what is no game is never recorded again. Launchers and tools in game folders are left out, common emulators are recognised.
+- The list of recordings can show one game only, tells the FPS of each, and deletes everything a filter shows.
 
 ### Fixed
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
@@ -28,6 +30,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A graphics card that runs with 8 of 16 lanes is no longer a warning: laptops and many boards do that on purpose, and games lose little.
 - Games: on systems where PresentMon stays silent at first, an open Volt window could keep a recording without any FPS.
 - Crashes: the hint to test the memory no longer appears for programs with faults of their own.
+- Deleting a recording could hit another one that was opened while the question was on the screen.
+- A test run is not lost when the game closes first.
 
 ## [1.0.0-beta.29] — 2026-12-30
 

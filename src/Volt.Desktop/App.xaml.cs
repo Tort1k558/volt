@@ -250,10 +250,32 @@ if (!reportOnly)
                             }
                         await _main.StopRecordingAsync();
                     }
+                    // "--snapshot-name=<program>": calls a running program a game as with the button and follows it to its end; what was said goes into named.txt.
+                    if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-name=", StringComparison.Ordinal))?[16..] is { } named)
+                    {
+                        var said = new List<string> { $"noticed before {_main.GameRuns}" };
+                        _main.Navigate(_main.Sessions);
+                        _main.Sessions.Picker.Open();
+                        await Task.Delay(3000);
+                        said.AddRange(_main.Sessions.Picker.Rows.Select(r => $"row {r.Name} '{r.State}'"));
+                        if (_main.Sessions.Picker.Rows.FirstOrDefault(r => r.Name == named) is { } found) _main.Sessions.Picker.GameCommand.Execute(found);
+                        said.Add(_main.Banner);
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        while (!_main.IsRecording && clock.Elapsed.TotalSeconds < 40) await Task.Delay(200);
+                        said.Add($"recording {_main.IsRecording} after {clock.Elapsed.TotalSeconds:0} s");
+                        await Task.Delay(30_000);
+                        _main.ToggleRun();
+                        while (_main.IsRecording && clock.Elapsed.TotalSeconds < 200) await Task.Delay(200);
+                        await Task.Delay(8000);
+                        said.Add(_services.RunResult.Text);
+                        said.AddRange(_main.Sessions.Sessions.Select(s => $"listed {s.Title} | {s.FpsText}"));
+                        File.WriteAllLines(Path.Combine(snapshotDir, "named.txt"), said);
+                    }
                     foreach (string p in pages)
                     {
                         if (_main.FindPage(p) is { } target) _main.Navigate(target);
                         if (p == "compare" && e.Args.Contains("--snapshot-testrun")) _main.Sessions.CompareRunsCommand.Execute(null);
+                        if (p == "compare" && e.Args.Contains("--snapshot-swap")) { await Task.Delay(3000); _main.Compare.SwapCommand.Execute(null); }
                         // "--snapshot-opt=<n>": tab of Windows settings.
                         if (p == "optimization" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-opt=", StringComparison.Ordinal))?[15..], out int optTab)) _main.Optimization.SelectedTab = optTab;
                         // "--snapshot-freeze": the real recorder on whatever window is in front.
@@ -310,6 +332,39 @@ if (!reportOnly)
                                 window.Show();
                             }
                         }
+                        if (p == "sessions" && e.Args.Contains("--snapshot-picker")) _main.Sessions.Picker.ShowExample();
+                        // "--snapshot-delete": the Del key in the boxes and in the list, as Windows would send it; what came of it goes into delete.txt.
+                        if (p == "sessions" && e.Args.Contains("--snapshot-delete"))
+                        {
+                            await Task.Delay(3000);
+                            var recordings = Parts<System.Windows.Controls.ListBox>(window).First(x => x.Name == "List");
+                            var boxes = Parts<System.Windows.Controls.TextBox>(window).Where(x => x.IsVisible).ToList();
+                            int asked = 0;
+                            bool answer = false;
+                            _main.Sessions.Ask = _ => { asked++; return answer; };
+                            async Task<string> Press(string what, UIElement on)
+                            {
+                                asked = 0;
+                                var selected = _main.Sessions.Selected?.Id;
+                                on.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, System.Windows.Input.Key.Delete) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+                                await Task.Delay(1500);
+                                var there = _services.Database.ListSessions();
+                                return $"{what}: asked {asked}, left {there.Count}, selected one {(there.Any(s => s.Id == selected) ? "there" : "gone")}";
+                            }
+                            UIElement Row() => (UIElement)recordings.ItemContainerGenerator.ContainerFromItem(recordings.SelectedItem);
+                            var said = new List<string>();
+                            answer = true; // a question from a box would be answered with yes
+                            foreach (var box in boxes) said.Add(await Press("box", box));
+                            answer = false;
+                            said.Add(await Press("list, no", Row()));
+                            answer = true;
+                            said.Add(await Press("list, yes", Row()));
+                            File.WriteAllLines(Path.Combine(snapshotDir, "delete.txt"), said);
+                        }
+                        // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
+                        if (p == "overview" && e.Args.Contains("--snapshot-trouble")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("game", "")); await Task.Delay(1500); }
+                        // "--snapshot-many": sixty recordings of four games.
+                        if (p == "sessions" && e.Args.Contains("--snapshot-many")) await _main.Settings.LoadManyAsync();
                         if (p == "games" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); _main.Games.ShowExample(); }
                         if (p == "recovery" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Recovery.ShowExample(e.Args.Contains("--snapshot-locked")); }
                         if (p == "recovery" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-list=", StringComparison.Ordinal)) is { } list) { await Task.Delay(1500); await _main.Recovery.ShowListAsync(list[16..], e.Args.Contains("--snapshot-many") ? RecoveryViewModel.ManyFiles(200_000) : null); if (e.Args.Contains("--snapshot-photo")) { await Task.Delay(1500); _main.Recovery.ShowPicture(); } }

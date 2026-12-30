@@ -24,7 +24,7 @@ public partial class SessionsView : UserControl
         SplitColumn.Width = stacked ? new(0) : GridLength.Auto;
         (DetailColumn.Width, DetailColumn.MinWidth) = stacked ? (new(0), 0) : (rest, 240);
         (ListRow.Height, DetailRow.Height) = stacked ? (GridLength.Auto, rest) : (rest, new(0));
-        (ListPane.MaxHeight, ListPane.Margin) = stacked ? (216, new(0, 0, 0, 12)) : (double.PositiveInfinity, default(Thickness));
+        (ListPane.MaxHeight, ListPane.Margin) = stacked ? (276, new(0, 0, 0, 12)) : (double.PositiveInfinity, default(Thickness));
         Grid.SetRow(DetailPane, stacked ? 2 : 1);
         Grid.SetColumn(DetailPane, stacked ? 0 : 2);
     }
