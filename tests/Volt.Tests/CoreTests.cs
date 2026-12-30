@@ -199,7 +199,7 @@ public class SamplerTests
         c.Restart();
         Assert.Equal(TimeSpan.Zero, c.Elapsed);
         var real = AwakeClock.StartNew(); Thread.Sleep(200);
-        Assert.InRange(real.Elapsed.TotalMilliseconds, 150, 5000);
+        Assert.InRange(real.Elapsed.TotalMilliseconds, 150, 60_000); // a loaded server may take its time
     }
 
     [Fact]

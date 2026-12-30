@@ -1,0 +1,147 @@
+using System.Windows.Media;
+using Volt.Desktop.Controls;
+using Volt.Desktop.Services;
+using Volt.Windows.Frames;
+
+namespace Volt.Tests;
+
+/// <summary>The overlay on any monitor and over any picture, and what happens when a game covers it.</summary>
+public class OverlayLookTests
+{
+    private static PixelRect Screen(int width, int height, int left = 0) => new(left, 0, left + width, height);
+
+    [Theory]
+    [InlineData(1920, 1080, 1, 1)]
+    [InlineData(2560, 1440, 1, 1.33)]
+    [InlineData(3440, 1440, 1, 1.33)] // the width of an ultrawide does not count
+    [InlineData(1440, 2560, 1, 1.33)] // nor does turning it
+    [InlineData(3840, 2160, 1, 2)]
+    [InlineData(3840, 2160, 1.5, 1.33)] // Windows does the rest
+    [InlineData(3840, 2160, 2, 1)]
+    [InlineData(1920, 1080, 1.25, 1)] // never smaller than Windows shows it
+    [InlineData(1280, 720, 1, 1)]
+    public void The_size_follows_the_monitor(int width, int height, double scaling, double expected) => Assert.Equal(expected, OverlayPlace.AutoSize(Screen(width, height), scaling), 2);
+
+    [Fact]
+    public void A_size_somebody_has_chosen_stays()
+    {
+        Assert.True(new AppSettings().OverlayGrows);
+        Assert.False(new AppSettings { OverlayScale = 1.5 }.OverlayGrows); // set for his 4K monitor in an older version
+        Assert.True(new AppSettings { OverlayScale = 1.5, OverlayAutoSize = true }.OverlayGrows);
+    }
+
+    [Fact]
+    public void The_overlay_goes_to_the_largest_other_monitor()
+    {
+        PixelRect game = Screen(2560, 1440), small = Screen(800, 480, 2560), large = Screen(1920, 1080, -1920);
+        Assert.Equal(2, OverlayPlace.Other([game, small, large], game));
+        Assert.Equal(0, OverlayPlace.Other([game, small], small));
+        Assert.Equal(-1, OverlayPlace.Other([game], game));
+    }
+
+    [Fact]
+    public void Only_a_game_that_stays_in_front_of_everything_counts()
+    {
+        var w = new CoverWatch();
+        List<CoverStep> Look(bool? covers, bool other, int times) => [.. Enumerable.Range(0, times).Select(_ => w.Look(covers, other))];
+        Assert.All(Look(null, true, 10), s => Assert.Equal(CoverStep.None, s)); // not known
+        Assert.All(Look(true, true, 2), s => Assert.Equal(CoverStep.None, s)); // it is changing its mode
+        Assert.All(Look(false, true, 5), s => Assert.Equal(CoverStep.None, s));
+        Assert.Equal([CoverStep.None, CoverStep.None, CoverStep.MoveAway, CoverStep.None], Look(true, true, 4));
+        Assert.True(w.Away);
+        Assert.Equal([CoverStep.None, CoverStep.None, CoverStep.ComeBack, CoverStep.None], Look(false, true, 4));
+        Assert.False(w.Away);
+        // Without another monitor it is said once.
+        Assert.Equal([CoverStep.None, CoverStep.None, CoverStep.Tell, CoverStep.None], Look(true, false, 4));
+        Assert.DoesNotContain(CoverStep.Tell, Look(false, false, 5).Concat(Look(true, false, 5)));
+        // The other monitor is switched off meanwhile.
+        w = new();
+        Assert.Contains(CoverStep.MoveAway, Look(true, true, 3));
+        Assert.Equal(CoverStep.ComeBack, w.Look(true, false));
+    }
+
+    [Theory]
+    [InlineData("Hardware: Legacy Flip", true)]
+    [InlineData("Hardware: Legacy Copy to front buffer", true)]
+    [InlineData("Hardware: Independent Flip", false)] // what most games get that ask for "exclusive"
+    [InlineData("Hardware Composed: Independent Flip", false)]
+    [InlineData("Composed: Flip", false)]
+    [InlineData("Other", false)]
+    public void Present_modes_that_hide_an_overlay(string mode, bool exclusive) => Assert.Equal(exclusive, PresentMonCapture.IsExclusive($"game.exe,42,0x1,DXGI,0,0,0,{mode},1000.5,6.9"));
+
+    private static void OnWindowThread(Action test)
+    {
+        Exception? error = null;
+        var thread = new Thread(() => { try { test(); } catch (Exception ex) { error = ex; } });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
+    /// <summary>White letters on a white picture without any background: without an edge not one pixel would differ.</summary>
+    [Fact]
+    public void Letters_can_be_read_without_a_background() => OnWindowThread(() =>
+    {
+        var text = new OutlinedText();
+        text.Show([("144 FPS", Brushes.White)]);
+        string file = Path.Combine(Path.GetTempPath(), $"volt-letters-{Guid.NewGuid():N}.png");
+        try
+        {
+            Snapshot.Render(text, Brushes.White, 100, 30, file);
+            using var stream = File.OpenRead(file);
+            var picture = new FormatConvertedBitmap(System.Windows.Media.Imaging.BitmapFrame.Create(stream, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
+            var pixels = new byte[100 * 30 * 4];
+            picture.CopyPixels(pixels, 400, 0);
+            var light = pixels.Chunk(4).Select(p => (p[0] + p[1] + p[2]) / 3).ToList();
+            Assert.True(light.Count(l => l < 90) > 150, $"dark pixels: {light.Count(l => l < 90)}");
+        }
+        finally { File.Delete(file); }
+    });
+
+    [Fact]
+    public void The_same_text_is_not_laid_out_again() => OnWindowThread(() =>
+    {
+        var text = new OutlinedText();
+        text.Show([("60", Brushes.White), (" FPS\n", Brushes.Gray), ("CPU 40%", Brushes.White)]);
+        text.Show([("60", Brushes.White), (" FPS\n", Brushes.Gray), ("CPU 40%", Brushes.White)]);
+        Assert.Equal(1, text.Laid);
+        text.Measure(new(1000, 1000));
+        double two = text.DesiredSize.Height;
+        text.Show([("60", Brushes.Red), (" FPS", Brushes.Gray)]);
+        Assert.Equal(2, text.Laid);
+        text.Measure(new(1000, 1000));
+        Assert.Equal(two / 2, text.DesiredSize.Height, 0);
+    });
+
+    // ---- the panel ----
+
+    [Theory]
+    [InlineData(10, 1920, 1080)]
+    [InlineData(10, 1920, 480)] // a strip in the case
+    [InlineData(8, 480, 320)]
+    [InlineData(10, 480, 1920)] // the same strip upright
+    [InlineData(5, 1280, 800)]
+    [InlineData(1, 900, 520)]
+    public void Numbers_are_as_large_as_the_screen_allows_and_fit(int tiles, double width, double height)
+    {
+        var (columns, letters) = PanelLayout.Fit(tiles, width, height);
+        int rows = (int)Math.Ceiling(tiles / (double)columns);
+        Assert.True(letters * 4.7 <= width / columns - PanelLayout.Around - PanelLayout.Across + 0.01, "too wide");
+        Assert.True(letters * 2.05 <= height / rows - PanelLayout.Around - PanelLayout.Down + 0.01, "too high");
+        Assert.InRange(letters, 12.5, 200); // larger than the least, which would not have been checked
+        // Three columns, as it always was, are never better.
+        double three = Math.Min((width / 3 - PanelLayout.Around - PanelLayout.Across) / 4.7, (height / Math.Ceiling(tiles / 3.0) - PanelLayout.Around - PanelLayout.Down) / 2.05);
+        Assert.True(letters >= Math.Min(200, three) - 0.01);
+    }
+
+    [Fact]
+    public void The_panel_comes_back_only_to_a_monitor_that_is_there()
+    {
+        PixelRect main = Screen(2560, 1440), left = Screen(1920, 480, -1920), place = new(-1900, 20, -1000, 460);
+        Assert.Equal("-1900,20,-1000,460", PanelLayout.Text(place));
+        Assert.Equal(place, PanelLayout.Place(PanelLayout.Text(place), [main, left]));
+        Assert.Null(PanelLayout.Place(PanelLayout.Text(place), [main])); // unplugged
+        foreach (string nonsense in new[] { "", "1,2,3", "a,b,c,d", "0,0,5,5" }) Assert.Null(PanelLayout.Place(nonsense, [main]));
+    }
+}

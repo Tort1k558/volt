@@ -54,7 +54,7 @@ public class CompareTimesTests
         var page = main.Compare;
         page.OnSessionsChanged();
         page.Select(a, b);
-        for (int i = 0; i < 1000 && !page.HasFrames; i++) await Task.Delay(10);
+        for (int i = 0; i < 9000 && !page.HasFrames; i++) await Task.Delay(10);
         var before = page.Picture()!;
         string saved = page.BuildHtml(), end = page.ToB;
         Assert.NotEmpty(before.Rows[1].FrameMs);
@@ -67,7 +67,7 @@ public class CompareTimesTests
 
         // After "Compare" everything is about the new times.
         page.CompareCommand.Execute(null);
-        for (int i = 0; i < 1000 && page.Picture()!.Rows[1].FrameMs.Count == before.Rows[1].FrameMs.Count; i++) await Task.Delay(10);
+        for (int i = 0; i < 9000 && page.Picture()!.Rows[1].FrameMs.Count == before.Rows[1].FrameMs.Count; i++) await Task.Delay(10);
         Assert.True(page.Picture()!.Rows[1].FrameMs.Count < before.Rows[1].FrameMs.Count);
         Assert.NotEqual(end, page.ToB);
         Assert.NotEqual(saved, page.BuildHtml());

@@ -137,53 +137,77 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(("C: D:", "2"), (BusyWatch.Letters("0 C: D:"), BusyWatch.Letters("2")));
     }
 
+    /// <summary>
+    /// PowerShell under a name of its own. The list adds up all programs of one name, and other tests use PowerShell at the same time; that
+    /// made one of these tests fail and hid from the other whether it saw anything of its own.
+    /// </summary>
+    private static string Named(TempDir dir)
+    {
+        string copy = Path.Combine(dir.Path, $"volt-test-{Guid.NewGuid().ToString("N")[..8]}.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), copy);
+        return copy;
+    }
+
+    private static void Remove(TempDir dir) { for (int i = 0; i < 20; i++) try { dir.Dispose(); return; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); } }
+
     /// <summary>A compiler starts one program after the other, and each lives for a second or two.</summary>
     [Fact]
     public async Task Programs_that_live_shortly_are_counted()
     {
         const string one = "$e=(Get-Date).AddSeconds(1.2); while((Get-Date) -lt $e){}";
+        var dir = new TempDir();
+        string program = Named(dir);
         using var stop = new CancellationTokenSource();
         var spent = new List<(DateTime From, DateTime To, double Seconds)>();
         var chain = Task.Run(() =>
         {
             while (!stop.IsCancellationRequested)
             {
-                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -Command \"{one}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, $"-NoProfile -Command \"{one}\"") { CreateNoWindow = true, UseShellExecute = false })!;
                 p.WaitForExit();
                 lock (spent) spent.Add((p.StartTime, p.ExitTime, p.TotalProcessorTime.TotalSeconds));
             }
         });
         try
         {
-            await Task.Delay(1000);
+            // The first one has ended: from here on there is one after the other.
+            for (int i = 0; i < 600; i++) { lock (spent) if (spent.Count > 0) break; await Task.Delay(100); }
             var begin = DateTime.Now;
             var s = BusyWatch.Look(TimeSpan.FromSeconds(6));
             var end = begin.AddSeconds(6);
-            double cores = s.Programs.Where(p => p.Name.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase)).Sum(p => p.Cores);
+            double cores = s.Programs.Where(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase)).Sum(p => p.Cores);
             // Compared with what they have really used: on a slow server the programs themselves get less done.
             double real;
             lock (spent) real = spent.Where(x => x.From >= begin && x.To <= end).Sum(x => x.Seconds) / 6;
             output.WriteLine($"SLOW short ones: {cores:0.00} cores, those that began and ended in this time used {real:0.00}");
             Assert.True(cores >= real * 0.5, $"{cores} of {real}"); // looking at both ends only sees none of these
+            Assert.True(cores > 0, "not one of them was seen");
         }
-        finally { await stop.CancelAsync(); await chain; }
+        finally { await stop.CancelAsync(); await chain; Remove(dir); }
     }
 
     /// <summary>Another program works on one core; it has to be seen with the right share.</summary>
     [Fact]
     public void The_program_that_works_is_found()
     {
-        using var busy = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -Command \"$e=(Get-Date).AddSeconds(20); while((Get-Date) -lt $e){}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        var dir = new TempDir();
+        string program = Named(dir);
+        using var busy = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(program, "-NoProfile -Command \"$e=(Get-Date).AddSeconds(90); while((Get-Date) -lt $e){}\"") { CreateNoWindow = true, UseShellExecute = false })!;
         try
         {
-            Thread.Sleep(2500);
+            for (int i = 0; i < 300 && busy.TotalProcessorTime.TotalSeconds < 1; i++) { Thread.Sleep(100); busy.Refresh(); } // it works, and does not start any more
+            var (before, clock) = (busy.TotalProcessorTime, System.Diagnostics.Stopwatch.StartNew());
             var s = BusyWatch.Look(TimeSpan.FromSeconds(3));
-            var mine = s.Programs.First(p => p.Name.Equals("powershell.exe", StringComparison.OrdinalIgnoreCase));
-            output.WriteLine($"SLOW cpu {s.Cpu:0}, drivers {s.Drivers:0.0}, disk {s.Disk} {s.DiskBusy:0}, free {s.FreeMemory >> 20} MB of {s.AllMemory >> 20}, {s.GHz:0.00} of {s.RatedGHz:0.00} GHz; powershell {mine.Cpu:0.0} %, {mine.Cores:0.00} cores, {mine.Memory >> 20} MB; {SlowReport.Judge(s).Key}");
-            Assert.InRange(mine.Cores, 0.4, 1.6);
+            busy.Refresh();
+            // What it has really got: beside other work that is less than a core.
+            double real = (busy.TotalProcessorTime - before) / clock.Elapsed;
+            var mine = s.Programs.First(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase));
+            output.WriteLine($"SLOW cpu {s.Cpu:0}, drivers {s.Drivers:0.0}, disk {s.Disk} {s.DiskBusy:0}, free {s.FreeMemory >> 20} MB of {s.AllMemory >> 20}, {s.GHz:0.00} of {s.RatedGHz:0.00} GHz; the program {mine.Cpu:0.0} %, {mine.Cores:0.00} cores, really {real:0.00}, {mine.Memory >> 20} MB; {SlowReport.Judge(s).Key}");
+            Assert.InRange(mine.Cores, real * 0.6, real * 1.5 + 0.1);
+            Assert.True(mine.Cores > 0.05, $"{mine.Cores}");
             Assert.True(mine.Memory > 5 << 20);
             Assert.InRange(s.Cpu, 1, 100);
         }
-        finally { busy.Kill(); }
+        finally { busy.Kill(); busy.WaitForExit(); Remove(dir); }
     }
 }

@@ -52,7 +52,14 @@ public sealed class AppSettings
     /// <summary>0 = top left, 1 = top right, 2 = bottom left, 3 = bottom right.</summary>
     public int OverlayCorner { get; set; }
     public double OverlayScale { get; set; } = 1.0;
+    /// <summary>Larger on monitors with more pixels. Null = not chosen: yes, unless somebody has set a size of his own for his monitor.</summary>
+    public bool? OverlayAutoSize { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool OverlayGrows => OverlayAutoSize ?? OverlayScale == 1;
     public double OverlayOpacity { get; set; } = 0.67;
+    /// <summary>The panel was open when Volt ended, where it was (pixels of the desktop: left, top, right, bottom) and whether it filled the monitor.</summary>
+    public bool PanelOpen { get; set; }
+    public string PanelPlace { get; set; } = "";
+    public bool PanelFull { get; set; }
     /// <summary>What the overlay shows (see OverlayLayout); null = the standard set.</summary>
     public List<string>? OverlayItems { get; set; }
     /// <summary>Order of the overlay's lines; null = the standard order.</summary>

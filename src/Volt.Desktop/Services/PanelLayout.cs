@@ -1,0 +1,37 @@
+namespace Volt.Desktop.Services;
+
+/// <summary>How the tiles of the panel share a window of any shape: a monitor, an upright one, or a strip of 1920 × 480 in the case.</summary>
+public static class PanelLayout
+{
+    /// <summary>Around and inside of a tile, in units of the window.</summary>
+    public const double Around = 12, Across = 32, Down = 22;
+    /// <summary>"4.85 GHz" needs so many times the size of its letters.</summary>
+    private const double WidthOfText = 4.7;
+    /// <summary>Title, number and bar together, in sizes of the number.</summary>
+    private const double HeightOfAll = 2.05;
+
+    /// <summary>The number of columns with which the numbers get largest, and their size.</summary>
+    public static (int Columns, double Letters) Fit(int tiles, double width, double height)
+    {
+        var best = (Columns: 1, Letters: 0.0);
+        for (int columns = 1; columns <= Math.Max(1, tiles); columns++)
+        {
+            int rows = (int)Math.Ceiling(Math.Max(1, tiles) / (double)columns);
+            double letters = Math.Min((width / columns - Around - Across) / WidthOfText, (height / rows - Around - Down) / HeightOfAll);
+            if (letters > best.Letters + 0.01) best = (columns, letters);
+        }
+        return (best.Columns, Math.Clamp(best.Letters, 12, 200));
+    }
+
+    /// <summary>"left,top,right,bottom" from the settings; null when it is nothing or no longer lies on any monitor.</summary>
+    public static PixelRect? Place(string saved, IReadOnlyList<PixelRect> monitors)
+    {
+        var n = saved.Split(',').Select(x => int.TryParse(x, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out int v) ? v : (int?)null).ToList();
+        if (n.Count != 4 || n.Contains(null)) return null;
+        var r = new PixelRect(n[0]!.Value, n[1]!.Value, n[2]!.Value, n[3]!.Value);
+        (int x, int y) = ((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+        return r.Width >= 100 && r.Height >= 80 && monitors.Any(m => x >= m.Left && x < m.Right && y >= m.Top && y < m.Bottom) ? r : null;
+    }
+
+    public static string Text(PixelRect r) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{r.Left},{r.Top},{r.Right},{r.Bottom}");
+}

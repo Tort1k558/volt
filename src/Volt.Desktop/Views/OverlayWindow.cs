@@ -40,15 +40,39 @@ public sealed class OverlayWindow : Window
 
     /// <summary>The game may change its monitor or its window, or lay itself on top, at any time.</summary>
     private readonly DispatcherTimer _follow = new() { Interval = TimeSpan.FromSeconds(1) };
-    private bool _exclusiveReported;
-    /// <summary>A game has asked for the exclusive full-screen mode, in which it may cover the overlay. Once per overlay.</summary>
-    public event Action? ExclusiveSeen;
+    private readonly CoverWatch _cover = new();
+    private bool _guessed;
+    /// <summary>The game hides the overlay and there is no other monitor. False = Windows only says that a game has asked for that mode. Once per overlay.</summary>
+    public event Action<bool>? ExclusiveSeen;
 
     private void LookForExclusive()
     {
-        if (_exclusiveReported || SHQueryUserNotificationState(out int state) != 0 || state != RunningFullScreenD3D) return;
-        _exclusiveReported = true;
-        ExclusiveSeen?.Invoke();
+        bool? covers = _services.Frames.Covers;
+        switch (_cover.Look(covers, Monitors().Count > 1))
+        {
+            case CoverStep.Tell: ExclusiveSeen?.Invoke(true); return;
+            case CoverStep.MoveAway:
+                _services.Notice = (Infrastructure.Loc.F("overlay.moved", _services.Frames.CurrentTargetName ?? Infrastructure.Loc.T("games.unknownApp")), DateTime.UtcNow.AddSeconds(20));
+                Place();
+                return;
+            case CoverStep.ComeBack: Place(); return;
+        }
+        if (covers is not null || _guessed || SHQueryUserNotificationState(out int state) != 0 || state != RunningFullScreenD3D) return;
+        _guessed = true;
+        ExclusiveSeen?.Invoke(false);
+    }
+
+    private static List<IntPtr> Monitors()
+    {
+        var all = new List<IntPtr>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr monitor, IntPtr _, IntPtr _, IntPtr _) => { all.Add(monitor); return true; }, IntPtr.Zero);
+        return all;
+    }
+
+    private static PixelRect AreaOf(IntPtr monitor)
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return GetMonitorInfo(monitor, ref info) ? info.Monitor.Pixels : default;
     }
 
     /// <summary>The largest visible window of the program.</summary>
@@ -83,7 +107,10 @@ public sealed class OverlayWindow : Window
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(monitor, ref info)) return;
         PixelRect? over = game != IntPtr.Zero && GetWindowRect(game, out var g) ? g.Pixels : null;
-        int margin = GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? (int)Math.Round(12 * dpi / 96.0) : 12;
+        if (_cover.Away && Monitors() is var all && OverlayPlace.Other(all.Select(AreaOf).ToList(), info.Monitor.Pixels) is >= 0 and var other && GetMonitorInfo(all[other], ref info)) (monitor, over) = (all[other], null);
+        double scaling = GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1;
+        _panel.Enlarge(OverlayPlace.AutoSize(info.Monitor.Pixels, scaling));
+        int margin = (int)Math.Round(12 * scaling);
         var (x, y) = OverlayPlace.Compute(info.Monitor.Pixels, info.Work.Pixels, over, own.Right - own.Left, own.Bottom - own.Top, _services.Settings.OverlayCorner, margin);
         // Also puts it above a game that has meanwhile made itself topmost.
         SetWindowPos(self, TopMost, x, y, 0, 0, NoSize | NoActivate | NoOwnerOrder);
@@ -106,6 +133,8 @@ public sealed class OverlayWindow : Window
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
     [StructLayout(LayoutKind.Sequential)] private struct Position { public int X, Y; }
     private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
+    private delegate bool MonitorCallback(IntPtr monitor, IntPtr dc, IntPtr area, IntPtr parameter);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
@@ -128,11 +157,15 @@ public sealed class FrameGraph : FrameworkElement
     private static Pen Frozen(Color c, double width, DashStyle? dash = null) { var p = new Pen(new SolidColorBrush(c), width) { DashStyle = dash ?? DashStyles.Solid }; p.Freeze(); return p; }
     private double[] _frames = [];
     public double[] Frames { get => _frames; set { _frames = value; InvalidateVisual(); } }
+    /// <summary>A shade of its own, for an overlay without a background: thin light bars cannot be seen against a bright sky.</summary>
+    public bool Shaded { get; set; }
+    private static readonly Brush Shade = new SolidColorBrush(Color.FromArgb(130, 0, 0, 0));
 
     protected override void OnRender(DrawingContext dc)
     {
         if (_frames.Length < 2) return;
         double w = ActualWidth, h = ActualHeight;
+        if (Shaded) dc.DrawRectangle(Shade, null, new Rect(0, 0, w, h));
         var sorted = _frames.Order().ToArray();
         double median = sorted[sorted.Length / 2];
         double top = Math.Max(median * 3, 20);
