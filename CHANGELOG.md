@@ -3,13 +3,22 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.26] — 2026-12-30
 
 ### Added
 - Recovery by content finds FLAC music, after a format for example. Every piece of sound is checked, so what is called whole is whole.
 
 ### Fixed
 - Drives: a SATA SSD that does not tell its wear was shown with "100 % left", whatever its age. Now Volt asks the drive itself, by the page the ATA standard has for it, and says so when it could not be read.
+
+### Tested
+- 57 FLAC files of the set the makers of the format try players with, on virtual drives with exFAT, FAT32 and NTFS whose tables were wiped before formatting: all came back, the same to the last byte. Of 88 files, most of them odd on purpose, 78 were measured exactly; nearly all others are broken by design.
+- What a SATA SSD answers about its wear was tested with made-up answers only.
+- Not tested: a real SATA SSD, a real stick with music, and FLAC files that lie on the drive in pieces, which are not found by content.
+
+### По-русски
+- **Музыка FLAC находится и без таблицы файлов,** например после форматирования. Каждый кусок звука проверяется, и файл возвращается байт в байт.
+- **Износ SATA SSD:** если Windows его не знает, Volt спрашивает у самого накопителя. Раньше такой диск получал «ресурс 100 %» при любом возрасте. Если узнать не удалось, Volt так и скажет.
 
 ## [1.0.0-beta.25] — 2026-12-30
 
