@@ -26,6 +26,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - All checks: why documents hang in the print queue.
 
 ### Fixed
+- Privacy: the PC report and the copied or saved "My PC" could contain names of Bluetooth devices that are no longer paired, for example headphones called after their owner. Such lines stay on the PC now.
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
 - Recovery by content: music in an MP4 container that is marked like a film is called ".m4a" and listed as music.
 - Memory: two modules in newer Intel PCs were called single-channel, and on many AMD boards the channels were not recognised.
@@ -54,6 +55,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Сбои:** план для ПК, который гаснет или зависает без синего экрана. Процессор больше не виноват по умолчанию: видно, какое устройство сообщило об ошибке. Вылеты программ объяснены.
 - **Место на диске:** у каждой крупной вещи написано, можно ли её убрать.
 - **Интерфейс:** единый вид страниц, маленькое окно больше не ломает текст, настройки короче.
+- **Личное:** в отчёт о ПК могли попасть имена Bluetooth-устройств, которые уже не подключены. Теперь они остаются на вашем ПК.
 - **Исправлено:** удаление записи могло задеть другую, открывшуюся, пока на экране был вопрос; две планки памяти в новых ПК с Intel назывались одноканальными.
 - У Volt появился [сайт](https://tort1k558.github.io/volt/ru/) с инструкциями по двенадцати частым проблемам ПК.
 
