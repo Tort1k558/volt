@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Volt.Windows.Inventory;
@@ -14,7 +15,8 @@ public sealed record SpaceFinding(string Kind, string Name, string Path, long By
 
 /// <summary>
 /// Finds the usual large residents of a full system drive by their well-known locations: AI models, Docker and WSL
-/// disks, the page file, the hibernation file, Steam libraries and developer caches. Reads sizes only.
+/// disks, the page file, the hibernation file, Steam libraries and what games leave there, developer caches, copies of iPhones,
+/// former versions of Windows, restore points and downloads. Reads sizes only.
 /// </summary>
 public static class SpaceAdvisor
 {
@@ -29,7 +31,7 @@ public static class SpaceAdvisor
             token.ThrowIfCancellationRequested();
             if (!path.StartsWith(system, StringComparison.OrdinalIgnoreCase) || FolderMover.IsLink(path)) return;
             long bytes = DiskUsage.Measure(path, token);
-            if (bytes >= Minimum) found.Add(new(kind, name, path, bytes, Command: command, Obstacle: kind == "models" ? FolderMover.Obstacle(path) : ""));
+            if (bytes >= Minimum) found.Add(new(kind, name, path, bytes, Command: command, Obstacle: kind is "models" or "phone" ? FolderMover.Obstacle(path) : ""));
         }
 
         foreach (var (name, path) in ModelFolders()) AddFolder("models", name, path);
@@ -46,7 +48,17 @@ public static class SpaceAdvisor
             }
             catch (IOException) { }
         }
-        foreach (string library in SteamLibraries()) AddFolder("steam", "", Path.Combine(library, "steamapps", "common"));
+        foreach (string library in SteamLibraries())
+        {
+            AddFolder("steam", "", Path.Combine(library, "steamapps", "common"));
+            foreach (string game in LeftGames(Path.Combine(library, "steamapps"))) AddFolder("leftgame", Path.GetFileName(game), game);
+        }
+        foreach (string backup in PhoneBackups()) AddFolder("phone", "iPhone", backup);
+        AddFolder("oldwindows", "", Path.Combine(system, "Windows.old"));
+        AddFolder("setup", "", Path.Combine(system, "$WINDOWS.~BT"));
+        if (Downloads() is { } downloads) AddFolder("downloads", "", downloads);
+        long restore = RestorePoints(system);
+        if (restore >= Minimum) found.Add(new("restore", "", "", restore));
         foreach (var (name, path, command) in DeveloperCaches()) AddFolder("cache", name, path, command);
 
         long hibernation = HibernationTweak.HiberfilBytes();
@@ -55,6 +67,57 @@ public static class SpaceAdvisor
         if (page >= Minimum) found.Add(new("pagefile", "", Path.Combine(system, "pagefile.sys"), page));
         return found.OrderByDescending(f => f.Bytes).ToList();
     }
+
+    /// <summary>
+    /// Folders in a Steam library that belong to no installed game. Steam deletes what it has brought, and leaves what the player has
+    /// added. When one of its lists cannot be read, nothing is claimed.
+    /// </summary>
+    internal static List<string> LeftGames(string steamapps)
+    {
+        try
+        {
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string list in Directory.GetFiles(steamapps, "appmanifest_*.acf"))
+                if (Regex.Match(File.ReadAllText(list), "\"installdir\"\\s+\"([^\"]+)\"") is { Success: true } m) known.Add(m.Groups[1].Value);
+                else return [];
+            return Directory.GetDirectories(Path.Combine(steamapps, "common")).Where(d => !known.Contains(Path.GetFileName(d))).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>Copies of iPhones and iPads: iTunes from Apple's site, and the programs from the Store.</summary>
+    private static string[] PhoneBackups() =>
+        [Path.Combine(Known(Environment.SpecialFolder.ApplicationData), "Apple Computer", "MobileSync", "Backup"), Path.Combine(Known(Environment.SpecialFolder.UserProfile), "Apple", "MobileSync", "Backup")];
+
+    private static string? Downloads()
+    {
+        var id = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+        if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out IntPtr text) != 0) return null;
+        try { return Marshal.PtrToStringUni(text); }
+        finally { Marshal.FreeCoTaskMem(text); }
+    }
+
+    /// <summary>What restore points take away on this drive; 0 without administrator rights, because Windows does not tell then.</summary>
+    private static long RestorePoints(string system)
+    {
+        if (!Environment.IsPrivilegedProcess) return 0;
+        try
+        {
+            string volume = "";
+            long bytes = 0;
+            static string Number(object? o) => Regex.Match(o as string ?? "", @"\{[0-9A-Fa-f-]{36}\}").Value;
+            PatientQuery.Run(@"\\.\root\cimv2", $"SELECT DeviceID FROM Win32_Volume WHERE DriveLetter='{system.TrimEnd('\\')}'", o => volume = Number(o["DeviceID"]));
+            if (volume.Length == 0) return 0;
+            PatientQuery.Run(@"\\.\root\cimv2", "SELECT AllocatedSpace, DiffVolume FROM Win32_ShadowStorage", o =>
+            {
+                if (Number(o["DiffVolume"]).Equals(volume, StringComparison.OrdinalIgnoreCase)) bytes += Convert.ToInt64(o["AllocatedSpace"] ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
+            });
+            return bytes;
+        }
+        catch (Exception ex) when (ex is System.Management.ManagementException or COMException or UnauthorizedAccessException) { return 0; }
+    }
+
+    [DllImport("shell32.dll")] private static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
 
     private static long RootFile(string root, string name)
     {

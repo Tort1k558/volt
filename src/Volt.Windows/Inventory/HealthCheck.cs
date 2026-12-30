@@ -51,6 +51,7 @@ public static class HealthCheck
         Try(items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
         Try(items => Hoard(items, KernelMemory.Find()), "memory");
         Try(items => Devices(items, drivers), "devices");
+        Try(items => Printing(items, PrintCheck.Read()), "devices");
         Try(items => Stopped(items,
             // Off by the button or while shutting down has a reason of its own; these two have none.
             Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power"),
@@ -467,6 +468,14 @@ public static class HealthCheck
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
         items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
             main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits.Length > 0 ? culprits : "—"));
+    }
+
+    internal static void Printing(List<HealthItem> items, PrintState s)
+    {
+        // Switched off is what some want; stopped although it should run is what nobody wants.
+        if (s.Service.Length > 0) items.Add(new("devices", "print." + s.Service, s.Service == "disabled" ? HealthLevel.Info : HealthLevel.Warning));
+        foreach (var t in s.Troubles.Take(3))
+            items.Add(new("devices", "print." + t.Kind, HealthLevel.Warning, t.Printer, t.Jobs.ToString(CultureInfo.InvariantCulture), t.SinceUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), t.Host));
     }
 
     internal static void Updates(List<HealthItem> items, FailingUpdate? f)

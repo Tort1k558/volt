@@ -135,7 +135,7 @@ public sealed class SpaceMapPanel : ObservableObject
     public SpaceTreeRow? Selected
     {
         get => _selected;
-        set { if (Set(ref _selected, value)) { Raise(nameof(SelectedNode)); CommandManager.InvalidateRequerySuggested(); } }
+        set { if (Set(ref _selected, value)) { Raise(nameof(SelectedNode)); Raise(nameof(Hint)); CommandManager.InvalidateRequerySuggested(); } }
     }
     public SpaceNode? SelectedNode => Selected?.Node;
     private long _reserved, _unseen, _used;
@@ -143,8 +143,10 @@ public sealed class SpaceMapPanel : ObservableObject
     public string Unseen => _report is null || _unseen == 0 ? "" : Loc.F("space.unseen", ValueFormatter.Bytes(_unseen, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(_used, Loc.Instance.Localizer.Culture));
     public string Summary => _message.Length > 0 ? _message : _progress is null ? Loc.T("space.startHint") :
         Loc.F("space.progress", _progress.Files, _progress.Bytes == 0 ? "0" : ValueFormatter.Bytes(_progress.Bytes, Loc.Instance.Localizer.Culture), _progress.Skipped);
-    /// <summary>Below the map: what it does not show, and how to use it.</summary>
-    public string Hint => (_report is not null && _reserved >= 100 * DiskUsage.MiB ? Loc.F("space.reserved", ValueFormatter.Bytes(_reserved, Loc.Instance.Localizer.Culture)) + "\n" : "") + Loc.T(IsTree ? "space.hint" : IsUnused ? "space.hint.unused" : "space.hint.list");
+    /// <summary>What the selected folder is and whether it may go, when Volt knows it.</summary>
+    private string About => Selected is { } row && KnownPlaces.Of(row.FullPath) is { Length: > 0 } key ? Loc.T("space.about." + key) : "";
+    /// <summary>Below the map: what the selected folder is; otherwise what the map does not show, and how to use it.</summary>
+    public string Hint => About.Length > 0 ? About : (_report is not null && _reserved >= 100 * DiskUsage.MiB ? Loc.F("space.reserved", ValueFormatter.Bytes(_reserved, Loc.Instance.Localizer.Culture)) + "\n" : "") + Loc.T(IsTree ? "space.hint" : IsUnused ? "space.hint.unused" : "space.hint.list");
     public string Results => _report is null || IsTree ? "" : IsGrown ? GrownText : Rows.Count == 0 ? Loc.T("space.empty") :
         Loc.F("space.found", Rows.Count, ValueFormatter.Bytes(Rows.Sum(r => r.Node!.Bytes), Loc.Instance.Localizer.Culture));
 
