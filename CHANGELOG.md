@@ -3,6 +3,25 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Crackling and hitches: say "it happened just now" with a button or Ctrl+Alt+M, and Volt tells whether a driver was there, or that drivers are not the cause and where to look instead.
+- Crackling and hitches: names the driver at work behind parts of Windows such as ndis.sys or dxgkrnl.sys, notices drivers that keep a core busy with many short calls, and shows the measurement before for comparison.
+- The PC is slow: names the program that keeps the drive busy, the antivirus included, and recognises a failing drive, a limited power plan, a full system drive and memory held by drivers.
+- Startup: shows how much work each program really makes after sign-in, where Task Manager only says "High".
+- Internet trouble: recognises a dead DNS server, a network that wants a sign-in, a dead VPN and IPv6 that leads nowhere. For this the button also opens the test page of Microsoft that Windows itself uses.
+- Volt warns when your processor or NVIDIA card is at its own limit and when a fan stops in the heat. A click opens the page with the answer. Each warning can be silenced for itself, serious ones for a week.
+
+### Changed
+- First start: Volt opens at once and asks about administrator rights in its window, not before it. A "no" is remembered.
+- The PC report begins with what is wrong and what to do, then the PC, temperatures and recent changes; it is readable on a phone.
+- Volt installed by winget is updated by winget: the notice shows the command, and an update while Volt is running no longer leaves a broken folder.
+
+### Fixed
+- A damaged file with recordings is told and set aside also when Volt had ended properly. Before, nothing was recorded and nothing was said.
+- Compare: picture and HTML always belong to the numbers shown. My PC: two graphics cards of the same name keep their own notes.
+
 ## [1.0.0-beta.30] — 2026-12-30
 
 ### Added
