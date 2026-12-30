@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Recovery by content finds FLAC music, after a format for example. Every piece of sound is checked, so what is called whole is whole.
+
 ### Fixed
 - Drives: a SATA SSD that does not tell its wear was shown with "100 % left", whatever its age. Now Volt asks the drive itself, by the page the ATA standard has for it, and says so when it could not be read.
 

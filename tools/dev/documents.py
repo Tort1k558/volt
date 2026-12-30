@@ -7,9 +7,9 @@ import collections, json, pathlib, subprocess, sys, tempfile, urllib.parse, urll
 
 LIB, EACH = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 60
 WORK = pathlib.Path(tempfile.gettempdir()) / 'volt-documents'
-PLACES = ['apache/tika@main', 'apache/poi@trunk', 'quodlibet/mutagen@main', 'psd-tools/psd-tools@main', 'junrar/junrar@master']
+PLACES = ['apache/tika@main', 'apache/poi@trunk', 'quodlibet/mutagen@main', 'psd-tools/psd-tools@main', 'junrar/junrar@master', 'ietf-wg-cellar/flac-test-files@main']
 SAME = {'oga': 'ogg', 'opus': 'ogg', 'mpeg': 'mpg', 'psb': 'psd', 'pps': 'ppt', 'dot': 'doc'}
-KINDS = {'doc', 'xls', 'ppt', 'msg', 'vsd', 'msi', 'rar', 'rtf', 'psd', 'psb', 'wmv', 'wma', 'asf', 'mpg', 'mpeg', 'mp3', 'ogg', 'oga', 'opus', 'pst'}
+KINDS = {'doc', 'xls', 'ppt', 'msg', 'vsd', 'msi', 'rar', 'rtf', 'psd', 'psb', 'wmv', 'wma', 'asf', 'mpg', 'mpeg', 'mp3', 'ogg', 'oga', 'opus', 'pst', 'flac'}
 CODE = r'''
 using Volt.Windows.Recovery;
 foreach (string file in Directory.GetFiles(args[0]).Order())
