@@ -184,6 +184,7 @@ tbody td { color: var(--muted); }
 @media (max-width: 40rem) {
   .top .wrap { gap: 1.125rem; }
   .top .wide { display: none; }
+  code { white-space: normal; }
   .actions .button { flex: 1 1 100%; }
   .shot, .row .shot { aspect-ratio: 5 / 4; }
   .shot img, .row .shot img, .volt .shot img { width: 215%; left: -35.5%; top: -14%; }
