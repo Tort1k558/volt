@@ -79,7 +79,7 @@ public static class PcReport
         var crashes = new InfoSection(Loc.T("nav.crashes"), "");
         if (list.Count == 0) crashes.Add(Loc.T("nav.crashes"), await Task.Run(CrashAnalyzer.LogBegins) is { } from && from > DateTime.UtcNow.AddDays(-360) ? Loc.F("report.pc.noCrashes", from.ToLocalTime().ToString("d", culture)) : Loc.T("crash.none"));
         foreach (var c in list.Take(20))
-            crashes.Add(c.TimeUtc.ToLocalTime().ToString("g", culture), $"{c.Code} {CrashAnalyzer.Name(c.BugCheck)} — {Loc.T("crash.driver")}: {c.ProbableDriver ?? (c.Source == "dump" ? Loc.T("crash.noDriver") : Loc.T("crash.noDump"))}");
+            crashes.Add(c.TimeUtc.ToLocalTime().ToString("g", culture), $"{c.Code} {CrashAnalyzer.Name(c.BugCheck)} — {Loc.T("crash.driver")}: {(c.ProbableDriver is { } driver ? CrashRow.Named(driver) : null) ?? (c.Source == "dump" ? Loc.T("crash.noDriver") : Loc.T("crash.noDump"))}");
         sections.Add(crashes);
 
         // Program crashes.
@@ -88,7 +88,7 @@ public static class PcReport
         var apps = new InfoSection(appsTitle, "");
         if (groups.Count == 0) apps.Add(appsTitle, Loc.T("appcrash.none"));
         foreach (var g in groups.Take(15))
-            apps.Add(Loc.F("appcrash.row", g.App, g.Module, g.Count), Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind));
+            apps.Add(Loc.F("appcrash.row", g.App, g.Module, g.Count), Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + CrashesViewModel.MeaningOf(g));
         sections.Add(apps);
 
         // Latest benchmark.

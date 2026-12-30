@@ -16,6 +16,8 @@ public sealed class CrashInfo
     public List<string> StackDrivers { get; set; } = [];
     /// <summary>"dump" when the minidump was analysed, "event" when only the Windows log was available.</summary>
     public string Source { get; set; } = "event";
+    /// <summary>Who reported the hardware error, for the stop code 0x124.</summary>
+    public HardwareError? Hardware { get; set; }
     public string Code => $"0x{BugCheck:X8}";
 }
 
@@ -79,8 +81,9 @@ public static class CrashAnalyzer
             // Match the event that the same crash wrote (same code, within 10 minutes), otherwise add the dump alone.
             var match = crashes.FirstOrDefault(c => c.BugCheck == info.BugCheck && Math.Abs((c.TimeUtc - info.TimeUtc).TotalMinutes) < 10 && c.DumpFile is null);
             if (match is null) crashes.Add(info);
-            else { match.DumpFile = info.DumpFile; match.ProbableDriver = info.ProbableDriver; match.StackDrivers = info.StackDrivers; match.Source = "dump"; match.Parameters = info.Parameters; }
+            else { match.DumpFile = info.DumpFile; match.ProbableDriver = info.ProbableDriver; match.StackDrivers = info.StackDrivers; match.Source = "dump"; match.Parameters = info.Parameters; match.Hardware = info.Hardware ?? match.Hardware; }
         }
+        if (crashes.Any(HardwareErrors.Unnamed)) HardwareErrors.Attach(crashes, HardwareErrors.Read(days));
         return crashes.OrderByDescending(c => c.TimeUtc).ToList();
     }
 
@@ -119,6 +122,7 @@ public static class CrashAnalyzer
                     var info = ParseBugcheckText(text);
                     if (info is null || record.TimeCreated is null) continue;
                     info.TimeUtc = record.TimeCreated.Value.ToUniversalTime();
+                    info.Hardware = HardwareErrors.FromStop(info);
                     list.Add(info);
                 }
             }
@@ -164,6 +168,7 @@ public static class CrashAnalyzer
             TimeUtc = timeUtc,
             Source = "dump",
         };
+        if (info.BugCheck == 0x124) info.Hardware = HardwareErrors.ParseRecord(new Memory(b).From(info.Parameters[1]), timeUtc) is { Kind.Length: > 0 } record ? record : HardwareErrors.FromStop(info);
         const int triage = 0x2000;
         uint U(int offset) => offset + 4 <= b.Length ? BitConverter.ToUInt32(b, offset) : 0;
         uint callStackOffset = U(triage + 40), callStackSize = U(triage + 44), driverListOffset = U(triage + 48), driverCount = U(triage + 52);
@@ -237,6 +242,13 @@ public static class CrashAnalyzer
                 _blocks.Add((BitConverter.ToUInt64(dump, at), BitConverter.ToUInt32(dump, at + 8), BitConverter.ToUInt32(dump, at + 12)));
             }
         }
+        /// <summary>Everything the dump holds from this address on; empty when it was not saved.</summary>
+        public ReadOnlySpan<byte> From(ulong address)
+        {
+            foreach (var (from, offset, size) in _blocks)
+                if (address >= from && address < from + size && offset + (long)size <= _dump.Length) return _dump.AsSpan((int)(offset + (address - from)), (int)(size - (address - from)));
+            return default;
+        }
         public ulong? Pointer(ulong address)
         {
             foreach (var (from, offset, size) in _blocks)
@@ -258,7 +270,35 @@ public static class CrashAnalyzer
     /// <summary>Common bug check names; the code itself is always shown too.</summary>
     public static string Name(uint code) => code switch
     {
+        0x01 => "APC_INDEX_MISMATCH",
         0x0A => "IRQL_NOT_LESS_OR_EQUAL",
+        0x18 => "REFERENCE_BY_POINTER",
+        0x19 => "BAD_POOL_HEADER",
+        0x24 => "NTFS_FILE_SYSTEM",
+        0x44 => "MULTIPLE_IRP_COMPLETE_REQUESTS",
+        0x51 => "REGISTRY_ERROR",
+        0x77 => "KERNEL_STACK_INPAGE_ERROR",
+        0x7B => "INACCESSIBLE_BOOT_DEVICE",
+        0x9C => "MACHINE_CHECK_EXCEPTION",
+        0xBE => "ATTEMPTED_WRITE_TO_READONLY_MEMORY",
+        0xC1 => "SPECIAL_POOL_DETECTED_MEMORY_CORRUPTION",
+        0xC4 => "DRIVER_VERIFIER_DETECTED_VIOLATION",
+        0xC9 => "DRIVER_VERIFIER_IOMANAGER_VIOLATION",
+        0xCE => "DRIVER_UNLOADED_WITHOUT_CANCELLING_PENDING_OPERATIONS",
+        0xDE => "POOL_CORRUPTION_IN_FILE_AREA",
+        0xE2 => "MANUALLY_INITIATED_CRASH",
+        0xEA => "THREAD_STUCK_IN_DEVICE_DRIVER",
+        0xFC => "ATTEMPTED_EXECUTE_OF_NOEXECUTE_MEMORY",
+        0xFE => "BUGCODE_USB_DRIVER",
+        0x10D => "WDF_VIOLATION",
+        0x10E => "VIDEO_MEMORY_MANAGEMENT_INTERNAL",
+        0x113 => "VIDEO_DXGKRNL_FATAL_ERROR",
+        0x141 => "VIDEO_ENGINE_TIMEOUT_DETECTED",
+        0x144 => "BUGCODE_USB3_DRIVER",
+        0x14F => "PDC_WATCHDOG_TIMEOUT",
+        0x1C7 => "STORE_DATA_STRUCTURE_CORRUPTION",
+        0x20001 => "HYPERVISOR_ERROR",
+        0xC000021A => "WINLOGON_FATAL_ERROR",
         0x1A => "MEMORY_MANAGEMENT",
         0x1E => "KMODE_EXCEPTION_NOT_HANDLED",
         0x3B => "SYSTEM_SERVICE_EXCEPTION",
@@ -300,18 +340,33 @@ public static class CrashAnalyzer
     public static bool FromMonitorQuery(CrashInfo c) => c.BugCheck == 0x139 && c.Parameters is [2, ..] && c.ProbableDriver is null
         && "win32kfull.sys".Equals(c.StackDrivers.FirstOrDefault(), StringComparison.OrdinalIgnoreCase);
 
-    public static string? HintKey(CrashInfo c) => FromMonitorQuery(c) ? "crash.hint.monitor" : HintKey(c.BugCheck);
+    public static string? HintKey(CrashInfo c) => FromMonitorQuery(c) ? "crash.hint.monitor" : c.Hardware?.Kind switch
+    {
+        "pcie" => "crash.hint.whea.pcie",
+        "memory" => "crash.hint.whea.memory",
+        "bus" => "crash.hint.whea.bus",
+        "cache" or "core" => "crash.hint.whea.core",
+        _ => HintKey(c.BugCheck),
+    };
 
     /// <summary>Localisation key with a short, honest hint for a bug check, or null.</summary>
     public static string? HintKey(uint code) => code switch
     {
-        0x1A or 0x4E or 0x50 or 0xC5 or 0x139 => "crash.hint.memory",
-        0x124 => "crash.hint.whea",
-        0x116 or 0x117 or 0x119 => "crash.hint.gpu",
-        0x9F or 0xA0 => "crash.hint.power",
+        0x19 or 0x1A or 0x4E or 0x50 or 0xC5 or 0x139 or 0x1C7 => "crash.hint.memory",
+        0x124 or 0x9C => "crash.hint.whea",
+        0x116 or 0x117 or 0x119 or 0x141 or 0xEA or 0x10E or 0x113 => "crash.hint.gpu",
+        0x9F or 0xA0 or 0x14F => "crash.hint.power",
         0x13A or 0x109 or 0x12B => "crash.hint.memory",
-        0x7A or 0xF4 => "crash.hint.storage",
+        0x7A or 0x77 or 0xF4 => "crash.hint.storage",
         0x133 or 0x101 => "crash.hint.dpc",
+        0x24 or 0x51 => "crash.hint.files",
+        0x7B => "crash.hint.boot",
+        0xFE or 0x144 => "crash.hint.usb",
+        0xC4 or 0xC9 => "crash.hint.verifier",
+        0xE2 => "crash.hint.manual",
+        0xC000021A => "crash.hint.system",
+        0x20001 => "crash.hint.hypervisor",
+        0x01 or 0x18 or 0x3D or 0x44 or 0x7F or 0xBE or 0xC1 or 0xC2 or 0xCE or 0xDE or 0xFC or 0x10D or 0x1A8 => "crash.hint.driver",
         0x0A or 0xD1 or 0x3B or 0x7E or 0x1E => "crash.hint.driver",
         0xEF or 0x154 => "crash.hint.storage",
         _ => null,
@@ -320,10 +375,12 @@ public static class CrashAnalyzer
 
 /// <summary>A program crash from the Application log (event 1000): program, faulting module and exception code.</summary>
 /// <param name="Owner">For programs that only run others (dotnet, python, java): the folder of the one they ran, or "".</param>
-public sealed record AppCrash(DateTime TimeUtc, string App, string Module, string Exception, string Owner = "");
+/// <param name="By">The other program the faulting library belongs to, or "".</param>
+/// <param name="Net">Type of the .NET error, such as "System.IO.FileNotFoundException", or "".</param>
+public sealed record AppCrash(DateTime TimeUtc, string App, string Module, string Exception, string Owner = "", string By = "", string Net = "");
 
 /// <summary>Program crashes grouped by program and faulting module, with the kind of module.</summary>
-public sealed record AppCrashGroup(string App, string Module, int Count, DateTime LastUtc, string ModuleKind, string Owner = "")
+public sealed record AppCrashGroup(string App, string Module, int Count, DateTime LastUtc, string ModuleKind, string Owner = "", string By = "", string Net = "")
 {
     /// <summary>For the page only: the folder may bear a private name, so reports use <see cref="App"/>.</summary>
     public string Shown => Owner.Length > 0 ? $"{Owner} ({App})" : App;
@@ -335,6 +392,7 @@ public static class AppCrashes
     public static List<AppCrash> Read(int days = 30)
     {
         var list = new List<AppCrash>();
+        var net = NetErrors(days);
         try
         {
             var query = new System.Diagnostics.Eventing.Reader.EventLogQuery("Application", System.Diagnostics.Eventing.Reader.PathType.LogName,
@@ -346,9 +404,11 @@ public static class AppCrashes
                 {
                     var p = e.Properties;
                     if (p.Count < 7) continue;
-                    list.Add(new AppCrash(e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue, p[0].Value?.ToString() ?? "", p[3].Value?.ToString() ?? "",
-                        p[6].Value is { } code ? (code is uint u ? $"0x{u:X8}" : code.ToString() ?? "") : "",
-                        p.Count > 10 ? ProgramNames.OwnerOf(p[10].Value?.ToString() ?? "") : ""));
+                    string app = p[0].Value?.ToString() ?? "", module = p[3].Value?.ToString() ?? "", path = p.Count > 10 ? p[10].Value?.ToString() ?? "" : "";
+                    string code = p[6].Value is { } c ? (c is uint u ? $"0x{u:X8}" : c.ToString() ?? "") : "";
+                    var time = e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue;
+                    list.Add(new AppCrash(time, app, module, code, ProgramNames.OwnerOf(path), StrangerIn(path, module, p.Count > 11 ? p[11].Value?.ToString() ?? "" : ""),
+                        Code(code) == "E0434352" ? net.Where(n => n.App.Equals(app, StringComparison.OrdinalIgnoreCase) && (n.TimeUtc - time).Duration() < TimeSpan.FromMinutes(1)).Select(n => n.Error).FirstOrDefault() ?? "" : ""));
                 }
             }
         }
@@ -401,13 +461,111 @@ public static class AppCrashes
     }
 
     public static List<AppCrashGroup> Group(IEnumerable<AppCrash> crashes) =>
-        crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant(), Owner: c.Owner.ToLowerInvariant(), Missing: LibraryMissing(c.Exception)))
-            .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), g.Key.Missing ? "missing" : KindOf(g.First().Module), g.First().Owner))
+        crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant(), Owner: c.Owner.ToLowerInvariant(), Kind: KindOf(c), c.By, c.Net))
+            .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), g.Key.Kind, g.First().Owner, g.Key.By, g.Key.Net))
             .OrderByDescending(g => g.Count).ThenByDescending(g => g.LastUtc).ToList();
 
     /// <summary>Codes of delayed loading: the library was not found, or it lacks the function.</summary>
-    internal static bool LibraryMissing(string code) =>
-        (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? code[2..] : code).ToUpperInvariant() is "C06D007E" or "C06D007F";
+    internal static bool LibraryMissing(string code) => Code(code) is "C06D007E" or "C06D007F";
+
+    private static string Code(string code) => (code.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? code[2..] : code).ToUpperInvariant();
+
+    /// <summary>
+    /// What the crash says. The code comes before the module: a program that stops itself does so inside of a library of Windows, and
+    /// "a module of Windows" then sends people after the wrong thing.
+    /// </summary>
+    internal static string KindOf(AppCrash c)
+    {
+        if (LibraryMissing(c.Exception)) return "missing";
+        if (c.By.Length > 0) return "stranger";
+        if (c.Net.Length > 0) return NetKind(c.Net);
+        string module = KindOf(c.Module);
+        if (module == "gpu") return module;
+        return Code(c.Exception) switch
+        {
+            "E0434352" => "net",
+            "C0000006" => "read",
+            "C000001D" => "instruction",
+            "C0000374" => "heap",
+            "C00000FD" => "stack",
+            "C0000409" or "80000003" or "40000015" or "E06D7363" => "itself",
+            "C0000005" when c.Module.StartsWith("msvcp1", StringComparison.OrdinalIgnoreCase) || c.Module.StartsWith("vcruntime1", StringComparison.OrdinalIgnoreCase) => "runtime",
+            _ => module,
+        };
+    }
+
+    private static string NetKind(string error) => error[(error.LastIndexOf('.') + 1)..] switch
+    {
+        "FileNotFoundException" or "FileLoadException" or "DllNotFoundException" or "BadImageFormatException" or "DirectoryNotFoundException" => "net.missing",
+        "ConfigurationErrorsException" => "net.settings",
+        "UnauthorizedAccessException" => "net.access",
+        "OutOfMemoryException" => "net.memory",
+        _ => "net.other",
+    };
+
+    /// <summary>The first name of an error in the text of the event; the words around it are translated.</summary>
+    internal static (string App, string Error) NetError(string text)
+    {
+        var app = System.Text.RegularExpressions.Regex.Match(text, @"[^\\/:\r\n]+\.exe", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var error = System.Text.RegularExpressions.Regex.Match(text, @"\b[A-Za-z_]\w*(?:\.\w+)+Exception\b");
+        return (app.Value.Trim(), error.Value);
+    }
+
+    private static List<(DateTime TimeUtc, string App, string Error)> NetErrors(int days)
+    {
+        var list = new List<(DateTime, string, string)>();
+        try
+        {
+            using var reader = new EventLogReader(new EventLogQuery("Application", PathType.LogName, $"*[System[Provider[@Name='.NET Runtime'] and EventID=1026 and TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]]]"));
+            while (reader.ReadEvent() is { } e)
+                using (e)
+                    if (e.TimeCreated is { } time && e.Properties.Count > 0 && NetError(e.Properties[0].Value?.ToString() ?? "") is { App.Length: > 0, Error.Length: > 0 } n) list.Add((time.ToUniversalTime(), n.App, n.Error));
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException) { /* then only the kind of the error is told */ }
+        return list;
+    }
+
+    /// <summary>Libraries that programs put into others, mostly to draw over games.</summary>
+    private static readonly (string Start, string Name)[] Guests =
+    [
+        ("RTSSHooks", "RivaTuner Statistics Server (MSI Afterburner)"), ("DiscordHook", "Discord"), ("GameOverlayRenderer", "Steam"), ("nvspcap", "NVIDIA App / GeForce Experience"), ("graphics-hook", "OBS Studio"),
+        ("EOSOVH", "Epic Games"), ("igo64", "EA app"), ("igo32", "EA app"), ("NahimicOSD", "Nahimic"), ("bdcam", "Bandicam"), ("fraps", "Fraps"), ("SpecialK", "Special K"), ("aswhook", "Avast / AVG"), ("atcuf", "Bitdefender"),
+    ];
+
+    /// <summary>
+    /// The program whose library crashed inside of another one, or "". Only folders under "Program Files" give a name: others may
+    /// bear a private one.
+    /// </summary>
+    internal static string StrangerIn(string app, string module, string modulePath)
+    {
+        string? guest = Guests.Where(g => module.StartsWith(g.Start, StringComparison.OrdinalIgnoreCase)).Select(g => g.Name).FirstOrDefault();
+        string from = Folder(modulePath), own = Folder(app);
+        if (guest is not null) return from.Length > 0 && from.Equals(own, StringComparison.OrdinalIgnoreCase) ? "" : guest;
+        // Without the path of the program nobody knows what is its own. Runtimes are shared by many and belong to none of them.
+        string[] shared = ["Microsoft", "Windows", "dotnet", "Java", "Eclipse Adoptium", "Python"];
+        return app.Length == 0 || from.Equals(own, StringComparison.OrdinalIgnoreCase) || shared.Any(s => from.StartsWith(s, StringComparison.OrdinalIgnoreCase)) ? "" : from;
+    }
+
+    private static string Folder(string path)
+    {
+        var p = path.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        if (p.Length < 4 || !p[1].StartsWith("Program Files", StringComparison.OrdinalIgnoreCase)) return "";
+        // Games of one library are different programs, and a shared folder belongs to nobody.
+        int common = Array.FindIndex(p, x => x.Equals("common", StringComparison.OrdinalIgnoreCase));
+        if (common > 0 && common + 2 < p.Length && p[common - 1].Equals("steamapps", StringComparison.OrdinalIgnoreCase)) return p[common + 1];
+        return p[2].Equals("Common Files", StringComparison.OrdinalIgnoreCase) ? p.Length > 4 ? p[3] : "" : p[2];
+    }
+
+    /// <summary>
+    /// Programs that have nothing to do with each other and crash each in its own place. One faulty program is common, four at a time
+    /// are worth a look at the memory. What has a reason of its own does not count.
+    /// </summary>
+    public static IReadOnlyList<string> Unrelated(IReadOnlyList<AppCrashGroup> groups)
+    {
+        var odd = groups.Where(g => g.ModuleKind is "app" or "system" or "heap" or "instruction").ToList();
+        var programs = odd.Select(g => g.Shown).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return programs.Count >= 4 && odd.Select(g => g.Module).Distinct(StringComparer.OrdinalIgnoreCase).Count() >= 4 ? programs : [];
+    }
 
     /// <summary>
     /// "gpu" for user-mode graphics driver modules (AMD, NVIDIA, Intel), "system" for core Windows modules, "app" otherwise.
@@ -416,7 +574,7 @@ public static class AppCrashes
     public static string KindOf(string module)
     {
         string m = module.ToLowerInvariant();
-        string[] gpu = ["atiumd", "amdxx", "amdxc", "atio6axx", "aticfx", "amdvlk", "nvwgf2um", "nvd3dum", "nvoglv", "nvlddmkm", "nvcuda", "igd10", "igd12", "igxe", "ig9icd", "igc64", "dxgi.dll", "d3d11.dll", "d3d12.dll"];
+        string[] gpu = ["atiumd", "amdxx", "amdxc", "atio6axx", "aticfx", "amdvlk", "nvwgf2um", "nvd3dum", "nvoglv", "nvlddmkm", "nvgpucomp", "nvcuda", "igd10", "igd12", "igxe", "ig9icd", "igc64", "dxgi.dll", "d3d11.dll", "d3d12.dll"];
         if (gpu.Any(m.StartsWith) || gpu.Any(g => m == g)) return "gpu";
         string[] system = ["kernelbase.dll", "ntdll.dll", "ucrtbase.dll", "msvcrt.dll", "kernel32.dll", "combase.dll"];
         return system.Contains(m) ? "system" : "app";

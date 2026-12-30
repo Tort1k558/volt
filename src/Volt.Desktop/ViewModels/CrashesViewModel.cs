@@ -48,8 +48,10 @@ public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
     public string Time => c.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture);
     public string Code => c.Code;
     public string Name => CrashAnalyzer.Name(c.BugCheck);
-    public string Driver => c.ProbableDriver is { } driver ? Loc.T("crash.driver") + ": " + driver
+    public string Driver => c.ProbableDriver is { } driver ? Loc.T("crash.driver") + ": " + Named(driver)
         : (c.Source == "dump" ? Loc.T("crash.noDriver") : "");
+    /// <summary>"rtwlane.sys (Realtek, Wi-Fi)"</summary>
+    internal static string Named(string driver) => DriverDelayViewModel.Known(driver) is { Length: > 0 } about ? $"{driver} ({about})" : driver;
     public string Stack => c.StackDrivers.Count > 1 ? Loc.F("crash.stack", string.Join(", ", c.StackDrivers)) : "";
     public string Parameters => string.Join("  ", c.Parameters.Select(p => $"0x{p:X}"));
     public string Hint => CrashAnalyzer.HintKey(c) is { } key ? Loc.T(key) : "";
@@ -57,8 +59,22 @@ public sealed class CrashRow(CrashInfo c, CrashRecording? recording = null)
     public bool HasStack => Stack.Length > 0;
 }
 
+/// <summary>Who reported hardware errors, how often, and what to do.</summary>
+public sealed class HardwareRow(HardwareErrorGroup g, IReadOnlyList<string> devices)
+{
+    private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
+    private string Key => g.Kind.Length > 0 ? g.Kind : "unknown";
+    public string Title => Loc.T("whea." + Key) + (devices.Count > 0 ? ": " + string.Join(", ", devices) : "");
+    public string CountText => g.Count >= HardwareErrors.Most ? $"{HardwareErrors.Most.ToString("N0", C)}+" : $"{g.Count.ToString("N0", C)} ×";
+    public string Badge => g.Fatal ? "bad" : "warn";
+    /// <summary>The number of the thread helps whoever tunes single cores, but only when it is always the same one.</summary>
+    public string Detail => Loc.F(g.Fatal ? "whea.fatal" : "whea.corrected", g.LastUtc.ToLocalTime().ToString("g", C)) + (g.Kind is "cache" or "core" && g.Apics.Count == 1 && g.Count > 1 ? " " + Loc.F("whea.thread", g.Apics[0]) : "");
+    public string Advice => Loc.T("whea." + Key + ".advice");
+}
+
 public sealed class DriverCount(string driver, int count)
 {
+    public string About { get; } = DriverDelayViewModel.Known(driver);
     public string Driver { get; } = driver;
     public int Count { get; } = count;
 }
@@ -158,11 +174,16 @@ public sealed partial class CrashesViewModel : PageViewModel
         {
             // A PC without crashes, as the servers are: then the whole page is made up.
             CrashInfo C(int days, uint code, string? driver) => new() { TimeUtc = DateTime.UtcNow.AddDays(-days), BugCheck = code, Parameters = [1, 2, 3, 4], ProbableDriver = driver, StackDrivers = driver is null ? [] : [driver, "dxgkrnl.sys", "example_filter.sys"], Source = "dump" };
-            _crashes = [C(1, 0xD1, "example_network_filter.sys"), C(3, 0x116, "nvlddmkm.sys"), C(8, 0x1A, null), C(15, 0x124, null), C(40, 0x116, "nvlddmkm.sys")];
+            _crashes = [C(1, 0xD1, "rtwlane.sys"), C(3, 0x116, "nvlddmkm.sys"), C(8, 0x19, null), C(15, 0x124, null), C(16, 0x124, null), C(40, 0x116, "nvlddmkm.sys")];
+            foreach (var c in _crashes.Where(c => c.BugCheck == 0x124)) c.Hardware = new(c.TimeUtc, true, "pcie");
             _all = [.. _crashes.Select(c => new CrashRow(c))];
+            var now = DateTime.UtcNow;
+            ShowHardware([new(new("pcie", true, null, 2, now.AddDays(-15), []), ["Intel(R) Arc(TM) B580 Graphics"]), new(new("pcie", false, null, HardwareErrors.Most, now, []), ["Qualcomm QCA9377 802.11ac Wireless Network Adapter"]), new(new("cache", false, null, 14, now, [4]), [])]);
             foreach (var g in _crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!)) TopDrivers.Add(new DriverCount(g.Key, g.Count()));
             AppCrashRows.Clear();
-            AppCrashRows.Add(new(Loc.F("appcrash.row", "ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7), Loc.F("appcrash.last", "29.12.2026 18:04") + " · " + Loc.T("appcrash.kind.gpu"), true));
+            foreach (var g in new AppCrashGroup[] { new("ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7, now, "gpu"), new("OtherGame.exe", "RTSSHooks64.dll", 4, now, "stranger", By: "RivaTuner Statistics Server (MSI Afterburner)"), new("ExampleTool.exe", "KERNELBASE.dll", 3, now, "net.missing", Net: "System.IO.FileNotFoundException"), new("ExampleAi.exe", "example.dll", 2, now, "instruction") })
+                AppCrashRows.Add(new(Loc.F("appcrash.row", g.App, g.Module, g.Count), Loc.F("appcrash.last", "29.12.2026 18:04") + " · " + MeaningOf(g), g.ModuleKind == "gpu"));
+            ShowUnrelated(["a", "b", "c", "d"]);
             (YearCount, AppCrashCount, AppCrashSummary) = (_all.Count, 7, Loc.F("appcrash.summary", 7, 1));
             foreach (string p in new[] { nameof(HasTopDrivers), nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
             _facts = ReadFacts();
@@ -173,6 +194,18 @@ public sealed partial class CrashesViewModel : PageViewModel
         StopRows.Add(new(DateTime.Now.AddDays(-19).ToString("g", Loc.Instance.Localizer.Culture), Loc.T("stop.restart"), new(0, new(DateTime.UtcNow.AddDays(-19), 74, 62, 71, 84, 98, 61, 58) { PowerEnd = 298, PowerPeak = 312 }), Traceless: true));
     }
     public ObservableCollection<DriverCount> TopDrivers { get; } = [];
+
+    // ---- hardware errors (WHEA) ----
+    public ObservableCollection<HardwareRow> HardwareRows { get; } = [];
+    public bool HasHardware => HardwareRows.Count > 0;
+    public string HardwareSummary => HasHardware ? HardwareRows[0].Title + ", " + HardwareRows[0].CountText : "";
+    private void ShowHardware(IEnumerable<HardwareRow> rows)
+    {
+        HardwareRows.Clear();
+        foreach (var row in rows) HardwareRows.Add(row);
+        foreach (string p in new[] { nameof(HasHardware), nameof(HardwareSummary) }) Raise(p);
+    }
+    private static List<HardwareRow> ReadHardware() => [.. HardwareErrors.Group(HardwareErrors.Read()).Take(6).Select(g => new HardwareRow(g, g.Place is { } p ? Volt.Windows.Inventory.PciDevices.Behind(p) : []))];
 
     // ---- not enough memory ----
     private ShortageReport? _shortage;
@@ -186,6 +219,18 @@ public sealed partial class CrashesViewModel : PageViewModel
     private static string Gb(long bytes) => (bytes / (double)(1L << 30)).ToString("0", Loc.Instance.Localizer.Culture);
 
     public sealed record AppCrashRow(string Title, string Detail, bool IsGpu);
+    /// <summary>What a crash of a program means, and what to do.</summary>
+    internal static string MeaningOf(AppCrashGroup g) => g.ModuleKind == "instruction" && System.Runtime.Intrinsics.X86.X86Base.IsSupported && !System.Runtime.Intrinsics.X86.Avx2.IsSupported ? Loc.T("appcrash.kind.instruction.old")
+        : Loc.F("appcrash.kind." + g.ModuleKind, g.By, g.Net[(g.Net.LastIndexOf('.') + 1)..]);
+    /// <summary>Four or more programs that have nothing in common.</summary>
+    public string UnrelatedText { get; private set; } = "";
+    private void ShowUnrelated(IReadOnlyList<string> programs)
+    {
+        UnrelatedText = programs.Count == 0 ? "" : Loc.F("appcrash.unrelated", programs.Count);
+        Raise(nameof(UnrelatedText));
+    }
+    private RelayCommand? _openMemory;
+    public RelayCommand OpenMemoryCommand => _openMemory ??= new RelayCommand(() => Main.Navigate(Main.Memory));
     public ObservableCollection<AppCrashRow> AppCrashRows { get; } = [];
     private string _appSummary = "";
     public string AppCrashSummary { get => _appSummary; private set => Set(ref _appSummary, value); }
@@ -228,7 +273,9 @@ public sealed partial class CrashesViewModel : PageViewModel
             var culture = Loc.Instance.Localizer.Culture;
             foreach (var g in appGroups.Take(10))
                 AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.Shown, g.Module.Length > 0 ? g.Module : "?", g.Count),
-                    Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + Loc.T("appcrash.kind." + g.ModuleKind), g.ModuleKind == "gpu"));
+                    Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + MeaningOf(g), g.ModuleKind == "gpu"));
+            ShowUnrelated(AppCrashes.Unrelated(appGroups));
+            ShowHardware(await Task.Run(ReadHardware));
             AppCrashSummary = appGroups.Count == 0 ? Loc.T("appcrash.none") : Loc.F("appcrash.summary", appGroups.Sum(g => g.Count), appGroups.Count);
             _shortage = await Task.Run(() => MemoryShortages.Report(MemoryShortages.Read(), DateTime.UtcNow, MemoryShortages.LimitNow()));
             foreach (string p in new[] { nameof(HasShortage), nameof(ShortageSummary), nameof(ShortagePrograms), nameof(ShortageAdvice), nameof(ShortagePageFile) }) Raise(p);
@@ -250,8 +297,9 @@ public sealed partial class CrashesViewModel : PageViewModel
             if (LastCrash is { } shown) stopRows.Remove(shown); // once is enough
             ShowStops(history, stopRows);
             TopDrivers.Clear();
-            foreach (var g in crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()))
-                TopDrivers.Add(new DriverCount(g.Key, g.Count()));
+            // Looking for the file of a driver takes a while.
+            foreach (var d in await Task.Run(() => crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Select(g => new DriverCount(g.Key, g.Count())).ToList()))
+                TopDrivers.Add(d);
             Raise(nameof(HasTopDrivers));
             YearCount = crashes.Count;
             AppCrashCount = appGroups.Sum(g => g.Count);

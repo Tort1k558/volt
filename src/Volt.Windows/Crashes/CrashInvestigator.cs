@@ -20,6 +20,8 @@ public sealed record CrashFacts
     public long GpuTestErrors { get; init; }
     /// <summary>Hardware errors that Windows logged for the drive it runs from; null when there were none or nobody could look.</summary>
     public (string Model, int Count, DateTime LastUtc)? SystemDriveErrors { get; init; }
+    /// <summary>What hangs on a PCI Express connection of this PC.</summary>
+    public Func<PciPlace, IReadOnlyList<string>> Behind { get; init; } = _ => [];
 }
 
 /// <summary>One observed fact. Key is a localisation suffix ("inv.ev.&lt;key&gt;").</summary>
@@ -43,11 +45,11 @@ public sealed record StepOutcome(string Kind, int QuietDays, int NeededDays, int
 public static class CrashInvestigator
 {
     /// <summary>Memory contents or kernel structures were found damaged.</summary>
-    private static readonly HashSet<uint> Corruption = [0x1A, 0x4E, 0x50, 0xC5, 0x109, 0x12B, 0x139, 0x13A];
-    private static readonly HashSet<uint> DriverFaults = [0x0A, 0x1E, 0x3B, 0x3D, 0x7E, 0x7F, 0xC2, 0xC4, 0xC9, 0xD1, 0x10D, 0x133, 0x1A8];
+    private static readonly HashSet<uint> Corruption = [0x19, 0x1A, 0x4E, 0x50, 0xC5, 0x109, 0x12B, 0x139, 0x13A, 0x1C7];
+    private static readonly HashSet<uint> DriverFaults = [0x01, 0x0A, 0x18, 0x1E, 0x44, 0xBE, 0xC1, 0xCE, 0xDE, 0xFC, 0x3B, 0x3D, 0x7E, 0x7F, 0xC2, 0xC4, 0xC9, 0xD1, 0x10D, 0x133, 0x1A8];
     /// <summary>The hardware itself reported the error, or a processor stopped; what ran at that moment is a bystander.</summary>
-    private static readonly HashSet<uint> Hardware = [0x124, 0x101];
-    private static readonly HashSet<uint> GraphicsResets = [0x116, 0x117, 0x119, 0x141];
+    private static readonly HashSet<uint> Hardware = [0x124, 0x101, 0x9C];
+    private static readonly HashSet<uint> GraphicsResets = [0x116, 0x117, 0x119, 0x141, 0xEA, 0x10E, 0x113];
     private static bool GraphicsDriver(string? driver) => driver is not null && Volt.Core.Analysis.DriverDelays.KindOf(driver) == "graphics";
 
     /// <summary>0xA0 parameters documented as a checksum mismatch in the hibernation data.</summary>
@@ -56,6 +58,8 @@ public static class CrashInvestigator
     public static List<CrashSuspect> Build(IReadOnlyList<CrashInfo> crashes, CrashFacts facts)
     {
         int Count(params uint[] codes) => crashes.Count(c => codes.Contains(c.BugCheck));
+        // "Hardware error" is no name for the processor: the record tells who had reported it.
+        int Reported(params string[] kinds) => crashes.Count(c => c.Hardware is { } h && kinds.Contains(h.Kind));
         var suspects = new List<CrashSuspect>();
         void Add(string id, int score, List<CrashEvidence> evidence, List<CrashStep> steps)
         {
@@ -73,9 +77,10 @@ public static class CrashInvestigator
         {
             var damaged = crashes.Where(c => Corruption.Contains(c.BugCheck) && !CrashAnalyzer.FromMonitorQuery(c)).ToList();
             int hibernation = crashes.Count(HibernationCorruption), store = Count(0x154);
-            int score = damaged.Count * 2 + hibernation * 2 + store + (facts.TestErrors > 0 ? 6 : 0) + (scattered ? namedCrashes * 2 : 0);
+            int score = damaged.Count * 2 + hibernation * 2 + store + Reported("memory") * 4 + (facts.TestErrors > 0 ? 6 : 0) + (scattered ? namedCrashes * 2 : 0);
             var evidence = new List<CrashEvidence>();
             if (damaged.Count > 0) evidence.Add(new("corruption", damaged.Count, string.Join(", ", damaged.Select(c => CrashAnalyzer.Name(c.BugCheck)).Distinct())));
+            if (Reported("memory") is > 0 and var reported) evidence.Add(new("wheaMemory", reported));
             if (scattered) evidence.Add(new("scattered", named.Count, string.Join(", ", named.Take(4).Select(g => g.Key))));
             if (hibernation > 0) evidence.Add(new("hiberChecksum", hibernation));
             if (store > 0) evidence.Add(new("store", store));
@@ -103,6 +108,7 @@ public static class CrashInvestigator
             if (faults.Count > 0) evidence.Add(new("faults", faults.Count));
             if (sameSpot is not null) evidence.Add(new("sameSpot", sameSpot.Count(), $"{sameSpot.Key:X3}"));
             var steps = new List<CrashStep>();
+            if (Count(0xC4, 0xC9) is > 0 and var verifier) { evidence.Add(new("verifier", verifier)); steps.Add(new("drv.verifier", "", true)); }
             if (score > 0 && facts.ToolDrivers.Count > 0)
             {
                 evidence.Add(new("tools", string.Join(", ", facts.ToolDrivers)));
@@ -121,23 +127,27 @@ public static class CrashInvestigator
 
         // Storage: data that came back wrong or not at all.
         {
-            int page = Count(0x7A), hibernation = crashes.Count(HibernationCorruption), process = Count(0xEF, 0xF4), store = Count(0x154);
+            int page = Count(0x7A, 0x77), files = Count(0x24, 0x51), start = Count(0x7B), hibernation = crashes.Count(HibernationCorruption), process = Count(0xEF, 0xF4), store = Count(0x154);
             var evidence = new List<CrashEvidence>();
             if (page > 0) evidence.Add(new("inpage", page));
+            if (files > 0) evidence.Add(new("files", files));
+            if (start > 0) evidence.Add(new("bootDevice", start));
             if (hibernation > 0) evidence.Add(new("hiberDisk", hibernation));
             if (store > 0) evidence.Add(new("store", store));
             if (process > 0) evidence.Add(new("process", process));
             var steps = new List<CrashStep> { new("disk.health", "nav.disks", false) };
+            if (files > 0) steps.Add(new("disk.scan", "", true));
+            if (start > 0) steps.Add(new("disk.mode", "", true));
             int logged = 0;
             // A hint, no more: it adds to blue screens that point to a drive and accuses nothing by itself.
-            if (facts.SystemDriveErrors is { Count: >= 2 } d && page + hibernation + store + process > 0)
+            if (facts.SystemDriveErrors is { Count: >= 2 } d && page + files + start + hibernation + store + process > 0)
             {
                 evidence.Add(new("driveErrors", d.Model, d.Count, d.LastUtc));
                 steps.Insert(0, new("disk.copy", "", false));
                 logged = 2;
             }
             if (hibernation > 0 && facts.HibernationEnabled) steps.Add(new("hiber.off", "nav.space", true));
-            Add("storage", page * 4 + hibernation + store + process + logged, evidence, steps);
+            Add("storage", page * 4 + files * 2 + start * 4 + hibernation + store + process + logged, evidence, steps);
         }
 
         {
@@ -150,15 +160,34 @@ public static class CrashInvestigator
             Add("gpu", (resets + drivers.Count) * 4 + (facts.GpuTestErrors > 0 ? 6 : 0), evidence, [new("gpu.reset", "nav.overclock", true), new("gpu.driver", "nav.drivers", true), new("gpu.test", "nav.stress", false)]);
         }
         {
-            int hardware = crashes.Count(c => Hardware.Contains(c.BugCheck));
-            var evidence = new List<CrashEvidence>();
-            if (hardware > 0) evidence.Add(new("cpu", hardware));
-            if (facts.CpuTestErrors > 0) evidence.Add(new("testErrors", facts.CpuTestErrors));
-            Add("cpu", hardware * 4 + (facts.CpuTestErrors > 0 ? 6 : 0), evidence, [new("cpu.defaults", "", true), new("cpu.test", "nav.stress", false)]);
+            var broken = crashes.Where(c => c.Hardware is { Kind: "pcie" }).ToList();
+            var names = broken.Select(c => c.Hardware!.Place).OfType<PciPlace>().Distinct().SelectMany(p => facts.Behind(p)).Distinct().Take(3).ToList();
+            var evidence = new List<CrashEvidence> { new("pcie", broken.Count) };
+            if (names.Count > 0) evidence.Add(new("pcieDevice", string.Join(", ", names)));
+            Add("pcie", broken.Count * 4, evidence, [new("pcie.seat", "", true), new("pcie.speed", "", true), new("pcie.driver", "nav.drivers", true)]);
         }
         {
-            int power = Count(0x9F) + crashes.Count(c => c.BugCheck == 0xA0 && !HibernationCorruption(c));
+            // What nobody has reported by name starts with the processor too, but that is said.
+            int hardware = crashes.Count(c => Hardware.Contains(c.BugCheck) && c.Hardware is null or { Kind: "cpu" }), nameless = Reported(""), inside = Reported("cache", "core"), way = Reported("bus");
+            var evidence = new List<CrashEvidence>();
+            if (inside > 0) evidence.Add(new("cpuInside", inside));
+            if (way > 0) evidence.Add(new("cpuBus", way));
+            if (hardware > 0) evidence.Add(new("cpu", hardware));
+            if (nameless > 0) evidence.Add(new("wheaUnknown", nameless));
+            hardware += inside + way + nameless;
+            var steps = new List<CrashStep> { new("cpu.defaults", "", true), new("cpu.test", "nav.stress", false) };
+            if (way > 0) steps.Insert(1, new("mem.defaults", "", true));
+            if (facts.CpuTestErrors > 0) evidence.Add(new("testErrors", facts.CpuTestErrors));
+            Add("cpu", hardware * 4 + (facts.CpuTestErrors > 0 ? 6 : 0), evidence, steps);
+        }
+        {
+            int power = Count(0x9F, 0x14F) + crashes.Count(c => c.BugCheck == 0xA0 && !HibernationCorruption(c));
             Add("power", power * 4, [new("power", power)], [new("power.drivers", "nav.drivers", true), new("hiber.off", "nav.space", true)]);
+        }
+        {
+            int usb = Count(0xFE, 0x144), system = Count(0xC000021A);
+            Add("usb", usb * 4, [new("usb", usb)], [new("usb.unplug", "", true), new("power.drivers", "nav.drivers", true)]);
+            Add("windows", system * 4, [new("windows", system)], [new("win.repair", "", true)]);
         }
         return suspects.OrderByDescending(s => s.Score).ToList();
     }
