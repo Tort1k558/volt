@@ -205,7 +205,7 @@ public class DriveAnswersTests
     public async Task A_test_file_among_the_temporary_ones_is_found_and_only_that_is_deleted()
     {
         using var temp = new TempDir();
-        string[] foreign = ["volt-diskspeed-old.tmp", "volt-diskspeed-0123456789abcdef0123456789abcdeg.tmp", "volt-diskspeed-0123456789ABCDEF0123456789ABCDEF.tmp", "my " + Left, Left + ".bak", "volt-diskspeed-0123456789abcdef0123456789abcdef0.tmp"];
+        string[] foreign = ["volt-diskspeed-old.tmp", "volt-diskspeed-0123456789abcdef0123456789abcdeg.tmp", "volt-diskspeed-FEDCBA9876543210FEDCBA9876543210.tmp", "my " + Left, Left + ".bak", "volt-diskspeed-0123456789abcdef0123456789abcdef0.tmp"];
         foreach (string f in foreign) File.WriteAllText(Path.Combine(temp.Path, f), "mine");
         string file = Path.Combine(temp.Path, Left), running = Path.Combine(temp.Path, Left.Replace('0', '1')), inside = Directory.CreateDirectory(Path.Combine(temp.Path, "folder")).FullName;
         File.WriteAllBytes(file, new byte[5000]);
