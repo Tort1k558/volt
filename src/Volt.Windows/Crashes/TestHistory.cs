@@ -9,6 +9,8 @@ public sealed record TestRun(DateTime StartedUtc, string Json);
 /// <param name="LastPassUtc">Last test without errors that covered the memory and ran long enough to mean something.</param>
 public sealed record TestHistory(long MemoryErrors, long CpuErrors, DateTime? LastPassUtc)
 {
+    /// <summary>Starts of tests during which the PC went down.</summary>
+    public IReadOnlyList<DateTime> CutUtc { get; init; } = [];
     /// <summary>A shorter run without errors proves nothing.</summary>
     public const double MinPassSeconds = 600;
 
@@ -19,6 +21,7 @@ public sealed record TestHistory(long MemoryErrors, long CpuErrors, DateTime? La
     {
         long ram = 0, cpu = 0;
         DateTime? pass = null;
+        var down = new List<DateTime>();
         void Take(TestRun run, bool memoryTest)
         {
             if (changedUtc is { } changed && run.StartedUtc < changed) return;
@@ -32,7 +35,11 @@ public sealed record TestHistory(long MemoryErrors, long CpuErrors, DateTime? La
                 bool covered = memoryTest || r.TryGetProperty("memory", out var m) && m.ValueKind == JsonValueKind.True;
                 double seconds = memoryTest ? Number("minutes") * 60 : Number("durationSeconds");
                 // The PC went down in the middle: certainly not a pass.
-                if (errors == 0 && r.TryGetProperty("interrupted", out var cut) && cut.ValueKind == JsonValueKind.True) return;
+                if (r.TryGetProperty("interrupted", out var cut) && cut.ValueKind == JsonValueKind.True)
+                {
+                    down.Add(run.StartedUtc);
+                    if (errors == 0) return;
+                }
                 if (errors == 0) { if (covered && seconds >= MinPassSeconds && (pass is null || run.StartedUtc > pass)) pass = run.StartedUtc; }
                 else if (!covered || OnlyProcessor(r)) cpu += errors;
                 else ram += errors;
@@ -41,7 +48,7 @@ public sealed record TestHistory(long MemoryErrors, long CpuErrors, DateTime? La
         }
         foreach (var run in stress) Take(run, false);
         foreach (var run in memory) Take(run, true);
-        return new(ram, cpu, pass);
+        return new(ram, cpu, pass) { CutUtc = down };
     }
 
     private static bool OnlyProcessor(JsonElement run) =>

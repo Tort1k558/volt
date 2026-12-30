@@ -13,11 +13,21 @@ public sealed record HeatReport(double Cpu, double Gpu, double CpuLoad, double G
     /// <summary>What the processor usually has after it has rested for a while; NaN when it never did.</summary>
     public double CpuAtRest { get; init; } = double.NaN;
 
+    /// <summary>What this very processor is made for; NaN when it is not known.</summary>
+    public double CpuLimit { get; init; } = double.NaN;
+    /// <summary>Ordinary temperature of the graphics card, and the highest it is allowed to have. Its hottest point has no such limit that Windows could be asked for.</summary>
+    public double GpuCore { get; init; } = double.NaN;
+    public double GpuLimit { get; init; } = double.NaN;
+    /// <summary>So close to the limit the processor already slows down now and then.</summary>
+    private const double Near = 2;
+
     /// <summary>
-    /// restHot, hot, none, idle, warm, partly or fine. A PC without work should be cool, which says nothing about a game; when it is
+    /// restHot, hot, limit, none, idle, warm, partly or fine. "Limit" is a processor that has reached its own limit; the same 90 degrees are too
+    /// much for one and nothing special for another. A PC without work should be cool, which says nothing about a game; when it is
     /// not, the cooler does not work. "Fine" is said only when both temperatures are known.
     /// </summary>
-    public string Verdict => CpuAtRest >= 70 ? "restHot" : Cpu >= 90 || Gpu >= 100 ? "hot"
+    public string Verdict => CpuAtRest >= 70 ? "restHot" : Gpu >= 100 || GpuCore >= GpuLimit - Near || double.IsNaN(CpuLimit) && Cpu >= 90 ? "hot"
+        : Cpu >= CpuLimit - Near ? "limit"
         : double.IsNaN(Cpu) && double.IsNaN(Gpu) ? "none"
         : !(CpuLoad >= 60 || GpuLoad >= 60) ? Cpu >= 80 || Gpu >= 90 ? "warm" : "idle"
         : double.IsNaN(Cpu) || double.IsNaN(Gpu) ? "partly" : "fine";
@@ -29,7 +39,7 @@ public sealed record HeatReport(double Cpu, double Gpu, double CpuLoad, double G
         double gpu = Highest(MetricRole.GpuHotspot, HeatWindowMs);
         if (double.IsNaN(gpu)) gpu = Highest(MetricRole.GpuTemperature, HeatWindowMs);
         var t = data.FrameOffsetsMs;
-        return new(Highest(MetricRole.CpuTemperature, HeatWindowMs), gpu, Highest(MetricRole.CpuLoadTotal, LoadWindowMs), Highest(MetricRole.GpuLoad, LoadWindowMs), t.Length > 1 ? (t[^1] - t[0]) / 60_000.0 : 0) { CpuAtRest = AtRest(data, threads > 0 ? threads : Environment.ProcessorCount) };
+        return new(Highest(MetricRole.CpuTemperature, HeatWindowMs), gpu, Highest(MetricRole.CpuLoadTotal, LoadWindowMs), Highest(MetricRole.GpuLoad, LoadWindowMs), t.Length > 1 ? (t[^1] - t[0]) / 60_000.0 : 0) { GpuCore = Highest(MetricRole.GpuTemperature, HeatWindowMs), CpuAtRest = AtRest(data, threads > 0 ? threads : Environment.ProcessorCount) };
     }
 
     /// <summary>Middle temperature of the processor while neither it nor a graphics card had work. The first minutes of each rest are left out: heat needs time to go.</summary>

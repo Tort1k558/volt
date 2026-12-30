@@ -54,7 +54,7 @@ public static class HealthCheck
         Try(items => Printing(items, PrintCheck.Read()), "devices");
         Try(items => Stopped(items,
             // Off by the button or while shutting down has a reason of its own; these two have none.
-            Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power"),
+            Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power" or "hung" or "heat"),
             Crashes.CrashAnalyzer.Read(30).Count,
             Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")), "crashes");
         Try(items => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");

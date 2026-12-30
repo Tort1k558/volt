@@ -29,6 +29,14 @@ def write(name, rows):
                 print(json.dumps(fields, ensure_ascii=False, separators=(",", ":")), file=out)
 
 
+def limit(*told):
+    """Highest temperature the maker allows inside of the processor. Only a single plain number; several (one per socket) are no answer."""
+    for value in told:
+        if match := re.fullmatch(r"(\d+)(?:\.\d+)?\s*°?\s*C?", clean(value)):
+            return match[1] if 60 <= int(match[1]) <= 115 else None
+    return None
+
+
 def cpus():
     amd = data("amd-cpus.csv", "58e1c1f65f2cfd9a4077ba8cc2b9bbc5c2826913410afd840e261d32d9d27683")
     intel = data("intel-cpus.csv", "516e0c96474cd5731c00ea7b0f416f8914c034eedff2f11b75d706233f45cf7a")
@@ -37,13 +45,16 @@ def cpus():
                    socket=x["CPU Socket"], base=x["Base Clock"], boost=x["Max. Boost Clock"].replace("Up to ", ""),
                    tdp=x["Default TDP"], memory=x["System Memory Specification"], channels=x["Memory Channels"],
                    pcie=x["PCI Express® Version"] if "PCI Express® Version" in x else x.get("PCI Express\ufffd Version"),
-                   graphics=x["Graphics Model"])
+                   graphics=x["Graphics Model"],
+                   # Before Ryzen the number means something else than what the sensors of these processors tell.
+                   limit=limit(x["Max. Operating Temperature (Tjmax)"]) if re.search("Ryzen|EPYC|Threadripper", x["Name"]) else None)
     for x in csv.DictReader(intel.splitlines()):
         yield dict(name=x["CpuName"], vendor="Intel", code=x["Code Name"].replace("Products formerly ", ""),
                    process=x["CPU Lithography"] or x["Lithography"], socket=x["Sockets Supported"],
                    base=x["Processor Base Frequency"] or x["Performance-core Base Frequency"],
                    boost=x["Max Turbo Frequency"], tdp=x["TDP"], pbp=x["Processor Base Power"], mtp=x["Maximum Turbo Power"],
-                   memory=x.get("Memory Types"), channels=x.get("Max # of Memory Channels"), pcie=x.get("PCI Express Revision"))
+                   memory=x.get("Memory Types"), channels=x.get("Max # of Memory Channels"), pcie=x.get("PCI Express Revision"),
+                   limit=limit(x["TJUNCTION"], x["Max Operating Temperature"]))
 
 
 def gpus():

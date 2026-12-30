@@ -112,16 +112,37 @@ public class AppCrashTests
         Assert.Equal(kind == "net.other", Volt.Desktop.ViewModels.CrashesViewModel.MeaningOf(new("a.exe", "x", 1, DateTime.UtcNow, kind, Net: error)).Contains("InvalidOperationException", StringComparison.Ordinal));
     }
 
+    private static AppCrash Hit(string app, string module, string place, string code = "c0000005", bool own = false) => new(DateTime.UtcNow, app, module, code) { Place = place, OwnBuild = own };
+
+    /// <summary>Four programs, each time in another place: that is how damaged memory looks (superuser.com/questions/1541714).</summary>
+    private static readonly AppCrash[] Damaged = [Hit("chrome.exe", "chrome.dll", "1a20"), Hit("chrome.exe", "ntdll.dll", "77f0"), Hit("Game.exe", "Game.exe", "9911"), Hit("explorer.exe", "ntdll.dll", "c0000374", "c0000374"), Hit("steam.exe", "tier0_s64.dll", "31b0")];
+
     [Fact]
-    public void Four_programs_without_anything_in_common_lead_to_the_memory_test()
+    public void Damaged_data_in_unrelated_programs_leads_to_the_memory_test()
     {
-        AppCrashGroup G(string app, string module, string kind = "app") => new(app, module, 1, DateTime.UtcNow, kind);
-        AppCrashGroup[] three = [G("a.exe", "a.dll"), G("b.exe", "ntdll.dll", "system"), G("c.exe", "c.dll", "heap")];
-        Assert.Empty(AppCrashes.Unrelated(three));
-        Assert.Equal(4, AppCrashes.Unrelated([.. three, G("d.exe", "d.dll")]).Count);
-        Assert.Empty(AppCrashes.Unrelated([.. three, G("d.exe", "ntdll.dll", "system")])); // three places only
-        Assert.Empty(AppCrashes.Unrelated([.. three, G("d.exe", "nvwgf2umx.dll", "gpu"), G("e.exe", "RTSSHooks64.dll", "stranger")])); // these have a reason
+        Assert.Equal(4, AppCrashes.Unrelated(Damaged).Count);
+        Assert.Empty(AppCrashes.Unrelated(Damaged[..4])); // three programs
+        Assert.Empty(AppCrashes.Unrelated(Damaged[1..])); // each only once: that may be four faults
+        // One of them crashes in the same place again: that is a fault in the program.
+        Assert.Empty(AppCrashes.Unrelated([.. Damaged, Hit("steam.exe", "tier0_s64.dll", "31b0")]));
     }
+
+    /// <summary>The rule before counted all of these: programs being written, the hosts that run them, and one that stops itself.</summary>
+    [Fact]
+    public void The_pc_of_a_developer_is_left_alone()
+    {
+        AppCrash[] developer = [Hit("MyTool.exe", "MyTool.exe", "1010", own: true), Hit("MyTool.exe", "MyTool.exe", "2020", own: true), Hit("parser.exe", "ucrtbase.dll", "3030", own: true), Hit("node.exe", "addon.node", "44"), Hit("node.exe", "node.exe", "45"),
+            Hit("python.exe", "torch_cpu.dll", "55"), Hit("testhost.exe", "coreclr.dll", "66"), Hit("devenv.exe", "ntdll.dll", "77"), Hit("script.exe", "Qt6Gui.dll", "5b9a0"), Hit("script.exe", "Qt6Gui.dll", "5b9a0"), Hit("app.exe", "KERNELBASE.dll", "88", "80000003")];
+        Assert.Empty(AppCrashes.Unrelated(developer));
+        Assert.True(developer.Where(c => AppCrashes.KindOf(c) is "app" or "system").Select(c => c.App).Distinct().Count() >= 4); // what sufficed before
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\Anna\source\repos\Tool\bin\Debug\net10.0\Tool.exe", true)]
+    [InlineData(@"D:\work\parser\target\release\parser.exe", true)]
+    [InlineData(@"C:\Program Files\Steam\steam.exe", false)]
+    [InlineData(@"C:\Games\Release.exe", false)]
+    public void Programs_being_written_are_known_by_their_folder(string path, bool own) => Assert.Equal(own, AppCrashes.Built(path));
 
     /// <summary>"Windows Explorer not responding" (superuser.com/questions/1826711): Windows notes every case, and nobody showed them.</summary>
     [Fact]

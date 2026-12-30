@@ -119,6 +119,7 @@ public sealed class HealthViewModel : PageViewModel
         try
         {
             var hub = Services.Hub;
+            double? limit = Main.SensorsReady ? (await Services.LimitsAsync()).Cpu : null;
             var live = hub.Live.Snapshot();
             var extra = new List<HealthItem>();
             for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
@@ -128,7 +129,7 @@ public sealed class HealthViewModel : PageViewModel
                 string device = hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey;
                 if (v.Status != SampleStatus.Ok) continue;
                 string t = v.Value.ToString("0", CultureInfo.InvariantCulture);
-                if (m.Role == MetricRole.CpuTemperature && v.Value >= 85) extra.Add(new("temperature", "temp.cpuHigh", HealthLevel.Warning, t));
+                if (m.Role == MetricRole.CpuTemperature && HotNow(v.Value, limit) is { } hot) extra.Add(hot);
                 if (m.Role == MetricRole.DiskTemperature)
                 {
                     double own = double.NaN;
@@ -166,6 +167,14 @@ public sealed class HealthViewModel : PageViewModel
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             Raise(nameof(Empty));
         }
+    }
+
+    /// <summary>85 °C are little for one processor and too much for another. Five degrees before its own limit it is worth a word.</summary>
+    internal static HealthItem? HotNow(double celsius, double? limit)
+    {
+        string t = celsius.ToString("0", CultureInfo.InvariantCulture);
+        if (limit is { } l) return celsius >= l - 5 ? new("temperature", "temp.cpuLimit", HealthLevel.Warning, t, l.ToString("0", CultureInfo.InvariantCulture)) : null;
+        return celsius >= 85 ? new("temperature", "temp.cpuHigh", HealthLevel.Warning, t) : null;
     }
 
     private void Fill()
