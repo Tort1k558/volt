@@ -2173,7 +2173,7 @@
   "crash.since": "С {0}: раньше журнал Windows не хранит.",
   "crash.sinceYear": "За последний год",
   "crash.log.summary": "{0}, последний {1}",
-  "opt.showSettled": "Показать уже настроенное: {0}",
+  "opt.showSettled": "Уже настроено: {0}",
   "space.text.pagefile.short": "Не уменьшайте: Windows здесь уже не хватало памяти, раз: {0}. В такие моменты закрываются игры.",
   "space.caches.title": "Кеши пакетов:",
   "space.caches": "{0} · {1}",

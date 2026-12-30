@@ -12,6 +12,7 @@ public sealed class AutoGrid : UniformGrid
     protected override Size MeasureOverride(Size constraint)
     {
         int columns = double.IsInfinity(constraint.Width) ? MaxColumns : Math.Clamp((int)(constraint.Width / MinColumnWidth), 1, MaxColumns);
+        while (columns > 1 && InternalChildren.Count % columns != 0) columns--; // no single card left over in the last row
         if (Columns != columns) Columns = columns;
         return base.MeasureOverride(constraint);
     }

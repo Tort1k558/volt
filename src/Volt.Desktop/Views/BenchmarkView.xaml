@@ -64,7 +64,7 @@
                             <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
                                 <TextBlock Text="{i:T bench.score.overall}" Style="{StaticResource Muted}"/>
                                 <TextBlock Text="{Binding ScoreOverall}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="44" FontWeight="SemiBold" Foreground="{DynamicResource Line0Brush}"/>
-                                <TextBlock Text="{Binding ReportInfo}" Style="{StaticResource Muted}" FontSize="12" MaxWidth="260"/>
+                                <TextBlock Text="{Binding ReportInfo}" Style="{StaticResource Muted}" FontSize="12" MaxWidth="260" HorizontalAlignment="Left"/>
                             </StackPanel>
                         </c:SideBySide>
                     </Border>

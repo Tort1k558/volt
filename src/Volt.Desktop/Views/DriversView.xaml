@@ -75,7 +75,7 @@
                   GridLinesVisibility="Horizontal" SelectionMode="Single" CanUserAddRows="False"
                   AutomationProperties.Name="{i:T nav.drivers}">
             <DataGrid.Columns>
-                <DataGridTextColumn Binding="{Binding Symbol}" Width="36">
+                <DataGridTextColumn Binding="{Binding Symbol}" Width="36" MinWidth="36">
                     <DataGridTextColumn.ElementStyle>
                         <Style TargetType="TextBlock">
                             <Setter Property="HorizontalAlignment" Value="Center"/>

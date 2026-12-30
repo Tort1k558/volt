@@ -68,6 +68,10 @@ public class InterfaceTests
             grid.Measure(new Size(width, double.PositiveInfinity));
             Assert.Equal(columns, grid.Columns);
         }
+        var four = new AutoGrid { MinColumnWidth = 140, MaxColumns = 4 };
+        for (int i = 0; i < 4; i++) four.Children.Add(new Border { Height = 10 });
+        four.Measure(new Size(480, double.PositiveInfinity));
+        Assert.Equal(2, four.Columns); // three would leave the fourth alone in its row
     });
 
     [Fact]

@@ -47,7 +47,7 @@
             <Setter Property="Margin" Value="10,0"/>
         </Style>
     </UserControl.Resources>
-    <DockPanel Margin="24,16,20,16">
+    <DockPanel Margin="{StaticResource HostedPageMargin}">
         <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,12">
             <TextBlock Text="{i:T nav.sensors}" Style="{StaticResource PageTitle}" Margin="0,0,16,0"/>
             <TextBlock Text="{Binding Counts}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
