@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Home, "Nobody hears me": finds where your voice gets lost: privacy settings, a muted, disabled or wrong microphone, or a program that listens to another one. Volt listens for five seconds, looks at the loudness only and stores nothing.
+- Internet trouble: names a proxy that no longer answers, often left behind by a VPN. Before, Volt could call such a connection fine.
+- All checks: a Windows update that fails again and again, with the cause when its error code has a known one.
+
 ### Fixed
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
 - Recovery by content: music in an MP4 container that is marked like a film is called ".m4a" and listed as music.
