@@ -57,6 +57,9 @@
             <c:SettingRow Glyph="&#xE8BB;" Title="{i:T settings.closeToTray}" IsEnabled="{Binding TrayIcon}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CloseToTray}" AutomationProperties.Name="{i:T settings.closeToTray}"/>
             </c:SettingRow>
+            <c:SettingRow Glyph="&#xE80A;" Title="{i:T settings.panelInTray}" Description="{i:T settings.panelInTray.text}" IsEnabled="{Binding TrayIcon}">
+                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PanelInTray}" AutomationProperties.Name="{i:T settings.panelInTray}"/>
+            </c:SettingRow>
 
             <!-- Alerts -->
             <TextBlock Text="{i:T settings.section.alerts}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>

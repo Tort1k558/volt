@@ -107,6 +107,9 @@
                         <TextBlock Text="{Binding Scale, StringFormat=\{0:0.0\}×}" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                     </StackPanel>
                 </c:SettingRow>
+                <c:SettingRow Glyph="&#xE7F8;" Title="{i:T overlay.grows}" Description="{i:T overlay.grows.text}">
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Grows}" AutomationProperties.Name="{i:T overlay.grows}"/>
+                </c:SettingRow>
                 <c:SettingRow Glyph="&#xE793;" Title="{i:T overlay.opacity}">
                     <StackPanel Orientation="Horizontal">
                         <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding Opacity}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T overlay.opacity}"/>

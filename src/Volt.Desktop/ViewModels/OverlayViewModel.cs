@@ -121,7 +121,9 @@ public sealed class OverlayViewModel : PageViewModel
     public string[] Corners => [Loc.T("overlay.corner.0"), Loc.T("overlay.corner.1"), Loc.T("overlay.corner.2"), Loc.T("overlay.corner.3")];
     /// <summary>0 = lines below each other, 1 = everything in one line.</summary>
     public int Shape { get => S.OverlayOneLine ? 1 : 0; set { if (value < 0) return; S.OverlayOneLine = value == 1; Save(); Raise(); } }
-    public double Scale { get => S.OverlayScale; set { S.OverlayScale = Math.Round(value, 1); Save(); Raise(); } }
+    // Moving the slider must not switch the growing off behind the back of the user.
+    public double Scale { get => S.OverlayScale; set { S.OverlayAutoSize = S.OverlayGrows; S.OverlayScale = Math.Round(value, 1); Save(); Raise(); } }
+    public bool Grows { get => S.OverlayGrows; set { S.OverlayAutoSize = value; Save(); Raise(); } }
     public double Opacity { get => S.OverlayOpacity; set { S.OverlayOpacity = Math.Round(value, 2); Save(); Raise(); } }
     public bool Colors { get => S.OverlayColors; set { S.OverlayColors = value; Save(); Raise(); } }
     public bool OnGame { get => S.OverlayOnGame; set { S.OverlayOnGame = value; Save(); Main.ApplyGameWatcher(); Raise(); } }

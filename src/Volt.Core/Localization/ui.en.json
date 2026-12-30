@@ -835,11 +835,7 @@
   "community.shared": "The issue page is open in your browser; the result is also in the clipboard.",
   "panel.title": "Panel",
   "panel.open": "Panel",
-  "panel.hint": "Large tiles for a second monitor. Double-click: full screen; Esc: exit full screen.",
-  "panel.cpuTemp": "CPU temperature",
-  "panel.cpuClock": "CPU clock",
-  "panel.gpuTemp": "GPU temperature",
-  "panel.gpuPower": "GPU power",
+  "panel.hint": "Large tiles for a second monitor or a screen in the case. Double-click: full screen; Esc: back. It comes back with Volt where it was.",
   "nav.optimization": "Windows settings",
   "opt.subtitle": "Select what you want and press \"Apply selected\". Windows changes only after you confirm.",
   "opt.needsAdmin": "Some settings require administrator privileges.",
@@ -3311,6 +3307,10 @@
   "health.disk.retried.alike.title": "One of the equal drives {0} does not always answer: Windows had to ask again {1} times",
   "health.disk.retried.alike.detail": "In 30 days, last on {2}. While Windows waits for the drive, the PC may freeze for some seconds.",
   "health.disk.retried.alike.advice": "Volt cannot tell which of the equal drives it was. Back up all of them until that is clear. A SATA drive: try another cable and another port, that is the usual cause. An M.2 drive: seat it anew and look for new firmware on the page of its maker. If it goes on, replace the drive.",
+  "overlay.covered": "{0} has the screen for itself, so no overlay can be seen in it. Choose \"borderless\" in its graphics settings. Recording works anyway.",
+  "overlay.moved": "{0} covers its monitor, so the overlay is here",
+  "overlay.grows": "Larger on monitors with more pixels",
+  "overlay.grows.text": "At 1440p and 4K the overlay takes the same share of the picture as at 1080p.",
   "ds.lost": "The connection to the drive was lost in the middle, so there is no result. It was pulled out, has a loose contact, or the PC slept. Connect it again and repeat; if it happens without anybody touching it, try another port and cable first.",
   "ds.size.left": "A check that was cut off has left its marks here: {0}. They are of no use and take the room of your files.",
   "ds.size.clean": "Delete the marks",
@@ -3435,5 +3435,8 @@
   "bench.why.windows": "Windows {1}, before {0}.",
   "bench.why.runtime": "This Volt calculates with {1}, before {0}. Small differences can come from that alone.",
   "bench.why.unknown": "Volt found nothing that has changed. Restart the PC, open nothing else and measure again.",
-  "gpu.lost.careful": "Fill in more careful values"
+  "gpu.lost.careful": "Fill in more careful values",
+  "panel.failed": "The panel could not be opened: {0}",
+  "settings.panelInTray": "Open the panel also when Volt starts in the tray",
+  "settings.panelInTray.text": "For a screen that shows nothing else. The panel must have been open when Volt ended."
 }

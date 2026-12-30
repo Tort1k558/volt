@@ -308,6 +308,75 @@ if (!reportOnly)
                     if (p == "overview" && e.Args.Contains("--snapshot-nosound")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("sound", "")); await Task.Delay(5000); }
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }
                         if (e.Args.Contains("--snapshot-memorylow")) { _services.MemoryLow = true; _services.Notice = (Infrastructure.Loc.F("overlay.gpuHeld", "python", "7.9"), DateTime.UtcNow.AddMinutes(5)); await Task.Delay(700); }
+                        // "--snapshot-panelstart=<left,top,right,bottom>": the panel as at the start, with a second monitor at this place; what came of it goes into panel.txt.
+                        if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-panelstart=", StringComparison.Ordinal))?["--snapshot-panelstart=".Length..] is { } area)
+                        {
+                            var screens = Views.PanelWindow.Monitors().Where(m => m.First).ToList();
+                            var n = area.Split(',').Select(int.Parse).ToArray();
+                            Services.PixelRect second = new(n[0], n[1], n[2], n[3]), place = new(n[0] + 10, n[1] + 10, n[0] + 410, n[1] + 310);
+                            // As the second one it comes first, for a check on a PC with a single monitor.
+                            _main.PanelMonitors = () => [(second, second, false), .. screens];
+                            var said = new List<string>();
+                            Views.PanelWindow? Panel() => Windows.OfType<Views.PanelWindow>().FirstOrDefault();
+                            async Task Try(string what, bool full, bool tray, bool wanted, Services.PixelRect at)
+                            {
+                                (settings.PanelOpen, settings.PanelFull, settings.PanelInTray, settings.PanelPlace, _main.StartedInTray) = (true, full, wanted, Services.PanelLayout.Text(at), tray);
+                                var before = Views.PanelWindow.Front();
+                                _main.PanelAtStart();
+                                await Task.Delay(1500);
+                                var panel = Panel();
+                                said.Add($"{what}: {(panel is null ? "closed" : Services.PanelLayout.Text(panel.Here()))}, focus {(before == Views.PanelWindow.Front() && panel is not { IsActive: true } ? "kept" : "taken")}, open {settings.PanelOpen}");
+                                if (e.Args.Contains("--snapshot-panelstay")) await Task.Delay(8000);
+                                panel?.Close();
+                            }
+                            await Try("full on the second", true, false, false, place);
+                            await Try("window on the second", false, false, false, place);
+                            if (!e.Args.Contains("--snapshot-panelstay"))
+                            {
+                                await Try("in the tray", true, true, false, place);
+                                await Try("in the tray, wanted", true, true, true, place);
+                                await Try("its monitor is off", true, false, false, new(-60_000, 0, -59_000, 500));
+                                _main.PanelMonitors = () => [(second, second, true)];
+                                await Try("full on the only one", true, false, false, place);
+                                _main.MakePanel = () => throw new InvalidOperationException("asked for");
+                                await Try("it cannot be opened", true, false, false, place);
+                                said.Add($"told: {_main.Banner}");
+                            }
+                            File.WriteAllLines(Path.Combine(snapshotDir, "panel.txt"), said);
+                        }
+                        // "--snapshot-look": the overlay on a bright and a dark picture at usual resolutions, and the panel on screens of any shape.
+                        if (e.Args.Contains("--snapshot-look"))
+                        {
+                            foreach (var (tall, scaling) in new[] { (1080, 1.0), (1440, 1.0), (2160, 1.0), (2160, 1.5) })
+                                foreach (double opacity in new[] { 0.67, 0 })
+                                {
+                                    settings.OverlayOpacity = opacity;
+                                    var both = new System.Windows.Controls.Grid();
+                                    foreach (bool bright in new[] { true, false })
+                                    {
+                                        var panel = new Controls.OverlayPanel(_services, preview: true) { Margin = new Thickness(12 * scaling) };
+                                        panel.Enlarge(Services.OverlayPlace.AutoSize(new(0, 0, tall * 16 / 9, tall), scaling));
+                                        panel.Apply();
+                                        if (scaling != 1) panel.LayoutTransform = new System.Windows.Media.ScaleTransform(scaling * ((System.Windows.Media.ScaleTransform)panel.LayoutTransform).ScaleX, scaling * ((System.Windows.Media.ScaleTransform)panel.LayoutTransform).ScaleY);
+                                        System.Windows.Controls.Grid.SetColumn(panel, bright ? 0 : 1);
+                                        both.ColumnDefinitions.Add(new());
+                                        var back = new System.Windows.Controls.Border { Background = bright ? new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Colors.White, System.Windows.Media.Color.FromRgb(190, 225, 250), 60) : new System.Windows.Media.LinearGradientBrush(System.Windows.Media.Color.FromRgb(8, 10, 14), System.Windows.Media.Color.FromRgb(40, 34, 30), 60) };
+                                        System.Windows.Controls.Grid.SetColumn(back, bright ? 0 : 1);
+                                        both.Children.Add(back);
+                                        both.Children.Add(panel);
+                                    }
+                                    Services.Snapshot.Render(both, System.Windows.Media.Brushes.Black, tall * 16 / 9, tall, Path.Combine(snapshotDir, $"look-{tall}-{scaling * 100:0}-{opacity * 100:0}.png"));
+                                }
+                            foreach (var (w, h, game, poor) in new[] { (900, 520, true, false), (1920, 1080, true, false), (1920, 480, true, false), (480, 320, false, false), (480, 1920, true, false), (1280, 800, false, true) })
+                            {
+                                var panel = new Views.PanelWindow(_services);
+                                var content = (FrameworkElement)panel.Content;
+                                panel.Content = null;
+                                panel.ShowExample(game, poor);
+                                panel.Fit(w - 12, h - 12);
+                                for (int again = 0; again < 2; again++) { Services.Snapshot.Render(content, panel.Background, w, h, Path.Combine(snapshotDir, $"panel-{w}x{h}.png")); panel.Refresh(); } // the bars need the width of their tiles
+                            }
+                        }
                         // "--snapshot-overlay": the overlay in every corner, fully transparent; its places go into overlay.txt.
                         if (e.Args.Contains("--snapshot-overlay"))
                         {
@@ -521,6 +590,7 @@ if (!reportOnly)
             listener.Start();
         }
         if (_elevationDeclined) _main.ShowBanner(Loc.T("admin.declined"), false, Loc.T("admin.declined.never"), () => _main.Settings.AlwaysAdmin = false);
+        _main.StartedInTray = minimized;
         var sensors = _main.StartSensorsAsync();
         // "--report=<file>" writes the PC report after sensors start and exits (for scripts and support).
         if (e.Args.FirstOrDefault(a => a.StartsWith("--report=", StringComparison.Ordinal)) is { } reportArg)

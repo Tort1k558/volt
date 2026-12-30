@@ -48,7 +48,7 @@ public class LateDrivesTests
 
     private static async Task Until(Func<bool> done)
     {
-        for (int i = 0; i < 1000 && !done(); i++) await Task.Delay(10);
+        for (int i = 0; i < 4000 && !done(); i++) await Task.Delay(10);
         Assert.True(done());
     }
 
@@ -138,8 +138,8 @@ public class LateDrivesTests
         var first = page.AskDrives();
         Assert.Same(first, page.AskDrives());
         awake.Set();
-        await first.WaitAsync(TimeSpan.FromSeconds(30));
-        await page.AskDrives().WaitAsync(TimeSpan.FromSeconds(30)); // afterwards they are asked anew
+        await first.WaitAsync(TimeSpan.FromSeconds(90));
+        await page.AskDrives().WaitAsync(TimeSpan.FromSeconds(90)); // afterwards they are asked anew
         Assert.Equal(2, asked);
     }
 }

@@ -4,14 +4,6 @@ namespace Volt.Tests;
 
 public class SilenceWatchTests
 {
-    /// <summary>Reads a file into which the stand-in may be writing at this moment; neither of the two may lock the other out.</summary>
-    private static string ReadBeside(string path)
-    {
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(file);
-        return reader.ReadToEnd();
-    }
-
     [Fact]
     public void Silence_is_tried_the_other_way_and_taken_back_when_that_does_not_help()
     {
@@ -38,59 +30,43 @@ public class SilenceWatchTests
         Assert.False(w.Switch(10, false)); // and it gets its time again
     }
 
+    private const string Header = "echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime", Sleep = "ping -n 90 127.0.0.1 >nul";
+
     /// <summary>A stand-in for PresentMon that, as on Windows 11 26H2, only speaks when it need not follow frames to the screen.</summary>
     [Theory]
-    [InlineData("--no_track_display", true)]
-    [InlineData("--output_stdout", false)]
-    public async Task Frames_arrive_although_presentmon_is_silent_at_first(string speaksWith, bool plain)
+    [InlineData("if defined plain", true)]
+    [InlineData("if not defined deaf", false)]
+    public async Task Frames_arrive_although_presentmon_is_silent_at_first(string speaksWhen, bool plain)
     {
-        string work = Path.Combine(Path.GetTempPath(), "volt-silent-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(work);
-        try
-        {
-            string script = Path.Combine(work, "pm.cmd");
-            File.WriteAllText(script, $"""
-                @echo off
-                echo %* | find "--terminate_existing_session" >nul && exit /b 0
-                echo %* | find "{speaksWith}" >nul && (echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime& echo game.exe,42,1000.5,16.6)
-                ping -n 60 127.0.0.1 >nul
-                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-            using var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 10 };
-            var frame = new TaskCompletionSource<PresentFrame>();
-            capture.FrameReceived += f => frame.TrySetResult(f);
-            Assert.True(capture.Start());
-            Assert.Equal(42, (await frame.Task.WaitAsync(TimeSpan.FromSeconds(60))).ProcessId);
-            // A frame that comes in the moment of switching takes the switch back, which needs a moment itself.
-            for (int i = 0; i < 100 && capture.Plain != plain; i++) await Task.Delay(100);
-            Assert.Equal(plain, capture.Plain);
-        }
-        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+        using var pm = new StandIn($"""
+            {Header}
+            {speaksWhen} echo game.exe,42,1000.5,16.6
+            {Sleep}
+            """);
+        using var capture = pm.Capture(speed: 5);
+        int program = 0;
+        capture.FrameReceived += f => Volatile.Write(ref program, f.ProcessId);
+        Assert.True(capture.Start());
+        await StandIn.Until(() => Volatile.Read(ref program) == 42, "no frame has come");
+        // A frame that comes in the moment of switching takes the switch back, which needs a moment itself.
+        await StandIn.Until(() => capture.Plain == plain, "it follows frames in the wrong way");
     }
 
     /// <summary>Seen on a server: the real PresentMon tells of the window of Volt and of no game until it need not follow frames to the screen.</summary>
     [Fact]
     public async Task The_window_of_volt_is_no_sign_that_games_are_heard()
     {
-        string work = Path.Combine(Path.GetTempPath(), "volt-own-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(work);
-        try
-        {
-            string script = Path.Combine(work, "pm.cmd");
-            File.WriteAllText(script, $"""
-                @echo off
-                echo %* | find "--terminate_existing_session" >nul && exit /b 0
-                echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime
-                echo Volt.exe,{Environment.ProcessId},1000.5,16.6
-                echo %* | find "--no_track_display" >nul && echo game.exe,42,1000.5,16.6
-                ping -n 60 127.0.0.1 >nul
-                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-            using var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 10 };
-            var game = new TaskCompletionSource();
-            capture.FrameReceived += f => { if (f.ProcessId == 42) game.TrySetResult(); };
-            Assert.True(capture.Start());
-            await game.Task.WaitAsync(TimeSpan.FromSeconds(30));
-        }
-        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+        using var pm = new StandIn($"""
+            {Header}
+            echo Volt.exe,{Environment.ProcessId},1000.5,16.6
+            if defined plain echo game.exe,42,1000.5,16.6
+            {Sleep}
+            """);
+        using var capture = pm.Capture(speed: 5);
+        int games = 0;
+        capture.FrameReceived += f => { if (f.ProcessId == 42) Interlocked.Increment(ref games); };
+        Assert.True(capture.Start());
+        await StandIn.Until(() => Volatile.Read(ref games) > 0, "the game is never heard");
     }
 
     /// <summary>
@@ -102,39 +78,33 @@ public class SilenceWatchTests
     [InlineData(true)]
     public async Task A_game_that_comes_late_does_not_lose_the_time_of_the_graphics_card(bool broken)
     {
-        string work = Path.Combine(Path.GetTempPath(), "volt-late-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(work);
-        try
-        {
-            string script = Path.Combine(work, "pm.cmd"), game = Path.Combine(work, "game.txt"), starts = Path.Combine(work, "starts.txt");
-            File.WriteAllText(script, $"""
-                @echo off
-                echo %* | find "--terminate_existing_session" >nul && exit /b 0
-                echo %*>>"{starts}"
-                set deaf={(broken ? "1" : "")}
-                echo %* | find "--no_track_display" >nul && set deaf=
-                echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime
-                :next
-                echo Volt.exe,{Environment.ProcessId},1000.5,16.6
-                if exist "{game}" if not defined deaf echo game.exe,42,1000.5,16.6
-                ping -n 2 127.0.0.1 >nul
-                goto next
-                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-            using (var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 5 })
-            {
-                var heard = new TaskCompletionSource();
-                capture.FrameReceived += f => { if (f.ProcessId == 42) heard.TrySetResult(); };
-                Assert.True(capture.Start());
-                // The game begins while PresentMon does not follow frames to the screen.
-                for (int i = 0; i < 300 && !(File.Exists(starts) && ReadBeside(starts).Contains("--no_track_display", StringComparison.Ordinal)); i++) await Task.Delay(100);
-                File.WriteAllText(game, "");
-                await heard.Task.WaitAsync(TimeSpan.FromSeconds(60));
-                await Task.Delay(20_000); // 100 seconds of its time
-                Assert.Equal(broken, capture.Plain);
-            }
-            Assert.Equal(broken ? 4 : 3, File.ReadAllLines(starts).Length);
-        }
-        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+        string game = "";
+        using var pm = new StandIn($"""
+            set deaf={(broken ? "1" : "")}
+            if defined plain set deaf=
+            {Header}
+            :next
+            echo Volt.exe,{Environment.ProcessId},1000.5,16.6
+            if exist "%~dp0game.txt" if not defined deaf echo game.exe,42,1000.5,16.6
+            ping -n 2 127.0.0.1 >nul
+            goto next
+            """);
+        game = pm.File("game.txt");
+        using var capture = pm.Capture(speed: 3);
+        int games = 0;
+        capture.FrameReceived += f => { if (f.ProcessId == 42) Interlocked.Increment(ref games); };
+        Assert.True(capture.Start());
+        // The game begins while PresentMon does not follow frames to the screen.
+        await StandIn.Until(() => pm.Launches() is [.., var last] && last.Contains("--no_track_display", StringComparison.Ordinal), "it is never tried without");
+        File.WriteAllText(game, "");
+        int expected = broken ? 4 : 3; // fully, without, fully again; and without for good where that was in vain
+        await StandIn.Until(() => pm.Launches().Length >= expected, "it was not started often enough");
+        await StandIn.Until(() => { int before = Volatile.Read(ref games); return before > 0 && capture.Plain == broken; }, "the game is not heard in the right way");
+        int heard = Volatile.Read(ref games);
+        await StandIn.Until(() => Volatile.Read(ref games) >= heard + 3, "it has stopped speaking");
+        await Task.Delay(15_000); // 45 seconds of its time: looked at every three, silence counts after fifteen
+        Assert.Equal(broken, capture.Plain);
+        Assert.Equal(expected, pm.Launches().Length);
     }
 
     [Fact]
@@ -157,71 +127,80 @@ public class SilenceWatchTests
     [Fact]
     public async Task Presentmon_that_has_gone_silent_is_started_anew()
     {
-        string work = Path.Combine(Path.GetTempPath(), "volt-stalled-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(work);
-        try
+        using var pm = new StandIn($"""
+            {Header}
+            echo game.exe,42,1000.5,16.6
+            {Sleep}
+            """);
+        int frames = 0;
+        using (var capture = pm.Capture(speed: 10))
         {
-            string script = Path.Combine(work, "pm.cmd"), starts = Path.Combine(work, "starts.txt");
-            File.WriteAllText(script, $"""
-                @echo off
-                echo %* | find "--terminate_existing_session" >nul && exit /b 0
-                echo %*>>"{starts}"
-                (echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime& echo game.exe,42,1000.5,16.6)
-                ping -n 60 127.0.0.1 >nul
-                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-            int frames = 0;
-            using (var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 10 })
-            {
-                capture.FrameReceived += _ => Interlocked.Increment(ref frames);
-                Assert.True(capture.Start());
-                for (int i = 0; i < 300 && Volatile.Read(ref frames) < 2; i++) await Task.Delay(100);
-                Assert.False(capture.Plain);
-            }
-            Assert.True(frames >= 2);
-            Assert.All(File.ReadAllLines(starts), l => Assert.DoesNotContain("--no_track_display", l));
+            capture.FrameReceived += _ => Interlocked.Increment(ref frames);
+            Assert.True(capture.Start());
+            await StandIn.Until(() => Volatile.Read(ref frames) >= 2, "it was not started anew");
+            Assert.False(capture.Plain);
         }
-        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+        Assert.All(pm.Launches(), l => Assert.DoesNotContain("--no_track_display", l));
     }
 
-    /// <summary>A stand-in that ends by itself, as PresentMon does when it crashes: it counts its starts and may tell of a frame before.</summary>
-    private static async Task<(int Starts, List<int> Programs)> EndsByItself(bool speaks, double seconds)
-    {
-        string work = Path.Combine(Path.GetTempPath(), "volt-ending-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(work);
-        try
-        {
-            string script = Path.Combine(work, "pm.cmd"), starts = Path.Combine(work, "starts.txt");
-            File.WriteAllText(script, $"""
-                @echo off
-                echo %* | find "--terminate_existing_session" >nul && exit /b 0
-                echo start>>"{starts}"
-                {(speaks ? "(echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime& echo game.exe,42,1000.5,16.6)" : "rem silent")}
-                exit /b 5
-                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-            var programs = new List<int>();
-            using (var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 10 })
-            {
-                capture.FrameReceived += f => { lock (programs) programs.Add(f.ProcessId); };
-                Assert.True(capture.Start());
-                await Task.Delay(TimeSpan.FromSeconds(seconds));
-            }
-            return (File.ReadAllLines(starts).Length, programs);
-        }
-        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
-    }
+    /// <summary>A stand-in that ends by itself, as PresentMon does when it crashes, and may tell of a frame before.</summary>
+    private static StandIn Ending(bool speaks) => new($"""
+        {(speaks ? Header : "rem silent")}
+        {(speaks ? "echo game.exe,42,1000.5,16.6" : "rem silent")}
+        exit /b 5
+        """);
 
     [Fact]
     public async Task Presentmon_is_started_anew_when_it_has_ended_during_a_game()
     {
-        var (starts, programs) = await EndsByItself(speaks: true, seconds: 14); // 140 seconds of its time
-        Assert.InRange(starts, 2, 6); // again, but not all the time
-        Assert.InRange(programs.Count, 2, starts);
+        using var pm = Ending(speaks: true);
+        using var capture = pm.Capture(speed: 10);
+        int frames = 0;
+        capture.FrameReceived += _ => Interlocked.Increment(ref frames);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(capture.Start());
+        await StandIn.Until(() => Volatile.Read(ref frames) >= 3, "it was not started anew");
+        // Again, but not all the time: at most once in thirty seconds of its time.
+        Assert.InRange(pm.Launches().Length, 3, 2 + (int)(clock.Elapsed.TotalSeconds * 10 / 30));
     }
 
     [Fact]
     public async Task What_never_worked_is_not_tried_for_ever()
     {
-        var (starts, _) = await EndsByItself(speaks: false, seconds: 8);
-        Assert.Equal(1, starts);
+        using var pm = Ending(speaks: false);
+        using var capture = pm.Capture(speed: 10);
+        Assert.True(capture.Start());
+        await StandIn.Until(() => pm.Launches().Length > 0, "it was never started");
+        await Task.Delay(8000);
+        Assert.Single(pm.Launches());
+    }
+
+    /// <summary>A game with the screen for itself is told from one that only looks like it.</summary>
+    [Theory]
+    [InlineData("Hardware: Legacy Flip", true)]
+    [InlineData("Hardware: Independent Flip", false)]
+    public async Task A_game_that_covers_everything_is_noticed(string mode, bool covers)
+    {
+        using var pm = new StandIn($"""
+            echo Application,ProcessID,SwapChainAddress,PresentMode,CPUStartQPCTimeInMs,FrameTime
+            :next
+            echo game.exe,{Environment.ProcessId + 1},0x1,{mode},1000.5,16.6
+            echo game.exe,{Environment.ProcessId + 1},0x1,{mode},1017.1,16.6
+            ping -n 2 127.0.0.1 >nul
+            goto next
+            """);
+        using var capture = pm.Capture(speed: 1);
+        using var source = new FrameSource(capture) { FixedTarget = Environment.ProcessId + 1 };
+        Assert.Null(source.Covers); // nothing runs yet
+        int frames = 0;
+        capture.FrameReceived += _ => Interlocked.Increment(ref frames);
+        Assert.True(capture.Start());
+        await StandIn.Until(() => Volatile.Read(ref frames) >= 2, "no frame has come");
+        var sink = new Volt.Core.Sampling.ReadingSink();
+        sink.Begin(0, source.Metrics.Count);
+        source.Poll(0, sink);
+        Assert.Equal(covers, source.Covers);
+        source.Poll(1, sink); // a moment without frames, as while it is minimised, changes nothing
+        Assert.Equal(covers, source.Covers);
     }
 }

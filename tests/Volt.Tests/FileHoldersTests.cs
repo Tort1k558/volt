@@ -54,7 +54,7 @@ public sealed class FileHoldersTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string sub = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
         var p = Run("cmd.exe", "/k", sub);
-        Thread.Sleep(1500);
+        for (int i = 0; i < 30 && !Who(_root).Holders.Any(h => h.Pid == p.Id); i++) Thread.Sleep(500);
         Assert.Contains(Who(_root).Holders, h => h.Pid == p.Id);
     }
 

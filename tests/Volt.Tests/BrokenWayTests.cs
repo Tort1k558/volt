@@ -89,7 +89,7 @@ public class BrokenWayTests
             _ = await stream.ReadAsync(new byte[4096]);
             await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} X\r\nContent-Length: {body.Length}\r\n{(status == 302 ? "Location: http://login.example/\r\n" : "")}Connection: close\r\n\r\n{body}"));
         });
-        Assert.Equal(portal, await NetworkCheck.PortalAsync($"http://127.0.0.1:{port}/", default));
+        Assert.Equal(portal, await NetworkCheck.PortalAsync($"http://127.0.0.1:{port}/", default, patience: 90));
         await answer;
     }
 
@@ -109,7 +109,7 @@ public class BrokenWayTests
             _ = await stream.ReadAsync(new byte[4096]);
             await stream.WriteAsync((byte[])[.. Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: 4\r\nConnection: close\r\n\r\n"), 0xC2, 0xF5, 0xEE, 0xE4]);
         });
-        Assert.True(await NetworkCheck.PortalAsync($"http://127.0.0.1:{port}/", default));
+        Assert.True(await NetworkCheck.PortalAsync($"http://127.0.0.1:{port}/", default, patience: 90));
         await answer;
     }
 

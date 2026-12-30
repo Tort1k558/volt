@@ -4,7 +4,14 @@ using System.Globalization;
 namespace Volt.Windows.Frames;
 
 /// <summary>One presented frame. Times are milliseconds; <see cref="QpcMs"/> is the QueryPerformanceCounter time in ms.</summary>
-public readonly record struct PresentFrame(int ProcessId, double QpcMs, double FrameTimeMs, double GpuBusyMs, double DisplayLatencyMs, bool Displayed, double CpuBusyMs = double.NaN);
+public readonly record struct PresentFrame(int ProcessId, double QpcMs, double FrameTimeMs, double GpuBusyMs, double DisplayLatencyMs, bool Displayed, double CpuBusyMs = double.NaN)
+{
+    /// <summary>
+    /// The game has the screen for itself, and no window can be seen above it. Many games only call their mode "exclusive": Windows then
+    /// shows them like any window without a border, and an overlay stays visible.
+    /// </summary>
+    public bool Exclusive { get; init; }
+}
 
 /// <summary>
 /// Runs Intel PresentMon (MIT licence, shipped next to Volt.exe) as a child process and parses its CSV stream.
@@ -217,6 +224,7 @@ public sealed class PresentMonCapture : IDisposable
                 var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
                 // The window of Volt is told of also where every game stays silent; taken for a sign of life, it kept PresentMon in the way that does not work.
                 if (f is { } told && told.ProcessId != Environment.ProcessId) { Volatile.Write(ref _last, Stopwatch.GetTimestamp()); _heard = _worked = true; }
+                if (f is { } shown && IsExclusive(line)) f = shown with { Exclusive = true };
                 if (f is null || !chains.Accept(f.Value.ProcessId, Address(line, chainCol), f.Value.QpcMs)) continue;
                 lock (_lock)
                 {
@@ -231,6 +239,9 @@ public sealed class PresentMonCapture : IDisposable
             // The process ended or was stopped.
         }
     }
+
+    /// <summary>PresentMode "Hardware: Legacy Flip" or "Hardware: Legacy Copy to front buffer".</summary>
+    internal static bool IsExclusive(string line) => line.Contains(",Hardware: Legacy ", StringComparison.Ordinal);
 
     /// <summary>The swap chain of a row ("0x28F919B0"); 0 when the column is missing.</summary>
     internal static ulong Address(string line, int column)
