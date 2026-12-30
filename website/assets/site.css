@@ -83,7 +83,7 @@ section > .wrap > h2 + p { margin-top: .6rem; color: var(--muted); max-width: 40
 
 /* First screen */
 .hero { position: relative; margin: 0; padding-top: clamp(3rem, 7vw, 5.5rem); overflow: hidden; background: radial-gradient(48rem 30rem at 12% -4%, var(--glow-a), transparent 70%), radial-gradient(44rem 30rem at 92% 12%, var(--glow-b), transparent 70%); }
-.hero .words { max-width: 47rem; margin-inline: auto; text-align: center; }
+.hero .words { max-width: 52rem; margin-inline: auto; text-align: center; }
 .hero .lead { margin: 1.25rem auto 2rem; max-width: 38rem; font-size: clamp(1.0625rem, 1rem + .4vw, 1.25rem); color: var(--muted); }
 .hero .actions { justify-content: center; }
 .hero .small { margin-top: 1rem; font-size: .9375rem; color: var(--muted); }
@@ -93,10 +93,10 @@ section > .wrap > h2 + p { margin-top: .6rem; color: var(--muted); max-width: 40
 .shot { display: block; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #0d111a; box-shadow: var(--shadow); aspect-ratio: 1384 / 861; }
 .shot img { position: absolute; display: block; max-width: none; width: 100%; height: auto; }
 .row .shot { aspect-ratio: 4 / 3; }
-.row .shot img { width: 172%; }
-.p-crashes img, .p-stutters img, .p-recovery img, .p-space img, .p-stress img { left: -28%; top: -14%; }
-.row .p-stutters img { width: 178%; left: -63%; top: -48%; }
-.row .p-recovery img { left: -28%; top: -20%; }
+.row .shot img { width: 172%; left: -28%; top: -11%; }
+.row .p-stutters img { width: 178%; left: -64.5%; top: -47%; }
+.row .p-recovery img { top: -20%; }
+.volt .shot img { width: 121%; left: -19.5%; top: -9%; }
 .caption { margin-top: .75rem; font-size: .9375rem; color: var(--muted); }
 
 /* What happened? */
@@ -109,6 +109,8 @@ section > .wrap > h2 + p { margin-top: .6rem; color: var(--muted); max-width: 40
 
 /* Text beside a picture */
 .row { display: grid; grid-template-columns: 5fr 6fr; gap: clamp(1.75rem, 5vw, 4rem); align-items: center; margin-top: clamp(3rem, 7vw, 5rem); }
+.row:nth-of-type(even) { grid-template-columns: 6fr 5fr; }
+h2 + .row { margin-top: 2rem; }
 .row p { margin-top: .75rem; color: var(--muted); }
 .row a.more { display: inline-block; margin-top: 1rem; }
 .row:nth-of-type(even) > :first-child { order: 2; }
@@ -173,7 +175,7 @@ tbody td { color: var(--muted); }
 .foot p { flex-basis: 100%; }
 
 @media (max-width: 52rem) {
-  .row { grid-template-columns: 1fr; }
+  .row, .row:nth-of-type(even) { grid-template-columns: 1fr; }
   .row:nth-of-type(even) > :first-child { order: 0; }
 }
 
@@ -181,10 +183,12 @@ tbody td { color: var(--muted); }
   .top .wrap { gap: 1.125rem; }
   .top .wide { display: none; }
   .actions .button { flex: 1 1 100%; }
-  .shot, .row .shot { aspect-ratio: 1; }
-  .hero .shot img { width: 225%; left: -39%; top: -34%; }
-  .row .shot img, .volt .shot img { width: 215%; left: -36%; top: -22%; }
-  .row .p-stutters img, .volt .p-stutters img { width: 225%; left: -80%; top: -68%; }
+  .shot, .row .shot { aspect-ratio: 5 / 4; }
+  .shot img, .row .shot img, .volt .shot img { width: 215%; left: -35.5%; top: -14%; }
+  a.shot.p-overview img { width: 225%; left: -38%; top: -27%; }
+  a.shot.p-stutters img { width: 225%; left: -81.5%; top: -56%; }
+  a.shot.p-recovery img { top: -38%; }
+  a.shot.p-space img { top: -54%; }
 
   /* Two columns do not fit: every row of a table becomes a small block. */
   thead { position: absolute; left: -999px; }
