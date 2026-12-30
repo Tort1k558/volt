@@ -107,15 +107,17 @@ public static class HealthCheck
         (items => items.AddRange(UsbLink.SlowDrives().Select(d => new HealthItem("storage", "usb.slow", HealthLevel.Warning, d.Model) { Subject = $"disk:{d.Number}" })), "storage"),
     ]);
 
+    private static string WordFor(DiskVerdict v) => v.Settled ? "disk.settled" : v.Act switch { "growing" => "disk.grown", "cable" => "disk.cable", _ => "disk.errors" };
+
     /// <summary>The health of one drive. "Good" needs the drive's own counters; the word of Windows alone is not enough.</summary>
     internal static HealthItem OfDrive(DiskDetail d)
     {
         var verdict = DiskVerdict.Of(d);
         string key = verdict.Level switch
         {
-            HealthLevel.Problem => "disk.failing", HealthLevel.Warning => "disk.errors", HealthLevel.Ok => d.CountersRead ? "disk.good" : "disk.noCounters", _ => "disk.unknown",
+            HealthLevel.Problem => "disk.failing", HealthLevel.Warning => WordFor(verdict), HealthLevel.Ok => d.CountersRead ? "disk.good" : "disk.noCounters", _ => "disk.unknown",
         };
-        return new("storage", key, key == "disk.noCounters" ? HealthLevel.NotChecked : verdict.Level, d.Model) { Reasons = verdict.Reasons, Subject = $"disk:{d.DiskNumber}" };
+        return new("storage", key, key == "disk.noCounters" ? HealthLevel.NotChecked : verdict.Settled ? HealthLevel.Info : verdict.Level, d.Model) { Reasons = verdict.Reasons, Subject = $"disk:{d.DiskNumber}" };
     }
 
     /// <summary>
@@ -263,7 +265,7 @@ public static class HealthCheck
         {
             var verdict = DiskVerdict.Of(d);
             if (verdict.Level == HealthLevel.Ok) fine++;
-            else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : "disk.errors", verdict.Level, NameOf(d, disks)) { Reasons = verdict.Reasons });
+            else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : WordFor(verdict), verdict.Settled ? HealthLevel.Info : verdict.Level, NameOf(d, disks)) { Reasons = verdict.Reasons });
         }
         // What could not be judged is named; leaving it out would look like "fine".
         if (disks.Count == 0) items.Add(new("storage", "disk.none", HealthLevel.NotChecked));

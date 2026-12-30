@@ -86,7 +86,10 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public string Title => d.Model;
     public string Subtitle => string.Join(" · ", new[] { d.Interface, d.MediaType, ValueFormatter.Bytes(d.SizeBytes, C), d.Volumes.Count > 0 ? string.Join(" ", d.Volumes) : null, d.Firmware.Length > 0 ? "FW " + d.Firmware : null }.Where(s => !string.IsNullOrEmpty(s)));
     /// <summary>Volt's own judgement in words. Windows alone calls a drive healthy that has already lost data.</summary>
-    public string Health => Loc.T(OnlyWindows ? "disk.health.windows" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
+    public string Health => Verdict.Settled ? Loc.T("disk.health.settled") : Loc.T(OnlyWindows ? "disk.health.windows" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
+    /// <summary>Whether to act, in one sentence. Everything else on the page is only the reason for it.</summary>
+    public string Act => OnlyWindows || Verdict.Act.Length == 0 ? "" : Loc.F("disk.act." + Verdict.Act, d.Trend?.SinceUtc.ToLocalTime().ToString("d", C) ?? "");
+    public bool HasAct => Act.Length > 0;
     /// <summary>Nothing speaks against the drive, but its own counters were not read: no reason for a green tick.</summary>
     private bool OnlyWindows => Verdict.Level == HealthLevel.Ok && !d.CountersRead;
     public string HealthSymbol => OnlyWindows ? "?" : Verdict.Level switch { HealthLevel.Problem => "⛔", HealthLevel.Warning => "⚠", HealthLevel.Ok => "✓", _ => "?" };
@@ -117,7 +120,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public double LifeLeft => d.WearPercent is { } w ? Math.Max(0, 100 - w) : OnlyWindows || Verdict.Level is HealthLevel.NotChecked ? 0 : 100;
     public string LifeText => d.WearPercent is { } w ? $"{Math.Max(0, 100 - w)}%" : HealthSymbol;
     public string LifeCaption => d.WearPercent is not null ? Loc.T("disk.lifeLeft") : Loc.T(OnlyWindows ? "disk.notRead" : "disk.health." + Verdict.Level switch { HealthLevel.Problem => "critical", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "unknown" });
-    public string HealthKind => OnlyWindows ? "none" : Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
+    public string HealthKind => OnlyWindows ? "none" : Verdict.Settled ? "info" : Verdict.Level switch { HealthLevel.Problem => "bad", HealthLevel.Warning => "warn", HealthLevel.Ok => "ok", _ => "none" };
     /// <summary>"0.0 years" says nothing about a new drive.</summary>
     internal static string UsedFor(double hours, CultureInfo culture) => hours >= 365 * 24 ? Loc.F("disk.yearsShort", (hours / 24 / 365).ToString("0.0", culture))
         : hours >= 48 ? Loc.F("disk.daysShort", (hours / 24).ToString("0", culture)) : Loc.F("disk.hoursOnly", hours.ToString("0", culture));
@@ -131,7 +134,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             if (d.Temperature is { } t) list.Add(new(Loc.T("disk.temperature"), $"{t} °C"));
             if (d.PowerOnHours is { } h) list.Add(new(Loc.T("disk.hoursShort"), UsedFor(h, C), Loc.F("disk.hoursValue", h.ToString("N0", C), (h / 24.0 / 365).ToString("0.0", C))));
             if (d.Nvme is { } n) list.Add(new(Loc.T("disk.written"), $"{n.DataWrittenTB.ToString("0.0", C)} TB"));
-            if (d.Nvme is { } n2) list.Add(new(Loc.T("disk.unsafe"), n2.UnsafeShutdowns.ToString("N0", C)));
+            if (d.Nvme is { } n2) list.Add(new(Loc.T("disk.unsafe"), n2.UnsafeShutdowns.ToString("N0", C), Loc.T("disk.unsafe.hint")));
             else if (d.ReadErrorsUncorrected is { } re) list.Add(new(Loc.T("disk.readErrors"), re.ToString("N0", C)));
             return list;
         }
@@ -142,7 +145,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public List<SmartAttribute> Smart => d.Smart.Select(a => a with { Name = SmartTitle(a.Name) }).ToList();
     public bool HasSmart => d.Smart.Count > 0;
     private DiskVerdict Verdict => DiskVerdict.Of(d);
-    public static string Explain(DiskReason r) => Loc.F("disk.problem." + r.Key, r.Args.Select(a => a is string s ? SmartTitle(s) : a).ToArray());
+    public static string Explain(DiskReason r) => Loc.F("disk.problem." + r.Key, r.Args.Select(a => a is string s ? s.StartsWith("disk.", StringComparison.Ordinal) ? Loc.T(s) : SmartTitle(s) : a is DateTime t ? t.ToLocalTime().ToString("d", C) : a).ToArray());
     public List<string> Problems
     {
         get
@@ -223,11 +226,17 @@ public sealed class DisksViewModel : PageViewModel
     }
 
     /// <summary>Two made-up drives in trouble for design checks.</summary>
-    public void ShowExample()
+    /// <param name="only">Number of the one to be shown; all when null.</param>
+    public void ShowExample(string? only = null)
     {
         Disks.Clear();
         Disks.Add(new DiskCard(new DiskDetail { Model = "Example HDD 2TB", Interface = "SATA", MediaType = "HDD", SizeBytes = 2000398934016, Health = "healthy", Temperature = 38, PowerOnHours = 31000, PredictFailure = true, ReadErrorsUncorrected = 14, ReliabilityAvailable = true }, elevated: true));
+        DiskDetail Old(string model, long bad, DriveTrend trend) => new() { Model = model, Interface = "SATA", MediaType = "HDD", SizeBytes = 2000398934016, Health = "healthy", Temperature = 34, PowerOnHours = 26000, PredictFailure = false, ReliabilityAvailable = true, Trend = trend,
+            Smart = [new(1, "Raw Read Error Rate", 117, 99, 6, 146503128), new(5, "Reallocated Sectors Count", 100, 100, 10, bad), new(197, "Current Pending Sectors", 100, 100, 0, 0), new(199, "UDMA CRC Error Count", 200, 200, 0, 3)] };
+        Disks.Add(new DiskCard(Old("Example HDD, getting worse", 24, new([new("Reallocated Sectors Count", 8, 24, DateTime.UtcNow.AddDays(-12))], false, DateTime.UtcNow.AddDays(-1))), elevated: true));
+        Disks.Add(new DiskCard(Old("Example HDD, old scars", 8, new([], true, DateTime.UtcNow.AddDays(-97))), elevated: true));
         Disks.Add(new DiskCard(new DiskDetail { Model = "Example SSD 1TB", Interface = "NVMe", MediaType = "SSD", SizeBytes = 1000204886016, Health = "healthy", Temperature = 47, WearPercent = 93, PowerOnHours = 21000, ReliabilityAvailable = true }, elevated: true));
+        if (int.TryParse(only, out int number)) foreach (var other in Disks.Where((_, i) => i != number).ToList()) Disks.Remove(other);
     }
     public RelayCommand RefreshCommand { get; }
     public RelayCommand RestartAdminCommand { get; }

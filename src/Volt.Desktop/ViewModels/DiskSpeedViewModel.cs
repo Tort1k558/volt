@@ -15,6 +15,9 @@ public sealed record SpeedDrive(string Letter, string Model, string Interface, s
     public bool Stick { get; init; }
     public string FileSystem { get; init; } = "";
     public DriveLink? Link { get; init; }
+    public long Total { get; init; }
+    /// <summary>The drive itself reports errors or wear.</summary>
+    public bool Ailing { get; init; }
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     public override string ToString() => string.Join("  ·  ", new[] { Letter, Model, string.Join(" ", new[] { Media, Interface }.Where(s => s.Length > 0)), Loc.F("ds.free", ValueFormatter.Bytes(Free, C)) }.Where(s => s.Length > 0));
 }
@@ -52,16 +55,20 @@ public sealed class DiskSpeedViewModel : PageViewModel
         StopCommand = new RelayCommand(() => _run?.Cancel(), () => Running);
         SizeCommand = new RelayCommand(() => _ = CheckSizeAsync(), () => StartCommand.CanExecute(null) && HasStick);
         CopyCommand = new RelayCommand(Copy, () => _result is not null);
+        LongCommand = new RelayCommand(() => _ = WriteLongAsync(), () => StartCommand.CanExecute(null));
+        CleanCommand = new RelayCommand(() => _ = CleanAsync(), () => !Running && Drive is not null);
     }
 
     public RelayCommand StartCommand { get; }
     public RelayCommand StopCommand { get; }
     public RelayCommand CopyCommand { get; }
     public RelayCommand SizeCommand { get; }
+    public RelayCommand LongCommand { get; }
+    public RelayCommand CleanCommand { get; }
 
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     public List<SpeedDrive> Drives { get; private set; } = [];
-    public SpeedDrive? Drive { get => _drive; set { if (value is null || !Set(ref _drive, value)) return; _capacity = null; RaiseSize(); CommandManager.InvalidateRequerySuggested(); } }
+    public SpeedDrive? Drive { get => _drive; set { if (value is null || !Set(ref _drive, value)) return; _capacity = null; _long = null; _samples = null; RaiseSize(); RaiseLong(); CommandManager.InvalidateRequerySuggested(); } }
 
     // ---- is a stick as large as it says? ----
     private CapacityResult? _capacity;
@@ -77,8 +84,116 @@ public sealed class DiskSpeedViewModel : PageViewModel
         "seen-broken" => Loc.F("ds.size.seen-broken", c.Failed),
         _ => Loc.T("ds.size.broken"),
     };
-    public string CapacityText => _capacity is not { } c ? "" : c.Verdict == "ok" ? Loc.F("ds.size.ok.text", c.Marks) : c.Verdict == "seen-ok" ? Loc.F("ds.size.seen-ok.text", ValueFormatter.Bytes(c.Good, C)) : Loc.F($"ds.size.{c.Verdict}.text", c.Failed, c.Marks);
-    private void RaiseSize() { foreach (string p in new[] { nameof(HasStick), nameof(HasCapacity), nameof(CapacityKind), nameof(CapacityTitle), nameof(CapacityText) }) Raise(p); }
+    public string CapacityText => _capacity is not { } c ? "" : c.Verdict == "ok" ? Loc.F("ds.size.ok.text", c.Marks) : c.Verdict == "seen-ok" ? Loc.F("ds.size.seen-ok.text", ValueFormatter.Bytes(c.Good, C)) : Loc.F($"ds.size.{c.Verdict}.text", c.Failed, c.Marks, Safe(c.Good));
+    private void RaiseSize() { foreach (string p in new[] { nameof(HasStick), nameof(HasCapacity), nameof(CapacityKind), nameof(CapacityTitle), nameof(CapacityText), nameof(LeftText), nameof(HasLeft) }) Raise(p); }
+
+    /// <summary>A twentieth less than what came back, in whole gigabytes as Windows counts them: the true end lies a little behind the last good mark.</summary>
+    internal static string Safe(long good) => ((long)(good * 0.95) >> 30).ToString(C);
+
+    // ---- what a check has left behind that was cut off ----
+    private long _left;
+    public bool HasLeft => _left > 0 && !Running;
+    public string LeftText => _left > 0 ? Loc.F("ds.size.left", ValueFormatter.Bytes(_left, C)) : "";
+    private async Task CleanAsync()
+    {
+        if (Drive is not { } drive) return;
+        try { await Task.Run(() => RealCapacity.CleanUp(drive.Letter + "\\")); Status = Loc.T("ds.size.cleaned"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status = Loc.F("ds.failed", ex.Message); }
+        await LookForLeftAsync();
+    }
+    private async Task LookForLeftAsync()
+    {
+        var drive = Drive;
+        long left = drive is { Stick: true } ? await Task.Run(() => RealCapacity.LeftBehind(drive.Letter + "\\")) : 0;
+        if (drive != Drive) return;
+        _left = left;
+        RaiseSize();
+    }
+
+    // ---- does a large copy stay fast? ----
+    private LongWriteResult? _long;
+    private IReadOnlyList<WriteSample>? _samples;
+    private bool _hot;
+    public IReadOnlyList<WriteSample>? Samples => _samples;
+    public bool HasSamples => _samples is { Count: > 2 };
+    public bool HasLong => _long is not null && !Running;
+    public long DropAt => _long?.Verdict.DropAt ?? 0;
+    private long LongSize => Drive is { } d ? LongWrite.SizeFor(d.Free, d.FileSystem) : 0;
+    public string LongText => LongSize > 0 ? Loc.F("ds.long.text", ValueFormatter.Bytes(LongSize, C)) : Loc.F("ds.long.noRoom", ValueFormatter.Bytes(LongWrite.Least * 2, C));
+    public string LongKind => _long?.Verdict.Key switch { "steady" => "ok", "drop" => "info", "short" => "none", _ => "warn" };
+    private static string Speed(double mb) => mb.ToString(mb >= 10 ? "N0" : "0.0", C);
+    public string LongTitle => _long is not { Verdict: var v } r ? "" : Loc.F("ds.long." + v.Key, Speed(v.StartMBps), Speed(v.EndMBps), ValueFormatter.Bytes(v.Key == "drop" ? v.DropAt : r.Samples[^1].Bytes, C));
+    public string LongResult
+    {
+        get
+        {
+            if (_long is not { Verdict: var v } r) return "";
+            var parts = new List<string> { Loc.T($"ds.long.{v.Key}.text") };
+            if (v.Key is "steady" or "drop" && v.EndMBps > 0) parts.Add(Loc.F("ds.long.time", Lasting(v.TimeFor(50_000_000_000))));
+            if (_hot) parts.Add(Loc.T("ds.hot"));
+            if (r.Disturbed) parts.Add(Loc.T("ds.long.disturbed"));
+            return string.Join(" ", parts);
+        }
+    }
+    internal static string Lasting(TimeSpan t) => t.TotalMinutes < 1 ? Loc.F("ds.long.seconds", Math.Max(1, t.TotalSeconds).ToString("0", C)) : t.TotalHours < 2 ? Loc.F("ds.long.minutes", t.TotalMinutes.ToString("0", C)) : Loc.F("ds.long.hours", t.TotalHours.ToString("0", C));
+    private void RaiseLong() { foreach (string p in new[] { nameof(Samples), nameof(HasSamples), nameof(HasLong), nameof(DropAt), nameof(LongText), nameof(LongKind), nameof(LongTitle), nameof(LongResult) }) Raise(p); }
+
+    internal async Task WriteLongAsync()
+    {
+        if (Drive is not { } drive || Running) return;
+        long size = LongWrite.SizeFor(new DriveInfo(drive.Letter).AvailableFreeSpace, drive.FileSystem);
+        if (size == 0) { Status = LongText; return; }
+        using var source = new CancellationTokenSource();
+        _run = source;
+        (_long, _samples, _hot) = (null, null, false);
+        Percent = 0;
+        Status = Loc.T("ds.long.running");
+        RaiseAll();
+        CommandManager.InvalidateRequerySuggested();
+        try
+        {
+            var before = await Task.Run(() => HeatOf(drive));
+            var work = Task.Run(() => InFolder(drive, folder => LongWrite.Run(folder, size, (s, done) => Ui(() => { if (!Running) return; _samples = s; Percent = done * 100; RaiseLong(); }), source.Token)));
+            _work = work;
+            var result = await work;
+            _hot = await Task.Run(() => TooHot(before, HeatOf(drive)));
+            (_long, _samples) = (result, result.Samples);
+            Status = "";
+        }
+        catch (OperationCanceledException) { Status = Loc.T("ds.stopped"); }
+        catch (Exception ex) { Status = Failed(drive, ex); }
+        finally
+        {
+            _run = null;
+            RaiseAll();
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    /// <summary>On the system drive ordinary users may only write to their own folders.</summary>
+    private static T InFolder<T>(SpeedDrive drive, Func<string, T> work)
+    {
+        bool own = !Path.GetTempPath().StartsWith(drive.Letter, StringComparison.OrdinalIgnoreCase);
+        string folder = own ? drive.Letter + @"\VoltDiskTest" : Path.GetTempPath();
+        try { return work(folder); }
+        finally { if (own) try { Directory.Delete(folder); } catch (IOException) { /* not empty: not ours alone */ } catch (UnauthorizedAccessException) { } }
+    }
+
+    /// <summary>An error number says little to somebody whose cable has slipped.</summary>
+    private static string Failed(SpeedDrive drive, Exception ex)
+    {
+        bool gone = ex is DriveLostException;
+        if (!gone) try { gone = !new DriveInfo(drive.Letter).IsReady; } catch (Exception) { /* then the error itself is shown */ }
+        return gone ? Loc.T("ds.lost") : Loc.F("ds.failed", ex.Message);
+    }
+
+    /// <summary>What an NVMe drive tells about its heat; null for others and without administrator rights.</summary>
+    private static NvmeHealthLog? HeatOf(SpeedDrive drive)
+    {
+        try { return drive is { Interface: "NVMe", Number: >= 0 } ? NvmeHealth.Read(drive.Number) : null; } catch (Exception) { return null; }
+    }
+    /// <summary>By its own limit and not by ours: it says that it is above it now, or has counted another minute there.</summary>
+    internal static bool TooHot(NvmeHealthLog? before, NvmeHealthLog? after) => after is not null && ((after.CriticalWarning & 2) != 0 || before is not null && after.WarningTempMinutes + after.CriticalTempMinutes > before.WarningTempMinutes + before.CriticalTempMinutes);
 
     internal async Task CheckSizeAsync()
     {
@@ -104,7 +219,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
         }
         catch (OperationCanceledException) { Status = Loc.T("ds.size.stopped"); }
         catch (NotEmptyException) { Status = Loc.T("ds.size.notEmpty"); }
-        catch (Exception ex) { Status = Loc.F("ds.failed", ex.Message); }
+        catch (Exception ex) { Status = Failed(drive, ex); }
         finally
         {
             _run = null;
@@ -112,6 +227,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
             RaiseSize();
             CommandManager.InvalidateRequerySuggested();
         }
+        await LookForLeftAsync();
     }
 
     /// <summary>A pretended stick for design checks; no drive is touched.</summary>
@@ -151,17 +267,38 @@ public sealed class DiskSpeedViewModel : PageViewModel
 
     private string Verdict => _result is null || _measured is null ? "" : DiskSpeed.Judge(_measured.Interface, _measured.Media, _result);
     public string VerdictKind => Verdict switch { "ok" => "ok", "unknown" => "info", _ => "warn" };
-    public string VerdictTitle => Verdict.Length == 0 ? "" : Loc.T($"ds.verdict.{Verdict}");
-    private (DriveLink? Link, bool Encrypted, bool OldUsb) _circumstances;
+    public string VerdictTitle => Verdict.Length == 0 ? "" : Loc.T($"ds.verdict.{(Verdict == "unknown" && Usb is ("held" or "old") ? "usb." + Usb : Verdict)}");
+    private (DriveLink? Link, bool Encrypted, string Usb, bool Hot) _circumstances;
+    /// <summary>The connection decides only when the drive is as slow as USB 2.0; "" when it is not, or is no USB drive.</summary>
+    private string Usb => _result is null ? "" : UsbWord(_circumstances.Usb, _result);
+    internal static string UsbWord(string pace, DiskSpeedResult r) => pace is "held" or "old" && r.Lines.Where(l => !l.Pattern.Random).Max(l => l.Read?.MBps ?? 0) is > 20 and < 50 ? pace : pace == "fast" ? "fast" : "";
     /// <summary>What Windows knows about why this drive is not faster.</summary>
-    internal static string Cause(string verdict, DriveLink? link, bool encrypted, bool oldUsb = false)
+    internal static string Cause(string verdict, DriveLink? link, bool encrypted, bool oldUsb = false, double free = 1, string media = "", bool ailing = false, bool hot = false)
     {
-        string text = link is { State: not LinkState.Full } l ? " " + Loc.F("ds.link", l.Can, l.Now) : "";
+        bool bad = verdict is "slow" or "slowSmall" or "uneven";
+        string text = ailing && bad ? " " + Loc.T("ds.ailing") : "";
+        if (hot && bad) text += " " + Loc.T("ds.hot");
+        if (bad && media != "HDD" && free < 0.1) text += " " + Loc.F("ds.full", (free * 100).ToString("0", C));
+        text += link is { State: not LinkState.Full } l ? " " + Loc.F("ds.link", l.Can, l.Now) : "";
         if (oldUsb) text += " " + Loc.T("ds.usb");
         return text + (encrypted && verdict is "slow" or "slowSmall" && encrypted ? " " + Loc.T("ds.encrypted") : "");
     }
-    public string VerdictText => Verdict.Length == 0 ? "" : Text + Cause(Verdict, _circumstances.Link, _circumstances.Encrypted, _circumstances.OldUsb);
-    private string Text => Verdict == "busy" ? Loc.F("ds.verdict.busy.text", _result!.Lines.Max(l => l.Read?.OthersMBps ?? 0).ToString("N0", C)) : Loc.T($"ds.verdict.{Verdict}.text");
+    public string VerdictText => Verdict.Length == 0 || _measured is not { } m ? "" : Text + Cause(Verdict, _circumstances.Link, _circumstances.Encrypted, _circumstances.Usb == "held", m.Total > 0 ? (double)m.Free / m.Total : 1, m.Media, m.Ailing, _circumstances.Hot);
+    /// <summary>What a good result means depends on the kind of drive: nobody should look for a fault in a healthy hard disk.</summary>
+    internal static string TextKey(string verdict, string usb, string bus, string media) => (verdict, media, bus) switch
+    {
+        ("ok", "HDD", _) => "ok.hdd", ("ok", "SSD", "SATA" or "ATA") => "ok.sata",
+        ("unknown", _, _) when usb.Length > 0 => "usb." + usb,
+        _ => verdict,
+    };
+    /// <summary>The packet names the speed of reading; writing is often another matter.</summary>
+    internal static string WritesSlowly(DiskSpeedResult r)
+    {
+        var large = r.Lines.Where(l => !l.Pattern.Random).ToList();
+        double read = large.Max(l => l.Read?.MBps ?? 0), write = large.Max(l => l.Write?.MBps ?? 0);
+        return write > 0 && read >= write * 3 ? " " + Loc.F("ds.writesSlowly", (read / write).ToString("0", C)) : "";
+    }
+    private string Text => Verdict == "busy" ? Loc.F("ds.verdict.busy.text", _result!.Lines.Max(l => l.Read?.OthersMBps ?? 0).ToString("N0", C)) : Loc.T($"ds.verdict.{TextKey(Verdict, Usb, _measured!.Interface, _measured.Media)}.text") + (_measured.Interface == "USB" ? WritesSlowly(_result!) : "");
     public string Compared
     {
         get
@@ -201,6 +338,8 @@ public sealed class DiskSpeedViewModel : PageViewModel
                     Stick = (d.DriveType == DriveType.Removable || disk?.Interface == "USB") && !letter.Equals(Environment.SystemDirectory[..2], StringComparison.OrdinalIgnoreCase),
                     FileSystem = d.DriveFormat,
                     Link = disk?.Link,
+                    Total = d.TotalSize,
+                    Ailing = disk is not null && DiskVerdict.Of(disk) is { Level: HealthLevel.Warning or HealthLevel.Problem, Settled: false },
                 };
             }).ToList();
         });
@@ -211,6 +350,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
         _drive = null;
         Drive = Drives.FirstOrDefault(d => d.Letter == keep) ?? Drives.FirstOrDefault(d => d.Letter == Environment.SystemDirectory[..2]) ?? Drives.FirstOrDefault();
         Select();
+        await LookForLeftAsync();
     }
 
     internal async Task StartAsync()
@@ -230,26 +370,20 @@ public sealed class DiskSpeedViewModel : PageViewModel
         CommandManager.InvalidateRequerySuggested();
         var started = DateTime.UtcNow;
         bool write = WithWrite;
-        // On the system drive ordinary users may only write to their own folders.
-        bool own = !Path.GetTempPath().StartsWith(drive.Letter, StringComparison.OrdinalIgnoreCase);
-        string folder = own ? drive.Letter + @"\VoltDiskTest" : Path.GetTempPath();
-        var work = Task.Run(() =>
-        {
-            try { return DiskSpeed.Run(folder, new DiskSpeedOptions { FileBytes = size, Write = write }, report: p => Ui(() => Advance(p)), token: source.Token); }
-            finally { if (own) try { Directory.Delete(folder); } catch (IOException) { /* not empty: not ours alone */ } catch (UnauthorizedAccessException) { } }
-        });
+        var before = await Task.Run(() => HeatOf(drive));
+        var work = Task.Run(() => InFolder(drive, folder => DiskSpeed.Run(folder, new DiskSpeedOptions { FileBytes = size, Write = write }, report: p => Ui(() => Advance(p)), token: source.Token)));
         _work = work;
         try
         {
             var result = await work;
-            _circumstances = await Task.Run(() => (drive.Interface == "NVMe" ? LinkOf(drive.Number, drive.Model) : drive.Link, DriveEncryption.Protected(drive.Letter + "\\") == true, drive.Interface == "USB" && OverOldUsb(drive.Number)));
+            _circumstances = await Task.Run(() => (drive.Interface == "NVMe" ? LinkOf(drive.Number, drive.Model) : drive.Link, DriveEncryption.Protected(drive.Letter + "\\") == true, drive.Interface == "USB" ? PaceOf(drive.Number) : "", TooHot(before, HeatOf(drive))));
             _result = result;
             _lines = _result.Lines;
             Status = "";
             try { Services.Database.SaveRun(RunKind, started, $"{drive.Model} {drive.Letter}", JsonSerializer.Serialize(new Stored(drive.Model, drive.Letter, _result))); } catch (Exception) { /* history is optional */ }
         }
         catch (OperationCanceledException) { Status = Loc.T("ds.stopped"); }
-        catch (Exception ex) { Status = Loc.F("ds.failed", ex.Message); }
+        catch (Exception ex) { Status = Failed(drive, ex); }
         finally
         {
             _run = null;
@@ -259,10 +393,10 @@ public sealed class DiskSpeedViewModel : PageViewModel
         }
     }
 
-    private static bool OverOldUsb(int number)
+    private static string PaceOf(int number)
     {
-        try { return UsbLink.SlowDrives().Any(d => d.Number == number); }
-        catch (Exception) { return false; } // an addition to the result
+        try { return UsbLink.Drives().FirstOrDefault(d => d.Number == number).Pace ?? ""; }
+        catch (Exception) { return ""; } // an addition to the result
     }
 
     /// <summary>Asked right after the measurement, while the drive is awake: at rest the link may be slower.</summary>
@@ -307,6 +441,16 @@ public sealed class DiskSpeedViewModel : PageViewModel
         lines.AddRange(_result.Lines.Select(l => $"{l.Pattern.Id,-14}{N(l.Read)}{N(l.Write)}"));
         lines.Add($"Volt {Volt.Desktop.Services.AppServices.AppVersion.Split('+')[0]}, {_result.FileBytes >> 30} GiB");
         try { Clipboard.SetText(string.Join(Environment.NewLine, lines)); Status = Loc.T("ds.copied"); } catch (Exception) { /* another program holds the clipboard */ }
+    }
+
+    /// <summary>A made-up SSD whose fast part is full after 42 GB, for design checks; no drive is touched.</summary>
+    public void ShowLong()
+    {
+        var samples = new List<WriteSample> { new(0, 0) };
+        for (double t = 0.5; t <= 36; t += 0.5) samples.Add(new(t, samples[^1].Bytes + (long)((t <= 14 ? 2950 + 90 * Math.Sin(t * 3) : 410 + 35 * Math.Sin(t * 2)) * 5e5)));
+        _long = new(samples, LongWrite.Judge(samples), false);
+        _samples = samples;
+        RaiseLong();
     }
 
     /// <summary>Numbers of the reference PC for design checks; no drive is touched.</summary>

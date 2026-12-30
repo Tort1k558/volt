@@ -37,6 +37,8 @@ public sealed class DiskDetail
     public int DiskNumber { get; set; } = -1;
     /// <summary>How the drive is connected; null when nobody tells.</summary>
     public DriveLink? Link { get; set; }
+    /// <summary>What has become of the error counters since Volt knows the drive; null when it does not.</summary>
+    public DriveTrend? Trend { get; set; }
 }
 
 /// <summary>
@@ -125,6 +127,7 @@ public static class DiskDetails
         }
         AttachSmart(list, smartByInstance, ids);
         AttachVolumes(list);
+        DriveMemory.Note(list);
         return list;
     }
 

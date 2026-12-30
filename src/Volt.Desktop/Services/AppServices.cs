@@ -153,6 +153,7 @@ public sealed class AppServices : IDisposable
         var (db, broken) = OpenDatabase(settings);
         BrokenDatabase = broken;
         Volt.Windows.Drivers.DriverUpdater.StateFile = Path.Combine(settings.EffectiveDataDirectory, "update-block.json");
+        Volt.Windows.Inventory.DriveMemory.StateFile = Path.Combine(settings.EffectiveDataDirectory, "drives.json");
 
         Volt.Windows.Inventory.UsbWatch.Start();
         var lhm = new LhmSource();

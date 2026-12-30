@@ -62,6 +62,47 @@ public class RealCapacityTests
         Assert.Equal(("forged", 6), (r.Verdict, r.Failed));
     }
 
+    /// <summary>
+    /// An honest stick that was pulled out while the marks were read was called "forged, about 2 GB": from that moment on nothing comes
+    /// back, just as on a forged one. Seen on a server, and the same after the PC has slept.
+    /// </summary>
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(7, true)]
+    public void A_stick_that_was_pulled_out_is_not_accused(int at, bool reading)
+    {
+        var places = Enumerable.Range(0, 10).Select(i => i * Gb).ToList();
+        var stick = new Stick(a => a);
+        bool there = true;
+        void Pull(int i, bool now) { if (now && i == at) there = false; if (!there) throw new IOException("The device is not connected."); }
+        Assert.Throws<DriveLostException>(() => RealCapacity.Check(places, 10 * Gb, (i, d) => { Pull(i, !reading); stick.Write(places[i], d); }, (i, d) => { Pull(i, reading); stick.Read(places[i], d); }, null, default, there: () => there));
+    }
+
+    [Fact]
+    public void Marks_that_were_left_behind_are_deleted_and_nothing_else()
+    {
+        using var dir = new TempDir();
+        string folder = Directory.CreateDirectory(Path.Combine(dir.Path, RealCapacity.Folder)).FullName;
+        File.WriteAllBytes(Path.Combine(folder, "00000.tmp"), new byte[5000]);
+        File.WriteAllBytes(Path.Combine(folder, "00001.tmp"), new byte[3000]);
+        Assert.Equal(8000, RealCapacity.LeftBehind(dir.Path));
+        Assert.True(RealCapacity.Empty(dir.Path));
+        File.WriteAllText(Path.Combine(folder, "letter.docx"), "mine"); // somebody has used the folder
+        Assert.Equal(0, RealCapacity.LeftBehind(dir.Path));
+        Assert.False(RealCapacity.Empty(dir.Path));
+        RealCapacity.CleanUp(dir.Path);
+        Assert.True(File.Exists(Path.Combine(folder, "00000.tmp")));
+        File.Delete(Path.Combine(folder, "letter.docx"));
+        RealCapacity.CleanUp(dir.Path);
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(0, RealCapacity.LeftBehind(dir.Path));
+    }
+
+    [Theory]
+    [InlineData(31_000_000_000, "27")]
+    [InlineData(500_000_000, "0")]
+    public void What_can_be_used_safely_is_less_than_what_came_back(long good, string gb) => Assert.Equal(gb, Volt.Desktop.ViewModels.DiskSpeedViewModel.Safe(good));
+
     /// <summary>A forged drive would put the marks over the files that lie there.</summary>
     [Fact]
     public void A_drive_with_files_is_refused_before_anything_is_written()

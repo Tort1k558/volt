@@ -1,0 +1,56 @@
+// Used by stick-pull.ps1. "check <root> <disk> <when>": the size check on a virtual stick that disappears (or comes back at once, as
+// after sleep) at a certain moment. "speed <folder>": the lines of Drive speed, to be compared with DiskSpd.
+using System.Diagnostics;
+using Volt.Bench;
+using Volt.Windows.Inventory;
+
+switch (args[0])
+{
+    case "check":
+    {
+        string root = args[1], disk = args[2], when = args[3];
+        bool done = false;
+        void Pull(bool back)
+        {
+            if (done) return;
+            done = true;
+            Part(disk, "detach vdisk");
+            if (back) { Thread.Sleep(1500); Part(disk, "attach vdisk"); Thread.Sleep(3000); }
+        }
+        string answer;
+        try
+        {
+            var r = RealCapacity.Run(root,
+                p => { if (when == "writing" && p > 0.2) Pull(false); if (when == "reading" && p > 0.7) Pull(false); if (when == "hold" && p > 0.6) { Console.WriteLine("HOLDING"); Thread.Sleep(60_000); } },
+                default, when switch { "between" => _ => Pull(false), "sleep" => _ => Pull(true), _ => null });
+            answer = $"{r.Verdict}, good up to {r.Good >> 20} MB of {r.Claimed >> 20}, {r.Failed} of {r.Marks} failed";
+        }
+        catch (Exception e) { answer = $"{e.GetType().Name} 0x{e.HResult:X8}"; }
+        Console.WriteLine($"ANSWER {when}: {answer}");
+        break;
+    }
+    case "clean":
+        long left = RealCapacity.LeftBehind(args[1]);
+        RealCapacity.CleanUp(args[1]);
+        Console.WriteLine($"cleaned {left >> 20} MB");
+        break;
+    case "long":
+        var w = LongWrite.Run(args[1], long.Parse(args[2]) << 20);
+        Console.WriteLine(FormattableString.Invariant($"LONG {w.Verdict.Key}: {w.Verdict.StartMBps:0} -> {w.Verdict.EndMBps:0} MB/s, slower after {w.Verdict.DropAt / 1e9:0.0} GB, {w.Samples[^1].Bytes / 1e9:0.0} GB in {w.Samples[^1].Seconds:0.0} s, disturbed {w.Disturbed}"));
+        Console.WriteLine("   each second: " + string.Join(" ", LongWrite.PerSecond(w.Samples).Select(v => v.ToString("0"))));
+        break;
+    case "speed":
+        var s = DiskSpeed.Run(args[1], new DiskSpeedOptions());
+        foreach (var l in s.Lines) Console.WriteLine(FormattableString.Invariant($"VOLT {l.Pattern.Id}: {l.Read!.MBps:0.0} / {l.Write!.MBps:0.0}"));
+        break;
+}
+
+static void Part(string disk, string what)
+{
+    string script = Path.GetTempFileName();
+    File.WriteAllLines(script, [$"select vdisk file=\"{disk}\"", what]);
+    using var p = Process.Start(new ProcessStartInfo("diskpart.exe", $"/s \"{script}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+    p.StandardOutput.ReadToEnd();
+    p.WaitForExit();
+    File.Delete(script);
+}
