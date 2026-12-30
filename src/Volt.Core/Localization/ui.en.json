@@ -3354,7 +3354,7 @@
   "disk.health.settled": "Old errors, no new ones",
   "disk.problem.grown": "{0}: from {1} to {2} since {3}.",
   "disk.problem.cable": "{0} new errors on the way between the drive and the PC since {1}. The data are sent again and not lost; mostly the SATA cable is behind it.",
-  "disk.unsafe.hint": "How often the power went away without a warning, for example when the PC was switched off by its button. It says nothing about the health of the drive.",
+  "disk.unsafe.hint": "How often the power went away without a warning, for example by holding the power button. Usually harmless; if the number grows quickly, check the power supply and the connection of the drive.",
   "health.disk.grown.title": "{0}: the drive is getting worse",
   "health.disk.grown.advice": "Make a backup now and plan a new drive.",
   "health.disk.settled.title": "{0}: old errors, but no new ones for a month",

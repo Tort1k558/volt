@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.32] — 2026-12-31
 
 ### Added
 - Graphics card: every card shows temperature, power and what limits it, with advice for NVIDIA and Intel. Volt notices when AMD settings made with it have been reset and names the likely reason.
@@ -13,14 +13,35 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Overlay: letters with a dark edge, a size that follows the resolution of the monitor, and about half as many disturbances of the game. When a game covers it, it moves to the second monitor, or Volt says so.
 - Panel: large numbers on screens of any shape, only what the PC can measure. It comes back with Volt; for a start in the tray there is a switch.
 - Drive speed: a test file left on a drive that was pulled out is found and can be deleted.
+- The website has two more guides: whether a drive is dying, and why copying is slow.
 
 ### Fixed
 - Size check: a stick that is pulled out during the check is no longer called forged, and marks left on it can be deleted.
 - Graphics card: beside a Ryzen with its own graphics the right card is tuned.
 - Size check: files that a program has scrambled no longer end the check with an error.
+- The overlay preview has the size of the real overlay.
+- Disks: words fit into the ring.
 
 ### Changed
 - Size check: when files on a drive are spoiled from some place on, Volt says what it saw and how to be certain, and no longer calls it a forgery.
+
+### Tested
+- The size check with virtual sticks on servers: honest ones pulled out while writing, between and while reading, four simulated kinds of forged ones, large clusters, foreign files beside the marks.
+- The long copy on virtual drives that fill up, are pulled out or are busy with something else; reading speed against DiskSpd, the engine of CrystalDiskMark, on one server.
+- The overlay with a test game on a server without a graphics card: about 3.6 slow frames a second instead of 5.7, and 1.9 without Volt. The panel with real windows on a server.
+- Which AMD card is chosen: read on one real PC with a Radeon RX 6700 XT, nothing was changed there.
+- Two independent reviews before the release; what they found is repaired, except for rare limits of the size check that are named in the feature list.
+- Not tested: a real forged stick, a drive whose errors really grow, NVIDIA and Intel cards, a real reset by Adrenalin, a real exclusive full-screen game, two real monitors.
+
+### По-русски
+- **Проверка объёма:** флешку, вынутую во время проверки, Volt больше не называет поддельной, а оставшиеся метки можно удалить. Если на флешке есть файлы, Volt говорит, что увидел и как узнать точно, а подделкой называет только после полной проверки.
+- **Скорость дисков:** видно, не падает ли скорость при долгом копировании. Среди причин теперь USB 2.0, нагрев, почти полный или неисправный диск.
+- **Накопители:** одна фраза говорит, нужно ли что-то делать. Volt запоминает счётчики ошибок без серийных номеров и скажет, растут ли они.
+- **Видеокарта:** у каждой карты видны температура, мощность и то, во что она упирается, есть советы для NVIDIA и Intel. Volt замечает, что сделанные в нём настройки AMD сброшены. Рядом со встроенной графикой Ryzen настраивается нужная карта.
+- **Скорость:** говорит, быстрее или медленнее обычного работает ПК и в чём может быть причина.
+- **Оверлей:** у букв тёмный контур, размер растёт с разрешением монитора, игре он мешает заметно реже. Если игра его закрывает, он переходит на второй монитор, а без него Volt об этом скажет.
+- **Панель:** крупные цифры на экране любой формы, только то, что ПК может измерить. Открывается вместе с Volt; для запуска в трей есть переключатель.
+- На [сайте](https://tort1k558.github.io/volt/ru/) ещё две инструкции: не умирает ли диск и почему медленно копируются файлы.
 
 ## [1.0.0-beta.31] — 2026-12-30
 
