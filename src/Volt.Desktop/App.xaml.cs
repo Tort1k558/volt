@@ -309,7 +309,7 @@ if (!reportOnly)
                         if (p == "overview" && e.Args.Contains("--snapshot-heat")) { await Task.Delay(75_000); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("heat", "")); await Task.Delay(3000); }
                         if (e.Args.Contains("--snapshot-memorylow")) { _services.MemoryLow = true; _services.Notice = (Infrastructure.Loc.F("overlay.gpuHeld", "python", "7.9"), DateTime.UtcNow.AddMinutes(5)); await Task.Delay(700); }
                         // "--snapshot-panelstart=<left,top,right,bottom>": the panel as at the start, with a second monitor at this place; what came of it goes into panel.txt.
-                        if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-panelstart=", StringComparison.Ordinal))?[23..] is { } area)
+                        if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-panelstart=", StringComparison.Ordinal))?["--snapshot-panelstart=".Length..] is { } area)
                         {
                             var screens = Views.PanelWindow.Monitors().Where(m => m.First).ToList();
                             var n = area.Split(',').Select(int.Parse).ToArray();
