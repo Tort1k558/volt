@@ -41,7 +41,9 @@ jobs:
           $exe = (Get-Command Volt.exe -ErrorAction Stop).Source; "starts from $exe"; Get-ChildItem (Split-Path $exe) | Format-Table Name, Length, LinkType
           if (-not (Get-ChildItem (Split-Path $exe) -Recurse -Filter PresentMon*.exe)) { 'its other files are not beside it'; exit 1 }
           $env:VOLT_NO_ELEVATE = '1'
-          $p = Start-Process Volt.exe -ArgumentList '--snapshot=C:\shot', '--snapshot-pages=settings', '--snapshot-wait=3000', '--lang=en' -PassThru
+          # Not by Start-Process: Windows would ask whether to run a file of an unknown publisher, and nobody is here to answer.
+          $start = [Diagnostics.ProcessStartInfo]::new($exe, '--snapshot=C:\shot --snapshot-pages=settings --snapshot-wait=3000 --lang=en'); $start.UseShellExecute = $false
+          $p = [Diagnostics.Process]::Start($start)
           if (-not $p.WaitForExit(120000) -or -not (Test-Path C:\shot\settings.png)) { 'Volt did not start'; exit 1 }
           winget uninstall --manifest C:\m --disable-interactivity
           if ($LASTEXITCODE -or (Test-Path $exe)) { "uninstall ended with $LASTEXITCODE"; exit 1 }

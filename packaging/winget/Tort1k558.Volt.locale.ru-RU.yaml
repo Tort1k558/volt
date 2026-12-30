@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
 
 PackageIdentifier: Tort1k558.Volt
 PackageVersion: 1.0.0-beta.29
@@ -19,4 +19,4 @@ Documentations:
 - DocumentLabel: Руководство
   DocumentUrl: https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md
 ManifestType: locale
-ManifestVersion: 1.12.0
+ManifestVersion: 1.10.0

@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
 
 PackageIdentifier: Tort1k558.Volt
 PackageVersion: 1.0.0-beta.29
@@ -18,4 +18,4 @@ Installers:
   InstallerUrl: https://github.com/Tort1k558/volt/releases/download/v1.0.0-beta.29/Volt-1.0.0-beta.29-win-x64.zip
   InstallerSha256: D251484F430C8BDDF5569E6684EE960360730806E64281CBCBA7715C02CAA78E
 ManifestType: installer
-ManifestVersion: 1.12.0
+ManifestVersion: 1.10.0

@@ -1,5 +1,6 @@
 # Makes the pictures of the README without showing a window. Needs administrator rights (temperatures, virtual disk).
-# The folders on the disk map and the deleted files are made up; hardware names, sensor values and the crash history are real.
+# Everything in them is made up: the PC and its sensors, the crashes, the games drive and the deleted files. So a server can make them;
+# its screen has to be larger than the window (Set-DisplayResolution -Width 1920 -Height 1080 -Force).
 # -WithoutDisks: only the pages that need neither a virtual disk nor made-up folders.
 # Usage: screenshots.ps1 -Volt <folder of a published Volt> -Python <python.exe> [-OutDir docs\screenshots]
 param([Parameter(Mandatory)][string]$Volt, [Parameter(Mandatory)][string]$Python, [string]$OutDir = "$PSScriptRoot\..\docs\screenshots", [string]$Log = "$env:TEMP\volt-screenshots.log", [switch]$WithoutDisks)
@@ -37,7 +38,7 @@ if (-not $withMap) { Say 'not enough room for the folder map; its pictures stay 
 $sizes = [ordered]@{ 'Steam\steamapps\common\Space Explorer\world.pak' = 9.8; 'Steam\steamapps\common\Space Explorer\textures.pak' = 5.7; 'Steam\steamapps\common\Night Racer\tracks.bin' = 5.2; 'Steam\steamapps\common\Night Racer\cars.bin' = 2.9; 'Steam\steamapps\workshop\maps.zip' = 1.8
     'Epic\Island Builder\assets\main.ucas' = 6.7; 'Epic\Island Builder\assets\sound.ucas' = 1.2; 'Recordings\2026-11\race.mp4' = 2.4; 'Recordings\2026-10\boss.mp4' = 1.5; 'Emulators\images\collection.iso' = 3.6; 'Backups\saves.7z' = 0.7 }
 if ($withMap) { New-Item -ItemType Directory "$disk\Games" -Force | Out-Null; foreach ($f in $sizes.Keys) { $path = "$disk\Games\$f"; New-Item -ItemType Directory (Split-Path $path) -Force | Out-Null; $s = [IO.File]::Create($path); $s.SetLength([long]($sizes[$f] * 1GB)); $s.Close() } }
-$letter = 'V', 'W', 'X', 'Y' | Where-Object { -not (Test-Path "$($_):\") } | Select-Object -First 1; if ($withMap) { & subst "$($letter):" $disk }
+$letter = 'V', 'W', 'X', 'Y' | Where-Object { -not (Test-Path "$($_):\") } | Select-Object -First 1
 
 # Deleted holiday pictures on a small virtual flash drive.
 $vhd = "$work\flash.vhd"; $dp = "$work\dp.txt"
@@ -76,11 +77,12 @@ foreach ($lang in 'ru', 'en') {
     Rename-Item "$work\out-$lang\sessions.png" 'stutters.png' -ErrorAction SilentlyContinue
     Shot $lang 'diskspeed' '--snapshot-stick', '--snapshot-wait=1500'
     Rename-Item "$work\out-$lang\diskspeed.png" 'stick.png' -ErrorAction SilentlyContinue
-    if ($withMap) { Shot $lang 'space' "--snapshot-map=$($letter):\Games", '--snapshot-wait=3000' }
+    # Only now: the start page would show it as one more drive.
+    if ($withMap) { & subst "$($letter):" $disk; Shot $lang 'space' "--snapshot-map=$($letter):\Games", '--snapshot-wait=3000'; & subst "$($letter):" /d }
     Shot $lang 'diskspeed' '--snapshot-example', '--snapshot-wait=1500'
     Shot $lang 'recovery' "--snapshot-recover=$work\volt-rec-flash.img|$work\lost\$lang", '--snapshot-folder=Holiday', '--snapshot-wait=2500'
     foreach ($f in Get-ChildItem "$work\out-$lang" -Filter *.png) { if ($f.BaseName -ne 'settings') { Copy-Item $f.FullName (Join-Path $OutDir "$($f.BaseName)-$lang.png") -Force; Say "$($f.BaseName)-$lang" } }
 }
-if ($withMap) { & subst "$($letter):" /d; Remove-Item $disk -Recurse -Force -ErrorAction SilentlyContinue }
+if ($withMap) { Remove-Item $disk -Recurse -Force -ErrorAction SilentlyContinue }
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 Say "left: virtual disks $(@(Get-Disk | Where-Object BusType -eq 'File Backed Virtual').Count), folder $(Test-Path $disk)"
