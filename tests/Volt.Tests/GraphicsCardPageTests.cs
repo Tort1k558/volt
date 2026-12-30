@@ -40,6 +40,36 @@ public class GraphicsCardPageTests
         Assert.Null(TuningLoss.Judge(Mine, State(true) with { GpuName = "Another card" }, "31.0.1", null));
     }
 
+    /// <summary>Applied in January, a power cut in February without any loss, a new driver in March: "the driver or the PC went down" was the wrong answer.</summary>
+    [Fact]
+    public void Only_what_happened_after_they_were_last_seen_can_have_taken_them()
+    {
+        var seen = TuningLoss.After(Mine, State(false, 10, 2700, 1100, 1050), "31.0.1", Applied.AddDays(40))!;
+        Assert.Equal("update", TuningLoss.Judge(seen, State(true), "32.0.9", Applied.AddDays(30)));
+        Assert.Equal("crash", TuningLoss.Judge(seen, State(true), "32.0.9", Applied.AddDays(41)));
+        // They have outlived a driver as well.
+        seen = TuningLoss.After(seen, State(false, 10, 2700, 1100, 1050), "32.0.9", Applied.AddDays(50))!;
+        Assert.Equal("unknown", TuningLoss.Judge(seen, State(true), "32.0.9", null));
+        Assert.Equal((1100, Applied), (seen.Voltage, seen.AppliedUtc));
+    }
+
+    [Fact]
+    public void Settings_changed_on_purpose_are_not_missed()
+    {
+        Assert.Null(TuningLoss.After(Mine, State(false, 15, 2700, 1150, 1050), "31.0.1", Applied.AddDays(2))); // in Adrenalin, and back to factory later
+        Assert.Same(Mine, TuningLoss.After(Mine, State(true), "31.0.1", Applied)); // lost ones are kept until the user has answered
+        Assert.Same(Mine, TuningLoss.After(Mine, State(false, 15) with { GpuName = "Another card" }, "31.0.1", Applied));
+    }
+
+    /// <summary>A card of a laptop that sleeps tells nothing, and nothing is not "gone".</summary>
+    [Fact]
+    public void A_card_that_tells_no_values_has_lost_none()
+    {
+        AmdTuningState silent = new("RX 6700 XT", true, null, null, null, null, null, null, null, null, null, null, false, false, false);
+        Assert.Null(TuningLoss.Judge(Mine, silent, "31.0.1", null));
+        Assert.Equal("unknown", TuningLoss.Judge(Mine, silent with { Voltage = 1200 }, "31.0.1", null));
+    }
+
     [Fact]
     public void After_a_crash_the_same_values_are_not_proposed_again()
     {

@@ -1,0 +1,238 @@
+using System.Runtime.CompilerServices;
+using Microsoft.Win32.SafeHandles;
+using Volt.Bench;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.ViewModels;
+using Volt.Windows.Inventory;
+using Found = Volt.Windows.Inventory.FilesInPlace.Found;
+
+namespace Volt.Tests;
+
+/// <summary>Found in a review: answers about drives that would have cost somebody data or money.</summary>
+public class DriveAnswersTests
+{
+    private const long Gb = 1L << 30;
+
+    // ---- is it as large as it says? ----
+    /// <summary>A worn stick that stops answering in the middle fails everywhere from then on, although Windows still shows it. It was called forged.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // no error, only nonsense
+    public void A_drive_that_stops_answering_is_broken_and_not_forged(bool error)
+    {
+        var places = Enumerable.Range(0, 40).Select(i => i * Gb).ToList();
+        var held = new Dictionary<int, byte[]>();
+        int reads = 0;
+        var r = RealCapacity.Check(places, 40 * Gb, (i, d) => held[i] = d.ToArray(), (i, d) =>
+        {
+            if (++reads <= 12) held[i].CopyTo(d);
+            else if (error) throw new IOException("I/O error");
+        }, null, default, there: () => true);
+        Assert.Equal(("broken", 28), (r.Verdict, r.Failed));
+    }
+
+    [Fact]
+    public void Files_that_are_spoiled_everywhere_are_not_called_intact()
+    {
+        List<FilesInPlace.Seen> Files(int count, Func<int, Found> what) => [.. Enumerable.Range(0, count).Select(i => new FilesInPlace.Seen(i * Gb, what(i)))];
+        // Scrambled by a program or by ransomware: that says nothing about the size.
+        Assert.Null(FilesInPlace.Conclude(Files(60, _ => Found.Wrong), 1024 * Gb));
+        Assert.Null(FilesInPlace.Conclude(Files(60, i => i % 3 == 0 ? Found.Good : Found.Wrong), 1024 * Gb));
+        Assert.Equal("seen-ok", FilesInPlace.Conclude(Files(60, i => i % 10 == 0 ? Found.Wrong : Found.Good), 1024 * Gb)!.Verdict);
+    }
+
+    /// <summary>Only at distances of a power of two does a mark that lands in front hit another one. On a virtual drive, on GitHub only.</summary>
+    [Theory]
+    [InlineData("exfat", "128K")]
+    [InlineData("exfat", "2M")]
+    [InlineData("exfat", "32M")]
+    [InlineData("fat32", "4096")]
+    public void Marks_stand_at_equal_distances_whatever_the_size_of_a_cluster(string system, string cluster)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+        string file = Path.Combine(Path.GetTempPath(), $"volt-marks-{Guid.NewGuid():N}.vhdx"), script = file + ".txt", select = $"select vdisk file=\"{file}\"";
+        string letter = "NOPQRS".First(c => !Directory.Exists($"{c}:\\")) + ":";
+        void Run(string exe, string arguments)
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+            string said = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.True(p.ExitCode == 0, said);
+            Thread.Sleep(1500);
+        }
+        void Part(params string[] lines) { File.WriteAllLines(script, lines); Run("diskpart.exe", $"/s \"{script}\""); }
+        try
+        {
+            Part($"create vdisk file=\"{file}\" maximum=5000 type=expandable", select, "attach vdisk", "create partition primary", "assign letter=" + letter[..1]);
+            Run("cmd.exe", $"/c format {letter} /FS:{system} /A:{cluster} /Q /Y /V:MARKS");
+            List<long> places = [];
+            var r = RealCapacity.Run(letter + "\\", between: marks => places.AddRange(marks.Select(m => m.Place)));
+            Assert.Equal("ok", r.Verdict);
+            long step = places[1] - places[0];
+            Assert.True(step > 0 && (step & (step - 1)) == 0, $"{step} bytes from mark to mark");
+            // The last one stands at the end, wherever that is.
+            Assert.All(places.SkipLast(1).Zip(places.SkipLast(1).Skip(1)), p => Assert.Equal(step, p.Second - p.First));
+            Assert.True(places.Count > 8);
+            Assert.True(places[^1] > 4500L << 20);
+            Assert.False(Directory.Exists(Path.Combine(letter + "\\", RealCapacity.Folder)));
+        }
+        finally { try { Part(select, "detach vdisk"); } finally { File.Delete(file); File.Delete(script); } }
+    }
+
+    [Fact]
+    public void The_clean_up_follows_no_link_and_leaves_a_running_check_alone()
+    {
+        using TempDir stick = new(), other = new();
+        string mine = Path.Combine(other.Path, "00000.tmp"), folder = Path.Combine(stick.Path, RealCapacity.Folder);
+        File.WriteAllText(mine, "somebody's");
+        using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{folder}\" \"{other.Path}\"") { CreateNoWindow = true, UseShellExecute = false })!) p.WaitForExit();
+        Assert.True(Directory.Exists(folder));
+        RealCapacity.CleanUp(stick.Path);
+        Assert.Equal("somebody's", File.ReadAllText(mine));
+        if (Directory.Exists(folder)) Directory.Delete(folder);
+
+        Directory.CreateDirectory(folder);
+        using (SafeFileHandle running = File.OpenHandle(Path.Combine(folder, "00000.tmp"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose))
+        {
+            Assert.ThrowsAny<IOException>(() => RealCapacity.CleanUp(stick.Path));
+            Assert.False(running.IsClosed);
+        }
+    }
+
+    // ---- does it get worse? ----
+    private static readonly DateTime Start = new(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+    private static DiskDetail Disk(long hours, params (int Id, long Raw)[] smart) => new()
+    {
+        Model = "Disk", MediaType = "HDD", Interface = "SATA", Health = "healthy", SizeBytes = 1L << 40, PowerOnHours = hours, ReliabilityAvailable = true,
+        Smart = [.. smart.Select(a => new SmartAttribute(a.Id, DiskDetails.AttributeName(a.Id), 100, 100, 10, a.Raw))],
+    };
+    private static DiskVerdict On(List<DriveRecord> known, int day, params (int Id, long Raw)[] smart)
+    {
+        var d = Disk(20000 + day * 8, smart);
+        DriveMemory.Note([d], known, Start.AddDays(day));
+        return DiskVerdict.Of(d);
+    }
+
+    /// <summary>A reading that brings only half of the counters (another program at the drive, no rights) made the last month look calm.</summary>
+    [Fact]
+    public void Growth_is_not_lost_when_one_reading_was_incomplete()
+    {
+        List<DriveRecord> known = [];
+        On(known, 0, (5, 8), (187, 0));
+        On(known, 20, (187, 0));
+        var v = On(known, 60, (5, 24), (187, 0));
+        Assert.Equal(("growing", false), (v.Act, v.Settled));
+    }
+
+    [Fact]
+    public void A_counter_seen_for_the_first_time_is_not_an_old_one()
+    {
+        List<DriveRecord> known = [];
+        On(known, 0, (187, 0));
+        Assert.Equal("watch", On(known, 60, (5, 24), (187, 0)).Act);
+    }
+
+    /// <summary>Bought together, one failed and was exchanged for the other: nearly the same hours, but what is on its counters is news.</summary>
+    [Fact]
+    public void An_equal_drive_with_fewer_errors_is_another_drive()
+    {
+        List<DriveRecord> known = [];
+        On(known, 0, (5, 100));
+        Assert.Equal("watch", On(known, 60, (5, 9)).Act);
+        Assert.Equal("growing", On(known, 65, (5, 12)).Act);
+    }
+
+    /// <summary>Waiting sectors may come and go; when they come back within the month, the drive is not calm.</summary>
+    [Fact]
+    public void What_went_down_and_up_again_has_grown()
+    {
+        List<DriveRecord> known = [];
+        On(known, 0, (197, 8));
+        On(known, 45, (197, 0));
+        Assert.Equal("growing", On(known, 50, (197, 8)).Act);
+    }
+
+    [Fact]
+    public void A_clock_that_jumps_calms_nobody()
+    {
+        List<DriveRecord> known = [];
+        On(known, 0, (5, 8));
+        var d = Disk(20010, (5, 8));
+        DriveMemory.Note([d], known, new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc)); // an empty battery on the board
+        Assert.Equal("watch", DiskVerdict.Of(d).Act);
+        Assert.Equal("growing", On(known, 5, (5, 30)).Act);
+    }
+
+    /// <summary>A drive that counts minutes instead of hours fits no record, and each reading made a new one.</summary>
+    [Fact]
+    public void The_memory_does_not_grow_without_end()
+    {
+        List<DriveRecord> known = [];
+        for (int day = 0; day < 400; day++) DriveMemory.Note([Disk(20000 + day * 480L * 60, (5, 0))], known, Start.AddDays(day));
+        Assert.InRange(known.Count, 1, 100);
+    }
+
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("""[{"Model":"Disk","Size":1099511627776,"Notes":null}]""")]
+    [InlineData("""[{"Model":"Disk","Size":1099511627776,"LastUtc":"2026-06-01T00:00:00Z","LastHours":1,"Notes":[null,{"Utc":"2026-06-01T00:00:00Z","Hours":1,"Counts":null}]}]""")]
+    public void A_damaged_memory_does_not_take_the_page_of_drives_with_it(string text) => WithFile(file =>
+    {
+        File.WriteAllText(file, text);
+        var d = Disk(20000, (5, 8));
+        DriveMemory.Note([d]);
+        Assert.Equal("watch", DiskVerdict.Of(d).Act);
+    });
+
+    /// <summary>A scanner or a second Volt has the file open for a moment: what was remembered for months must not be written over.</summary>
+    [Fact]
+    public void A_memory_that_cannot_be_read_now_is_kept() => WithFile(file =>
+    {
+        DriveMemory.Note([Disk(20000, (5, 8))]);
+        string before = File.ReadAllText(file);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Delete)) DriveMemory.Note([Disk(20001, (5, 24))]);
+        Assert.Equal(before, File.ReadAllText(file));
+    });
+
+    private static void WithFile(Action<string> test)
+    {
+        using var dir = new TempDir();
+        try { test(DriveMemory.StateFile = Path.Combine(dir.Path, "drives.json")); }
+        finally { DriveMemory.StateFile = null; }
+    }
+
+    /// <summary>Behind many USB adapters Windows tells the hours and not one error counter.</summary>
+    [Fact]
+    public void Nothing_to_do_is_said_only_when_errors_were_looked_at()
+    {
+        var card = new DiskCard(new() { Model = "USB HDD", Interface = "USB", MediaType = "HDD", Health = "healthy", ReliabilityAvailable = true, PowerOnHours = 31000 }, elevated: true);
+        Assert.NotEqual(Loc.T("disk.act.none"), card.Act);
+        Assert.Equal("none", DiskVerdict.Of(new() { Health = "healthy", ReliabilityAvailable = true, ReadErrorsUncorrected = 0 }).Act);
+    }
+
+    // ---- speed ----
+    /// <summary>The stick was pulled out after the page had listed it: the button did nothing at all.</summary>
+    [Fact]
+    public async Task A_drive_that_is_gone_is_told()
+    {
+        string gone = "ZYXWV".First(c => !Directory.Exists($"{c}:\\")) + ":";
+        foreach (bool longTest in new[] { true, false })
+        {
+            var page = new DiskSpeedViewModel((MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel))) { Drive = new(gone, "Stick", "USB", "", 100 * Gb) { Stick = true, FileSystem = "exFAT" } };
+            await (longTest ? page.WriteLongAsync() : page.StartAsync());
+            Assert.Equal(Loc.T("ds.lost"), page.Status);
+            Assert.False(page.Running);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"StartedUtc":"2026-01-01T00:00:00Z","Results":null}""")]
+    [InlineData("""{"StartedUtc":"2026-01-01T00:00:00Z","Results":[null]}""")]
+    public void A_damaged_old_result_is_left_out(string json)
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<BenchReport>(json)!;
+        var now = new BenchReport { StartedUtc = Start, Results = [new() { Id = "x", Category = BenchCategory.Cpu, HigherIsBetter = true, Median = 5, Samples = [5] }] };
+        (old.MethodVersion, old.LogicalProcessors, old.VectorBits) = (now.MethodVersion, now.LogicalProcessors, now.VectorBits);
+        Assert.Equal("first", BenchCompare.Of(now, [old]).Key);
+    }
+}

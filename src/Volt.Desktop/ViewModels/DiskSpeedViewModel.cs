@@ -141,7 +141,8 @@ public sealed class DiskSpeedViewModel : PageViewModel
     internal async Task WriteLongAsync()
     {
         if (Drive is not { } drive || Running) return;
-        long size = LongWrite.SizeFor(new DriveInfo(drive.Letter).AvailableFreeSpace, drive.FileSystem);
+        if (FreeOn(drive) is not { } free) { Status = Loc.T("ds.lost"); return; }
+        long size = LongWrite.SizeFor(free, drive.FileSystem);
         if (size == 0) { Status = LongText; return; }
         using var source = new CancellationTokenSource();
         _run = source;
@@ -168,6 +169,12 @@ public sealed class DiskSpeedViewModel : PageViewModel
             RaiseAll();
             CommandManager.InvalidateRequerySuggested();
         }
+    }
+
+    /// <summary>Null when the drive has gone since the page has listed it.</summary>
+    private static long? FreeOn(SpeedDrive drive)
+    {
+        try { return new DriveInfo(drive.Letter).AvailableFreeSpace; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>On the system drive ordinary users may only write to their own folders.</summary>
@@ -357,7 +364,8 @@ public sealed class DiskSpeedViewModel : PageViewModel
     {
         if (Drive is not { } drive) return;
         long size = SizeIndex == 1 ? 4L << 30 : 1L << 30;
-        if (new DriveInfo(drive.Letter).AvailableFreeSpace < size + DiskSpeedOptions.Reserve) { Status = Loc.F("ds.space", ValueFormatter.Bytes(size + DiskSpeedOptions.Reserve, C)); return; }
+        if (FreeOn(drive) is not { } free) { Status = Loc.T("ds.lost"); return; }
+        if (free < size + DiskSpeedOptions.Reserve) { Status = Loc.F("ds.space", ValueFormatter.Bytes(size + DiskSpeedOptions.Reserve, C)); return; }
         using var source = new CancellationTokenSource();
         _run = source;
         _result = null;

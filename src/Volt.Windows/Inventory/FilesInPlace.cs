@@ -84,6 +84,8 @@ public static unsafe class FilesInPlace
             return new(claimed, seen[cut].Place, behind, badBehind, "seen-forged");
         // Single files with a strange beginning are found on every drive; empty ones are not.
         if (blank >= 3 && blank >= seen.Count * 0.02) return new(claimed, 0, seen.Count, blank, "seen-broken");
+        // Most of them spoiled, and not from one place on: scrambled by a program, for example. That tells nothing about the size.
+        if (bad * 2 > seen.Count) return null;
         return new(claimed, seen.Last(s => s.What == Found.Good).Place, seen.Count, 0, "seen-ok");
     }
 

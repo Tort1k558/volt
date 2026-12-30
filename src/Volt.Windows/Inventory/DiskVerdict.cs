@@ -14,13 +14,15 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
     {
         HealthLevel.Problem => "now",
         HealthLevel.Warning => Growing ? "growing" : Settled ? "settled" : Reasons.All(r => r.Key == "cable") ? "cable" : Reasons.All(r => r.Key == "wear") ? "wear" : "watch",
-        HealthLevel.Ok => "none",
+        HealthLevel.Ok => Looked ? "none" : "",
         _ => "",
     };
     /// <summary>The drive loses more than it did.</summary>
     public bool Growing => Reasons.Any(r => r.Key == "grown");
     /// <summary>Old errors that have not become more for a month. Sectors that wait (197, 198) are data that cannot be read now, and stay a warning.</summary>
     public bool Settled { get; private init; }
+    /// <summary>Errors were asked for. Behind many USB adapters Windows tells only the hours, and "nothing to do" would be a promise.</summary>
+    private bool Looked { get; init; }
 
     // Temperatures cross their limit on a hot day; that says nothing about the drive's health.
     private static bool AboutHeat(SmartAttribute a) => a.Id is 190 or 194;
@@ -58,6 +60,7 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
         if (d.Health == "warning") warning.Add(new("windowsWarning"));
         return new(failing.Count > 0 ? HealthLevel.Problem : warning.Count > 0 ? HealthLevel.Warning : d.Health == "healthy" ? HealthLevel.Ok : HealthLevel.NotChecked, [.. failing, .. warning])
         {
+            Looked = d.Nvme is not null || d.Smart.Count > 0 || d.ReadErrorsUncorrected is not null,
             Settled = failing.Count == 0 && warning.Count > 0 && d.Trend is { Settled: true }
                 && warning.All(r => r.Key is "mediaErrors" or "readErrors" || r.Key == "counter" && r.Args[0] is string name && name != DiskDetails.AttributeName(197) && name != DiskDetails.AttributeName(198)),
         };
