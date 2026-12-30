@@ -65,7 +65,7 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
         <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="4" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
-        <TabControl AutomationProperties.Name="{i:T nav.disks}" ItemsSource="{Binding Disks}" SelectedIndex="0" TabStripPlacement="Left" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}">
+        <TabControl x:Name="Drives" AutomationProperties.Name="{i:T nav.disks}" ItemsSource="{Binding Disks}" SelectedIndex="0" TabStripPlacement="Left" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}">
             <TabControl.ItemContainerStyle>
                 <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
                     <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>

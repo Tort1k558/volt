@@ -2173,7 +2173,7 @@
   "crash.since": "Since {0}: the log of Windows does not reach back further.",
   "crash.sinceYear": "For the last year",
   "crash.log.summary": "{0}, last on {1}",
-  "opt.showSettled": "Already set: {0}",
+  "opt.showSettled": "Show already set: {0}",
   "space.text.pagefile.short": "Do not make it smaller: Windows has already run out of memory here {0} times, and games close then.",
   "space.caches.title": "Package caches:",
   "space.caches": "{0} · {1}",
