@@ -55,7 +55,7 @@ h2 { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.125rem); font-weight: 650; lette
 h3 { font-size: 1.1875rem; font-weight: 600; }
 p { margin: 0; text-wrap: pretty; }
 a { color: var(--accent); text-underline-offset: .2em; }
-code { font: .92em/1.4 "Cascadia Mono", Consolas, ui-monospace, monospace; background: var(--sunken); padding: .12em .4em; border-radius: 5px; }
+code { font: .92em/1.4 "Cascadia Mono", Consolas, ui-monospace, monospace; background: var(--sunken); padding: .12em .4em; border-radius: 5px; white-space: nowrap; }
 svg { width: 1.375rem; height: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 
@@ -144,6 +144,8 @@ details p { padding-bottom: 1.25rem; color: var(--muted); }
 .article .lead { margin-top: 1.125rem; font-size: 1.1875rem; color: var(--muted); }
 .article h2 { margin-top: 3.25rem; font-size: 1.5625rem; }
 .article h2 + p, .article p + p { margin-top: .75rem; }
+.article .panel { margin-block: 1.25rem; }
+.article .panel ul { margin-top: 0; }
 .note { margin-top: 1.75rem; padding: 1rem 1.25rem; border: 1px solid var(--warn-line); border-radius: 12px; background: var(--warn-bg); }
 .note b { color: var(--warn); }
 .scroll { margin-top: 1.25rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
