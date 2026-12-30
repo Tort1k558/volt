@@ -144,7 +144,10 @@ public sealed class DpcMonitor
                 lock (stretches) { fresh = stretches.Found.GetRange(looked, stretches.Found.Count - looked); looked = stretches.Found.Count; }
                 carried += fresh.Count(s => DriverDelays.IsCarrier(Main(s)));
                 // Only now: looking a thousand times a second keeps the processor from sleeping, which on a laptop changes what is measured.
-                if (carried >= 2) try { inside = new InsideWatch(DriverDelays.LongUs / 5); // a long time may consist of several calls } catch (Exception) { carried = int.MinValue; /* the answer then says that it is not known */ }
+                if (carried < 2) continue;
+                // A long time may consist of several calls, so shorter ones are looked into as well.
+                try { inside = new InsideWatch(DriverDelays.LongUs / 5); }
+                catch (Exception) { carried = int.MinValue; /* the answer then says that it is not known */ }
             }
             report.Seconds = (DateTime.UtcNow - started).TotalSeconds;
         }
