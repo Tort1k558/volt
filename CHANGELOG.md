@@ -23,6 +23,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - A damaged file with recordings is told and set aside also when Volt had ended properly. Before, nothing was recorded and nothing was said.
 - Compare: picture and HTML always belong to the numbers shown. My PC: two graphics cards of the same name keep their own notes.
 - Tables fit a narrow window.
+- Closing Volt during a measurement no longer leaves a trace of Windows running.
+- "Internet trouble" recognises sign-in pages in any character set and says when no name server is set.
 
 ## [1.0.0-beta.30] — 2026-12-30
 
