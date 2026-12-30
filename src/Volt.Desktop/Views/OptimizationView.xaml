@@ -107,7 +107,6 @@
                         </StackPanel>
                     </Border>
                     <TextBlock DockPanel.Dock="Top" Text="{i:T opt.startup.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding WorkText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,4" Visibility="{Binding WorkText, Converter={StaticResource Visible}}"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding StartupSummary}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <DataGrid ItemsSource="{Binding StartupRows}" AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
                               AutomationProperties.Name="{i:T opt.tab.startup}">
@@ -132,7 +131,9 @@
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="{i:T opt.startup.name}" Binding="{Binding Name}" Width="200" MinWidth="170" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
                             <DataGridTextColumn Header="{i:T boot.col.delay}" Binding="{Binding Delay}" SortMemberPath="Worst" Width="Auto" MinWidth="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
-                            <DataGridTextColumn Header="{i:T boot.col.work}" Binding="{Binding Work}" SortMemberPath="Seconds" Width="Auto" MinWidth="125" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
+                            <DataGridTextColumn Binding="{Binding Work}" SortMemberPath="Seconds" Width="Auto" MinWidth="125" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
+                                <DataGridTextColumn.Header><TextBlock Text="{i:T boot.col.work}" ToolTip="{i:T boot.work.about}"/></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
                             <DataGridTextColumn Header="{i:T opt.startup.publisher}" Binding="{Binding Publisher}" Width="180" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
                             <DataGridTextColumn Header="{i:T opt.startup.location}" Binding="{Binding Location}" Width="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
                             <DataGridTextColumn Header="{i:T opt.startup.command}" Binding="{Binding Command}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>

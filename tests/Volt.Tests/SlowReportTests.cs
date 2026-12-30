@@ -42,6 +42,17 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(SlowReport.Judge(State(disk: 99, programs: [scan, P("System", 1) with { Moved = 300e6 }])).Program); // it only passes on what others write
     }
 
+    /// <summary>Seen on a server: while Defender kept the drive at 100 %, its own counters stood at 0.</summary>
+    [Fact]
+    public void A_trace_of_the_drive_is_believed_before_the_counters()
+    {
+        var s = State(disk: 99, programs: [P("MsMpEng.exe", 2), P("a.exe", 1) with { Moved = 90e6 }]);
+        Assert.Equal("MsMpEng.exe", SlowReport.Judge(s with { DriveUser = new("MsMpEng", 0.9, "", 1) }).Program?.Name);
+        Assert.Equal("gone.exe", SlowReport.Judge(s with { DriveUser = new("gone", 0.9, "", 1) }).Program?.Name);
+        Assert.Null(SlowReport.Judge(s with { DriveUser = new("MsMpEng", 0.3, "", 1) }).Program); // nobody stands out
+        Assert.Null(SlowReport.Judge(s with { DriveUser = new("System", 0.9, "", 1) }).Program);
+    }
+
     [Fact]
     public void A_drive_that_has_reported_errors_comes_before_any_program()
     {

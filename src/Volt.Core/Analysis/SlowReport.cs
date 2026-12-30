@@ -22,6 +22,11 @@ public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, stri
     public long ShortOfSpace { get; init; }
     /// <summary>Errors of its hardware the busy drive has reported lately.</summary>
     public int DriveErrors { get; init; }
+    /// <summary>
+    /// Who really kept the drive busy, from a trace of its requests; null without administrator rights. What the antivirus reads
+    /// appears in no counter of its process.
+    /// </summary>
+    public DiskUser? DriveUser { get; init; }
     /// <summary>The most the power plan lets the processor do, in percent.</summary>
     public int PlanPercent { get; init; } = 100;
 }
@@ -49,6 +54,9 @@ public static class SlowReport
         {
             // Whoever looks for a program now loses the time in which the files can still be copied.
             if (s.DriveErrors >= 2) return new("dying");
+            if (s.DriveUser is { } seen)
+                return new("disk", seen.Share >= 0.5 && seen.Name.Length > 0 && seen.Name != "System"
+                    ? s.Programs.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p.Name).Equals(seen.Name, StringComparison.OrdinalIgnoreCase)) ?? new(seen.Name + ".exe", 0, 0, 0, 0) : null);
             // Named only when most of it is his: what passes through the memory of Windows is counted as well.
             var mover = s.Programs.Where(p => !IsPart(p)).MaxBy(p => p.Moved);
             return new("disk", mover is not null && mover.Moved >= 1 << 20 && mover.Moved >= s.Programs.Sum(p => p.Moved) * 0.5 ? mover : null);

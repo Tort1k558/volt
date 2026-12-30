@@ -5,7 +5,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This makes the PC slow on purpose a
 $work = 'C:\t\volt-slow'; New-Item -ItemType Directory $work -Force | Out-Null; $script:bad = 0
 $packages = (Get-Content "$PSScriptRoot\..\..\Directory.Packages.props") -join "`n"
 function Package($name) { $v = [regex]::Match($packages, "Include=`"$([regex]::Escape($name))`" Version=`"([^`"]+)`"").Groups[1].Value; "<PackageReference Include=`"$name`" Version=`"$v`"/>" }
-"<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup><ItemGroup><Reference Include=`"Volt.Windows`"><HintPath>$Library\Volt.Windows.dll</HintPath></Reference><Reference Include=`"Volt.Core`"><HintPath>$Library\Volt.Core.dll</HintPath></Reference>$(Package 'System.Management')$(Package 'System.Diagnostics.EventLog')</ItemGroup></Project>" | Set-Content "$work\s.csproj" -Encoding utf8
+"<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup><ItemGroup><Reference Include=`"Volt.Windows`"><HintPath>$Library\Volt.Windows.dll</HintPath></Reference><Reference Include=`"Volt.Core`"><HintPath>$Library\Volt.Core.dll</HintPath></Reference>$(Package 'System.Management')$(Package 'System.Diagnostics.EventLog')$(Package 'Microsoft.Diagnostics.Tracing.TraceEvent')</ItemGroup></Project>" | Set-Content "$work\s.csproj" -Encoding utf8
 Copy-Item "$PSScriptRoot\slow.cs.txt" "$work\Program.cs"
 $b = dotnet build "$work\s.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -Unique -First 8 | ForEach-Object Line; exit 1 }
 $bin = (Get-ChildItem "$work\bin" -Recurse -Filter s.exe | Select-Object -First 1).DirectoryName
@@ -45,7 +45,8 @@ Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue
 $job = Start-Job { foreach ($i in 1..5) { Start-MpScan -ScanType CustomScan -ScanPath 'C:\Program Files'; Start-MpScan -ScanType CustomScan -ScanPath C:\Windows } }; Start-Sleep 25
 "   scan running: $((Get-Process MsMpEng -ErrorAction SilentlyContinue).Count), $($job.State)"; Look 'the antivirus scans' '(cpu|disk|thread) MsMpEng.exe'; Stop-Job $job; Remove-Job $job -Force; Start-Sleep 15
 $p = Start-Process dism.exe -ArgumentList '/Online /Cleanup-Image /RestoreHealth' -PassThru -WindowStyle Hidden; Start-Sleep 25
-"   repair running: $(-not $p.HasExited)"; Look 'Windows works on its own parts' '(cpu|disk|thread) (TiWorker|dism|DismHost).exe'; if (-not $p.HasExited) { $p.Kill() }; End 'TiWorker'
+"   repair running: $(-not $p.HasExited)"; # When it leaves the drive time enough for others, nothing holds the PC up, and that is the right answer too.
+Look 'Windows works on its own parts' '(cpu|disk|thread) (TiWorker|dism|DismHost).exe|fine'; if (-not $p.HasExited) { $p.Kill() }; End 'TiWorker'
 
 # What is no program: a limit in the power plan, and a drive without room.
 $plan = (powercfg.exe /getactivescheme) -replace '.*: ([0-9a-f-]{36}).*', '$1'

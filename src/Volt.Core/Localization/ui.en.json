@@ -2601,7 +2601,7 @@
   "health.cpu.slow.advice": "Shut the laptop down completely, unplug the charger for a minute and start again. If it comes back: use the original charger, look at the temperature, choose another power mode in Windows and install the BIOS update of the manufacturer.",
   "trouble.slow": "The PC is slow",
   "trouble.slow.looking": "Watching what keeps the PC busy…",
-  "trouble.slow.looking.text": "Six seconds. Best while it is slow.",
+  "trouble.slow.looking.text": "Six to ten seconds. Best while it is slow.",
   "trouble.slow.failed": "That could not be measured",
   "trouble.slow.again": "Look again",
   "trouble.slow.disk.action": "Who keeps the drive busy?",
@@ -3233,5 +3233,7 @@
   "trouble.net.ipv6.text": "This PC has got an address of the newer kind, and nothing can be reached with it. Programs try it first, so pages and games may begin with a delay. Restart the router; if it stays, ask the provider or turn IPv6 off in the router.",
   "boot.col.work": "Work after sign-in",
   "boot.work": "{0} s · {1} MB",
-  "boot.work.about": "\"Work after sign-in\" is processor time and data read or written in the first 90 seconds, the middle value of the starts Windows has noted (at most {0}). Task Manager already calls 1 second or 3 MB a \"high impact\"."
+  "boot.work.about": "Processor time and data read or written in the first 90 seconds after signing in, as Windows has measured it: the middle value of the last starts.\nTask Manager already calls 1 second or 3 MB a \"high impact\".",
+  "trouble.slow.disk.traced": "Programs wait for it. {1} % of its work comes from {0}. {3} {2}",
+  "trouble.slow.disk.folder": "Mostly here: {0}."
 }

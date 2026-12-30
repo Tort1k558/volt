@@ -293,15 +293,10 @@ public sealed class OptimizationViewModel : PageViewModel
         // What slows the start comes first, then what starts at all.
         foreach (var row in items.Select(i => new StartupRow(i, this, boot?.Degraders.Where(d => i.Starts(d.Path)).ToList() ?? [], Volt.Windows.Inventory.StartupCost.Of(starts, i.Starts)))
                      .OrderByDescending(r => r.Enabled).ThenByDescending(r => r.Worst).ThenByDescending(r => r.Seconds)) StartupRows.Add(row);
-        WorkText = StartupRows.Any(r => r.Seconds >= 0) ? Loc.F("boot.work.about", starts.Count) : "";
-        Raise(nameof(WorkText));
         _boot = boot;
         foreach (string p in new[] { nameof(BootTitle), nameof(BootText), nameof(FirmwareText), nameof(ShutdownText) }) Raise(p);
         StartupChanged();
     }
-
-    /// <summary>What the numbers in the list mean; "" when there are none.</summary>
-    public string WorkText { get; private set; } = "";
 
     private (List<Volt.Windows.Inventory.BootRecord> Boots, List<Volt.Windows.Inventory.BootDegrader> Degraders)? _boot;
     private List<Volt.Windows.Inventory.BootRecord> LastBoots => _boot?.Boots.Where(b => double.IsFinite(b.MainPathSeconds) && double.IsFinite(b.PostBootSeconds)).Take(5).ToList() ?? [];

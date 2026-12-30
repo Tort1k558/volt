@@ -129,6 +129,7 @@ public sealed class TroubleViewModel : ObservableObject
             "many" => Loc.F("trouble.slow.many.text", string.Join(", ", s.Programs.Take(3).Select(x => $"{Name(x)} {N(x.Cpu)} %"))),
             "drivers" => Loc.F("trouble.slow.drivers.text", N(s.Drivers)),
             "thread" => Loc.F("trouble.slow.thread.text", about),
+            "disk" when v.Program is not null && s.DriveUser is { } user => Loc.F("trouble.slow.disk.traced", name, N(user.Share * 100), about, user.Folder.Length > 0 ? Loc.F("trouble.slow.disk.folder", user.Folder) : "").Replace("  ", " "),
             "disk" when v.Program is { } mover => Loc.F("trouble.slow.disk.by", name, Size((long)mover.Moved), about),
             "hoard" => Loc.F("trouble.slow.hoard.text", Size(s.Programs.Sum(x => x.Memory)), Size(s.AllMemory - s.FreeMemory)),
             "full" => Loc.F("trouble.slow.full.text", Size(s.ShortOfSpace)),
