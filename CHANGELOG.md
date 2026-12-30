@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.29] — 2026-12-30
 
 ### Added
 - Recovery by content finds RAR archives with a password and hidden names. They do not say how long they are, so Volt takes what looks encrypted up to where something else begins.
@@ -12,6 +12,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Recovery by content: a raw picture of a Panasonic or Leica camera that was cut off hid the whole one behind it.
 - Recovery by content: WEBM, OPUS, M4V and M4B files get their own extension.
+
+### Tested
+- Real photos of a public collection on a virtual exFAT drive whose tables were wiped before formatting. A Galaxy S8 photo with selective focus (18 MB were lost before), a moving photo of a Note 8 and photos of Nikon and DJI cameras with a second picture came back the same to the last byte. About 50 of 400 are still shorter than the original; the twelve looked at lack zeros, notes of the camera or small copies of the picture, and one (HTC One M8) probably the data of its second lens.
+- Moving photos of Google and Ultra HDR photos were tested with made-up files only.
+- A real RAR archive with hidden names was found with 16 zeros too many at its end. It was not unpacked.
+- Not tested: a real memory card or phone.
+
+### По-русски
+- **Фото возвращаются вместе с тем, что приклеено за снимком:** роликом живого фото, вторым снимком, яркостью Ultra HDR. Раньше найденное по содержимому фото обрывалось на первой метке конца.
+- **RAR с паролем и скрытыми именами** находится по содержимому.
+- **Обрезанный снимок Panasonic или Leica** больше не прячет целый, лежащий за ним.
+- WEBM, OPUS, M4V и M4B получают своё расширение.
 
 ## [1.0.0-beta.28] — 2026-12-30
 
