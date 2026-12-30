@@ -14,8 +14,46 @@ public sealed partial class SystemViewModel
     private IReadOnlyList<InfoSection> _software = [];
     private bool _readingSoftware;
     public bool ReadingSoftware { get => _readingSoftware; private set => Set(ref _readingSoftware, value); }
-    public sealed record ComponentCard(InfoRow Row, InfoSection Section);
+    public sealed record ComponentCard(InfoRow Row, InfoSection Section, IReadOnlyList<PartNote> Notes)
+    {
+        public string AccessibleName => string.Join(". ", new[] { $"{Row.Name}: {Row.Value}" }.Concat(Notes.Select(n => n.Text)));
+    }
     public IReadOnlyList<ComponentCard> Cards { get; private set; } = [];
+    public bool HasCards => Cards.Count > 0;
+    private List<HealthItem> _findings = [];
+    /// <summary>What is wrong with the part on the page, or could be better, and what to do.</summary>
+    public IReadOnlyList<HealthRow> Findings { get; private set; } = [];
+    private RelayCommand? _brief;
+    public RelayCommand BriefCommand => _brief ??= new RelayCommand(() =>
+    {
+        string text = PartNotes.Brief(Cards.Select(c => (c.Row, c.Notes)), Volt.Desktop.Services.AppServices.AppVersion.Split('+')[0]);
+        try { System.Windows.Clipboard.SetText(Volt.Desktop.Services.PrivateData.Clean(text)); Main.ShowBanner(Loc.T("system.copied")); }
+        catch (System.Runtime.InteropServices.ExternalException) { Main.ShowBanner(Loc.T("hw.ioError")); }
+    });
+
+    /// <summary>A made-up PC with something to improve in every part, for design checks.</summary>
+    public void ShowExample(string? section = null)
+    {
+        InfoSection S(string key, string title, string glyph) { var s = new InfoSection(Loc.T(title), glyph, key); s.Add(Loc.T("system.model"), "Example"); return s; }
+        var summary = new InfoSection(Loc.T("system.summary"), "\uE7F8", "summary");
+        summary.Link("cpu", Loc.T("system.cpu"), "Example CPU 8-Core");
+        summary.Link("ram", Loc.T("system.ram"), "32 GB (16 GB + 16 GB, 2133 MT/s)", "ram");
+        summary.Link("gpu", Loc.T("system.gpu"), "Example RTX, 12 GB", "gpu:Example RTX");
+        summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:0");
+        summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:1");
+        summary.Link("display", Loc.T("system.display.model"), "Example 27, 2560×1440, 60 Hz", "display:0");
+        _findings =
+        [
+            new("memory", "ram.slow", HealthLevel.Warning, "2133", "3600"), new("memory", "ram.dual", HealthLevel.Ok, "2"),
+            new("graphics", "pcie.narrow", HealthLevel.Warning, "Example RTX", "PCIe 4.0 x4", "PCIe 4.0 x16"),
+            new("storage", "disk.good", HealthLevel.Ok, "Example SSD") { Subject = "disk:0" }, new("storage", "link.slow", HealthLevel.Info, "Example SSD", "PCIe 3.0 ×4", "PCIe 4.0 ×4") { Subject = "disk:0" },
+            new("storage", "disk.noCounters", HealthLevel.NotChecked, "Example SSD") { Subject = "disk:1" }, new("storage", "link.full", HealthLevel.Ok, "Example SSD", "PCIe 4.0 ×4", "PCIe 4.0 ×4") { Subject = "disk:1" },
+            new("graphics", "display.lowRefresh", HealthLevel.Warning, "Example 27", "60", "144") { Subject = "display:0" },
+        ];
+        Sections.Clear();
+        foreach (var s in new[] { summary, S("cpu", "system.cpu", "\uE950"), S("ram", "system.ram", "\uE964"), S("gpu", "system.gpu", "\uE7F4"), S("storage", "system.storage", "\uEDA2"), S("display", "system.displays", "\uE7F4") }) Sections.Add(s);
+        ApplySearch(section ?? "summary");
+    }
     private int _sensorCount;
     private string? _sensorDevice;
     private RelayCommand? _openSensors;
@@ -114,9 +152,10 @@ public sealed partial class SystemViewModel
     {
         IEnumerable<InfoRow> rows = Selected == null ? [] : MatchingRows(Selected);
         Cards = Selected?.Key == "summary" && string.IsNullOrWhiteSpace(Search)
-            ? rows.Join(Sections, r => r.Target, s => s.Key, (r, s) => new ComponentCard(r, s)).ToList()
+            ? rows.Join(Sections, r => r.Target, s => s.Key, (r, s) => new ComponentCard(r, s, PartNotes.For(r.Part, _findings))).ToList()
             : [];
-        Raise(nameof(Cards));
+        Findings = Selected is { } shown && string.IsNullOrWhiteSpace(Search) ? PartNotes.Findings(shown.Key, _findings) : [];
+        foreach (string p in new[] { nameof(Cards), nameof(HasCards), nameof(Findings) }) Raise(p);
         if (Cards.Count > 0) rows = rows.Where(r => !Cards.Any(c => c.Row == r));
         _groups = rows.GroupBy(r => r.Group)
             .Select(g => new PropertyGroup(Loc.T(g.Key), g.ToList())).ToList();

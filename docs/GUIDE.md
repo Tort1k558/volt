@@ -93,6 +93,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 ## 8. Ask for help on a forum
 
+- **What is in this PC?** "My PC → Copy in short": the main parts in a few lines for a chat or a shop, with what is not as fast as it could be.
 - **Home → All checks → PC report…** is one HTML file: what matters first, then details and the configuration. It contains no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, cannot be recognised: have a look before you send it.
 - Report about a game: recording → "…" → HTML. A chart: right-click → "Save as PNG…".
 

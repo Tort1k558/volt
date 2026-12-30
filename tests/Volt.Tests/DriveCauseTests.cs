@@ -5,14 +5,16 @@ namespace Volt.Tests;
 
 public class DriveCauseTests
 {
+    private static DriveLink? Link(int speed, int width) => DriveLinks.Of(new(speed, 4, width, 4), "Test drive");
+
     [Fact]
     public void A_slower_link_is_named_whatever_the_verdict()
     {
-        string text = DiskSpeedViewModel.Cause("ok", new(3, 4, 4, 4), encrypted: true);
+        string text = DiskSpeedViewModel.Cause("ok", Link(3, 4), encrypted: true);
         Assert.Contains("PCIe 4.0 ×4", text);
         Assert.Contains("PCIe 3.0 ×4", text);
-        Assert.Contains("×2", DiskSpeedViewModel.Cause("slow", new(4, 4, 2, 4), false));
-        Assert.Equal("", DiskSpeedViewModel.Cause("ok", new(4, 4, 4, 4), encrypted: true)); // a fast drive needs no excuse
+        Assert.Contains("×2", DiskSpeedViewModel.Cause("slow", Link(4, 2), false));
+        Assert.Equal("", DiskSpeedViewModel.Cause("ok", Link(4, 4), encrypted: true)); // a fast drive needs no excuse
         Assert.Equal("", DiskSpeedViewModel.Cause("slow", null, encrypted: false));
     }
 

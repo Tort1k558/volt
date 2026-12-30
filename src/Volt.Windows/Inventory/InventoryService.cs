@@ -123,7 +123,7 @@ public static class InventoryService
     private static List<RamModule> ReadRam()
     {
         var modules = new List<RamModule>();
-        foreach (var item in Query("SELECT DeviceLocator, Manufacturer, PartNumber, Capacity, ConfiguredClockSpeed, Speed FROM Win32_PhysicalMemory"))
+        foreach (var item in Query("SELECT DeviceLocator, BankLabel, Manufacturer, PartNumber, Capacity, ConfiguredClockSpeed, Speed FROM Win32_PhysicalMemory"))
         {
             using (item)
             {
@@ -131,6 +131,7 @@ public static class InventoryService
                 modules.Add(new RamModule
                 {
                     Slot = Text(item, "DeviceLocator"),
+                    Bank = Text(item, "BankLabel"),
                     Manufacturer = Text(item, "Manufacturer"),
                     PartNumber = Text(item, "PartNumber"),
                     CapacityBytes = Number(item, "Capacity"),
@@ -209,7 +210,7 @@ public static class InventoryService
         var disks = new List<DiskInfo>();
         try
         {
-            foreach (var item in Query("SELECT FriendlyName, Size, BusType, MediaType FROM MSFT_PhysicalDisk", @"\\.\root\Microsoft\Windows\Storage"))
+            foreach (var item in Query("SELECT FriendlyName, Size, BusType, MediaType, DeviceId FROM MSFT_PhysicalDisk", @"\\.\root\Microsoft\Windows\Storage"))
             {
                 using (item)
                 {
@@ -219,6 +220,7 @@ public static class InventoryService
                         SizeBytes = Number(item, "Size"),
                         Interface = BusName((int)Number(item, "BusType")),
                         MediaType = (int)Number(item, "MediaType") switch { 3 => "HDD", 4 => "SSD", 5 => "SCM", _ => "" },
+                        Number = int.TryParse(Text(item, "DeviceId"), out int number) ? number : -1,
                     });
                 }
             }
