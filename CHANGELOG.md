@@ -22,6 +22,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Stability: a check during which the PC went down stays in the history; every result says what it does not prove.
 - Games: a game Volt has not noticed is chosen from the running programs with one click, and what is no game is never recorded again. Launchers and tools in game folders are left out, common emulators are recognised.
 - The list of recordings can show one game only, tells the FPS of each, and deletes everything a filter shows.
+- Disk space: every large thing says whether it may go, starting with what can be cleaned at once. New: former Windows, iPhone backups, leftovers of Steam games, downloads, restore points. The folder map explains WinSxS, Installer and others.
+- All checks: why documents hang in the print queue.
 
 ### Fixed
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
@@ -36,6 +38,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - One look for empty pages, fold-outs, lists and tables; titles stay in place; Settings are shorter and plainer.
+- Windows settings: the print spooler setting is gone; on Windows 11 it changed nothing. Whoever has applied it can still undo it.
 
 ## [1.0.0-beta.29] — 2026-12-30
 
