@@ -344,8 +344,62 @@ public static partial class FileCheck
         public string Text(long at, int count) { var s = new char[count]; for (int i = 0; i < count; i++) s[i] = (char)this[at + i]; return new(s); }
     }
 
-    private static long? Jpeg(Reader r)
+    private static long? Jpeg(Reader r) => Picture(r, out long index) is { } end ? Behind(r, end, index) : null;
+
+    /// <summary>
+    /// Phones hang more behind the end mark of a photo: the film of a moving photo, the brightness of an HDR one, the second picture of two
+    /// lenses. Whatever of it is not whole is left out; the photo itself is not touched by that.
+    /// </summary>
+    /// <param name="index">Where the list of the further pictures stands, 0 = there is none.</param>
+    private static long Behind(Reader r, long end, long index)
     {
+        try { if (index > 0) end = Math.Max(end, Listed(r, end, index)); } catch (EndOfStreamException) { }
+        try { end = Samsung(r, end) ?? end; } catch (EndOfStreamException) { }
+        // At the edge of a sector a film may just as well be the next file.
+        try { if (end % 512 != 0 && r.Text(end + 4, 4) == "ftyp" && Mp4(r, end) is { } film) end = film; } catch (EndOfStreamException) { }
+        return end;
+    }
+
+    /// <summary>The list of pictures in one file (Multi-Picture Format): a small TIFF directory with length and place of each.</summary>
+    private static long Listed(Reader r, long end, long index)
+    {
+        bool big = r[index] == 'M';
+        long Int(long at) => big ? r.Big(at) : r.UInt(at);
+        int Short(long at) => big ? r.Big16(at) : r[at] | r[at + 1] << 8;
+        long d = index + Int(index + 4), last = end;
+        for (int i = 0, n = Math.Min(Short(d), 64); i < n; i++)
+        {
+            long e = d + 2 + 12L * i;
+            if (Short(e) != 0xB002) continue;
+            long list = index + Int(e + 8);
+            for (int k = 1, all = (int)Math.Min(Int(e + 4) / 16, 32); k < all; k++)
+            {
+                long size = Int(list + 16L * k + 4), at = index + Int(list + 16L * k + 8);
+                if (at < end || size < 100 || at + size > r.Length || at > last + (1 << 20)) continue;
+                if (r[at] == 0xFF && r[at + 1] == 0xD8 && r[at + 2] == 0xFF) last = Math.Max(last, at + size);
+            }
+        }
+        return last;
+    }
+
+    /// <summary>Samsung: blocks with a name each, and behind them a list that says how far back every one of them begins.</summary>
+    private static long? Samsung(Reader r, long end)
+    {
+        if (r.UInt(end) >> 24 != 0x0A || r[end] != 0 || r[end + 1] != 0 || r.UInt(end + 4) is 0 or > 64 || !char.IsAsciiLetter((char)r[end + 8])) return null;
+        const long farthest = 256L << 20;
+        for (long at = end; (at = r.Find("SEFH"u8, at, Math.Min(r.Length, end + farthest))) >= 0; at += 4)
+        {
+            long n = r.UInt(at + 8), list = 12 + 12 * n;
+            if (n is 0 or > 200 || r.UInt(at + list) != list || r.Text(at + list + 4, 4) != "SEFT") continue;
+            long first = Enumerable.Range(0, (int)n).Max(i => (long)r.UInt(at + 12 + 12L * i + 4));
+            if (at - first == end) return at + list + 8;
+        }
+        return null;
+    }
+
+    private static long? Picture(Reader r, out long index)
+    {
+        index = 0;
         bool picture = false;
         for (long at = 2; at < 200 << 20;)
         {
@@ -356,6 +410,7 @@ public static partial class FileCheck
             if (marker < 0xC0 || marker is >= 0xD0 and <= 0xD8) return null;
             int length = r.Big16(at + 2);
             if (length < 2) return null;
+            if (marker == 0xE2 && !picture && length > 16 && r.Text(at + 4, 4) == "MPF\0") index = at + 8;
             at += 2 + length;
             if (marker != 0xDA) continue;
             picture = true;
@@ -553,17 +608,17 @@ public static partial class FileCheck
         ("ms-visio.drawing.macroEnabled.main", "vsdm"), ("ms-visio.drawing.main", "vsdx"),
     ];
 
-    private static long? Mp4(Reader r)
+    private static long? Mp4(Reader r, long begin = 0)
     {
         bool index = false, media = false;
-        long at = 0;
+        long at = begin;
         while (at + 8 <= r.Length)
         {
             string kind = r.Text(at + 4, 4);
-            bool known = kind is "ftyp" or "moov" or "mdat" or "free" or "skip" or "wide" or "uuid" or "moof" or "mfra" or "sidx" or "styp" or "meta" or "udta" or "pnot";
+            bool known = kind is "ftyp" or "moov" or "mdat" or "free" or "skip" or "wide" or "uuid" or "moof" or "mfra" or "sidx" or "styp" or "meta" or "udta" or "pnot" or "mpvd" or "sefd"; // the last two: the film of a moving photo and notes of Samsung
             // Cameras add blocks of their own. As long as something is missing they are stepped over; behind a complete film
             // an unknown block is more likely the beginning of something else.
-            if (!known && (index && media || at == 0 || !kind.All(c => c is >= ' ' and <= '~'))) break;
+            if (!known && (index && media || at == begin || !kind.All(c => c is >= ' ' and <= '~'))) break;
             long size = r.Big(at);
             if (size == 1) size = (long)((ulong)r.Big(at + 8) << 32 | r.Big(at + 12));
             if (size < 8 || at + size > r.Length) return null;

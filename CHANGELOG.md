@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Recovery by content finds RAR archives with a password and hidden names. They do not say how long they are, so Volt takes what looks encrypted up to where something else begins.
+- Recovery by content keeps what phones hang behind a photo: the film of a moving photo, the brightness of an Ultra HDR one, the second picture of two lenses. Before, a photo ended at its first end mark.
 
 ### Fixed
 - Recovery by content: a raw picture of a Panasonic or Leica camera that was cut off hid the whole one behind it.
