@@ -260,11 +260,12 @@ public sealed class TroubleViewModel : ObservableObject
     }
 
     /// <summary>Looks at the last half hour, because people ask after the game and not during it.</summary>
-    private Task HeatAsync() => AskAsync(_ => Task.Run(() =>
+    private Task HeatAsync() => AskAsync(_ => Task.Run(async () =>
     {
+        if (_main.SensorsReady) await _main.Services.LimitsAsync();
         try { return _main.Background.Current() is { } data ? HeatReport.Of(data) : null; }
         catch (Exception) { return null; } // then this moment has to do
-    }), recent => ShowHeat(recent is { Minutes: >= 1 } ? recent : Now()));
+    }), recent => ShowHeat(_main.Services.Limits.Apply(recent is { Minutes: >= 1 } ? recent : Now(), _main.Services.Hub.Metrics)));
 
     private HeatReport Now()
     {
@@ -273,15 +274,16 @@ public sealed class TroubleViewModel : ObservableObject
         double Max(MetricRole role) => hub.Metrics.Select((m, i) => (m, i)).Where(x => x.i < live.Length && x.m.Role == role && live[x.i].Status == SampleStatus.Ok)
             .Select(x => live[x.i].Value).DefaultIfEmpty(double.NaN).Max();
         double gpu = Max(MetricRole.GpuHotspot);
-        return new(Max(MetricRole.CpuTemperature), double.IsNaN(gpu) ? Max(MetricRole.GpuTemperature) : gpu, Max(MetricRole.CpuLoadTotal), Max(MetricRole.GpuLoad), 0);
+        return new(Max(MetricRole.CpuTemperature), double.IsNaN(gpu) ? Max(MetricRole.GpuTemperature) : gpu, Max(MetricRole.CpuLoadTotal), Max(MetricRole.GpuLoad), 0) { GpuCore = Max(MetricRole.GpuTemperature) };
     }
 
     internal void ShowHeat(HeatReport h)
     {
         static string T(double v) => double.IsNaN(v) ? Loc.T("trouble.heat.unknown") : $"{v:0} °C";
-        string measured = h.Minutes >= 1 ? Loc.F("trouble.heat.recent", T(h.Cpu), T(h.Gpu), Math.Round(h.Minutes)) : Loc.F("trouble.heat.text", T(h.Cpu), T(h.Gpu));
+        string cpu = double.IsFinite(h.Cpu) && double.IsFinite(h.CpuLimit) ? Loc.F("trouble.heat.of", $"{h.Cpu:0}", $"{h.CpuLimit:0}") : T(h.Cpu);
+        string measured = h.Minutes >= 1 ? Loc.F("trouble.heat.recent", cpu, T(h.Gpu), Math.Round(h.Minutes)) : Loc.F("trouble.heat.text", cpu, T(h.Gpu));
         string text = h.Verdict == "partly" ? Loc.T(double.IsNaN(h.Cpu) ? Volt.Desktop.Services.AppServices.AccessKey("trouble.heat.partly.cpu", Volt.Desktop.Services.AppServices.Arm) : "trouble.heat.partly.gpu") : Loc.F($"trouble.heat.{h.Verdict}.text", $"{h.CpuAtRest:0}");
         if (h.Verdict == "fine" && !(h.GpuLoad >= 60)) text = Loc.T("trouble.heat.fine.noGpu");
-        Show(Loc.T("trouble.heat." + h.Verdict), measured + " " + text, h.Verdict is "restHot" or "warm" ? [Go("nav.sensors", _main.Sensors, main: true)] : [Go("tool.gpu", _main.Overclock, main: true)]);
+        Show(Loc.F("trouble.heat." + h.Verdict, $"{h.CpuLimit:0}"), measured + " " + text, h.Verdict is "restHot" or "warm" or "limit" ? [Go("nav.sensors", _main.Sensors, main: true)] : [Go("tool.gpu", _main.Overclock, main: true)]);
     }
 }

@@ -111,9 +111,22 @@ public sealed partial class StressViewModel
             Unmark();
             if (ParseMarker(text, DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } m)
                 return voltCrashed && text.Split('|') is [var profile, ..] && Loc.Instance.Localizer.Has("stab.profile." + profile) ? Loc.F("stab.crashed", Loc.T("stab.profile." + profile)) : null;
+            KeepCut(m.Profile, text);
             return Loc.F("stab.interrupted", Loc.T("stab.profile." + m.Profile)) + " " + (m.Core >= 0 ? Loc.F("stab.interrupted.core", m.Core) : Loc.T("stab.interrupted.text"));
         }
         catch (Exception) { return null; }
+    }
+    /// <summary>A check the PC did not survive says more than one that ended, so it belongs into the history and into the plan on Crashes.</summary>
+    private void KeepCut(string profile, string marker)
+    {
+        if (Services.Database.InMemory) return;
+        try
+        {
+            var at = new DateTime(long.Parse(marker.Split('|')[2], System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            Services.Database.SaveRunDurable(RunKind, at, Loc.F("stab.interrupted", Loc.T("stab.profile." + profile)), System.Text.Json.JsonSerializer.Serialize(new { format = "volt-stress", schema = 1, startedUtc = at, errors = 0, interrupted = true, profile }));
+            LoadHistory();
+        }
+        catch (Exception) { /* history is optional */ }
     }
     private StressStopReason _lastCpuReason;
     private string _verdictTitle = "", _verdictText = "", _verdictAdvice = "", _verdictKind = "ok";
@@ -285,7 +298,7 @@ public sealed partial class StressViewModel
         var result = p.Evaluate(_lastCpuReason, cpuErrors, gpuReason, gpuErrors);
         VerdictKind = result.Kind;
         VerdictTitle = Loc.T("stab.v." + result.Key);
-        VerdictAdvice = Loc.T("stab.v." + result.Key + ".advice");
+        VerdictAdvice = Loc.T("stab.v." + result.Key + ".advice" + (result.Key == "ok" ? "." + p.Id : ""));
         VerdictText = Loc.F("stab.v.summary", p.Title, time, cpuErrors + gpuErrors);
         if (_lastFailedCores.Count > 0)
         {
