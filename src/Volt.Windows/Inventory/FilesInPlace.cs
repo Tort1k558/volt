@@ -49,6 +49,7 @@ public static unsafe class FilesInPlace
             }
         }
         finally { NativeMemory.AlignedFree(memory); }
+        if (!new DriveInfo(root).IsReady) throw new DriveLostException(); // half of the files says little, and less about the other half
         return Conclude(seen, claimed);
     }
 

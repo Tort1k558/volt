@@ -58,6 +58,7 @@ public static unsafe class DiskSpeed
         patterns ??= DiskPattern.Standard;
         long size = options.FileBytes / (1 << 20) * (1 << 20), written = 0;
         Directory.CreateDirectory(directory);
+        RemoveLeftovers(directory);
         if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < size + DiskSpeedOptions.Reserve) throw new IOException("Not enough free space for the test file.");
 
         string path = Path.Combine(directory, $"volt-diskspeed-{Guid.NewGuid():N}.tmp");
@@ -97,6 +98,14 @@ public static unsafe class DiskSpeed
                 Report(patterns[i], write);
             }
         return new(lines, size, written);
+    }
+
+    /// <summary>A test file stays behind only when its drive was pulled out. One that is an hour old belongs to no running test.</summary>
+    internal static void RemoveLeftovers(string directory)
+    {
+        foreach (string file in Directory.GetFiles(directory, "volt-diskspeed-*.tmp"))
+            try { if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromHours(1)) File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next time */ }
     }
 
     /// <summary>

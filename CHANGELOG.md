@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Graphics card: every card shows temperature, power and what limits it, with advice for NVIDIA and Intel. Volt notices when AMD settings made with it have been reset and names the likely reason.
+- Speed says whether the PC is faster or slower than usual and what may be behind it.
+- Drive speed: shows whether a large copy stays fast, and names USB 2.0, heat, a nearly full or a failing drive as the cause.
+- Disks: one sentence says whether to act; Volt remembers the error counters (without serial numbers) and tells whether they grow.
+
+### Fixed
+- Size check: a stick that is pulled out during the check is no longer called forged, and marks left on it can be deleted.
+- Graphics card: beside a Ryzen with its own graphics the right card is tuned.
+
 ## [1.0.0-beta.31] — 2026-12-30
 
 ### Added

@@ -202,6 +202,8 @@ if (!reportOnly)
             SessionEnding += (_, _) => { _endReason = "windows"; if (MainWindow is MainWindow w) w.ExitRequested = true; };
         }
         _main = new MainViewModel(_services) { RunLog = _runLog };
+        var forCard = _services;
+        Volt.Windows.Inventory.HealthCheck.ExtraChecks.Add(() => OverclockViewModel.LossCheck(forCard));
         Mark("pages");
         var window = new MainWindow { DataContext = _main };
         Mark("window created");
@@ -413,7 +415,7 @@ if (!reportOnly)
                         if (p == "benchmark" && e.Args.Contains("--snapshot-example")) _main.Benchmark.ShowExample();
                         if (p == "latency" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1000); _main.Latency.ShowExample(); }
                         if (p == "disks" && e.Args.Contains("--snapshot-busy")) { await Task.Delay(4000); await _main.Disks.FindBusyAsync(); await Task.Delay(300); }
-                        if (p == "disks" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Disks.ShowExample(); }
+                        if (p == "disks" && e.Args.Contains("--snapshot-example")) { await Task.Delay(6000); _main.Disks.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-drive=", StringComparison.Ordinal))?[17..]); }
                         if (p == "dpc" && e.Args.Contains("--snapshot-example")) _main.DriverDelay.ShowExample(e.Args.Contains("--snapshot-elsewhere"));
                         if (p == "dpc" && e.Args.Contains("--snapshot-measure")) 
                         {
@@ -423,6 +425,7 @@ if (!reportOnly)
                             await measuring;
                             if (e.Args.Contains("--snapshot-running")) { _ = _main.DriverDelay.MeasureAsync(TimeSpan.FromSeconds(60)); await Task.Delay(9000); _main.AddMarker(); }
                         }
+                        if (p == "diskspeed" && e.Args.Contains("--snapshot-long")) { await Task.Delay(2500); _main.DiskSpeed.ShowLong(); }
                         if (p == "diskspeed" && e.Args.Contains("--snapshot-example")) { await Task.Delay(2500); _main.DiskSpeed.ShowExample(); }
                     if (p == "diskspeed" && e.Args.Contains("--snapshot-stick")) { await Task.Delay(2500); _main.DiskSpeed.ShowStick(e.Args.Contains("--snapshot-seen")); }
                         // "--snapshot-recover=<image>|<folder>": searches the image of a volume and saves everything.
@@ -448,6 +451,8 @@ if (!reportOnly)
                             await Task.Delay(2500);
                             _main.Sessions.DetailTab = tab;
                         }
+                        // "--snapshot-card=nvidia|amd": the graphics card page of a made-up PC.
+                        if (p == "overclock" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-card=", StringComparison.Ordinal))?[16..] is { } madeUp) { await Task.Delay(1500); _main.Overclock.ShowExample(madeUp); }
                         // "--snapshot-tune=<ms per step>": graphics card tab with a simulated tuning run.
                         if (p == "overclock" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tune=", StringComparison.Ordinal))?[16..], out int stepMs))
                         {

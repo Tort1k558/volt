@@ -535,7 +535,11 @@ public sealed class MainViewModel : ObservableObject
             // The PC froze while the graphics card was being tuned: factory settings before anything else.
             string tuning = GpuTunePanel.MarkerPath(Services);
             if (Volt.Gpu.GpuTuneGuard.Interrupted(tuning))
+            {
+                // What was set before that is gone as well, and not worth a second message.
+                if (Services.Settings.GpuTuned is not null) { Services.Settings.GpuTuned = null; Services.Settings.Save(); }
                 ShowBanner(Loc.T(await Task.Run(() => Volt.Gpu.GpuTuneGuard.Recover(tuning, TimeSpan.FromSeconds(20))) ? "tune.recovered" : "tune.notRecovered"));
+            }
             // The PC went down while a driver was being installed: the user's block of Windows Update comes back.
             if (Services.Elevated) try { if (await Task.Run(Volt.Windows.Drivers.DriverUpdater.RecoverBlock)) ShowBanner(Loc.T("drvupd.blockBack")); } catch (Exception) { /* the next start tries again */ }
             if (await Task.Run(Space.FinishInterruptedMoves) is { } folder) ShowBanner(folder);
