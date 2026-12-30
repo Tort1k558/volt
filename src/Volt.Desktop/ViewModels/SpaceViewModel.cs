@@ -36,15 +36,18 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
     };
 
     /// <summary>Whether it may go, in one word: ok, shrink, move, look or keep.</summary>
-    internal static string VerdictOf(string kind, string? page) => kind switch
+    /// <param name="battery">Hibernation saves open work when it runs empty.</param>
+    internal static string VerdictOf(string kind, string? page, bool battery = false) => kind switch
     {
-        "cleanup" or "hibernation" => "ok",
+        "cleanup" => "ok",
+        "hibernation" => battery ? "look" : "ok",
         "docker" or "wsl" => "shrink",
         "pagefile" => page == "spare" ? "shrink" : "keep",
         "models" or "phone" or "steam" => "move",
         _ => "look",
     };
-    private string Verdict => VerdictOf(finding.Kind, owner.PageAdvice?.Kind);
+    private string Verdict => VerdictOf(finding.Kind, owner.PageAdvice?.Kind, owner.HasBattery);
+    internal static string HibernationText(bool battery, bool elevated) => Loc.T(battery ? "space.text.hibernation.battery" : "space.text.hibernation") + (elevated ? "" : " " + Loc.T("space.needsAdmin"));
     public string VerdictText => Loc.T("space.verdict." + Verdict);
     public string VerdictKind => Verdict switch { "ok" => "ok", "look" => "warn", "keep" => "none", _ => "info" };
     /// <summary>What may go stands first; what should stay stands last.</summary>
@@ -61,7 +64,7 @@ public sealed class SpaceAdvice(SpaceFinding finding, SpaceViewModel owner) : Ob
         "pagefile" when owner.PageAdvice is { } a && double.IsFinite(a.MostMB) => Loc.F("space.text.pagefile." + a.Kind, Bytes((long)a.MostMB << 20), Bytes((long)a.EnoughMB << 20)) + a.Grown,
         "models" or "phone" when finding.Obstacle.Length > 0 => Loc.T("space.error." + finding.Obstacle).TrimEnd(':', '.') + "." + (finding.Name == "Hugging Face" ? " " + Loc.T("space.text.models.hf") : ""),
         "cache" => Loc.T(finding.Command.Length > 0 ? "space.text.cache" : "space.text.cache.manual"),
-        "hibernation" when !owner.Elevated => Loc.T("space.text.hibernation") + " " + Loc.T("space.needsAdmin"),
+        "hibernation" => HibernationText(owner.HasBattery, owner.Elevated),
         _ => Loc.T($"space.text.{finding.Kind}"),
     };
 
@@ -150,6 +153,7 @@ public sealed class SpaceViewModel : PageViewModel
     public int Tab { get => _tab; set { if (Set(ref _tab, value) && value == CleanupTab) Cleanup.OnShown(); } }
     public CleanerViewModel Cleanup => Main.Cleaner;
     public bool Elevated => Services.Elevated;
+    internal bool HasBattery { get; } = InventoryService.HasBattery();
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
     public bool Working => _work is not null;
     public bool NothingFound => _loaded && !Busy && Advice.Count == 0 && Caches.Count == 0;

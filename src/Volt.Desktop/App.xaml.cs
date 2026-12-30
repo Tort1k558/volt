@@ -351,17 +351,18 @@ if (!reportOnly)
                             await Task.Delay(3000);
                             _ = _main.Overclock.Tune.SimulateAsync(TimeSpan.FromMilliseconds(stepMs));
                         }
-                        // "--snapshot-map=<folder>": show the disk map of that folder with its first branch open.
+                        // "--snapshot-map=<folder>": show the disk map of that folder with its first branch open; "--snapshot-select=<name>": closed, with this line selected.
                         if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-map=", StringComparison.Ordinal))?[15..] is { } mapRoot)
                         {
                             _main.Space.Tab = SpaceViewModel.MapTab;
                             _main.Space.Map.Root = mapRoot;
                             await _main.Space.Map.ScanAsync();
                             if (int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-mode=", StringComparison.Ordinal))?[16..], out int mapMode)) _main.Space.Map.Mode = mapMode;
-                            foreach (int _ in Enumerable.Range(0, 3))
+                            string? wanted = e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-select=", StringComparison.Ordinal))?[18..];
+                            foreach (int _ in Enumerable.Range(0, wanted is null ? 3 : 0))
                                 if (_main.Space.Map.Rows.LastOrDefault(r => r.Expanded) is var open && _main.Space.Map.Rows.FirstOrDefault(r => r.CanExpand && !r.Expanded && r.Depth > (open?.Depth ?? -1)) is { } row)
                                     _main.Space.Map.Toggle(row);
-                            _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => r.Expanded && r.Depth == 1);
+                            _main.Space.Map.Selected = _main.Space.Map.Rows.FirstOrDefault(r => wanted is null ? r.Expanded && r.Depth == 1 : r.Name == wanted);
                         }
                         // "--snapshot-noaccess": the made-up PC as somebody without administrator rights sees it.
                         if (p == "sensors" && e.Args.Contains("--snapshot-example")) { _main.Sensors.ShowExample(access: !e.Args.Contains("--snapshot-noaccess")); if (e.Args.Contains("--snapshot-noaccess")) _main.Sensors.KindIndex = 1; }

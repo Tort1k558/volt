@@ -73,6 +73,31 @@ public class SpaceHelperTests
         Assert.NotEqual("space.text." + kind, Loc.T("space.text." + kind));
     }
 
+    /// <summary>Without the file a laptop that runs empty loses whatever was open.</summary>
+    [Fact]
+    public void Hibernation_is_judged_by_whether_there_is_a_battery()
+    {
+        Assert.Equal("ok", SpaceAdvice.VerdictOf("hibernation", null, battery: false));
+        Assert.Equal("look", SpaceAdvice.VerdictOf("hibernation", null, battery: true));
+        Assert.Equal("ok", SpaceAdvice.VerdictOf("cleanup", null, battery: true));
+        string desktop = SpaceAdvice.HibernationText(battery: false, elevated: true), laptop = SpaceAdvice.HibernationText(battery: true, elevated: true);
+        Assert.Equal(Loc.T("space.text.hibernation"), desktop);
+        Assert.Equal(Loc.T("space.text.hibernation.battery"), laptop);
+        Assert.NotEqual(desktop, laptop);
+        Assert.EndsWith(Loc.T("space.needsAdmin"), SpaceAdvice.HibernationText(battery: true, elevated: false));
+        foreach (string l in Volt.Core.Localization.Localizer.Languages) // both say that Fast Startup goes too
+            foreach (string key in new[] { "space.text.hibernation", "space.text.hibernation.battery" })
+                Assert.Contains(l == "ru" ? "быстрого запуска" : "Fast Startup", Volt.Core.Localization.Localizer.Load(l)[key]);
+    }
+
+    [Theory]
+    [InlineData(128, false)] // no battery
+    [InlineData(0, true)] // neither high nor low
+    [InlineData(1, true)]
+    [InlineData(8, true)] // charging
+    [InlineData(255, true)] // unknown: rather one warning too many
+    public void A_battery_is_recognised(byte flag, bool there) => Assert.Equal(there, Volt.Windows.Inventory.InventoryService.HasBattery(flag));
+
     [Fact]
     public void The_page_file_may_shrink_only_when_it_is_larger_than_needed()
     {

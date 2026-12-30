@@ -88,7 +88,7 @@ public static class SpaceAdvisor
     }
 
     /// <summary>Copies of iPhones and iPads: iTunes from Apple's site, and the programs from the Store.</summary>
-    private static string[] PhoneBackups() =>
+    internal static string[] PhoneBackups() =>
         [Path.Combine(Known(Environment.SpecialFolder.ApplicationData), "Apple Computer", "MobileSync", "Backup"), Path.Combine(Known(Environment.SpecialFolder.UserProfile), "Apple", "MobileSync", "Backup")];
 
     private static string? Downloads()
