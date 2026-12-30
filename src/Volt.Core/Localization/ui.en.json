@@ -3438,5 +3438,6 @@
   "gpu.lost.careful": "Fill in more careful values",
   "panel.failed": "The panel could not be opened: {0}",
   "settings.panelInTray": "Open the panel also when Volt starts in the tray",
-  "settings.panelInTray.text": "For a screen that shows nothing else. The panel must have been open when Volt ended."
+  "settings.panelInTray.text": "For a screen that shows nothing else. The panel must have been open when Volt ended.",
+  "disk.health.warningShort": "warning"
 }

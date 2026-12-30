@@ -104,6 +104,19 @@ public sealed class PanelWindow : Window
         for (int i = 0; i < 2; i++) SetWindowPos(Self, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, NoZOrder | NoActivate | FrameChanged);
     }
 
+    /// <summary>
+    /// Opened by Volt and not by the user: below the window he is looking at. Windows puts every new window on top, also without the focus,
+    /// and the panel lay above a film. Not below the desktop, though: there nobody would find it.
+    /// </summary>
+    internal void StayBehind()
+    {
+        var front = GetForegroundWindow();
+        if (front == IntPtr.Zero || front == Self) return;
+        var name = new System.Text.StringBuilder(64);
+        _ = GetClassName(front, name, name.Capacity);
+        if (PanelLayout.GoesBelow(name.ToString(), (GetWindowLong(front, ExtendedStyle) & AlwaysOnTop) != 0)) SetWindowPos(Self, front, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
+    }
+
     private PixelRect Middle(PixelRect area)
     {
         GetWindowRect(Self, out var own);
@@ -331,7 +344,10 @@ public sealed class PanelWindow : Window
         Refresh();
     }
 
-    private const uint NoZOrder = 4, NoActivate = 0x10, FrameChanged = 0x20;
+    private const uint NoSize = 1, NoMove = 2, NoZOrder = 4, NoActivate = 0x10, FrameChanged = 0x20;
+    private const int ExtendedStyle = -20, AlwaysOnTop = 8;
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int most);
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
     private delegate bool MonitorCallback(IntPtr monitor, IntPtr dc, IntPtr area, IntPtr parameter);

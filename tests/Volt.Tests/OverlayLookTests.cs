@@ -184,4 +184,40 @@ public class OverlayLookTests
         Assert.False(PanelLayout.ComesBack(true, false, false, saved, [main])); // its monitor is off: not on the one people work on
         foreach (string nonsense in new[] { "", "1,2,3", "a,b,c,d", "0,0,5,5" }) Assert.Null(PanelLayout.Place(nonsense, [main]));
     }
+
+    [Theory]
+    [InlineData("Chrome_WidgetWin_1", false, true)]
+    [InlineData("Chrome_WidgetWin_1", true, false)]
+    [InlineData("Progman", false, false)] // the desktop: below it nobody would find the panel
+    [InlineData("WorkerW", false, false)]
+    public void The_panel_comes_back_below_the_window_in_front(string name, bool alwaysOnTop, bool below) => Assert.Equal(below, PanelLayout.GoesBelow(name, alwaysOnTop));
+
+    // ---- rings ----
+    private static List<string> InRing(double size, double thickness, string text, string caption)
+    {
+        List<string> found = [];
+        OnWindowThread(() =>
+        {
+            var ring = new RingGauge { Thickness = thickness, Text = text, Caption = caption };
+            ring.Measure(new(size, size));
+            ring.Arrange(new(0, 0, size, size));
+            found = [.. Volt.Desktop.Infrastructure.CutText.InRing(ring)];
+        });
+        return found;
+    }
+
+    /// <summary>Seen on a screenshot: "Предупреждение" was cut off by the ring of a drive, and the check for cut text did not look there.</summary>
+    [Fact]
+    public void Every_word_in_a_ring_fits()
+    {
+        Assert.NotEmpty(InRing(92, 8, "⚠", "Предупреждение")); // the check sees it
+        foreach (string language in new[] { "en", "ru" })
+        {
+            var words = new Volt.Core.Localization.Localizer(language);
+            foreach (string key in new[] { "disk.lifeLeft", "disk.settledShort", "disk.notRead", "disk.health.critical", "disk.health.warningShort", "disk.health.healthy", "disk.health.unknown" })
+                foreach (string text in new[] { "100%", "⛔", "✓" }) Assert.Empty(InRing(92, 8, text, words.T(key)));
+            foreach (string time in new[] { "4:59", "59:59", "1:00:00" }) Assert.Empty(InRing(120, 10, time, string.Format(words.T("stab.remaining"), time)));
+        }
+        foreach (string text in new[] { "100%", "104 °C", "5850" }) Assert.Empty(InRing(80, 7, text, ""));
+    }
 }

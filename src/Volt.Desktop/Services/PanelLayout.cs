@@ -39,6 +39,10 @@ public static class PanelLayout
     /// </summary>
     public static string Keep(string saved, PixelRect here, IReadOnlyList<PixelRect> monitors) => saved.Length > 0 && Place(saved, monitors) is null && Place(saved, [new(-100_000, -100_000, 100_000, 100_000)]) is not null ? saved : Text(here);
 
+    /// <param name="name">Class of the window in front. The desktop is one too, and lies below everything else.</param>
+    /// <param name="alwaysOnTop">Such a window is above the panel anyway.</param>
+    public static bool GoesBelow(string name, bool alwaysOnTop) => !alwaysOnTop && name is not ("Progman" or "WorkerW" or "Shell_TrayWnd");
+
     /// <summary>The monitor this place lies on; -1 = none that is there.</summary>
     public static int On(PixelRect place, IReadOnlyList<PixelRect> monitors)
     {

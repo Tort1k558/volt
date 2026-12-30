@@ -310,6 +310,7 @@ public sealed class MainViewModel : ObservableObject
         var panel = MakePanel?.Invoke() ?? new Views.PanelWindow(Services, PanelMonitors);
         panel.ShowActivated = activate;
         panel.Show();
+        if (!activate) panel.StayBehind();
     }
 
     /// <summary>A screen in the case should not have to be set up again after every start. Whatever goes wrong with it, Volt itself starts.</summary>
