@@ -14,6 +14,18 @@ public sealed class StartupItem
     /// <summary>Its startup is kept in a key of its own instead of StartupApproved.</summary>
     internal bool Packaged { get; init; }
     public string Command { get; init; } = "";
+    /// <summary>What a shortcut leads to; "" for all others.</summary>
+    internal string Target { get; init; } = "";
+    /// <summary>What is really started.</summary>
+    public string Launch => Target.Length > 0 ? Target : Command;
+    /// <summary>Whether a process with this file belongs to this entry.</summary>
+    public bool Starts(string path)
+    {
+        if (!Packaged) return new Inventory.BootDegrader("", 0, 0, 0, path).BelongsTo(DisplayName, Launch);
+        // "Name_PublisherId" lies in "Name_Version_Architecture_Resource_PublisherId".
+        int at = Command.LastIndexOf('_');
+        return at > 0 && path.Contains(@"\WindowsApps\" + Command[..at] + "_", StringComparison.OrdinalIgnoreCase) && path.Contains(Command[at..] + @"\", StringComparison.OrdinalIgnoreCase);
+    }
     /// <summary>HKCU Run, HKLM Run, HKLM Run32, Startup (user), Startup (all users).</summary>
     public string Location { get; init; } = "";
     public bool Enabled { get; set; }
@@ -73,7 +85,7 @@ public static class StartupManager
                     string target = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? ShortcutTarget(file) : file;
                     list.Add(new StartupItem
                     {
-                        Name = name, Command = file, Location = location, MachineWide = hive == RegistryHive.LocalMachine,
+                        Name = name, Command = file, Target = target == file ? "" : target, Location = location, MachineWide = hive == RegistryHive.LocalMachine,
                         ApprovedHive = hive, ApprovedKey = $@"{Approved}\StartupFolder",
                         Enabled = IsEnabled(hive, $@"{Approved}\StartupFolder", name),
                         Publisher = PublisherOf(target), Through = ThroughOf(target),

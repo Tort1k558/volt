@@ -7,7 +7,7 @@ namespace Volt.Windows.Inventory;
 /// <summary>Watches for some seconds who uses the processor and the memory and how busy the drives are. Needs no administrator rights.</summary>
 public static unsafe class BusyWatch
 {
-    private readonly record struct Counters(string Name, long Cpu, long Memory);
+    private readonly record struct Counters(string Name, long Cpu, long Memory, long Asked, long Moved);
 
     public static SlowState Look(TimeSpan time, CancellationToken token = default)
     {
@@ -16,7 +16,7 @@ public static unsafe class BusyWatch
         query.Collect();
         var last = Processes();
         // Compilers and installers start hundreds of programs that live for a second or two; looking only at both ends would miss them.
-        var used = new Dictionary<(int Pid, string Name), (long Cpu, long Memory)>();
+        var used = new Dictionary<(int Pid, string Name), (long Cpu, long Memory, long Asked, long Moved)>();
         long begin = System.Diagnostics.Stopwatch.GetTimestamp();
         while (System.Diagnostics.Stopwatch.GetElapsedTime(begin) is var gone && gone < time)
         {
@@ -25,20 +25,22 @@ public static unsafe class BusyWatch
             var now = Processes();
             foreach (var (pid, p) in now)
             {
-                long more = Math.Max(0, p.Cpu - (last.TryGetValue(pid, out var old) && old.Name == p.Name ? old.Cpu : 0));
-                used[(pid, p.Name)] = (used.GetValueOrDefault((pid, p.Name)).Cpu + more, p.Memory);
+                var before = last.TryGetValue(pid, out var old) && old.Name == p.Name ? old : default;
+                var sum = used.GetValueOrDefault((pid, p.Name));
+                used[(pid, p.Name)] = (sum.Cpu + Math.Max(0, p.Cpu - before.Cpu), p.Memory, p.Asked, sum.Moved + Math.Max(0, p.Moved - before.Moved));
             }
             // What has ended uses no memory any more, but its work counts.
-            foreach (var key in used.Keys.Where(k => !now.ContainsKey(k.Pid)).ToList()) used[key] = (used[key].Cpu, 0);
+            foreach (var key in used.Keys.Where(k => !now.ContainsKey(k.Pid)).ToList()) used[key] = (used[key].Cpu, 0, 0, used[key].Moved);
             last = now;
         }
         double ticks = System.Diagnostics.Stopwatch.GetElapsedTime(begin).Ticks;
         query.Collect();
         var programs = used.Where(p => p.Key.Pid != Environment.ProcessId)
-            .Select(p => (p.Key.Pid, p.Key.Name, p.Value.Memory, Used: p.Value.Cpu))
+            .Select(p => (p.Key.Pid, Name: Family(p.Key.Name), p.Value.Memory, Used: p.Value.Cpu, p.Value.Asked, p.Value.Moved))
             // The services of Windows share one program, and only the single process tells which of them it is.
             .GroupBy(p => p.Name.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) ? $"{p.Name}|{p.Pid}" : p.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new BusyProgram(g.First().Name, g.Sum(p => p.Used) / ticks / Environment.ProcessorCount * 100, g.Sum(p => p.Used) / ticks, g.Sum(p => p.Memory), g.MaxBy(p => p.Used).Pid))
+            .Select(g => new BusyProgram(g.First().Name, g.Sum(p => p.Used) / ticks / Environment.ProcessorCount * 100, g.Sum(p => p.Used) / ticks, g.Sum(p => p.Memory), g.MaxBy(p => p.Used).Pid)
+                { OneCore = g.Max(p => p.Used) / ticks, Asked = g.Sum(p => p.Asked), Moved = g.Sum(p => p.Moved) / ticks * TimeSpan.TicksPerSecond })
             .OrderByDescending(p => p.Cpu).ToList();
         (string Instance, double Busy) disk = ("", 0);
         foreach (var (instance, free) in PdhQuery.ReadArray(idle))
@@ -47,8 +49,54 @@ public static unsafe class BusyWatch
         GlobalMemoryStatusEx(ref memory);
         double rated = 0;
         try { rated = ProcessorPace.RatedGHz(); } catch (System.Management.ManagementException) { /* then the clock cannot be judged */ }
+        int errors = disk.Busy >= 80 ? Errors(Letters(disk.Instance)) : 0;
+        var users = disk.Busy >= 80 && errors < 2 ? DriveUsers(disk.Instance, token) : [];
         return new(Math.Clamp(PdhQuery.Read(cpu) ?? programs.Sum(p => p.Cpu), 0, 100), (PdhQuery.Read(dpc) ?? 0) + (PdhQuery.Read(interrupt) ?? 0), disk.Busy, Letters(disk.Instance),
-            (long)memory.FreePhysical, (long)memory.AllPhysical, InventoryService.OnBattery() ? 0 : ProcessorPace.MeasureGHz(), rated, programs);
+            (long)memory.FreePhysical, (long)memory.AllPhysical, InventoryService.OnBattery() ? 0 : ProcessorPace.MeasureGHz(), rated, programs)
+            { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, DriveUsers = users, PlanPercent = PlanPercent() };
+    }
+
+    /// <summary>The search of Windows works in three programs, and none of them alone looks like much.</summary>
+    internal static string Family(string name) => name.ToLowerInvariant() is "searchprotocolhost.exe" or "searchfilterhost.exe" ? "SearchIndexer.exe" : name;
+
+    private static long ShortOfSpace()
+    {
+        try { var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!); return HealthCheck.LowSpace(d.AvailableFreeSpace, d.TotalSize) ? Math.Max(1, d.AvailableFreeSpace) : 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    /// <summary>Follows the requests to the drive for three more seconds. Needs administrator rights; empty without them or an answer.</summary>
+    private static IReadOnlyList<DiskUser> DriveUsers(string instance, CancellationToken token)
+    {
+        if (!Environment.IsPrivilegedProcess || !int.TryParse(instance.Split(' ')[0], out int number)) return [];
+        try { return Latency.DiskTracer.Measure(TimeSpan.FromSeconds(3), Path.GetTempPath(), null, token).FirstOrDefault(d => d.Disk == number)?.Users ?? []; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return []; } // the counters have to do
+    }
+
+    /// <summary>What the drive with these letters has reported in the last 30 days; 0 also when it cannot be told which drive it was.</summary>
+    private static int Errors(string letters)
+    {
+        try
+        {
+            if (DiskErrors.Read(30) is not { Count: > 0 } errors || DiskErrors.Seen() is not { Count: > 0 } seen) return 0;
+            var models = DiskDetails.Read().Where(d => d.Volumes.Any(v => v.Length > 1 && letters.Contains(v[..2], StringComparison.OrdinalIgnoreCase))).Select(d => d.Model);
+            return DiskErrors.OfConnected(errors, seen, models).Select(e => e.Count).DefaultIfEmpty(0).Max();
+        }
+        catch (Exception) { return 0; }
+    }
+
+    /// <summary>"Maximum processor state" of the active power plan, for the present source of power; 100 when it is not told.</summary>
+    internal static int PlanPercent()
+    {
+        var processor = new Guid("54533251-82be-4824-96c1-47b60b740d00");
+        var most = new Guid("bc5038f7-23e0-4960-96da-33abaf5935ec");
+        if (PowerGetActiveScheme(IntPtr.Zero, out Guid* plan) != 0) return 100;
+        try
+        {
+            uint error = InventoryService.OnBattery() ? PowerReadDCValueIndex(IntPtr.Zero, plan, ref processor, ref most, out uint percent) : PowerReadACValueIndex(IntPtr.Zero, plan, ref processor, ref most, out percent);
+            return error == 0 && percent is > 0 and <= 100 ? (int)percent : 100;
+        }
+        finally { LocalFree((IntPtr)plan); }
     }
 
     /// <summary>"0 C: D:" is the first drive, with its letters; "2" has none.</summary>
@@ -83,7 +131,7 @@ public static unsafe class BusyWatch
                 for (byte* p = buffer; ; p += *(uint*)p)
                 {
                     int pid = (int)*(long*)(p + 80);
-                    if (pid != 0) found[pid] = new(new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2), *(long*)(p + 40) + *(long*)(p + 48), *(long*)(p + 8)); // 0 is the idle process
+                    if (pid != 0) found[pid] = new(new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2), *(long*)(p + 40) + *(long*)(p + 48), *(long*)(p + 8), *(long*)(p + 200), *(long*)(p + 232) + *(long*)(p + 240)); // 0 is the idle process
                     if (*(uint*)p == 0) return found;
                 }
             }
@@ -94,5 +142,9 @@ public static unsafe class BusyWatch
     [StructLayout(LayoutKind.Sequential)]
     private struct MEMORYSTATUSEX { public uint Length, Load; public ulong AllPhysical, FreePhysical, AllPage, FreePage, AllVirtual, FreeVirtual, Extended; }
     [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX status);
+    [DllImport("powrprof.dll")] private static extern uint PowerGetActiveScheme(IntPtr root, out Guid* scheme);
+    [DllImport("powrprof.dll")] private static extern uint PowerReadACValueIndex(IntPtr root, Guid* scheme, ref Guid group, ref Guid setting, out uint value);
+    [DllImport("powrprof.dll")] private static extern uint PowerReadDCValueIndex(IntPtr root, Guid* scheme, ref Guid group, ref Guid setting, out uint value);
+    [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
     [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int kind, byte* buffer, uint size, out uint needed);
 }

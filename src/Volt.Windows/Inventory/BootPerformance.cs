@@ -13,6 +13,8 @@ public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, d
     /// <summary>Two seconds once are nothing; named are programs that cost much or do it repeatedly.</summary>
     public bool Matters => WorstSeconds >= 5 || WorstSeconds >= 2 && Boots >= 2;
 
+    private static readonly HashSet<string> Common = new(["update", "updater", "setup", "launcher", "helper", "uninstall"], StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Whether this is the program a start-up entry launches: the same file, or a file in the folder of the program the
     /// entry starts (Steam starts "steamwebhelper", Discord starts through "Update.exe").
@@ -20,7 +22,9 @@ public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, d
     public bool BelongsTo(string entryName, string command)
     {
         string file = System.IO.Path.GetFileName(Path);
-        if (file.Length > 4 && command.Contains("\\" + file, StringComparison.OrdinalIgnoreCase)) return true;
+        // Many programs have an "Update.exe"; with such a name only the whole path tells whose it is.
+        bool common = Common.Contains(System.IO.Path.GetFileNameWithoutExtension(file));
+        if (file.Length > 4 && command.Contains(common ? Path : "\\" + file, StringComparison.OrdinalIgnoreCase)) return true;
         if (System.IO.Path.GetFileNameWithoutExtension(file) is { Length: > 2 } stem && stem.Equals(entryName, StringComparison.OrdinalIgnoreCase)) return true;
         string start = command.TrimStart('"', ' ');
         int end = start.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
