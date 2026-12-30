@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Recovery by content: workbooks and documents with macros, templates and slide shows get their own extension. Before, a workbook with macros was called ".xlsx", and Excel refuses to open it under that name although nothing is wrong with it.
+
 ## [1.0.0-beta.27] — 2026-12-30
 
 ### Added

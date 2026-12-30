@@ -69,7 +69,7 @@ public static partial class FileCheck
         "jpg" or "jpeg" or "jfif" or "mpo" or "insp" or "thm" => "jpg", "png" => "png", "gif" => "gif", "pdf" => "pdf", "7z" => "7z", "rar" => "rar", "webp" => "webp", "wav" => "wav", "avi" => "avi",
         "zip" or "docx" or "xlsx" or "pptx" or "odt" or "ods" or "odp" or "epub" or "apk" or "jar" => "zip",
         // With macros, templates and shows: the same containers under other names.
-        "docm" or "dotx" or "dotm" or "xlsm" or "xlsb" or "xltx" or "xltm" or "pptm" or "ppsx" or "ppsm" or "potx" or "vsdx" or "odg" or "cbz" or "kmz" => "zip",
+        "docm" or "dotx" or "dotm" or "xlsm" or "xlsb" or "xltx" or "xltm" or "pptm" or "ppsx" or "ppsm" or "potx" or "potm" or "vsdx" or "vsdm" or "odg" or "cbz" or "kmz" => "zip",
         "m4b" or "m4r" or "3g2" or "f4v" => "mp4", "mka" => "mkv", "xlt" or "pot" or "pub" or "mpp" => "ole",
         "mp4" or "m4a" or "m4v" or "mov" or "heic" or "heif" or "hif" or "avif" or "cr3" or "3gp" => "mp4",
         // The small copy a GoPro or a DJI camera writes beside each film, and films of 360° cameras.
@@ -513,13 +513,14 @@ public static partial class FileCheck
             {
                 using var text = new StreamReader(mime.Open(), Encoding.ASCII);
                 string type = text.ReadToEnd();
-                return type.Contains("epub") ? "epub" : type.Contains("text") ? "odt" : type.Contains("spreadsheet") ? "ods" : type.Contains("presentation") ? "odp" : "zip";
+                return type.Contains("epub") ? "epub" : type.Contains("text") ? "odt" : type.Contains("spreadsheet") ? "ods" : type.Contains("presentation") ? "odp" : type.Contains("opendocument.graphics") ? "odg" : "zip";
             }
             foreach (var e in zip.Entries)
             {
-                if (e.FullName.StartsWith("word/", StringComparison.Ordinal)) return "docx";
-                if (e.FullName.StartsWith("xl/", StringComparison.Ordinal)) return "xlsx";
-                if (e.FullName.StartsWith("ppt/", StringComparison.Ordinal)) return "pptx";
+                if (e.FullName.StartsWith("word/", StringComparison.Ordinal)) return Office(zip) ?? "docx";
+                if (e.FullName.StartsWith("xl/", StringComparison.Ordinal)) return Office(zip) ?? "xlsx";
+                if (e.FullName.StartsWith("ppt/", StringComparison.Ordinal)) return Office(zip) ?? "pptx";
+                if (e.FullName.StartsWith("visio/", StringComparison.Ordinal)) return Office(zip) ?? "vsdx";
                 if (e.FullName == "AndroidManifest.xml") return "apk";
                 if (e.FullName == "META-INF/MANIFEST.MF") return "jar";
             }
@@ -527,6 +528,28 @@ public static partial class FileCheck
         catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException or ArgumentException) { }
         return "zip";
     }
+
+    /// <summary>
+    /// The exact kind of an Office document, as it says itself. Office refuses to open one whose name says something else: a workbook with
+    /// macros called ".xlsx" looks broken, although nothing is wrong with it.
+    /// </summary>
+    private static string? Office(ZipArchive zip)
+    {
+        if (zip.GetEntry("[Content_Types].xml") is not { Length: < 16 << 20 } list) return null;
+        using var reader = new StreamReader(list.Open(), Encoding.UTF8);
+        string types = reader.ReadToEnd();
+        foreach (var (type, extension) in OfficeTypes) if (types.Contains(type, StringComparison.OrdinalIgnoreCase)) return extension;
+        return null;
+    }
+
+    private static readonly (string Type, string Extension)[] OfficeTypes =
+    [
+        ("ms-word.document.macroEnabled.main", "docm"), ("ms-word.template.macroEnabledTemplate.main", "dotm"), ("wordprocessingml.template.main", "dotx"), ("wordprocessingml.document.main", "docx"),
+        ("ms-excel.sheet.binary.macroEnabled.main", "xlsb"), ("ms-excel.sheet.macroEnabled.main", "xlsm"), ("ms-excel.template.macroEnabled.main", "xltm"), ("spreadsheetml.template.main", "xltx"), ("spreadsheetml.sheet.main", "xlsx"),
+        ("ms-powerpoint.presentation.macroEnabled.main", "pptm"), ("ms-powerpoint.slideshow.macroEnabled.main", "ppsm"), ("ms-powerpoint.template.macroEnabled.main", "potm"),
+        ("presentationml.slideshow.main", "ppsx"), ("presentationml.template.main", "potx"), ("presentationml.presentation.main", "pptx"),
+        ("ms-visio.drawing.macroEnabled.main", "vsdm"), ("ms-visio.drawing.main", "vsdx"),
+    ];
 
     private static long? Mp4(Reader r)
     {
