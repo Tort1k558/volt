@@ -64,8 +64,11 @@ public sealed class SessionItem : ObservableObject
 }
 
 /// <param name="App">Null = everything, "" = recordings without a game.</param>
-public sealed record GameFilter(string? App, string Title)
+/// <remarks>No record: a box that is given a new list with equal entries keeps the old one selected and then shows nothing.</remarks>
+public sealed class GameFilter(string? app, string title)
 {
+    public string? App { get; } = app;
+    public string Title { get; } = title;
     public override string ToString() => Title;
 }
 
@@ -420,6 +423,7 @@ public sealed class SessionsViewModel : PageViewModel
     public bool HasSelection => _data is not null;
     public bool Loading { get => _loading; private set => Set(ref _loading, value); }
     public bool CanSelectMoreForCompare => Sessions.Count(s => s.SelectedForCompare) < 2;
+    public string CompareText => Loc.F("sessions.compare", Sessions.Count(s => s.SelectedForCompare));
     public string CompareHint => Loc.F("sessions.compareHint", Sessions.Count(s => s.SelectedForCompare));
 
     public SessionItem? Selected
@@ -489,7 +493,8 @@ public sealed class SessionsViewModel : PageViewModel
         catch (Exception) { return; }
 
         var items = list.Select(info => new SessionItem(this, info, apps.GetValueOrDefault(info.Id, "")) { Stats = _knownStats.TryGetValue(info.Id, out var known) ? known : null }).ToList();
-        GameFilters = FiltersOf(items);
+        var filters = FiltersOf(items);
+        if (!filters.Select(f => (f.App, f.Title)).SequenceEqual(GameFilters.Select(f => (f.App, f.Title)))) GameFilters = filters;
         _game = GameFilters.FirstOrDefault(g => string.Equals(g.App, _game?.App, StringComparison.OrdinalIgnoreCase)) ?? GameFilters[0];
         // What was asked for must be seen: a new recording of another game would be hidden by the filter.
         if (wanted && items.FirstOrDefault(s => s.Id == keep) is { } hidden && !Shown(hidden)) (_game, _filter, _onlyWithEvents) = (GameFilters[0], "", false);
@@ -778,6 +783,7 @@ public sealed class SessionsViewModel : PageViewModel
     {
         Raise(nameof(CanSelectMoreForCompare));
         Raise(nameof(CompareHint));
+        Raise(nameof(CompareText));
     }
 
     private void CompareSelected()

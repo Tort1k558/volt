@@ -16,7 +16,7 @@
                         <Condition Binding="{Binding HasSelection}" Value="True"/>
                         <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=820}" Value="True"/>
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="MinHeight" Value="840"/>
+                    <Setter Property="MinHeight" Value="900"/>
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -36,8 +36,7 @@
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,12">
             <v:GamePickerView DockPanel.Dock="Bottom" DataContext="{Binding Picker}" Visibility="{Binding IsOpen, Converter={StaticResource Visible}}"/>
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                <TextBlock Text="{Binding CompareHint}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
-                <Button Content="{i:T sessions.compare}" Command="{Binding CompareCommand}" Margin="0,0,8,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
+                <Button Content="{Binding CompareText}" ToolTip="{Binding CompareHint}" ToolTipService.ShowOnDisabled="True" Command="{Binding CompareCommand}" Margin="0,0,8,0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}"/>
                 <Button Content="{i:T picker.button}" Command="{Binding Picker.ToggleCommand}" Margin="0,0,8,0"/>
                 <Button Content="{i:T sessions.import}" Command="{Binding ImportCommand}"/>
             </WrapPanel>
