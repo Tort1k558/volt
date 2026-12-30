@@ -337,7 +337,7 @@ if (!reportOnly)
                         if (p == "sessions" && e.Args.Contains("--snapshot-delete"))
                         {
                             await Task.Delay(3000);
-                            var list = Parts<System.Windows.Controls.ListBox>(window).First(x => x.Name == "List");
+                            var recordings = Parts<System.Windows.Controls.ListBox>(window).First(x => x.Name == "List");
                             var boxes = Parts<System.Windows.Controls.TextBox>(window).Where(x => x.IsVisible).ToList();
                             int asked = 0;
                             bool answer = false;
@@ -351,7 +351,7 @@ if (!reportOnly)
                                 var there = _services.Database.ListSessions();
                                 return $"{what}: asked {asked}, left {there.Count}, selected one {(there.Any(s => s.Id == selected) ? "there" : "gone")}";
                             }
-                            UIElement Row() => (UIElement)list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem);
+                            UIElement Row() => (UIElement)recordings.ItemContainerGenerator.ContainerFromItem(recordings.SelectedItem);
                             var said = new List<string>();
                             answer = true; // a question from a box would be answered with yes
                             foreach (var box in boxes) said.Add(await Press("box", box));
