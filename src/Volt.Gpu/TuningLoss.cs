@@ -10,6 +10,8 @@ public sealed class GpuTuned
     public int? VramClock { get; set; }
     public string Driver { get; set; } = "";
     public DateTime AppliedUtc { get; set; }
+    /// <summary>When they were last found on the card. A crash before that has not taken them away.</summary>
+    public DateTime SeenUtc { get; set; }
 
     public static GpuTuned Of(AmdTuningState s, string driver, DateTime now) =>
         new() { Card = s.GpuName, PowerLimit = s.PowerLimit, MaxClock = s.MaxClock, Voltage = s.Voltage, VramClock = s.VramClock, Driver = driver, AppliedUtc = now };
@@ -26,10 +28,27 @@ public static class TuningLoss
     public static string? Judge(GpuTuned? saved, AmdTuningState now, string driver, DateTime? crashUtc)
     {
         if (saved is null || !now.AtFactory || !saved.Card.Equals(now.GpuName, StringComparison.OrdinalIgnoreCase)) return null;
-        bool same = saved.PowerLimit == now.PowerLimit && saved.MaxClock == now.MaxClock && saved.Voltage == now.Voltage && saved.VramClock == now.VramClock;
-        if (same) return null;
+        if (!Differs(saved, now)) return null;
         // A crash comes first, whatever else has happened: these values may have been the reason.
-        return crashUtc > saved.AppliedUtc ? "crash" : driver.Length > 0 && saved.Driver.Length > 0 && driver != saved.Driver ? "update" : "unknown";
+        return crashUtc > (saved.SeenUtc > saved.AppliedUtc ? saved.SeenUtc : saved.AppliedUtc) ? "crash" : driver.Length > 0 && saved.Driver.Length > 0 && driver != saved.Driver ? "update" : "unknown";
+    }
+
+    /// <summary>What the driver does not tell at this moment, for example of a card that sleeps, is no difference.</summary>
+    private static bool Differs(GpuTuned saved, AmdTuningState now)
+    {
+        static bool Other(int? was, int? value) => was is { } a && value is { } b && a != b;
+        return Other(saved.PowerLimit, now.PowerLimit) || Other(saved.MaxClock, now.MaxClock) || Other(saved.Voltage, now.Voltage) || Other(saved.VramClock, now.VramClock);
+    }
+
+    /// <summary>
+    /// What to remember after a look at the card. Still there: noted with the time and the driver, so that an old crash or update is not
+    /// blamed later. Set to something else in Adrenalin: they were not lost, the user has changed his mind, and nothing is to be missed.
+    /// </summary>
+    public static GpuTuned? After(GpuTuned? saved, AmdTuningState now, string driver, DateTime utc)
+    {
+        if (saved is null || now.AtFactory || !saved.Card.Equals(now.GpuName, StringComparison.OrdinalIgnoreCase)) return saved;
+        if (Differs(saved, now)) return null;
+        return new() { Card = saved.Card, PowerLimit = saved.PowerLimit, MaxClock = saved.MaxClock, Voltage = saved.Voltage, VramClock = saved.VramClock, AppliedUtc = saved.AppliedUtc, Driver = driver.Length > 0 ? driver : saved.Driver, SeenUtc = utc };
     }
 
     /// <summary>So much voltage is given back after a crash.</summary>

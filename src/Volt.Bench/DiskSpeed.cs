@@ -49,16 +49,18 @@ public sealed record DiskSpeedResult(IReadOnlyList<DiskSpeedLine> Lines, long Fi
 /// it slower. The file is removed by Windows even when Volt is killed.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-public static unsafe class DiskSpeed
+public static unsafe partial class DiskSpeed
 {
+    /// <summary>Volt's own folder on every drive but the one with the temporary files.</summary>
+    public const string Folder = "VoltDiskTest";
     private const uint NoBuffering = 0x20000000, WriteThrough = 0x80000000, Overlapped = 0x40000000, DeleteOnClose = 0x04000000;
 
     public static DiskSpeedResult Run(string directory, DiskSpeedOptions options, IReadOnlyList<DiskPattern>? patterns = null, Action<DiskSpeedProgress>? report = null, CancellationToken token = default)
     {
         patterns ??= DiskPattern.Standard;
         long size = options.FileBytes / (1 << 20) * (1 << 20), written = 0;
+        CleanUp(directory);
         Directory.CreateDirectory(directory);
-        RemoveLeftovers(directory);
         if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace < size + DiskSpeedOptions.Reserve) throw new IOException("Not enough free space for the test file.");
 
         string path = Path.Combine(directory, $"volt-diskspeed-{Guid.NewGuid():N}.tmp");
@@ -100,12 +102,52 @@ public static unsafe class DiskSpeed
         return new(lines, size, written);
     }
 
-    /// <summary>A test file stays behind only when its drive was pulled out. One that is an hour old belongs to no running test.</summary>
-    internal static void RemoveLeftovers(string directory)
+    [System.Text.RegularExpressions.GeneratedRegex(@"\Avolt-diskspeed-[0-9a-f]{32}\.tmp\z")] private static partial System.Text.RegularExpressions.Regex TestName();
+
+    /// <summary>
+    /// Test files stay behind when their drive is pulled out or the PC loses its power: Windows deletes them when they are closed, and
+    /// that it cannot do then. A running test, also of another Volt, keeps its file open; so nothing that is in use is named here.
+    /// </summary>
+    private static List<FileInfo> Leftovers(string directory)
     {
-        foreach (string file in Directory.GetFiles(directory, "volt-diskspeed-*.tmp"))
-            try { if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromHours(1)) File.Delete(file); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next time */ }
+        var folder = new DirectoryInfo(directory);
+        // A link would lead to a place that is not ours. That of the temporary files belongs to Windows and may be one.
+        if (!folder.Exists || folder.Name.Equals(Folder, StringComparison.OrdinalIgnoreCase) && folder.Attributes.HasFlag(FileAttributes.ReparsePoint)) return [];
+        return [.. folder.EnumerateFiles("volt-diskspeed-*.tmp").Where(f => TestName().IsMatch(f.Name) && !f.Attributes.HasFlag(FileAttributes.ReparsePoint) && Free(f.FullName))];
+    }
+
+    /// <summary>Two looks at the same moment would take each other for a running test.</summary>
+    private static readonly Lock Looking = new();
+
+    private static bool Free(string file)
+    {
+        // An antivirus program may hold it for a moment, above all when the drive has just been connected.
+        for (int attempt = 0; ; attempt++)
+            try { using (File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.None)) return true; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { if (attempt == 3) return false; Thread.Sleep(50); }
+    }
+
+    /// <summary>Bytes that test files of earlier times take; 0 when there are none.</summary>
+    public static long LeftBehind(string directory)
+    {
+        lock (Looking)
+        try { return Leftovers(directory).Sum(f => Math.Max(1, f.Length)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    /// <summary>Deletes them and nothing else; the folder too when it is Volt's own and empty then.</summary>
+    public static void CleanUp(string directory)
+    {
+        lock (Looking)
+        try
+        {
+            foreach (var f in Leftovers(directory))
+                // Opened for nobody else and deleted by closing: a test that began in this moment would have it open.
+                try { File.OpenHandle(f.FullName, FileMode.Open, FileAccess.Read, FileShare.None, FileOptions.DeleteOnClose).Dispose(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next time */ }
+            if (Path.GetFileName(Path.TrimEndingDirectorySeparator(directory)).Equals(Folder, StringComparison.OrdinalIgnoreCase) && Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next time */ }
     }
 
     /// <summary>

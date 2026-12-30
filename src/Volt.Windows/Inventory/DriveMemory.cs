@@ -31,7 +31,7 @@ public static class DriveMemory
     /// <summary>Where the counters are kept; null (tests, the command line) means that nothing is kept.</summary>
     public static string? StateFile { get; set; }
     private static readonly Lock Gate = new();
-    internal const int Days = 30, MostNotes = 60;
+    internal const int Days = 30, MostNotes = 60, MostDrives = 60;
 
     /// <summary>Notes the counters and tells every drive what has become of them.</summary>
     public static void Note(IReadOnlyList<DiskDetail> disks)
@@ -40,16 +40,26 @@ public static class DriveMemory
         lock (Gate)
         {
             List<DriveRecord> known = [];
-            try { if (File.Exists(file)) known = JsonSerializer.Deserialize<List<DriveRecord>>(File.ReadAllText(file)) ?? []; }
-            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { /* begins anew */ }
+            try { if (File.Exists(file)) known = Whole(JsonSerializer.Deserialize<List<DriveRecord?>>(File.ReadAllText(file))); }
+            catch (JsonException) { /* begins anew */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; } // held by somebody: what stands in it must not be written over
             if (!Note(disks, known, DateTime.UtcNow)) return;
             try
             {
-                File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(known));
+                // On the drive before it takes the place of the old file: otherwise a power cut leaves an empty one.
+                using (var to = new FileStream(file + ".tmp", FileMode.Create, FileAccess.Write)) { to.Write(JsonSerializer.SerializeToUtf8Bytes(known)); to.Flush(flushToDisk: true); }
                 File.Move(file + ".tmp", file, overwrite: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the next reading is noted then */ }
         }
+    }
+
+    /// <summary>Without what is missing in a damaged file.</summary>
+    private static List<DriveRecord> Whole(List<DriveRecord?>? read)
+    {
+        var records = (read ?? []).OfType<DriveRecord>().Where(r => r is { Model: not null, Notes: not null }).ToList();
+        foreach (var r in records) r.Notes.RemoveAll(n => n?.Counts is null);
+        return records;
     }
 
     /// <returns>Whether there is something new to keep.</returns>
@@ -62,7 +72,7 @@ public static class DriveMemory
             // Two equal drives could be mixed up, and then one would be accused of what the other has done.
             if (disks.Count(o => o.Model == d.Model && o.SizeBytes == d.SizeBytes) > 1) continue;
             var counts = Counts(d);
-            var record = known.Where(r => r.Model == d.Model && r.Size == d.SizeBytes && Fits(r, hours, nowUtc)).MaxBy(r => r.LastUtc);
+            var record = known.Where(r => r.Model == d.Model && r.Size == d.SizeBytes && Fits(r, hours, nowUtc) && !Fell(r, counts)).MaxBy(r => r.LastUtc);
             if (record is null) known.Add(record = new() { Model = d.Model, Size = d.SizeBytes });
             bool news = record.Notes.Count == 0 || !Same(record.Notes[^1].Counts, counts);
             if (news) record.Notes.Add(new(nowUtc, hours, counts));
@@ -70,11 +80,21 @@ public static class DriveMemory
             if (news || nowUtc - record.LastUtc > TimeSpan.FromHours(12)) { (record.LastUtc, record.LastHours) = (nowUtc, hours); changed = true; }
             d.Trend = TrendOf(record, hours, nowUtc);
         }
+        // A drive whose hours are no hours fits no record and gets a new one each time.
+        while (known.Count > MostDrives) known.Remove(known.MinBy(r => r.LastUtc)!);
         return changed;
     }
 
     /// <summary>The hours only go up, and never faster than the clock. Another drive of the same model does not fit, unless by a rare chance.</summary>
     private static bool Fits(DriveRecord r, long hours, DateTime nowUtc) => hours >= r.LastHours && hours - r.LastHours <= (nowUtc - r.LastUtc).TotalHours + 26;
+
+    /// <summary>
+    /// These only go up. When one of them is lower, it is another drive or the count has begun anew, and then even a small number is
+    /// news. Waiting sectors (197, 198) are left out: they go down when they are written again.
+    /// </summary>
+    private static readonly string[] Lasting = [.. new[] { 5, 187, 196, 199 }.Select(DiskDetails.AttributeName), Media, Reads];
+    private static bool Fell(DriveRecord r, Dictionary<string, long> counts) =>
+        Lasting.Any(name => counts.TryGetValue(name, out long now) && r.Notes.FindLast(n => n.Counts.ContainsKey(name)) is { } last && last.Counts[name] > now);
 
     private static bool Same(Dictionary<string, long> a, Dictionary<string, long> b) => a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out long v) && v == p.Value);
 
@@ -93,9 +113,23 @@ public static class DriveMemory
     {
         var now = record.Notes[^1];
         var month = nowUtc - TimeSpan.FromDays(Days);
-        // What it was a month ago: the last note before that, or the first one there is.
+        var grown = new List<DriveGrowth>();
+        bool watched = now.Counts.Count > 0;
+        foreach (var (name, value) in now.Counts)
+        {
+            // Each counter for itself: a reading may bring only some of them.
+            var told = record.Notes.Where(n => n.Counts.ContainsKey(name)).ToList();
+            // What it was a month ago: the last note before that, or the first one there is.
+            int from = Math.Max(0, told.FindLastIndex(n => n.Utc <= month));
+            if (told[from].Utc > month) watched = false;
+            // The lowest since then: what went down and came back has grown.
+            var least = told.Skip(from).MinBy(n => n.Counts[name])!;
+            if (value > least.Counts[name]) grown.Add(new(name, least.Counts[name], value, least.Utc > month ? least.Utc : month));
+        }
         var then = record.Notes.LastOrDefault(n => n.Utc <= month) ?? record.Notes[0];
-        var grown = now.Counts.Where(c => then.Counts.TryGetValue(c.Key, out long old) && c.Value > old).Select(c => new DriveGrowth(c.Key, then.Counts[c.Key], c.Value, then.Utc > month ? then.Utc : month)).ToList();
-        return new(grown, grown.Count == 0 && record.Notes[0].Utc <= month && hours - then.Hours >= 20, now.Utc);
+        // An incomplete reading changes nothing about since when the others are what they are.
+        int same = record.Notes.Count - 1;
+        while (same > 0 && record.Notes[same - 1].Counts.All(c => !now.Counts.TryGetValue(c.Key, out long v) || v == c.Value)) same--;
+        return new(grown, grown.Count == 0 && watched && hours - then.Hours >= 20, record.Notes[same].Utc);
     }
 }

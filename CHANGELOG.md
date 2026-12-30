@@ -12,10 +12,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Disks: one sentence says whether to act; Volt remembers the error counters (without serial numbers) and tells whether they grow.
 - Overlay: letters with a dark edge, a size that follows the resolution of the monitor, and about half as many disturbances of the game. When a game covers it, it moves to the second monitor, or Volt says so.
 - Panel: large numbers on screens of any shape, only what the PC can measure. It comes back with Volt; for a start in the tray there is a switch.
+- Drive speed: a test file left on a drive that was pulled out is found and can be deleted.
 
 ### Fixed
 - Size check: a stick that is pulled out during the check is no longer called forged, and marks left on it can be deleted.
 - Graphics card: beside a Ryzen with its own graphics the right card is tuned.
+- Size check: files that a program has scrambled no longer end the check with an error.
+
+### Changed
+- Size check: when files on a drive are spoiled from some place on, Volt says what it saw and how to be certain, and no longer calls it a forgery.
 
 ## [1.0.0-beta.31] — 2026-12-30
 

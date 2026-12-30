@@ -37,7 +37,7 @@ public class FilesInPlaceTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(Found.Blank, FilesInPlace.Judge("jpg", Enumerable.Repeat((byte)0xFF, 4096).ToArray()));
         Assert.Equal(Found.Wrong, FilesInPlace.Judge("png", noise));
         Assert.Null(FilesInPlace.Judge("ts", System.Text.Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat("export const a = 1;\n", 60)))));
-        foreach (string v in new[] { "seen-ok", "seen-forged", "seen-broken" }) foreach (string part in new[] { "", ".text" }) Assert.NotEqual($"ds.size.{v}{part}", Loc.F($"ds.size.{v}{part}", "1", "2"));
+        foreach (string v in new[] { "seen-ok", "seen-forged", "seen-broken" }) foreach (string part in new[] { "", ".text" }) Assert.NotEqual($"ds.size.{v}{part}", Loc.F($"ds.size.{v}{part}", "1", "2", "3"));
     }
 
     /// <summary>A virtual drive whose far part is wiped behind the back of Windows, as a forged one does it. On GitHub only.</summary>

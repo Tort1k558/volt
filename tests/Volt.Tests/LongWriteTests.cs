@@ -91,7 +91,7 @@ public class LongWriteTests
     public void A_real_file_is_written_and_gone()
     {
         using var temp = new TempDir();
-        string old = Path.Combine(temp.Path, "volt-diskspeed-old.tmp"), foreign = Path.Combine(temp.Path, "mine.tmp");
+        string old = Path.Combine(temp.Path, "volt-diskspeed-0123456789abcdef0123456789abcdef.tmp"), foreign = Path.Combine(temp.Path, "mine.tmp");
         foreach (string f in new[] { old, foreign }) { File.WriteAllText(f, "x"); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddHours(-3)); }
         double last = 0;
         var r = LongWrite.Run(temp.Path, 64 << 20, (_, done) => { Assert.True(done >= last); last = done; }, longest: TimeSpan.FromSeconds(20));
