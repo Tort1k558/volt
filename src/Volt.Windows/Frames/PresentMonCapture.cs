@@ -34,6 +34,7 @@ public sealed class PresentMonCapture : IDisposable
     private volatile bool _heard;
     /// <summary>Frames have arrived since the capture was started, whichever process of PresentMon told of them.</summary>
     private volatile bool _worked;
+    private long _last;
 
     /// <summary>PresentMon only works here without following frames to the screen: no time of the graphics card, no delay.</summary>
     public bool Plain => _silence.Plain && _heard;
@@ -108,7 +109,9 @@ public sealed class PresentMonCapture : IDisposable
 
     private void Listen()
     {
-        if (_heard && Running || !Monitor.TryEnter(_gate)) return;
+        double Passed(long since) => Stopwatch.GetElapsedTime(since).TotalSeconds * SecondsPerSecond;
+        if (_heard && Running && Passed(Volatile.Read(ref _last)) < SilenceWatch.Quiet) { _silence.Works(); return; }
+        if (!Monitor.TryEnter(_gate)) return;
         try
         {
             if (_watch is null) return;
@@ -120,7 +123,14 @@ public sealed class PresentMonCapture : IDisposable
                 Launch();
                 return;
             }
-            if ( !_silence.Switch(Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond, _heard)) return;
+            if (_worked)
+            {
+                if (!_silence.Stalled(Passed(Math.Max(Volatile.Read(ref _last), _started)))) return;
+                End();
+                Launch();
+                return;
+            }
+            if (!_silence.Switch(Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond, _heard)) return;
             End();
             // The first frame came while it was being stopped: this way works after all.
             if (_heard) _silence.Keep();
@@ -188,7 +198,7 @@ public sealed class PresentMonCapture : IDisposable
             while (!_stopping && (line = process.StandardOutput.ReadLine()) is not null)
             {
                 var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
-                if (f is not null) _heard = _worked = true;
+                if (f is not null) { Volatile.Write(ref _last, Stopwatch.GetTimestamp()); _heard = _worked = true; }
                 if (f is null || !chains.Accept(f.Value.ProcessId, Address(line, chainCol), f.Value.QpcMs)) continue;
                 lock (_lock)
                 {

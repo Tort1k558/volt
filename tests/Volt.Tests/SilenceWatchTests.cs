@@ -59,6 +59,52 @@ public class SilenceWatchTests
         finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
     }
 
+    [Fact]
+    public void Silence_after_frames_is_asked_about_less_and_less_often()
+    {
+        var w = new SilenceWatch();
+        Assert.False(w.Stalled(59));
+        Assert.True(w.Stalled(61));
+        Assert.False(w.Stalled(61)); // counted from the new start
+        Assert.True(w.Stalled(121));
+        for (int i = 0; i < 10; i++) w.Stalled(10_000);
+        Assert.False(w.Stalled(599));
+        Assert.True(w.Stalled(601));
+        w.Works();
+        Assert.True(w.Stalled(61));
+        Assert.False(w.Plain); // the way that has worked is kept
+    }
+
+    /// <summary>A stand-in that tells of a frame, goes on running and says nothing more.</summary>
+    [Fact]
+    public async Task Presentmon_that_has_gone_silent_is_started_anew()
+    {
+        string work = Path.Combine(Path.GetTempPath(), "volt-stalled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(work);
+        try
+        {
+            string script = Path.Combine(work, "pm.cmd"), starts = Path.Combine(work, "starts.txt");
+            File.WriteAllText(script, $"""
+                @echo off
+                echo %* | find "--terminate_existing_session" >nul && exit /b 0
+                echo %*>>"{starts}"
+                (echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime& echo game.exe,42,1000.5,16.6)
+                ping -n 60 127.0.0.1 >nul
+                """.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            int frames = 0;
+            using (var capture = new PresentMonCapture { Find = () => script, SecondsPerSecond = 10 })
+            {
+                capture.FrameReceived += _ => Interlocked.Increment(ref frames);
+                Assert.True(capture.Start());
+                for (int i = 0; i < 300 && Volatile.Read(ref frames) < 2; i++) await Task.Delay(100);
+                Assert.False(capture.Plain);
+            }
+            Assert.True(frames >= 2);
+            Assert.All(File.ReadAllLines(starts), l => Assert.DoesNotContain("--no_track_display", l));
+        }
+        finally { await Task.Delay(300); try { Directory.Delete(work, true); } catch (IOException) { } }
+    }
+
     /// <summary>A stand-in that ends by itself, as PresentMon does when it crashes: it counts its starts and may tell of a frame before.</summary>
     private static async Task<(int Starts, List<int> Programs)> EndsByItself(bool speaks, double seconds)
     {
