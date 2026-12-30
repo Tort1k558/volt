@@ -13,12 +13,12 @@
                         <TextBlock Text="{i:T oc.gpu.needsAdmin}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                     </DockPanel>
                 </Border>
-                <Border Style="{StaticResource Banner}" Visibility="{Binding HasLost, Converter={StaticResource Visible}}">
+                <Border Style="{StaticResource Banner}" Margin="0,0,10,12" Visibility="{Binding HasLost, Converter={StaticResource Visible}}">
                     <StackPanel>
                         <TextBlock Text="{Binding LostTitle}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                         <TextBlock Text="{Binding LostText}" TextWrapping="Wrap" Margin="0,4,0,8" Foreground="{DynamicResource TextBrush}"/>
                         <WrapPanel>
-                            <Button Content="{i:T gpu.lost.again}" Command="{Binding AgainCommand}" Margin="0,0,8,4"/>
+                            <Button Content="{Binding LostAction}" Command="{Binding AgainCommand}" Margin="0,0,8,4"/>
                             <Button Content="{i:T gpu.lost.forget}" Command="{Binding ForgetCommand}" Margin="0,0,8,4"/>
                         </WrapPanel>
                     </StackPanel>

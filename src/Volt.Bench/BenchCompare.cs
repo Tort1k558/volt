@@ -39,8 +39,11 @@ public static class BenchCompare
 {
     /// <summary>The last ones: what was years ago is no "usual" any more.</summary>
     internal const int Last = 5;
-    /// <summary>Repeated runs of a calm PC land within two percent (docs/BENCHMARKS.md). With one or two runs nobody knows how calm it is.</summary>
-    internal const double Least = 0.03, LeastWithFew = 0.06;
+    /// <summary>
+    /// Repeated runs of a calm PC land within two percent, on a shared server one category was 3.2 % off without a cause
+    /// (docs/BENCHMARKS.md). With one or two runs nobody knows how calm the PC is.
+    /// </summary>
+    internal const double Least = 0.05, LeastWithFew = 0.08;
     internal const double Busy = 10, NearLimit = 2;
 
     private static bool OnBattery(BenchReport r) => r.Snapshot?.Conditions.OnAcPower == false;

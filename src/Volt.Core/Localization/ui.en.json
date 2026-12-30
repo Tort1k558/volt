@@ -3363,8 +3363,8 @@
   "bench.verdict.slower": "Slower than usual",
   "bench.verdict.faster": "Faster than usual",
   "bench.verdict.mixed": "Partly faster, partly slower than usual",
-  "bench.verdict.text": "Compared with your last {0} runs. Smaller differences than these runs have among themselves do not count.",
-  "bench.verdict.few": "Compared with earlier runs of yours: {0}. From three on, smaller differences can be told from chance as well.",
+  "bench.verdict.text": "Compared with your last {0} runs. Differences under 5 %, or smaller than these runs have among themselves, do not count.",
+  "bench.verdict.few": "Compared with earlier runs of yours: {0}. Until there are three, only differences from 8 % count.",
   "bench.verdict.asUsual": "as usual",
   "bench.why.slower": "What may be behind it",
   "bench.why.changed": "What has changed since the last run",
@@ -3380,5 +3380,6 @@
   "bench.why.driver": "Graphics driver {1}, before {0}.",
   "bench.why.windows": "Windows {1}, before {0}.",
   "bench.why.runtime": "This Volt calculates with {1}, before {0}. Small differences can come from that alone.",
-  "bench.why.unknown": "Volt found nothing that has changed. Restart the PC, open nothing else and measure again."
+  "bench.why.unknown": "Volt found nothing that has changed. Restart the PC, open nothing else and measure again.",
+  "gpu.lost.careful": "Fill in more careful values"
 }

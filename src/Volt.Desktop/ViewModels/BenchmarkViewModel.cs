@@ -162,7 +162,7 @@ public sealed class BenchmarkViewModel : PageViewModel
     private static BenchReport Example() => new()
     {
         StartedUtc = DateTime.UtcNow, DurationSeconds = 151,
-        Results = BenchScore.Reference.Select((x, i) => new BenchResult { Id = x.Key, Category = BenchScore.CategoryOf(x.Key), HigherIsBetter = !x.Key.EndsWith("latency", StringComparison.Ordinal), Unit = "MB/s", Median = x.Value * (0.7 + i % 7 * 0.1), Min = x.Value * 0.7, Max = x.Value * 1.3, Spread = 0.02 + i % 3 * 0.01, Samples = [1], Error = i == 3 ? "Example error" : null }).ToList(),
+        Results = BenchScore.Reference.Where(x => !x.Key.StartsWith("disk.", StringComparison.Ordinal)).Select((x, i) => new BenchResult { Id = x.Key, Category = BenchScore.CategoryOf(x.Key), HigherIsBetter = !x.Key.EndsWith("latency", StringComparison.Ordinal), Unit = "MB/s", Median = x.Value * (0.7 + i % 7 * 0.1), Min = x.Value * 0.7, Max = x.Value * 1.3, Spread = 0.02 + i % 3 * 0.01, Samples = [1], Error = i == 3 ? "Example error" : null }).ToList(),
     };
     public BenchReport? Report => _report;
     private CommunityPanel? _community;

@@ -105,6 +105,7 @@ public sealed class OverclockViewModel : PageViewModel
     public bool HasLost => _lost is not null;
     public string LostTitle => _lost is null ? "" : Loc.T($"health.gpu.lost.{_lost}.title");
     public string LostText => _lost is null ? "" : Loc.T($"health.gpu.lost.{_lost}.detail");
+    public string LostAction => Loc.T(_lost == "crash" ? "gpu.lost.careful" : "gpu.lost.again");
     private RelayCommand? _again, _forget;
     /// <summary>Only moves the sliders; the user looks at them and presses "Apply" as always.</summary>
     public RelayCommand AgainCommand => _again ??= new RelayCommand(() =>
@@ -153,7 +154,7 @@ public sealed class OverclockViewModel : PageViewModel
     private void ShowLost(string? reason, GpuTuned? saved)
     {
         (_lost, _saved) = (reason, saved);
-        foreach (string p in new[] { nameof(HasLost), nameof(LostTitle), nameof(LostText) }) Raise(p);
+        foreach (string p in new[] { nameof(HasLost), nameof(LostTitle), nameof(LostText), nameof(LostAction) }) Raise(p);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 

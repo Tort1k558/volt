@@ -37,7 +37,7 @@ would remain free, and deletes its file afterwards.
 
 A run is compared with the median of the last five earlier ones on the same processor (for the graphics tests: the same card) and the
 same method version. Runs on battery or with 10 % or more load by other programs are left out while there are others. The change of a
-category is the geometric mean over its tests. It counts only when it is larger than all of these: 3 % (6 % with one or two earlier
+category is the geometric mean over its tests. It counts only when it is larger than all of these: 5 % (8 % with one or two earlier
 runs), the farthest any of the earlier runs was from their median, and half of the average spread inside this run. The reasons listed
 are circumstances measured with the run and differences to the last fair one; that they are the cause is likely, not proven.
 
