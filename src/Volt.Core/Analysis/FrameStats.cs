@@ -132,6 +132,38 @@ public static class FrameStats
         return events;
     }
 
+    /// <summary>
+    /// Generated frames are often handed over in one go: three after a millisecond each and the next one after thirteen. The average then
+    /// counts all of them, while "1 % low" sees only the pauses. Whether frames are generated, PresentMon does not tell; the pattern can be seen.
+    /// </summary>
+    /// <returns>Frames in a bunch, 2 to 6; 0 when most frames do not come in bunches of one size.</returns>
+    public static int Bunch(IReadOnlyList<double> frameTimesMs)
+    {
+        const int around = 60, fewest = 600, largest = 6;
+        const double shortShare = 0.25, needed = 0.8;
+        int n = frameTimesMs.Count;
+        if (n < fewest) return 0;
+        var frames = new int[largest + 1];
+        double sum = 0, pause = 0;
+        for (int i = 0; i < around; i++) sum += frameTimesMs[i];
+        int run = -1; // short frames since the last long one; -1 when there was none or something else came between
+        for (int i = 0; i < n; i++)
+        {
+            // Measured against the frames near by: the frame rate changes from place to place in a game.
+            if (i >= around / 2 && i + around / 2 < n) sum += frameTimesMs[i + around / 2] - frameTimesMs[i - around / 2];
+            double usual = sum / around, t = frameTimesMs[i];
+            if (t > usual)
+            {
+                if (run is >= 1 and < largest) frames[run + 1] += run + 1;
+                (run, pause) = (0, t);
+            }
+            else if (t > pause * shortShare) run = -1; // against the long frame: in large bunches the average itself is small
+            else if (run >= 0) run++;
+        }
+        for (int size = 2; size <= largest; size++) if (frames[size] >= n * needed) return size;
+        return 0;
+    }
+
     /// <summary>Indexes of frames that count as stutters, for marking them on a chart.</summary>
     public static List<int> StutterIndexes(IReadOnlyList<double> frameTimesMs)
     {
