@@ -93,16 +93,7 @@ public class FirstDayTests
     {
         using var dir = new TempDir();
         using (var db = VoltDatabase.OpenOrRecover(dir.Path, out _)) db.SaveRun("test", DateTime.UtcNow, "", "{}");
-        string file = Path.Combine(dir.Path, VoltDatabase.FileName);
-        long page;
-        using (var c = new SqliteConnection($"Data Source={file};Pooling=False"))
-        {
-            c.Open();
-            using var cmd = c.CreateCommand();
-            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);"; cmd.ExecuteNonQuery();
-            cmd.CommandText = "SELECT rootpage FROM sqlite_master WHERE name='sessions';"; page = (long)cmd.ExecuteScalar()!;
-        }
-        using (var s = new FileStream(file, FileMode.Open)) { s.Position = (page - 1) * 4096; s.Write(Enumerable.Repeat((byte)0xFF, 4096).ToArray()); }
+        Damage(Path.Combine(dir.Path, VoltDatabase.FileName), "sessions");
         using (var db = VoltDatabase.OpenOrRecover(dir.Path, out string? moved))
         {
             Assert.Null(moved);
@@ -114,6 +105,36 @@ public class FirstDayTests
             Assert.True(watch.Found);
         }
         using (VoltDatabase.OpenOrRecover(dir.Path, out string? moved)) Assert.True(File.Exists(moved));
+    }
+
+    /// <summary>Benchmarks, memory tests and others go on without their history when it cannot be stored, and said nothing.</summary>
+    [Fact]
+    public void Damage_met_by_storing_a_result_is_told()
+    {
+        using var dir = new TempDir();
+        using (VoltDatabase.OpenOrRecover(dir.Path, out _)) { }
+        Damage(Path.Combine(dir.Path, VoltDatabase.FileName), "test_runs");
+        using var db = VoltDatabase.OpenOrRecover(dir.Path, out _);
+        Exception? told = null;
+        db.Damaged += ex => told = ex;
+        Assert.ThrowsAny<SqliteException>(() => db.SaveRun("test", DateTime.UtcNow, "", "{}"));
+        Assert.True(told is not null && VoltDatabase.IsDamage(told));
+    }
+
+    /// <summary>Overwrites the first page of a table.</summary>
+    private static void Damage(string file, string table)
+    {
+        long page;
+        using (var c = new SqliteConnection($"Data Source={file};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);"; cmd.ExecuteNonQuery();
+            cmd.CommandText = $"SELECT rootpage FROM sqlite_master WHERE name='{table}';"; page = (long)cmd.ExecuteScalar()!;
+        }
+        using var s = new FileStream(file, FileMode.Open);
+        s.Position = (page - 1) * 4096;
+        s.Write(Enumerable.Repeat((byte)0xFF, 4096).ToArray());
     }
 
     /// <summary>Found in a review: Volt said that the drive of the chosen folder was not connected, and recorded somewhere else.</summary>

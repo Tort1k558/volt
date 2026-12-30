@@ -141,7 +141,7 @@ public sealed partial class StressViewModel : PageViewModel
             Services.Database.SaveRun(RunKind, _startedUtc, summary, JsonSerializer.Serialize(record));
             LoadHistory();
         }
-        catch (Exception ex) { Main.NoticeDamage(ex); /* history is optional */ }
+        catch (Exception) { /* history is optional */ }
         _test.Dispose();
         _test = null;
         RaiseRunning();

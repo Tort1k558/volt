@@ -35,6 +35,8 @@ public static class T {
   public delegate bool W(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumWindows(W w, IntPtr l); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int p); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   public static List<string> Windows(int pid) { var l = new List<string>(); EnumWindows((h, x) => { int p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) { var s = new StringBuilder(300); GetWindowText(h, s, 300); var c = new StringBuilder(100); GetClassName(h, c, 100); l.Add(h.ToInt64() + "|" + c + "|" + s); } return true; }, IntPtr.Zero); return l; }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+  public static string Message(IntPtr h) { string all = ""; IntPtr c = IntPtr.Zero; while ((c = FindWindowEx(h, c, "Static", null)) != IntPtr.Zero) { var s = new StringBuilder(2000); GetWindowText(c, s, 2000); all += s; } return all; }
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e); [DllImport("user32.dll")] public static extern IntPtr PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 }
@@ -56,7 +58,7 @@ function Shut($id) { foreach ($i in 1, 2) { $h = Main $id; if ($h -ne [IntPtr]::
 function Volts { Get-CimInstance Win32_Process -Filter "Name='Volt.exe' or Name='consent.exe'" | ForEach-Object { "$($_.Name) $($_.ProcessId) [$([T]::Level($_.ProcessId))] $($_.CommandLine -replace '^\S+\s*', '')" } }
 function Clean { Get-Process Volt, consent -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue; schtasks /Delete /TN 'Volt (administrator)' /F 2>$null | Out-Null }
 function Limited($more = '', $dir = $V) { $id = [T]::Limited("`"$dir\Volt.exe`" $more", $dir, $me); if ($id -le 0) { Say "could not start: $id" }; $id }
-function Dialogs($id) { [T]::Windows($id) | ForEach-Object { $p = $_.Split('|'); if ($p[1] -eq '#32770') { "DIALOG: $((Texts ([IntPtr][long]$p[0])) -join ' ')" } else { "window $($p[1].Substring(0, [Math]::Min(12, $p[1].Length))) '$($p[2])'" } } }
+function Dialogs($id) { [T]::Windows($id) | ForEach-Object { $p = $_.Split('|'); if ($p[1] -eq '#32770') { "DIALOG: $([T]::Message([IntPtr][long]$p[0]))" } else { "window $($p[1].Substring(0, [Math]::Min(12, $p[1].Length))) '$($p[2])'" } } }
 $k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; $u = Get-ItemProperty $k; Say "UAC: EnableLUA=$($u.EnableLUA) ConsentPromptBehaviorAdmin=$($u.ConsentPromptBehaviorAdmin) PromptOnSecureDesktop=$($u.PromptOnSecureDesktop); script [$([T]::Level($PID))]"
 icacls $V /grant '*S-1-5-32-545:(OI)(CI)M' /T /Q | Out-Null
 
@@ -95,7 +97,7 @@ Clean; net user voltguest /delete | Out-Null
 
 $env:VOLT_NO_ELEVATE = '1'
 Say '=== damaged recordings after a proper end, with and without the background recording'
-foreach ($back in 'true', 'false') { foreach ($table in 'sessions', 'test_runs') {
+foreach ($back in 'true', 'false') { foreach ($table in 'sessions', 'ix_test_runs_kind') {
   Clean; Settings "{`"AlwaysAdmin`":false,`"AutoRecordIntroduced`":true,`"BackgroundRecording`":$back,`"AutoRecordGames`":false,`"CheckUpdates`":false}"
   $p = Start-Process "$V\Volt.exe" -ArgumentList '--lang=en', '--demo' -PassThru; $h = Wait-Main $p.Id; Start-Sleep 12; Shut $p.Id | Out-Null; Table "$data\volt.db" $table
   $p = Start-Process "$V\Volt.exe" -ArgumentList '--lang=en', '--page=stress' -PassThru; $h = Wait-Main $p.Id; Start-Sleep 12; Check (Has $h $w.'db.damagedNow') "$table, background $back`: told"; if ($table -eq 'sessions') { Photo $h 1280 800 "damaged-background-$back" }; Shut $p.Id | Out-Null

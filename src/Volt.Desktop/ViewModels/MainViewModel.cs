@@ -72,6 +72,8 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel(AppServices services)
     {
         Services = services;
+        _damage = new(services.Database.CheckAtNextStart);
+        services.Database.Damaged += NoticeDamage;
         Overview = new OverviewViewModel(this);
         SystemPage = new SystemViewModel(this);
         Drivers = new DriversViewModel(this);
@@ -353,12 +355,11 @@ public sealed class MainViewModel : ObservableObject
         finally { _lookingForRoom = false; }
     }
     private bool _started;
-    private DamageWatch? _damage;
+    private readonly DamageWatch _damage;
 
     /// <summary>For every place that reads or writes recordings and goes on without them when that fails.</summary>
     internal void NoticeDamage(Exception error)
     {
-        _damage ??= new(Services.Database.CheckAtNextStart);
         // At the start other notices would cover it; there it is told at the end.
         if (_damage.Notice(error) && _started) Ui(TellDamage);
     }
@@ -583,7 +584,7 @@ public sealed class MainViewModel : ObservableObject
             ApplyGameWatcher();
             if (SensorsReady) await LookForRoomAsync(force: true);
             _started = true;
-            if (_damage is { Found: true }) TellDamage();
+            if (_damage.Found) TellDamage();
             Raise(nameof(BackgroundRunning));
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
