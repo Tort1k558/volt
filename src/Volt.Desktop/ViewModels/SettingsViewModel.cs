@@ -117,11 +117,29 @@ public sealed class SettingsViewModel : PageViewModel
         get => string.Join(", ", Services.Settings.ExtraGames);
         set
         {
-            Services.Settings.ExtraGames = (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n).Distinct().ToList();
+            Services.Settings.ExtraGames = Names(value);
+            Services.Settings.NotGames = Services.Settings.NotGames.Except(Services.Settings.ExtraGames, StringComparer.OrdinalIgnoreCase).ToList();
             Save();
+            RaiseGames();
         }
     }
+
+    public string NotGames
+    {
+        get => string.Join(", ", Services.Settings.NotGames);
+        set
+        {
+            Services.Settings.NotGames = Names(value);
+            Services.Settings.ExtraGames = Services.Settings.ExtraGames.Except(Services.Settings.NotGames, StringComparer.OrdinalIgnoreCase).ToList();
+            Save();
+            RaiseGames();
+        }
+    }
+
+    private static List<string> Names(string? value) => (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    internal void RaiseGames() { Raise(nameof(ExtraGames)); Raise(nameof(NotGames)); }
 
     public bool TrayIcon
     {
@@ -380,6 +398,28 @@ public sealed class SettingsViewModel : PageViewModel
         Main.Sessions.SelectSession(lastId);
         Main.ShowBanner(Loc.T("demo.loaded"));
         OnShown();
+    }
+
+    /// <summary>A list as after half a year of playing, for design checks.</summary>
+    internal async Task LoadManyAsync()
+    {
+        await Task.Run(() =>
+        {
+            string[] games = ["NightRacer", "Deep Harbour", "a-game-with-quite-a-long-name-win64-shipping", ""];
+            for (int i = 0; i < 60; i++)
+            {
+                string game = games[i % 7 % 4];
+                var start = DateTime.UtcNow.AddDays(-i * 3);
+                var data = DemoData.Create(hot: false, durationSeconds: 120, seed: i, startUtc: start);
+                data.Info.Name = Loc.F("session.gameName", game.Length > 0 ? game : Loc.T("record.marker"), start.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture));
+                long id = Services.Database.ImportSession(data);
+                if (game.Length == 0) continue;
+                var (offsets, times) = DemoFrames.Create(hot: i % 3 == 0, durationSeconds: 60, seed: i);
+                Services.Database.AppendPresentFrames(id, offsets.Select((o, k) => new Volt.Storage.VoltDatabase.PresentRow(o, times[k], 6, 20, 4)).ToList());
+                Services.Database.SetFramesApp(id, game);
+            }
+        });
+        Services.NotifySessionsChanged();
     }
 
     private void OpenLicenses()

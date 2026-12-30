@@ -243,7 +243,8 @@ public sealed class TroubleViewModel : ObservableObject
         {
             bool auto = _main.Services.Settings.AutoRecordGames;
             Show(Loc.T("trouble.game.none"), Loc.T(auto ? "trouble.game.none.auto" : "trouble.game.none.manual"),
-                auto ? [] : [new(Loc.T("trouble.game.enable"), new(() => { _main.Settings.AutoRecordGames = true; _ = GameAsync(); }), true)]);
+                auto ? [new(Loc.T("picker.button"), new(() => { _main.Navigate(_main.Sessions); _main.Sessions.Picker.Open(); }), false)]
+                    : [new(Loc.T("trouble.game.enable"), new(() => { _main.Settings.AutoRecordGames = true; _ = GameAsync(); }), true)]);
             return;
         }
         if (_main.Services.Database.LoadWrongCard(s.Id) is { } wrong)
