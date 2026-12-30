@@ -13,9 +13,108 @@ public sealed partial class SystemViewModel
 {
     private IReadOnlyList<InfoSection> _software = [];
     private bool _readingSoftware;
-    public bool ReadingSoftware { get => _readingSoftware; private set => Set(ref _readingSoftware, value); }
-    public sealed record ComponentCard(InfoRow Row, InfoSection Section);
+    public bool ReadingSoftware { get => _readingSoftware; private set { if (Set(ref _readingSoftware, value)) Raise(nameof(Working)); } }
+    /// <summary>The page can be used already, and something is still to come.</summary>
+    public bool Working => ReadingSoftware || Judging;
+    public sealed class ComponentCard(InfoRow row, InfoSection section) : ObservableObject
+    {
+        private IReadOnlyList<PartNote> _notes = [];
+        public InfoRow Row { get; } = row;
+        public InfoSection Section { get; } = section;
+        public IReadOnlyList<PartNote> Notes
+        {
+            get => _notes;
+            set { if (_notes.SequenceEqual(value)) return; _notes = value; Raise(); Raise(nameof(AccessibleName)); }
+        }
+        public string AccessibleName => string.Join(". ", new[] { $"{Row.Name}: {Row.Value}" }.Concat(Notes.Select(n => n.Text)));
+    }
     public IReadOnlyList<ComponentCard> Cards { get; private set; } = [];
+    public bool HasCards => Cards.Count > 0;
+    private List<HealthItem> _findings = [];
+    /// <summary>What is wrong with the part on the page, or could be better, and what to do.</summary>
+    public IReadOnlyList<HealthRow> Findings { get; private set; } = [];
+
+    /// <summary>Where the page comes from; tests put their own PC here.</summary>
+    internal Func<(List<InfoSection> Sections, List<Func<Task<List<HealthItem>>>> Questions)> Source { get; set; }
+    internal Func<List<DiskDetail>> ReadDrives { get; init; } = DiskDetails.Read;
+    private Task<List<HealthItem>>? _drives;
+    private int _round, _judging;
+    /// <summary>Some parts have not answered yet.</summary>
+    public bool Judging => _judging > 0;
+
+    /// <summary>One question to the drives at a time: pressing "refresh" again and again must not pile them up on a drive that wakes up.</summary>
+    internal Task<List<HealthItem>> AskDrives() => _drives is { IsCompleted: false } ? _drives : _drives = Task.Run(() => HealthCheck.OfDrives(ReadDrives()));
+
+    /// <summary>The parts on the page are new ones: what is still said about the former ones does not count any more.</summary>
+    private void Forget()
+    {
+        _round++;
+        _findings = [];
+        SetJudging(0);
+    }
+
+    private void SetJudging(int count)
+    {
+        _judging = count;
+        Raise(nameof(Judging));
+        Raise(nameof(Working));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
+
+    private async Task JudgeAsync(Func<Task<List<HealthItem>>> question, int round)
+    {
+        SetJudging(_judging + 1);
+        List<HealthItem> found = [];
+        try { found = await question(); }
+        catch (Exception e) { System.Diagnostics.Debug.WriteLine(e.GetType().Name); /* nothing is said about these parts then */ }
+        if (round != _round) return;
+        _findings = [.. _findings, .. found];
+        ShowNotes();
+        SetJudging(_judging - 1);
+    }
+
+    /// <summary>Only the notes: the cards, the chosen section and everything else on the page stay as they are.</summary>
+    private void ShowNotes()
+    {
+        foreach (var card in Cards) card.Notes = PartNotes.For(card.Row.Part, _findings);
+        var rows = Selected is { } shown && string.IsNullOrWhiteSpace(Search) ? PartNotes.Findings(shown.Key, _findings) : [];
+        if (rows.Select(r => r.Item).SequenceEqual(Findings.Select(r => r.Item))) return;
+        Findings = rows;
+        Raise(nameof(Findings));
+    }
+
+    private RelayCommand? _brief;
+    public RelayCommand BriefCommand => _brief ??= new RelayCommand(() =>
+    {
+        string text = PartNotes.Brief(Cards.Select(c => (c.Row, c.Notes)), Volt.Desktop.Services.AppServices.AppVersion.Split('+')[0]);
+        try { System.Windows.Clipboard.SetText(Volt.Desktop.Services.PrivateData.Clean(text)); Main.ShowBanner(Loc.T("system.copied")); }
+        catch (System.Runtime.InteropServices.ExternalException) { Main.ShowBanner(Loc.T("hw.ioError")); }
+    }, () => !Judging); // half of the answers would look like all of them
+
+    /// <summary>A made-up PC with something to improve in every part, for design checks.</summary>
+    public void ShowExample(string? section = null)
+    {
+        InfoSection S(string key, string title, string glyph) { var s = new InfoSection(Loc.T(title), glyph, key); s.Add(Loc.T("system.model"), "Example"); return s; }
+        var summary = new InfoSection(Loc.T("system.summary"), "\uE7F8", "summary");
+        summary.Link("cpu", Loc.T("system.cpu"), "Example CPU 8-Core");
+        summary.Link("ram", Loc.T("system.ram"), "32 GB (16 GB + 16 GB, 2133 MT/s)", "ram");
+        summary.Link("gpu", Loc.T("system.gpu"), "Example RTX, 12 GB", "gpu:Example RTX");
+        summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:0");
+        summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:1");
+        summary.Link("display", Loc.T("system.display.model"), "Example 27, 2560×1440, 60 Hz", "display:0");
+        Forget();
+        _findings =
+        [
+            new("memory", "ram.slow", HealthLevel.Warning, "2133", "3600"), new("memory", "ram.dual", HealthLevel.Ok, "2"),
+            new("graphics", "pcie.narrow", HealthLevel.Warning, "Example RTX", "PCIe 4.0 x4", "PCIe 4.0 x16"),
+            new("storage", "disk.good", HealthLevel.Ok, "Example SSD") { Subject = "disk:0" }, new("storage", "link.slow", HealthLevel.Info, "Example SSD", "PCIe 3.0 ×4", "PCIe 4.0 ×4") { Subject = "disk:0" },
+            new("storage", "disk.noCounters", HealthLevel.NotChecked, "Example SSD") { Subject = "disk:1" }, new("storage", "link.full", HealthLevel.Ok, "Example SSD", "PCIe 4.0 ×4", "PCIe 4.0 ×4") { Subject = "disk:1" },
+            new("graphics", "display.lowRefresh", HealthLevel.Warning, "Example 27", "60", "144") { Subject = "display:0" },
+        ];
+        Sections.Clear();
+        foreach (var s in new[] { summary, S("cpu", "system.cpu", "\uE950"), S("ram", "system.ram", "\uE964"), S("gpu", "system.gpu", "\uE7F4"), S("storage", "system.storage", "\uEDA2"), S("display", "system.displays", "\uE7F4") }) Sections.Add(s);
+        ApplySearch(section ?? "summary");
+    }
     private int _sensorCount;
     private string? _sensorDevice;
     private RelayCommand? _openSensors;
@@ -116,7 +215,9 @@ public sealed partial class SystemViewModel
         Cards = Selected?.Key == "summary" && string.IsNullOrWhiteSpace(Search)
             ? rows.Join(Sections, r => r.Target, s => s.Key, (r, s) => new ComponentCard(r, s)).ToList()
             : [];
+        ShowNotes();
         Raise(nameof(Cards));
+        Raise(nameof(HasCards));
         if (Cards.Count > 0) rows = rows.Where(r => !Cards.Any(c => c.Row == r));
         _groups = rows.GroupBy(r => r.Group)
             .Select(g => new PropertyGroup(Loc.T(g.Key), g.ToList())).ToList();

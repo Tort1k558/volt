@@ -44,6 +44,22 @@ public static class MemoryModules
         return list;
     }
 
+    /// <summary>
+    /// Which channel a module sits in, as far as the names tell; null when they do not. "Controller0-ChannelA" and "Controller1-ChannelA"
+    /// are two channels (Intel since the 12th generation), and so are the A of two processors.
+    /// </summary>
+    public static string? Channel(string slot, string bank)
+    {
+        foreach (string name in new[] { slot, bank })
+        {
+            var m = Regex.Match(name, @"CHANNEL[-_ ]?([A-L]|\d{1,2})(?![A-Z0-9])|CH[-_ ]?([A-L])(?![A-Z])|DIMM[-_ ]?([A-L])\d?(?![A-Z0-9])|^([A-L])\d[-_ ]?DIMM", RegexOptions.IgnoreCase);
+            if (!m.Success) continue;
+            string letter = m.Groups.Values.Skip(1).First(g => g.Success).Value.ToUpperInvariant();
+            return string.Concat(Regex.Matches(name, @"(?<![A-Z])(?:CONTROLLER|MC|CPU|PROC|NODE|P)[-_ ]?(\d)", RegexOptions.IgnoreCase).Select(x => x.Groups[1].Value + "/")) + letter;
+        }
+        return null;
+    }
+
     /// <summary>Rated data rate in MT/s from the part number, with the rule that matched (for transparency).</summary>
     public static (int? Mts, string Rule) RatedSpeed(string part)
     {

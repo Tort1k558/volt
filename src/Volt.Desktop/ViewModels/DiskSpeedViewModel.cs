@@ -14,6 +14,7 @@ public sealed record SpeedDrive(string Letter, string Model, string Interface, s
     /// <summary>A stick, a memory card or a USB drive. "Portable SSDs" are forged as well, and Windows takes some of them for ordinary drives.</summary>
     public bool Stick { get; init; }
     public string FileSystem { get; init; } = "";
+    public DriveLink? Link { get; init; }
     private static System.Globalization.CultureInfo C => Loc.Instance.Localizer.Culture;
     public override string ToString() => string.Join("  ·  ", new[] { Letter, Model, string.Join(" ", new[] { Media, Interface }.Where(s => s.Length > 0)), Loc.F("ds.free", ValueFormatter.Bytes(Free, C)) }.Where(s => s.Length > 0));
 }
@@ -151,12 +152,11 @@ public sealed class DiskSpeedViewModel : PageViewModel
     private string Verdict => _result is null || _measured is null ? "" : DiskSpeed.Judge(_measured.Interface, _measured.Media, _result);
     public string VerdictKind => Verdict switch { "ok" => "ok", "unknown" => "info", _ => "warn" };
     public string VerdictTitle => Verdict.Length == 0 ? "" : Loc.T($"ds.verdict.{Verdict}");
-    private (PciLinkInfo? Link, bool Encrypted, bool OldUsb) _circumstances;
+    private (DriveLink? Link, bool Encrypted, bool OldUsb) _circumstances;
     /// <summary>What Windows knows about why this drive is not faster.</summary>
-    internal static string Cause(string verdict, PciLinkInfo? link, bool encrypted, bool oldUsb = false)
+    internal static string Cause(string verdict, DriveLink? link, bool encrypted, bool oldUsb = false)
     {
-        static string Name(int speed, int width) => $"{PciLinkInfo.Generation(speed)} ×{width}";
-        string text = link is { } l && (l.CurrentSpeed < l.MaxSpeed || l.CurrentWidth < l.MaxWidth) ? " " + Loc.F("ds.link", Name(l.MaxSpeed, l.MaxWidth), Name(l.CurrentSpeed, l.CurrentWidth)) : "";
+        string text = link is { State: not LinkState.Full } l ? " " + Loc.F("ds.link", l.Can, l.Now) : "";
         if (oldUsb) text += " " + Loc.T("ds.usb");
         return text + (encrypted && verdict is "slow" or "slowSmall" && encrypted ? " " + Loc.T("ds.encrypted") : "");
     }
@@ -200,6 +200,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
                 {
                     Stick = (d.DriveType == DriveType.Removable || disk?.Interface == "USB") && !letter.Equals(Environment.SystemDirectory[..2], StringComparison.OrdinalIgnoreCase),
                     FileSystem = d.DriveFormat,
+                    Link = disk?.Link,
                 };
             }).ToList();
         });
@@ -241,7 +242,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
         try
         {
             var result = await work;
-            _circumstances = await Task.Run(() => (drive.Interface == "NVMe" ? LinkOf(drive.Number) : null, DriveEncryption.Protected(drive.Letter + "\\") == true, drive.Interface == "USB" && OverOldUsb(drive.Number)));
+            _circumstances = await Task.Run(() => (drive.Interface == "NVMe" ? LinkOf(drive.Number, drive.Model) : drive.Link, DriveEncryption.Protected(drive.Letter + "\\") == true, drive.Interface == "USB" && OverOldUsb(drive.Number)));
             _result = result;
             _lines = _result.Lines;
             Status = "";
@@ -264,14 +265,15 @@ public sealed class DiskSpeedViewModel : PageViewModel
         catch (Exception) { return false; } // an addition to the result
     }
 
-    private static PciLinkInfo? LinkOf(int number)
+    /// <summary>Asked right after the measurement, while the drive is awake: at rest the link may be slower.</summary>
+    private static DriveLink? LinkOf(int number, string model)
     {
         if (number < 0) return null;
         try
         {
             using var s = new System.Management.ManagementObjectSearcher(@"\\.\root\cimv2", $"SELECT PNPDeviceID FROM Win32_DiskDrive WHERE Index={number}");
             using var found = s.Get();
-            return found.Cast<System.Management.ManagementObject>().Select(o => PciLink.OfDrive(o["PNPDeviceID"]?.ToString() ?? "")).FirstOrDefault();
+            return found.Cast<System.Management.ManagementObject>().Select(o => PciLink.OfDrive(o["PNPDeviceID"]?.ToString() ?? "") is { } l ? DriveLinks.Of(l, model) : null).FirstOrDefault();
         }
         catch (System.Management.ManagementException) { return null; }
     }

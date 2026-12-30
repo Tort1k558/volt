@@ -32,6 +32,45 @@ public class ConfigHistoryTests
         Assert.Equal("bios", changes[0].Category); // hardware/firmware first
     }
 
+    /// <summary>Written by version 1.0.0-beta.29, which knew neither the bank of a module nor the number of a drive.</summary>
+    private const string Stored = """
+        {"TakenUtc":"2026-12-01T10:00:00Z","Os":{"Name":"Windows 11","DisplayVersion":"25H2","Build":"26200.1","Architecture":"x64"},"Cpu":{"Name":"Ryzen","Cores":6,"Threads":12,"BaseMhz":3600},
+        "Board":{"Manufacturer":"ASUS","Product":"B850","BiosVersion":"1","BiosDate":"2026-01-01"},
+        "RamModules":[{"Slot":"DIMM 1","Manufacturer":"X","PartNumber":"P","CapacityBytes":17179869184,"ConfiguredSpeed":6000},{"Slot":"DIMM 1","Manufacturer":"X","PartNumber":"P","CapacityBytes":17179869184,"ConfiguredSpeed":6000}],
+        "RamTotalBytes":34359738368,"Gpus":[{"Name":"Card","DriverVersion":"1","DriverDate":"2026-01-01","DedicatedMemoryBytes":8589934592,"BasicDriver":false}],
+        "Disks":[{"Model":"First","SizeBytes":1000204886016,"Interface":"NVMe","MediaType":"SSD"},{"Model":"Second","SizeBytes":2000398934016,"Interface":"SATA","MediaType":"HDD"}],
+        "Conditions":{"PowerPlan":"Balanced","OnAcPower":true,"DisplayWidth":2560,"DisplayHeight":1440,"DisplayRefreshHz":144,"Elevated":true,"KernelDriverAvailable":true},"Drivers":[]}
+        """;
+
+    private static ConfigSnapshot SamePcToday(int firstDrive, int secondDrive)
+    {
+        var s = System.Text.Json.JsonSerializer.Deserialize<ConfigSnapshot>(Stored)!;
+        (s.RamModules[0].Bank, s.RamModules[1].Bank) = ("P0 CHANNEL A", "P0 CHANNEL B");
+        (s.Disks[0].Number, s.Disks[1].Number) = (firstDrive, secondDrive);
+        return s;
+    }
+
+    [Fact]
+    public void New_knowledge_about_the_same_PC_is_no_change()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<ConfigSnapshot>(Stored)!;
+        Assert.Equal(("", -1), (old.RamModules[0].Bank, old.Disks[0].Number));
+        ConfigSnapshot now = SamePcToday(0, 1), renumbered = SamePcToday(1, 0);
+        // Windows numbers drives anew at any start, and lists them in that order.
+        renumbered.Disks.Reverse();
+        Assert.Empty(ConfigHistory.Compare(old, now));
+        Assert.Empty(ConfigHistory.Compare(now, old));
+        Assert.Empty(ConfigHistory.Compare(now, renumbered));
+        using var dir = new TempDir();
+        using var db = VoltDatabase.Open(dir.Path);
+        Assert.True(db.AddConfigIfChanged(old));
+        Assert.False(db.AddConfigIfChanged(now));
+        Assert.False(db.AddConfigIfChanged(renumbered));
+        Assert.Single(db.ConfigHistory());
+        now.Disks[0].Model = "Third"; // a real change is still seen
+        Assert.NotEmpty(ConfigHistory.Compare(old, now));
+    }
+
     [Fact]
     public void Missing_driver_lists_are_not_reported_as_removals()
     {

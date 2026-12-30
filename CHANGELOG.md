@@ -10,10 +10,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Home, "Nobody hears me": finds where your voice gets lost: privacy settings, a muted, disabled or wrong microphone, or a program that listens to another one. Volt listens for five seconds, looks at the loudness only and stores nothing.
 - Internet trouble: names a proxy that no longer answers, often left behind by a VPN. Before, Volt could call such a connection fine.
 - All checks: a Windows update that fails again and again, with the cause when its error code has a known one.
+- My PC says for every part whether it is all right and at full speed: memory, graphics card, drives, monitor, battery. "Copy in short" puts the PC into a few lines for a chat.
 
 ### Fixed
 - Recovery by content: MP3 files keep the cover, loudness and lyrics that music programs write behind the sound.
 - Recovery by content: music in an MP4 container that is marked like a film is called ".m4a" and listed as music.
+- Memory: two modules in newer Intel PCs were called single-channel, and on many AMD boards the channels were not recognised.
+- A graphics card that runs with 8 of 16 lanes is no longer a warning: laptops and many boards do that on purpose, and games lose little.
 
 ## [1.0.0-beta.29] — 2026-12-30
 

@@ -55,6 +55,8 @@ public sealed class BoardInfo
 public sealed class RamModule
 {
     public string Slot { get; set; } = "";
+    /// <summary>Second name of the place. AMD boards often call every slot "DIMM 0" and tell the channel only here ("P0 CHANNEL B").</summary>
+    public string Bank { get; set; } = "";
     public string Manufacturer { get; set; } = "";
     public string PartNumber { get; set; } = "";
     public long CapacityBytes { get; set; }
@@ -90,6 +92,8 @@ public sealed class DiskInfo
     public long SizeBytes { get; set; }
     public string Interface { get; set; } = "";
     public string MediaType { get; set; } = "";
+    /// <summary>Number Windows gives the drive, to tell equal ones apart; -1 when unknown.</summary>
+    public int Number { get; set; } = -1;
 }
 
 /// <summary>Conditions that change results without changing hardware. Compared between two sessions.</summary>
