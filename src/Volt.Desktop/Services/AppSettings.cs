@@ -60,6 +60,8 @@ public sealed class AppSettings
     public bool PanelOpen { get; set; }
     public string PanelPlace { get; set; } = "";
     public bool PanelFull { get; set; }
+    /// <summary>The panel also comes back when Volt starts unseen in the tray, as with Windows: for a screen that shows nothing else.</summary>
+    public bool PanelInTray { get; set; }
     /// <summary>What the overlay shows (see OverlayLayout); null = the standard set.</summary>
     public List<string>? OverlayItems { get; set; }
     /// <summary>Order of the overlay's lines; null = the standard order.</summary>

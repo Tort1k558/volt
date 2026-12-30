@@ -33,5 +33,20 @@ public static class PanelLayout
         return r.Width >= 100 && r.Height >= 80 && monitors.Any(m => x >= m.Left && x < m.Right && y >= m.Top && y < m.Bottom) ? r : null;
     }
 
+    /// <summary>The monitor this place lies on; -1 = none that is there.</summary>
+    public static int On(PixelRect place, IReadOnlyList<PixelRect> monitors)
+    {
+        (int x, int y) = ((place.Left + place.Right) / 2, (place.Top + place.Bottom) / 2);
+        for (int i = 0; i < monitors.Count; i++) if (x >= monitors[i].Left && x < monitors[i].Right && y >= monitors[i].Top && y < monitors[i].Bottom) return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// Whether the panel comes back by itself. Not when Volt starts unseen in the tray, unless that is wanted; and not while the monitor it
+    /// belongs to is off, for then it would lie on the one people work on. It waits for the next start.
+    /// </summary>
+    public static bool ComesBack(bool wasOpen, bool inTray, bool alsoInTray, string saved, IReadOnlyList<PixelRect> monitors) =>
+        wasOpen && (!inTray || alsoInTray) && (saved.Length == 0 || Place(saved, monitors) is not null);
+
     public static string Text(PixelRect r) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{r.Left},{r.Top},{r.Right},{r.Bottom}");
 }

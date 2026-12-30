@@ -48,7 +48,7 @@ public sealed class OverlayWindow : Window
     private void LookForExclusive()
     {
         bool? covers = _services.Frames.Covers;
-        switch (_cover.Look(covers, Monitors().Count > 1))
+        switch (_cover.Look(covers, Monitors().Count > 1, _services.Frames.CurrentTarget ?? 0))
         {
             case CoverStep.Tell: ExclusiveSeen?.Invoke(true); return;
             case CoverStep.MoveAway:

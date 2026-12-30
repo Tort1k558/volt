@@ -54,11 +54,23 @@ public class OverlayLookTests
         // Without another monitor it is said once.
         Assert.Equal([CoverStep.None, CoverStep.None, CoverStep.Tell, CoverStep.None], Look(true, false, 4));
         Assert.DoesNotContain(CoverStep.Tell, Look(false, false, 5).Concat(Look(true, false, 5)));
+        // The next game is told of as well.
+        Assert.Equal([CoverStep.None, CoverStep.None, CoverStep.Tell, CoverStep.None], Enumerable.Range(0, 4).Select(_ => w.Look(true, false, program: 77)));
         // The other monitor is switched off meanwhile.
         w = new();
         Assert.Contains(CoverStep.MoveAway, Look(true, true, 3));
         Assert.Equal(CoverStep.ComeBack, w.Look(true, false));
     }
+
+    /// <summary>A film or a meeting in full screen is no game, whatever its frames look like.</summary>
+    [Theory]
+    [InlineData(true, 42, 42, true)]
+    [InlineData(true, 42, null, false)] // a player, while no game runs
+    [InlineData(true, 42, 43, false)] // a player beside a game
+    [InlineData(false, 42, 42, false)] // Windows only says that somebody has asked for that mode
+    [InlineData(true, null, null, false)]
+    public void Only_a_game_that_was_recognised_is_told_of_with_a_sound(bool certain, int? program, int? game, bool sounds) =>
+        Assert.Equal(sounds, Volt.Desktop.ViewModels.MainViewModel.CoverSounds(certain, program, game));
 
     [Theory]
     [InlineData("Hardware: Legacy Flip", true)]
@@ -142,6 +154,14 @@ public class OverlayLookTests
         Assert.Equal("-1900,20,-1000,460", PanelLayout.Text(place));
         Assert.Equal(place, PanelLayout.Place(PanelLayout.Text(place), [main, left]));
         Assert.Null(PanelLayout.Place(PanelLayout.Text(place), [main])); // unplugged
+        Assert.Equal((1, 0, -1), (PanelLayout.On(place, [main, left]), PanelLayout.On(place, [left, main]), PanelLayout.On(place, [main])));
+        string saved = PanelLayout.Text(place);
+        Assert.True(PanelLayout.ComesBack(true, inTray: false, alsoInTray: false, saved, [main, left]));
+        Assert.True(PanelLayout.ComesBack(true, false, false, "", [main]));
+        Assert.False(PanelLayout.ComesBack(false, false, true, saved, [main, left])); // somebody had closed it
+        Assert.False(PanelLayout.ComesBack(true, inTray: true, alsoInTray: false, saved, [main, left]));
+        Assert.True(PanelLayout.ComesBack(true, inTray: true, alsoInTray: true, saved, [main, left]));
+        Assert.False(PanelLayout.ComesBack(true, false, false, saved, [main])); // its monitor is off: not on the one people work on
         foreach (string nonsense in new[] { "", "1,2,3", "a,b,c,d", "0,0,5,5" }) Assert.Null(PanelLayout.Place(nonsense, [main]));
     }
 }

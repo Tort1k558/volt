@@ -33,13 +33,17 @@ public sealed class PanelWindow : Window
     private readonly List<Tile> _tiles = [];
     private readonly UniformGrid _grid = new() { Margin = new Thickness(6) };
     private readonly DispatcherTimer _timer;
+    private readonly Func<List<(PixelRect Whole, PixelRect Work, bool First)>> _monitors;
     private bool _full;
+    /// <summary>Its monitor has been switched off: where it is now is not where it belongs.</summary>
+    private bool _exiled;
     private DateTime _gameSeen;
     private Dictionary<MetricRole, double>? _example;
 
-    public PanelWindow(AppServices services)
+    /// <param name="monitors">Other monitors than the real ones, for checks.</param>
+    public PanelWindow(AppServices services, Func<List<(PixelRect Whole, PixelRect Work, bool First)>>? monitors = null)
     {
-        _services = services;
+        (_services, _monitors) = (services, monitors ?? Monitors);
         Title = "Volt — " + Infrastructure.Loc.T("panel.title");
         Width = 900;
         Height = 520;
@@ -65,53 +69,134 @@ public sealed class PanelWindow : Window
         Loaded += (_, _) => { _timer.Start(); Refresh(); };
         SizeChanged += (_, _) => Fit(_grid.ActualWidth, _grid.ActualHeight);
         Closing += (_, _) => Remember();
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) => { _timer.Stop(); Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnMonitorsChanged; };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnMonitorsChanged;
         MouseDoubleClick += (_, _) => ToggleFull();
         KeyDown += (_, e) => { if (e.Key == Key.Escape && _full) ToggleFull(); };
     }
 
     // ---- where it stands ----
+    private IntPtr Self => new WindowInteropHelper(this).Handle;
+
     private void ComeBack()
     {
-        var all = Monitors();
-        IntPtr self = new WindowInteropHelper(this).Handle;
-        if (PanelLayout.Place(_services.Settings.PanelPlace, all.Select(m => m.Whole).ToList()) is { } r)
+        var all = _monitors();
+        var whole = all.Select(m => m.Whole).ToList();
+        if (PanelLayout.Place(_services.Settings.PanelPlace, whole) is { } r)
         {
-            SetWindowPos(self, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, NoZOrder | NoActivate);
-            if (_services.Settings.PanelFull) ToggleFull();
+            Put(r);
+            // Full screen by itself only where nobody works: on the first monitor it would cover everything at every start.
+            if (_services.Settings.PanelFull && !all[PanelLayout.On(r, whole)].First) SetFull(true);
         }
         // The first time: on the monitor on which nobody works.
-        else if (all.Where(m => !m.First).Select(m => m.Work).FirstOrDefault() is { Width: > 0 } other && GetWindowRect(self, out var own))
-        {
-            int w = Math.Min(own.Right - own.Left, other.Width), h = Math.Min(own.Bottom - own.Top, other.Height);
-            SetWindowPos(self, IntPtr.Zero, other.Left + (other.Width - w) / 2, other.Top + (other.Height - h) / 2, w, h, NoZOrder | NoActivate);
-        }
+        else if (all.Where(m => !m.First).Select(m => m.Work).FirstOrDefault() is { Width: > 0 } other) Put(Middle(other));
         _services.Settings.PanelOpen = true;
         _services.Settings.Save();
     }
 
+    /// <summary>Twice: a monitor with another scaling makes WPF change the size once the window has arrived there. Activates nothing.</summary>
+    private void Put(PixelRect r)
+    {
+        for (int i = 0; i < 2; i++) SetWindowPos(Self, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, NoZOrder | NoActivate | FrameChanged);
+    }
+
+    private PixelRect Middle(PixelRect area)
+    {
+        GetWindowRect(Self, out var own);
+        int w = Math.Min(own.Right - own.Left, area.Width), h = Math.Min(own.Bottom - own.Top, area.Height);
+        int x = area.Left + (area.Width - w) / 2, y = area.Top + (area.Height - h) / 2;
+        return new(x, y, x + w, y + h);
+    }
+
+    internal PixelRect Here() { GetWindowRect(Self, out var r); return new(r.Left, r.Top, r.Right, r.Bottom); }
+
     private void Remember()
     {
         var s = _services.Settings;
-        s.PanelFull = _full;
-        // Of a window that fills the monitor the place before that is kept, and it lies on the same monitor.
-        if (!_full && WindowState == WindowState.Normal && GetWindowRect(new WindowInteropHelper(this).Handle, out var r)) s.PanelPlace = PanelLayout.Text(new(r.Left, r.Top, r.Right, r.Bottom));
+        if (!_exiled)
+        {
+            s.PanelFull = _full;
+            // Of a window that fills the monitor the place before that is kept, and it lies on the same monitor.
+            if (!_full && WindowState == WindowState.Normal) s.PanelPlace = PanelLayout.Text(Here());
+        }
         // Closed together with Volt it comes back; the main window has gone by then.
         s.PanelOpen = Application.Current?.MainWindow is null;
         s.Save();
     }
 
-    private void ToggleFull()
+    private void ToggleFull() { _exiled = false; SetFull(!_full); }
+
+    /// <summary>
+    /// Takes exactly the area of the monitor. A maximised window without a border is seven pixels larger on every side and lies on the
+    /// neighbouring monitor as well, and maximising takes the focus away from whatever the user is doing.
+    /// </summary>
+    private void SetFull(bool full)
     {
-        if (!_full && WindowState == WindowState.Normal && GetWindowRect(new WindowInteropHelper(this).Handle, out var r)) _services.Settings.PanelPlace = PanelLayout.Text(new(r.Left, r.Top, r.Right, r.Bottom));
-        _full = !_full;
-        // One that is large already would keep the task bar visible.
-        if (_full && WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
-        WindowStyle = _full ? WindowStyle.None : WindowStyle.SingleBorderWindow;
-        WindowState = _full ? WindowState.Maximized : WindowState.Normal;
+        var all = _monitors().Select(m => m.Whole).ToList();
+        if (full)
+        {
+            if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+            var place = Here();
+            if (PanelLayout.On(place, all) is not (>= 0 and var on)) return;
+            _services.Settings.PanelPlace = PanelLayout.Text(place);
+            (_full, WindowStyle, ResizeMode) = (true, WindowStyle.None, ResizeMode.NoResize);
+            Put(all[on]);
+        }
+        else
+        {
+            (_full, WindowStyle, ResizeMode) = (false, WindowStyle.SingleBorderWindow, ResizeMode.CanResize);
+            if (PanelLayout.Place(_services.Settings.PanelPlace, all) is { } r) Put(r);
+        }
+        BelowTaskBar(!full);
     }
 
-    private static List<(PixelRect Whole, PixelRect Work, bool First)> Monitors()
+    /// <summary>The task bar of a monitor only gives way to a window in front, and this one is never brought to the front.</summary>
+    private void BelowTaskBar(bool below)
+    {
+        try
+        {
+            var bar = (ITaskbarList2)new TaskbarList();
+            bar.HrInit();
+            bar.MarkFullscreenWindow(Self, !below);
+            Marshal.ReleaseComObject(bar);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException) { /* then the bar covers its lower edge */ }
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (_full) Dispatcher.BeginInvoke(FitMonitor);
+    }
+
+    private void OnMonitorsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(FitMonitor);
+
+    /// <summary>Its monitor has another resolution now, or has gone.</summary>
+    private void FitMonitor()
+    {
+        if (!_full) return;
+        var all = _monitors();
+        var whole = all.Select(m => m.Whole).ToList();
+        if (PanelLayout.Place(_services.Settings.PanelPlace, whole) is { } r) { Put(whole[PanelLayout.On(r, whole)]); return; }
+        // Windows has moved it to the monitor people work on: there it is an ordinary window, and its own place is not forgotten.
+        _exiled = true;
+        SetFull(false);
+        if (all.Where(m => m.First).Select(m => m.Work).FirstOrDefault() is { Width: > 0 } first) Put(new(first.Left + 60, first.Top + 60, first.Left + 60 + Math.Min(900, first.Width - 60), first.Top + 60 + Math.Min(520, first.Height - 60)));
+    }
+
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] private class TaskbarList { }
+    [ComImport, Guid("602D4995-B13A-429b-A66E-1935E44F4317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ITaskbarList2
+    {
+        void HrInit();
+        void AddTab(IntPtr window);
+        void DeleteTab(IntPtr window);
+        void ActivateTab(IntPtr window);
+        void SetActiveAlt(IntPtr window);
+        void MarkFullscreenWindow(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool full);
+    }
+
+    internal static List<(PixelRect Whole, PixelRect Work, bool First)> Monitors()
     {
         var all = new List<(PixelRect, PixelRect, bool)>();
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr monitor, IntPtr _, IntPtr _, IntPtr _) =>
@@ -213,12 +298,14 @@ public sealed class PanelWindow : Window
         Refresh();
     }
 
-    private const uint NoZOrder = 4, NoActivate = 0x10;
+    private const uint NoZOrder = 4, NoActivate = 0x10, FrameChanged = 0x20;
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
     private delegate bool MonitorCallback(IntPtr monitor, IntPtr dc, IntPtr area, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorCallback callback, IntPtr parameter);
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    internal static IntPtr Front() => GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 }

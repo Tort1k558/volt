@@ -15,15 +15,17 @@ public enum CoverStep { None, MoveAway, Tell, ComeBack }
 public sealed class CoverWatch
 {
     private const int Lasting = 3;
-    private int _covered, _free;
+    private int _covered, _free, _program;
     private bool _told;
     /// <summary>The overlay is on another monitor for as long as this lasts.</summary>
     public bool Away { get; private set; }
 
     /// <param name="covers">Null = not known, which changes nothing.</param>
-    public CoverStep Look(bool? covers, bool otherMonitor)
+    /// <param name="program">The process it is about; another one is told anew.</param>
+    public CoverStep Look(bool? covers, bool otherMonitor, int program = 0)
     {
         if (covers is not { } hidden) return CoverStep.None;
+        if (program != _program) (_program, _covered, _told) = (program, 0, false);
         (_covered, _free) = hidden ? (_covered + 1, 0) : (0, _free + 1);
         if (Away && (_free >= Lasting || !otherMonitor)) { Away = false; return CoverStep.ComeBack; }
         if (_covered < Lasting || Away) return CoverStep.None;

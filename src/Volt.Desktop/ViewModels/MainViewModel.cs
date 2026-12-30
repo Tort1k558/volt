@@ -299,7 +299,34 @@ public sealed class MainViewModel : ObservableObject
         }
     }
     public RelayCommand OpenPanelCommand { get; }
-    private void OpenPanel(bool activate) => new Views.PanelWindow(Services) { ShowActivated = activate }.Show();
+    /// <summary>Replaceable for checks.</summary>
+    internal Func<Views.PanelWindow>? MakePanel { get; set; }
+    internal Func<List<(PixelRect Whole, PixelRect Work, bool First)>> PanelMonitors { get; set; } = Views.PanelWindow.Monitors;
+    /// <summary>Volt was started unseen, for example together with Windows.</summary>
+    public bool StartedInTray { get; set; }
+
+    private void OpenPanel(bool activate)
+    {
+        var panel = MakePanel?.Invoke() ?? new Views.PanelWindow(Services, PanelMonitors);
+        panel.ShowActivated = activate;
+        panel.Show();
+    }
+
+    /// <summary>A screen in the case should not have to be set up again after every start. Whatever goes wrong with it, Volt itself starts.</summary>
+    internal void PanelAtStart()
+    {
+        var s = Services.Settings;
+        try
+        {
+            if (PanelLayout.ComesBack(s.PanelOpen, StartedInTray, s.PanelInTray, s.PanelPlace, PanelMonitors().Select(m => m.Whole).ToList())) OpenPanel(activate: false);
+        }
+        catch (Exception ex)
+        {
+            s.PanelOpen = false; // not again at every start
+            s.Save();
+            ShowBanner(Loc.F("panel.failed", ex.Message), error: true);
+        }
+    }
     public bool OverlayVisible => _overlay is not null;
     /// <summary>Which of the keys that work everywhere are of use at the moment has changed.</summary>
     public event Action? KeysChanged;
@@ -334,12 +361,18 @@ public sealed class MainViewModel : ObservableObject
         Overlay.OnVisibleChanged();
     }
     private string _coveredGame = "";
+    private readonly HashSet<int> _coverTold = [];
+    /// <summary>Only for a game Volt has recognised as one: a sound in the middle of a film or a meeting in full screen helps nobody.</summary>
+    internal static bool CoverSounds(bool certain, int? program, int? game) => certain && program is not null && program == game;
     /// <param name="certain">Seen in the frames of the game; otherwise Windows only says that some program has asked for that mode.</param>
     private void SayCovered(bool certain)
     {
+        int? program = Services.Frames.CurrentTarget;
         string game = Services.Frames.CurrentTargetName ?? Loc.T("games.unknownApp");
+        // The overlay may be closed and opened again during one game.
+        if (!_coverTold.Add(program ?? 0)) return;
         ShowBanner(Loc.F(certain ? "overlay.covered" : "overlay.exclusive", game));
-        if (!certain) return;
+        if (!CoverSounds(certain, program, FollowedGame)) return;
         // Nothing can be shown over such a game. A sound tells that the key has been heard, and the words come when the game is over.
         System.Media.SystemSounds.Asterisk.Play();
         _coveredGame = game;
@@ -530,8 +563,7 @@ public sealed class MainViewModel : ObservableObject
             if (Services.Elevated) _ = Task.Run(() => Volt.Windows.Latency.DiskTracer.EndLeftOver(Path.GetTempPath()));
             Overview.OnSensorsReady();
             Sensors.OnSensorsReady();
-            // A screen in the case should not have to be set up again after every start.
-            if (Services.Settings.PanelOpen && Environment.GetEnvironmentVariable("VOLT_START_MINIMIZED") != "1") OpenPanel(activate: false);
+            PanelAtStart();
             // The PC froze while the graphics card was being tuned: factory settings before anything else.
             string tuning = GpuTunePanel.MarkerPath(Services);
             if (Volt.Gpu.GpuTuneGuard.Interrupted(tuning))

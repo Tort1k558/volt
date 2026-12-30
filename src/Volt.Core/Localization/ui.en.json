@@ -3435,5 +3435,8 @@
   "bench.why.windows": "Windows {1}, before {0}.",
   "bench.why.runtime": "This Volt calculates with {1}, before {0}. Small differences can come from that alone.",
   "bench.why.unknown": "Volt found nothing that has changed. Restart the PC, open nothing else and measure again.",
-  "gpu.lost.careful": "Fill in more careful values"
+  "gpu.lost.careful": "Fill in more careful values",
+  "panel.failed": "The panel could not be opened: {0}",
+  "settings.panelInTray": "Open the panel also when Volt starts in the tray",
+  "settings.panelInTray.text": "For a screen that shows nothing else. The panel must have been open when Volt ended."
 }
