@@ -55,18 +55,13 @@ public class FlacTests
     [InlineData(false, false)] // made without knowing how long it would be
     public void The_end_is_found_to_the_byte(bool counted, bool total)
     {
-        int exact = 0;
         for (int i = 0; i < 20; i++)
         {
             var file = File(40 + i, 17 + i * 190, counted, total, i);
             Assert.Equal("flac", FileCheck.Detect(file));
-            // A zero behind it may belong to the checksum; one too many does no harm, one too few would break the last piece.
-            long found = FileCheck.Measure("flac", new MemoryStream(Behind(file, i)))!.Value;
-            Assert.InRange(found, file.Length, file.Length + 1);
-            exact += found == file.Length ? 1 : 0;
+            Assert.Equal(file.Length, FileCheck.Measure("flac", new MemoryStream(Behind(file, i))));
             Assert.True(FileCheck.Complete("flac", new MemoryStream(file)));
         }
-        Assert.InRange(exact, 0, 20);
     }
 
     [Fact]

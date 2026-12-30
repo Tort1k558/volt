@@ -257,8 +257,7 @@ public static partial class FileCheck
     private static long? Flac(Reader r)
     {
         long at = 4, total = 0;
-        int most = 0;
-        bool described = false;
+        int depth = 0;
         for (bool last = false; !last;)
         {
             last = (r[at] & 0x80) != 0;
@@ -267,59 +266,105 @@ public static partial class FileCheck
             if (type == 0)
             {
                 if (length < 34) return null;
-                most = r[at + 11] << 16 | r[at + 12] << 8 | r[at + 13];
+                depth = ((r[at + 16] & 1) << 4 | r[at + 17] >> 4) + 1;
                 total = (long)(r[at + 17] & 0x0F) << 32 | r.Big(at + 18);
-                described = true;
             }
             at += 4 + length;
         }
-        if (!described || FlacPiece(r, at) is not { } piece) return null;
-        int seen = most;
+        if (depth == 0 || FlacPiece(r, at) is not { } piece) return null;
         for (long done = 0; ;)
         {
-            bool more = total == 0 || done + piece.Samples < total;
-            // The size of the largest piece is written down as well, but not always rightly. The last one is hardly larger than all others.
-            long usual = at + (seen > 0 ? seen : 2 << 20), stop = Math.Min(r.Length, more ? at + (2 << 20) : usual), end = -1, filled = -1;
+            // Where the next piece begins is quickly seen: the sum over a piece with its own checksum is zero, and the next one bears the next number.
+            const int farthest = 2 << 20;
+            long next = -1, stop = total == 0 || done + piece.Samples < total ? Math.Min(r.Length - 1, at + farthest) : 0;
             int sum = 0;
-            bool found = false, grown = false;
-            for (long p = at; p < stop && !found; p++)
+            for (long p = at; p < stop && next < 0; p++)
             {
-                bool before = sum == 0;
                 sum = (ushort)(sum << 8) ^ FlacTable[sum >> 8 ^ r[p]];
-                // The sum over everything with its own checksum is zero.
-                if (sum != 0 || p < at + piece.Header + 2) continue;
-                long next = p + 1;
-                // Before 2007 pieces of different lengths were counted by sound without saying so.
-                if (more && next + 1 < r.Length && r[next] == 0xFF && FlacPiece(r, next) is { } following && (following.Number == piece.Follows || following.Number == piece.Number + piece.Samples))
-                {
-                    done += piece.Samples;
-                    seen = Math.Max(seen, (int)(next - at));
-                    (at, piece, found) = (next, following, true);
-                    continue;
-                }
-                // Perhaps the last piece. By chance the sum is zero now and then, so the place that ends the file or its last sector counts most.
-                if (next == r.Length) { end = filled = next; break; }
-                if (next > usual) continue;
-                if (before)
-                {
-                    // It stays zero over zeros. One of them may still be the end of the checksum, and without it the piece would be broken.
-                    if (end == p && !grown) { if (filled == end) filled = next; end = next; grown = true; }
-                    continue;
-                }
-                (end, grown) = (next, false);
-                long z = next;
-                while (z % 512 != 0 && z < r.Length && r[z] == 0) z++;
-                if (filled < 0 && (z % 512 == 0 || z == r.Length)) filled = next;
+                if (sum == 0 && p > at + piece.Header && Follows(p + 1) is not null) next = p + 1;
             }
-            if (found) continue;
-            // Something else follows before all of the sound was there. A recording that was broken off promises too much as well, but then nothing follows.
-            if (total > 0 && done + piece.Samples < total && end != r.Length && filled != r.Length) return null;
-            return filled > 0 ? filled : end > 0 ? end : null;
+            // The last piece has nothing behind it to be known by, so it is gone through as for playing.
+            if (next < 0)
+            {
+                if (FlacEnd(r, at, piece, depth) is not { } end) return null;
+                if (Follows(end) is null)
+                {
+                    if (total == 0 || done + piece.Samples >= total) return end;
+                    // A recording that was broken off promises more than there is, but then nothing follows. Here something else does.
+                    long z = end;
+                    while (z < r.Length && z < end + farthest && r[z] == 0) z++;
+                    return z == r.Length ? end : null;
+                }
+                next = end;
+            }
+            done += piece.Samples;
+            (at, piece) = (next, Follows(next)!.Value);
         }
+
+        // Before 2007 pieces of different lengths were counted by sound without saying so.
+        (int Header, int Samples, long Number, long Follows, int Channels, int Depth)? Follows(long place) =>
+            place + 1 < r.Length && r[place] == 0xFF && FlacPiece(r, place) is { } f && (f.Number == piece.Follows || f.Number == piece.Number + piece.Samples) ? f : null;
+    }
+
+    /// <summary>The place behind a piece of sound, found by going through its bits. Null when they make no sense or the checksum is wrong.</summary>
+    private static long? FlacEnd(Reader r, long at, (int Header, int Samples, long Number, long Follows, int Channels, int Depth) piece, int depth)
+    {
+        long bit = (at + piece.Header) * 8;
+        int Bits(int count) { int v = 0; for (; count > 0; count--, bit++) v = v << 1 | r[bit >> 3] >> (int)(7 - (bit & 7)) & 1; return v; }
+        int Zeros()
+        {
+            int n = 0;
+            while (true)
+            {
+                int left = 8 - (int)(bit & 7), rest = r[bit >> 3] & (1 << left) - 1;
+                if (rest != 0) { int zeros = left - (32 - System.Numerics.BitOperations.LeadingZeroCount((uint)rest)); bit += zeros + 1; return n + zeros; }
+                n += left;
+                bit += left;
+                if (n > 1 << 22) return n;
+            }
+        }
+        if (piece.Depth != 0) depth = piece.Depth;
+        int channels = piece.Channels < 8 ? piece.Channels + 1 : 2;
+        try
+        {
+            for (int c = 0; c < channels; c++)
+            {
+                // One of two channels may hold the difference to the other, which needs a bit more.
+                int width = depth + (piece.Channels == 9 && c == 0 || piece.Channels is 8 or 10 && c == 1 ? 1 : 0);
+                if (Bits(1) != 0) return null;
+                int kind = Bits(6);
+                if (Bits(1) != 0) width -= Zeros() + 1;
+                if (width < 1) return null;
+                if (kind == 0) { bit += width; continue; }
+                if (kind == 1) { bit += (long)width * piece.Samples; continue; }
+                int order = kind is >= 8 and <= 12 ? kind - 8 : kind >= 32 ? kind - 31 : -1;
+                if (order < 0 || order > piece.Samples) return null;
+                bit += (long)order * width;
+                if (kind >= 32)
+                {
+                    int precision = Bits(4) + 1;
+                    if (precision == 16) return null;
+                    bit += 5 + order * precision;
+                }
+                int method = Bits(2), parts = 1 << Bits(4);
+                if (method > 1 || piece.Samples % parts != 0 || piece.Samples / parts < order) return null;
+                for (int i = 0; i < parts; i++)
+                {
+                    int parameter = Bits(4 + method), count = piece.Samples / parts - (i == 0 ? order : 0);
+                    if (parameter == (method == 0 ? 15 : 31)) { bit += (long)Bits(5) * count; continue; }
+                    for (; count > 0; count--) { Zeros(); bit += parameter; }
+                }
+            }
+            long end = (bit + 7) / 8 + 2;
+            int sum = 0;
+            for (long p = at; p < end; p++) sum = (ushort)(sum << 8) ^ FlacTable[sum >> 8 ^ r[p]];
+            return sum == 0 ? end : null;
+        }
+        catch (EndOfStreamException) { return null; }
     }
 
     /// <summary>The header of one piece of sound, which has a checksum of its own.</summary>
-    private static (int Header, int Samples, long Number, long Follows)? FlacPiece(Reader r, long at)
+    private static (int Header, int Samples, long Number, long Follows, int Channels, int Depth)? FlacPiece(Reader r, long at)
     {
         if (at + 6 > r.Length) return null; // the shortest header
         const int longest = 16;
@@ -328,7 +373,7 @@ public static partial class FileCheck
         catch (EndOfStreamException) { return null; }
     }
 
-    private static (int Header, int Samples, long Number, long Follows)? Header(Reader r, long at)
+    private static (int Header, int Samples, long Number, long Follows, int Channels, int Depth)? Header(Reader r, long at)
     {
         if (r[at] != 0xFF || (r[at + 1] & 0xFE) != 0xF8) return null;
         bool counted = (r[at + 1] & 1) != 0; // by sound and not by pieces
@@ -346,7 +391,7 @@ public static partial class FileCheck
         p += rate switch { 12 => 1, 13 or 14 => 2, _ => 0 };
         int sum = 0;
         for (long i = at; i < p; i++) { sum ^= r[i]; for (int k = 0; k < 8; k++) sum = (sum & 0x80) != 0 ? sum << 1 & 0xFF ^ 0x07 : sum << 1; }
-        return sum == r[p] ? ((int)(p + 1 - at), samples, number, counted ? number + samples : number + 1) : null;
+        return sum == r[p] ? ((int)(p + 1 - at), samples, number, counted ? number + samples : number + 1, channels, bits switch { 1 => 8, 2 => 12, 4 => 16, 5 => 20, 6 => 24, 7 => 32, _ => 0 }) : null;
     }
 
     /// <summary>Outlook data file: the header holds the length.</summary>
