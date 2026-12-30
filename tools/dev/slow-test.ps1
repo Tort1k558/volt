@@ -35,7 +35,7 @@ $job = Start-Job { foreach ($i in 1..5) { Start-MpScan -ScanType CustomScan -Sca
 "   scan running: $((Get-Process MsMpEng -ErrorAction SilentlyContinue).Count), $($job.State)"; Look 'the antivirus scans' '(cpu|disk|thread) MsMpEng.exe'; Stop-Job $job; Remove-Job $job -Force; Start-Sleep 15
 $p = Start-Process dism.exe -ArgumentList '/Online /Cleanup-Image /RestoreHealth' -PassThru -WindowStyle Hidden; Start-Sleep 25
 "   repair running: $(-not $p.HasExited)"; # When it leaves the drive time enough for others, nothing holds the PC up, and that is the right answer too.
-Look 'Windows works on its own parts' '(cpu|disk|thread) (TiWorker|dism|DismHost).exe|fine'; if (-not $p.HasExited) { $p.Kill() }; End 'TiWorker'
+Look 'Windows works on its own parts' '(cpu|disk|thread) .*(TiWorker|Dism|DismHost|Registry).*|fine'; if (-not $p.HasExited) { $p.Kill() }; End 'TiWorker'
 
 # Memory runs out. What a leak has taken and never touches again, Windows compresses or writes to the drive.
 $e = Named 'leaky'; Start-Process $e -ArgumentList 'leak', 300, 60000, 150 -WindowStyle Hidden; Start-Sleep 60

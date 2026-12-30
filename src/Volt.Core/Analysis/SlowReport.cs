@@ -23,10 +23,10 @@ public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, stri
     /// <summary>Errors of its hardware the busy drive has reported lately.</summary>
     public int DriveErrors { get; init; }
     /// <summary>
-    /// Who really kept the drive busy, from a trace of its requests; null without administrator rights. The counters
+    /// Who really kept the drive busy, from a trace of its requests, the greatest first; empty without administrator rights. The counters
     /// of a process also hold what came from memory and never touched the drive, and miss what Windows fetched because of it.
     /// </summary>
-    public DiskUser? DriveUser { get; init; }
+    public IReadOnlyList<DiskUser> DriveUsers { get; init; } = [];
     /// <summary>The most the power plan lets the processor do, in percent.</summary>
     public int PlanPercent { get; init; } = 100;
 }
@@ -54,7 +54,7 @@ public static class SlowReport
         {
             // Whoever looks for a program now loses the time in which the files can still be copied.
             if (s.DriveErrors >= 2) return new("dying");
-            if (s.DriveUser is { } seen)
+            if (s.DriveUsers is [var seen, ..])
                 return new("disk", seen.Share >= 0.5 && seen.Name.Length > 0 && seen.Name != "System"
                     ? s.Programs.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p.Name).Equals(seen.Name, StringComparison.OrdinalIgnoreCase)) ?? new(seen.Name + ".exe", 0, 0, 0, 0) : null);
             // Named only when most of it is his: what passes through the memory of Windows is counted as well.

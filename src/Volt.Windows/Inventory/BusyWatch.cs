@@ -50,10 +50,10 @@ public static unsafe class BusyWatch
         double rated = 0;
         try { rated = ProcessorPace.RatedGHz(); } catch (System.Management.ManagementException) { /* then the clock cannot be judged */ }
         int errors = disk.Busy >= 80 ? Errors(Letters(disk.Instance)) : 0;
-        var user = disk.Busy >= 80 && errors < 2 ? DriveUser(disk.Instance, token) : null;
+        var users = disk.Busy >= 80 && errors < 2 ? DriveUsers(disk.Instance, token) : [];
         return new(Math.Clamp(PdhQuery.Read(cpu) ?? programs.Sum(p => p.Cpu), 0, 100), (PdhQuery.Read(dpc) ?? 0) + (PdhQuery.Read(interrupt) ?? 0), disk.Busy, Letters(disk.Instance),
             (long)memory.FreePhysical, (long)memory.AllPhysical, InventoryService.OnBattery() ? 0 : ProcessorPace.MeasureGHz(), rated, programs)
-            { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, DriveUser = user, PlanPercent = PlanPercent() };
+            { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, DriveUsers = users, PlanPercent = PlanPercent() };
     }
 
     /// <summary>The search of Windows works in three programs, and none of them alone looks like much.</summary>
@@ -65,12 +65,12 @@ public static unsafe class BusyWatch
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
     }
 
-    /// <summary>Follows the requests to the drive for three more seconds. Needs administrator rights; null without them or an answer.</summary>
-    private static DiskUser? DriveUser(string instance, CancellationToken token)
+    /// <summary>Follows the requests to the drive for three more seconds. Needs administrator rights; empty without them or an answer.</summary>
+    private static IReadOnlyList<DiskUser> DriveUsers(string instance, CancellationToken token)
     {
-        if (!Environment.IsPrivilegedProcess || !int.TryParse(instance.Split(' ')[0], out int number)) return null;
-        try { return Latency.DiskTracer.Measure(TimeSpan.FromSeconds(3), Path.GetTempPath(), null, token).FirstOrDefault(d => d.Disk == number)?.Users.FirstOrDefault(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return null; } // the counters have to do
+        if (!Environment.IsPrivilegedProcess || !int.TryParse(instance.Split(' ')[0], out int number)) return [];
+        try { return Latency.DiskTracer.Measure(TimeSpan.FromSeconds(3), Path.GetTempPath(), null, token).FirstOrDefault(d => d.Disk == number)?.Users ?? []; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return []; } // the counters have to do
     }
 
     /// <summary>What the drive with these letters has reported in the last 30 days; 0 also when it cannot be told which drive it was.</summary>

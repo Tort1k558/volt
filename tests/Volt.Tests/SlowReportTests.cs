@@ -47,10 +47,21 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
     public void A_trace_of_the_drive_is_believed_before_the_counters()
     {
         var s = State(disk: 99, programs: [P("MsMpEng.exe", 2), P("a.exe", 1) with { Moved = 90e6 }]);
-        Assert.Equal("MsMpEng.exe", SlowReport.Judge(s with { DriveUser = new("MsMpEng", 0.9, "", 1) }).Program?.Name);
-        Assert.Equal("gone.exe", SlowReport.Judge(s with { DriveUser = new("gone", 0.9, "", 1) }).Program?.Name);
-        Assert.Null(SlowReport.Judge(s with { DriveUser = new("MsMpEng", 0.3, "", 1) }).Program); // nobody stands out
-        Assert.Null(SlowReport.Judge(s with { DriveUser = new("System", 0.9, "", 1) }).Program);
+        Assert.Equal("MsMpEng.exe", SlowReport.Judge(s with { DriveUsers = [new("MsMpEng", 0.9, "", 1), new("a", 0.1, "", 1)] }).Program?.Name);
+        Assert.Equal("gone.exe", SlowReport.Judge(s with { DriveUsers = [new("gone", 0.9, "", 1)] }).Program?.Name);
+        Assert.Null(SlowReport.Judge(s with { DriveUsers = [new("MsMpEng", 0.3, "", 1)] }).Program); // nobody stands out
+        Assert.Null(SlowReport.Judge(s with { DriveUsers = [new("System", 0.9, "", 1)] }).Program);
+    }
+
+    /// <summary>With rights and an answer nobody is sent to look for rights once more.</summary>
+    [Fact]
+    public void When_nobody_stands_out_the_greatest_are_named()
+    {
+        var s = State(disk: 99) with { DriveUsers = [new("Dism", 0.48, "", 1), new("TiWorker", 0.2, "", 1), new("System", 0.1, "", 1), new("d", 0.05, "", 1)] };
+        var trouble = new Volt.Desktop.ViewModels.TroubleViewModel(null!);
+        trouble.ShowSlow(s, SlowReport.Judge(s), "");
+        Assert.Matches("48 %.*TiWorker.*20 %.*10 %", trouble.Text.Split('\n')[0]);
+        Assert.DoesNotContain("5 %", trouble.Text.Split('\n')[0]);
     }
 
     [Fact]
