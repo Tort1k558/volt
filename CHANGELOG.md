@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Games: when the frames of a recording come in bunches, as they often do with frame generation, Volt says so, how many FPS the game itself makes then, and that "1 % low" says little in this case.
 
 ### Fixed
+- Recovery: workbooks and documents with macros, templates and slide shows (XLSM, XLSB, DOCM, DOTX, PPSX and others) are checked like their ordinary relatives and listed among the documents.
 - Games: when PresentMon goes on running but tells of no frame any more, after the monitor was off for example, it is started anew. Before, no FPS were recorded until Volt was started again.
 
 ## [1.0.0-beta.26] — 2026-12-30
