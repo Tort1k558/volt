@@ -21,6 +21,9 @@ public static class PciDevices
             if (same.Count != 1) return [];
             var ends = new List<uint>();
             Ends(same[0], ends, 0);
+            // Empty ports, and the sound of a graphics card, only distract from the device that is meant.
+            var real = ends.Where(n => Property(n, ClassGuid) is { Length: 16 } b && new Guid(b) != SystemDevices).ToList();
+            if (real.Count > 0) ends = real;
             return [.. ends.Select(NameOf).Where(n => n.Length > 0).Distinct().Take(3)];
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { return []; }
@@ -48,7 +51,9 @@ public static class PciDevices
         if (ends.Count == before) ends.Add(node);
     }
 
-    private const uint Description = 2, FriendlyName = 14, BusNumber = 23, Address = 30;
+    /// <summary>Bridges, ports and other parts of the board.</summary>
+    private static readonly Guid SystemDevices = new("4d36e97d-e325-11ce-bfc1-08002be10318");
+    private const uint Description = 2, ClassGuid = 10, FriendlyName = 14, BusNumber = 23, Address = 30;
 
     private static string NameOf(uint node)
     {
