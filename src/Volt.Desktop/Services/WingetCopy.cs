@@ -28,6 +28,24 @@ public static class WingetCopy
             || installed.Any(i => i.Length > 0 && Plain(i).Equals(folder, StringComparison.OrdinalIgnoreCase));
     }
 
+    private static List<FileStream>? _held;
+
+    /// <summary>
+    /// winget removes the old files one by one, and only Volt.exe resists while it runs: an update then left nothing but Volt.exe.
+    /// With all files in use it stops before the first one is gone, and works as soon as Volt has been closed.
+    /// </summary>
+    public static void HoldFiles() { if (Running) _held ??= Hold(Updater.AppFolder); }
+
+    internal static List<FileStream> Hold(string app)
+    {
+        var held = new List<FileStream>();
+        // The list of winget itself (".db") stays free.
+        foreach (string file in Directory.EnumerateFiles(app, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".db", StringComparison.OrdinalIgnoreCase)))
+            try { held.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* somebody else has it */ }
+        return held;
+    }
+
     private static string Plain(string folder)
     {
         try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.Trim('"'))); }

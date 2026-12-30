@@ -27,6 +27,12 @@ foreach ($scope in 'user', 'machine') {
     $said = Get-Content "$o\update.txt" -Raw -ErrorAction SilentlyContinue
     Check ($said -match "winget upgrade $id") "the update leads to winget: $said"
     Check ((Get-FileHash $exe).Hash -eq $before -and -not (Test-Path "$(Split-Path $exe)\.volt-update")) 'the program has not replaced itself'
+    # Many people never close Volt: the update has to fail as a whole then, and not take half of the files away.
+    $files = @(Get-ChildItem (Split-Path $exe) -Recurse -File).Count; $env:VOLT_START_MINIMIZED = '1'
+    $i = New-Object Diagnostics.ProcessStartInfo $exe; $i.UseShellExecute = $false; $p = [Diagnostics.Process]::Start($i); Start-Sleep 15
+    winget upgrade --manifest "$Shots\m-$New" --scope $scope --accept-package-agreements @quiet | Select-Object -Last 2
+    Check ($LASTEXITCODE -ne 0 -and -not $p.HasExited -and @(Get-ChildItem (Split-Path $exe) -Recurse -File).Count -eq $files) "while Volt runs nothing is removed: $(@(Get-ChildItem (Split-Path $exe) -Recurse -File).Count) of $files files"
+    if (-not $p.HasExited) { $p.Kill() }; Remove-Item Env:VOLT_START_MINIMIZED; Start-Sleep 3
     winget upgrade --manifest "$Shots\m-$New" --scope $scope --accept-package-agreements @quiet | Select-Object -Last 2; Check ($LASTEXITCODE -eq 0) "winget updates it ($LASTEXITCODE)"
     $now = (Get-ChildItem $root -Recurse -Filter Volt.exe -ErrorAction SilentlyContinue | Select-Object -First 1).VersionInfo.ProductVersion; Check ($now -like "$New*") "now it is $now"
     winget uninstall --manifest "$Shots\m-$New" --scope $scope @quiet | Select-Object -Last 2; Check ($LASTEXITCODE -eq 0 -and -not (Test-Path $exe)) "winget removes it ($LASTEXITCODE)"

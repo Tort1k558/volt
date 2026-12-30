@@ -301,6 +301,22 @@ public sealed class UpdaterTests : IDisposable
         Assert.Equal(winget, WingetCopy.Is(folder, ["", @"D:\Programs\Volt\"]));
 
     [Fact]
+    public void FilesOfARunningCopyCannotBeRemovedHalfway()
+    {
+        Write("Tort1k558.Volt__DefaultSource.db", "list of winget");
+        var held = WingetCopy.Hold(App);
+        try
+        {
+            Assert.ThrowsAny<IOException>(() => File.Delete(Path.Combine(App, "Volt.exe")));
+            Assert.ThrowsAny<IOException>(() => File.Delete(Path.Combine(App, @"Catalog\cpu.jsonl")));
+            Assert.Equal("old list", Read(@"Catalog\cpu.jsonl")); // still readable for everybody
+            File.Delete(Path.Combine(App, "Tort1k558.Volt__DefaultSource.db"));
+        }
+        finally { held.ForEach(f => f.Dispose()); }
+        File.Delete(Path.Combine(App, "Volt.exe"));
+    }
+
+    [Fact]
     public async Task ACopyOfWingetIsNotTouched()
     {
         string app = Path.Combine(_temp.Path, "WinGet", "Packages", "Tort1k558.Volt__DefaultSource");
