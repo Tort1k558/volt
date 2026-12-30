@@ -3,16 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <ScrollViewer Style="{StaticResource PageScroll}" Padding="28,22,16,24">
-        <StackPanel>
+    <ScrollViewer Style="{StaticResource PageScroll}">
+        <StackPanel Margin="0,0,0,16">
             <TextBlock Text="{i:T nav.stress}" Style="{StaticResource PageTitle}"/>
-            <TextBlock Text="{i:T stab.hint}" Style="{StaticResource Muted}" Margin="0,0,0,16"/>
+            <TextBlock Text="{i:T stab.hint}" Style="{StaticResource Muted}" Margin="0,0,0,10"/>
 
             <!-- 1. Choose a check -->
             <StackPanel Visibility="{Binding ShowChooser, Converter={StaticResource Visible}}">
                 <TextBlock Text="{i:T stab.title.choose}" Style="{StaticResource Caption}"/>
                 <ItemsControl ItemsSource="{Binding Profiles}" Focusable="False">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:AutoGrid MinColumnWidth="200"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Button Command="{Binding DataContext.SelectProfileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"

@@ -3,8 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <ScrollViewer Style="{StaticResource PageScroll}" Padding="28,22,16,24">
-        <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+    <ScrollViewer Style="{StaticResource PageScroll}" Padding="24,20,14,0">
+        <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition MaxWidth="980"/></Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,0,16">
             <TextBlock Text="{i:T nav.settings}" Style="{StaticResource PageTitle}" Margin="0,0,0,12"/>
 
             <!-- General -->
@@ -18,7 +20,7 @@
             <c:SettingRow Glyph="&#xE916;" Title="{i:T settings.period}">
                 <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding Period}" IsEnabled="{Binding CanChangePeriod}" MinWidth="200" AutomationProperties.Name="{i:T settings.period}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE7C1;" Title="{i:T settings.hotkey}">
+            <c:SettingRow Glyph="&#xE7C1;" Title="{i:T settings.hotkey}" Description="{i:T settings.hotkey.keys}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MarkerHotkey}" AutomationProperties.Name="{i:T settings.hotkey}"/>
             </c:SettingRow>
 
@@ -34,7 +36,7 @@
             <c:SettingRow Glyph="&#xE7FC;" Title="{i:T settings.autoGames}" Description="{i:T settings.autoGamesHint}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoRecordGames}" AutomationProperties.Name="{i:T settings.autoGames}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE710;" Title="{i:T settings.extraGames}" IsEnabled="{Binding AutoRecordGames}">
+            <c:SettingRow Glyph="&#xE710;" Title="{i:T settings.extraGames}" Description="{i:T settings.extraGamesHint}" IsEnabled="{Binding AutoRecordGames}">
                 <TextBox Text="{Binding ExtraGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.extraGames}"/>
             </c:SettingRow>
             <c:SettingRow Glyph="&#xE711;" Title="{i:T settings.notGames}">
@@ -147,5 +149,6 @@
                 <Button Content="{i:T update.revert.button}" Command="{Binding Update.RevertCommand}"/>
             </c:SettingRow>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </UserControl>

@@ -3,9 +3,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <DockPanel Margin="24,16,16,12">
-        <StackPanel DockPanel.Dock="Top">
-            <DockPanel>
+    <!-- As high as the window, but never so low that nothing is left for the result; then the page scrolls. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}">
+    <Grid.Style>
+        <Style TargetType="Grid">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding HasData}" Value="True"/>
+                        <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="MinHeight" Value="980"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Grid.Style>
+    <DockPanel Margin="{StaticResource HostedPageMargin}">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <c:SideBySide>
                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button AutomationProperties.AutomationId="RunLatency" Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0" Visibility="{Binding CanRepeat, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T common.cancel}" Command="{Binding CancelCommand}" Margin="0,0,8,0" Visibility="{Binding Running, Converter={StaticResource Visible}}"/>
@@ -15,12 +31,27 @@
                     <TextBlock Text="{i:T nav.latency}" Style="{StaticResource PageTitle}"/>
                     <TextBlock Text="{i:T latency.subtitle}" Style="{StaticResource Muted}"/>
                 </StackPanel>
-            </DockPanel>
-            <TextBlock Text="{Binding Progress}" Style="{StaticResource Body}" Margin="0,8,0,8"/>
+            </c:SideBySide>
+            <TextBlock Text="{Binding Progress}" Style="{StaticResource Body}" Margin="0,8,0,8" Visibility="{Binding Progress, Converter={StaticResource Visible}}"/>
         </StackPanel>
 
-        <!-- Summary on the right, charts on the left -->
-        <Border DockPanel.Dock="Right" Style="{StaticResource Card}" Width="270" Margin="12,0,0,0" VerticalAlignment="Top" Visibility="{Binding HasData, Converter={StaticResource Visible}}">
+        <!-- Summary on the right of the charts, below them in a small window -->
+        <Border Visibility="{Binding HasData, Converter={StaticResource Visible}}">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Setter Property="DockPanel.Dock" Value="Right"/>
+                    <Setter Property="Width" Value="270"/>
+                    <Setter Property="Margin" Value="12,0,0,0"/>
+                    <Setter Property="VerticalAlignment" Value="Top"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True">
+                            <Setter Property="DockPanel.Dock" Value="Bottom"/>
+                            <Setter Property="Width" Value="Auto"/>
+                            <Setter Property="Margin" Value="0,12,0,0"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <StackPanel>
                 <TextBlock Text="{i:T latency.summary}" Style="{StaticResource SectionTitle}"/>
                 <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
@@ -43,18 +74,9 @@
         <TabControl Background="Transparent" BorderThickness="0">
             <TabItem Header="{i:T latency.tab.curve}">
                 <Grid>
-                <Border Style="{StaticResource Card}" Padding="28,26" Margin="0,8,0,0" VerticalAlignment="Top" Visibility="{Binding HasCurve, Converter={StaticResource Hidden}}">
-                    <DockPanel>
-                        <Border DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="28" Background="{DynamicResource Badge3Brush}" Margin="0,0,20,0" VerticalAlignment="Top">
-                            <TextBlock Text="&#xE916;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="24" Foreground="{DynamicResource Line3Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel>
-                            <TextBlock Text="{i:T latency.empty.title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="{i:T latency.empty}" Style="{StaticResource Muted}" Margin="0,4,0,14"/>
-                            <Button Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180" Visibility="{Binding NotRunning, Converter={StaticResource Visible}}"/>
-                        </StackPanel>
-                    </DockPanel>
-                </Border>
+                <c:EmptyState Margin="0,8,0,0" Glyph="&#xE916;" Title="{i:T latency.empty.title}" Text="{i:T latency.empty}" Visibility="{Binding HasCurve, Converter={StaticResource Hidden}}">
+                    <Button Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180" Visibility="{Binding NotRunning, Converter={StaticResource Visible}}"/>
+                </c:EmptyState>
                 <Border Style="{StaticResource Card}" Padding="6" Margin="0,8,0,0" Visibility="{Binding HasCurve, Converter={StaticResource Visible}}">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="{i:T latency.curveHint}" Style="{StaticResource Muted}" Margin="6,0,0,6"/>
@@ -67,7 +89,9 @@
                 <DockPanel Margin="0,8,0,0">
                     <!-- The text wraps to the page width; only the matrix itself scrolls (CPUs with many threads). -->
                     <TextBlock DockPanel.Dock="Top" Text="{i:T latency.matrixHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <TextBlock DockPanel.Dock="Top" Text="{i:T latency.empty}" Style="{StaticResource Muted}" Visibility="{Binding HasMatrix, Converter={StaticResource Hidden}}"/>
+                    <c:EmptyState DockPanel.Dock="Top" Margin="0,8,0,0" Glyph="&#xE916;" Title="{i:T latency.empty.title}" Text="{i:T latency.empty}" Visibility="{Binding HasMatrix, Converter={StaticResource Hidden}}">
+                        <Button Content="{i:T latency.runAll}" Command="{Binding RunAllCommand}" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" MinWidth="180" Visibility="{Binding NotRunning, Converter={StaticResource Visible}}"/>
+                    </c:EmptyState>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                         <c:LatencyMatrixView Matrix="{Binding Matrix}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
                     </ScrollViewer>
@@ -75,4 +99,6 @@
             </TabItem>
         </TabControl>
     </DockPanel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>

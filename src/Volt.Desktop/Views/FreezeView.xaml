@@ -7,7 +7,7 @@
                 <TextBlock Text="{i:T nav.freeze}" Style="{StaticResource SectionTitle}" Margin="0,0,0,8"/>
                 <Border Style="{StaticResource Card}" Padding="20,16">
                     <StackPanel>
-                        <DockPanel>
+                        <c:SideBySide>
                             <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="22" Background="{DynamicResource Badge0Brush}" Margin="0,0,16,0" VerticalAlignment="Top">
                                 <TextBlock Text="&#xE7C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
@@ -18,7 +18,7 @@
                                 <TextBlock Text="{Binding StateText}" Style="{StaticResource Muted}" Margin="0,3,0,0"/>
                                 <TextBlock Text="{Binding HangsText}" Style="{StaticResource Body}" Margin="0,8,0,0" Visibility="{Binding HangsText, Converter={StaticResource Visible}}"/>
                             </StackPanel>
-                        </DockPanel>
+                        </c:SideBySide>
                         <WrapPanel Margin="60,12,0,0" Visibility="{Binding Recording, Converter={StaticResource Visible}}">
                             <Button Content="{i:T frz.capture}" Command="{Binding CaptureCommand}" ToolTip="{i:T frz.capture.hint}" Margin="0,0,12,0"/>
                             <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" VerticalAlignment="Center"/>

@@ -3,12 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
-    <ScrollViewer Style="{StaticResource PageScroll}" Padding="24,18,12,20">
-        <StackPanel>
-            <WrapPanel Margin="0,0,12,12">
-                <TextBlock Text="{i:T nav.overview}" Style="{StaticResource PageTitle}" Margin="0,0,18,0"/>
-                <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" VerticalAlignment="Center" Visibility="{Binding CollectionState, Converter={StaticResource Visible}}"/>
-            </WrapPanel>
+    <ScrollViewer Style="{StaticResource PageScroll}" Padding="24,16,2,0">
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" Margin="0,0,12,12" Visibility="{Binding CollectionState, Converter={StaticResource Visible}}"/>
 
             <ContentControl Content="{Binding Main.Update}" Focusable="False" Visibility="{Binding Main.Update.Available, Converter={StaticResource Visible}}"/>
             <!-- Asked once: looking for updates is a connection to the internet -->
@@ -94,7 +91,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Button x:Name="Tile" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" Cursor="Hand" Margin="0,0,12,12"
-                                AutomationProperties.Name="{Binding Title}" CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding Spoken}" CommandParameter="{Binding}"
                                 Command="{Binding DataContext.OpenDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -123,7 +120,7 @@
                                     </StackPanel>
                                 </DockPanel>
                                 <Viewbox Height="44" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,12,0,4">
-                                    <TextBlock Text="{Binding Headline}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="32"
+                                    <TextBlock x:Name="Big" Text="{Binding Headline}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="32"
                                                FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                                 </Viewbox>
                                 <Grid Height="4" Margin="0,0,0,10" Visibility="{Binding HasBar, Converter={StaticResource Visible}}">
@@ -167,6 +164,11 @@
                                 <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Line3Brush}"/>
                                 <Setter TargetName="Bar" Property="Fill" Value="{DynamicResource Line3Brush}"/>
                                 <Setter TargetName="Spark" Property="Stroke" Value="{DynamicResource Line3Brush}"/>
+                            </DataTrigger>
+                            <!-- "No sensors" is no reading and must not be as loud as one -->
+                            <DataTrigger Binding="{Binding HasBar}" Value="False">
+                                <Setter TargetName="Big" Property="FontSize" Value="18"/>
+                                <Setter TargetName="Big" Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsStorage}" Value="False">
                                 <Setter TargetName="Tile" Property="ToolTip" Value="{i:T overview.tileHint}"/>

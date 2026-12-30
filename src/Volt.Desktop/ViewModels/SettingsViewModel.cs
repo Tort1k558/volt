@@ -396,7 +396,8 @@ public sealed class SettingsViewModel : PageViewModel
         });
         Services.NotifySessionsChanged();
         Main.Sessions.SelectSession(lastId);
-        Main.ShowBanner(Loc.T("demo.loaded"));
+        if (Main.CurrentPage is HubViewModel { CurrentPage: SessionsViewModel }) Main.ShowBanner(Loc.T("demo.loaded"));
+        else Main.ShowBanner(Loc.T("demo.loaded"), false, Loc.T("demo.open"), () => Main.Navigate(Main.Sessions));
         OnShown();
     }
 

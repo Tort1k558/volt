@@ -41,15 +41,15 @@
     <!-- As high as the window, but never so low that nothing is left for the list; then the page scrolls. -->
     <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="560">
-    <DockPanel Margin="24,16,16,12">
+    <DockPanel Margin="{StaticResource PageMargin}">
         <StackPanel DockPanel.Dock="Top">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <c:SideBySide DockPanel.Dock="Top" Margin="0,0,10,8">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                 <Button Content="{i:T opt.undoAll}" Command="{Binding UndoAllCommand}" Margin="0,0,8,0"/>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}"/>
             </WrapPanel>
             <TextBlock Text="{i:T nav.optimization}" Style="{StaticResource PageTitle}" TextWrapping="Wrap"/>
-        </DockPanel>
+        </c:SideBySide>
         <TextBlock Text="{i:T opt.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsSelected, ElementName=SettingsTab, Converter={StaticResource Visible}}"/>
         <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" Visibility="{Binding NotElevated, Converter={StaticResource Visible}}">
             <DockPanel>
@@ -57,9 +57,9 @@
                 <TextBlock Text="{i:T opt.needsAdmin}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
             </DockPanel>
         </Border>
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+        <DockPanel DockPanel.Dock="Top">
             <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" Width="140" Height="4" VerticalAlignment="Center" Visibility="{Binding Busy, Converter={StaticResource Visible}}"/>
-            <TextBlock Text="{Binding Status}" Style="{StaticResource Body}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource Body}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="{Binding Status, Converter={StaticResource Visible}}"/>
         </DockPanel>
 
         </StackPanel>
