@@ -274,10 +274,12 @@ public static partial class FileCheck
             at += 4 + length;
         }
         if (!described || FlacPiece(r, at) is not { } piece) return null;
+        int seen = most;
         for (long done = 0; ;)
         {
             bool more = total == 0 || done + piece.Samples < total;
-            long stop = Math.Min(r.Length, at + (most > 0 ? most : 2 << 20)), end = -1, filled = -1;
+            // The size of the largest piece is written down as well, but not always rightly. The last one is hardly larger than all others.
+            long usual = at + (seen > 0 ? seen : 2 << 20), stop = Math.Min(r.Length, more ? at + (2 << 20) : usual), end = -1, filled = -1;
             int sum = 0;
             bool found = false, grown = false;
             for (long p = at; p < stop && !found; p++)
@@ -287,14 +289,17 @@ public static partial class FileCheck
                 // The sum over everything with its own checksum is zero.
                 if (sum != 0 || p < at + piece.Header + 2) continue;
                 long next = p + 1;
-                if (more && next + 16 < r.Length && r[next] == 0xFF && FlacPiece(r, next) is { } following && following.Number == piece.Follows)
+                // Before 2007 pieces of different lengths were counted by sound without saying so.
+                if (more && next + 1 < r.Length && r[next] == 0xFF && FlacPiece(r, next) is { } following && (following.Number == piece.Follows || following.Number == piece.Number + piece.Samples))
                 {
                     done += piece.Samples;
+                    seen = Math.Max(seen, (int)(next - at));
                     (at, piece, found) = (next, following, true);
                     continue;
                 }
                 // Perhaps the last piece. By chance the sum is zero now and then, so the place that ends the file or its last sector counts most.
                 if (next == r.Length) { end = filled = next; break; }
+                if (next > usual) continue;
                 if (before)
                 {
                     // It stays zero over zeros. One of them may still be the end of the checksum, and without it the piece would be broken.
@@ -315,6 +320,15 @@ public static partial class FileCheck
 
     /// <summary>The header of one piece of sound, which has a checksum of its own.</summary>
     private static (int Header, int Samples, long Number, long Follows)? FlacPiece(Reader r, long at)
+    {
+        if (at + 6 > r.Length) return null; // the shortest header
+        const int longest = 16;
+        if (at + longest <= r.Length) return Header(r, at);
+        try { return Header(r, at); }
+        catch (EndOfStreamException) { return null; }
+    }
+
+    private static (int Header, int Samples, long Number, long Follows)? Header(Reader r, long at)
     {
         if (r[at] != 0xFF || (r[at + 1] & 0xFE) != 0xF8) return null;
         bool counted = (r[at + 1] & 1) != 0; // by sound and not by pieces
