@@ -76,12 +76,14 @@ public sealed class UpdateViewModel : ObservableObject
     public bool CanRevert { get { try { return UpdateFiles.CanRollBack(Updater.AppFolder); } catch (Exception) { return false; } } }
 
     /// <summary>Looking for updates by itself is a connection to the internet, so the user decides; asked once.</summary>
-    public bool Ask => S.CheckUpdates is null && !Available;
+    public bool Ask => S.CheckUpdates is null && !Available && !_main.Overview.AskAdmin; // one question at a time
     public bool Auto
     {
         get => S.CheckUpdates == true;
         set { S.CheckUpdates = value; S.Save(); Raise(); Raise(nameof(Ask)); }
     }
+
+    internal void RaiseAsk() => Raise(nameof(Ask));
 
     private static void Open(string url) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 

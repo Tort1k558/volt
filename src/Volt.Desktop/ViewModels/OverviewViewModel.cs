@@ -80,7 +80,13 @@ public sealed class OverviewViewModel : PageViewModel
 
     public OverviewViewModel(MainViewModel main) : base(main)
     {
-        RestartElevatedCommand = new RelayCommand(RestartElevated, () => !Services.Elevated);
+        RestartElevatedCommand = new RelayCommand(() => RestartElevated(), () => !Services.Elevated);
+        AdminCommand = new RelayCommand(p =>
+        {
+            if (p as string != "yes") Main.Settings.AlwaysAdmin = false;
+            // Said "no" to Windows after all: the question stays.
+            else RestartElevated(always: true);
+        });
     }
 
     private RelayCommand? _openDevice;
@@ -452,7 +458,18 @@ public sealed class OverviewViewModel : PageViewModel
         base.OnLanguageChanged();
     }
 
-    private void RestartElevated()
+    // ---- the first start ----
+    /// <summary>Asked once, here, where it can be explained; not by Windows before there is a window.</summary>
+    public bool AskAdmin => Services.Settings.AskAdmin && !Services.Elevated;
+    public RelayCommand AdminCommand { get; }
+    internal void AdminAnswered()
+    {
+        Raise(nameof(AskAdmin));
+        Main.Update.RaiseAsk();
+    }
+
+    /// <param name="always">Volt gets the rights at every start from now on; the new copy sets that up.</param>
+    private void RestartElevated(bool always = false)
     {
         if (Main.IsRecording)
         {
@@ -462,7 +479,8 @@ public sealed class OverviewViewModel : PageViewModel
         try
         {
             string exe = Environment.ProcessPath ?? throw new InvalidOperationException();
-            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas" });
+            Process.Start(new ProcessStartInfo(exe, $"{Volt.Desktop.Services.ElevatedLauncher.AfterArgument}{Environment.ProcessId}" + (always ? " " + Volt.Desktop.Services.ElevatedLauncher.CreateArgument : "")) { UseShellExecute = true, Verb = "runas" });
+            if (always) Main.Settings.AlwaysAdmin = true;
             Application.Current.Shutdown();
         }
         catch (Exception)

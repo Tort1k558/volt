@@ -129,6 +129,8 @@ public static class ElevatedLauncher
     public const string TaskName = "Volt (administrator)";
     public const string CreateArgument = "--create-elevated-launcher";
     public const string NoElevateArgument = "--no-elevate";
+    /// <summary>Followed by the number of the process that has to end first.</summary>
+    public const string AfterArgument = "--after=";
 
     private static string Exe => Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Volt.exe");
 

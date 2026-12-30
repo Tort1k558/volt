@@ -72,6 +72,8 @@ public sealed class GpuInfo
     public long DedicatedMemoryBytes { get; set; }
     /// <summary>"Microsoft Basic Display Adapter": no driver for this card is installed, and it does nothing but show a picture.</summary>
     public bool BasicDriver { get; set; }
+    /// <summary>Tells two cards of the same name apart on this PC; never stored.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string DeviceId { get; set; } = "";
 }
 
 public static class DriverDates

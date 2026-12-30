@@ -30,7 +30,7 @@ public static class HealthCheck
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
         void Try(Action<List<HealthItem>> a, string area = "system") => steps.Add((a, area));
         Try(items => Memory(snapshot, items, BlueScreens()), "memory");
-        Try(items => GpuLink(items), "graphics");
+        Try(items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)), "graphics");
         Try(items => Graphics(items), "graphics");
         Try(items => Power(snapshot, items), "power");
         Try(items =>
@@ -94,8 +94,8 @@ public static class HealthCheck
     /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
     public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DisplayInfo> displays) => AskAll([
         (items => Memory(snapshot, items, BlueScreens()), "memory"),
-        (items => GpuLink(items), "graphics"),
-        (items => items.AddRange(snapshot.Gpus.Where(g => g.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Name))), "graphics"),
+        (items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)), "graphics"),
+        (items => items.AddRange(snapshot.Gpus.Zip(CardNames(snapshot.Gpus)).Where(g => g.First.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Second))), "graphics"),
         (items => DisplayRefresh(displays, items), "graphics"),
         (items => Power(snapshot, items), "power"),
         (items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power"),
@@ -182,19 +182,12 @@ public static class HealthCheck
             items.Add(new("memory", "ram.mixed", HealthLevel.Info, string.Join(" + ", modules.Select(m => $"{m.CapacityBytes >> 30} GB"))));
     }
 
-    private static void GpuLink(List<HealthItem> items)
-    {
-        using var searcher = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name, PNPDeviceID FROM Win32_VideoController");
-        using var results = searcher.Get();
-        foreach (ManagementBaseObject item in results)
-        {
-            using (item)
-            {
-                string name = item["Name"]?.ToString() ?? "";
-                if (PciLink.Read(item["PNPDeviceID"]?.ToString() ?? "") is { } link) items.Add(OfCard(name, link));
-            }
-        }
-    }
+    /// <summary>The names of the cards; equal ones are numbered, because each sits in a slot of its own.</summary>
+    public static IReadOnlyList<string> CardNames(IReadOnlyList<GpuInfo> cards) =>
+        [.. cards.Select((g, i) => cards.Count(x => x.Name == g.Name) > 1 ? $"{g.Name} ({cards.Take(i + 1).Count(x => x.Name == g.Name)})" : g.Name)];
+
+    internal static IEnumerable<HealthItem> CardLinks(IReadOnlyList<GpuInfo> cards, Func<string, PciLinkInfo?> read) =>
+        cards.Zip(CardNames(cards)).Select(c => read(c.First.DeviceId) is { } link ? OfCard(c.Second, link) : null).OfType<HealthItem>();
 
     internal static HealthItem OfCard(string name, PciLinkInfo link)
     {

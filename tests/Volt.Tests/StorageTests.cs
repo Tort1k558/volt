@@ -104,7 +104,7 @@ public class DatabaseTests
             cmd.CommandText = "INSERT INTO schema_migrations(version, applied_utc) VALUES(9999, 'x'); PRAGMA user_version=9999;";
             cmd.ExecuteNonQuery();
         }
-        Assert.Throws<InvalidOperationException>(() => VoltDatabase.Open(dir.Path));
+        Assert.Throws<NewerDatabaseException>(() => VoltDatabase.Open(dir.Path));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class DatabaseTests
         using (var db = VoltDatabase.Open(dir.Path)) Assert.NotNull(db.LoadSession(id));
         // One that says it cannot stays closed.
         Raw(dir.Path, "PRAGMA user_version=9999;");
-        Assert.Throws<InvalidOperationException>(() => VoltDatabase.Open(dir.Path));
+        Assert.Throws<NewerDatabaseException>(() => VoltDatabase.Open(dir.Path));
     }
 
     [Fact]
