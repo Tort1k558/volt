@@ -1,0 +1,76 @@
+// Used by slow-test.ps1: "look" prints what Volt answers to "The PC is slow"; the others make the PC slow in one certain way.
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Volt.Core.Analysis;
+using Volt.Windows.Inventory;
+
+switch (args[0])
+{
+    case "look":
+        var s = BusyWatch.Look(TimeSpan.FromSeconds(6));
+        var v = SlowReport.Judge(s);
+        Console.WriteLine($"ANSWER {v.Key} {v.Program?.Name}".TrimEnd());
+        Console.WriteLine($"   cpu {s.Cpu:0} drivers {s.Drivers:0.0} disk {s.Disk} {s.DiskBusy:0} free {s.FreeMemory >> 20} of {s.AllMemory >> 20} MB, {s.GHz:0.00} of {s.RatedGHz:0.00} GHz");
+        Console.WriteLine("   most processor: " + string.Join(", ", s.Programs.Take(4).Select(p => $"{p.Name} {p.Cpu:0.0} % ({p.Cores:0.00} cores)")));
+        Console.WriteLine("   most memory: " + string.Join(", ", s.Programs.OrderByDescending(p => p.Memory).Take(4).Select(p => $"{p.Name} {p.Memory >> 20} MB ({p.Asked >> 20} asked for)")));
+        Console.WriteLine("   most moved: " + string.Join(", ", s.Programs.OrderByDescending(p => p.Moved).Take(3).Select(p => $"{p.Name} {p.Moved / 1e6:0.0} MB/s")) + $"; plan {s.PlanPercent} %, short of space {s.ShortOfSpace >> 20} MB, drive errors {s.DriveErrors}");
+        break;
+    case "leak": // takes memory in steps, touches it once and then forgets it, as a leak does; keeps what may be left free
+    {
+        long keep = long.Parse(args[1]) << 20, limit = long.Parse(args[2]) << 20, taken = 0;
+        var random = new Random(1);
+        var data = new byte[1 << 20];
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[3])))
+        {
+            if (taken < limit && Free() > keep)
+            {
+                IntPtr p = Marshal.AllocHGlobal(1 << 20);
+                random.NextBytes(data.AsSpan(0, 1 << 19)); // half of it can be compressed
+                Marshal.Copy(data, 0, p, data.Length);
+                taken += 1 << 20;
+            }
+            else Thread.Sleep(20);
+        }
+        break;
+    }
+    case "tabs": // one of many processes of the same program, each with a little work and memory
+    {
+        var memory = new byte[int.Parse(args[1]) << 20];
+        new Random(2).NextBytes(memory);
+        int work = int.Parse(args[2]);
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[3]));)
+        {
+            for (var busy = Stopwatch.StartNew(); busy.Elapsed.TotalMilliseconds < work;) { }
+            Thread.Sleep(100 - work);
+        }
+        GC.KeepAlive(memory);
+        break;
+    }
+    case "spin": // so many threads at full speed
+        for (int i = 1; i < int.Parse(args[1]); i++) new Thread(() => { while (true) { } }) { IsBackground = true }.Start();
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[2]));) { }
+        break;
+    case "read": // reads a large file past the memory of Windows, in jumps, as a scan or an old index does
+    {
+        const FileOptions noBuffering = (FileOptions)0x20000000;
+        unsafe
+        {
+            using var file = File.OpenHandle(args[1], FileMode.Open, FileAccess.Read, FileShare.ReadWrite, noBuffering);
+            long length = RandomAccess.GetLength(file);
+            var threads = Enumerable.Range(0, 8).Select(n => new Thread(() =>
+            {
+                byte* memory = (byte*)NativeMemory.AlignedAlloc(65536, 4096);
+                var random = new Random(n);
+                for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[2]));) RandomAccess.Read(file, new Span<byte>(memory, 65536), random.NextInt64(length / 65536) * 65536);
+            })).ToList();
+            threads.ForEach(t => t.Start());
+            threads.ForEach(t => t.Join());
+        }
+        break;
+    }
+}
+
+static long Free() { var m = new Memory { Length = 64 }; GlobalMemoryStatusEx(ref m); return (long)m.FreePhysical; }
+[DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory status);
+[StructLayout(LayoutKind.Sequential)] struct Memory { public uint Length, Load; public ulong AllPhysical, FreePhysical, AllPage, FreePage, AllVirtual, FreeVirtual, Extended; }

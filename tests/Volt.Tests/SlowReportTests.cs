@@ -29,10 +29,64 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("cpu", Of(cpu: 100, ghz: 0, programs: [P("a.exe", 99)]).Key); // on battery the clock is not judged
     }
 
+    private static SlowState State(double cpu = 10, double disk = 5, double freeGb = 6, params BusyProgram[] programs) => new(cpu, 0.5, disk, "C:", (long)(freeGb * Gb), 16 * Gb, 4, 3.6, programs);
+
+    /// <summary>"Task Manager shows 100 % disk usage" (superuser.com/questions/759152, 1172085): the first question is who does it.</summary>
+    [Fact]
+    public void Who_keeps_the_drive_busy_is_named_when_it_is_clear()
+    {
+        var scan = P("MsMpEng.exe", 5) with { Moved = 90e6 };
+        Assert.Equal("MsMpEng.exe", SlowReport.Judge(State(disk: 99, programs: [scan, P("a.exe", 20) with { Moved = 2e6 }])).Program?.Name);
+        Assert.Null(SlowReport.Judge(State(disk: 99, programs: [scan, P("a.exe", 1) with { Moved = 80e6 }, P("b.exe", 1) with { Moved = 80e6 }])).Program); // nobody stands out
+        Assert.Null(SlowReport.Judge(State(disk: 99, programs: [scan with { Moved = 1000 }])).Program); // that does not keep any drive busy
+        Assert.Null(SlowReport.Judge(State(disk: 99, programs: [scan, P("System", 1) with { Moved = 300e6 }])).Program); // it only passes on what others write
+    }
+
+    [Fact]
+    public void A_drive_that_has_reported_errors_comes_before_any_program()
+    {
+        var s = State(disk: 99, programs: [P("a.exe", 1) with { Moved = 90e6 }]);
+        Assert.Equal("dying", SlowReport.Judge(s with { DriveErrors = 4 }).Key);
+        Assert.Equal("disk", SlowReport.Judge(s with { DriveErrors = 1 }).Key); // once may have been a cable
+        Assert.Equal("fine", SlowReport.Judge(s with { DriveErrors = 4, DiskBusy = 5 }).Key);
+    }
+
+    /// <summary>"System and compressed memory" is no program anybody could close (superuser.com/questions/1063627).</summary>
+    [Fact]
+    public void A_leak_is_named_also_when_windows_has_compressed_it()
+    {
+        BusyProgram leak = P("leaky.exe", 0, 1) with { Asked = 20 * Gb }, store = P("Memory Compression", 0, 7), chrome = P("chrome.exe", 5, 3) with { Asked = 4 * Gb };
+        var v = SlowReport.Judge(State(freeGb: 0.3, programs: [leak, store, chrome]));
+        Assert.Equal(("memory", "leaky.exe", 20 * Gb), (v.Key, v.Program!.Name, v.Program.Memory));
+        // As long as little is compressed, what is really in memory counts: some programs ask for much and never use it.
+        Assert.Equal("chrome.exe", SlowReport.Judge(State(freeGb: 0.3, programs: [P("java.exe", 0, 1) with { Asked = 30 * Gb }, P("Memory Compression", 0, 1), P("chrome.exe", 5, 9)])).Program!.Name);
+        Assert.Equal("hoard", SlowReport.Judge(State(freeGb: 0.3, programs: [chrome])).Key); // 3 of nearly 16 GB: closing it helps nobody
+    }
+
+    /// <summary>Sixty tabs that do a little each keep no core busy, and "it may hang" was wrong.</summary>
+    [Fact]
+    public void Many_small_processes_are_no_hanging_one()
+    {
+        Assert.Equal("fine", SlowReport.Judge(State(cpu: 20, programs: [P("chrome.exe", 15) with { OneCore = 0.1 }])).Key);
+        Assert.Equal("a.exe", SlowReport.Judge(State(cpu: 30, programs: [P("chrome.exe", 15) with { OneCore = 0.1 }, P("a.exe", 12.5)])).Program!.Name);
+        Assert.Equal("fine", SlowReport.Judge(State(cpu: 45, programs: [P("game.exe", 40)])).Key); // three cores are not "one core"
+    }
+
+    [Fact]
+    public void What_is_no_program_is_told_last()
+    {
+        Assert.Equal("full", SlowReport.Judge(State() with { ShortOfSpace = Gb }).Key);
+        Assert.Equal("plan", SlowReport.Judge(State() with { ShortOfSpace = Gb, PlanPercent = 50 }).Key);
+        Assert.Equal("fine", SlowReport.Judge(State() with { PlanPercent = 99 }).Key); // many set that on purpose, and nobody feels it
+        Assert.Equal("cpu", SlowReport.Judge(State(cpu: 99, programs: [P("x.exe", 98)]) with { ShortOfSpace = Gb, PlanPercent = 50 }).Key);
+        Assert.InRange(BusyWatch.PlanPercent(), 1, 100);
+        Assert.Equal(("SearchIndexer.exe", "a.exe"), (BusyWatch.Family("SearchFilterHost.exe"), BusyWatch.Family("a.exe")));
+    }
+
     [Fact]
     public void Every_answer_has_its_words()
     {
-        foreach (string key in new[] { "stuck", "memory", "disk", "cpu", "many", "drivers", "thread", "fine" })
+        foreach (string key in new[] { "stuck", "memory", "disk", "cpu", "many", "drivers", "thread", "fine", "hoard", "dying", "plan", "full" })
             foreach (string part in new[] { "", ".text" }) Assert.NotEqual($"trouble.slow.{key}{part}", Loc.F($"trouble.slow.{key}{part}", "1", "2"));
         Assert.Equal(("C: D:", "2"), (BusyWatch.Letters("0 C: D:"), BusyWatch.Letters("2")));
     }

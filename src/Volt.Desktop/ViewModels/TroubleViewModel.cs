@@ -118,7 +118,8 @@ public sealed class TroubleViewModel : ObservableObject
         string title = v.Key switch
         {
             "stuck" => Loc.F("trouble.slow.stuck", N(s.GHz, "0.0#"), N(s.RatedGHz, "0.0#")),
-            "disk" => Loc.F("trouble.slow.disk", s.Disk),
+            "disk" or "dying" => Loc.F("trouble.slow." + v.Key, s.Disk),
+            "plan" => Loc.F("trouble.slow.plan", s.PlanPercent),
             _ => Loc.F("trouble.slow." + v.Key, name),
         };
         string text = v.Key switch
@@ -128,14 +129,23 @@ public sealed class TroubleViewModel : ObservableObject
             "many" => Loc.F("trouble.slow.many.text", string.Join(", ", s.Programs.Take(3).Select(x => $"{Name(x)} {N(x.Cpu)} %"))),
             "drivers" => Loc.F("trouble.slow.drivers.text", N(s.Drivers)),
             "thread" => Loc.F("trouble.slow.thread.text", about),
+            "disk" when v.Program is { } mover => Loc.F("trouble.slow.disk.by", name, Size((long)mover.Moved), about),
+            "hoard" => Loc.F("trouble.slow.hoard.text", Size(s.Programs.Sum(x => x.Memory)), Size(s.AllMemory - s.FreeMemory)),
+            "full" => Loc.F("trouble.slow.full.text", Size(s.ShortOfSpace)),
             _ => Loc.T($"trouble.slow.{v.Key}.text"),
         };
-        var again = new TroubleAction(Loc.T("trouble.slow.again"), new(() => _ = SlowAsync()), v.Key is not ("disk" or "drivers" or "stuck"));
+        // Work of the system itself is mostly that of a driver, and there is a page that names it.
+        bool system = v is { Key: "cpu" or "thread", Program.Name: "System" };
+        var again = new TroubleAction(Loc.T("trouble.slow.again"), new(() => _ = SlowAsync()), v.Key is not ("disk" or "drivers" or "stuck" or "dying" or "hoard" or "plan" or "full") && !system);
         TroubleAction[] actions = v.Key switch
         {
             "disk" => [new(Loc.T("trouble.slow.disk.action"), new(() => { _main.Navigate(_main.Disks); _ = _main.Disks.FindBusyAsync(); }), true), again],
             "drivers" => [Go("nav.dpc", _main.DriverDelay, main: true), again],
-            "stuck" => [Go("nav.health", _main.Health, main: true), again],
+            _ when system => [Go("nav.dpc", _main.DriverDelay, main: true), again],
+            "dying" => [Go("nav.disks", _main.Disks, main: true), again],
+            "full" => [new(Loc.T("nav.space"), new(() => { _main.Space.Tab = 0; _main.Navigate(_main.Space); }), true), again],
+            "plan" => [Open("trouble.slow.plan.action", "powercfg.cpl", true), again],
+            "stuck" or "hoard" => [Go("nav.health", _main.Health, main: true), again],
             _ => [again],
         };
         Show(title, text.Trim() + "\n" + Loc.F("trouble.slow.measured", N(s.Cpu), N(s.DiskBusy), Size(s.FreeMemory)), actions);
@@ -224,9 +234,11 @@ public sealed class TroubleViewModel : ObservableObject
         if (s.Outside.Answers) measured.Add(Loc.F("trouble.net.outside", Ms(s.Outside.Median), s.Outside.Lost, s.Outside.Sent));
         if (double.IsFinite(s.ThroughTunnel)) measured.Add(Loc.F("trouble.net.through", s.Tunnel, Ms(s.ThroughTunnel)));
         string program = s.Program.Length > 0 ? Loc.F("trouble.net.program", FreezeReport.Friendly(s.Program + ".exe")) + " " : "";
-        string text = Loc.F($"trouble.net.{key}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c), s.DeadProxy);
-        Show(Loc.F("trouble.net." + key, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
-            key is "proxyHere" or "proxyAway"
+        string text = Loc.F($"trouble.net.{key}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c), s.DeadProxy, s.NameServer);
+        Show(Loc.F("trouble.net." + key, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy, s.NameServer), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
+            key == "portal" ? [Open("trouble.net.portal.action", "http://www.msftconnecttest.com/redirect", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : key == "dnsDead" ? [Open("trouble.net.dns.settings", "ms-settings:network-status", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : key is "proxyHere" or "proxyAway"
                 ? [Open("trouble.net.proxy.settings", "ms-settings:network-proxy", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
                 : [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true)]);
     }

@@ -12,7 +12,8 @@ namespace Volt.Windows.Network;
 
 /// <summary>
 /// Measures where a delay on the way to the internet begins. Goes online only when the user asks: small packets to three
-/// well-known name servers, a few empty requests to one of them, one look-up of a name, and a connection to the proxy when one is set. Nothing about the PC is sent.
+/// well-known name servers, a few empty requests to one of them, one look-up of a name, a connection to the proxy when one is set,
+/// and the page of Microsoft by which Windows itself finds out whether a network wants a sign-in. Nothing about the PC is sent.
 /// </summary>
 public static class NetworkCheck
 {
@@ -34,6 +35,11 @@ public static class NetworkCheck
         var outside = Outside.Select(a => Series(own, a, duration, token)).ToArray();
         var names = NamesAsync(token);
         var proxy = SystemProxy.DeadAsync(token);
+        var portal = PortalAsync("http://www.msftconnecttest.com/connecttest.txt", token);
+        bool direct = tunnel.Length == 0; // a tunnel may accept connections by itself
+        var reaches = direct ? ReachesAsync(Outside, token) : Task.FromResult(false);
+        var six = direct && real.GetIPProperties() is var ip && ip.UnicastAddresses.Any(a => ForInternet(a.Address)) && ip.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetworkV6 && !g.Address.Equals(IPAddress.IPv6Any))
+            ? ReachesAsync(OutsideSix, token) : null;
         var through = tunnel.Length > 0 ? ThroughAsync(token) : Task.FromResult((-1, double.NaN));
         var paths = await Task.WhenAll(outside);
         var after = real.GetIPStatistics();
@@ -44,8 +50,55 @@ public static class NetworkCheck
         var best = server >= 0 && paths[server].Answers ? paths[server] : paths.Where(p => p.Answers).OrderBy(p => p.Lost).ThenBy(p => p.Median).FirstOrDefault() ?? paths[0];
         var (most, set) = CardSpeed(real.Id);
         string dead = await proxy;
-        return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, await names,
-            (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set, DeadProxy = dead, ProxyHere = SystemProxy.IsHere(dead) };
+        double nameMs = await names;
+        bool line = await reaches || paths.Any(p => p.Answers), elsewhere = direct && line && !double.IsFinite(nameMs) && await ElsewhereAsync(token);
+        string nameServer = direct ? string.Join(", ", real.GetIPProperties().DnsAddresses.OrderBy(a => a.AddressFamily != AddressFamily.InterNetwork).Take(2)) : "";
+        return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, nameMs,
+            (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set, DeadProxy = dead, ProxyHere = SystemProxy.IsHere(dead),
+            Portal = await portal, Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
+    }
+
+    private static readonly IPAddress[] OutsideSix = [IPAddress.Parse("2606:4700:4700::1111"), IPAddress.Parse("2001:4860:4860::8888"), IPAddress.Parse("2a02:6b8::feed:0ff")];
+
+    /// <summary>An address of the newer kind that is good for the whole internet, not only between neighbours, at home or in a tunnel of Windows.</summary>
+    internal static bool ForInternet(IPAddress a) => a.AddressFamily == AddressFamily.InterNetworkV6 && (a.GetAddressBytes()[0] & 0xE0) == 0x20 && !a.IsIPv6Teredo;
+
+    /// <summary>Whether one of them accepts a connection. Nothing is sent.</summary>
+    private static async Task<bool> ReachesAsync(IPAddress[] servers, CancellationToken token)
+    {
+        var all = servers.Select(s => SystemProxy.AnswersAsync(s.ToString(), 443, token)).ToList();
+        while (all.Count > 0)
+        {
+            var next = await Task.WhenAny(all);
+            if (await next) return true;
+            all.Remove(next);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Hotels, trains and providers whose bill is open answer every plain page with their own. Microsoft's test page has one certain
+    /// text, so any other answer comes from somebody on the way. An error of the server proves nothing.
+    /// </summary>
+    internal static async Task<bool> PortalAsync(string page, CancellationToken token)
+    {
+        try
+        {
+            using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) }) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1 << 20 };
+            using var answer = await client.GetAsync(page, token);
+            int status = (int)answer.StatusCode;
+            return status is >= 300 and < 400 or 511 || status == 200 && !(await answer.Content.ReadAsStringAsync(token)).Contains("Microsoft Connect Test", StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return false; }
+    }
+
+    /// <summary>Whether a public server looks up the name that the one of this PC did not.</summary>
+    private static async Task<bool> ElsewhereAsync(CancellationToken token)
+    {
+        foreach (var server in Outside)
+            try { if (Answered(await Task.Run(() => AskName($"volt-{Environment.TickCount64:x}.example.com", server), token).WaitAsync(TimeSpan.FromSeconds(4), token))) return true; }
+            catch (TimeoutException) { /* the next one */ }
+        return false;
     }
 
     /// <summary>Own address on the way Windows would take to the internet. Connecting a datagram socket sends nothing.</summary>

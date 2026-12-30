@@ -118,9 +118,16 @@ public sealed class StartupRow : ObservableObject
     public bool Blamed => Worst >= 5 || Worst >= 2 && _slow.Max(d => d.Boots) >= 2;
     public string Delay => Worst < 1 ? "—" : Loc.F("boot.delay", Worst.ToString("0", Loc.Instance.Localizer.Culture), _slow.Max(d => d.Boots));
 
-    public StartupRow(StartupItem item, OptimizationViewModel owner, IReadOnlyList<Volt.Windows.Inventory.BootDegrader> slow)
+    /// <summary>Processor time and data after signing in; null when Windows has not seen it start.</summary>
+    private readonly (double CpuSeconds, double Megabytes)? _cost;
+    public double Seconds => _cost?.CpuSeconds ?? -1;
+    /// <summary>What was measured and is tiny is not shown as nothing.</summary>
+    public string Work => _cost is not { } c ? "—" : Loc.F("boot.work", Math.Max(0.1, c.CpuSeconds).ToString("0.0", Loc.Instance.Localizer.Culture), Math.Max(1, c.Megabytes).ToString("0", Loc.Instance.Localizer.Culture));
+
+    public StartupRow(StartupItem item, OptimizationViewModel owner, IReadOnlyList<Volt.Windows.Inventory.BootDegrader> slow, (double CpuSeconds, double Megabytes)? cost)
     {
         _slow = slow;
+        _cost = cost;
         Item = item;
         ChangeCommand = new RelayCommand(() => Enabled = !Enabled, () => CanChange);
         _owner = owner;
@@ -280,16 +287,21 @@ public sealed class OptimizationViewModel : PageViewModel
 
     private async Task LoadStartupAsync()
     {
-        var (items, boot, shutdown) = await Task.Run(() => (StartupManager.Read(), Volt.Windows.Inventory.BootPerformance.Read(), Volt.Windows.Inventory.ShutdownPerformance.Read()));
+        var (items, boot, shutdown, starts) = await Task.Run(() => (StartupManager.Read(), Volt.Windows.Inventory.BootPerformance.Read(), Volt.Windows.Inventory.ShutdownPerformance.Read(), Volt.Windows.Inventory.StartupCost.Read()));
         _shutdown = shutdown;
         StartupRows.Clear();
         // What slows the start comes first, then what starts at all.
-        foreach (var row in items.Select(i => new StartupRow(i, this, boot?.Degraders.Where(d => d.BelongsTo(i.DisplayName, i.Command)).ToList() ?? []))
-                     .OrderByDescending(r => r.Enabled).ThenByDescending(r => r.Worst)) StartupRows.Add(row);
+        foreach (var row in items.Select(i => new StartupRow(i, this, boot?.Degraders.Where(d => i.Starts(d.Path)).ToList() ?? [], Volt.Windows.Inventory.StartupCost.Of(starts, i.Starts)))
+                     .OrderByDescending(r => r.Enabled).ThenByDescending(r => r.Worst).ThenByDescending(r => r.Seconds)) StartupRows.Add(row);
+        WorkText = StartupRows.Any(r => r.Seconds >= 0) ? Loc.F("boot.work.about", starts.Count) : "";
+        Raise(nameof(WorkText));
         _boot = boot;
         foreach (string p in new[] { nameof(BootTitle), nameof(BootText), nameof(FirmwareText), nameof(ShutdownText) }) Raise(p);
         StartupChanged();
     }
+
+    /// <summary>What the numbers in the list mean; "" when there are none.</summary>
+    public string WorkText { get; private set; } = "";
 
     private (List<Volt.Windows.Inventory.BootRecord> Boots, List<Volt.Windows.Inventory.BootDegrader> Degraders)? _boot;
     private List<Volt.Windows.Inventory.BootRecord> LastBoots => _boot?.Boots.Where(b => double.IsFinite(b.MainPathSeconds) && double.IsFinite(b.PostBootSeconds)).Take(5).ToList() ?? [];
@@ -316,7 +328,7 @@ public sealed class OptimizationViewModel : PageViewModel
             if (LastBoots is not { Count: > 0 } b) return "";
             var slow = StartupRows.Where(r => r.Enabled && r.Blamed).Take(3).Select(r => r.Name).ToList();
             string date = b[0].TimeUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
-            return BootSentence(slow, Outside(_boot?.Degraders ?? [], StartupRows.Select(r => (r.Name, r.Command)).ToList())) + " " + Loc.F("boot.measured", b.Count, date);
+            return BootSentence(slow, Outside(_boot?.Degraders ?? [], StartupRows.Select(r => (r.Name, r.Item.Launch)).ToList())) + " " + Loc.F("boot.measured", b.Count, date);
         }
     }
 
