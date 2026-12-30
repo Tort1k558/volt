@@ -196,9 +196,11 @@ public class SilenceWatchTests
         capture.FrameReceived += _ => Interlocked.Increment(ref frames);
         Assert.True(capture.Start());
         await StandIn.Until(() => Volatile.Read(ref frames) >= 2, "no frame has come");
-        source.Poll(0, new Volt.Core.Sampling.ReadingSink());
+        var sink = new Volt.Core.Sampling.ReadingSink();
+        sink.Begin(0, source.Metrics.Count);
+        source.Poll(0, sink);
         Assert.Equal(covers, source.Covers);
-        source.Poll(1, new Volt.Core.Sampling.ReadingSink()); // a moment without frames, as while it is minimised, changes nothing
+        source.Poll(1, sink); // a moment without frames, as while it is minimised, changes nothing
         Assert.Equal(covers, source.Covers);
     }
 }

@@ -58,6 +58,6 @@ internal sealed class StandIn : IDisposable
     public void Dispose()
     {
         // The script may live a moment longer than the capture that has ended it.
-        for (int i = 0; i < 20; i++) try { _dir.Dispose(); return; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+        for (int i = 0; i < 20 && Directory.Exists(_dir.Path); i++) { if (i > 0) Thread.Sleep(100); _dir.Dispose(); }
     }
 }

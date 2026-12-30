@@ -148,7 +148,7 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         return copy;
     }
 
-    private static void Remove(TempDir dir) { for (int i = 0; i < 20; i++) try { dir.Dispose(); return; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); } }
+    private static void Remove(TempDir dir) { for (int i = 0; i < 20 && Directory.Exists(dir.Path); i++) { if (i > 0) Thread.Sleep(100); dir.Dispose(); } }
 
     /// <summary>A compiler starts one program after the other, and each lives for a second or two.</summary>
     [Fact]

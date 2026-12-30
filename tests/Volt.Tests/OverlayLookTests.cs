@@ -90,7 +90,7 @@ public class OverlayLookTests
         {
             Snapshot.Render(text, Brushes.White, 100, 30, file);
             using var stream = File.OpenRead(file);
-            var picture = new FormatConvertedBitmap(System.Windows.Media.Imaging.BitmapFrame.Create(stream, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
+            var picture = new System.Windows.Media.Imaging.FormatConvertedBitmap(System.Windows.Media.Imaging.BitmapFrame.Create(stream, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
             var pixels = new byte[100 * 30 * 4];
             picture.CopyPixels(pixels, 400, 0);
             var light = pixels.Chunk(4).Select(p => (p[0] + p[1] + p[2]) / 3).ToList();
