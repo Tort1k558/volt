@@ -46,6 +46,14 @@ public class PhoneMoveTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static string Key(Action move) => Assert.Throws<MoveException>(move).Key;
 
+    /// <summary>For a file that is held until the end of the test. How long Volt waits for one that is soon let go is tested in DiskUsageTests.</summary>
+    private static string KeyWhileHeld(Action move)
+    {
+        FolderMover.Patience = 0.3;
+        try { return Key(move); }
+        finally { FolderMover.Patience = null; }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -73,14 +81,15 @@ public class PhoneMoveTests(Xunit.Abstractions.ITestOutputHelper output)
             // iTunes is open: it holds a file, whether it lets others read and delete it or not.
             foreach (var share in new[] { FileShare.None, FileShare.Read, FileShare.ReadWrite | FileShare.Delete })
             {
-                using (new FileStream(open, FileMode.Open, FileAccess.Read, share)) Assert.Equal("busy", Key(() => FolderMover.Move(source, target, default)));
+                using (new FileStream(open, FileMode.Open, FileAccess.Read, share)) Assert.Equal("busy", KeyWhileHeld(() => FolderMover.Move(source, target, default)));
                 Untouched();
             }
 
             // It is opened while the copy is being made, and keeps a file open or saves into one.
             FileStream? late = null;
-            FolderMover.BeforeSwap = () => late = new FileStream(open, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            FolderMover.BeforeSwap = () => { late = new FileStream(open, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); FolderMover.Patience = 0.3; };
             string key = Key(() => FolderMover.Move(source, target, default));
+            FolderMover.Patience = null;
             late!.Dispose();
             Assert.Equal("busy", key);
             Untouched();
@@ -107,7 +116,7 @@ public class PhoneMoveTests(Xunit.Abstractions.ITestOutputHelper output)
             var with = Look(target);
             Assert.Equal(before.Length + 1, with.Length);
 
-            using (new FileStream(fresh, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) Assert.Equal("busy", Key(() => FolderMover.Restore(source, target, default)));
+            using (new FileStream(fresh, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) Assert.Equal("busy", KeyWhileHeld(() => FolderMover.Restore(source, target, default)));
             Assert.True(FolderMover.IsLink(source));
             Assert.Equal(with, Look(target));
 
@@ -122,6 +131,7 @@ public class PhoneMoveTests(Xunit.Abstractions.ITestOutputHelper output)
         finally
         {
             FolderMover.BeforeSwap = null;
+            FolderMover.Patience = null;
             // Only the two folders made here: whatever else Apple keeps next to them stays.
             foreach (string folder in new[] { source, target })
                 if (FolderMover.IsLink(folder)) Directory.Delete(folder);

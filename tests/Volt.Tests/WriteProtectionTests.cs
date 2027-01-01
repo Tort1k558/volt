@@ -28,38 +28,34 @@ public class WriteProtectionTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains("select disk 3", Loc.F("health.readonly.disk.advice", "E:", "3"));
     }
 
+    [Fact]
+    public void The_drives_of_this_pc_can_be_asked() => _ = WriteProtection.Read();
+
     /// <summary>With virtual drives, on the servers of GitHub only.</summary>
     [Fact]
+    [Trait(VirtualDrive.Trait, VirtualDrive.Drives)]
     public void Each_kind_is_recognised_on_a_real_drive()
     {
-        _ = WriteProtection.Read();
-        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-        string file = Path.Combine(Path.GetTempPath(), $"volt-ro-{Guid.NewGuid():N}.vhdx"), letter = "QRSTUV".First(c => !Directory.Exists($"{c}:\\")) + ":", script = file + ".txt";
-        void Part(params string[] lines)
+        if (!VirtualDrive.Here) return;
+        using var drive = new VirtualDrive("QRSTUV", "vhdx", output.WriteLine);
+        string Kind() => string.Join(",", WriteProtection.Read(alsoVirtual: true).Where(d => d.Letter == drive.Letter).Select(d => d.Kind));
+        // Windows needs a moment to pass it on; what it ends at has to be right.
+        void Becomes(string kind)
         {
-            File.WriteAllLines(script, lines);
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskpart.exe", $"/s \"{script}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-            string said = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            if (p.ExitCode != 0) output.WriteLine(said);
-            Thread.Sleep(1500);
+            for (int i = 0; i < 100 && Kind() != kind; i++) Thread.Sleep(100);
+            Assert.Equal(kind, Kind());
         }
-        string Kind() => string.Join(",", WriteProtection.Read(alsoVirtual: true).Where(d => d.Letter == letter).Select(d => d.Kind));
-        string select = $"select vdisk file=\"{file}\"", volume = "select volume " + letter[..1];
-        try
-        {
-            Part($"create vdisk file=\"{file}\" maximum=300 type=expandable", select, "attach vdisk", "create partition primary", "format fs=fat32 quick", "assign letter=" + letter[..1]);
-            Assert.True(Directory.Exists(letter + "\\"));
-            Assert.Equal("", Kind());
-            Part(select, "attributes disk set readonly");
-            Assert.Equal("disk", Kind());
-            Assert.DoesNotContain(WriteProtection.Read(), d => d.Letter == letter); // a virtual drive is nobody's trouble
-            Part(select, "attributes disk clear readonly", volume, "attributes volume set readonly");
-            Assert.Equal("volume", Kind());
-            Part(volume, "attributes volume clear readonly", select, "detach vdisk");
-            Part(select, "attach vdisk readonly");
-            Assert.Equal("device", Kind());
-        }
-        finally { Part(select, "detach vdisk"); File.Delete(file); File.Delete(script); }
+        drive.Create(300, "expandable", "fat32");
+        Becomes("");
+        drive.Part(drive.Select, "attributes disk set readonly");
+        Becomes("disk");
+        Assert.DoesNotContain(WriteProtection.Read(), d => d.Letter == drive.Letter); // a virtual drive is nobody's trouble
+        drive.Part(drive.Select, "attributes disk clear readonly", drive.Volume, "attributes volume set readonly");
+        Becomes("volume");
+        drive.Part(drive.Volume, "attributes volume clear readonly");
+        Becomes("");
+        drive.Detach();
+        drive.Part(drive.Select, "attach vdisk readonly");
+        Becomes("device");
     }
 }

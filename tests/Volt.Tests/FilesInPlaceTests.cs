@@ -42,45 +42,33 @@ public class FilesInPlaceTests(Xunit.Abstractions.ITestOutputHelper output)
 
     /// <summary>A virtual drive whose far part is wiped behind the back of Windows, as a forged one does it. On GitHub only.</summary>
     [Theory]
+    [Trait(VirtualDrive.Trait, VirtualDrive.Drives)]
     [InlineData("exfat")]
     [InlineData("fat32")]
     [InlineData("ntfs")]
     public void A_forged_drive_with_files_is_recognised(string system)
     {
-        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-        string file = Path.Combine(Path.GetTempPath(), $"volt-fake-{Guid.NewGuid():N}.vhd"), letter = "HIJKLM".First(c => !Directory.Exists($"{c}:\\")) + ":", script = file + ".txt", select = $"select vdisk file=\"{file}\"";
-        void Part(params string[] lines)
+        if (!VirtualDrive.Here) return;
+        using var drive = new VirtualDrive("HIJKLM", "vhd", output.WriteLine);
+        drive.Create(400, "fixed", system);
+        var random = new Random(3);
+        for (int i = 0; i < 300; i++)
         {
-            File.WriteAllLines(script, lines);
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskpart.exe", $"/s \"{script}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-            string said = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            if (p.ExitCode != 0) output.WriteLine(said);
-            Thread.Sleep(1500);
+            var data = new byte[1 << 20];
+            random.NextBytes(data);
+            ((byte[])[0x89, .. "PNG"u8, 13, 10, 26, 10]).CopyTo(data, 0);
+            File.WriteAllBytes($"{drive.Letter}\\photo {i}.png", data);
         }
-        try
-        {
-            Part($"create vdisk file=\"{file}\" maximum=400 type=fixed", select, "attach vdisk", "create partition primary", $"format fs={system} quick", "assign letter=" + letter[..1]);
-            var random = new Random(3);
-            for (int i = 0; i < 300; i++)
-            {
-                var data = new byte[1 << 20];
-                random.NextBytes(data);
-                ((byte[])[0x89, .. "PNG"u8, 13, 10, 26, 10]).CopyTo(data, 0);
-                File.WriteAllBytes($"{letter}\\photo {i}.png", data);
-            }
-            var before = FilesInPlace.Look(letter + "\\", 400 << 20)!;
-            output.WriteLine($"FAKE {system} whole: {before.Verdict}, {before.Marks} files, up to {before.Good >> 20} MB");
-            Assert.Equal("seen-ok", before.Verdict);
-            Part(select, "detach vdisk");
-            // A fixed virtual drive is a plain copy of the drive. The tables of FAT and exFAT lie in front, that of NTFS in the first third.
-            using (var raw = new FileStream(file, FileMode.Open, FileAccess.Write)) { raw.Position = 200 << 20; raw.Write(new byte[180 << 20]); }
-            Part(select, "attach vdisk");
-            var after = FilesInPlace.Look(letter + "\\", 400 << 20)!;
-            output.WriteLine($"FAKE {system} forged: {after.Verdict}, {after.Failed} of {after.Marks} behind {after.Good >> 20} MB");
-            Assert.Equal("seen-forged", after.Verdict);
-            Assert.InRange(after.Good >> 20, 190, 210);
-        }
-        finally { Part(select, "detach vdisk"); File.Delete(file); File.Delete(script); }
+        var before = FilesInPlace.Look(drive.Root, 400 << 20)!;
+        output.WriteLine($"FAKE {system} whole: {before.Verdict}, {before.Marks} files, up to {before.Good >> 20} MB");
+        Assert.Equal("seen-ok", before.Verdict);
+        drive.Detach();
+        // A fixed virtual drive is a plain copy of the drive. The tables of FAT and exFAT lie in front, that of NTFS in the first third.
+        using (var raw = new FileStream(drive.File, FileMode.Open, FileAccess.Write)) { raw.Position = 200 << 20; raw.Write(new byte[180 << 20]); }
+        drive.Attach();
+        var after = FilesInPlace.Look(drive.Root, 400 << 20)!;
+        output.WriteLine($"FAKE {system} forged: {after.Verdict}, {after.Failed} of {after.Marks} behind {after.Good >> 20} MB");
+        Assert.Equal("seen-forged", after.Verdict);
+        Assert.InRange(after.Good >> 20, 190, 210);
     }
 }

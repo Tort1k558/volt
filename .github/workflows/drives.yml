@@ -1,0 +1,42 @@
+name: Virtual drives
+
+# Tests with real file systems on virtual drives. One after the other, because they see each other's drives come and go, and that takes
+# minutes. A change that has nothing to do with them does not wait for them; every change that arrives on main runs them all the same.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'src/Volt.Windows/Inventory/RealCapacity.cs'
+      - 'src/Volt.Windows/Inventory/FilesInPlace.cs'
+      - 'src/Volt.Windows/Inventory/UsbWatch.cs'
+      - 'src/Volt.Windows/Inventory/WriteProtection.cs'
+      - 'src/Volt.Bench/DiskSpeed.cs'
+      - 'src/Volt.Desktop/ViewModels/DiskSpeedViewModel.cs'
+      - 'tests/Volt.Tests/VirtualDrive.cs'
+      - 'tests/Volt.Tests/MarkDistanceTests.cs'
+      - 'tests/Volt.Tests/FilesInPlaceTests.cs'
+      - 'tests/Volt.Tests/UsbWatchTests.cs'
+      - 'tests/Volt.Tests/WriteProtectionTests.cs'
+      - '.github/workflows/drives.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drives:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      # No test found would mean that none of them runs anywhere before a release.
+      - name: Test
+        run: dotnet test tests/Volt.Tests -c Release --filter "Runs=drives" --logger "console;verbosity=detailed" -- RunConfiguration.TreatNoTestsAsError=true
