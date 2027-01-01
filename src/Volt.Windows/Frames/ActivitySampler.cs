@@ -112,16 +112,16 @@ public sealed unsafe class ActivitySampler : IDisposable
             double sum = byName[c.Name] = byName.GetValueOrDefault(c.Name) + share;
             if (sum > top) { top = sum; topName = c.Name; }
         }
-        double busiest = 0, known = 0;
+        double busiest = 0, listed = 0;
         foreach (var (id, time) in threads)
         {
             // One that was not there before has done all its work since.
             double share = (time - (previousThreads.TryGetValue(id, out long before) ? before : previousThreads.Count > 0 ? 0 : time)) / ticks * 100;
-            known += share;
+            listed += share;
             busiest = Math.Max(busiest, share);
         }
         // A thread that was started for one piece of work and has ended is in no list, but its time is in that of the game.
-        if (previousThreads.Count > 0) busiest = Math.Max(busiest, (g.Cpu - g0.Cpu) / ticks * 100 - known);
+        if (previousThreads.Count > 0) busiest = Math.Max(busiest, (g.Cpu - g0.Cpu) / ticks * 100 - listed);
         return new ActivitySample(now, span, Math.Clamp((g.Cpu - g0.Cpu) / all * 100, 0, 100), Math.Clamp(busiest, 0, 100), Math.Max(0, (long)g.Faults - g0.Faults),
             Math.Max(0, g.Read - g0.Read), Math.Clamp(other, 0, 100), topName, Math.Clamp(top, 0, 100));
     }
