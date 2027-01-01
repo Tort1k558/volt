@@ -363,7 +363,7 @@ public sealed class TroubleViewModel : ObservableObject
         string who = cause.Program is { } p ? Name(p) : cause.Card?.Name ?? cause.Fan;
         string text = cause.Key switch
         {
-            "program" or "core" => Loc.F("trouble.heat.by." + cause.Key + ".text", cause.Program!.Cpu.ToString(cause.Key == "core" ? "0.#" : "0", c)) + " " + about + " " + Loc.T(OfWindows(cause.Program) ? "trouble.heat.by.windows" : "trouble.heat.by.close"),
+            "program" or "core" => Loc.F("trouble.heat.by." + cause.Key + ".text", cause.Program!.Cpu.ToString(cause.Key == "core" ? "0.#" : "0", c)) + (about.Length > 0 ? "\n" + about + "\n" : " ") + Loc.T(OfWindows(cause.Program) ? "trouble.heat.by.windows" : "trouble.heat.by.close"),
             "card" => Loc.F("trouble.heat.by.card.text", cause.Card!.Load.ToString("0", c)),
             "many" => Loc.F("trouble.slow.many.text", string.Join(", ", w.Programs.Take(3).Select(x => $"{Name(x)} {x.Cpu.ToString("0", c)} %"))),
             _ => Loc.T($"trouble.heat.by.{cause.Key}.text"),
