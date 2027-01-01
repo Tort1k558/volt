@@ -128,7 +128,6 @@ public sealed class SpaceViewModel : PageViewModel
         }, _ => !Map.Busy);
         RestoreCommand = new RelayCommand(p => { if (p is MovedRow r) _ = RestoreAsync(r.Moved); }, _ => !Busy);
         Map.History = new Volt.Windows.Space.SpaceHistory(System.IO.Path.Combine(Services.DataDirectory, "space"));
-        CleanupCommand = new RelayCommand(() => Tab = CleanupTab);
     }
 
     public SpaceMapPanel Map { get; } = new();
@@ -146,7 +145,6 @@ public sealed class SpaceViewModel : PageViewModel
     public RelayCommand ActCommand { get; }
     public RelayCommand MapCommand { get; }
     public RelayCommand RestoreCommand { get; }
-    public RelayCommand CleanupCommand { get; }
 
     public const int CleanupTab = 1, MapTab = 2;
     /// <summary>0 = helper, 1 = cleanup, 2 = folder map.</summary>

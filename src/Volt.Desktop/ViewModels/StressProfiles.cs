@@ -173,8 +173,6 @@ public sealed partial class StressViewModel
         }
     }
 
-    private RelayCommand? _memoryPage;
-    public RelayCommand MemoryPageCommand => _memoryPage ??= new RelayCommand(() => Main.Navigate(Main.Memory));
     public RelayCommand SelectProfileCommand => _select ??= new RelayCommand(p => { if (p is StabilityProfile sp && !AnyRunning) SelectedProfile = sp; });
     public RelayCommand StartProfileCommand => _startProfile ??= new RelayCommand(() => _ = StartProfileAsync(), () => Main.SensorsReady && !AnyRunning && !Main.IsRecording && !Main.Overclock.Tune.Running);
     public RelayCommand StopAllCommand => _stopAll ??= new RelayCommand(StopAll, () => AnyRunning);

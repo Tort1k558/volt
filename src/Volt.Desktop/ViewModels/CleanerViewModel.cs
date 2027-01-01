@@ -77,10 +77,8 @@ public sealed class CleanerViewModel : PageViewModel
     public double Percent { get => _percent; private set => Set(ref _percent, value); }
     public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) Raise(nameof(Looking)); } }
     public string Status { get => _status; private set => Set(ref _status, value); }
-    private string _total = "—";
-    public string TotalText { get => _total; private set => Set(ref _total, value); }
-    public ObservableCollection<Volt.Desktop.Controls.ShareSegment> Segments { get; } = [];
-    public string SelectedTotal => ValueFormatter.Bytes(Rows.Where(r => r.Selected && !r.IsBlocked).Sum(r => r.Bytes), Loc.Instance.Localizer.Culture);
+    /// <summary>Of the ticked rows: the sum of all promised more than the button did.</summary>
+    public string SelectedTotal => !_analyzed ? "—" : ValueFormatter.Bytes(Rows.Where(r => r.Selected && !r.IsBlocked).Sum(r => r.Bytes), Loc.Instance.Localizer.Culture);
 
     public override void OnShown()
     {
@@ -125,17 +123,8 @@ public sealed class CleanerViewModel : PageViewModel
                 if (row.IsBlocked) row.Selected = false;
             }
             _analyzed = true;
-            long total = Rows.Where(r => !r.IsBlocked).Sum(r => r.Bytes);
             long biggest = Math.Max(1, Rows.Max(r => r.Bytes));
             foreach (var r in Rows) r.Share = r.Bytes * 100.0 / biggest;
-            TotalText = ValueFormatter.Bytes(total, Loc.Instance.Localizer.Culture);
-            Segments.Clear();
-            string[] colors = ["Line0Brush", "Line1Brush", "Line2Brush", "Line3Brush", "WarningBrush"];
-            int k = 0;
-            foreach (var r in Rows.Where(r => r.Bytes > 0 && !r.IsBlocked).OrderByDescending(r => r.Bytes).Take(5))
-                Segments.Add(new Volt.Desktop.Controls.ShareSegment(r.Name, total == 0 ? 0 : r.Bytes / (double)total, colors[k++]));
-            long rest = total - Segments.Sum(s => (long)(s.Share * total));
-            if (rest > total / 100) Segments.Add(new Volt.Desktop.Controls.ShareSegment(Loc.T("clean.other"), rest / (double)total, "MutedTextBrush"));
             Status = ""; // the large number above says it
         }
         catch (Exception ex)

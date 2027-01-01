@@ -3,40 +3,31 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:i="clr-namespace:Volt.Desktop.Infrastructure"
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
+    <!-- As high as the window, but never so low that nothing is left for the list; then the page scrolls. -->
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="430">
     <DockPanel Margin="24,16,16,12">
-        <!-- Summary: how much can be freed and what it consists of -->
-        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,16" Margin="0,0,10,14">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="20,0,0,0">
-                    <Button Content="{i:T clean.clean}" Command="{Binding CleanCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="170" Margin="0,0,0,8" Visibility="{Binding NotCleaning, Converter={StaticResource Visible}}"/>
-                    <Button Content="{i:T common.stop}" Command="{Binding StopCommand}" MinWidth="170" Margin="0,0,0,8" Visibility="{Binding Cleaning, Converter={StaticResource Visible}}"/>
-                    <Button Content="{i:T clean.analyze}" Command="{Binding AnalyzeCommand}" MinWidth="170"/>
-                </StackPanel>
-                <StackPanel>
-                    <WrapPanel>
-                        <TextBlock Text="{Binding TotalText}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="34" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
-                        <TextBlock Text="{i:T clean.canFree}" Style="{StaticResource Muted}" FontSize="15" VerticalAlignment="Bottom" Margin="0,0,0,7"/>
+        <!-- What the ticked rows free, and the button for it -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,14" Margin="0,0,10,10">
+            <StackPanel>
+                <c:SideBySide>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button Content="{i:T clean.clean}" Command="{Binding CleanCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="150" Margin="0,0,8,0" AutomationProperties.AutomationId="StartCleanup" Visibility="{Binding NotCleaning, Converter={StaticResource Visible}}"/>
+                        <Button Content="{i:T common.stop}" Command="{Binding StopCommand}" MinWidth="150" Margin="0,0,8,0" Visibility="{Binding Cleaning, Converter={StaticResource Visible}}"/>
+                        <Button Content="{i:T common.refresh}" Command="{Binding AnalyzeCommand}"/>
                     </WrapPanel>
-                    <TextBlock Text="{i:T clean.subtitle}" Style="{StaticResource Muted}" FontSize="12"/>
-                    <c:ShareBar Segments="{Binding Segments}" Height="10" Margin="0,12,0,10"/>
-                    <ItemsControl ItemsSource="{Binding Segments}" Focusable="False">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
-                                    <Ellipse Width="8" Height="8" Fill="{Binding BrushKey, Converter={StaticResource ResourceBrush}}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBlock Text="{Binding Label}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <DockPanel Margin="0,4,0,0">
-                        <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" Width="100" Height="3" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding Looking, Converter={StaticResource Visible}}"/>
-                        <ProgressBar DockPanel.Dock="Left" Value="{Binding Percent, Mode=OneWay}" Width="160" Height="3" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding Cleaning, Converter={StaticResource Visible}}"/>
-                        <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12"/>
-                    </DockPanel>
-                </StackPanel>
-            </DockPanel>
+                    <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedTotal}" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,0"/>
+                        <TextBlock Text="{i:T clean.canFree}" Style="{StaticResource Muted}" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                    </WrapPanel>
+                </c:SideBySide>
+                <TextBlock Text="{i:T clean.subtitle}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"/>
+                <DockPanel Margin="0,6,0,0" Visibility="{Binding Status, Converter={StaticResource Visible}}">
+                    <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" Width="100" Height="3" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding Looking, Converter={StaticResource Visible}}"/>
+                    <ProgressBar DockPanel.Dock="Left" Value="{Binding Percent, Mode=OneWay}" Width="160" Height="3" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="{Binding Cleaning, Converter={StaticResource Visible}}"/>
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource Muted}" FontSize="12"/>
+                </DockPanel>
+            </StackPanel>
         </Border>
 
         <Expander DockPanel.Dock="Bottom" Style="{StaticResource RowCard}" Tag="{i:T clean.never.title}" Margin="0,6,10,0">
@@ -64,7 +55,7 @@
                                     <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource MutedTextBrush}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
-                                <StackPanel DockPanel.Dock="Right" Width="130" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <StackPanel DockPanel.Dock="Right" Width="90" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding SizeShort}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{DynamicResource TextBrush}"/>
                                     <TextBlock Text="{Binding FilesText}" FontSize="11" HorizontalAlignment="Right" Foreground="{DynamicResource MutedTextBrush}"/>
                                     <Grid Height="4" Margin="0,6,0,0">
@@ -73,8 +64,8 @@
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"/>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding Largest}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Largest}"
                                                Visibility="{Binding HasLargest, Converter={StaticResource Visible}}"/>
                                     <TextBlock Text="{Binding Open}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Visibility="{Binding HasOpen, Converter={StaticResource Visible}}"/>
@@ -88,4 +79,6 @@
             </ItemsControl>
         </ScrollViewer>
     </DockPanel>
+    </Grid>
+    </ScrollViewer>
 </UserControl>

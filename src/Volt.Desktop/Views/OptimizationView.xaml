@@ -45,7 +45,12 @@
         <StackPanel DockPanel.Dock="Top">
         <c:SideBySide DockPanel.Dock="Top" Margin="0,0,10,8">
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                <Button Content="{i:T opt.undoAll}" Command="{Binding UndoAllCommand}" Margin="0,0,8,0"/>
+                <Button Content="{i:T opt.undoAll}" Command="{Binding UndoAllCommand}" Margin="0,0,8,0">
+                    <Button.Style>
+                        <!-- Only there when there is something to undo. -->
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style>
+                    </Button.Style>
+                </Button>
                 <Button Content="{i:T common.refresh}" Command="{Binding RefreshCommand}"/>
             </WrapPanel>
             <TextBlock Text="{i:T nav.optimization}" Style="{StaticResource PageTitle}" TextWrapping="Wrap"/>
@@ -67,10 +72,9 @@
             <TabItem x:Name="SettingsTab" Header="{i:T opt.tab.settings}">
                 <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,8,8">
-                        <Button DockPanel.Dock="Right" Content="{i:T opt.apply}" Command="{Binding ApplyCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="170"/>
+                        <Button DockPanel.Dock="Right" Content="{Binding ApplyText}" Command="{Binding ApplyCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="170"/>
                         <WrapPanel VerticalAlignment="Center">
                             <ToggleButton Content="{Binding SettledText}" IsChecked="{Binding ShowSettled}" Style="{StaticResource ToggleChip}" VerticalAlignment="Center" Margin="0,2,12,2"/>
-                            <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,2,16,2"/>
                             <CheckBox Content="{i:T opt.restorePointFirst}" IsChecked="{Binding CreateRestorePoint}" Visibility="{Binding Elevated, Converter={StaticResource Visible}}" Margin="0,2,16,2" VerticalAlignment="Center"/>
                         </WrapPanel>
                     </DockPanel>
@@ -106,7 +110,6 @@
                             <TextBlock Text="{Binding ShutdownText}" Style="{StaticResource Body}" Margin="0,4,0,0" Visibility="{Binding ShutdownText, Converter={StaticResource Visible}}"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock DockPanel.Dock="Top" Text="{i:T opt.startup.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,4"/>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding StartupSummary}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <DataGrid ItemsSource="{Binding StartupRows}" AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" CanUserAddRows="False"
                               AutomationProperties.Name="{i:T opt.tab.startup}">
@@ -119,25 +122,25 @@
                             </Style>
                         </DataGrid.Resources>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="{i:T opt.startup.enabled}" Width="215" MinWidth="205" IsReadOnly="True">
+                            <DataGridTemplateColumn Header="{i:T opt.startup.enabled}" Width="125" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <DockPanel>
-                                            <Button DockPanel.Dock="Right" Content="{Binding ChangeLabel}" Command="{Binding ChangeCommand}" Padding="8,3"/>
-                                            <c:Pill Text="{Binding StateLabel}" Kind="{Binding StateKind}" HorizontalAlignment="Left"/>
-                                        </DockPanel>
+                                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanChange}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                  AutomationProperties.Name="{Binding Name}" ToolTip="{Binding WhyNot}" ToolTipService.ShowOnDisabled="True"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="{i:T opt.startup.name}" Binding="{Binding Name}" Width="2*" MinWidth="100" IsReadOnly="True">
                                 <DataGridTextColumn.ElementStyle>
                                     <!-- The command is told here because its column is left out in a narrow window. -->
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MiddleCell}"><Setter Property="ToolTip" Value="{Binding Command}"/></Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MiddleCell}"><Setter Property="ToolTip" Value="{Binding Command}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Header="{i:T boot.col.delay}" Binding="{Binding Delay}" SortMemberPath="Worst" Width="140" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
-                            <DataGridTextColumn Binding="{Binding Work}" SortMemberPath="Seconds" Width="125" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
-                                <DataGridTextColumn.Header><TextBlock Text="{i:T boot.col.work}" ToolTip="{i:T boot.work.about}"/></DataGridTextColumn.Header>
+                            <DataGridTextColumn Binding="{Binding Delay}" SortMemberPath="Worst" Width="120" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
+                                <DataGridTextColumn.Header><TextBlock Text="{i:T boot.col.delay}" TextWrapping="Wrap"/></DataGridTextColumn.Header>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Binding="{Binding Work}" SortMemberPath="Seconds" Width="120" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
+                                <DataGridTextColumn.Header><TextBlock Text="{i:T boot.col.work}" TextWrapping="Wrap" ToolTip="{i:T boot.work.about}"/></DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="{i:T opt.startup.publisher}" Binding="{Binding Publisher}" Width="2*" MinWidth="120" i:Room.From="640" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
                             <DataGridTextColumn Header="{i:T opt.startup.location}" Binding="{Binding Location}" Width="140" i:Room.From="840" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>
@@ -154,11 +157,7 @@
                             <StackPanel>
                                 <TextBlock Text="{i:T opt.tab.pagefile}" Style="{StaticResource SectionTitle}"/>
                                 <TextBlock Text="{Binding PageFileText}" Style="{StaticResource Body}"/>
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel IsEnabled="{Binding Elevated}">
-                                <TextBlock Text="{i:T opt.pf.choose}" Style="{StaticResource SectionTitle}"/>
+                                <StackPanel IsEnabled="{Binding Elevated}" Margin="0,12,0,0">
                                 <RadioButton GroupName="pf" Content="{i:T opt.pf.modeAuto}" IsChecked="{Binding PageFileMode, Converter={StaticResource EqualsParam}, ConverterParameter=0}" Margin="0,0,0,2"/>
                                 <TextBlock Text="{i:T opt.pf.modeAutoHint}" Style="{StaticResource Muted}" FontSize="12" Margin="28,0,0,8"/>
                                 <RadioButton GroupName="pf" Content="{i:T opt.pf.modeRecommended}" IsChecked="{Binding PageFileMode, Converter={StaticResource EqualsParam}, ConverterParameter=1}" Margin="0,0,0,2"/>
@@ -180,9 +179,9 @@
                                     <Button Content="{i:T opt.apply}" Command="{Binding ApplyPageFileCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,0"/>
                                     <Button Content="{i:T opt.undo}" Command="{Binding UndoPageFileCommand}"/>
                                 </WrapPanel>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="{i:T opt.pf.note}" Style="{StaticResource Muted}" FontSize="12"/>
                         <TextBlock Text="{i:T opt.tab.maintenance}" Style="{StaticResource SectionTitle}" Margin="2,18,0,8"/>
                         <TextBlock Text="{Binding MaintenanceStatus}" Style="{StaticResource Body}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                         <Border Style="{StaticResource Card}">
