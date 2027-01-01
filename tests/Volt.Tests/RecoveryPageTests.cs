@@ -39,7 +39,8 @@ public class RecoveryPageTests(ITestOutputHelper output)
                 var data = new byte[300_000 + i];
                 random.NextBytes(data);
                 string path = $@"{letter}\Photos\note{i}.bin";
-                File.WriteAllBytes(path, data);
+                // Onto the drive at once: what is deleted before Windows has written it was never there.
+                using (var write = File.Create(path)) { write.Write(data); write.Flush(flushToDisk: true); }
                 kept[Path.GetFileName(path)] = Convert.ToHexString(SHA256.HashData(data));
             }
             await Task.Delay(1000);
