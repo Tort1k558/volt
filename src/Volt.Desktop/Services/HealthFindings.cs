@@ -83,7 +83,7 @@ public sealed class HealthFindings(AppServices services)
     }
 
     /// <summary>Hot drives for the report, which tells the heat of processor and graphics card in its own words.</summary>
-    internal List<HealthItem> HotDrives() => [.. HeatNow(sensors: true).Where(i => i.Key.StartsWith("temp.disk", StringComparison.Ordinal))];
+    internal List<HealthItem> HotDrives() => [.. Heat(services.Hub.Metrics, services.Hub.Live.Snapshot(), services.Hub.Live.GetWindow, services.Hub.Devices, services.Limits.Cpu, true, services.KernelDriverAvailable, AppServices.Arm).Where(i => i.Key.StartsWith("temp.disk", StringComparison.Ordinal))];
 
     /// <summary>
     /// What has been too hot for a while and still is, and what could not be read. Processors jump to their limit for a second all the
