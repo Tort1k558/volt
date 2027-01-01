@@ -111,11 +111,13 @@ public sealed class MemoryViewModel : PageViewModel
     public string Conclusion => MemoryTrials.Conclude(_trials) is ({ Length: > 0 } key, { } bad)
         ? Loc.F("mem.conclude." + key, bad.Speed, _trials.MaxBy(t => t.Utc)!.Speed, bad.Slots.Count, _trials.MaxBy(t => t.Utc)!.Slots.Count) : "";
     /// <summary>The last ones, to keep track while testing one module after the other.</summary>
-    public IReadOnlyList<TrialRow> Trials => _trials.Count(t => t.Speed > 0) < 2 ? [] : [.. _trials.Where(t => t.Speed > 0).OrderByDescending(t => t.Utc).Take(6).Select(TrialText)];
+    public IReadOnlyList<TrialRow> Trials => Listed.Count() < 2 ? [] : [.. Listed.OrderByDescending(t => t.Utc).Take(6).Select(TrialText)];
+    /// <summary>A test that was cut off has no speed: after the PC went down nobody knows it any more.</summary>
+    private IEnumerable<MemoryTrial> Listed => _trials.Where(t => t.Speed > 0 || t.Cut);
     public bool HasTrials => Trials.Count > 0;
     private TrialRow TrialText(MemoryTrial t) => new(t.Utc.ToLocalTime().ToString("g", Culture), SpeedText(t.Speed),
         // The slots only say something when modules were taken out or moved between the tests.
-        _trials.Where(x => x.Speed > 0).Select(x => string.Join(", ", x.Slots)).Distinct().Count() > 1 ? string.Join(", ", t.Slots) : "",
+        _trials.Where(x => x.Speed > 0 && x.Slots.Count > 0).Select(x => string.Join(", ", x.Slots)).Distinct().Count() > 1 ? string.Join(", ", t.Slots) : "",
         // A test the PC did not survive found no errors either, and is the opposite of a good one.
         t.Errors > 0 ? Loc.F("mem.trial.errors", t.Errors.ToString("N0", Culture)) : Loc.T(t.Cut ? "mem.badge.cut" : "mem.badge.ok"), t.Errors > 0 ? "bad" : t.Cut ? "warn" : "ok");
     /// <param name="json">A stored test. Memory that was given back on the way counts as asked for, or half of the work would look like all of it.</param>
