@@ -45,9 +45,56 @@ public sealed class DpcReport
     public Dictionary<string, Dictionary<string, int>> Inside { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
+/// <summary>The four kinds in which Windows reports that a driver has held a processor, in the order in which the calls ended.</summary>
+internal static class DriverCalls
+{
+    public const KernelTraceEventParser.Keywords Keywords = KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt;
+
+    /// <param name="call">Event at the end of the call, routine, length in ms, and whether it was an interrupt.</param>
+    public static void Listen(KernelTraceEventParser kernel, Action<TraceEvent, ulong, double, bool> call)
+    {
+        kernel.PerfInfoDPC += d => call(d, d.Routine, d.ElapsedTimeMSec, false);
+        kernel.PerfInfoThreadedDPC += d => call(d, d.Routine, d.ElapsedTimeMSec, false);
+        kernel.PerfInfoTimerDPC += d => call(d, d.Routine, d.ElapsedTimeMSec, false);
+        kernel.PerfInfoISR += d => call(d, d.Routine, d.ElapsedTimeMSec, true);
+    }
+}
+
 /// <summary>Which driver an address belongs to. Windows lists all loaded drivers when a trace begins.</summary>
 internal sealed class DriverMap
 {
+    private static readonly object Asking = new();
+    private static (DriverMap Map, DateTime Utc)? _now;
+
+    /// <summary>
+    /// The drivers that are loaded now, for a trace that has forgotten its beginning. Asked at most once in five minutes: reading the
+    /// stutters of a long evening asks thirty times.
+    /// </summary>
+    public static DriverMap Now()
+    {
+        lock (Asking)
+        {
+            if (_now is { } known && DateTime.UtcNow - known.Utc < TimeSpan.FromMinutes(5)) return known.Map;
+            var map = new DriverMap();
+            try
+            {
+                using var session = OwnTraces.Guarded(new TraceEventSession("Volt_DriverNames") { StopOnDispose = true });
+                session.EnableKernelProvider(KernelTraceEventParser.Keywords.ImageLoad);
+                map.Listen(session.Source.Kernel);
+                var reading = Task.Run(() => session.Source.Process());
+                // The list comes at once and then nothing more.
+                for (int i = 0, before = -1; i < 20; i++) { Thread.Sleep(250); int count = map.Count; if (count > 0 && count == before) break; before = count; }
+                session.Stop();
+                reading.Wait(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception) { /* without names the time of the drivers is still known */ }
+            if (map.Count > 0) _now = (map, DateTime.UtcNow);
+            return map;
+        }
+    }
+
+    private int Count { get { lock (_all) return _all.Count; } }
+
     private readonly List<(ulong Base, ulong End, string Name)> _all = [];
     private bool _sorted;
 
@@ -110,7 +157,7 @@ public sealed class DpcMonitor
         (DateTime Utc, double Ms) clock = default;
 
         using var session = OwnTraces.Guarded(new TraceEventSession(SessionName) { StopOnDispose = true });
-        session.EnableKernelProvider(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt | KernelTraceEventParser.Keywords.ImageLoad);
+        session.EnableKernelProvider(DriverCalls.Keywords | KernelTraceEventParser.Keywords.ImageLoad);
         var kernel = session.Source.Kernel;
         map.Listen(kernel);
         // Added up at once: five minutes on a busy PC are millions of calls.
@@ -123,10 +170,7 @@ public sealed class DpcMonitor
             else { d.DpcCount++; d.DpcTotalUs += us; d.DpcMaxUs = Math.Max(d.DpcMaxUs, us); }
             lock (stretches) stretches.Add(e.ProcessorNumber, end - us, end, routine);
         }
-        kernel.PerfInfoDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec, false);
-        kernel.PerfInfoThreadedDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec, false);
-        kernel.PerfInfoTimerDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec, false);
-        kernel.PerfInfoISR += d => Call(d, d.Routine, d.ElapsedTimeMSec, true);
+        DriverCalls.Listen(kernel, Call);
 
         string Main(BlockedStretch s) => s.Parts.GroupBy(x => map.Of(x.Key), StringComparer.OrdinalIgnoreCase).MaxBy(g => g.Sum(x => x.Value))!.Key is { Length: > 0 } name ? name : Unknown;
 
@@ -204,7 +248,7 @@ internal sealed class InsideWatch : IDisposable
     {
         try
         {
-            _session.EnableKernelProvider(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt | KernelTraceEventParser.Keywords.ImageLoad
+            _session.EnableKernelProvider(DriverCalls.Keywords | KernelTraceEventParser.Keywords.ImageLoad
                 | KernelTraceEventParser.Keywords.Profile, KernelTraceEventParser.Keywords.Profile);
             var kernel = _session.Source.Kernel;
             _map.Listen(kernel);
@@ -222,10 +266,7 @@ internal sealed class InsideWatch : IDisposable
                 if (ms * 1000 < longUs || !_looks.TryGetValue(e.ProcessorNumber, out var queue)) return;
                 foreach (var (at, stack) in queue) if (at >= e.TimeStampRelativeMSec - ms && at <= e.TimeStampRelativeMSec && _found.Count < 100_000) _found.Add((routine, stack));
             }
-            kernel.PerfInfoDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec);
-            kernel.PerfInfoThreadedDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec);
-            kernel.PerfInfoTimerDPC += d => Call(d, d.Routine, d.ElapsedTimeMSec);
-            kernel.PerfInfoISR += d => Call(d, d.Routine, d.ElapsedTimeMSec);
+            DriverCalls.Listen(kernel, (e, routine, ms, _) => Call(e, routine, ms));
             _processing = Task.Run(() => _session.Source.Process());
         }
         catch { _session.Dispose(); throw; }

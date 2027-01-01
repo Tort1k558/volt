@@ -34,6 +34,8 @@ public enum StutterCause
     /// <summary>The game waited although neither processor nor graphics work explains it.</summary>
     Wait,
     Unknown,
+    /// <summary>A driver held the processor; only the black box can see that.</summary>
+    Driver,
 }
 
 /// <param name="Value">The measured value behind the cause (unit depends on the cause); NaN when there is none.</param>
@@ -126,7 +128,7 @@ public static class StutterAnalyzer
             var hit = proved.Where(p => p.OffsetMs >= s.OffsetMs - 100 && p.OffsetMs <= s.OffsetMs + s.FrameMs + 100).OrderBy(p => Math.Abs(p.OffsetMs - s.OffsetMs)).Select(p => p.Finding).FirstOrDefault();
             StutterCause? cause = hit?.Key switch
             {
-                "other" or "diskOther" or "diskBusy" or "queue" => StutterCause.Background, "disk" => StutterCause.Loading, "paging" => StutterCause.Paging, "self" => StutterCause.Game,
+                "other" or "diskOther" or "diskBusy" or "queue" => StutterCause.Background, "disk" => StutterCause.Loading, "paging" => StutterCause.Paging, "self" => StutterCause.Game, "driver" => StutterCause.Driver,
                 // Followed to a timer or a device: then no program and no drive was behind it, whatever happened to go on at the same time.
                 "device" when s.Cause is StutterCause.Background or StutterCause.Loading or StutterCause.Paging or StutterCause.Game or StutterCause.CpuFull => StutterCause.Wait,
                 _ => null,

@@ -3,14 +3,15 @@ namespace Volt.Core.Analysis;
 public sealed record FreezePart(ChainKind Kind, string Who, double Ms);
 
 /// <summary>One explained freeze, ready to be stored: program names as Windows reports them, no thread numbers.</summary>
-/// <param name="Key">other, self, disk, diskOther, diskBusy, paging, queue, device, idle, unknown or mixed.</param>
+/// <param name="Key">other, self, disk, diskOther, diskBusy, paging, queue, driver, device, idle, unknown or mixed.</param>
 /// <param name="Culprit">The program to blame; for paging the one with the most memory, when there is one; for other keys the program that waited last.</param>
 /// <param name="Detail">File (disk) or empty.</param>
+/// <param name="Drivers">What drivers did was recorded as well. False in everything found before 1.0.0-beta.35: then "its own work" may be that of a driver.</param>
 /// <param name="Frame">A long frame of a game; otherwise a window that did not respond.</param>
-public sealed record FreezeFinding(string Key, string Program, string Culprit, string Detail, IReadOnlyList<string> Path, double TotalMs, double MainMs, bool Frame, IReadOnlyList<FreezePart> Parts)
+public sealed record FreezeFinding(string Key, string Program, string Culprit, string Detail, IReadOnlyList<string> Path, double TotalMs, double MainMs, bool Frame, IReadOnlyList<FreezePart> Parts, bool Drivers = false)
 {
     /// <summary>Something outside the program itself is named.</summary>
-    public bool Blames => Key is "other" or "diskOther" or "diskBusy" or "queue" && Culprit.Length > 0;
+    public bool Blames => Key is "other" or "diskOther" or "diskBusy" or "queue" or "driver" && Culprit.Length > 0;
 }
 
 public static class FreezeExplainer
@@ -46,6 +47,7 @@ public static class FreezeExplainer
                 ChainKind.DiskBusy => Own(g.Detail) ? ("disk", last) : ("diskBusy", g.Detail),
                 // More threads than processors, and all of them of the same program: it stands in its own way.
                 ChainKind.Queue => Own(g.Detail) ? ("self", program) : ("queue", g.Detail),
+                ChainKind.Driver => ("driver", g.Detail),
                 ChainKind.Device => ("device", last), ChainKind.Idle => ("idle", last), _ => ("unknown", last),
             };
             return (g.Kind, g.Detail, g.Path, g.Ms, verdict.Key, verdict.Who);
@@ -59,9 +61,9 @@ public static class FreezeExplainer
         string key = ms < result.Ms * 0.5 ? "mixed" : main[0].Key;
         // For memory that was moved out, the one who took it; only when it is worth closing.
         string hungry = key == "paging" ? data.Memory.Where(m => !Own(m.Name) && m.Bytes >= 1L << 30).OrderByDescending(m => m.Bytes).Select(m => m.Name).FirstOrDefault() ?? "" : "";
-        var parts = groups.GroupBy(g => (g.Kind, Who: g.Kind is ChainKind.Queue or ChainKind.DiskBusy && g.Detail.Length > 0 ? g.Detail : g.Path[^1])).Select(g => new FreezePart(g.Key.Kind, g.Key.Who, g.Sum(x => x.Ms)))
+        var parts = groups.GroupBy(g => (g.Kind, Who: g.Kind == ChainKind.Driver || g.Kind is ChainKind.Queue or ChainKind.DiskBusy && g.Detail.Length > 0 ? g.Detail : g.Path[^1])).Select(g => new FreezePart(g.Key.Kind, g.Key.Who, g.Sum(x => x.Ms)))
             .Where(p => p.Ms >= result.Ms * 0.02).OrderByDescending(p => p.Ms).Take(6).ToList();
-        return new(key, program, key == "paging" ? hungry : main[0].Who, file, strongest.First().Path, result.Ms, ms, frame, parts);
+        return new(key, program, key == "paging" ? hungry : main[0].Who, file, strongest.First().Path, result.Ms, ms, frame, parts, data.DriversSeen);
     }
 }
 

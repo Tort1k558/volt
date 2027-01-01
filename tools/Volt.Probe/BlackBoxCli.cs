@@ -6,8 +6,34 @@ using Volt.Windows.Latency;
 /// <summary>"volt-cli blackbox": checks the flight recorder on delays whose culprit is known, on real Windows.</summary>
 internal static class BlackBoxCli
 {
+    /// <summary>
+    /// "volt-cli blackbox hold &lt;seconds&gt; &lt;with|without&gt; &lt;ring in MB&gt;": records as in a game, with the calls of drivers or without, and
+    /// tells what fits into the ring. Used by tools/dev/blackbox-cost.ps1.
+    /// </summary>
+    private static int Hold(double seconds, bool drivers, int megabytes)
+    {
+        if (!FlightRecorder.IsSupported) { Console.WriteLine("administrator rights are required"); return 1; }
+        using var recorder = new FlightRecorder(megabytes, drivers);
+        recorder.Start();
+        Thread.Sleep(TimeSpan.FromSeconds(seconds));
+        string file = Path.Combine(Path.GetTempPath(), $"volt-hold-{Environment.ProcessId}.etl");
+        var clock = Stopwatch.StartNew();
+        var trace = recorder.Save(file)!;
+        double saved = clock.Elapsed.TotalMilliseconds;
+        recorder.Stop();
+        long bytes = new FileInfo(file).Length;
+        var cpu = Process.GetCurrentProcess().TotalProcessorTime;
+        var d = FlightRecorder.Read(trace);
+        File.Delete(file);
+        double kept = (d.End - d.Start) / 1000;
+        string top = string.Join(", ", d.Drivers.SelectMany(x => x.Parts).GroupBy(x => x.Name).OrderByDescending(g => g.Sum(x => x.Ms)).Take(5).Select(g => $"{(g.Key.Length > 0 ? g.Key : "?")} {g.Sum(x => x.Ms) / kept / 10:0.00} %"));
+        Console.WriteLine(FormattableString.Invariant($"HOLD {(drivers ? "with" : "without")} drivers, ring {megabytes} MB: {kept:0.0} s kept in {bytes / 1048576.0:0.0} MB, {bytes / 1048576.0 / kept:0.00} MB/s; saving {saved:0} ms, reading {(Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalSeconds:0.0} s of processor time; switches {d.Switches.Count / kept:0}/s, driver stretches {d.Drivers.Count / kept:0}/s, longest {d.Drivers.Select(x => x.End - x.Start).DefaultIfEmpty(0).Max():0.00} ms; {top}"));
+        return 0;
+    }
+
     public static int Run(string[] args)
     {
+        if (args is ["hold", var seconds, var kind, var ring]) return Hold(double.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture), kind == "with", int.Parse(ring, System.Globalization.CultureInfo.InvariantCulture));
         using var output = args.Length > 0 ? new StreamWriter(args[0]) { AutoFlush = true } : null;
         void Print(string line) { Console.WriteLine(line); output?.WriteLine(line); }
         if (!FlightRecorder.IsSupported) { Print("administrator rights are required"); return 1; }

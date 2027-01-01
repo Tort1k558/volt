@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - File recovery: the finds can be shown by day, like a photo album. Before unsaved documents are written to the drive with the deleted files, Volt asks.
+- Stutters: Volt sees when a driver held the processor and names it. Before, this was called a delay inside the game.
 
 ### Changed
 - Settings are much shorter; everything you have set stays.

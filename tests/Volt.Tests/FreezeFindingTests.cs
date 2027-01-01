@@ -58,6 +58,32 @@ public class FreezeFindingTests
     }
 
     [Fact]
+    public void A_driver_is_the_culprit_and_is_not_told_to_be_closed()
+    {
+        var data = new TraceData { Threads = Names.Threads, DriversSeen = true };
+        var f = Say(data, new(ChainKind.Driver, 150, 1, "mlx5.sys", [1]), new(ChainKind.Cpu, 20, 1, "", [1]));
+        Assert.Equal(("driver", "mlx5.sys", true, true), (f.Key, f.Culprit, f.Blames, f.Drivers));
+        Assert.Equal("self", Say(data, new(ChainKind.Driver, 5, 1, "mlx5.sys", [1]), new(ChainKind.Cpu, 165, 1, "", [1])).Key);
+        string Words(string driver) => Volt.Desktop.ViewModels.FreezeReport.Verdict(f with { Culprit = driver });
+        Assert.Contains("mlx5", Words("mlx5.sys"));
+        Assert.Equal(3, new[] { Words("mlx5.sys"), Words("ndis.sys"), Words("") }.Select(x => x.Replace("mlx5.sys", "").Replace("ndis.sys", "")).Distinct().Count()); // ndis.sys works for others
+        Assert.Equal(Volt.Desktop.Infrastructure.Loc.T("dpc.advice.network"), Volt.Desktop.ViewModels.FreezeReport.AdviceFor(f with { Culprit = "ndis.sys" }));
+        Assert.Equal(StutterCause.Driver, StutterAnalyzer.Refine(new([new(1000, 170, StutterCause.Wait, 1, 1, "")], [], double.NaN, false, true, true), [(1000, f)]).Stutters[0].Cause);
+    }
+
+    /// <summary>What was found before drivers were recorded cannot say that nothing outside was in the way.</summary>
+    [Fact]
+    public void Own_work_is_less_sure_where_drivers_were_not_recorded()
+    {
+        ChainPart own = new(ChainKind.Cpu, 170, 1, "", [1]);
+        var (before, now) = (Say(Names, own), Say(new TraceData { Threads = Names.Threads, DriversSeen = true }, own));
+        Assert.NotEqual(Volt.Desktop.ViewModels.FreezeReport.AdviceFor(before), Volt.Desktop.ViewModels.FreezeReport.AdviceFor(now));
+        // One stored by an older version has no such mark.
+        var old = System.Text.Json.JsonSerializer.Deserialize<FreezeFinding>(System.Text.Json.JsonSerializer.Serialize(now).Replace(",\"Drivers\":true", ""));
+        Assert.False(old!.Drivers);
+    }
+
+    [Fact]
     public void Many_small_files_are_one_reason()
     {
         var f = Say(Names, [.. Enumerable.Range(0, 40).Select(i => new ChainPart(ChainKind.Disk, 4, 1, $@"D:\game\{i}.pak", [1])), new(ChainKind.Cpu, 20, 1, "", [1])]);
