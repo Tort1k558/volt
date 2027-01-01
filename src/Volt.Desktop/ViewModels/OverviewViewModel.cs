@@ -164,7 +164,7 @@ public sealed class OverviewViewModel : PageViewModel
         }
     }
 
-    private void Show(Volt.Desktop.Services.HealthFindings.Result result)
+    internal void Show(Volt.Desktop.Services.HealthFindings.Result result)
     {
         Attention.Clear();
         foreach (var i in result.Items.Where(i => i.Level is Volt.Windows.Inventory.HealthLevel.Warning or Volt.Windows.Inventory.HealthLevel.Problem))
