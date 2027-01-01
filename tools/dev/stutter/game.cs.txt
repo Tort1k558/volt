@@ -30,7 +30,7 @@ if (args[0] != "game")
         {
             var i = GC.GetGCMemoryInfo(); long free = (long)new Volt().Free();
             if (free > i.TotalAvailableMemoryBytes * 0.05 && free > 500 << 20) { var b = new byte[64 << 20]; random.NextBytes(b); blocks.Add(b); continue; }
-            foreach (var b in blocks.ToArray()) { for (int k = 0; k < b.Length; k += 4096) b[k]++; if (new Volt().Free() < 200 << 20) Thread.Sleep(30); }
+            foreach (var b in blocks.ToArray()) { for (int at = 0; at < b.Length; at += 4096) b[at]++; if (new Volt().Free() < 200 << 20) Thread.Sleep(30); }
             Thread.Sleep(50);
         }
     }
@@ -51,7 +51,7 @@ if (args[0] != "game")
             var all = Enumerable.Range(0, 16).Select(n => new Thread(() =>
             {
                 if (kind == "reader") Read(h, 1 << 20, 1500, int.MaxValue, n);
-                else for (long k = n; s.ElapsedMilliseconds < 1500; k += 16) RandomAccess.Write(h, data, k * data.Length % (1200L << 20));
+                else for (long at = n; s.ElapsedMilliseconds < 1500; at += 16) RandomAccess.Write(h, data, at * data.Length % (1200L << 20));
             })).ToList();
             if (kind == "writer") { var flush = new Thread(() => { while (s.ElapsedMilliseconds < 1500) { RandomAccess.FlushToDisk(h); } }); all.Add(flush); }
             all.ForEach(t => t.Start()); all.ForEach(t => t.Join());
