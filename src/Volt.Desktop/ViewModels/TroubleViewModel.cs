@@ -201,7 +201,7 @@ public sealed class TroubleViewModel : ObservableObject
             "cpu" => [new(Share(program!.Cpu), name, true)],
             "many" => [.. s.Programs.Take(3).Select(x => new AnswerFigure(Share(x.Cpu), NameOf(x), true))],
             "drivers" => [new(Share(s.Drivers), Loc.T("trouble.fig.devices"), true)],
-            _ when disk is "traced" or "shared" => [.. s.DriveUsers.Take(disk == "traced" ? 1 : 3).Select(u => new AnswerFigure(Share(u.Share * 100), disk == "traced" ? name : FreezeReport.Friendly(u.Name + (u.Name is "System" or "Registry" ? "" : ".exe")), true))],
+            _ when disk is "traced" or "shared" => [.. s.DriveUsers.Take(disk == "traced" ? 1 : 3).Select(u => new AnswerFigure(Share(u.Share * 100), Loc.F("trouble.fig.ofDrive", disk == "traced" ? name : FreezeReport.Friendly(u.Name + (u.Name is "System" or "Registry" ? "" : ".exe"))), true))],
             _ when disk == "by" => [new(Size((long)program!.Moved) + Loc.T("unit.perSecond"), name)],
             _ => [],
         };

@@ -27,6 +27,9 @@ public partial class OverviewView : UserControl
         if (_trouble is not null) _trouble.PropertyChanged += OnTrouble;
     }
 
+    /// <summary>What has just been asked for must not open below the edge.</summary>
+    private void OnMore(object sender, System.Windows.RoutedEventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => AnswerCard.BringIntoView());
+
     /// <summary>In a small window the answer appears below the edge, and a screen reader would not know that there is one.</summary>
     private void OnTrouble(object? sender, PropertyChangedEventArgs e)
     {

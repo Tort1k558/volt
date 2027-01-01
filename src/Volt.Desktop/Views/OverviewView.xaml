@@ -53,11 +53,12 @@
                     </ItemsControl>
                     <!-- Every answer has this one form: the cause, one step with its button, what was measured, and the rest on demand. -->
                     <Border x:Name="AnswerCard" Background="{DynamicResource InfoBgBrush}" CornerRadius="10" Padding="16,12,10,14" Margin="0,4,0,0" Visibility="{Binding HasAnswer, Converter={StaticResource Visible}}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding CloseCommand}" VerticalAlignment="Top" Padding="8,4" MinHeight="0"
-                                    Background="Transparent" BorderThickness="0" AutomationProperties.Name="{i:T common.close}"/>
-                            <StackPanel Margin="0,2,6,0">
-                                <TextBlock x:Name="AnswerTitle" Text="{Binding Answer.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding CloseCommand}" VerticalAlignment="Top" Padding="8,4" MinHeight="0"
+                                            Background="Transparent" BorderThickness="0" AutomationProperties.Name="{i:T common.close}"/>
+                                    <TextBlock x:Name="AnswerTitle" Text="{Binding Answer.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,2,6,0"/>
+                                </DockPanel>
                                 <StackPanel Margin="0,8,0,2" Visibility="{Binding Answer.Measuring, Converter={StaticResource Visible}}">
                                     <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="6" AutomationProperties.Name="{Binding Answer.Title}"/>
                                     <TextBlock Text="{Binding Left}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"/>
@@ -88,8 +89,34 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
-                                <Expander Style="{StaticResource RowCard}" Tag="{Binding Answer.MoreTitle}" IsExpanded="{Binding MoreOpen}" Margin="0,12,0,0" Visibility="{Binding Answer.HasMore, Converter={StaticResource Visible}}">
-                                    <Expander.Header><TextBlock Text="{Binding Answer.MoreTitle}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/></Expander.Header>
+                                <Expander IsExpanded="{Binding MoreOpen}" Expanded="OnMore" Margin="0,10,0,0" AutomationProperties.Name="{Binding Answer.MoreTitle}" Visibility="{Binding Answer.HasMore, Converter={StaticResource Visible}}">
+                                    <Expander.Template>
+                                        <!-- A line and no card of its own: whoever has his answer need not see that there is more. -->
+                                        <ControlTemplate TargetType="Expander">
+                                            <StackPanel>
+                                                <ToggleButton x:Name="Head" HorizontalAlignment="Left" Cursor="Hand" FocusVisualStyle="{x:Null}" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                                              AutomationProperties.Name="{Binding Answer.MoreTitle}">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border x:Name="Frame" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="6" Padding="6,3" Margin="-7,0,0,0">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock x:Name="Arrow" Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,1,8,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                                                                    <TextBlock Text="{Binding Answer.MoreTitle}" Foreground="{DynamicResource MutedTextBrush}"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#xE70E;"/></Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="{DynamicResource ChipBrush}"/></Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextBrush}"/></Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                                <ContentPresenter x:Name="Rest" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                            </StackPanel>
+                                            <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Rest" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Expander.Template>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Answer.MoreText}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Visibility="{Binding Answer.MoreText, Converter={StaticResource Visible}}"/>
                                         <ItemsControl ItemsSource="{Binding Answer.MoreActions}" Focusable="False">
@@ -99,7 +126,6 @@
                                     </StackPanel>
                                 </Expander>
                             </StackPanel>
-                        </DockPanel>
                     </Border>
                 </StackPanel>
             </Border>

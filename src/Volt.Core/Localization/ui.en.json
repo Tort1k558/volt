@@ -3835,5 +3835,6 @@
   "trouble.game.card.step": "Choose \"High performance\" for this game. On a desktop PC first check that the monitor is plugged into the graphics card.",
   "trouble.game.card.more": "It used the one inside the processor ({0}), while {1} had nothing to do. The way there: Settings, System, Display, Graphics. The plug on the motherboard belongs to the weak one.",
   "trouble.game.card.settings": "Graphics settings",
-  "unit.perSecond": "/s"
+  "unit.perSecond": "/s",
+  "trouble.fig.ofDrive": "{0}, of its work"
 }

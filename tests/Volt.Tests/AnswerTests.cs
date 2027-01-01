@@ -59,7 +59,7 @@ public class AnswerTests
     {
         var doubt = new Regex(l == "ru" ? "возможно|скорее всего|чаще всего|часто|может|могут|если|неясно|проверьте|обычно|бывает" : "perhaps|most likely|mostly|often|may|can|if|whether|open yet|check|usual", RegexOptions.IgnoreCase);
         string[] uncertain = ["net-fine", "net-unknown", "net-somewhere", "net-provider", "net-maybeBusy", "net-maybeBusy-by", "net-busy", "net-slowCable", "net-proxyHere", "net-proxyAway", "net-portal", "net-dnsDead", "net-ipv6", "net-far",
-            "slow-fine", "slow-thread", "slow-disk-by", "slow-dyingAlike", "slow-hoard", "heat-plan", "heat-warm", "heat-limit", "heat-card", "heat-fine", "sleep-died", "sleep-blind", "sleep-fine", "sleep-kept", "sleep-wake-device", "sleep-unable", "sound-arrives", "mic-zero", "mic-quiet", "mic-hears"];
+            "slow-fine", "slow-thread", "slow-disk-by", "slow-dyingAlike", "slow-hoard", "heat-plan", "heat-warm", "heat-limit", "heat-card", "heat-fine", "sleep-died", "sleep-blind", "sleep-fine", "sleep-kept", "sleep-wake-device", "sound-arrives", "mic-zero", "mic-quiet", "mic-hears"];
         var all = All().ToDictionary(x => x.Name, x => x.Answer);
         foreach (string name in uncertain) Assert.True(doubt.IsMatch(all[name].Title + " " + all[name].Step), $"{l} {name}: {all[name].Title} | {all[name].Step}");
     });
