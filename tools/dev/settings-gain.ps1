@@ -62,6 +62,7 @@ if (-not $service) { 'there is no search service here' } else {
     $indexers = 'SearchIndexer', 'SearchProtocolHost', 'SearchFilterHost'
     function Written { [double](Get-CimInstance Win32_Process -Filter "Name LIKE 'Search%Host.exe' OR Name='SearchIndexer.exe'" | Measure-Object WriteTransferCount -Sum).Sum }
     "service: $((Get-Service WSearch).Status), processes: $(@(Get-Process $indexers -ErrorAction SilentlyContinue).Count)"
+    # Processes that end take their times with them, so these numbers are the least it can have been.
     $c = Cpu $indexers; $b = Written; Start-Sleep 60; 'nothing happens, 60 s: processor {0:0.00} s, written {1:0.0} MB' -f ((Cpu $indexers) - $c), (((Written) - $b) / 1MB)
     $place = "$env:USERPROFILE\Documents\gain"; $with = @(); $without = @()
     foreach ($r in 1..2) {
