@@ -44,7 +44,21 @@ public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewMode
     public bool IsFolder => folder is not null;
     public string Name => folder is not null ? (folder.Path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : folder.Name) : file!.Name;
     public string Place => folder is not null ? Loc.F("rec.folder.count", folder.Files.Count.ToString("N0", C))
-        : file!.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown")) : "\\" + file.Folder;
+        : file!.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown"))
+        : owner.Browsing ? "" : "\\" + file.Folder; // inside a folder its name stands above the list
+
+    // ---- the photo itself instead of a sign for photos: "IMG_2041" tells nobody anything ----
+    private bool _asked;
+    private BitmapSource? _thumb;
+    public bool IsPhoto => file is { Kind: "photo" };
+    public double IconWidth => owner.HasPhotos ? 66 : 28;
+    /// <summary>Asked for by the row when it is seen, so of a hundred thousand photos only those on the screen are read.</summary>
+    public BitmapSource? Thumb
+    {
+        get { if (!_asked && owner.Draws(file)) { _asked = true; owner.Draw(this); } return _thumb; }
+        internal set { _thumb = value; Raise(); }
+    }
+    internal void Forget() => (_asked, _thumb) = (false, null);
     public string Size { get; } = ValueFormatter.Bytes(folder?.Size ?? file!.Size, C);
     /// <summary>When it was deleted, if anybody knows, otherwise when it was last changed.</summary>
     /// <remarks>In the order of the last change the list would look unsorted next to dates of deletion.</remarks>
@@ -60,7 +74,7 @@ public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewMode
         get => file is not null ? owner.IsSelected(file) : owner.SelectedIn(folder!);
         set { owner.Select(folder?.Files ?? [file!], value == true); Raise(); }
     }
-    public void Refresh() => Raise(nameof(Selected));
+    public void Refresh() { Raise(nameof(Selected)); Raise(nameof(Thumb)); }
 }
 
 /// <summary>Finds deleted files and saves them to another drive. The searched drive is only read.</summary>
@@ -95,7 +109,7 @@ public sealed class RecoveryViewModel : PageViewModel
     private LostRow? _current;
     private List<LostRow> _rows = [];
     private string _filter = "", _status = "", _outcome = "", _text = "", _savedTo = "";
-    private bool _content, _lost, _saving;
+    private bool _lost, _saving;
     private int _kind, _matches, _previewNumber, _filterNumber;
     private string _path = "";
     /// <summary>The way that led here; one step can go several folders deep.</summary>
@@ -105,6 +119,7 @@ public sealed class RecoveryViewModel : PageViewModel
 
     public RecoveryViewModel(MainViewModel main) : base(main)
     {
+        DeeperCommand = new RelayCommand(() => _ = ScanAsync(thorough: true), () => !Running && CanDeepen);
         StartCommand = new RelayCommand(() => _ = ScanAsync(), () => !Running && Drive is not null && Drive.Chance is not ("locked" or "lostlocked") && (Elevated || Drive.Chance == "image"));
         CopyCommand = new RelayCommand(ChooseAndCopy, () => !Running && CanCopy);
         OpenImageCommand = new RelayCommand(() =>
@@ -124,6 +139,22 @@ public sealed class RecoveryViewModel : PageViewModel
     }
 
     public RelayCommand StartCommand { get; }
+    /// <summary>
+    /// The thorough search is no question at the beginning: nobody knows then whether he needs it. It is offered with the result.
+    /// </summary>
+    public RelayCommand DeeperCommand { get; }
+    private bool _deep;
+    private string _searched = "";
+    public bool CanDeepen => _result is { } r && (!_deep || r.Share < 1);
+    /// <summary>Not one file that could be saved; what the filters hide is a different matter.</summary>
+    public bool NoneFound => _result is { } r && r.Files.All(f => f.State == LostState.Lost);
+    /// <summary>The long search is worth recommending: the drive does not erase deleted files by itself.</summary>
+    public bool DeeperHelps => NoneFound && CanDeepen && _result!.Trim != true;
+    public bool DeeperAbove => CanDeepen && !DeeperHelps;
+    public string NoneText => !NoneFound ? "" : DeeperHelps ? Loc.T("rec.deeper.text") : Loc.T(CanDeepen ? "rec.none.ssd" : "rec.none.deep") + " " + Loc.T("rec.none.elsewhere");
+    /// <summary>As long as the files are not back, also during a search of hours. The copy in a file may be used as one likes.</summary>
+    public bool ShowRule => (Setup || Running && !_saving) && Drive?.Chance != "image";
+    public string SavedTo => _savedTo;
     public RelayCommand CopyCommand { get; }
     public RelayCommand OpenImageCommand { get; }
     /// <summary>Only where it is the better way: reading a sound drive twice would be a waste.</summary>
@@ -143,7 +174,7 @@ public sealed class RecoveryViewModel : PageViewModel
     public bool Running => _run is not null;
     public bool Setup => !HasResult && !Running;
     public bool HasResult => _result is not null;
-    public bool ShowList => HasResult;
+    public bool ShowList => _result is { Files.Count: > 0 };
     public string Status { get => _status; private set => Set(ref _status, value); }
     public string Outcome { get => _outcome; private set { if (Set(ref _outcome, value)) Raise(nameof(HasOutcome)); } }
     public bool HasOutcome => Outcome.Length > 0;
@@ -154,12 +185,11 @@ public sealed class RecoveryViewModel : PageViewModel
     public RecoveryDrive? Drive
     {
         get => _drive;
-        set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind), nameof(CanCopy) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
+        set { if (value is null || !Set(ref _drive, value)) return; foreach (string p in new[] { nameof(ChanceTitle), nameof(ChanceText), nameof(ChanceKind), nameof(CanCopy), nameof(ShowRule) }) Raise(p); CommandManager.InvalidateRequerySuggested(); }
     }
     public string ChanceTitle => Drive is null ? "" : Loc.T("rec.chance." + Drive.Chance);
     public string ChanceText => Drive is null ? "" : (Drive.Ailing ? Loc.T("rec.ailing") + " " + (Drive.Encrypted ? Loc.T("rec.ailing.unlocked") + " " : "") : "") + Loc.T($"rec.chance.{Drive.Chance}.text") + (Drive.Chance is "hdd" or "ssd" or "unknown" && Drive.Root.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? " " + Loc.T("rec.chance.system") : "");
     public string ChanceKind => Drive?.Chance switch { "locked" or "lostlocked" => "bad", _ when Drive?.Ailing == true => "bad", "hdd" or "flash" or "lost" => "ok", "ssd" or "raw" or "gap" => "warn", _ => "info" };
-    public bool ByContent { get => _content; set => Set(ref _content, value); }
 
     private IReadOnlyList<Draft> _drafts = [];
     public RelayCommand SaveDraftsCommand { get; }
@@ -186,6 +216,7 @@ public sealed class RecoveryViewModel : PageViewModel
         int done = await Task.Run(() => Drafts.Save(drafts, folder));
         _savedTo = folder;
         Outcome = Loc.F("rec.drafts.saved", done, drafts.Count);
+        Raise(nameof(SavedTo));
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -312,14 +343,15 @@ public sealed class RecoveryViewModel : PageViewModel
 
     /// <summary>A made-up result, for design checks.</summary>
     /// <param name="files">Instead of the few usual ones, for measurements.</param>
-    internal async Task ShowListAsync(string order, List<LostFile>? files = null)
+    internal async Task ShowListAsync(string order, List<LostFile>? files = null, long unreadable = 0)
     {
+        if (order is "empty" or "trimmed") files = [];
         var now = DateTime.UtcNow;
         LostFile F(string name, string folder, long kb, double days, DeletionTime known, LostState state, double age) => new()
         { Name = name, Folder = folder, Size = kb * 1024, Source = LostSource.FileTable, DeletedUtc = now.AddDays(-days), DeletionKnown = known, ModifiedUtc = now.AddDays(-days - age), State = state };
         _result = new(files ?? [F("IMG_2041.jpg", "Photos\\Summer", 4210, 0.004, DeletionTime.Minute, LostState.Whole, 160), F("IMG_2042.jpg", "Photos\\Summer", 3980, 0.0045, DeletionTime.Minute, LostState.Whole, 160),
             F("Report 2026.docx", "Documents\\Work", 312, 0.02, DeletionTime.Minute, LostState.Whole, 3), F("budget.xlsx", "Documents", 88, 2, DeletionTime.Day, LostState.Likely, 40),
-            F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], false, true, 0, 0);
+            F("birthday.mp4", "Video", 812_400, 9, DeletionTime.Day, LostState.Damaged, 300), F("notes.txt", "Documents", 6, 31, DeletionTime.NotBefore, LostState.Likely, 500), F("song.mp3", "Music\\Old", 7120, 64, DeletionTime.NotBefore, LostState.Whole, 900)], order == "trimmed", order != "trimmed", 0, unreadable);
         OfferOrders();
         await CountKindsAsync();
         _order = Math.Max(0, OrderChoices.ToList().FindIndex(o => o.Key == order));
@@ -338,10 +370,24 @@ public sealed class RecoveryViewModel : PageViewModel
     }
 
     /// <param name="image">Image file of a volume instead of the chosen drive (tests).</param>
-    internal async Task ScanAsync(string? image = null)
+    /// <param name="thorough">After a quick search. Its finds stay until there are new ones: who cancels after an hour must not stand there with nothing.</param>
+    internal async Task ScanAsync(string? image = null, bool thorough = false)
     {
-        if (Running || image is null && Drive is null) return;
+        if (Running || image is null && Drive is null && !(thorough && _searched.Length > 0)) return;
+        string root = image ?? (thorough && _searched.Length > 0 ? _searched : Drive!.Root);
+        var (before, finds, deepBefore) = thorough ? (_recovery, _result, _deep) : (null, null, false);
+        if (finds is not null) _recovery = null; // not closed yet
         Reset();
+        _searched = root;
+        async Task BackAsync(string why)
+        {
+            if (finds is null) { Status = why; return; }
+            (_recovery, _result, _deep) = (before, finds, deepBefore);
+            foreach (var f in finds.Files) if (f.Chosen) { _chosen++; _chosenBytes += f.Size; }
+            Outcome = why;
+            await CountKindsAsync();
+            await FilterAsync();
+        }
         using var source = new CancellationTokenSource();
         using var finish = new CancellationTokenSource();
         (_run, _finish, _sweeping, Left) = (source, finish, false, "");
@@ -349,8 +395,8 @@ public sealed class RecoveryViewModel : PageViewModel
         Percent = 0;
         Status = Loc.T("rec.step.table");
         Changed();
-        var recovery = new FileRecovery(image ?? Drive!.Root);
-        var options = new RecoveryOptions { ByContent = ByContent };
+        var recovery = new FileRecovery(root);
+        var options = new RecoveryOptions { ByContent = thorough };
         // Handled on this thread in order; steps are weighted by how long they usually take.
         bool deep = options.ByContent;
         var progress = new Progress<RecoveryProgress>(p =>
@@ -374,15 +420,17 @@ public sealed class RecoveryViewModel : PageViewModel
             await Task.Run(() => found.Files.Sort((a, b) => a.State != b.State ? a.State.CompareTo(b.State) : Nullable.Compare(b.DeletedUtc ?? b.ModifiedUtc, a.DeletedUtc ?? a.ModifiedUtc)));
             _result = found;
             _recovery = recovery;
+            _deep = deep;
+            before?.Dispose();
             Status = "";
             OfferOrders();
             await CountKindsAsync();
             await FilterAsync();
         }
-        catch (OperationCanceledException) { recovery.Dispose(); Status = Loc.T("rec.stopped"); }
-        catch (DriveGoneException) { recovery.Dispose(); Status = Loc.T("rec.gone"); }
-        catch (LockedVolumeException) { recovery.Dispose(); Status = Loc.T("rec.chance.locked.text"); }
-        catch (Exception ex) { recovery.Dispose(); Status = Loc.F("rec.failed", ex.Message); }
+        catch (OperationCanceledException) { recovery.Dispose(); await BackAsync(finds is null ? Loc.T("rec.stopped") : ""); }
+        catch (DriveGoneException) { recovery.Dispose(); await BackAsync(Loc.T("rec.gone")); }
+        catch (LockedVolumeException) { recovery.Dispose(); await BackAsync(Loc.T("rec.chance.locked.text")); }
+        catch (Exception ex) { recovery.Dispose(); await BackAsync(Loc.F("rec.failed", ex.Message)); }
         finally { (_run, _finish, _sweeping, Left) = (null, null, false, ""); Changed(); }
     }
 
@@ -391,8 +439,12 @@ public sealed class RecoveryViewModel : PageViewModel
         _recovery?.Dispose();
         _recovery = null;
         _result = null;
+        _deep = false;
         (_chosen, _chosenBytes) = (0, 0);
         _rows = [];
+        foreach (var row in _wanted) row.Forget();
+        _wanted.Clear();
+        _drawn.Clear();
         Shown = [];
         _path = "";
         _above.Clear();
@@ -450,7 +502,7 @@ public sealed class RecoveryViewModel : PageViewModel
         {
             if (_result is null) return "";
             int listed = _result.Files.Count(f => f.State == LostState.Lost), lost = listed + _result.LostUnlisted;
-            string s = Loc.F("rec.summary", (_result.Files.Count - listed).ToString("N0", C), lost.ToString("N0", C));
+            string s = NoneFound && lost == 0 ? "" : Loc.F("rec.summary", (_result.Files.Count - listed).ToString("N0", C), lost.ToString("N0", C));
             if (_result.Hidden > 0) s += " " + Loc.F("rec.summary.hidden", _result.Hidden.ToString("N0", C));
             if (_result.BadBytes > 0) s += " " + Loc.T("rec.summary.bad");
             if (_result.Share < 1) s += " " + Loc.F("rec.summary.share", (_result.Share * 100).ToString("0", C));
@@ -458,16 +510,16 @@ public sealed class RecoveryViewModel : PageViewModel
             if (_result.BrokenFolders > 0) s += " " + Loc.T("rec.summary.folders");
             if (_result.FilmsLeft > 0) s += " " + Loc.F("rec.summary.films", _result.FilmsLeft.ToString("N0", C));
             if (_result.BrokenRecords > 0) s += " " + Loc.F("rec.summary.broken", _result.BrokenRecords.ToString("N0", C));
-            return s;
+            return s.TrimStart();
         }
     }
     public string Limit => _matches > MostRows ? Loc.F("rec.limit", MostRows.ToString("N0", C), _matches.ToString("N0", C)) : "";
-    public bool Nothing => HasResult && _matches == 0;
+    public bool Nothing => ShowList && !NoneFound && _matches == 0;
 
     /// <summary>Without words to look for the result is shown folder by folder, otherwise as one list.</summary>
-    private bool Browsing => string.IsNullOrWhiteSpace(FilterText) && OrderKey.Length == 0;
+    internal bool Browsing => string.IsNullOrWhiteSpace(FilterText) && OrderKey.Length == 0;
     public bool CanGoUp => HasResult && Browsing && _path.Length > 0;
-    public string PathText => !HasResult ? "" : !Browsing ? Loc.F("rec.path.search", _matches.ToString("N0", C)) : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? Loc.T("rec.path.top") : "\\" + _path;
+    public string PathText => !HasResult ? "" : !Browsing ? Loc.F("rec.path.search", _matches.ToString("N0", C)) : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? "" : "\\" + _path;
     private void Go(string path) { _path = path; _ = FilterAsync(); }
 
     private async Task FilterAsync()
@@ -488,9 +540,44 @@ public sealed class RecoveryViewModel : PageViewModel
         Shown = shown;
         _matches = folders.Count + files.Count;
         _rows = folders.Select(g => new LostRow(null, g, this)).Concat(files.Select(f => new LostRow(f, null, this))).Take(MostRows).ToList();
+        HasPhotos = _rows.Any(r => r.IsPhoto);
         foreach (string p in new[] { nameof(Rows), nameof(Limit), nameof(Nothing), nameof(PathText), nameof(CanGoUp) }) Raise(p);
         CommandManager.InvalidateRequerySuggested();
         Current = _rows.FirstOrDefault();
+    }
+
+    // ---- small pictures in the list ----
+    /// <summary>As many wait at most; whoever leafs on does not want what he has passed. And so many stay in memory.</summary>
+    private const int MostWaiting = 60, MostDrawn = 400;
+    private readonly List<LostRow> _wanted = [];
+    private readonly Queue<LostRow> _drawn = new();
+    private bool _drawing;
+    public bool HasPhotos { get; private set; }
+    /// <summary>Every look at a failing drive may be its last, and it belongs to the files that are saved.</summary>
+    internal bool Draws(LostFile? f) => f is { Kind: "photo", State: not LostState.Lost, Size: < 40 << 20 } && !Running && _result is { BadBytes: 0 } && Drive?.Ailing != true;
+    internal void Draw(LostRow row) { _wanted.Add(row); if (!_drawing) _ = DrawAsync(); }
+    private async Task DrawAsync()
+    {
+        _drawing = true;
+        try
+        {
+            await Task.Delay(80); // leafing fast
+            while (_wanted.Count > 0)
+            {
+                int passed = Running ? _wanted.Count : Math.Max(0, _wanted.Count - MostWaiting);
+                foreach (var gone in _wanted[..passed]) gone.Forget();
+                _wanted.RemoveRange(0, passed);
+                if (_wanted.Count == 0) break;
+                var row = _wanted[0];
+                _wanted.RemoveAt(0);
+                var (picture, note) = await Task.Run(() => Load(row.File!, 132));
+                if (picture is null || note.Length > 0) continue; // the little picture inside a file looks fine although the file is damaged
+                row.Thumb = picture;
+                _drawn.Enqueue(row);
+                if (_drawn.Count > MostDrawn) _drawn.Dequeue().Forget();
+            }
+        }
+        finally { _drawing = false; }
     }
 
     public bool IsSelected(LostFile f) => f.Chosen;
@@ -581,7 +668,7 @@ public sealed class RecoveryViewModel : PageViewModel
 
     internal static BitmapSource Decode(Stream from) => Decode(from, out _);
 
-    private static BitmapSource Decode(Stream from, out bool told)
+    private static BitmapSource Decode(Stream from, out bool told, int wide = 640)
     {
         int held = Held(from);
         told = held != 0;
@@ -589,14 +676,14 @@ public sealed class RecoveryViewModel : PageViewModel
         image.BeginInit();
         image.Rotation = Turn(held);
         image.CacheOption = BitmapCacheOption.OnLoad;
-        image.DecodePixelWidth = 640;
+        image.DecodePixelWidth = wide;
         image.StreamSource = from;
         image.EndInit();
         image.Freeze();
         return image;
     }
 
-    internal static (BitmapSource? Picture, string Text) Load(LostFile file)
+    internal static (BitmapSource? Picture, string Text) Load(LostFile file, int wide = 640)
     {
         try
         {
@@ -606,7 +693,7 @@ public sealed class RecoveryViewModel : PageViewModel
                 var copy = new MemoryStream();
                 from.CopyTo(copy);
                 copy.Position = 0;
-                try { return (Decode(copy), ""); }
+                try { return (Decode(copy, out _, wide), ""); }
                 catch (Exception) when (file.Extension is "heic" or "heif" or "hif" or "avif")
                 {
                     // Windows needs an extension for these, and without it an empty place looks as if the photo were lost.
@@ -693,7 +780,7 @@ public sealed class RecoveryViewModel : PageViewModel
             foreach (var row in _rows) row.Refresh();
         }
         catch (Exception ex) { Outcome = Loc.F("rec.failed", ex.Message); }
-        finally { _run = null; _saving = false; Status = Left = ""; Changed(); }
+        finally { _run = null; _saving = false; Status = Left = ""; Changed(); foreach (var row in _rows) row.Refresh(); }
     }
 
     /// <summary>Selects everything that can be saved (tests).</summary>

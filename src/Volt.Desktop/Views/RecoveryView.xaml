@@ -25,10 +25,21 @@
         </Style>
     </Grid.Style>
     <DockPanel Margin="{StaticResource PageMargin}">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,10,8">
-            <Button DockPanel.Dock="Right" Content="{i:T rec.again}" Command="{Binding AgainCommand}" VerticalAlignment="Center" Visibility="{Binding HasResult, Converter={StaticResource Visible}}"/>
+        <c:SideBySide DockPanel.Dock="Top" Margin="0,0,10,8" MinTextWidth="150">
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                <Button Content="{i:T rec.deeper}" ToolTip="{i:T rec.deeper.text}" Command="{Binding DeeperCommand}" Margin="0,0,8,0" Visibility="{Binding DeeperAbove, Converter={StaticResource Visible}}"/>
+                <Button Content="{i:T rec.again}" Command="{Binding AgainCommand}" Visibility="{Binding HasResult, Converter={StaticResource Visible}}"/>
+            </WrapPanel>
             <TextBlock Text="{i:T nav.recovery}" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
-        </DockPanel>
+        </c:SideBySide>
+
+        <!-- First of all, and as long as the files are not back: every minute of work on that drive may cost them. -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource WarnBgBrush}" CornerRadius="8" Padding="14,10" Margin="0,0,10,10" Visibility="{Binding ShowRule, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource WarningBrush}" Margin="0,2,12,0"/>
+                <TextBlock Text="{i:T rec.rule}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+            </DockPanel>
+        </Border>
 
         <!-- 1. Where -->
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,16" Margin="0,0,10,12" Visibility="{Binding Setup, Converter={StaticResource Visible}}">
@@ -39,19 +50,12 @@
                     <c:Pill Text="{Binding ChanceTitle}" Kind="{Binding ChanceKind}" HorizontalAlignment="Left"/>
                     <TextBlock Text="{Binding ChanceText}" Style="{StaticResource Body}" Margin="0,8,0,0" MaxWidth="820" HorizontalAlignment="Left"/>
                 </StackPanel>
-                <CheckBox IsChecked="{Binding ByContent}" Margin="0,14,0,0" AutomationProperties.Name="{i:T rec.byContent}">
-                    <StackPanel>
-                        <TextBlock Text="{i:T rec.byContent}"/>
-                        <TextBlock Text="{i:T rec.byContent.text}" Style="{StaticResource Muted}" FontSize="12"/>
-                    </StackPanel>
-                </CheckBox>
                 <WrapPanel Margin="0,16,0,0">
                     <Button Content="{i:T rec.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="160" Margin="0,0,10,0" Visibility="{Binding Elevated, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,10,0" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T rec.image.copy}" ToolTip="{i:T rec.image.copy.hint}" Command="{Binding CopyCommand}" Margin="0,0,10,0" Visibility="{Binding CanCopy, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T rec.image.open}" Command="{Binding OpenImageCommand}"/>
                 </WrapPanel>
-                <TextBlock Text="{i:T rec.rule}" Style="{StaticResource Muted}" Margin="0,14,0,0"/>
             </StackPanel>
         </Border>
 
@@ -69,32 +73,40 @@
 
         <!-- Progress of searching and saving -->
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="20,14" Margin="0,0,10,12" Visibility="{Binding Running, Converter={StaticResource Visible}}">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Content="{Binding StopText}" Command="{Binding StopCommand}" MinWidth="110" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                <Button DockPanel.Dock="Right" Content="{i:T rec.finish}" ToolTip="{i:T rec.finish.hint}" Style="{DynamicResource AccentButtonStyle}" Command="{Binding FinishCommand}" Margin="16,0,0,0" VerticalAlignment="Center"
-                        Visibility="{Binding CanFinish, Converter={StaticResource Visible}}"/>
-                <StackPanel>
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Left}" Style="{StaticResource Muted}" Margin="12,0,0,0"/>
-                        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                    </DockPanel>
-                    <ProgressBar Height="6" Margin="0,8,0,0" Maximum="100" Value="{Binding Percent, Mode=OneWay}"/>
-                </StackPanel>
-            </DockPanel>
+            <StackPanel>
+                <c:SideBySide MinTextWidth="300">
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <Button Content="{i:T rec.finish}" ToolTip="{i:T rec.finish.hint}" Style="{DynamicResource AccentButtonStyle}" Command="{Binding FinishCommand}" Margin="0,0,8,0" Visibility="{Binding CanFinish, Converter={StaticResource Visible}}"/>
+                        <Button Content="{Binding StopText}" Command="{Binding StopCommand}" MinWidth="110"/>
+                    </WrapPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Left}" Style="{StaticResource Muted}" Visibility="{Binding Left, Converter={StaticResource Visible}}"/>
+                    </StackPanel>
+                </c:SideBySide>
+                <ProgressBar Height="6" Margin="0,10,0,0" Maximum="100" Value="{Binding Percent, Mode=OneWay}"/>
+            </StackPanel>
         </Border>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" Style="{StaticResource Body}" Margin="2,0,10,8" Visibility="{Binding Setup, Converter={StaticResource Visible}}"/>
 
         <!-- Result of saving -->
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="18,12" Margin="0,0,10,12" Visibility="{Binding HasOutcome, Converter={StaticResource Visible}}">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="{i:T rec.open}" Command="{Binding OpenCommand}" VerticalAlignment="Center" Margin="14,0,0,0"/>
-                <TextBlock Text="{Binding Outcome}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" Content="{i:T rec.open}" Command="{Binding OpenCommand}" VerticalAlignment="Center" Margin="14,0,0,0" Visibility="{Binding SavedTo, Converter={StaticResource Visible}}"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Outcome}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                    <TextBlock Text="{Binding SavedTo}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding SavedTo, Converter={StaticResource Visible}}"/>
+                </StackPanel>
             </DockPanel>
         </Border>
 
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" Style="{StaticResource Body}" Margin="2,0,10,10" Visibility="{Binding Summary, Converter={StaticResource Visible}}"/>
+        <c:EmptyState DockPanel.Dock="Top" Glyph="&#xE721;" Title="{i:T rec.none}" Text="{Binding NoneText}" Visibility="{Binding NoneFound, Converter={StaticResource Visible}}">
+            <Button Content="{i:T rec.deeper}" Command="{Binding DeeperCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="160" HorizontalAlignment="Left" Visibility="{Binding DeeperHelps, Converter={StaticResource Visible}}"/>
+        </c:EmptyState>
+
         <!-- 2. What was found -->
         <DockPanel Visibility="{Binding ShowList, Converter={StaticResource Visible}}" Margin="0,0,10,0">
-            <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" Style="{StaticResource Body}" Margin="2,0,0,10"/>
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                 <Grid Width="280" Margin="0,0,10,6">
                     <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged, Delay=250}" AutomationProperties.Name="{i:T rec.find}"/>
@@ -104,7 +116,7 @@
                 <ComboBox ItemsSource="{Binding OrderChoices}" DisplayMemberPath="Title" SelectedIndex="{Binding Order}" MinWidth="180" Margin="0,0,14,6" AutomationProperties.Name="{i:T rec.order}"/>
                 <CheckBox Content="{i:T rec.showLost}" IsChecked="{Binding ShowLost}" VerticalAlignment="Center" Margin="0,0,0,6"/>
             </WrapPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding PathText, Converter={StaticResource Visible}}">
                 <Button DockPanel.Dock="Left" Command="{Binding UpCommand}" Style="{StaticResource Chip}" Margin="0,0,10,0" ToolTip="Backspace" Visibility="{Binding CanGoUp, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T rec.up}">
                     <TextBlock><Run Text="&#xE72B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"/><Run Text="  "/><Run Text="{i:T rec.up}"/></TextBlock>
                 </Button>
@@ -141,8 +153,14 @@
                         <DataTemplate>
                             <DockPanel>
                                 <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Selected}" MinWidth="0" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.Name="{Binding Name}"/>
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                <Grid DockPanel.Dock="Right" Width="150" Margin="10,0,0,0">
+                                <Grid DockPanel.Dock="Left" Width="{Binding IconWidth}">
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" VerticalAlignment="Center"/>
+                                    <!-- The room is there from the beginning: a list that grows while the pictures arrive runs away below the mouse. -->
+                                    <Border Width="58" Height="44" HorizontalAlignment="Left" ClipToBounds="True" Visibility="{Binding IsPhoto, Converter={StaticResource Visible}}">
+                                        <Image Source="{Binding Thumb}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </Grid>
+                                <Grid DockPanel.Dock="Right" Width="124" Margin="10,0,0,0">
                                     <c:Pill Text="{Binding State}" Kind="{Binding StateKind}" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{Binding State, Converter={StaticResource Visible}}"/>
                                     <Button Content="{i:T rec.enter}" Style="{StaticResource Chip}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0" CommandParameter="{Binding}" Visibility="{Binding IsFolder, Converter={StaticResource Visible}}"
                                             Command="{Binding DataContext.EnterCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
@@ -153,7 +171,7 @@
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                                    <TextBlock Text="{Binding Place}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" ToolTip="{Binding Place}"/>
+                                    <TextBlock Text="{Binding Place}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" ToolTip="{Binding Place}" Visibility="{Binding Place, Converter={StaticResource Visible}}"/>
                                 </StackPanel>
                             </DockPanel>
                         </DataTemplate>
