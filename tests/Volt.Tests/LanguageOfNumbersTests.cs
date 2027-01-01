@@ -88,6 +88,7 @@ public partial class LanguageOfNumbersTests
             "DriveLinks.cs", // SATA 1.5 Gbit/s is a name
             "ExtendedInventory.cs", "InventoryService.cs", // stored dates; the page shows them with ArgText.Date
             "FileRecovery.cs", // names of files that were found
+            "LostDays.cs", // the key under which a day is kept
         ];
         var wrong = new List<string>();
         foreach (string file in Directory.EnumerateFiles(Path.Combine(Root(), "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal)))
