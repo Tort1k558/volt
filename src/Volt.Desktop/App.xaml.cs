@@ -475,6 +475,20 @@ if (!reportOnly)
                             else _main.Trouble.ShowSleep(new() { AfterMinutes = 15, KeptBy = [], LossPerHour = 4.1, WakerKind = "timer", WakerName = @"Microsoft\Windows\UpdateOrchestrator\Reboot", WakerTimes = 5, WakerLastUtc = DateTime.UtcNow.AddHours(-9), LastWakeUtc = DateTime.UtcNow.AddHours(-2) });
                         }
                         if (p == "overview" && e.Args.Contains("--snapshot-monitor")) { await Task.Delay(1500); _main.Trouble.ShowSound(new("monitor", Output: "Speakers (Example Audio)", Default: "Example 27Q (HDMI)") { SwitchedOff = "Headphones (Example Audio)" }); }
+                        // "--snapshot-netcase=clock|late|hosts|address": the answer about the internet for a made-up line.
+                        if (p == "overview" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-netcase=", StringComparison.Ordinal))?[19..] is { } line)
+                        {
+                            await Task.Delay(1500);
+                            static Volt.Core.Analysis.NetworkPath Way(double ms, int late) => Volt.Core.Analysis.NetworkPath.Of([.. Enumerable.Repeat(ms, 80 - late), .. Enumerable.Repeat(ms + 260, late)], 80);
+                            var calm = new Volt.Core.Analysis.NetworkState(true, false, Way(1.2, 0), Way(21, 0), "", double.NaN, 25, 0.2, 0.1, "");
+                            _main.Trouble.ShowNetwork(line switch
+                            {
+                                "clock" => calm with { ClockOff = TimeSpan.FromDays(-3652) },
+                                "late" => calm with { Outside = Way(24, 14), UpMbit = 2.6, Program = "cloud-backup" },
+                                "address" => calm with { Connected = false, NoAddress = true },
+                                _ => calm with { Hosts = ["www.example.com", "store.example.net"], Blocked = ["example-launcher"] },
+                            });
+                        }
                         // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
                         if (p == "overview" && e.Args.Contains("--snapshot-trouble")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("game", "")); await Task.Delay(1500); }
                         // "--snapshot-many": sixty recordings of four games.

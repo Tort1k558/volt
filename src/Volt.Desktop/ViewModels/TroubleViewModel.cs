@@ -208,9 +208,10 @@ public sealed class TroubleViewModel : ObservableObject
         return AskAsync(_ => Task.Run(() => SoundReport.Judge(Volt.Windows.Audio.SoundCheck.Look(TimeSpan.FromSeconds(3)))), ShowSound, "trouble.nosound.failed");
     }
 
-    private static TroubleAction Open(string key, string page, bool main) => new(Loc.T(key), new(() =>
+    /// <param name="change">A file of Windows that only administrators may change: Windows asks.</param>
+    private static TroubleAction Open(string key, string page, bool main, string? change = null) => new(Loc.T(key), new(() =>
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); } catch (Exception) { /* the page is missing in this Windows */ }
+        try { System.Diagnostics.Process.Start(change is null ? new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true } : new System.Diagnostics.ProcessStartInfo(page, $"\"{change}\"") { UseShellExecute = true, Verb = "runas" }); } catch (Exception) { /* the page is missing in this Windows */ }
     }), main);
 
     private TroubleAction Microphone => new(Loc.T("trouble.mic.check"), new(() => _ = MicrophoneAsync()), false);
@@ -293,12 +294,27 @@ public sealed class TroubleViewModel : ObservableObject
         // A connection set up by hand without any name server is not one whose server is silent.
         string words = key == "dnsDead" && s.NameServer.Length == 0 ? "dnsNone" : key;
         string text = Loc.F($"trouble.net.{words}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c), s.DeadProxy, s.NameServer);
-        Show(Loc.F("trouble.net." + words, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy, s.NameServer), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
+        if (key is "maybeBusy" && program.Length > 0) text += " " + program.Trim();
+        // The line is fine, so what somebody misses is a single site or program, and that can be kept away by this PC itself.
+        var notes = new List<string>();
+        var more = new List<TroubleAction>();
+        static string Some(IReadOnlyList<string> all) => string.Join(", ", all.Take(3)) + (all.Count > 3 ? " +" + (all.Count - 3) : "");
+        if (key is "fine" or "far" or "unknown")
+        {
+            if (s.Hosts.Count > 0) { notes.Add(Loc.F("trouble.net.note.hosts", Some(s.Hosts))); more.Add(Open("trouble.net.hosts.open", "notepad.exe", false, Volt.Windows.Network.LocalBlocks.HostsFile)); }
+            if (s.Blocked.Count > 0) { notes.Add(Loc.F("trouble.net.note.firewall", Some([.. s.Blocked.Select(b => FreezeReport.Friendly(b + ".exe"))]))); more.Add(Open("trouble.net.firewall.open", "wf.msc", false)); }
+        }
+        string off = s.ClockOff is { } o ? Loc.F(o > TimeSpan.Zero ? "trouble.net.clock.ahead" : "trouble.net.clock.behind", Math.Round(o.Duration().TotalDays).ToString("0", c)) : "";
+        if (key == "clock") text = off + " " + text;
+        Show(Loc.F("trouble.net." + words, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy, s.NameServer, s.CardOff), string.Join("\n", [text, .. notes]) + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
             key == "portal" ? [Open("trouble.net.portal.action", "http://www.msftconnecttest.com/redirect", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
                 : key == "dnsDead" ? [Open("trouble.net.dns.settings", "ms-settings:network-status", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
                 : key is "proxyHere" or "proxyAway"
                 ? [Open("trouble.net.proxy.settings", "ms-settings:network-proxy", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
-                : [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true)]);
+                : key is "clock" ? [Open("trouble.net.clock.settings", "ms-settings:dateandtime", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : key is "cardOff" ? [Open("trouble.net.cards", "ncpa.cpl", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : key is "addressSet" ? [Open("trouble.net.dns.settings", "ms-settings:network-status", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true), .. more]);
     }
 
     private Task GameAsync()

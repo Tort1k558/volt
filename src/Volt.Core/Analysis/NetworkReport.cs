@@ -41,9 +41,22 @@ public sealed record NetworkState(bool Connected, bool Wireless, NetworkPath Rou
     public bool NamesElsewhere { get; init; }
     /// <summary>This PC has an address of the newer kind, and nothing can be reached with it.</summary>
     public bool DeadSix { get; init; }
+    /// <summary>Not connected, and this network card is switched off in Windows; "" when none is.</summary>
+    public string CardOff { get; init; } = "";
+    /// <summary>The cable or the Wi-Fi is connected, but the PC has no address that leads anywhere.</summary>
+    public bool NoAddress { get; init; }
+    /// <summary>Somebody has entered the address by hand.</summary>
+    public bool ByHand { get; init; }
+    /// <summary>How far the clock of this PC is ahead of the internet; null when unknown.</summary>
+    public TimeSpan? ClockOff { get; init; }
+    /// <summary>Whether any page arrived from Microsoft; null = not asked. Through a tunnel it takes the same way as everything else.</summary>
+    public bool? Page { get; init; }
+    /// <summary>Sites the hosts file of this PC leads elsewhere, and programs the firewall of Windows keeps offline.</summary>
+    public IReadOnlyList<string> Hosts { get; init; } = [];
+    public IReadOnlyList<string> Blocked { get; init; } = [];
 }
 
-/// <param name="Key">offline, portal, dnsDead, tunnelDead, ipv6, noRouter, noInternet, proxyHere, proxyAway, homeWifi, homeCable, busy, provider, tunnel, dns, slowCable, slowSet, far, unknown or fine.</param>
+/// <param name="Key">offline, cardOff, noAddress, addressSet, clock, maybeBusy, somewhere, portal, dnsDead, tunnelDead, ipv6, noRouter, noInternet, proxyHere, proxyAway, homeWifi, homeCable, busy, provider, tunnel, dns, slowCable, slowSet, far, unknown or fine.</param>
 public sealed record NetworkVerdict(string Key);
 
 /// <summary>Names the first part of the way where the delay begins: at home, own traffic, the provider or a VPN.</summary>
@@ -52,11 +65,17 @@ public static class NetworkReport
     public const double TunnelCost = 30, SlowNames = 500, Far = 100;
     /// <summary>Enough traffic to fill an ordinary line; sending fills it much earlier.</summary>
     public const double MuchDown = 20, MuchUp = 5;
+    /// <summary>Enough to fill a slow line (ADSL, mobile), but nobody knows whether this is one.</summary>
+    public const double SomeDown = 5, SomeUp = 1.5;
+    /// <summary>From here on certificates of sites are refused as not yet or no longer valid.</summary>
+    private static readonly TimeSpan WrongClock = TimeSpan.FromDays(1);
 
     public static NetworkVerdict Judge(NetworkState s)
     {
-        if (!s.Connected) return new("offline");
+        if (!s.Connected) return new(s.NoAddress ? s.ByHand ? "addressSet" : "noAddress" : s.CardOff.Length > 0 ? "cardOff" : "offline");
         if (s.Portal) return new("portal");
+        // Before everything that is asked encrypted: with a wrong date those answers are refused on this very PC.
+        if (s.ClockOff is { } off && off.Duration() >= WrongClock) return new("clock");
         // Certain only because somebody else did answer: then the line is good and one server is not.
         bool names = double.IsFinite(s.NameMs), dead = !names && s.NamesElsewhere && s.Tunnel.Length == 0;
         string proxy = s.DeadProxy.Length == 0 ? "" : s.ProxyHere ? "proxyHere" : "proxyAway";
@@ -65,15 +84,24 @@ public static class NetworkReport
             // Some networks swallow pings although everything works. Names prove that only without a tunnel, which may answer them itself.
             if (double.IsFinite(s.ThroughTunnel) || s.Tunnel.Length == 0 && (names || dead || s.Reaches))
                 return new(dead ? "dnsDead" : proxy.Length > 0 ? proxy : !names && s.Tunnel.Length == 0 ? "dns" : s.DeadSix ? "ipv6" : "unknown");
-            return new(s.Router.Answers ? "noInternet" : "noRouter");
+            return new(s.Router.Answers ? "noInternet" : s.ByHand ? "addressSet" : "noRouter");
         }
         // The line works and no page opens: worse than any delay, and no ping shows it.
         if (dead) return new("dnsDead");
-        if (s.Tunnel.Length > 0 && !names && !double.IsFinite(s.ThroughTunnel)) return new("tunnelDead");
+        // Names may still be answered by the router at home, beside the tunnel. That no page comes either settles it.
+        if (s.Tunnel.Length > 0 && !double.IsFinite(s.ThroughTunnel) && (!names || s.Page == false)) return new("tunnelDead");
         if (proxy.Length > 0) return new(proxy);
+        bool much = s.DownMbit >= MuchDown || s.UpMbit >= MuchUp, some = s.DownMbit >= SomeDown || s.UpMbit >= SomeUp;
         if (s.Outside.Unsteady)
+        {
+            // Own traffic first, also when the way to the router is late: a full Wi-Fi looks like a bad one, and a pause tells them apart.
+            if (much) return new("busy");
             // Many routers answer pings late although they pass everything on at once. Only together with a bad way outside it counts.
-            return new(s.Router.Unsteady ? s.Wireless ? "homeWifi" : "homeCable" : s.DownMbit >= MuchDown || s.UpMbit >= MuchUp ? "busy" : "provider");
+            if (s.Router.Unsteady) return new(s.Wireless ? "homeWifi" : "homeCable");
+            return new(some ? "maybeBusy" : s.Router.Answers ? "provider" : "somewhere");
+        }
+        // A line that is full all the time is late all the time, and evenly.
+        if (much && s.Outside.Median > Far) return new("busy");
         if (s.Tunnel.Length > 0 && s.ThroughTunnel - s.Outside.Median >= TunnelCost) return new("tunnel");
         if (!double.IsFinite(s.NameMs) || s.NameMs > SlowNames) return new("dns");
         if (s.DeadSix) return new("ipv6");

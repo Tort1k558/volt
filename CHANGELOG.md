@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- "Internet trouble" also recognises a wrong date, a switched-off network card, a missing or hand-entered address, a dead VPN, and sites or programs blocked on this PC; it blames the provider less readily.
+
 ## [1.0.0-beta.35] — 2027-01-02
 
 ### Added

@@ -15,7 +15,7 @@ Measured on 1 January 2027, Windows 11, three threads, 6 GB. "Cost" is the time 
 | a program that reads 3 GB | 7.7 + 37.5 s | 19 s | 13 s | named, 13 s | named, 13 s |
 | a service that needs 40 s to start | 7.4 + 19.6 s | 0 | nobody | fine | fine |
 | a service that needs 40 s to stop | shutdown 7.6 s instead of 3 s | 4.5 s | the service, 1 s | not slow | not slow |
-| a drive as slow as a hard disk | 72.8 + 120 s | 165 s | Explorer, 15 s | "Windows blames: Windows Explorer" | the drive |
+| a drive as slow as a hard disk (2 starts) | 73 and 61 + 120 s | over 150 s | Explorer, 15 and 17 s | "Windows blames: Windows Explorer" | the drive |
 
 Windows ends its count 120 s after the desktop, and the time at the sign-in screen is not part of it. The numbers of this table are the
 tests in `tests/Volt.Tests/KnownStartTests.cs`. Made up there, because this machine cannot show them: the end of an update, old blame, a slow
