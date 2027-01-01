@@ -45,6 +45,7 @@ public partial class MainWindow : Window
                 if (e.PropertyName == nameof(ViewModels.MainViewModel.SelectedAbove) && vm.SelectedAbove is { } entry) Nav.ScrollIntoView(entry);
             };
             vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModels.MainViewModel.IsRecording) && !vm.IsRecording) rest.Later(); };
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ViewModels.MainViewModel.IsRecording)) UpdateLayoutMode(); };
             rest.Later(); // started into the tray
             vm.Search.PropertyChanged += (_, e) =>
             {
@@ -127,6 +128,13 @@ public partial class MainWindow : Window
         if (list.ItemContainerGenerator.ContainerFromItem(vm.SelectedNav) is UIElement entry) entry.Focus(); else list.Focus();
     }, System.Windows.Threading.DispatcherPriority.ContextIdle);
 
+    /// <summary>
+    /// Whether "Overlay" and "Panel" can stand beside their icons, which nobody knows who opens Volt for the first time. The numbers are the
+    /// widths of the longer language: both buttons and the one for recording, the time and the marker while it records, the search.
+    /// </summary>
+    internal static bool WordsFit(double width, bool compact, bool recording) =>
+        width - (compact ? 64 : 216) - 32 >= 365 + (recording ? 90 : 0) + (width < 760 ? 44 : 238);
+
     private void UpdateLayoutMode()
     {
         if (Vm is null || Sidebar is null) return;
@@ -148,7 +156,7 @@ public partial class MainWindow : Window
         AppName.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         MenuToggle.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
         CompactLogo.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
-        OverlayLabel.Visibility = PanelLabel.Visibility = width < 1050 ? Visibility.Collapsed : Visibility.Visible;
+        OverlayLabel.Visibility = PanelLabel.Visibility = WordsFit(width, compact, Vm.IsRecording) ? Visibility.Visible : Visibility.Collapsed;
         SearchLabel.Visibility = SearchShortcut.Visibility = width < 760 ? Visibility.Collapsed : Visibility.Visible;
         SearchButton.Width = width < 760 ? 38 : 232;
     }

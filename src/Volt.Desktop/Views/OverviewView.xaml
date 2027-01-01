@@ -87,13 +87,10 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button Style="{StaticResource Chip}" Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}"
-                                    Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding AccessText}">
-                                <TextBlock TextWrapping="Wrap"><Run Text="{Binding AccessText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding AccessStepText, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
-                            </Button>
                             <Button VerticalAlignment="Bottom" Content="{Binding AllChecksText}" Command="{Binding OpenHealthCommand}" Style="{StaticResource Chip}"/>
                         </WrapPanel>
-                        <TextBlock Text="{Binding Unchecked}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding Unchecked, Converter={StaticResource Visible}}"/>
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}"><Run Text="{Binding AccessText, Mode=OneWay}"/><Run Text=" ("/><Hyperlink Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="{Binding AccessStepText}"><Run Text="{Binding AccessStepText, Mode=OneWay}"/></Hyperlink><Run Text=")"/><Run Text="{Binding AccessMore, Mode=OneWay}"/></TextBlock>
+                        <TextBlock Text="{Binding UncheckedAlone}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding UncheckedAlone, Converter={StaticResource Visible}}"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -207,19 +204,6 @@
                             Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
                 </WrapPanel>
             </Border>
-
-            <Expander Header="{Binding SourcesHeader}" Margin="0,4,12,0" Foreground="{DynamicResource TextBrush}">
-                <ItemsControl ItemsSource="{Binding Sources}" Focusable="False" Margin="8,6,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" Margin="0,3">
-                                <TextBlock Text="{Binding Symbol}" Width="20" Foreground="{DynamicResource MutedTextBrush}"/>
-                                <TextBlock Text="{Binding Text}" Style="{StaticResource Body}"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </Expander>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

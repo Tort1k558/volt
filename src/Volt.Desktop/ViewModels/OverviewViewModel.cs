@@ -65,13 +65,6 @@ public sealed class OverviewCard : ObservableObject
     public void Refresh() { Raise(nameof(Title)); Raise(nameof(Spoken)); foreach (var r in Rows) r.Refresh(); }
 }
 
-public sealed class SourceLine(string text, bool limited)
-{
-    public string Text { get; } = text;
-    public bool Limited { get; } = limited;
-    public string Symbol => Limited ? "⚠" : "✓";
-}
-
 public sealed class OverviewViewModel : PageViewModel
 {
     private ChartSeries? _cpuChart, _gpuChart, _thirdChart;
@@ -110,6 +103,11 @@ public sealed class OverviewViewModel : PageViewModel
     public string Unchecked => _left.Length > 0 ? Loc.F("home.notChecked", HealthRow.Words(_left)) : "";
     /// <summary>What missing rights or the missing driver leave out, on the button that changes it. Said twice, once here and once below, it looked like two troubles.</summary>
     public string AccessText => _rights.Length > 0 ? Loc.F("home.unread", HealthRow.Words(_rights)) : Loc.T("overview.access.title");
+    /// <summary>What follows in the same sentence: the checks nobody can turn on.</summary>
+    public string AccessMore => MoreOf(_rights.Length > 0, HealthRow.Words(_left));
+    internal static string MoreOf(bool named, string others) => others.Length == 0 ? "." : named ? $", {others}." : ". " + Loc.F("home.notChecked", others);
+    /// <summary>The same without anything that could be turned on.</summary>
+    public string UncheckedAlone => AccessLimited ? "" : Unchecked;
     public string AccessStepText => _rights.Length > 0 && Step == "driver" ? Loc.T("home.unread.how") : AccessAction;
     /// <param name="limited">The button about rights and driver is there.</param>
     internal static (string[] Rights, string[] Others) Split(IEnumerable<Volt.Windows.Inventory.HealthItem> items, bool limited)
@@ -122,7 +120,7 @@ public sealed class OverviewViewModel : PageViewModel
     public string StatusGlyph => StatusKind switch { "fine" or "partly" => "\uE73E", "attention" => "\uE7BA", "checking" => "\uE895", _ => "\uE9CE" };
     public string StatusBrush => StatusKind switch { "fine" or "partly" => "OkBrush", "attention" => "WarningBrush", _ => "MutedTextBrush" };
     public string StatusBack => StatusKind switch { "fine" or "partly" => "OkBgBrush", "attention" => "WarnBgBrush", _ => "NeutralBgBrush" };
-    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(Unchecked), nameof(AccessText), nameof(AccessStepText), nameof(AllChecksText), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
+    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(Unchecked), nameof(UncheckedAlone), nameof(AccessText), nameof(AccessMore), nameof(AccessStepText), nameof(AllChecksText), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
 
@@ -198,7 +196,6 @@ public sealed class OverviewViewModel : PageViewModel
     public override void OnShown() => LookAgain();
 
     public ObservableCollection<OverviewCard> Cards { get; } = [];
-    public ObservableCollection<SourceLine> Sources { get; } = [];
     public RelayCommand RestartElevatedCommand { get; }
 
     public bool Ready => Main.SensorsReady;
@@ -227,7 +224,6 @@ public sealed class OverviewViewModel : PageViewModel
     public ChartSeries? ThirdChart { get => _thirdChart; set => Set(ref _thirdChart, value); }
     public int CardColumns { get => _cardColumns; private set => Set(ref _cardColumns, value); }
     public int ChartColumns { get => _chartColumns; private set => Set(ref _chartColumns, value); }
-    public string SourcesHeader => Loc.F("overview.sourcesCount", Sources.Count, Sources.Count(s => s.Limited));
 
     /// <summary>Picks the number of card and chart columns for the available width.</summary>
     public void UpdateLayout(double width)
@@ -245,7 +241,6 @@ public sealed class OverviewViewModel : PageViewModel
     {
         _ = Task.Delay(4000).ContinueWith(_ => Ui(() => _ = CheckAttentionAsync()));
         BuildCards();
-        BuildSources();
         Raise(nameof(Ready));
         Raise(nameof(CollectionState));
         Raise(nameof(AccessLimited)); Raise(nameof(AccessAction)); RaiseStatus();
@@ -350,17 +345,6 @@ public sealed class OverviewViewModel : PageViewModel
 
     /// <summary>One line for a drive: what is wrong with it, otherwise its temperature.</summary>
     internal static string DriveText(bool healthy, string health, string? temperature) => healthy && temperature is not null ? temperature : health;
-
-    private void BuildSources()
-    {
-        Sources.Clear();
-        foreach (var s in Services.Hub.SourceStatuses)
-        {
-            string detail = s.DetailKey is null ? "" : Loc.Instance.Localizer.Format(s.DetailKey, s.Detail);
-            Sources.Add(new SourceLine($"{s.Name}: {detail}", s.Health != SourceHealth.Ok));
-        }
-        Raise(nameof(SourcesHeader));
-    }
 
     public override void OnTick()
     {
@@ -474,7 +458,6 @@ public sealed class OverviewViewModel : PageViewModel
         if (Main.SensorsReady)
         {
             BuildCards();
-            BuildSources();
             OnTick();
         }
         if (_checked == true && Services.Findings.Last is { } last) Show(last);
