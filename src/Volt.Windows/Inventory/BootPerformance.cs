@@ -5,7 +5,11 @@ using System.Xml.Linq;
 namespace Volt.Windows.Inventory;
 
 /// <summary>One Windows start as measured by Windows itself (Diagnostics-Performance event 100).</summary>
-public sealed record BootRecord(DateTime TimeUtc, double TotalSeconds, double MainPathSeconds, double PostBootSeconds);
+public sealed record BootRecord(DateTime TimeUtc, double TotalSeconds, double MainPathSeconds, double PostBootSeconds)
+{
+    /// <summary>Windows was finishing an update.</summary>
+    public bool AfterUpdate { get; init; }
+}
 
 /// <summary>A program, driver or service that Windows reported as slowing the start (events 101–110), summed.</summary>
 public sealed record BootDegrader(string Name, int Boots, double WorstSeconds, double TotalSeconds, string Path = "")
@@ -65,7 +69,7 @@ public static class BootPerformance
         try
         {
             var boots = new List<BootRecord>();
-            var raw = new List<(string Name, double Seconds, DateTime Time, string Path)>();
+            var raw = new List<(int Id, string Name, double Seconds, DateTime Time, string Path)>();
             long ms = days * 86_400_000L;
             var query = new EventLogQuery(Log, PathType.LogName,
                 $"*[System[(EventID=100 or (EventID>=101 and EventID<=110)) and TimeCreated[timediff(@SystemTime) <= {ms}]]]");
@@ -74,27 +78,53 @@ public static class BootPerformance
             {
                 using (e)
                 {
-                    var data = Data(e.ToXml());
-                    var time = e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue;
-                    if (e.Id == 100)
-                    {
-                        double Sec(string k) => data.TryGetValue(k, out var v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x / 1000 : double.NaN;
-                        boots.Add(new BootRecord(time, Sec("BootTime"), Sec("MainPathBootTime"), Sec("BootPostBootTime")));
-                    }
-                    else
-                    {
-                        string name = data.GetValueOrDefault("FriendlyName") is { Length: > 0 } f ? f : data.GetValueOrDefault("Name") ?? "";
-                        if (name.Length == 0) continue;
-                        double degr = double.TryParse(data.GetValueOrDefault("DegradationTime"), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d / 1000 : 0;
-                        raw.Add((name, degr, time, data.GetValueOrDefault("Path") ?? ""));
-                    }
+                    Take(e.Id, e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue, Data(e.ToXml()), boots, raw);
                 }
             }
-            return (boots.OrderByDescending(b => b.TimeUtc).ToList(), Summarize(raw));
+            return Recent(boots, raw);
         }
         catch (EventLogNotFoundException) { return ([], []); } // this Windows keeps no such log; administrator rights would not help
         catch (UnauthorizedAccessException) { return null; }
         catch (EventLogException) { return null; }
+    }
+
+    internal static void Take(int id, DateTime time, Dictionary<string, string> data, List<BootRecord> boots, List<(int Id, string Name, double Seconds, DateTime Time, string Path)> raw)
+    {
+        double Sec(string k) => data.TryGetValue(k, out var v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x / 1000 : double.NaN;
+        if (id == 100)
+        {
+            // The first start after an update finishes the update, which is not how this PC starts.
+            bool update = data.GetValueOrDefault("BootIsRebootAfterInstall") is { } after && (after == "1" || after.Equals("true", StringComparison.OrdinalIgnoreCase));
+            boots.Add(new BootRecord(time, Sec("BootTime"), Sec("MainPathBootTime"), Sec("BootPostBootTime")) { AfterUpdate = update });
+            return;
+        }
+        // Parts of the start of Windows itself ("SMSSInit"). They wait for what is to blame, and nobody can turn them off.
+        if (id is >= 104 and <= 108 or 110) return;
+        string name = NameIn(data);
+        if (name.Length == 0) return;
+        raw.Add((id, name, double.IsFinite(Sec("DegradationTime")) ? Sec("DegradationTime") : 0, time, data.GetValueOrDefault("Path") ?? ""));
+    }
+
+    /// <summary>Programs without a description have a space there, and Volt then put the blame on " ".</summary>
+    internal static string NameIn(Dictionary<string, string> data) => data.GetValueOrDefault("FriendlyName")?.Trim() is { Length: > 0 } friendly ? friendly : data.GetValueOrDefault("Name")?.Trim() ?? "";
+
+    /// <summary>So many of the last starts are looked at, for the time and for the blame alike.</summary>
+    internal const int Last = 5;
+
+    /// <summary>
+    /// A program that held up a start two months ago and has been removed since was still named as the worst. Blame counts only from the
+    /// starts whose time is shown.
+    /// </summary>
+    internal static (List<BootRecord> Boots, List<BootDegrader> Degraders) Recent(List<BootRecord> boots, List<(int Id, string Name, double Seconds, DateTime Time, string Path)> raw)
+    {
+        var all = boots.OrderByDescending(b => b.TimeUtc).ToList();
+        var usual = all.Where(b => !b.AfterUpdate).ToList();
+        if (usual.Count == 0) usual = all;
+        if (usual.Count == 0) return ([], Summarize(raw.Select(r => (r.Name, r.Seconds, r.Time, r.Path))));
+        // Windows writes the time of a start and who was to blame for it within moments of each other.
+        var last = usual.Take(Last).ToHashSet();
+        return (usual, Summarize(raw.Select(r => (r, Boot: all.MinBy(b => Math.Abs((b.TimeUtc - r.Time).TotalSeconds))!)).Where(x => last.Contains(x.Boot) && Math.Abs((x.Boot.TimeUtc - x.r.Time).TotalMinutes) < 5)
+            .Select(x => (x.r.Name, x.r.Id == 101 ? StartCause.Held(x.r.Seconds, x.Boot.PostBootSeconds) : x.r.Seconds, x.r.Time, x.r.Path))));
     }
 
     internal static List<BootDegrader> Summarize(IEnumerable<(string Name, double Seconds, DateTime Time, string Path)> raw) =>

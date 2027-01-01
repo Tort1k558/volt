@@ -577,7 +577,7 @@ public static partial class HealthCheck
         if (recent.Count == 0) return;
         static double Median(IEnumerable<double> v) { var s = v.Order().ToArray(); return s[s.Length / 2]; }
         double main = Median(recent.Select(b => b.MainPathSeconds)), post = Median(recent.Select(b => double.IsFinite(b.PostBootSeconds) ? b.PostBootSeconds : 0));
-        string culprits = string.Join(", ", d.Degraders.Take(3).Select(x => $"{x.Name} ×{x.Boots}, ≤ {x.WorstSeconds.ToString("0", CultureInfo.InvariantCulture)}"));
+        string culprits = string.Join(", ", d.Degraders.Where(x => !StartCause.OnlyWaits(x)).Take(3).Select(x => $"{x.Name} ×{x.Boots}, ≤ {x.WorstSeconds.ToString("0", CultureInfo.InvariantCulture)}"));
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
         items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
             main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits.Length > 0 ? culprits : "—"));

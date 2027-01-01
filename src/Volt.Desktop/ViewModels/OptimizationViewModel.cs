@@ -114,8 +114,7 @@ public sealed class StartupRow : ObservableObject
     private readonly IReadOnlyList<Volt.Windows.Inventory.BootDegrader> _slow;
     /// <summary>Longest delay of the start in seconds; 0 when Windows has never blamed the program.</summary>
     public double Worst => _slow.Select(d => d.WorstSeconds).DefaultIfEmpty(0).Max();
-    /// <summary>Two seconds once are nothing; named are programs that cost much or do it repeatedly.</summary>
-    public bool Blamed => Worst >= 5 || Worst >= 2 && _slow.Max(d => d.Boots) >= 2;
+    public int Boots => _slow.Select(d => d.Boots).DefaultIfEmpty(0).Max();
     public string Delay => Worst < 1 ? "—" : Loc.F("boot.delay", Worst.ToString("0", Loc.Instance.Localizer.Culture), _slow.Max(d => d.Boots));
 
     /// <summary>Processor time and data after signing in; null when Windows has not seen it start.</summary>
@@ -304,6 +303,17 @@ public sealed class OptimizationViewModel : PageViewModel
         StartupChanged();
     }
 
+    /// <summary>Many small programs that Windows blames for nothing, for design checks.</summary>
+    public void ShowStartExample()
+    {
+        StartupRows.Clear();
+        foreach (var (name, maker, cpu, mb) in new[] { ("Example Chat", "Example Inc.", 6.4, 210.0), ("Example Launcher", "Example Games", 5.1, 340), ("Example Cloud", "Example Inc.", 4.2, 95), ("Example Music", "Example Sound", 3.7, 120), ("Example Update", "Example Inc.", 2.9, 40), ("Example Mouse", "Example Devices", 2.2, 30) })
+            StartupRows.Add(new(new StartupItem { Name = name, Command = $@"C:\Example\{name}.exe", Location = "HKCU Run", Publisher = maker, Enabled = true }, this, [], (cpu, mb)));
+        _boot = ([.. Enumerable.Range(0, 5).Select(i => new Volt.Windows.Inventory.BootRecord(DateTime.UtcNow.AddDays(-i), 58, 11, 47))], []);
+        foreach (string p in new[] { nameof(BootTitle), nameof(FirmwareText), nameof(ShutdownText) }) Raise(p);
+        StartupChanged();
+    }
+
     private (List<Volt.Windows.Inventory.BootRecord> Boots, List<Volt.Windows.Inventory.BootDegrader> Degraders)? _boot;
     private List<Volt.Windows.Inventory.BootRecord> LastBoots => _boot?.Boots.Where(b => double.IsFinite(b.MainPathSeconds) && double.IsFinite(b.PostBootSeconds)).Take(5).ToList() ?? [];
     private static double Median(IEnumerable<double> values) { var s = values.Order().ToArray(); return s[s.Length / 2]; }
@@ -317,19 +327,31 @@ public sealed class OptimizationViewModel : PageViewModel
     public string FirmwareText => Volt.Windows.Inventory.BootPerformance.FirmwareSeconds() is { } s
         ? Loc.F(s >= Volt.Windows.Inventory.BootPerformance.SlowFirmware ? "boot.firmware.slow" : "boot.firmware.fine", s.ToString("0", Loc.Instance.Localizer.Culture)) : "";
     /// <summary>"Another 90 s, and none of these programs is to blame" left everybody wondering who it is then.</summary>
-    internal static string BootSentence(IReadOnlyList<string> listed, IReadOnlyList<string> outside) =>
-        listed.Count > 0 ? Loc.F("boot.slow", string.Join(", ", listed)) : outside.Count > 0 ? Loc.F("boot.others", string.Join(", ", outside)) : Loc.T("boot.fine");
+    internal static string BootSentence(Volt.Windows.Inventory.StartVerdict v)
+    {
+        string names = string.Join(", ", v.Names);
+        return v.Key switch
+        {
+            "programs" => Loc.F("boot.slow", names),
+            "many" => Loc.F("boot.many", v.Count, v.Seconds.ToString("0", Loc.Instance.Localizer.Culture), names),
+            "others" => Loc.F("boot.others", names),
+            "drive" => Loc.T("boot.drive") + (names.Length > 0 ? " " + Loc.F("boot.drive.also", names) : ""),
+            _ => Loc.T("boot.fine"),
+        };
+    }
     /// <summary>Blamed by Windows and in no line of the list, neither turned on nor off.</summary>
     internal static List<string> Outside(IEnumerable<Volt.Windows.Inventory.BootDegrader> blamed, IReadOnlyList<(string Name, string Command)> list) =>
-        blamed.Where(d => d.Matters && !list.Any(r => d.BelongsTo(r.Name, r.Command))).Take(3).Select(d => d.Name).ToList();
+        blamed.Where(d => d.Matters && !Volt.Windows.Inventory.StartCause.OnlyWaits(d) && !list.Any(r => d.BelongsTo(r.Name, r.Command))).Take(3).Select(d => d.Name).ToList();
     public string BootText
     {
         get
         {
             if (LastBoots is not { Count: > 0 } b) return "";
-            var slow = StartupRows.Where(r => r.Enabled && r.Blamed).Take(3).Select(r => r.Name).ToList();
+            var on = StartupRows.Where(r => r.Enabled).Select(r => new Volt.Windows.Inventory.StartProgram(r.Name, r.Seconds, r.Worst, r.Boots)).ToList();
             string date = b[0].TimeUtc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
-            return BootSentence(slow, Outside(_boot?.Degraders ?? [], StartupRows.Select(r => (r.Name, r.Item.Launch)).ToList())) + " " + Loc.F("boot.measured", b.Count, date);
+            var verdict = Volt.Windows.Inventory.StartCause.Of(Median(b.Select(x => x.MainPathSeconds)), Median(b.Select(x => x.PostBootSeconds)), on,
+                Outside(_boot?.Degraders ?? [], StartupRows.Select(r => (r.Name, r.Item.Launch)).ToList()));
+            return BootSentence(verdict) + " " + Loc.F("boot.measured", b.Count, date);
         }
     }
 

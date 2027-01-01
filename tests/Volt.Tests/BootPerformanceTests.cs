@@ -64,8 +64,8 @@ public class BootPerformanceTests
             new("Steam", 3, 9, 20, @"C:\Steam\steam.exe"), new("Trifle", 1, 2, 2, @"C:\t.exe")];
         var outside = Volt.Desktop.ViewModels.OptimizationViewModel.Outside(blamed, [("Steam", "\"C:\\Steam\\steam.exe\" -silent"), ("OneDrive", @"C:\OneDrive\OneDrive.exe")]);
         Assert.Equal(["Visual Studio Installer", "Windows PowerShell 5.1"], outside);
-        Assert.Contains("Visual Studio Installer, Windows PowerShell 5.1", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence([], outside));
-        Assert.Contains("Steam", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence(["Steam"], outside)); // what can be turned off here comes first
-        Assert.DoesNotContain("Installer", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence([], []));
+        Assert.Contains("Visual Studio Installer, Windows PowerShell 5.1", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence(new("others", outside)));
+        Assert.Equal("programs", StartCause.Of(10, 40, [new("Steam", 1, 9, 3)], outside).Key); // what can be turned off here comes first
+        Assert.DoesNotContain("Installer", Volt.Desktop.ViewModels.OptimizationViewModel.BootSentence(new("fine", [])));
     }
 }

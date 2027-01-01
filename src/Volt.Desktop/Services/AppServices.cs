@@ -217,6 +217,8 @@ public sealed class AppServices : IDisposable
             Math.Max(1, l3Count));
     }
 
+    /// <summary>Fans that stand still although it is hot; whoever asks why the PC is hot has to hear of them.</summary>
+    public IReadOnlyList<string> StoppedFans { get; set; } = [];
     private Task<TemperatureLimits>? _limits;
     /// <summary>Asked once, after the sensors have started.</summary>
     public Task<TemperatureLimits> LimitsAsync() => _limits ??= Task.Run(() => TemperatureLimits.Read(Snapshot().Cpu.Name, Lhm.ProcessorLimit, Hub.Devices));
