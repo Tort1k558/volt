@@ -41,7 +41,7 @@
 
 Ссылки ведут на короткие инструкции, которые помогут и без Volt.
 
-**Ещё он ответит,** [не умирает ли диск](https://tort1k558.github.io/volt/ru/is-my-drive-dying/), почему [медленно копируются файлы](https://tort1k558.github.io/volt/ru/copying-is-slow/), почему лагает интернет или [не открываются сайты](https://tort1k558.github.io/volt/ru/pages-do-not-open/), почему [вас не слышно](https://tort1k558.github.io/volt/ru/microphone-not-working/), почему [не ставится обновление Windows](https://tort1k558.github.io/volt/ru/windows-update-fails/), почему ПК долго включается, [не засыпает или просыпается сам](https://tort1k558.github.io/volt/ru/pc-does-not-sleep/), какая программа держит файл или флешку, какое USB-устройство само отключается и где документ, который вы не сохранили. → [Как сделать…?](docs/GUIDE.ru.md)
+**Ещё он ответит,** [не умирает ли диск](https://tort1k558.github.io/volt/ru/is-my-drive-dying/), почему [медленно копируются файлы](https://tort1k558.github.io/volt/ru/copying-is-slow/), почему [ПК гаснет в играх](https://tort1k558.github.io/volt/ru/pc-turns-off-while-gaming/), почему лагает интернет или [не открываются сайты](https://tort1k558.github.io/volt/ru/pages-do-not-open/), почему [вас не слышно](https://tort1k558.github.io/volt/ru/microphone-not-working/), почему [не ставится обновление Windows](https://tort1k558.github.io/volt/ru/windows-update-fails/), почему ПК долго включается, [не засыпает или просыпается сам](https://tort1k558.github.io/volt/ru/pc-does-not-sleep/), какая программа держит файл или флешку, какое USB-устройство само отключается и где документ, который вы не сохранили. → [Как сделать…?](docs/GUIDE.ru.md)
 
 <table>
   <tr>

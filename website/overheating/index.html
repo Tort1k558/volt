@@ -85,7 +85,9 @@
 <h2 id="volt">Measure it with Volt</h2>
 <p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load and for your processor.</p>
 <p><b>In the tray Volt warns</b> when the processor or an NVIDIA card has been at its own limit for a minute. It says so at most once a day, because many laptops and fast processors are built to work there.</p>
+<p><b>Home tells of heat</b> that lasted for at least a minute of the last five. The line goes away by itself when the part has cooled down.</p>
 <p><b>It also warns when a fan has stopped in the heat.</b> Many fans rest on purpose, so Volt would rather stay silent than give a false alarm: the fan must have turned for five minutes before, then stand still for three minutes at 75 °C or more, and hotter than it has ever rested by itself. When all fans of the board show zero at once, Volt takes the sensor for silent and says nothing.</p>
+<p><b>Can the sensor be trusted?</b> A load test that cannot see the temperature is risky. So “Stability” stops when the sensor of the processor falls silent or keeps showing the same value under load.</p>
 <p><b>What limits the graphics card?</b> Its page shows after a game whether it was heat or power. Working at the power limit is normal for a healthy card. For NVIDIA and Intel cards Volt says which settings in the makers’ programs help. On AMD cards it can set them itself, and it notices when the driver has put them back to factory settings, for example after a crash or an update.</p>
 <a class="shot p-gpu" href="../img/gpu-en.png" title="Open the whole picture"><img src="../img/gpu-en.png" width="1384" height="861" alt="Graphics card page of a made-up laptop: the NVIDIA card works at its power limit, with advice below" loading="lazy"></a>
 <p class="caption">The PC in the picture is made up. The processor temperature and the fans of the board need administrator rights and the PawnIO driver. Volt can tune AMD graphics cards only, and it does not control fans.</p>
@@ -94,6 +96,7 @@
 </section>
 <h2>More problems</h2>
 <ul class="links">
+  <li><a href="../pc-turns-off-while-gaming/">Turns off in games</a></li>
   <li><a href="../slow-pc/">PC is slow</a></li>
   <li><a href="../game-stutters/">Game stutters</a></li>
   <li><a href="../blue-screen/">Blue screen, sudden shutdown</a></li>
