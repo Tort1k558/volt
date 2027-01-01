@@ -78,11 +78,22 @@
   </tbody>
 </table></div>
 <h2>In the morning all programs are closed?</h2>
-<p>Then the PC did not wake up, it started anew. After an update that is normal: set your active hours in the advanced options of Windows Update. If it happens without one, Windows may have failed to come back from hibernation. Update the BIOS and the driver of the drive, or turn off hibernation.</p>
+<p>Then the PC did not wake up, it started anew. After an update that is normal: set your active hours in the advanced options of Windows Update. If it happens without one, Windows may have failed to come back from hibernation. Update the BIOS and the driver of the drive, or turn off hibernation. Before any change in the BIOS, save your BitLocker recovery key: <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a>.</p>
+<h2>Something else is wrong with the sleep</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">What you notice</th><th scope="col">What to do</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">There is no “Sleep” in the Start menu</th><td>Often the graphics card has no driver of its own: install it from the maker, see <a href="../unknown-device-driver/">Unknown device</a>. Otherwise save your BitLocker key and look in the BIOS for “ACPI sleep state” or “S3”, and install the chipset driver.</td></tr>
+    <tr><th scope="row">The screen stays black after waking</th><td>Press Win+Ctrl+Shift+B: that restarts the graphics driver. Then update this driver, and try another cable or input of the monitor.</td></tr>
+    <tr><th scope="row">The laptop is empty in the morning</th><td>For the night choose Hibernate instead of Sleep, and unplug USB devices.</td></tr>
+  </tbody>
+</table></div>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Volt reads it for you</h2>
-<p>Start Volt as administrator and open “All checks” on the Home page. Volt names the program or driver that keeps the PC awake at this moment. It also names the timer, the network card or the device that has woken it at least three times in two weeks, and how to stop that.</p>
-<p class="caption">What woke the PC only once or twice is not mentioned: that may be chance.</p>
+<p>Choose “Start or sleep” on the Home page. Volt says whether the PC can sleep at all, whether Windows is set never to do so, who wakes it, whether it went off while asleep, and whether a laptop loses too much charge in sleep.</p>
+<p>What keeps it awake at this moment Windows tells to administrators only. Without these rights Volt says that it has not checked it.</p>
+<a class="shot p-sleep" href="../img/sleep-en.png" title="Open the whole picture"><img src="../img/sleep-en.png" width="1384" height="861" alt="Home page with a made-up laptop: the battery loses too much charge in sleep, and a timer of Windows Update wakes it" loading="lazy"></a>
+<p class="caption">A made-up laptop. What woke the PC only once or twice is not mentioned: that may be chance. A game controller or a trembling mouse can keep a PC awake too, and Windows does not note that.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
 <p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
 </section>

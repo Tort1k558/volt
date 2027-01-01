@@ -23,7 +23,9 @@ public static class DriveEncryption
 
     private static readonly Lazy<bool> SystemDrive = new(() => Protected(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\") == true);
     /// <summary>After changes in the BIOS Windows may then ask for the recovery key at the next start.</summary>
-    public static bool AsksForKey => SystemDrive.Value;
+    public static bool AsksForKey => Assumed ?? SystemDrive.Value;
+    /// <summary>Instead of the real answer, for tests.</summary>
+    [ThreadStatic] internal static bool? Assumed;
 
     internal const string Property = "System.Volume.BitLockerProtection";
     [StructLayout(LayoutKind.Sequential)] internal struct Key { public Guid Set; public uint Id; }

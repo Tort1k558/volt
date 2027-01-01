@@ -3,9 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.34] — 2027-01-01
 
 ### Added
+- The website has a guide for unknown devices and missing drivers.
 - Drivers explains every device that does not work: what it is, what the code means, what to do and where its driver is, without internet.
 - Laptops: how much the battery loses in sleep, how long a charge really lasts, and that a charge that stops early is mostly a limit set on purpose.
 - Home, "Start or sleep" says why the PC does not sleep, wakes up, goes off while asleep or loses charge. In French Windows Volt now sees what keeps the PC awake.
@@ -18,6 +19,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Drivers: of two equal devices only the one that does not work is called broken.
+
+### Tested
+- File recovery on virtual drives on servers: 17 deleted photos back, and 17 after formatting with the thorough search; cancelled, pulled out in the middle, saved files identical. The quick search took 0.2 s after formatting a drive of 2 TB and 17 s with 240,000 deleted files.
+- "No sound" in eleven situations built with a virtual sound cable on a server.
+- Battery rules with seven real battery reports from the internet: no false warning.
+- An independent review before the release; what it could show is repaired. Known: the count of black screens after waking covers 14 days and not 30, and nobody is warned when unsaved documents are saved to the drive that files are to be recovered from.
+- Not tested: real memory cards, a failing drive, a laptop, real sleep, a real driver offer and its installation, HDMI monitors, Bluetooth headphones.
+
+### По-русски
+- **Восстановление:** фото видны прямо в списке, главный совет стоит первым, а если ничего не нашлось, страница подсказывает, что делать дальше. Тщательный поиск предлагается после обычного и сохраняет отмеченное.
+- **Драйверы:** Volt объясняет каждое неработающее устройство: что это, что значит код, что делать и где взять драйвер. Интернет не нужен. У предложенных драйверов видно, новее они вашего или старее. Если точку восстановления создать не удалось, Volt спросит.
+- **Ноутбуки:** сколько батарея теряет во сне и сколько держит на деле. Если заряд останавливается раньше, обычно это предел, поставленный намеренно.
+- **Главная, «Включение или сон»:** почему ПК не засыпает, просыпается, выключается во сне или теряет заряд.
+- **«Нет звука»** узнаёт отключённые и неподключённые устройства, программу, занявшую вывод целиком, и монитор, забравший звук на себя.
+- На [сайте](https://tort1k558.github.io/volt/ru/) есть инструкция про неизвестные устройства и недостающие драйверы.
 
 ## [1.0.0-beta.33] — 2027-01-01
 

@@ -25,20 +25,30 @@ public static partial class OfferJudge
     [GeneratedRegex(@"\d+(?:\.\d+){1,3}(?=\D*$)")] private static partial Regex LastVersion();
 
     /// <summary>"Intel - net - 12.19.1.37" → 12.19.1.37. Windows tells the version only there.</summary>
-    internal static Version? VersionOf(string text) => LastVersion().Match(text) is { Success: true } m && Version.TryParse(m.Value, out var v) ? v : null;
+    internal static Version? VersionOf(string text) => LastVersion().Match(text) is { Success: true } m && Version.TryParse(m.Value, out var v) ? Full(v) : null;
+    /// <summary>2.1.3 and 2.1.3.0 are the same; .NET calls the first one smaller.</summary>
+    private static Version Full(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
+    [GeneratedRegex(@"\bfirmware\b|\bBIOS\b", RegexOptions.IgnoreCase)] private static partial Regex Firmware();
 
     public static OfferVerdict Of(DriverOffer offer, IReadOnlyList<InstalledDriver> installed)
     {
-        if (offer.DriverClass.Contains("firmware", StringComparison.OrdinalIgnoreCase) || offer.Title.Contains("- Firmware -", StringComparison.OrdinalIgnoreCase)) return new("firmware", null);
-        var mine = offer.HardwareId.Length == 0 ? [] : installed.Where(d => d.Ids.Contains(offer.HardwareId, StringComparer.OrdinalIgnoreCase)).ToList();
+        // Windows gives firmware devices of their own, whatever language or words the maker uses.
+        if (offer.DriverClass.Contains("firmware", StringComparison.OrdinalIgnoreCase) || offer.HardwareId.StartsWith(@"UEFI\", StringComparison.OrdinalIgnoreCase) || Firmware().IsMatch(offer.Title)) return new("firmware", null);
+        // It only adds settings to a driver and counts its versions by itself.
+        if (offer.DriverClass.Equals("Extension", StringComparison.OrdinalIgnoreCase) || offer.Title.Contains("- Extension -", StringComparison.OrdinalIgnoreCase)) return new("unknown", null);
+        var mine = offer.HardwareId.Length == 0 ? [] : installed.Where(d => d.Ids.Contains(offer.HardwareId, StringComparer.OrdinalIgnoreCase)).Select(d => Against(offer, d)).ToList();
         if (mine.Count == 0) return new("unknown", null);
-        // Several equal devices: the one that does not work needs it most.
-        var now = mine.OrderByDescending(d => d.ProblemCode is not 0 and not 22).First();
+        // Several equal devices: the one that does not work needs it most. Where the others disagree, nobody may be told "newer".
+        return mine.Find(v => v.Key == "missing") ?? mine.Find(v => v.Key == "broken") ?? (mine.Select(v => v.Key).Distinct().Count() == 1 ? mine[0] : mine[0] with { Key = "mixed" });
+    }
+
+    private static OfferVerdict Against(DriverOffer offer, InstalledDriver now)
+    {
         if (now.ProblemCode == 28 || now.Version.Length == 0) return new("missing", now);
         if (now.ProblemCode is not 0 and not 22) return new("broken", now);
         if (DriverDates.OfWindows(now.Date)) return new("windows", now);
         int date = offer.Date is { } d && DateTime.TryParse(now.Date, System.Globalization.CultureInfo.InvariantCulture, out var have) ? d.Date.CompareTo(have.Date) : 0;
-        int version = VersionOf(offer.Title) is { } v && Version.TryParse(now.Version, out var old) ? v.CompareTo(old) : 0;
+        int version = VersionOf(offer.Title) is { } v && Version.TryParse(now.Version, out var old) ? v.CompareTo(Full(old)) : 0;
         return new((Math.Sign(date), Math.Sign(version)) switch { (0, 0) => "unknown", ( >= 0, >= 0) => "newer", ( <= 0, <= 0) => "older", _ => "mixed" }, now);
     }
 

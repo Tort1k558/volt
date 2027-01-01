@@ -51,6 +51,9 @@ public static class SoundReport
 
     private static string Names(IEnumerable<string> all) => string.Join(", ", all.Distinct().Take(3));
 
+    /// <summary>The one that is heard, or the only one there. Of several silent ones most are those that wait for the output.</summary>
+    private static string Holder(List<SoundStream> there) => there.Where(x => x.Level >= Audible).MaxBy(x => x.Level)?.Program ?? (there.Count == 1 ? there[0].Program : "");
+
     private static SoundVerdict Find(SoundState s)
     {
         if (!s.ServiceRuns) return new("service");
@@ -66,7 +69,7 @@ public static class SoundReport
             var other = s.Streams.Where(x => x.OutputId != main.Id && x.Level >= Audible).OrderByDescending(x => x.Level).FirstOrDefault();
             if (other is not null && s.Outputs.FirstOrDefault(o => o.Id == other.OutputId) is { } place) return new("elsewhere", other.Program, place.Name, main.Name);
         }
-        if (s.Taken) return new("exclusive", s.Streams.FirstOrDefault(x => x.OutputId == main.Id)?.Program ?? "", Default: main.Name);
+        if (s.Taken) return new("exclusive", Holder(s.Streams.Where(x => x.OutputId == main.Id).ToList()), Default: main.Name);
         // There is sound, but it may be faint or dull: these two are known to Windows and heard at once.
         if (s.Broken.Count > 0) return new("broken", Output: s.Broken[0], Default: main.Name);
         if (main.Bluetooth && s.HeadsetUser.Length > 0) return new("handsfree", s.HeadsetUser, Default: main.Name);
