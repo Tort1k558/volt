@@ -62,7 +62,7 @@ public sealed class MemoryViewModel : PageViewModel
     public bool MemIdle => !MemRunning;
 
     // ---- answer ----
-    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0, long total = 0);
+    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0, long total = 0, int speed = 0, string[]? slots = null, long installed = 0);
 
     // ---- how much of the memory ----
     /// <summary>Below this "no errors" says little: the bad place may lie in the part that was in use.</summary>
@@ -90,25 +90,50 @@ public sealed class MemoryViewModel : PageViewModel
         // What Windows may have moved to the drive was not necessarily tested as memory.
         + (l.Run.locked >= 0 && l.Run.memory > 0 && l.Run.locked < l.Run.memory * 0.9 ? " " + Loc.F("mem.notLocked", ValueFormatter.Bytes(l.Run.memory - l.Run.locked, Culture)) : "")
         + (l.Run.released > 0 ? " " + Loc.F("mem.released", ValueFormatter.Bytes(l.Run.released, Culture)) : "");
-    public IReadOnlyList<string> Steps => _last?.Run.errors > 0 ? (Modules.Any(m => m.Above) ? [Loc.T("mem.step.speed") + BiosNote.Text, Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]
-        : [Loc.T("mem.step.xmp") + BiosNote.Text, Loc.T("mem.step.single"), Loc.T("mem.step.slot"), Loc.T("mem.step.replace")]) : [];
+    public IReadOnlyList<string> Steps => _last?.Run.errors > 0 ? [.. MemoryTrials.Steps(_installed.Count, Modules.Any(m => m.Above)).Select((key, i) => $"{i + 1}. {Loc.T(key)}" + (i == 0 ? BiosNote.Text : ""))] : [];
+
+    // ---- what several tests say together ----
+    private List<MemoryModule> _installed = [];
+    private List<MemoryTrial> _trials = [];
+    /// <summary>Errors before, none now: what has changed in between is the cause.</summary>
+    public string Conclusion => MemoryTrials.Conclude(_trials) is ({ Length: > 0 } key, { } bad)
+        ? Loc.F("mem.conclude." + key, bad.Speed, _trials.MaxBy(t => t.Utc)!.Speed, bad.Slots.Count, _trials.MaxBy(t => t.Utc)!.Slots.Count) : "";
+    /// <summary>The last ones, to keep track while testing one module after the other.</summary>
+    public IReadOnlyList<string> Trials => _trials.Count(t => t.Speed > 0) < 2 ? [] : [.. _trials.Where(t => t.Speed > 0).OrderByDescending(t => t.Utc).Take(6).Select(TrialText)];
+    public bool HasTrials => Trials.Count > 0;
+    private static string TrialText(MemoryTrial t) => Loc.F("mem.trial", t.Utc.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(t.Bytes, Culture), string.Join(", ", t.Slots), t.Speed, t.Errors == 0 ? Loc.T("mem.badge.ok") : Loc.F("mem.trial.errors", t.Errors.ToString("N0", Culture)));
+    private static MemoryTrial TrialOf(DateTime at, Saved s) => new(at, s.errors, s.memory > 0 ? (double)s.bytesTested / s.memory : 0, s.speed, s.slots ?? [], s.installed, s.interrupted);
     public bool HasErrors => MemErrors.Count > 0;
 
     private void LoadLast()
     {
         try
         {
-            var run = Services.Database.ListRuns(MemoryRunKind).OrderByDescending(r => r.StartedUtc).FirstOrDefault();
-            _last = run is not null && System.Text.Json.JsonSerializer.Deserialize<Saved>(run.Json) is { } s ? (run.StartedUtc, s) : null;
+            var runs = Services.Database.ListRuns(MemoryRunKind).OrderByDescending(r => r.StartedUtc).Take(30).ToList();
+            _last = runs is [var run, ..] && System.Text.Json.JsonSerializer.Deserialize<Saved>(run.Json) is { } s ? (run.StartedUtc, s) : null;
+            _trials = [];
+            foreach (var r in runs)
+                try { if (System.Text.Json.JsonSerializer.Deserialize<Saved>(r.Json) is { } old) _trials.Add(TrialOf(r.StartedUtc, old)); }
+                catch (System.Text.Json.JsonException) { /* a damaged old result says nothing */ }
         }
         catch (Exception ex) { _last = null; Main.NoticeDamage(ex); }
         RaiseAnswer();
     }
-    private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(Steps), nameof(HasErrors) }) Raise(p); }
+    private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(Steps), nameof(HasErrors), nameof(Conclusion), nameof(Trials), nameof(HasTrials) }) Raise(p); }
 
     /// <summary>A made-up failure for design checks.</summary>
     public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); RaiseAnswer(); }
-    public void ShowExample() { _last = (DateTime.UtcNow, new(14, 61L << 30, 42)); MemErrors.Add("0x1A2B3C40  4711 → 4731  bit 5"); RaiseAnswer(); }
+    /// <param name="cured">The same modules, slower and without errors.</param>
+    public void ShowExample(bool cured = false)
+    {
+        var now = DateTime.UtcNow;
+        string[] both = ["DIMM_A2", "DIMM_B2"];
+        _trials = [new(now.AddHours(-3), 14, 32, 3600, both, 32L << 30)];
+        if (cured) _trials.Add(new(now, 0, 32, 2666, both, 32L << 30));
+        _last = cured ? (now, new(0, 800L << 30, 48, memory: 25L << 30, total: 32L << 30)) : (now, new(14, 61L << 30, 42));
+        if (!cured) MemErrors.Add("0x1A2B3C40  4711 → 4731  bit 5");
+        RaiseAnswer();
+    }
 
     /// <summary>0 = the board does not tell, which is common in virtual machines; that is no speed.</summary>
     internal static string SpeedText(int mts) => mts > 0 ? $"{mts} MT/s" : Loc.T("common.unknown");
@@ -117,7 +142,7 @@ public sealed class MemoryViewModel : PageViewModel
     {
         _loaded = true;
         LoadLast();
-        var modules = await Task.Run(MemoryModules.Read);
+        var modules = _installed = await Task.Run(MemoryModules.Read);
         Modules.Clear();
         foreach (var m in modules)
         {
@@ -231,7 +256,8 @@ public sealed class MemoryViewModel : PageViewModel
         if (s.Errors > 0 || reason == "done")
             try
             {
-                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes, released = s.ReleasedBytes, total = MemoryTest.Total() }));
+                Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes, released = s.ReleasedBytes, total = MemoryTest.Total(),
+                    speed = _installed.Select(m => m.ConfiguredMts).DefaultIfEmpty(0).Min(), slots = _installed.Select(m => m.Slot).ToArray(), installed = _installed.Sum(m => m.CapacityBytes) }));
             }
             catch (Exception) { /* history is optional */ }
         _memTest.Dispose();
