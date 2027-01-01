@@ -44,35 +44,43 @@ public class UsbWatchTests(Xunit.Abstractions.ITestOutputHelper output)
         _ = UsbWatch.Latest(); // the devices of this PC do no harm
     }
 
+    [Fact]
+    public void Windows_lets_itself_be_asked_for_drives()
+    {
+        using var watch = UsbWatch.Create(Drives);
+        Assert.NotNull(watch);
+    }
+
+    private static readonly Guid Drives = new("53F56307-B6BF-11D0-94F2-00A0C91EFB8B");
+
     /// <summary>Servers have no USB, but the same messages come for drives, and a virtual one can be pulled out. On GitHub only.</summary>
     [Fact]
+    [Trait(VirtualDrive.Trait, VirtualDrive.Drives)]
     public void Windows_really_reports_coming_and_going()
     {
-        using var watch = UsbWatch.Create(new("53F56307-B6BF-11D0-94F2-00A0C91EFB8B")); // drives
+        if (!VirtualDrive.Here) return;
+        using var watch = UsbWatch.Create(Drives);
         Assert.NotNull(watch);
-        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-        string file = Path.Combine(Path.GetTempPath(), $"volt-usb-{Guid.NewGuid():N}.vhdx"), script = file + ".txt";
-        void Part(params string[] lines)
+        using var drive = new VirtualDrive("WXYZ", "vhdx", output.WriteLine);
+        // A virtual drive gets another number each time; a USB device keeps its own as long as it stays in its port.
+        List<UsbWatch.Move> Moves() => watch.Moves().Where(m => m.Device.Contains("Virtual", StringComparison.OrdinalIgnoreCase)).ToList();
+        int expected = 0;
+        void Told(string what) { expected++; VirtualDrive.Until(() => Moves().Count >= expected, $"Windows has not told that it {what}"); }
+        drive.Part($"create vdisk file=\"{drive.File}\" maximum=100 type=expandable", drive.Select, "attach vdisk");
+        Told("came");
+        for (int i = 0; i < 3; i++)
         {
-            File.WriteAllLines(script, lines);
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskpart.exe", $"/s \"{script}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
-            p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            Thread.Sleep(1500);
+            drive.Part(drive.Select, "detach vdisk");
+            Told("went");
+            drive.Part(drive.Select, "attach vdisk");
+            Told("came back");
         }
-        string select = $"select vdisk file=\"{file}\"";
-        try
-        {
-            Part($"create vdisk file=\"{file}\" maximum=100 type=expandable", select, "attach vdisk");
-            for (int i = 0; i < 3; i++) { Part(select, "detach vdisk"); Part(select, "attach vdisk"); }
-            foreach (var m in watch.Moves()) output.WriteLine($"USB {m.TimeUtc:HH:mm:ss.f} {(m.Came ? "came" : "went")} {m.Device}");
-            // A virtual drive gets another number each time; a USB device keeps its own as long as it stays in its port.
-            var moves = watch.Moves().Where(m => m.Device.Contains("Virtual", StringComparison.OrdinalIgnoreCase)).ToList();
-            string name = UsbWatch.NameOf(moves[^1].Device);
-            output.WriteLine($"USB called \"{name}\"");
-            Assert.Contains("Virtual", name);
-            Assert.Equal(3, Assert.Single(UsbWatch.Judge(moves.Select(m => m with { Device = m.Device[..m.Device.LastIndexOf('&')] }), DateTime.UtcNow, d => d)).Times);
-        }
-        finally { Part(select, "detach vdisk"); File.Delete(file); File.Delete(script); }
+        foreach (var m in watch.Moves()) output.WriteLine($"USB {m.TimeUtc:HH:mm:ss.f} {(m.Came ? "came" : "went")} {m.Device}");
+        var moves = Moves();
+        Assert.Equal([true, false, true, false, true, false, true], moves.Select(m => m.Came));
+        string name = UsbWatch.NameOf(moves[^1].Device);
+        output.WriteLine($"USB called \"{name}\"");
+        Assert.Contains("Virtual", name);
+        Assert.Equal(3, Assert.Single(UsbWatch.Judge(moves.Select(m => m with { Device = m.Device[..m.Device.LastIndexOf('&')] }), DateTime.UtcNow, d => d)).Times);
     }
 }

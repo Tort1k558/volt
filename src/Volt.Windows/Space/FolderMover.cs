@@ -40,6 +40,9 @@ public static class FolderMover
     /// <summary>Called when the link stands and the original is about to be deleted; for tests.</summary>
     [ThreadStatic] internal static Action? BeforeDelete;
 
+    /// <summary>Seconds to wait for a folder in use, where a test holds it on purpose and waiting proves nothing. Null = as long as always.</summary>
+    [ThreadStatic] internal static double? Patience;
+
     private sealed record Item(string Relative, long Length, DateTime WriteUtc, FileAttributes Attributes, bool Folder);
 
     public static MoveResult Move(string source, string target, CancellationToken token, IProgress<MoveProgress>? progress = null)
@@ -56,7 +59,7 @@ public static class FolderMover
         CopyVerified(source, target, items, token, progress);
         string old = source + OldSuffix;
         BeforeSwap?.Invoke();
-        try { Settle(target); Rename(source, old, 15); }
+        try { Settle(target); Rename(source, old, Patience ?? 15); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             bool there = There(target, items);
@@ -295,7 +298,7 @@ public static class FolderMover
     {
         string probe = folder + OldSuffix;
         if (Directory.Exists(probe)) throw new MoveException("leftover", probe);
-        try { Rename(folder, probe, 5); }
+        try { Rename(folder, probe, Patience ?? 5); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new MoveException("busy", ex.Message); }
         Rename(probe, folder, 60); // the folder must never stay under the other name
     }

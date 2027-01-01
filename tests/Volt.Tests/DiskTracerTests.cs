@@ -6,6 +6,9 @@ namespace Volt.Tests;
 /// <summary>A trace belongs to Windows: it goes on when nobody ends it. Real traces; without administrator rights there is nothing to test.</summary>
 public class DiskTracerTests
 {
+    /// <summary>Called on the thread that measures, as soon as it has begun.</summary>
+    private sealed class AtOnce(Action act) : IProgress<double> { public void Report(double value) => act(); }
+
     private static bool Rights => TraceEventSession.IsElevated() == true;
     private static bool Runs => TraceEventSession.GetActiveSessionNames().Contains(DiskTracer.SessionName);
 
@@ -27,8 +30,9 @@ public class DiskTracerTests
     {
         if (!Rights) return;
         using var dir = new TempDir();
-        using var stop = new CancellationTokenSource(700);
-        Assert.ThrowsAny<OperationCanceledException>(() => DiskTracer.Measure(TimeSpan.FromSeconds(30), dir.Path, null, stop.Token));
+        using var stop = new CancellationTokenSource();
+        // In the middle of it, and not by a timer: on a loaded server one came after the thirty seconds were over.
+        Assert.ThrowsAny<OperationCanceledException>(() => DiskTracer.Measure(TimeSpan.FromSeconds(30), dir.Path, new AtOnce(stop.Cancel), stop.Token));
         Assert.Empty(Directory.GetFiles(dir.Path));
         Assert.False(Runs);
     }

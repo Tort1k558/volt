@@ -30,83 +30,6 @@ public class SilenceWatchTests
         Assert.False(w.Switch(10, false)); // and it gets its time again
     }
 
-    private const string Header = "echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime", Sleep = "ping -n 900 127.0.0.1 >nul"; // longer than any test waits: when it ends, it is started anew for that reason
-
-    /// <summary>A stand-in for PresentMon that, as on Windows 11 26H2, only speaks when it need not follow frames to the screen.</summary>
-    [Theory]
-    [InlineData("if defined plain", true)]
-    [InlineData("if not defined deaf", false)]
-    public async Task Frames_arrive_although_presentmon_is_silent_at_first(string speaksWhen, bool plain)
-    {
-        using var pm = new StandIn($"""
-            {Header}
-            {speaksWhen} echo game.exe,42,1000.5,16.6
-            {Sleep}
-            """);
-        using var capture = pm.Capture(speed: 5);
-        int program = 0;
-        capture.FrameReceived += f => Volatile.Write(ref program, f.ProcessId);
-        Assert.True(capture.Start());
-        await StandIn.Until(() => Volatile.Read(ref program) == 42, "no frame has come");
-        // A frame that comes in the moment of switching takes the switch back, which needs a moment itself.
-        await StandIn.Until(() => capture.Plain == plain, "it follows frames in the wrong way");
-    }
-
-    /// <summary>Seen on a server: the real PresentMon tells of the window of Volt and of no game until it need not follow frames to the screen.</summary>
-    [Fact]
-    public async Task The_window_of_volt_is_no_sign_that_games_are_heard()
-    {
-        using var pm = new StandIn($"""
-            {Header}
-            echo Volt.exe,{Environment.ProcessId},1000.5,16.6
-            if defined plain echo game.exe,42,1000.5,16.6
-            {Sleep}
-            """);
-        using var capture = pm.Capture(speed: 5);
-        int games = 0;
-        capture.FrameReceived += f => { if (f.ProcessId == 42) Interlocked.Increment(ref games); };
-        Assert.True(capture.Start());
-        await StandIn.Until(() => Volatile.Read(ref games) > 0, "the game is never heard");
-    }
-
-    /// <summary>
-    /// Volt records first and the game comes later. The silence until then says nothing about PresentMon, so the full way has to come
-    /// back; where it really stays silent, it is tried only this once.
-    /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_game_that_comes_late_does_not_lose_the_time_of_the_graphics_card(bool broken)
-    {
-        string game = "";
-        using var pm = new StandIn($"""
-            set deaf={(broken ? "1" : "")}
-            if defined plain set deaf=
-            {Header}
-            :next
-            echo Volt.exe,{Environment.ProcessId},1000.5,16.6
-            if exist "%~dp0game.txt" if not defined deaf echo game.exe,42,1000.5,16.6
-            ping -n 2 127.0.0.1 >nul
-            goto next
-            """);
-        game = pm.File("game.txt");
-        using var capture = pm.Capture(speed: 3);
-        int games = 0;
-        capture.FrameReceived += f => { if (f.ProcessId == 42) Interlocked.Increment(ref games); };
-        Assert.True(capture.Start());
-        // The game begins while PresentMon does not follow frames to the screen.
-        await StandIn.Until(() => pm.Launches() is [.., var last] && last.Contains("--no_track_display", StringComparison.Ordinal), "it is never tried without");
-        File.WriteAllText(game, "");
-        int expected = broken ? 4 : 3; // fully, without, fully again; and without for good where that was in vain
-        await StandIn.Until(() => pm.Launches().Length >= expected, "it was not started often enough");
-        await StandIn.Until(() => { int before = Volatile.Read(ref games); return before > 0 && capture.Plain == broken; }, "the game is not heard in the right way");
-        int heard = Volatile.Read(ref games);
-        await StandIn.Until(() => Volatile.Read(ref games) >= heard + 3, "it has stopped speaking");
-        await Task.Delay(15_000); // 45 seconds of its time: looked at every three, silence counts after fifteen
-        Assert.Equal(broken, capture.Plain);
-        Assert.Equal(expected, pm.Launches().Length);
-    }
-
     [Fact]
     public void Silence_after_frames_is_asked_about_less_and_less_often()
     {
@@ -122,6 +45,134 @@ public class SilenceWatchTests
         Assert.True(w.Stalled(61));
         Assert.False(w.Plain); // the way that has worked is kept
     }
+}
+
+/// <summary>The real capture with a stand-in for PresentMon. Time passes by hand, so each of them says to the second when something has to happen.</summary>
+public class PresentMonWatchTests
+{
+    private const string Header = "echo Application,ProcessID,CPUStartQPCTimeInMs,FrameTime", Sleep = "ping -n 900 127.0.0.1 >nul"; // longer than any test waits: when it ends, it is started anew for that reason
+    private const string Plainly = "--no_track_display";
+
+    private sealed class Heard
+    {
+        private int _games, _own;
+        public int Games => Volatile.Read(ref _games);
+        /// <summary>Frames of the window of Volt: the stand-in runs, whatever it says of games.</summary>
+        public int Own => Volatile.Read(ref _own);
+        public Heard(PresentMonCapture capture) => capture.FrameReceived += f => Interlocked.Increment(ref f.ProcessId == Environment.ProcessId ? ref _own : ref _games);
+    }
+
+    /// <summary>A stand-in for PresentMon that, as on Windows 11 26H2, only speaks when it need not follow frames to the screen.</summary>
+    [Fact]
+    public async Task Frames_arrive_although_presentmon_is_silent_at_first()
+    {
+        using var pm = new StandIn($"""
+            {Header}
+            if defined plain echo game.exe,42,1000.5,16.6
+            {Sleep}
+            """);
+        var clock = new HandClock();
+        using var capture = pm.Capture(clock);
+        var heard = new Heard(capture);
+        Assert.True(capture.Start());
+        clock.Pass(14);
+        Assert.Equal(1, capture.Launched);
+        clock.Pass(1);
+        Assert.Equal(2, capture.Launched);
+        await StandIn.Until(() => heard.Games > 0, "no frame has come");
+        Assert.True(capture.Plain);
+        Assert.Contains(Plainly, pm.Launches()[^1]);
+    }
+
+    [Fact]
+    public async Task What_speaks_is_left_alone()
+    {
+        using var pm = new StandIn($"""
+            {Header}
+            echo game.exe,42,1000.5,16.6
+            {Sleep}
+            """);
+        var clock = new HandClock();
+        using var capture = pm.Capture(clock);
+        var heard = new Heard(capture);
+        Assert.True(capture.Start());
+        await StandIn.Until(() => heard.Games > 0, "no frame has come");
+        clock.Pass(59);
+        Assert.Equal((false, 1), (capture.Plain, capture.Launched));
+        Assert.DoesNotContain(Plainly, Assert.Single(pm.Launches()));
+    }
+
+    /// <summary>Seen on a server: the real PresentMon tells of the window of Volt and of no game until it need not follow frames to the screen.</summary>
+    [Fact]
+    public async Task The_window_of_volt_is_no_sign_that_games_are_heard()
+    {
+        using var pm = new StandIn($"""
+            {Header}
+            echo Volt.exe,{Environment.ProcessId},1000.5,16.6
+            if defined plain echo game.exe,42,1000.5,16.6
+            {Sleep}
+            """);
+        var clock = new HandClock();
+        using var capture = pm.Capture(clock);
+        var heard = new Heard(capture);
+        Assert.True(capture.Start());
+        await StandIn.Until(() => heard.Own > 0, "the stand-in does not speak");
+        clock.Pass(15);
+        await StandIn.Until(() => heard.Games > 0, "the game is never heard");
+    }
+
+    /// <summary>
+    /// Volt records first and the game comes later. The silence until then says nothing about PresentMon, so the full way has to come
+    /// back; where it really stays silent, it is tried only this once.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_game_that_comes_late_does_not_lose_the_time_of_the_graphics_card(bool broken)
+    {
+        using var pm = new StandIn($"""
+            set deaf={(broken ? "1" : "")}
+            if defined plain set deaf=
+            {Header}
+            :next
+            echo Volt.exe,{Environment.ProcessId},1000.5,16.6
+            if exist "%~dp0game.txt" if not defined deaf echo game.exe,42,1000.5,16.6
+            ping -n 2 127.0.0.1 >nul
+            goto next
+            """);
+        var clock = new HandClock();
+        using var capture = pm.Capture(clock);
+        var heard = new Heard(capture);
+        Assert.True(capture.Start());
+        await StandIn.Until(() => heard.Own > 0, "the stand-in does not speak");
+        clock.Pass(15);
+        Assert.Equal(2, capture.Launched);
+        // The game begins while PresentMon does not follow frames to the screen.
+        File.WriteAllText(pm.File("game.txt"), "");
+        await StandIn.Until(() => heard.Games > 0, "the game is not heard without following");
+        Assert.True(capture.Plain);
+        var (games, own) = (heard.Games, heard.Own);
+        clock.Pass(3);
+        Assert.Equal(3, capture.Launched);
+        if (broken)
+        {
+            await StandIn.Until(() => heard.Own > own, "the stand-in does not speak");
+            clock.Pass(15);
+            Assert.Equal(4, capture.Launched); // without for good where that was in vain
+        }
+        await StandIn.Until(() => heard.Games > games, "the game is not heard in the end");
+        Assert.Equal(broken, capture.Plain);
+        // More than every time after which anything is tried again.
+        for (int i = 0; i < 5; i++)
+        {
+            int before = heard.Games;
+            clock.Pass(15);
+            await StandIn.Until(() => heard.Games > before, "it has stopped speaking");
+        }
+        Assert.Equal((broken, broken ? 4 : 3), (capture.Plain, capture.Launched));
+        bool[] plainly = broken ? [false, true, false, true] : [false, true, false];
+        Assert.Equal(plainly, pm.Launches().Select(l => l.Contains(Plainly, StringComparison.Ordinal)));
+    }
 
     /// <summary>A stand-in that tells of a frame, goes on running and says nothing more.</summary>
     [Fact]
@@ -132,49 +183,59 @@ public class SilenceWatchTests
             echo game.exe,42,1000.5,16.6
             {Sleep}
             """);
-        int frames = 0;
-        using (var capture = pm.Capture(speed: 10))
-        {
-            capture.FrameReceived += _ => Interlocked.Increment(ref frames);
-            Assert.True(capture.Start());
-            await StandIn.Until(() => Volatile.Read(ref frames) >= 2, "it was not started anew");
-            Assert.False(capture.Plain);
-        }
-        Assert.All(pm.Launches(), l => Assert.DoesNotContain("--no_track_display", l));
+        var clock = new HandClock();
+        using var capture = pm.Capture(clock);
+        var heard = new Heard(capture);
+        Assert.True(capture.Start());
+        await StandIn.Until(() => heard.Games == 1, "no frame has come");
+        clock.Pass(59);
+        Assert.Equal(1, capture.Launched);
+        clock.Pass(1);
+        Assert.Equal(2, capture.Launched);
+        await StandIn.Until(() => heard.Games == 2, "it was not started anew");
+        Assert.False(capture.Plain);
+        Assert.All(pm.Launches(), l => Assert.DoesNotContain(Plainly, l));
     }
 
-    /// <summary>A stand-in that ends by itself, as PresentMon does when it crashes, and may tell of a frame before.</summary>
-    private static StandIn Ending(bool speaks) => new($"""
-        {(speaks ? Header : "rem silent")}
-        {(speaks ? "echo game.exe,42,1000.5,16.6" : "rem silent")}
-        exit /b 5
-        """);
-
+    /// <summary>A stand-in that ends by itself, as PresentMon does when it crashes.</summary>
     [Fact]
     public async Task Presentmon_is_started_anew_when_it_has_ended_during_a_game()
     {
-        using var pm = Ending(speaks: true);
-        using var capture = pm.Capture(speed: 10);
-        int frames = 0;
-        capture.FrameReceived += _ => Interlocked.Increment(ref frames);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var pm = new StandIn($"""
+            {Header}
+            echo game.exe,42,1000.5,16.6
+            exit /b 5
+            """);
+        var clock = new HandClock();
+        using var capture = pm.Capture(clock);
+        var heard = new Heard(capture);
         Assert.True(capture.Start());
-        await StandIn.Until(() => Volatile.Read(ref frames) >= 3, "it was not started anew");
-        // Again, but not all the time: at most once in thirty seconds of its time.
-        Assert.InRange(pm.Launches().Length, 3, 2 + (int)(clock.Elapsed.TotalSeconds * 10 / 30));
+        for (int start = 1; start <= 3; start++)
+        {
+            await StandIn.Until(() => heard.Games == start && !capture.Running, $"start {start} has not ended");
+            Assert.Equal(start, capture.Launched);
+            clock.Pass(29); // again, but not all the time
+            Assert.Equal(start, capture.Launched);
+            clock.Pass(1);
+            Assert.Equal(start + 1, capture.Launched);
+        }
     }
 
     [Fact]
     public async Task What_never_worked_is_not_tried_for_ever()
     {
-        using var pm = Ending(speaks: false);
-        using var capture = pm.Capture(speed: 10);
+        using var pm = new StandIn("exit /b 5");
+        var clock = new HandClock();
+        using var capture = pm.Capture(clock);
         Assert.True(capture.Start());
-        await StandIn.Until(() => pm.Launches().Length > 0, "it was never started");
-        await Task.Delay(8000);
-        Assert.Single(pm.Launches());
+        await StandIn.Until(() => !capture.Running, "it has not ended");
+        clock.Pass(900);
+        Assert.Equal(1, capture.Launched);
     }
+}
 
+public class CoveringGameTests
+{
     /// <summary>A game with the screen for itself is told from one that only looks like it.</summary>
     [Theory]
     [InlineData("Hardware: Legacy Flip", true)]
@@ -189,7 +250,7 @@ public class SilenceWatchTests
             ping -n 2 127.0.0.1 >nul
             goto next
             """);
-        using var capture = pm.Capture(speed: 1);
+        using var capture = pm.Capture(new HandClock());
         using var source = new FrameSource(capture) { FixedTarget = Environment.ProcessId + 1 };
         Assert.Null(source.Covers); // nothing runs yet
         int frames = 0;
