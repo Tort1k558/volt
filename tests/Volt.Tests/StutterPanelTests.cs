@@ -21,6 +21,44 @@ public class StutterPanelTests
         Assert.Equal(Loc.T("stut.advice.Background"), new StutterPanel(Background("a.exe", "b.exe", "c.exe", "d.exe"), [], NoLimits, []).Advice);
     }
 
+    /// <summary>"Close this program" about the antivirus or a part of Windows helps nobody.</summary>
+    [Theory]
+    [InlineData("MsMpEng.exe", "defender")]
+    [InlineData("System", "system")]
+    [InlineData("dwm.exe", "dwm")]
+    [InlineData("SearchIndexer.exe", "search")]
+    [InlineData("TiWorker.exe", "update")]
+    [InlineData("vmmemWSL", "wsl")]
+    public void Parts_of_windows_get_advice_that_can_be_followed(string program, string part)
+    {
+        string expected = Loc.T("frz.advice.part." + part);
+        Assert.Equal(expected, new StutterPanel(Background(program, program, program, program), [], NoLimits, []).Advice);
+        foreach (string key in new[] { "other", "queue", "diskBusy", "diskOther" })
+            Assert.Equal(expected, new StutterPanel(Background("a.exe", "a.exe"), [], NoLimits, [Caught(0, key, program), Caught(1, key, program)]).Advice);
+    }
+
+    /// <summary>Measured: nine stutters, seven of them alike, and the title said that they have different reasons.</summary>
+    [Fact]
+    public void Seven_of_nine_are_not_different_reasons()
+    {
+        StutterReport Of(params (StutterCause Cause, int Count)[] causes) => new([.. causes.SelectMany(c => Enumerable.Range(0, c.Count).Select(i => new StutterFinding(i * 10_000, 170, c.Cause, 60, 5, "")))], [.. causes.Select(c => new StutterCauseShare(c.Cause, c.Count, double.NaN))], double.NaN, false, true, true);
+        Assert.Contains(Loc.T("stut.cause.Wait"), new StutterPanel(Of((StutterCause.Wait, 7), (StutterCause.Background, 1), (StutterCause.Game, 1)), [], NoLimits, []).Title);
+        Assert.Contains(Loc.T("stut.cause.Loading"), new StutterPanel(Of((StutterCause.Wait, 5), (StutterCause.Loading, 4)), [], NoLimits, []).Title); // a cause one can act on
+        Assert.Equal(Loc.F("stut.mixed", 9), new StutterPanel(Of((StutterCause.Wait, 3), (StutterCause.Background, 3), (StutterCause.Game, 3)), [], NoLimits, []).Title);
+    }
+
+    [Fact]
+    public void Who_keeps_the_drive_busy_or_takes_the_memory_is_in_the_advice()
+    {
+        var drive = new StutterPanel(Background("a.exe", "a.exe", "a.exe", "a.exe"), [], NoLimits, [Caught(0, "diskBusy", "cloudsync.exe"), Caught(1, "diskBusy", "cloudsync.exe")]);
+        Assert.Contains("cloudsync", drive.Title);
+        Assert.Contains("cloudsync", drive.Advice);
+        var memory = new StutterPanel(Background("a.exe", "a.exe", "a.exe", "a.exe"), [], NoLimits, [.. Enumerable.Range(0, 4).Select(i => Caught(i, "paging", "browser.exe"))]);
+        Assert.Contains(Loc.T("stut.cause.Paging"), memory.Title); // the browser is not called the culprit
+        Assert.Contains("browser", memory.Advice);
+        Assert.Equal(Loc.T("stut.advice.Paging"), new StutterPanel(Background("a.exe", "a.exe", "a.exe", "a.exe"), [], NoLimits, [.. Enumerable.Range(0, 4).Select(i => Caught(i, "paging", ""))]).Advice);
+    }
+
     [Fact]
     public void What_the_exact_examination_found_comes_first()
     {
