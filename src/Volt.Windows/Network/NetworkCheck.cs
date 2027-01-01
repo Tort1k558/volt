@@ -25,7 +25,14 @@ public static class NetworkCheck
         var ways = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).ToList();
         var chosen = DefaultWay() is { } local ? ways.FirstOrDefault(n => n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(local))) : null;
         var real = chosen is not null && IsHardware(chosen.Id) ? chosen : ways.FirstOrDefault(n => IsHardware(n.Id) && Gateway(n) is not null) ?? chosen;
-        if (real is null || Address(real) is not { } own) return new(false, false, none, none, "", double.NaN, double.NaN, 0, 0, "");
+        if (real is null || Address(real) is not { } own || LocalBlocks.SelfMade(own) && Gateway(real) is null)
+        {
+            // A card that is connected and still leads nowhere is another matter than a cable that is not plugged in.
+            // It must have tried: cards that only serve a virtual one are up as well and never get an address.
+            var idle = ways.FirstOrDefault(n => IsHardware(n.Id) && Address(n) is { } a && (LocalBlocks.SelfMade(a) || LocalBlocks.ByHand(n)));
+            return new(false, idle?.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, none, none, "", double.NaN, double.NaN, 0, 0, "")
+                { NoAddress = idle is not null, ByHand = idle is not null && LocalBlocks.ByHand(idle), CardOff = idle is null ? await Task.Run(LocalBlocks.CardOff, token) : "" };
+        }
         string tunnel = chosen is not null && chosen != real ? chosen.Name : "";
 
         var clock = Stopwatch.StartNew();
@@ -35,7 +42,9 @@ public static class NetworkCheck
         var outside = Outside.Select(a => Series(own, a, duration, token)).ToArray();
         var names = NamesAsync(token);
         var proxy = SystemProxy.DeadAsync(token);
-        var portal = PortalAsync("http://www.msftconnecttest.com/connecttest.txt", token);
+        var portal = PageAsync("http://www.msftconnecttest.com/connecttest.txt", token);
+        var hosts = Task.Run(LocalBlocks.Hosts, token);
+        var blocked = Task.Run(LocalBlocks.Programs, token);
         bool direct = tunnel.Length == 0; // a tunnel may accept connections by itself
         var reaches = direct ? ReachesAsync(Outside, token) : Task.FromResult(false);
         var six = direct && real.GetIPProperties() is var ip && ip.UnicastAddresses.Any(a => ForInternet(a.Address)) && ip.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetworkV6 && !g.Address.Equals(IPAddress.IPv6Any))
@@ -48,6 +57,8 @@ public static class NetworkCheck
         var (server, ms) = await through;
         // The tunnel is compared with the same server when that answers, otherwise with the nearest one.
         var best = server >= 0 && paths[server].Answers ? paths[server] : paths.Where(p => p.Answers).OrderBy(p => p.Lost).ThenBy(p => p.Median).FirstOrDefault() ?? paths[0];
+        // Company and mobile networks often swallow pings. Connections are answered by the same servers, and take as long.
+        if (direct && paths.All(p => !p.Answers) && await reaches) best = await ConnectsAsync([.. Outside.Select(a => new IPEndPoint(a, 443))], TimeSpan.FromSeconds(6), token);
         var (most, set) = CardSpeed(real.Id);
         string dead = await proxy;
         double nameMs = await names;
@@ -55,7 +66,36 @@ public static class NetworkCheck
         string nameServer = direct ? NameServers(real.GetIPProperties().DnsAddresses) : "";
         return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, nameMs,
             (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set, DeadProxy = dead, ProxyHere = SystemProxy.IsHere(dead),
-            Portal = await portal, Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
+            Portal = (await portal).Portal, Page = (await portal).Arrived, ClockOff = (await portal).ClockOff, ByHand = LocalBlocks.ByHand(real), Hosts = await hosts, Blocked = await Soon(blocked), Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
+    }
+
+    /// <summary>A list of firewall rules can be endless; nobody waits for it.</summary>
+    private static async Task<IReadOnlyList<string>> Soon(Task<List<string>> ask)
+    {
+        try { return await ask.WaitAsync(TimeSpan.FromSeconds(5)); } catch (TimeoutException) { return []; }
+    }
+
+    /// <summary>Time to be accepted by the first of these servers that answers, five times a second. Nothing is sent. An attempt that needs more than a second had to be repeated by Windows: a packet was lost.</summary>
+    internal static async Task<NetworkPath> ConnectsAsync(IReadOnlyList<IPEndPoint> servers, TimeSpan duration, CancellationToken token)
+    {
+        foreach (var server in servers)
+        {
+            var answers = new List<double>();
+            int sent = 0;
+            for (var clock = Stopwatch.StartNew(); clock.Elapsed < duration; await Task.Delay(200, token))
+            {
+                sent++;
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limit.CancelAfter(1000);
+                using var s = new Socket(server.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                long start = Stopwatch.GetTimestamp();
+                try { await s.ConnectAsync(server, limit.Token); answers.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds); }
+                catch (Exception ex) when (ex is SocketException || ex is OperationCanceledException && !token.IsCancellationRequested) { /* lost */ }
+                if (sent == 2 && answers.Count == 0) break; // this one is not reached; the next
+            }
+            if (answers.Count > 0) return NetworkPath.Of(answers, sent);
+        }
+        return NetworkPath.Of([], 2);
     }
 
     private static readonly IPAddress[] OutsideSix = [IPAddress.Parse("2606:4700:4700::1111"), IPAddress.Parse("2001:4860:4860::8888"), IPAddress.Parse("2a02:6b8::feed:0ff")];
@@ -87,7 +127,10 @@ public static class NetworkCheck
     /// text, so any other answer comes from somebody on the way. An error of the server proves nothing.
     /// </summary>
     /// <param name="patience">How long an answer may take; for tests on a loaded server.</param>
-    internal static async Task<bool> PortalAsync(string page, CancellationToken token, double patience = 8)
+    internal static async Task<bool> PortalAsync(string page, CancellationToken token, double patience = 8) => (await PageAsync(page, token, patience)).Portal;
+
+    /// <returns>ClockOff: how far this PC is ahead of the server that has sent the true page. Pages kept on the way tell their age.</returns>
+    internal static async Task<(bool Portal, TimeSpan? ClockOff, bool Arrived)> PageAsync(string page, CancellationToken token, double patience = 8)
     {
         try
         {
@@ -95,9 +138,10 @@ public static class NetworkCheck
             using var answer = await client.GetAsync(page, token);
             int status = (int)answer.StatusCode;
             // As bytes: a sign-in page in windows-1251 or with a made-up character set cannot be read as text, and that ended the whole measurement.
-            return status is >= 300 and < 400 or 511 || status == 200 && (await answer.Content.ReadAsByteArrayAsync(token)).AsSpan().IndexOf("Microsoft Connect Test"u8) < 0;
+            bool its = status == 200 && (await answer.Content.ReadAsByteArrayAsync(token)).AsSpan().IndexOf("Microsoft Connect Test"u8) >= 0;
+            return (status is >= 300 and < 400 or 511 || status == 200 && !its, its && answer.Headers.Date is { } date ? DateTimeOffset.UtcNow - date - (answer.Headers.Age ?? TimeSpan.Zero) : null, true);
         }
-        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return false; }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return (false, null, false); }
     }
 
     /// <summary>Whether a public server looks up the name that the one of this PC did not.</summary>
@@ -189,13 +233,19 @@ public static class NetworkCheck
         finally { IcmpCloseHandle(handle); }
     }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    /// <summary>
+    /// Windows counts this time in steps of half a second and may end it one step early: with 1000 ms an answer after 620 was sometimes a
+    /// lost one, and every satellite line looked as if it lost half of its packets.
+    /// </summary>
+    private const uint Wait = 1500;
+
     private static unsafe double? Echo(IntPtr handle, IPAddress from, IPAddress to)
     {
         byte* data = stackalloc byte[32], reply = stackalloc byte[256];
         new Span<byte>(data, 32).Clear();
         var options = new Options { Ttl = 128 };
         long start = Stopwatch.GetTimestamp();
-        uint n = IcmpSendEcho2Ex(handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, BitConverter.ToUInt32(from.GetAddressBytes()), BitConverter.ToUInt32(to.GetAddressBytes()), data, 32, &options, reply, 256, 1000);
+        uint n = IcmpSendEcho2Ex(handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, BitConverter.ToUInt32(from.GetAddressBytes()), BitConverter.ToUInt32(to.GetAddressBytes()), data, 32, &options, reply, 256, Wait);
         double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         return n > 0 && *(uint*)(reply + 4) == 0 ? ms : null;
     }

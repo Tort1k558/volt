@@ -81,7 +81,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **The PC does not fall asleep, wakes up by itself, or is empty in the morning?** "Home → Start or sleep". Volt says whether the PC can sleep at all, who wakes it, whether it went off while asleep, and whether a laptop loses too much charge in sleep. What keeps it awake at this moment Windows tells to administrators only.
 
-**The internet or an online game lags?** "Home → Internet trouble" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
+**The internet or an online game lags?** "Home → Internet trouble" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. It also tells when this PC itself is the reason: a wrong date, a network card that is switched off, an address entered by hand, or a site or program that a list or the firewall keeps away. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
 
 **The connection is there, but no page opens?** The same button. Volt tells when Windows sends browsers to a proxy that does not answer; a program for a VPN often leaves it behind. It also names a name server (DNS) that is dead, a VPN that lets nothing through, and a network that wants a sign-in first.
 
