@@ -17,7 +17,7 @@ public sealed class FreezeReport
     public FreezeReport(FreezeFinding f, DateTime at)
     {
         string program = Friendly(f.Program), culprit = Friendly(f.Culprit), file = FileName(f.Detail);
-        Kind = f.Key is "other" or "disk" or "diskOther" or "diskBusy" or "paging" or "queue" or "self" ? "warn" : "info";
+        Kind = f.Key is "other" or "disk" or "diskOther" or "diskBusy" or "paging" or "queue" or "driver" or "self" ? "warn" : "info";
         var local = at.ToLocalTime();
         When = local.Date == DateTime.Today ? local.ToString("T", Culture) : local.ToString("g", Culture);
         Title = Verdict(f);
@@ -29,14 +29,15 @@ public sealed class FreezeReport
         if (f.Key is "disk" or "diskOther") Steps.Add(new(file, Loc.T("frz.role.Disk"), "\uEDA2", true));
         else if (f.Key == "diskBusy") Steps.Add(new(culprit, Loc.T("frz.role.DiskBusy"), "\uEDA2", true));
         else if (f.Key == "paging") Steps.Add(new(Loc.T("frz.kind.Paging"), Loc.T("frz.role.Disk"), "\uEDA2", true));
-        else if (f.Key == "queue") Steps.Add(new(culprit, Loc.T("frz.role.Queue"), "\uE950", true));
+        else if (f.Key is "queue" or "driver") Steps.Add(new(culprit, Loc.T("frz.role.Queue"), "\uE950", true));
         else if (f.Key == "device") Steps.Add(new(Loc.T("frz.kind.Device"), Loc.T("frz.role.Device"), "\uE823", true));
         else if (Steps.Count > 0) Steps[^1] = Steps[^1] with { Last = true };
         FilePath = f.Detail;
         Segments = f.Parts.Select(p => new ShareSegment($"{Loc.T("frz.kind." + p.Kind)}: {Friendly(p.Who)} — {Ms(p.Ms)}", p.Ms, Brush(p.Kind))).ToList();
     }
 
-    public static string Verdict(FreezeFinding f) => Loc.F("frz.title." + f.Key + (f.Detail.Length == 0 && (f.Key is "disk" or "diskOther") ? ".noFile" : ""), Friendly(f.Program), Friendly(f.Culprit), f.Key == "queue" ? Friendly(f.Culprit) : FileName(f.Detail));
+    // Parts of Windows that work for other drivers are not the ones to update.
+    public static string Verdict(FreezeFinding f) => Loc.F("frz.title." + f.Key + (f.Detail.Length == 0 && (f.Key is "disk" or "diskOther") ? ".noFile" : f.Key != "driver" ? "" : f.Culprit.Length == 0 ? ".unknown" : DriverDelays.IsCarrier(f.Culprit) ? ".through" : ""), Friendly(f.Program), Friendly(f.Culprit), f.Key == "queue" ? Friendly(f.Culprit) : FileName(f.Detail));
 
     /// <summary>
     /// What a person can do about it. "Close this program" is no help for a part of Windows: some of them cannot be closed, and the
@@ -45,6 +46,8 @@ public sealed class FreezeReport
     public static string AdviceFor(FreezeFinding f) => f.Key switch
     {
         "paging" => PagingAdvice(f.Culprit),
+        "driver" => Loc.T("dpc.advice." + DriverDelays.KindOf(f.Culprit)),
+        "self" when !f.Drivers => Loc.T("frz.advice.self.unsure"),
         _ when f.Blames && PartOfWindows(f.Culprit) is { } part => Loc.T("frz.advice.part." + part),
         "diskBusy" => Loc.F("frz.advice.diskBusy", Friendly(f.Culprit)),
         _ => Loc.T("frz.advice." + (f.Key == "diskOther" ? "other" : f.Key)),
@@ -85,7 +88,7 @@ public sealed class FreezeReport
     };
     private static string Brush(ChainKind kind) => kind switch
     {
-        ChainKind.Cpu => "Line0Brush", ChainKind.Disk or ChainKind.DiskBusy => "Line2Brush", ChainKind.Queue => "WarningBrush", ChainKind.Device => "Line3Brush", _ => "MutedTextBrush",
+        ChainKind.Cpu => "Line0Brush", ChainKind.Disk or ChainKind.DiskBusy => "Line2Brush", ChainKind.Queue or ChainKind.Driver => "WarningBrush", ChainKind.Device => "Line3Brush", _ => "MutedTextBrush",
     };
 }
 

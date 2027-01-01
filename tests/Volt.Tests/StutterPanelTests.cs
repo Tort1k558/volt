@@ -48,6 +48,15 @@ public class StutterPanelTests
     }
 
     [Fact]
+    public void The_game_is_accused_alone_only_when_drivers_were_looked_at()
+    {
+        StutterReport game = new([.. Enumerable.Range(0, 4).Select(i => new StutterFinding(i * 10_000, 170, StutterCause.Game, 170, double.NaN, ""))], [new(StutterCause.Game, 4, double.NaN)], double.NaN, false, true, true);
+        string With(bool drivers, int examined) => new StutterPanel(game, [], NoLimits, [.. Enumerable.Range(0, examined).Select(i => { var c = Caught(i, "self", "game.exe"); return c with { Finding = c.Finding with { Drivers = drivers } }; })]).Advice;
+        Assert.Equal(Loc.T("stut.advice.Game"), With(true, 4));
+        foreach (string unsure in new[] { With(false, 4), With(true, 0), With(true, 1) }) Assert.EndsWith(Loc.T("stut.advice.Game.driver"), unsure);
+    }
+
+    [Fact]
     public void Who_keeps_the_drive_busy_or_takes_the_memory_is_in_the_advice()
     {
         var drive = new StutterPanel(Background("a.exe", "a.exe", "a.exe", "a.exe"), [], NoLimits, [Caught(0, "diskBusy", "cloudsync.exe"), Caught(1, "diskBusy", "cloudsync.exe")]);
