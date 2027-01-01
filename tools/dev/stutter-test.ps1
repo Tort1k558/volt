@@ -55,7 +55,7 @@ foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
     Remove-Item "$work\volt" -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item $Volt "$work\volt" -Recurse; Set-Content "$work\volt\portable.txt" ''; New-Item -ItemType Directory "$work\volt\data" -Force | Out-Null
     [IO.File]::WriteAllText("$work\volt\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":true,"AutoRecordIntroduced":true,"WelcomeDismissed":true,"ExtraGames":["game"]' + $(if ($Plain) { ',"BlackBoxInGames":false' }) + '}'); Remove-Item "$work\made.csv" -ErrorAction SilentlyContinue
     $v = Start-Process "$work\volt\Volt.exe" -PassThru -WindowStyle Hidden; Start-Sleep 15
-    $c = $null; if ($program) { Copy-Item "$bin\game.exe" "$bin\$program.exe" -Force; $c = Start-Process "$bin\$program.exe" -ArgumentList $kind, "$work\files" -PassThru -WindowStyle Hidden }
+    $c = $null; if ($program) { Copy-Item "$bin\game.exe" "$bin\$program.exe" -Force; $c = Start-Process "$bin\$program.exe" -ArgumentList $kind, "$work\files" -PassThru -WindowStyle Hidden; if ($kind -eq 'memory') { Start-Sleep 30 } }
     $g = Start-Process "$bin\game.exe" -ArgumentList 'game', 205, "$work\made.csv", $case, "$work\files" -PassThru -WindowStyle Hidden
     if (-not $g.WaitForExit(330000)) { "   the game did not end"; $g.Kill() }
     if ($c) { Stop-Process -Id $c.Id -Force -ErrorAction SilentlyContinue }

@@ -28,8 +28,9 @@ if (args[0] != "game")
         var blocks = new List<byte[]>(); var random = new Random(5);
         while (true)
         {
-            var i = GC.GetGCMemoryInfo(); long free = (long)new Volt().Free();
-            if (free > i.TotalAvailableMemoryBytes * 0.05 && free > 500 << 20) { var b = new byte[64 << 20]; random.NextBytes(b); blocks.Add(b); continue; }
+            // Three quarters of everything: with Windows and the game that is more than there is, and still less than with the page file.
+            long all = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, free = (long)new Volt().Free();
+            if ((blocks.Count + 1L) * (64 << 20) < all * 0.76 && free > 150 << 20) { var b = new byte[64 << 20]; random.NextBytes(b); blocks.Add(b); continue; }
             foreach (var b in blocks.ToArray()) { for (int at = 0; at < b.Length; at += 4096) b[at]++; if (new Volt().Free() < 200 << 20) Thread.Sleep(30); }
             Thread.Sleep(50);
         }
@@ -70,7 +71,7 @@ using var own = File.Exists(Path.Combine(folder, "game.bin")) ? File.OpenHandle(
 // Data of the game it needs only now and then: Windows moves them out first when memory runs short.
 byte[] cold = what == "memory" ? new byte[1200 << 20] : []; if (cold.Length > 0) new Random(8).NextBytes(cold);
 double speed; { var s = Stopwatch.StartNew(); Work(3e6); s.Restart(); Work(3e6); speed = 3e6 / s.Elapsed.TotalMilliseconds; }
-var log = new List<string>(); var own40 = new List<string>(); var clock = Stopwatch.StartNew(); double next = what == "none" || what == "limit30" ? double.MaxValue : 55, last = 0, asked = 0; int k = 0;
+var log = new List<string>(); var own40 = new List<string>(); var clock = Stopwatch.StartNew(); /* its own hitch of about 50 ms at second 100 is there without Volt as well */ double next = what == "none" || what == "limit30" ? double.MaxValue : 55, last = 0, asked = 0; int k = 0;
 while (clock.Elapsed.TotalSeconds < seconds)
 {
     ctx.ClearRenderTargetView(rt, new Vortice.Mathematics.Color4(0.1f, 0.2f, 0.3f));
