@@ -29,9 +29,9 @@ internal static class AnswerExamples
         yield return Slow("disk", busy, new("disk"));
         yield return Slow("disk-by", busy, new("disk", P("example-backup.exe", 4, moved: 84 << 20)), path);
         yield return Slow("disk-by-windows", busy, new("disk", P("MsMpEng.exe", 4, moved: 84 << 20)));
-        yield return Slow("disk-traced", busy with { DriveUsers = [new("example-backup", 1, 0.91, @"C:\Users\Public\Documents\Example Backup")] }, new("disk", P("example-backup.exe", 4)), path);
-        yield return Slow("disk-traced-windows", busy with { DriveUsers = [new("TiWorker", 1, 0.91, @"C:\Windows\WinSxS")] }, new("disk", P("TiWorker.exe", 4)));
-        yield return Slow("disk-shared", busy with { DriveUsers = [new("TiWorker", 1, 0.38, ""), new("browser", 2, 0.31, ""), new("System", 4, 0.12, "")] }, new("disk"));
+        yield return Slow("disk-traced", busy with { DriveUsers = [new("example-backup", 0.91, @"C:\Users\Public\Documents\Example Backup", 1)] }, new("disk", P("example-backup.exe", 4)), path);
+        yield return Slow("disk-traced-windows", busy with { DriveUsers = [new("TiWorker", 0.91, @"C:\Windows\WinSxS", 1)] }, new("disk", P("TiWorker.exe", 4)));
+        yield return Slow("disk-shared", busy with { DriveUsers = [new("TiWorker", 0.38, "", 1), new("browser", 0.31, "", 1), new("System", 0.12, "", 1)] }, new("disk"));
         yield return Slow("drivers", calm with { Drivers = 23 }, new("drivers"));
         yield return Slow("cpu", calm with { Cpu = 88 }, new("cpu", P("example-renderer.exe", 74, 11)), path);
         yield return Slow("cpu-service", calm with { Cpu = 88 }, new("cpu", P("svchost.exe", 74, 11)), Loc.F("trouble.slow.service", "Windows Update, Background Intelligent Transfer Service"));
