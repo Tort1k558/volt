@@ -25,7 +25,7 @@ $all = [ordered]@{
     'memory'    = 'browser', 'memory', 'RAM|memory', 'Move the game to an SSD'
     'antivirus' = '', '', 'Defender|antivirus|Virus', '-'
     'limit'     = '', '', 'was waiting', $blame
-    'driver'    = '', '', 'volttruth|driver held', $blame
+    'driver'    = '', '', 'volttruth|driver held', 'inside the game|close this program|close it before'
 }
 $work = 'C:\t\volt-stutter'; New-Item -ItemType Directory "$work\game", "$work\report", "$work\files" -Force | Out-Null; $wrong = 0
 $packages = (Get-Content "$PSScriptRoot\..\..\Directory.Packages.props") -join "`n"
