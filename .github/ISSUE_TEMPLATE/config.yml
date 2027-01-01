@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Question / Вопрос
+    url: https://github.com/Tort1k558/volt/discussions/new?category=q-a
+    about: How do I…, is this normal? / Как сделать…, нормально ли это?
   - name: Security issue / Уязвимость
-    url: https://github.com/Tort1k558/volt/security/advisories/new
-    about: Please report vulnerabilities privately. / Сообщайте об уязвимостях приватно.
+    url: https://github.com/Tort1k558/volt/security/policy
+    about: Please do not describe it in public. / Не описывайте её публично.

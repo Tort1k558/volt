@@ -82,8 +82,9 @@ The links lead to short guides that also help without Volt.
 ## Help the project
 
 - ⭐ **Star the repository** so that others can find it.
-- 🖥 **Send a [hardware report](../../issues/new?template=hardware_report.yml)** from your PC: this is what helps most right now.
-- 🐞 **[Report a bug](../../issues/new?template=bug_report.yml)** or suggest an idea in [Discussions](../../discussions).
+- 🖥 **Tell us [how Volt works on your PC](../../issues/new?template=hardware_report.yml)**, above all with Intel, NVIDIA or a laptop. It takes about three minutes and is what helps most right now.
+- 🐞 **Something wrong?** In Volt: *Settings → Report a problem*, or [here](../../issues/new?template=bug_report.yml). One sentence is enough to begin with.
+- 💬 **Questions and ideas** are welcome in [Discussions](../../discussions).
 - 🛠 **Contribute code:** [building from source](docs/BUILDING.md), [contributing guide](CONTRIBUTING.md).
 
 ## Roadmap

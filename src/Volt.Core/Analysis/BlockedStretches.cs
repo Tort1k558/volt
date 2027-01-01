@@ -10,7 +10,8 @@ public sealed record BlockedStretch(int Cpu, double StartUs, double LengthUs, IR
 /// middle of a call belongs to its own driver and not to the one that was interrupted.
 /// </summary>
 /// <param name="keepUs">Shorter stretches are not kept.</param>
-public sealed class BlockedStretches(double keepUs)
+/// <param name="poolUs">The shorter ones are added up for every so many µs instead; 0 = they are left out.</param>
+public sealed class BlockedStretches(double keepUs, double poolUs = 0)
 {
     /// <summary>With less time between two calls no program has got anywhere.</summary>
     public const double GapUs = 10;
@@ -26,6 +27,9 @@ public sealed class BlockedStretches(double keepUs)
 
     private readonly Dictionary<int, Cpu> _cpus = [];
     public List<BlockedStretch> Found { get; } = [];
+    private readonly Dictionary<(int Cpu, long Slot), Dictionary<ulong, double>> _pool = [];
+    /// <summary>What the short ones took together, slot by slot. A busy network card makes a hundred thousand of them in a second.</summary>
+    public IEnumerable<BlockedStretch> Pooled => _pool.Select(p => new BlockedStretch(p.Key.Cpu, p.Key.Slot * poolUs, poolUs, p.Value));
     /// <summary>Time of every routine without what others took in the middle of it, for the whole measurement.</summary>
     public Dictionary<ulong, double> OwnUs { get; } = [];
 
@@ -59,6 +63,13 @@ public sealed class BlockedStretches(double keepUs)
         {
             Fold(c, c.Last.Count);
             Found.Add(new(processor, c.Start, c.End - c.Start, new Dictionary<ulong, double>(c.Folded)));
+        }
+        else if (poolUs > 0)
+        {
+            Fold(c, c.Last.Count);
+            var key = (processor, (long)Math.Floor(c.Start / poolUs));
+            if (!_pool.TryGetValue(key, out var sum)) _pool[key] = sum = [];
+            foreach (var (routine, own) in c.Folded) sum[routine] = sum.GetValueOrDefault(routine) + own;
         }
         c.Last.Clear();
         c.Folded.Clear();

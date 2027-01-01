@@ -28,6 +28,7 @@ public sealed class SettingsViewModel : PageViewModel
             () => Services.Settings.DataDirectory.Length > 0);
         LoadDemoCommand = new RelayCommand(() => _ = LoadDemoAsync());
         OpenLicensesCommand = new RelayCommand(OpenLicenses);
+        ReportProblemCommand = new RelayCommand(() => _ = ReportProblemAsync());
     }
 
     public RelayCommand OpenFolderCommand { get; }
@@ -35,6 +36,7 @@ public sealed class SettingsViewModel : PageViewModel
     public RelayCommand ResetFolderCommand { get; }
     public RelayCommand LoadDemoCommand { get; }
     public RelayCommand OpenLicensesCommand { get; }
+    public RelayCommand ReportProblemCommand { get; }
 
     public List<Choice<string>> Languages { get; } = [new("ru", "Русский"), new("en", "English")];
     public List<Choice<ThemeChoice>> Themes => [new(ThemeChoice.System, Loc.T("settings.theme.system")), new(ThemeChoice.Light, Loc.T("settings.theme.light")), new(ThemeChoice.Dark, Loc.T("settings.theme.dark"))];
@@ -480,6 +482,17 @@ public sealed class SettingsViewModel : PageViewModel
             }
         });
         Services.NotifySessionsChanged();
+    }
+
+    private async Task ReportProblemAsync()
+    {
+        try
+        {
+            var os = (await Task.Run(() => Services.Snapshot())).Os;
+            string url = ProblemReport.Url(AppServices.AppVersion, $"{os.Name} {os.DisplayVersion} ({os.Build})", Services.Elevated, Services.KernelDriverAvailable);
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex) { Main.ShowBanner(ErrorText.Of(ex), error: true); }
     }
 
     private void OpenLicenses()

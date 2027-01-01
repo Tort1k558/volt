@@ -4,13 +4,24 @@ Thank you for helping. Issues and pull requests are welcome in English or Russia
 
 ## The most useful contribution: a hardware report
 
-Volt only claims support for hardware that someone has actually checked. To add your PC to
+Volt has been tested mostly on one PC with an AMD processor and graphics card. Intel, NVIDIA and laptops are what we know least about.
+
+1. In Volt open *My PC*, press *Copy in short*, and save the *PC report…*.
+2. Open a [hardware report](../../issues/new?template=hardware_report.yml), paste the text, drag the file in and write what is wrong or
+   missing. "Everything is right" is a useful report, too.
+
+The PC report has no serial numbers; your name and the name of the PC are cut out. Names of other people, for example in the name of
+headphones, cannot be recognised: open it and have a look before you post it.
+
+### Every sensor, for those who like the terminal
+
+Volt only claims support for sensors that someone has actually checked. To add your PC to
 [docs/SENSOR_COVERAGE.md](docs/SENSOR_COVERAGE.md):
 
 1. Download `volt-cli-<version>-win-x64.zip` from [Releases](../../releases), unzip it and run
    `volt-cli.exe 15 report-user.md` in a terminal in that folder.
 2. If you have PawnIO installed, run it again from an elevated terminal: `volt-cli.exe 15 report-admin.md`.
-3. Open a [Hardware report](../../issues/new?template=hardware_report.yml) issue and attach both files.
+3. Attach both files to the hardware report.
 
 The report contains model names, driver versions and sensor values only — no serial numbers, addresses or
 account names. Please check it before posting anyway.

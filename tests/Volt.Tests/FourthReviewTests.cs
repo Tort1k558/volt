@@ -21,6 +21,48 @@ public class FourthReviewTests
         Assert.Equal([ChainKind.Device, ChainKind.Unknown, ChainKind.Idle, ChainKind.Disk], f.Parts.Select(p => p.Kind));
     }
 
+    /// <summary>The numbers that are in the recordings of everybody, and the two that came later.</summary>
+    [Fact]
+    public void Kinds_keep_their_numbers() => Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], new[] { ChainKind.Cpu, ChainKind.Queue, ChainKind.Disk, ChainKind.Device, ChainKind.Idle, ChainKind.Unknown, ChainKind.DiskBusy, ChainKind.Driver }.Select(k => (int)k));
+
+    // ---- drivers ----
+    /// <summary>Each call kept by itself filled the memory on a PC with many interrupts.</summary>
+    [Fact]
+    public void Many_short_calls_are_added_up_and_not_kept_one_by_one()
+    {
+        var b = new BlockedStretches(200, 5000);
+        for (int i = 0; i < 100_000; i++) b.Add(i % 2, i * 20, i * 20 + 4, (ulong)(i % 3)); // two seconds
+        b.Add(0, 2_100_000, 2_101_000, 9);
+        b.Finish();
+        Assert.Equal(1000, Assert.Single(b.Found).LengthUs, 3);
+        Assert.InRange(b.Pooled.Count(), 1, 802);
+        Assert.Equal(400_000, b.Pooled.Sum(p => p.Parts.Values.Sum()), 0);
+    }
+
+    [Fact]
+    public void Short_and_long_calls_together_take_no_more_than_there_was()
+    {
+        var d = new TraceData { Threads = { [Game] = new(100, "game.exe") }, End = 200, DriversSeen = true };
+        d.Switches.Add(new(0, 0, 0, Game, true, false));
+        d.Drivers.Add(new(0, 20, 120, [("long.sys", 100)]));
+        // A fifth of the time in every five ms, also beside the long one.
+        for (int t = 0; t < 200; t += 5) d.Drivers.Add(new(0, t, t + 5, [("short.sys", 1)], Many: true));
+        double Of(double from, double to, string driver) => new WaitChain(d).Explain(Game, from, to).Parts.Where(p => p.Detail == driver).Sum(p => p.Ms);
+        Assert.Equal(20, Of(130, 200, "short.sys") + Of(0, 20, "short.sys") + Of(120, 130, "short.sys"), 3);
+        Assert.InRange(Of(50, 60, "long.sys"), 8, 10); // in the middle of the long one: it must be found
+        var whole = new WaitChain(d).Explain(Game, 50, 60);
+        Assert.Equal(10, whole.Parts.Sum(p => p.Ms), 3);
+        Assert.Equal(("long.sys", 200d), (new WaitChain(d).Explain(Game, 0, 200).Parts.Where(p => p.Kind == ChainKind.Driver).MaxBy(p => p.Ms)!.Detail, new WaitChain(d).Explain(Game, 0, 200).Parts.Sum(p => p.Ms)));
+    }
+
+    [Fact]
+    public void Nobody_is_told_to_remove_a_driver_that_is_not_known()
+    {
+        FreezeFinding f = new("driver", "game.exe", "", "", ["game.exe"], 200, 150, true, [], true);
+        Assert.Equal(Loc.T("frz.advice.driver.unknown"), FreezeReport.AdviceFor(f));
+        Assert.Equal(Loc.T("dpc.advice.windows"), FreezeReport.AdviceFor(f with { Culprit = "ntoskrnl.exe" }));
+    }
+
     [Fact]
     public void A_thread_number_that_two_programs_have_used_accuses_neither()
     {

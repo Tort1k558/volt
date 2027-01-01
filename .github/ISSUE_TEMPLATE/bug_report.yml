@@ -1,61 +1,41 @@
-name: Bug report / Ошибка
-description: Something does not work as described / Что-то работает не так, как описано
+name: Something is wrong / Что-то не так
+description: Volt shows nonsense, misses something, crashes / Volt показывает ерунду, чего-то не видит, падает
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. Please do not paste serial numbers, account names or other personal data.
-        Спасибо! Пожалуйста, не вставляйте серийные номера, имена учётных записей и другие личные данные.
+        One sentence is enough to begin with. English or Russian, whichever you like. Everything here is public.
+        Для начала хватит одного предложения, на русском или английском. Всё, что здесь написано, видно всем.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / Что случилось и чего вы ждали?
+      placeholder: |
+        The temperature of my RTX 3060 stays at 0 °C. HWiNFO shows 45 °C.
+        Температура RTX 3060 всегда 0 °C, а HWiNFO показывает 45 °C.
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Volt version / Версия Volt
-      description: Settings → About / Настройки → О программе
-      placeholder: 1.0.0-beta.1
-    validations:
-      required: true
-  - type: input
-    id: windows
-    attributes:
-      label: Windows version and build / Версия и сборка Windows
-      placeholder: Windows 11 Pro 24H2, 26100.xxxx
-    validations:
-      required: true
-  - type: input
-    id: hardware
-    attributes:
-      label: CPU, GPU and driver version / Процессор, видеокарта и версия драйвера
-      placeholder: Ryzen 5 3600, Radeon RX 6700 XT 32.0.21045
-  - type: dropdown
-    id: access
-    attributes:
-      label: Sensor access / Доступ к датчикам
-      options:
-        - Normal user / Обычный пользователь
-        - Administrator without PawnIO / Администратор без PawnIO
-        - Administrator with PawnIO / Администратор с PawnIO
+      description: '"Settings → Report a problem" in Volt fills this in. / Если открыть эту форму из Volt («Настройки → Сообщить о проблеме»), строка заполнится сама.'
+      placeholder: 1.0.0-beta.35
     validations:
       required: true
   - type: textarea
-    id: what
+    id: pc
     attributes:
-      label: What happened and what you expected / Что произошло и что ожидалось
-    validations:
-      required: true
+      label: Your PC / Ваш ПК
+      description: 'In Volt: "My PC → Copy in short", then paste here. A laptop? Please name the model. / В Volt: «Мой ПК → Скопировать кратко» и вставьте сюда. Ноутбук? Назовите модель.'
   - type: textarea
-    id: steps
+    id: files
     attributes:
-      label: Steps to reproduce / Как воспроизвести
-      placeholder: |
-        1. ...
-        2. ...
-  - type: textarea
-    id: log
-    attributes:
-      label: error.log (if present) / error.log (если есть)
-      description: "%LOCALAPPDATA%\\Volt\\error.log"
-      render: text
-  - type: markdown
-    attributes:
-      value: A JSON export of the session (without notes) helps a lot for diagnostic issues. / Для проблем с диагностикой очень помогает JSON-экспорт сеанса (без заметок).
+      label: Report and pictures (optional) / Отчёт и снимки экрана (необязательно)
+      description: |
+        Drag files into this field. What helps most is the PC report: "My PC → PC report…" saves one HTML file. It has no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, can remain: open it and have a look first.
+        Did Volt itself show an error? Then also `%LOCALAPPDATA%\Volt\error.log`. Paths in it can contain your user name.
+
+        Перетащите файлы в это поле. Больше всего помогает отчёт о ПК: «Мой ПК → Отчёт о ПК…» сохранит один HTML-файл. Серийных номеров в нём нет, ваше имя и имя ПК вырезаны. Чужие имена, например в названии наушников, могут остаться: сначала откройте его и посмотрите.
+        Ошибку показал сам Volt? Тогда ещё `%LOCALAPPDATA%\Volt\error.log`. В путях там может быть ваше имя пользователя.

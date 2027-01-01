@@ -3,11 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.35] — 2027-01-02
 
 ### Added
 - File recovery: the finds can be shown by day, like a photo album. Before unsaved documents are written to the drive with the deleted files, Volt asks.
 - Stutters: Volt sees when a driver held the processor and names it. Before, this was called a delay inside the game.
+- Settings, "Report a problem" opens a short form with the versions already filled in.
 
 ### Changed
 - Settings are much shorter; everything you have set stays.
@@ -22,6 +23,23 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Numbers, dates and sizes in findings and answers follow the language of Volt.
 - Stutters: Volt names the program that keeps the game's drive busy, tells missing RAM from loading, no longer blames a game on itself, and gives advice that fits Defender and other parts of Windows.
 - Messages of Windows tools are readable when Volt speaks another language than Windows.
+
+### Tested
+- Causes of stutters against a known truth: a test game on a server stuttered on purpose in 16 ways, one of them with a driver made for the trial. Examined one by one, beta.34 named 5 of the first 15 wrongly; the new version named all 16 rightly in the full run. In later single runs the case "not enough memory" was wrong once in three. Without administrator rights only averages are known, and then Volt more often says that it cannot tell, and once in the later runs it named a wrong cause.
+- Recording the calls of drivers: no clear difference in frame times on two servers, at most about 1 % under steady network traffic.
+- Windows settings: the gains of turning off Defender and the search index and of the High performance plan, measured on one server.
+- The search with 194 phrases, 101 of them real questions. Finds by day with 30 deleted photos on a virtual card.
+- An independent review in two rounds; what it could show is repaired. Known: when a driver and another program hold the same processor, only the driver is named.
+- Not tested: a real game, a real graphics card, real faulty drivers, PCs with very many processors, real photos, a Russian Windows.
+
+### По-русски
+- **Рывки в играх:** причина называется намного вернее. Volt видит программу, занявшую диск игры, драйвер, занявший процессор, и нехватку памяти, а советы подходят и для Защитника, и для других частей Windows.
+- **Восстановление:** найденное можно смотреть по дням, как в фотоальбоме. Перед записью несохранённых документов на диск с удалёнными файлами Volt спрашивает.
+- **Главная** спокойнее: «Начать запись» объясняет, зачем она, «Оверлей» и «Панель» подписаны и в небольшом окне.
+- **«Настройки»** намного короче, всё настроенное сохраняется. «Сообщить о проблеме» открывает короткую форму с уже вписанными версиями.
+- **«Настройка Windows»:** самые громкие обещания замерены или убраны, у каждой настройки сказано, чего она стоит. Отключение индекса поиска больше не предлагается.
+- **Поиск** понимает текст, набранный в другой раскладке, и больше обычных слов. «Проверка ПК» теперь везде называется «Все проверки».
+- **Числа, даты и единицы** следуют языку Volt: 1,2 ГГц, 30.12.2026, 18,7 Вт.
 
 ## [1.0.0-beta.34] — 2027-01-01
 
