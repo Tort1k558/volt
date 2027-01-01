@@ -1,6 +1,6 @@
 // What Volt tells about the recording, beside what has really happened. Used by stutter-test.ps1.
 // report <data folder of Volt> <log of the game> <case> <expected, a pattern for title and advice> <must not be in it>
-using System.Globalization; using System.Text.RegularExpressions; using Volt.Core.Analysis; using Volt.Desktop.ViewModels; using Volt.Storage;
+using System.Globalization; using System.IO; using System.Text.RegularExpressions; using Volt.Core.Analysis; using Volt.Desktop.ViewModels; using Volt.Storage;
 Volt.Desktop.Infrastructure.Loc.Instance.SetLanguage("en");
 using var db = VoltDatabase.Open(args[0]);
 var info = db.ListSessions().OrderByDescending(s => s.Id).FirstOrDefault(s => db.LoadFrameTimings(s.Id).Count > 0);
