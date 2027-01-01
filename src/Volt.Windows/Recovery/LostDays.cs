@@ -38,6 +38,6 @@ public static class LostDays
     private static string Key(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static DateTime? Parse(string path) => DateTime.TryParseExact(path, ["yyyy-MM-dd", "yyyy-MM"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
 
-    /// <summary>"18 July 2026" or "July 2026", as people write it there.</summary>
-    public static string Title(string path, CultureInfo culture) => Parse(path) is not { } day ? path : day.ToString(path.Length == 7 ? "Y" : "D", culture);
+    /// <summary>"Jul 18, 2026" or "July 2026", as people write it there; the names of the days of the week would not fit a narrow window.</summary>
+    public static string Title(string path, CultureInfo culture) => Parse(path) is not { } day ? path : day.ToString(path.Length == 7 ? "MMMM yyyy" : culture.TwoLetterISOLanguageName == "ru" ? "d MMM yyyy" : "MMM d, yyyy", culture);
 }

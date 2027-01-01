@@ -598,6 +598,17 @@ if (!reportOnly)
                             said.Add(await Turn("up at the top", 120));
                             File.WriteAllLines(Path.Combine(snapshotDir, "wheel.txt"), said);
                         }
+                        // "--snapshot-open": whatever can be opened on the page, opened.
+                        if (e.Args.Contains("--snapshot-open"))
+                        {
+                            void Open(DependencyObject at)
+                            {
+                                if (at is System.Windows.Controls.Expander { IsVisible: true } x) x.IsExpanded = true;
+                                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(at); i++) Open(System.Windows.Media.VisualTreeHelper.GetChild(at, i));
+                            }
+                            Open(window);
+                            await Task.Delay(500);
+                        }
                         // "--snapshot-fit": words that do not fit go into fit.txt.
                         if (e.Args.Contains("--snapshot-fit")) File.AppendAllLines(Path.Combine(snapshotDir, "fit.txt"), Infrastructure.CutText.Find(window).Concat(Infrastructure.CutText.Below(window)).Append($"texts {Infrastructure.CutText.Count(window)}").Select(line => $"{p}: {line}"));
                         Services.Snapshot.Render(window, Path.Combine(snapshotDir, p + ".png"));

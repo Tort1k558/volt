@@ -35,8 +35,9 @@ public class LostDaysTests
     }
 
     [Theory]
-    [InlineData("ru", "2026-07", "2026")]
-    [InlineData("en", "2026-07-18", "July 18, 2026")]
+    [InlineData("ru", "2026-07", "июль 2026")]
+    [InlineData("ru", "2026-07-18", "18 июл")]
+    [InlineData("en", "2026-07-18", "Jul 18, 2026")]
     public void Days_are_called_as_people_call_them(string language, string path, string part) => Assert.Contains(part, LostDays.Title(path, CultureInfo.GetCultureInfo(language == "en" ? "en-US" : "ru-RU")));
 
     private static async Task Until(Func<bool> done) { for (int i = 0; i < 400 && !done(); i++) await Task.Delay(25); Assert.True(done()); }
