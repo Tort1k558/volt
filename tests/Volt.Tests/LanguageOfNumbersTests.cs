@@ -31,7 +31,7 @@ public partial class LanguageOfNumbersTests
     }
 
     [GeneratedRegex(@"(?<![\d.\w])\d+\.\d+(?![\d.])")] private static partial Regex EnglishNumber();
-    [GeneratedRegex(@"\d{4}-\d{2}-\d{2}|\d ?(?:[KMGT]B)\b")] private static partial Regex StoredForm();
+    [GeneratedRegex(@"\d{4}-\d{2}-\d{2}|\d (?:[KMGT]B)\b")] private static partial Regex StoredForm();
 
     /// <summary>Every maker of findings that has a number, a date or a size to tell, with such values.</summary>
     private static List<HealthItem> Findings()
