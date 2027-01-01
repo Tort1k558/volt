@@ -139,7 +139,18 @@ public sealed class SettingsViewModel : PageViewModel
     private static List<string> Names(string? value) => (value ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-    internal void RaiseGames() { Raise(nameof(ExtraGames)); Raise(nameof(NotGames)); }
+    internal void RaiseGames() { foreach (string p in new[] { nameof(ExtraGames), nameof(NotGames), nameof(HasExtraGames), nameof(HasNotGames) }) Raise(p); }
+
+    // ---- rows that only mean something to whoever has used the thing ----
+    /// <summary>Games are named by one click on the page Games. What was named is listed here, also when that program is not running.</summary>
+    public bool HasExtraGames => Services.Settings.ExtraGames.Count > 0;
+    public bool HasNotGames => Services.Settings.NotGames.Count > 0;
+    public bool UsesPanel => PanelUsed(Services.Settings);
+    internal static bool PanelUsed(AppSettings s) => s.PanelInTray || s.PanelOpen || s.PanelPlace.Length > 0;
+    /// <summary>Less is not worth a button.</summary>
+    internal const long WorthCompacting = 20L << 20;
+    private bool _canCompact;
+    public bool CanCompact { get => _canCompact; private set => Set(ref _canCompact, value); }
 
     public bool TrayIcon
     {
@@ -352,7 +363,6 @@ public sealed class SettingsViewModel : PageViewModel
         }
     }
     public string Version => Loc.F("settings.version", AppServices.AppVersion, Environment.Version);
-    public string AccessText => Loc.T(Services.KernelDriverAvailable ? "report.access.full" : Volt.Desktop.Services.AppServices.AccessKey(Services.Elevated ? "overview.access.nodriver" : "overview.access.notelevated", Volt.Desktop.Services.AppServices.Arm));
 
     public override void OnShown()
     {
@@ -361,6 +371,9 @@ public sealed class SettingsViewModel : PageViewModel
         var culture = Loc.Instance.Localizer.Culture;
         int sessions = 0;
         try { sessions = Services.Database.ListSessions().Count; } catch (Exception) { }
+        try { CanCompact = Services.Database.UnusedBytes() >= WorthCompacting; } catch (Exception) { }
+        Raise(nameof(UsesPanel));
+        RaiseGames();
         Usage = Loc.F("settings.usage", ValueFormatter.Bytes(Services.Database.SizeBytes(), culture), sessions);
     }
 
