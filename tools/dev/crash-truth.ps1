@@ -21,12 +21,12 @@ Push-Location "$work\bin"
 @"
 @echo off
 call "$vs\VC\Auxiliary\Build\vcvarsall.bat" x64 >nul
-cl /nologo /EHsc /Od /MD /DPHYSICS /LD /TP crash.cpp /Fe:physics.dll || exit 1
-cl /nologo /EHsc /Od /MD /TP crash.cpp physics.lib /Fe:needs.exe || exit 1
-cl /nologo /EHsc /Od /MD /TP crash.cpp physics.lib /Fe:crash.exe /link /DELAYLOAD:physics.dll || exit 1
-mkdir refuses & cl /nologo /EHsc /Od /MD /DPHYSICS /DREFUSES /LD /TP crash.cpp /Fe:refuses\physics.dll || exit 1
+cl /nologo /EHsc /Od /MD /DPHYSICS /LD /Tp crash.cpp /Fe:physics.dll || exit 1
+cl /nologo /EHsc /Od /MD /Tp crash.cpp physics.lib /Fe:needs.exe || exit 1
+cl /nologo /EHsc /Od /MD /Tp crash.cpp physics.lib /Fe:crash.exe /link /DELAYLOAD:physics.dll || exit 1
+mkdir refuses & cl /nologo /EHsc /Od /MD /DPHYSICS /DREFUSES /LD /Tp crash.cpp /Fe:refuses\physics.dll || exit 1
 call "$vs\VC\Auxiliary\Build\vcvarsall.bat" x86 >nul
-mkdir x86 & cl /nologo /EHsc /Od /MD /DPHYSICS /LD /TP crash.cpp /Fe:x86\physics.dll || exit 1
+mkdir x86 & cl /nologo /EHsc /Od /MD /DPHYSICS /LD /Tp crash.cpp /Fe:x86\physics.dll || exit 1
 "@ | Set-Content build.cmd -Encoding ascii
 $made = cmd /c build.cmd 2>&1; if ($LASTEXITCODE) { $made | Select-Object -Last 15 | ForEach-Object { "$_" }; 'the programs could not be built'; exit 1 }; Pop-Location
 
