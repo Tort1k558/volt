@@ -203,9 +203,8 @@ public sealed partial class SystemViewModel : PageViewModel
         foreach (var d in snap.Disks) summary.Link("storage", T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}".Trim(), $"disk:{d.Number}");
         for (int i = 0; i < displays.Count; i++) summary.Link("display", T("system.display.model"), $"{displays[i].Name}, {displays[i].Current.Width}×{displays[i].Current.Height}, {displays[i].Current.RefreshHz} Hz", $"display:{i}");
         var batteries = ExtendedInventory.ReadBatteries();
-        string Capacity(ExtendedInventory.BatteryInfo b) => Loc.F("system.battery.capacityValue", b.FullChargeMWh.ToString("N0", culture), b.DesignedMWh.ToString("N0", culture), b.WearPercent.ToString("0", culture));
         foreach (var b in batteries)
-            summary.Link("battery", T("system.battery"), double.IsFinite(b.WearPercent) ? Capacity(b) : b.ChargePercent is { } left ? $"{T("system.battery.charge")}: {left} %" : b.Name, "battery");
+            summary.Link("battery", T("system.battery"), double.IsFinite(b.WearPercent) ? BatterySection.Capacity(b) : b.ChargePercent is { } left ? $"{T("system.battery.charge")}: {left} %" : b.Name, "battery");
         list.Add(summary);
 
         var proc = new InfoSection(T("system.cpu"), "\uE950", "cpu");
@@ -268,20 +267,7 @@ public sealed partial class SystemViewModel : PageViewModel
         system.Add(".NET", os.DotNet);
         list.Add(system);
 
-        if (batteries.Count > 0)
-        {
-            var bat = new InfoSection(T("system.battery"), "\uE83F", "battery");
-            foreach (var b in batteries)
-            {
-                bat.Add(T("system.model"), b.Name);
-                if (b.DesignedMWh > 0) bat.Add(T("system.battery.capacity"), Capacity(b));
-                if (b.Cycles is { } c) bat.Add(T("system.battery.cycles"), c.ToString(culture));
-                if (b.ChargePercent is { } p) bat.Add(T("system.battery.charge"), $"{p} %");
-            }
-            if (ExtendedInventory.ReadFlow() is { } flow && Math.Abs(flow.Watts) >= 1)
-                bat.Add(T("system.battery.now"), Loc.F(flow.Watts > 0 ? "system.battery.charging" : flow.WeakCharger ? "system.battery.drainingPlugged" : "system.battery.draining", Math.Abs(flow.Watts).ToString("0", culture)));
-            list.Add(bat);
-        }
+        if (batteries.Count > 0) list.Add(BatterySection.Of(batteries, ExtendedInventory.ReadFlow(), BatteryReport.Read()));
 
         var sec = new InfoSection(T("system.security"), "\uE72E", "security");
         sec.Add(T("system.firmware"), security.FirmwareType);

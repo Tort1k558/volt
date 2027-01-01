@@ -4,7 +4,11 @@ using Microsoft.Win32;
 namespace Volt.Windows.Drivers;
 
 /// <summary>A driver Windows Update offers for a device of this PC.</summary>
-public sealed record DriverOffer(string UpdateId, string Title, string Manufacturer, string DriverClass, DateTime? Date, string Model, long SizeBytes);
+public sealed record DriverOffer(string UpdateId, string Title, string Manufacturer, string DriverClass, DateTime? Date, string Model, long SizeBytes)
+{
+    /// <summary>The ID of the device it is for.</summary>
+    public string HardwareId { get; init; } = "";
+}
 
 public sealed record DriverInstallResult(string UpdateId, string Title, bool Succeeded, string Code);
 
@@ -86,9 +90,14 @@ public static class DriverUpdater
             DateTime? date = null;
             try { date = (DateTime)u.DriverVerDate; } catch (Exception) { }
             list.Add(new DriverOffer((string)u.Identity.UpdateID, (string)u.Title, (string)(u.DriverManufacturer ?? ""), (string)(u.DriverClass ?? ""), date,
-                (string)(u.DriverModel ?? ""), Convert.ToInt64(u.MaxDownloadSize, CultureInfo.InvariantCulture)));
+                (string)(u.DriverModel ?? ""), Convert.ToInt64(u.MaxDownloadSize, CultureInfo.InvariantCulture)) { HardwareId = IdOf(u) });
         }
         return list;
+    }
+
+    private static string IdOf(dynamic update)
+    {
+        try { return (string)(update.DriverHardwareID ?? ""); } catch (Exception) { return ""; }
     }
 
     /// <summary>Runs <paramref name="work"/> with the Windows Update block lifted (if asked) and always restores it.</summary>

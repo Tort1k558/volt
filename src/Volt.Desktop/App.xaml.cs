@@ -536,6 +536,7 @@ if (!reportOnly)
                         if (p == "settings" && e.Args.Contains("--snapshot-example")) _main.Settings.ShowExample();
                         if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
                         // "--snapshot-section=<key>": a part of the made-up PC instead of its summary.
+                        if (p == "drivers" && e.Args.Contains("--snapshot-example")) { await Task.Delay(500); while (_main.Drivers.Loading) await Task.Delay(200); _main.Drivers.ShowExample(); }
                         if (p == "system" && e.Args.Contains("--snapshot-example")) _main.SystemPage.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-section=", StringComparison.Ordinal))?[19..]);
                         // "--snapshot-findings": a made-up PC with ten findings on Home and in the list of checks; with "--snapshot-noaccess" without administrator rights.
                         if (p is "health" or "overview" && e.Args.Contains("--snapshot-findings"))
