@@ -14,11 +14,22 @@ internal static class SearchMatch
         "trouble.game", "trouble.net", "trouble.crash", "trouble.sound", "trouble.slow", "trouble.space", "trouble.heat", "trouble.boot", "trouble.files",
         "search.mic", "search.print", "search.hold", "search.readonly", "search.usb", "search.sleep", "search.disk", "nav.recovery", "nav.memory", "nav.stress", "nav.diskspeed", "nav.dpc", "nav.cleaner", "nav.health",
         "nav.overlay", "nav.disks", "nav.sensors", "nav.drivers", "nav.optimization", "nav.system", "nav.overclock", "nav.benchmark", "report.pc.button",
+        "nav.settings", "nav.sessions", "nav.compare", "nav.crashes", "nav.space", "record.start",
     ];
 
     private static readonly HashSet<string> Empty = new((
         "the a an my is are to of in on it its and why how does do not cannot can t be i with for by from has have this that when me " +
-        "не на в во и с со у к от за из по до мой моя мое мне меня что как почему это сам сама само все очень я или а при для только если когда").Split(' '));
+        "after before while all any just being been but or as at if so there what which will would even find get take takes taken using use one s m ve don " +
+        "не на в во и с со у к от за из по до мой моя мое мне меня что как почему это сам сама само все очень я или а при для только если когда после себе все всё мне нас свой свою каждый каждые").Split(' '));
+
+    /// <summary>Said in every question and telling little: "laptop battery drains" is about the battery.</summary>
+    private static readonly HashSet<string> Weak = new((
+        "windows pc computer laptop desktop old new brand really very problem issue trouble help 7 8 10 11 " +
+        "компьютер комп пк ноутбук ноут винда виндовс windows проблема помогите работает").Split(' '));
+
+    private const string Latin = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", Cyrillic = "йцукенгшщзхъфывапролджэячсмитьбюё";
+    /// <summary>"ytn pderf" is "нет звука" typed without changing the keyboard, and the other way round.</summary>
+    internal static string OtherLayout(string text) => string.Concat(text.ToLowerInvariant().Select(c => Latin.IndexOf(c) is >= 0 and var i ? Cyrillic[i] : Cyrillic.IndexOf(c) is >= 0 and var k ? Latin[k] : c));
 
     internal static List<string> Words(string text)
     {
@@ -61,6 +72,14 @@ internal static class SearchMatch
 
     internal static IEnumerable<SearchItem> Find(IEnumerable<SearchItem> items, string query)
     {
+        var list = items as IReadOnlyCollection<SearchItem> ?? [.. items];
+        var found = Look(list, query).ToList();
+        // Only when nothing fits as it was typed: the names of sensors and programs are Latin in both languages.
+        return found.Count > 0 ? found : Look(list, OtherLayout(query));
+    }
+
+    private static IEnumerable<SearchItem> Look(IEnumerable<SearchItem> items, string query)
+    {
         var all = Words(query);
         var asked = all.Where(w => !Empty.Contains(w)).ToList();
         if (asked.Count == 0) asked = all;
@@ -76,7 +95,7 @@ internal static class SearchMatch
             {
                 double best = Math.Max(Best(w, item.TitleWords), Math.Max(Best(w, item.OtherNames) * 0.95, Best(w, item.AboutWords) * 0.4));
                 if (best > 0) hits++;
-                score += best;
+                score += Weak.Contains(w) ? best * 0.4 : best;
             }
             if (hits == 0) continue;
             if (item.TitleWords.Length > 0 && Alike(asked[0], item.TitleWords[0]) >= 3) score += 0.5;
