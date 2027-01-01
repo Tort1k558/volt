@@ -35,7 +35,7 @@ public sealed class PresentMonCapture : IDisposable
     private long _seq;
     private readonly object _gate = new();
     private readonly SilenceWatch _silence = new();
-    private Timer? _watch;
+    private ITimer? _watch;
     private int? _processId;
     private long _started;
     private volatile bool _heard;
@@ -47,9 +47,11 @@ public sealed class PresentMonCapture : IDisposable
 
     /// <summary>PresentMon only works here without following frames to the screen: no time of the graphics card, no delay.</summary>
     public bool Plain => _silence.Plain && _heard;
-    /// <summary>Where PresentMon is, and how often silence is looked for; replaceable for tests.</summary>
+    /// <summary>Where PresentMon is, and the time by which silence is judged; replaceable for tests.</summary>
     internal Func<string?> Find { get; init; } = Locate;
-    internal double SecondsPerSecond { get; init; } = 1;
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
+    /// <summary>How often PresentMon has been started; for tests.</summary>
+    internal int Launched { get; private set; }
 
     public static string? Locate()
     {
@@ -107,8 +109,8 @@ public sealed class PresentMonCapture : IDisposable
             _processId = processId;
             _worked = false;
             if (!Launch()) return false;
-            var every = TimeSpan.FromSeconds(3 / SecondsPerSecond);
-            _watch ??= new Timer(_ => Listen(), null, every, every);
+            var every = TimeSpan.FromSeconds(3);
+            _watch ??= Clock.CreateTimer(_ => Listen(), null, every, every);
             return true;
         }
     }
@@ -118,7 +120,7 @@ public sealed class PresentMonCapture : IDisposable
 
     private void Listen()
     {
-        double Passed(long since) => Stopwatch.GetElapsedTime(since).TotalSeconds * SecondsPerSecond;
+        double Passed(long since) => Clock.GetElapsedTime(since).TotalSeconds;
         if (_heard && Running && Passed(Volatile.Read(ref _last)) < SilenceWatch.Quiet)
         {
             _silence.Works();
@@ -142,7 +144,7 @@ public sealed class PresentMonCapture : IDisposable
             if (!Running)
             {
                 // It has ended by itself in the middle of a game. What never worked is not tried again: rights may be missing.
-                if (!_worked || Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond < Between) return;
+                if (!_worked || Passed(_started) < Between) return;
                 End();
                 Launch();
                 return;
@@ -154,7 +156,7 @@ public sealed class PresentMonCapture : IDisposable
                 Launch();
                 return;
             }
-            if (!_silence.Switch(Stopwatch.GetElapsedTime(_started).TotalSeconds * SecondsPerSecond, _heard)) return;
+            if (!_silence.Switch(Passed(_started), _heard)) return;
             End();
             // The first frame came while it was being stopped: this way works after all.
             if (_heard) _silence.Keep();
@@ -192,7 +194,8 @@ public sealed class PresentMonCapture : IDisposable
         if (_process is null) return false;
         _stopping = false;
         _heard = false;
-        _started = Stopwatch.GetTimestamp();
+        _started = Clock.GetTimestamp();
+        Launched++;
         // It needs little time, but needs it regularly, also next to a game that takes all it can get.
         try { _process.PriorityClass = ProcessPriorityClass.AboveNormal; } catch (Exception) { /* works without */ }
         _process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && e.Data.Contains("error", StringComparison.OrdinalIgnoreCase)) LastError = e.Data.Trim(); };
@@ -223,7 +226,7 @@ public sealed class PresentMonCapture : IDisposable
             {
                 var f = Parse(line, pidCol, timeCol, frameCol, gpuCol, latencyCol, displayedCol, cpuCol);
                 // The window of Volt is told of also where every game stays silent; taken for a sign of life, it kept PresentMon in the way that does not work.
-                if (f is { } told && told.ProcessId != Environment.ProcessId) { Volatile.Write(ref _last, Stopwatch.GetTimestamp()); _heard = _worked = true; }
+                if (f is { } told && told.ProcessId != Environment.ProcessId) { Volatile.Write(ref _last, Clock.GetTimestamp()); _heard = _worked = true; }
                 if (f is { } shown && IsExclusive(line)) f = shown with { Exclusive = true };
                 if (f is null || !chains.Accept(f.Value.ProcessId, Address(line, chainCol), f.Value.QpcMs)) continue;
                 lock (_lock)
