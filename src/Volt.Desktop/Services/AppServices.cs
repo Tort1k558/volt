@@ -112,6 +112,9 @@ public sealed class AppServices : IDisposable
     /// <summary>Never sends anybody after a driver that cannot help.</summary>
     internal static string AccessKey(string key, bool arm) => arm ? "access.arm" : key;
     public bool Elevated { get; } = ProcessInfo.IsElevated();
+    private HealthFindings? _findings;
+    /// <summary>The result of all checks, one for all pages.</summary>
+    public HealthFindings Findings => _findings ??= new(this);
 
     /// <summary>Raised on any thread when a session is created, finished, edited or deleted.</summary>
     public event Action? SessionsChanged;

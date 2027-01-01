@@ -76,7 +76,7 @@ public class PrintCheckTests
         Assert.DoesNotContain("health.print", row.Title);
         Assert.Contains("3", row.Detail);
         Assert.True(row.HasAdvice);
-        Assert.Null(row.Destination); // the list of drivers does not help here
+        Assert.Equal("ms-settings:printers", row.Destination); // there is the queue; the list of drivers would not help
     }
 
     [Theory]

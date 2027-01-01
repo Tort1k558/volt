@@ -42,7 +42,7 @@ public class HealthCheckTests
 
         var single = new List<HealthItem>();
         HealthCheck.Memory(Snapshot(new RamModule { Slot = "DIMM_A1", PartNumber = "X", CapacityBytes = 8L << 30, ConfiguredSpeed = 3200 }), single);
-        Assert.Contains(single, i => i.Key == "ram.single");
+        Assert.Equal(HealthLevel.Info, Assert.Single(single, i => i.Key == "ram.single").Level); // slower, and nothing is broken
     }
 
     [Fact]
@@ -165,11 +165,11 @@ public class HealthCheckTests
         var items = new List<HealthItem>();
         HealthCheck.Devices(items, [D(@"ROOT\AMDTOOLS64", 19), D("Good", 0)]);
         Assert.Contains(items, i => i is { Key: "devices.ok", Level: HealthLevel.Ok });
-        Assert.Equal([@"ROOT\AMDTOOLS64"], Assert.Single(items, i => i.Key == "devices.leftover").Args);
+        Assert.Single(items);
         items.Clear();
         // A real device without a driver is a fault, and so is a software device that fails while running.
         HealthCheck.Devices(items, [D("Wi-Fi", 28), D(@"ROOT\THING", 43)]);
         Assert.Equal(["2", @"Wi-Fi, ROOT\THING"], Assert.Single(items, i => i.Key == "devices.problems").Args);
-        Assert.DoesNotContain(items, i => i.Key is "devices.leftover" or "devices.ok");
+        Assert.DoesNotContain(items, i => i.Key == "devices.ok");
     }
 }
