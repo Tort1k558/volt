@@ -105,6 +105,31 @@ jobs:
           name: small-${{ matrix.os }}
           path: C:\shots
 
+  # Every answer to "What happened?" in both languages: most are rare, and nobody would see a cut one. A job of its own, as 552 pictures take minutes.
+  answers:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: No answer is cut
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'; dotnet publish src/Volt.Desktop -c Release -r win-x64 --self-contained -o C:\v -v q --nologo | Select-String ' error '; Set-Content C:\v\portable.txt ''; $env:VOLT_NO_ELEVATE = '1'; $wrong = 0
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }; Start-Sleep 3
+          foreach ($size in '1280x800', '600x700') { foreach ($lang in 'ru', 'en') {
+            $o = "C:\shots\answers-$lang-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=overview', '--snapshot-answers', "--size=$size", '--snapshot-wait=2000', "--lang=$lang" -PassThru; if (-not $p.WaitForExit(240000)) { $p.Kill() }
+            $all = @(Get-Content "$o\answers.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $cut = @($all | Where-Object { $_ -notmatch '\|$' }); "FIT answers $lang $size`: $($all.Count) drawn, $($cut.Count) cut"; if ($all.Count -lt 120 -or $cut) { $wrong++; $cut | Select-Object -First 8 | ForEach-Object { "FIT WRONG $_" } }
+          } }
+          "$wrong wrong"; exit [Math]::Min($wrong, 1)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: answers
+          path: C:\shots
+
   # With the keys alone and for screen readers, and in a contrast theme of Windows that is switched on while Volt runs.
   access:
     runs-on: windows-latest

@@ -68,7 +68,7 @@ public class NetworkReportTests
     public void Every_answer_has_its_words(string key)
     {
         Assert.NotEqual("trouble.net." + key, Loc.T("trouble.net." + key));
-        Assert.NotEqual("trouble.net." + key + ".text", Loc.T("trouble.net." + key + ".text"));
+        Assert.NotEqual("trouble.net." + key + ".step", Loc.T("trouble.net." + key + ".step"));
     }
 
     /// <summary>"Stuck at 100 Mbps" is asked again and again (superuser.com/questions/1564447, 1911126); pings are fine all the while.</summary>
@@ -83,7 +83,7 @@ public class NetworkReportTests
         Assert.Equal("fine", Key(slow with { CardMbit = 0 }));
         Assert.Equal("fine", Key(slow with { Wireless = true }));
         Assert.Equal("homeCable", Key(slow with { Router = NetworkPath.Of(Enumerable.Repeat(1.0, 80), 100), Outside = NetworkPath.Of(Enumerable.Repeat(40.0, 80), 100) })); // lost packets are worse
-        foreach (string key in new[] { "slowCable", "slowSet" }) Assert.NotEqual("trouble.net." + key + ".text", Volt.Desktop.Infrastructure.Loc.T("trouble.net." + key + ".text"));
+        foreach (string key in new[] { "slowCable", "slowSet" }) Assert.NotEqual("trouble.net." + key + ".step", Volt.Desktop.Infrastructure.Loc.T("trouble.net." + key + ".step"));
     }
 
     [Fact]

@@ -95,7 +95,7 @@ public class SleepReportTests
         {
             var t = Localizer.Load(l);
             Assert.True(t.ContainsKey("health.battery.sleep.title") && t.ContainsKey("health.battery.sleep.advice"));
-            foreach (string key in new[] { "driver", "unable", "hibernate", "hibernateOff", "died", "blind", "never", "fine" }) { Assert.True(t.ContainsKey($"trouble.sleep.{key}"), key); Assert.True(t.ContainsKey($"trouble.sleep.{key}.text"), key); }
+            foreach (string key in new[] { "driver", "unable", "hibernate", "hibernateOff", "died", "blind", "never", "fine" }) { Assert.True(t.ContainsKey($"trouble.sleep.{key}"), key); Assert.True(t.ContainsKey($"trouble.sleep.{key}.step"), key); }
             foreach (string kind in new[] { "timer", "network", "device" }) Assert.True(t.ContainsKey($"health.wake.{kind}.title") && t.ContainsKey($"health.wake.{kind}.advice"));
         }
     }

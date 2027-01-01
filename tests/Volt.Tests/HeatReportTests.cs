@@ -67,7 +67,7 @@ public class HeatReportTests
     public void Every_new_answer_has_its_words(string key)
     {
         Assert.NotEqual("trouble.heat." + key, Volt.Desktop.Infrastructure.Loc.T("trouble.heat." + key));
-        Assert.NotEqual("trouble.heat." + key + ".text", Volt.Desktop.Infrastructure.Loc.T("trouble.heat." + key + ".text"));
+        Assert.NotEqual("trouble.heat." + key + ".step", Volt.Desktop.Infrastructure.Loc.T("trouble.heat." + key + ".step"));
     }
 
     [Fact]
