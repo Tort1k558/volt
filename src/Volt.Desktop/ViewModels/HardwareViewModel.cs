@@ -102,6 +102,8 @@ public sealed partial class SystemViewModel
         summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:0");
         summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:1");
         summary.Link("display", Loc.T("system.display.model"), "Example 27, 2560×1440, 60 Hz", "display:0");
+        List<ExtendedInventory.BatteryInfo> battery = [new("Example battery", 57_000, 41_600, 412, 63)];
+        summary.Link("battery", Loc.T("system.battery"), BatterySection.Capacity(battery[0]), "battery");
         Forget();
         _findings =
         [
@@ -110,9 +112,11 @@ public sealed partial class SystemViewModel
             new("storage", "disk.good", HealthLevel.Ok, "Example SSD") { Subject = "disk:0" }, new("storage", "link.slow", HealthLevel.Info, "Example SSD", "PCIe 3.0 ×4", "PCIe 4.0 ×4") { Subject = "disk:0" },
             new("storage", "disk.noCounters", HealthLevel.NotChecked, "Example SSD") { Subject = "disk:1" }, new("storage", "link.full", HealthLevel.Ok, "Example SSD", "PCIe 4.0 ×4", "PCIe 4.0 ×4") { Subject = "disk:1" },
             new("graphics", "display.lowRefresh", HealthLevel.Warning, "Example 27", "60", "144") { Subject = "display:0" },
+            new("power", "battery.sleep", HealthLevel.Warning, "22", "2.8"),
         ];
         Sections.Clear();
-        foreach (var s in new[] { summary, S("cpu", "system.cpu", "\uE950"), S("ram", "system.ram", "\uE964"), S("gpu", "system.gpu", "\uE7F4"), S("storage", "system.storage", "\uEDA2"), S("display", "system.displays", "\uE7F4") }) Sections.Add(s);
+        foreach (var s in new[] { summary, S("cpu", "system.cpu", "\uE950"), S("ram", "system.ram", "\uE964"), S("gpu", "system.gpu", "\uE7F4"), S("storage", "system.storage", "\uEDA2"), S("display", "system.displays", "\uE7F4"),
+            BatterySection.Of(battery, new(false, -11) { RemainingMWh = 26_200 }, new([new(DateTime.UtcNow.AddDays(-1), 8.5, 23), new(DateTime.UtcNow, 7.75, 22)], 3.6)) }) Sections.Add(s);
         ApplySearch(section ?? "summary");
     }
     private int _sensorCount;

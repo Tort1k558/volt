@@ -3,6 +3,18 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Drivers explains every device that does not work: what it is, what the code means, what to do and where its driver is, without internet.
+- Laptops: how much the battery loses in sleep, how long a charge really lasts, and that a charge that stops early is mostly a limit set on purpose.
+
+### Changed
+- Driver offers say whether they are newer or older than yours. Volt asks when no restore point can be created.
+
+### Fixed
+- Drivers: of two equal devices only the one that does not work is called broken.
+
 ## [1.0.0-beta.33] — 2027-01-01
 
 ### Added

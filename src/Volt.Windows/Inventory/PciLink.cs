@@ -43,6 +43,19 @@ public static class PciLink
         return CM_Get_DevNode_PropertyW(node, ref key, out _, out uint address, ref size, 0) == 0 ? address : null;
     }
 
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_DevNode_PropertyW", CharSet = CharSet.Unicode)]
+    private static extern int ReadText(uint devInst, ref DEVPROPKEY key, out uint type, [Out] char[] buffer, ref uint size, uint flags);
+
+    /// <summary>What a device calls itself on its bus (DEVPKEY_Device_BusReportedDeviceDesc): known even without a driver.</summary>
+    internal static string OwnName(string id)
+    {
+        if (CM_Locate_DevNodeW(out uint node, id, 0) != 0) return "";
+        var key = new DEVPROPKEY { fmtid = new Guid("540b947e-8b40-45bc-a8a2-6a0b894cbda2"), pid = 4 };
+        var text = new char[256];
+        uint size = 512;
+        return ReadText(node, ref key, out _, text, ref size, 0) == 0 ? new string(text, 0, (int)Math.Min(size / 2, 256)).TrimEnd('\0').Trim() : "";
+    }
+
     internal static string ParentDeviceId(string id) =>
         CM_Locate_DevNodeW(out uint node, id, 0) == 0 && CM_Get_Parent(out uint parent, node, 0) == 0
             ? DeviceId(parent) : "";

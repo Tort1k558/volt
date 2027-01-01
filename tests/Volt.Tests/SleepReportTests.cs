@@ -16,7 +16,7 @@ public class SleepReportTests
         Assert.Empty(SleepReport.Judge(new() { AfterMinutes = 30, KeptBy = [] }));
         Assert.Empty(SleepReport.Judge(new() { AfterMinutes = null, KeptBy = null, Died = 1, Blind = 1 })); // unknown is no fault, and once may be a power failure
         Assert.Equal(["died", "blind", "drain", "wake", "never", "kept"],
-            SleepReport.Judge(new() { Died = 2, Blind = 2, Loss = new(3, 8, 0.4), WakerKind = "timer", AfterMinutes = 0, KeptBy = ["chrome.exe"] }));
+            SleepReport.Judge(new() { Died = 2, Blind = 2, LossPerHour = 3, WakerKind = "timer", AfterMinutes = 0, KeptBy = ["chrome.exe"] }));
         // A PC that cannot sleep needs no other reason.
         Assert.Equal(["unable"], SleepReport.Judge(new() { CanSleep = false, AfterMinutes = 0 }));
         Assert.Equal(["driver"], SleepReport.Judge(new() { CanSleep = false, NoGraphicsDriver = true }));
@@ -32,36 +32,6 @@ public class SleepReportTests
         Assert.True(SleepFacts.CanSleep(With(5)));      // S3
         Assert.True(SleepFacts.CanSleep(With(20)));     // modern standby
         Assert.True(SleepFacts.CanSleep([]));           // no answer is no fault
-    }
-
-    // ---- the charge lost in the bag ----
-    private static (int, Dictionary<string, string>) Begin(int charge) => (506, new() { ["Reason"] = "15", ["BatteryRemainingCapacityOnEnter"] = $"{charge}", ["BatteryFullChargeCapacityOnEnter"] = "50000" });
-    private static (int, Dictionary<string, string>) End(int charge, double hours, double rest = 0.95, string mains = "false") => (507, new()
-    {
-        ["DurationInUs"] = $"{(long)(hours * 3_600_000_000)}", ["DripsResidencyInUs"] = $"{(long)(hours * rest * 3_600_000_000)}", ["PowerStateAc"] = mains,
-        ["BatteryRemainingCapacityOnExit"] = $"{charge}", ["BatteryFullChargeCapacityOnExit"] = "50000",
-    });
-
-    [Fact]
-    public void A_laptop_that_is_empty_in_the_morning_is_recognised()
-    {
-        // 50 Wh battery, 8 hours in the bag, 32 % gone, at rest for a third of the time.
-        var loss = StandbyLoss.Of(SleepFacts.Pair([Begin(45000), End(29000, 8, 0.33)]))!;
-        Assert.Equal((4, 8, 0.33), (Math.Round(loss.PerHour, 2), Math.Round(loss.Hours, 2), Math.Round(loss.Rest, 2)));
-        Assert.Equal(["drain"], SleepReport.Judge(new() { Loss = loss }));
-        var good = StandbyLoss.Of(SleepFacts.Pair([Begin(45000), End(42000, 8)]))!; // 0.75 % an hour
-        Assert.Empty(SleepReport.Judge(new() { Loss = good }));
-    }
-
-    [Fact]
-    public void Times_that_say_nothing_are_left_out()
-    {
-        Assert.Null(StandbyLoss.Of(SleepFacts.Pair([Begin(45000), End(44000, 0.2), Begin(44000), End(42000, 0.5)]))); // a few minutes each
-        Assert.Null(StandbyLoss.Of(SleepFacts.Pair([Begin(45000), End(20000, 8, mains: "true")])));                    // plugged in at the end
-        Assert.Null(StandbyLoss.Of(SleepFacts.Pair([Begin(30000), End(45000, 8)])));                                   // charged meanwhile
-        Assert.Empty(SleepFacts.Pair([End(30000, 8)]));                                                                // the log begins in between
-        Assert.Empty(SleepFacts.Pair([(506, []), (507, new() { ["EnergyDrain"] = "9000", ["DurationInUs"] = "3600000000" })])); // an older Windows notes no charge
-        Assert.Empty(SleepFacts.Pair([]));
     }
 
     // ---- sleep and Fast Startup ----
@@ -117,7 +87,8 @@ public class SleepReportTests
         foreach (string l in Localizer.Languages)
         {
             var t = Localizer.Load(l);
-            foreach (string key in new[] { "driver", "unable", "died", "blind", "drain", "never", "fine" }) { Assert.True(t.ContainsKey($"trouble.sleep.{key}"), key); Assert.True(t.ContainsKey($"trouble.sleep.{key}.text"), key); }
+            Assert.True(t.ContainsKey("health.battery.sleep.title") && t.ContainsKey("health.battery.sleep.advice"));
+            foreach (string key in new[] { "driver", "unable", "died", "blind", "never", "fine" }) { Assert.True(t.ContainsKey($"trouble.sleep.{key}"), key); Assert.True(t.ContainsKey($"trouble.sleep.{key}.text"), key); }
             foreach (string kind in new[] { "timer", "network", "device" }) Assert.True(t.ContainsKey($"health.wake.{kind}.title") && t.ContainsKey($"health.wake.{kind}.advice"));
         }
     }

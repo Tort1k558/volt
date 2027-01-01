@@ -65,7 +65,7 @@ public static partial class HealthCheck
             Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")));
         Try("crash", "crashes", items => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)));
         Try("wake", "power", items => Woken(items, WakeUps.Judge(WakeUps.Read())));
-        Try("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()));
+        Try("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadSteadyFlow(), ExtendedInventory.HasBattery() ? BatteryReport.Read() : null));
         Try("awake", "power", items => Awake(items, StayAwake.Now()));
         Try("uptime", "system", items => Uptime(items));
         Try("restart", "system", items => PendingReboot(items, RebootReasons()));
@@ -206,7 +206,7 @@ public static partial class HealthCheck
         new("cards", "graphics", items => items.AddRange(snapshot.Gpus.Zip(CardNames(snapshot.Gpus)).Where(g => g.First.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Second)))),
         new("display", "graphics", items => DisplayRefresh(displays, items)),
         new("power", "power", items => Power(snapshot, items)),
-        new("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow())),
+        new("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadSteadyFlow(), ExtendedInventory.HasBattery() ? BatteryReport.Read() : null)),
     ]);
 
     /// <summary>The same for the drives, apart from the others: a hard disk that sleeps takes ten seconds and more to answer.</summary>
@@ -424,11 +424,12 @@ public static partial class HealthCheck
         ? new("memory", "pagefile.off", HealthLevel.Warning) : new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok);
 
     /// <summary>A nameless device that some program once made and whose driver does not run: a leftover, nothing is missing.</summary>
-    internal static bool IsLeftover(DriverEntry d) => d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
+    public static bool IsLeftover(DriverEntry d) => d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
 
     private static string Names(IEnumerable<DriverEntry> devices)
     {
-        var names = devices.Select(d => d.Device).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // "Intel: Tiger Lake-LP Serial IO" says more than a code, and more than "unknown device".
+        var names = devices.Select(d => d.Device.Contains('\\') && d.Identity.Name.Length > 0 ? d.Identity.Name : d.Device).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return string.Join(", ", names.Take(3)) + (names.Count > 3 ? ", …" : "");
     }
 
@@ -502,9 +503,12 @@ public static partial class HealthCheck
 
     private const double Worn = 40;
 
-    internal static void Battery(List<HealthItem> items, IReadOnlyList<ExtendedInventory.BatteryInfo> batteries, ExtendedInventory.BatteryFlow? flow)
+    internal static void Battery(List<HealthItem> items, IReadOnlyList<ExtendedInventory.BatteryInfo> batteries, ExtendedInventory.BatteryFlow? flow, BatteryReport? report = null)
     {
         if (batteries.Count == 0) return;
+        if (ExtendedInventory.HeldAt(batteries, flow) is { } held) items.Add(new("power", "battery.held", HealthLevel.Info, held.ToString(CultureInfo.InvariantCulture)));
+        if (report is { DrainsInSleep: true, UsualLossPerHour: { } lost })
+            items.Add(new("power", "battery.sleep", HealthLevel.Warning, Math.Min(100, lost * 8).ToString("0", CultureInfo.InvariantCulture), lost.ToString("0.0", CultureInfo.InvariantCulture)));
         if (flow is { WeakCharger: true }) items.Add(new("power", "battery.weak", HealthLevel.Warning, (-flow.Watts).ToString("0", CultureInfo.InvariantCulture)));
         double wear = batteries.Select(b => b.WearPercent).Where(double.IsFinite).DefaultIfEmpty(0).Max();
         if (wear >= Worn) items.Add(new("power", "battery.worn", HealthLevel.Warning, wear.ToString("0", CultureInfo.InvariantCulture)));

@@ -1,14 +1,11 @@
-using System.Diagnostics.Eventing.Reader;
-using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Xml.Linq;
 using Volt.Core.Analysis;
 using Volt.Windows.Crashes;
 
 namespace Volt.Windows.Inventory;
 
 /// <summary>
-/// Collects what Windows knows about sleep. Asks the system itself and the fields of its log, and never the sentences of powercfg, which
+/// Collects what Windows knows about sleep. Asks the system itself and the fields of its log and reports, and never the sentences of powercfg, which
 /// are translated. Changes nothing.
 /// </summary>
 public static class SleepFacts
@@ -26,7 +23,7 @@ public static class SleepFacts
         {
             CanSleep = CanSleep(Capabilities()), NoGraphicsDriver = noGraphicsDriver, AfterMinutes = AfterMinutes(), KeptBy = Try(StayAwake.Now),
             WakerKind = waker?.Kind ?? "", WakerName = waker?.Name ?? "", WakerTimes = waker?.Times ?? 0, WakerLastUtc = waker?.LastUtc ?? default,
-            Died = stops.Count(s => s.Asleep), Blind = Blind(stops, asleep.Select(w => w.WokeUtc).ToList()), Loss = StandbyLoss.Of(Try(Standbys) ?? []),
+            Died = stops.Count(s => s.Asleep), Blind = Blind(stops, asleep.Select(w => w.WokeUtc).ToList()), LossPerHour = ExtendedInventory.HasBattery() && Try(BatteryReport.Read) is { DrainsInSleep: true } battery ? battery.UsualLossPerHour : null,
             LastWakeUtc = last?.WokeUtc, LastWakeBy = last is null ? "" : last.Timer.Length > 0 ? last.Timer : last.Device,
         };
     }
@@ -60,39 +57,6 @@ public static class SleepFacts
             return error != 0 ? null : seconds == 0 ? 0 : (int)Math.Max(1, seconds / 60);
         }
         finally { LocalFree(plan); }
-    }
-
-    // ---- modern standby ----
-    /// <summary>Windows writes down each beginning (506) and end (507) with the charge of the battery.</summary>
-    private static List<Standby> Standbys()
-    {
-        var notes = new List<(int Id, Dictionary<string, string> Data)>();
-        using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName,
-            $"*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and (EventID=506 or EventID=507) and TimeCreated[timediff(@SystemTime) <= {WakeUps.Days * 86_400_000L}]]]"));
-        for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent()) using (e) notes.Add((e.Id, Fields(e.ToXml())));
-        return Pair(notes);
-    }
-
-    internal static Dictionary<string, string> Fields(string xml) =>
-        XElement.Parse(xml).Descendants().Where(x => x.Name.LocalName == "Data" && x.Attribute("Name") is not null).GroupBy(x => x.Attribute("Name")!.Value).ToDictionary(g => g.Key, g => g.First().Value.Trim());
-
-    /// <param name="notes">Oldest first.</param>
-    internal static List<Standby> Pair(IEnumerable<(int Id, Dictionary<string, string> Data)> notes)
-    {
-        var list = new List<Standby>();
-        Dictionary<string, string>? begin = null;
-        foreach (var (id, data) in notes)
-        {
-            if (id == 506) { begin = data; continue; }
-            // Older versions of Windows 10 do not note the charge; then nothing is claimed.
-            if (begin is not null && Number(begin, "BatteryRemainingCapacityOnEnter") is { } from && Number(data, "BatteryRemainingCapacityOnExit") is { } to
-                && Number(data, "BatteryFullChargeCapacityOnExit") is > 0 and var full && Number(data, "DurationInUs") is > 0 and var length)
-                list.Add(new(TimeSpan.FromMilliseconds(length / 1000), 100 * (from - to) / full, Number(data, "DripsResidencyInUs") is { } rest ? Math.Clamp(rest / length, 0, 1) : double.NaN,
-                    !data.GetValueOrDefault("PowerStateAc", "").Equals("false", StringComparison.OrdinalIgnoreCase)));
-            begin = null;
-        }
-        return list;
-        static double? Number(Dictionary<string, string> d, string name) => double.TryParse(d.GetValueOrDefault(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : null;
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -467,7 +467,7 @@ if (!reportOnly)
                         {
                             await Task.Delay(1500);
                             if (e.Args.Contains("--snapshot-real")) await _main.Trouble.SleepAsync();
-                            else _main.Trouble.ShowSleep(new() { AfterMinutes = 15, KeptBy = [], Loss = new(4.1, 21, 0.38), WakerKind = "timer", WakerName = @"Microsoft\Windows\UpdateOrchestrator\Reboot", WakerTimes = 5, WakerLastUtc = DateTime.UtcNow.AddHours(-9), LastWakeUtc = DateTime.UtcNow.AddHours(-2) });
+                            else _main.Trouble.ShowSleep(new() { AfterMinutes = 15, KeptBy = [], LossPerHour = 4.1, WakerKind = "timer", WakerName = @"Microsoft\Windows\UpdateOrchestrator\Reboot", WakerTimes = 5, WakerLastUtc = DateTime.UtcNow.AddHours(-9), LastWakeUtc = DateTime.UtcNow.AddHours(-2) });
                         }
                         if (p == "overview" && e.Args.Contains("--snapshot-monitor")) { await Task.Delay(1500); _main.Trouble.ShowSound(new("monitor", Output: "Speakers (Example Audio)", Default: "Example 27Q (HDMI)") { SwitchedOff = "Headphones (Example Audio)" }); }
                         // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
@@ -544,6 +544,7 @@ if (!reportOnly)
                         if (p == "settings" && e.Args.Contains("--snapshot-example")) _main.Settings.ShowExample();
                         if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
                         // "--snapshot-section=<key>": a part of the made-up PC instead of its summary.
+                        if (p == "drivers" && e.Args.Contains("--snapshot-example")) { await Task.Delay(500); while (_main.Drivers.Loading) await Task.Delay(200); _main.Drivers.ShowExample(); }
                         if (p == "system" && e.Args.Contains("--snapshot-example")) _main.SystemPage.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-section=", StringComparison.Ordinal))?[19..]);
                         // "--snapshot-findings": a made-up PC with ten findings on Home and in the list of checks; with "--snapshot-noaccess" without administrator rights.
                         if (p is "health" or "overview" && e.Args.Contains("--snapshot-findings"))

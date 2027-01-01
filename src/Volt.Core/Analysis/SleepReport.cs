@@ -20,33 +20,11 @@ public sealed record SleepState
     public int Died { get; init; }
     /// <summary>Switched off with the button shortly after waking up, in 30 days: what people do in front of a black screen.</summary>
     public int Blind { get; init; }
-    /// <summary>Modern standby on battery.</summary>
-    public StandbyLoss? Loss { get; init; }
+    /// <summary>Percent of the battery lost per hour of sleep, where that is too much; null otherwise.</summary>
+    public double? LossPerHour { get; init; }
     public DateTime? LastWakeUtc { get; init; }
     /// <summary>"" when Windows has noted no cause.</summary>
     public string LastWakeBy { get; init; } = "";
-}
-
-/// <summary>One time in modern standby.</summary>
-/// <param name="Percent">Charge lost, in percent of a full battery.</param>
-/// <param name="Rest">Share of the time in which the PC was really at rest, 0..1; NaN when unknown.</param>
-public readonly record struct Standby(TimeSpan Length, double Percent, double Rest, bool OnMains);
-
-/// <param name="PerHour">Percent of a full battery.</param>
-public sealed record StandbyLoss(double PerHour, double Hours, double Rest)
-{
-    /// <summary>A healthy laptop loses about half a percent to one percent. At two a night costs a fifth of the battery.</summary>
-    public const double Much = 2;
-
-    /// <summary>Null when there is too little to judge by. Short times say nothing: waking up alone costs more than an hour of sleep.</summary>
-    public static StandbyLoss? Of(IEnumerable<Standby> all)
-    {
-        var used = all.Where(s => !s.OnMains && s.Length >= TimeSpan.FromHours(1) && s.Percent >= 0).ToList();
-        double hours = used.Sum(s => s.Length.TotalHours);
-        if (hours < 2) return null;
-        var known = used.Where(s => double.IsFinite(s.Rest)).ToList();
-        return new(used.Sum(s => s.Percent) / hours, hours, known.Count == 0 ? double.NaN : known.Sum(s => s.Rest * s.Length.TotalHours) / known.Sum(s => s.Length.TotalHours));
-    }
 }
 
 /// <summary>
@@ -62,7 +40,7 @@ public static class SleepReport
         // Once may have been a power failure.
         if (s.Died >= 2) found.Add("died");
         if (s.Blind >= 2) found.Add("blind");
-        if (s.Loss is { PerHour: >= StandbyLoss.Much }) found.Add("drain");
+        if (s.LossPerHour is not null) found.Add("drain");
         if (s.WakerKind.Length > 0) found.Add("wake");
         if (s.AfterMinutes == 0) found.Add("never");
         if (s.KeptBy is { Count: > 0 }) found.Add("kept");

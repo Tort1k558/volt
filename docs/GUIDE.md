@@ -79,7 +79,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 2. **Cleanup** first shows what it would delete and how much.
 3. **Windows settings → Startup**: how long the start takes, which program delays it, and how much work each one really makes.
 
-**The PC does not fall asleep, wakes up by itself, or is empty in the morning?** "Home → Start or sleep". Volt says whether the PC can sleep at all, who wakes it, whether it went off while asleep, and how much charge a laptop loses in modern standby. What keeps it awake at this moment Windows tells to administrators only.
+**The PC does not fall asleep, wakes up by itself, or is empty in the morning?** "Home → Start or sleep". Volt says whether the PC can sleep at all, who wakes it, whether it went off while asleep, and whether a laptop loses too much charge in sleep. What keeps it awake at this moment Windows tells to administrators only.
 
 **The internet or an online game lags?** "Home → Internet trouble" while it happens. In 12 seconds Volt says where the delay begins: at home, with your own traffic, at the provider or in the VPN. A plain ping can lie while a VPN is on: sometimes the VPN on your own PC answers it.
 

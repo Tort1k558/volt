@@ -174,7 +174,7 @@ public sealed class TroubleViewModel : ObservableObject
             "kept" => (Loc.F("health.awake.kept.title", kept), Loc.F("health.awake.kept.advice", kept)),
             "died" => (Loc.F("trouble.sleep.died", s.Died), Loc.T("trouble.sleep.died.text")),
             "blind" => (Loc.F("trouble.sleep.blind", s.Blind), Loc.T("trouble.sleep.blind.text")),
-            "drain" => (Loc.F("trouble.sleep.drain", s.Loss!.PerHour.ToString("0.#", culture)), (double.IsFinite(s.Loss.Rest) ? Loc.F("trouble.sleep.drain.rest", (s.Loss.Rest * 100).ToString("0", culture)) + " " : "") + Loc.T("trouble.sleep.drain.text")),
+            "drain" => (Loc.F("health.battery.sleep.title", Math.Min(100, s.LossPerHour!.Value * 8).ToString("0", culture)), Loc.T("health.battery.sleep.advice")),
             _ => (Loc.T("trouble.sleep." + key), Loc.T($"trouble.sleep.{key}.text")),
         };
         var found = SleepReport.Judge(s);
