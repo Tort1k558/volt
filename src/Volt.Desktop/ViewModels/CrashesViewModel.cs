@@ -169,7 +169,8 @@ public sealed partial class CrashesViewModel : PageViewModel
     }
 
     /// <summary>Made-up last moments for design checks.</summary>
-    public void ShowExample(bool stops = false)
+    /// <param name="once">One blue screen whose code names nobody.</param>
+    public void ShowExample(bool stops = false, bool once = false)
     {
         CrashRecording Make(double temp) => new(0, new(DateTime.UtcNow.AddHours(-2), temp, 41, 68, 84, 97, 71, 78));
         if (_all.Count == 0)
@@ -190,6 +191,18 @@ public sealed partial class CrashesViewModel : PageViewModel
             foreach (string p in new[] { nameof(HasTopDrivers), nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
             (_facts, _) = ReadFacts(new([], []));
             BuildPlan();
+        }
+        if (once)
+        {
+            _crashes = [new() { TimeUtc = DateTime.UtcNow.AddHours(-3), BugCheck = 0xC5, Parameters = [8, 2, 0, 0xFFFFF80512345111] }];
+            (_facts, _all) = (new() { Dumps = 0 }, [.. _crashes.Select(c => new CrashRow(c))]);
+            TopDrivers.Clear();
+            ShowHardware([]);
+            BuildPlan();
+            FilterRows();
+            YearCount = 1;
+            foreach (string p in new[] { nameof(YearCount), nameof(HasTopDrivers) }) Raise(p);
+            return;
         }
         if (stops)
         {

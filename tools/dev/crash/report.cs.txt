@@ -38,6 +38,8 @@ if (args[0] == "programs")
         string said = string.Join(" / ", g.Select(x => $"{(x.Module.Length > 0 ? $"in {x.Module}" : "did not start")} x {x.Count}: {meaning.Invoke(null, [x])}"));
         if (hangs.FirstOrDefault(h => h.App.Equals(app, StringComparison.OrdinalIgnoreCase)) is { App: not null } hung) said += $"did not respond x {hung.Count}";
         if (line[1] == "-") { if (said.Length == 0) Console.WriteLine($"RIGHT {line[0]}: nothing, as it should be"); else { wrong++; Console.WriteLine($"WRONG {line[0]}: {said}"); } }
+        // Windows notes a program that hangs only when it has put a pale copy in place of the window, and on servers it does not.
+        else if (line[0] == "HangingOne" && hangs.Count == 0) Console.WriteLine("NOT MADE HangingOne: Windows has noted no hanging program at all");
         else Tell(line[0], said, line[1], line.Length > 2 ? line[2] : "");
         // What Windows itself has written down about it.
         foreach (string log in new[] { "Application", "System" })
