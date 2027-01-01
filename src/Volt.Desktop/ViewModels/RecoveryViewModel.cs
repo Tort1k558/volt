@@ -148,10 +148,14 @@ public sealed class RecoveryViewModel : PageViewModel
     public bool CanDeepen => _result is { } r && (!_deep || r.Share < 1);
     /// <summary>Not one file that could be saved; what the filters hide is a different matter.</summary>
     public bool NoneFound => _result is { } r && r.Files.All(f => f.State == LostState.Lost);
-    /// <summary>The long search is worth recommending: the drive does not erase deleted files by itself.</summary>
-    public bool DeeperHelps => NoneFound && CanDeepen && _result!.Trim != true;
+    /// <summary>
+    /// Always the next step when nothing was found. A drive that erases deleted files by itself is no reason to advise against it:
+    /// on a card that Windows calls such a one, formatted by mistake, the quick search found nothing and this one every photo.
+    /// </summary>
+    public bool DeeperHelps => NoneFound && CanDeepen;
     public bool DeeperAbove => CanDeepen && !DeeperHelps;
-    public string NoneText => !NoneFound ? "" : DeeperHelps ? Loc.T("rec.deeper.text") : Loc.T(CanDeepen ? "rec.none.ssd" : "rec.none.deep") + " " + Loc.T("rec.none.elsewhere");
+    public string NoneText => !NoneFound ? "" : !CanDeepen ? Loc.T("rec.none.deep") + " " + Loc.T("rec.none.elsewhere")
+        : _result!.Trim == true ? Loc.T("rec.none.ssd") + " " + Loc.T("rec.deeper.text") + "\n\n" + Loc.T("rec.none.elsewhere") : Loc.T("rec.deeper.text");
     /// <summary>As long as the files are not back, also during a search of hours. The copy in a file may be used as one likes.</summary>
     public bool ShowRule => (Setup || Running && !_saving) && Drive?.Chance != "image";
     public string SavedTo => _savedTo;
@@ -431,7 +435,14 @@ public sealed class RecoveryViewModel : PageViewModel
         catch (DriveGoneException) { recovery.Dispose(); await BackAsync(Loc.T("rec.gone")); }
         catch (LockedVolumeException) { recovery.Dispose(); await BackAsync(Loc.T("rec.chance.locked.text")); }
         catch (Exception ex) { recovery.Dispose(); await BackAsync(Loc.F("rec.failed", ex.Message)); }
-        finally { (_run, _finish, _sweeping, Left) = (null, null, false, ""); Changed(); }
+        finally
+        {
+            (_run, _finish, _sweeping, Left) = (null, null, false, "");
+            Changed();
+            // Nothing is read for pictures while a search runs, and the rows are already there when it ends.
+            foreach (var row in _rows) row.Refresh();
+            _ = PreviewAsync(Current?.File);
+        }
     }
 
     private void Reset()
@@ -742,6 +753,7 @@ public sealed class RecoveryViewModel : PageViewModel
     {
         if (_recovery is null || _result is null || Running) return;
         var files = _result.Files.Where(f => f.Chosen).ToList();
+        if (files.Count == 0) return;
         try
         {
             long need = files.Sum(f => f.Size);

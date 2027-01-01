@@ -3506,9 +3506,9 @@
   "health.disk.silent.advice": "Check again. If it stays so, copy what matters from this drive.",
   "disk.old": "The drive no longer tells a part of these values. They are from {0}.",
   "rec.deeper": "Search thoroughly",
-  "rec.deeper.text": "Reads the whole drive and also finds files from before it was formatted. On a large drive this takes hours, but what has been found can be shown at any time.",
+  "rec.deeper.text": "The thorough search reads the whole drive and also finds files from before it was formatted. On a large drive this takes hours, but what has been found can be shown at any time.",
   "rec.none": "Nothing was found that can be saved",
-  "rec.none.ssd": "This drive erases deleted files itself, so a longer search rarely helps.",
+  "rec.none.ssd": "This drive usually erases deleted files itself, so the chances are small.",
   "rec.none.deep": "The thorough search has not found anything either.",
   "rec.none.elsewhere": "Look for other copies: in OneDrive, on the phone, in e-mails. An older version of an overwritten file may be in Explorer under Properties, \"Previous Versions\"."
 }

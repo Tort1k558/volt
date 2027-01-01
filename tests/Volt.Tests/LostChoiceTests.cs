@@ -37,9 +37,11 @@ public class LostChoiceTests
         await page.ShowListAsync("empty");
         Assert.True(page is { NoneFound: true, DeeperHelps: true, DeeperAbove: false, ShowList: false, Nothing: false });
         Assert.Equal(Desktop.Infrastructure.Loc.T("rec.deeper.text"), page.NoneText);
-        await page.ShowListAsync("trimmed"); // no false hope, but nobody is kept from it
-        Assert.True(page is { NoneFound: true, DeeperHelps: false, DeeperAbove: true });
+        // No false hope and no false despair: on such a card, formatted by mistake, the thorough search found every photo.
+        await page.ShowListAsync("trimmed");
+        Assert.True(page is { NoneFound: true, DeeperHelps: true, DeeperAbove: false });
         Assert.StartsWith(Desktop.Infrastructure.Loc.T("rec.none.ssd"), page.NoneText);
+        Assert.Contains(Desktop.Infrastructure.Loc.T("rec.deeper.text"), page.NoneText);
         await page.ShowListAsync("", [F("gone.jpg", LostState.Lost)]);
         Assert.True(page is { NoneFound: true, ShowList: true, Nothing: false }); // the names of what is lost can still be seen
         await page.ShowListAsync("", [F("there.jpg")]);
