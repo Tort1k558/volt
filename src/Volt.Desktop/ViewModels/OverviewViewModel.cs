@@ -81,6 +81,7 @@ public sealed class OverviewViewModel : PageViewModel
     public OverviewViewModel(MainViewModel main) : base(main)
     {
         RestartElevatedCommand = new RelayCommand(() => RestartElevated(), () => !Services.Elevated);
+        Services.Findings.Changed += () => { if (_checked == true) Show(Services.Findings.Last!); }; // "Check again" in the list
         AdminCommand = new RelayCommand(p =>
         {
             if (p as string != "yes") Main.Settings.AlwaysAdmin = false;
@@ -102,12 +103,15 @@ public sealed class OverviewViewModel : PageViewModel
     });
     /// <summary>Null until the background check has ended; false when it failed. "No problems" needs a finished check.</summary>
     private bool? _checked;
-    private string StatusKind => HasAttention || AccessLimited ? "attention" : _checked switch { true => "fine", null => "checking", false => "unknown" };
+    /// <summary>"Fine" is said only when everything was looked at. Missing sensors are no fault of the PC, and "needs attention" frightened for nothing.</summary>
+    private string StatusKind => HasAttention ? "attention" : _checked switch { true => Unchecked.Length > 0 || AccessLimited ? "partly" : "fine", null => "checking", false => "unknown" };
+    /// <summary>What the check could not look at; "" when nothing is missing.</summary>
+    public string Unchecked { get; private set; } = "";
     public string StatusTitle => Loc.T(StatusKind == "attention" ? "overview.attention.title" : "home." + StatusKind);
-    public string StatusGlyph => StatusKind switch { "fine" => "\uE73E", "attention" => "\uE7BA", "checking" => "\uE895", _ => "\uE9CE" };
-    public string StatusBrush => StatusKind switch { "fine" => "OkBrush", "attention" => "WarningBrush", _ => "MutedTextBrush" };
-    public string StatusBack => StatusKind switch { "fine" => "OkBgBrush", "attention" => "WarnBgBrush", _ => "NeutralBgBrush" };
-    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
+    public string StatusGlyph => StatusKind switch { "fine" or "partly" => "\uE73E", "attention" => "\uE7BA", "checking" => "\uE895", _ => "\uE9CE" };
+    public string StatusBrush => StatusKind switch { "fine" or "partly" => "OkBrush", "attention" => "WarningBrush", _ => "MutedTextBrush" };
+    public string StatusBack => StatusKind switch { "fine" or "partly" => "OkBgBrush", "attention" => "WarnBgBrush", _ => "NeutralBgBrush" };
+    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(Unchecked), nameof(AllChecksText), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
 
@@ -115,22 +119,26 @@ public sealed class OverviewViewModel : PageViewModel
 
     public ObservableCollection<AttentionItem> Attention { get; } = [];
     public bool HasAttention => Attention.Count > 0;
+    /// <summary>More than these nobody reads, and the worst stand first.</summary>
+    internal const int MostShown = 5;
+    private int _more;
+    public string AllChecksText => _more > 0 ? Loc.F("home.more", _more) : Loc.T("home.allChecks");
+    private List<(string App, Volt.Core.Analysis.GameShift Shift)> _slower = [];
 
     /// <summary>
-    /// Background check a few seconds after start: health check problems, blue screens of the last 30 days and disk
-    /// warnings. Only items that need attention are shown; everything is explained on the linked page.
+    /// All checks a few seconds after the start, and again when somebody looks at Home and the result is hours old: Volt runs in the
+    /// tray for days. Only what needs attention is shown; everything is explained on the linked page.
     /// </summary>
     public async Task CheckAttentionAsync()
     {
         if (Services.Example) { _checked = true; RaiseStatus(); return; }
         try
         {
-            var snapshot = await Task.Run(Services.SnapshotNow);
-            var (items, slower) = await Task.Run(() =>
+            var found = await Services.Findings.AskAsync(Main.SensorsReady);
+            // The list of checks was opened while the sensors were starting, and its run did without them.
+            if (!found.Sensors && Main.SensorsReady) found = await Services.Findings.AskAsync(true);
+            _slower = await Task.Run(() =>
             {
-                List<Volt.Windows.Inventory.DriverEntry>? drivers = null;
-                try { drivers = Volt.Windows.Inventory.DriverInventory.Read(); } catch (Exception) { }
-                var health = Volt.Windows.Inventory.HealthCheck.Run(snapshot, drivers);
                 var slower = new List<(string App, Volt.Core.Analysis.GameShift Shift)>();
                 try
                 {
@@ -144,30 +152,9 @@ public sealed class OverviewViewModel : PageViewModel
                     }
                 }
                 catch (Exception) { }
-                return (health, slower);
+                return slower;
             });
-            Attention.Clear();
-            RelayCommand Go(PageViewModel page) => new(() => Main.Navigate(page));
-            foreach (var i in items.Where(i => i.Level is Volt.Windows.Inventory.HealthLevel.Warning or Volt.Windows.Inventory.HealthLevel.Problem))
-            {
-                var row = new HealthRow(i);
-                PageViewModel target = i.Key switch
-                {
-                    "disk.lowSpace" or "update.space" => Main.Space,
-                    "devices.problems" => Main.Drivers,
-                    _ when i.Area == "crashes" => Main.Crashes,
-                    _ when i.Area == "storage" => Main.Disks,
-                    "ram.slow" or "ram.single" or "ram.sameChannel" or "pagefile.off" => Main.Health,
-                    "power.saver" => Main.Optimization,
-                    _ when i.Key.StartsWith("gpu.lost.", StringComparison.Ordinal) => Main.Overclock,
-                    _ => Main.Health,
-                };
-                Attention.Add(new AttentionItem(row.Symbol, row.Title, target, Go(target)));
-            }
-            foreach (var (app, shift) in slower)
-                Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.slower", app, Math.Abs(shift.Change * 100).ToString("0", Loc.Instance.Localizer.Culture)), Main.Games, new(() => { Main.Games.Show(app); Main.Navigate(Main.Games); })));
-            _checked = true;
-            RaiseStatus();
+            Show(found);
         }
         catch (Exception)
         {
@@ -176,6 +163,29 @@ public sealed class OverviewViewModel : PageViewModel
             // The overview must never fail because of a background check.
         }
     }
+
+    private void Show(Volt.Desktop.Services.HealthFindings.Result result)
+    {
+        Attention.Clear();
+        foreach (var i in result.Items.Where(i => i.Level is Volt.Windows.Inventory.HealthLevel.Warning or Volt.Windows.Inventory.HealthLevel.Problem))
+        {
+            var row = new HealthRow(i);
+            string target = HealthAction.HomeTarget(i);
+            Attention.Add(new AttentionItem(row.Symbol, row.Title, Main.FindPage(target)!, new(() => { if (target == "nav.health") Main.Health.ShowAttention(); Main.Follow(target); })));
+        }
+        foreach (var (app, shift) in _slower)
+            Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.slower", app, Math.Abs(shift.Change * 100).ToString("0", Loc.Instance.Localizer.Culture)), Main.Games, new(() => { Main.Games.Show(app); Main.Navigate(Main.Games); })));
+        _more = Math.Max(0, Attention.Count - MostShown);
+        while (Attention.Count > MostShown) Attention.RemoveAt(MostShown);
+        string left = HealthRow.Words(result.Items.SelectMany(Volt.Windows.Inventory.HealthOrder.UncheckedOf));
+        Unchecked = left.Length > 0 ? Loc.F("home.notChecked", left) : "";
+        _checked = true;
+        RaiseStatus();
+    }
+
+    private static readonly TimeSpan Old = TimeSpan.FromHours(3);
+    private void LookAgain() { if (Main.SensorsReady && !Services.Example && Services.Findings.OlderThan(Old)) _ = CheckAttentionAsync(); }
+    public override void OnShown() => LookAgain();
 
     public ObservableCollection<OverviewCard> Cards { get; } = [];
     public ObservableCollection<SourceLine> Sources { get; } = [];
@@ -345,7 +355,7 @@ public sealed class OverviewViewModel : PageViewModel
     public override void OnTick()
     {
         if (!Main.SensorsReady) return;
-        if (++_roomTicks % 30 == 0) { _ = ReadRoomAsync(); if (AccessLimited) Raise(nameof(AccessAction)); }
+        if (++_roomTicks % 30 == 0) { _ = ReadRoomAsync(); LookAgain(); if (AccessLimited) Raise(nameof(AccessAction)); }
         var hub = Services.Hub;
         var metrics = hub.Metrics;
         var live = hub.Live.Snapshot();
@@ -456,6 +466,7 @@ public sealed class OverviewViewModel : PageViewModel
             BuildSources();
             OnTick();
         }
+        if (_checked == true && Services.Findings.Last is { } last) Show(last);
         base.OnLanguageChanged();
     }
 

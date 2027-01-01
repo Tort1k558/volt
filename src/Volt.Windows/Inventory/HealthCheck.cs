@@ -14,6 +14,8 @@ public sealed record HealthItem(string Area, string Key, HealthLevel Level, para
     public IReadOnlyList<DiskReason> Reasons { get; init; } = [];
     /// <summary>Which of several equal parts is meant: "disk:0", "display:1"; "" when the texts tell enough.</summary>
     public string Subject { get; init; } = "";
+    /// <summary>Other findings that may have the same cause.</summary>
+    public IReadOnlyList<HealthItem> Related { get; init; } = [];
 }
 
 /// <summary>
@@ -23,17 +25,27 @@ public sealed record HealthItem(string Area, string Key, HealthLevel Level, para
 /// </summary>
 public static class HealthCheck
 {
-    public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null)
+    /// <param name="Name">What is looked at, as in "health.check.&lt;name&gt;": told when it could not be.</param>
+    internal sealed record Step(string Name, string Area, Action<List<HealthItem>> Ask);
+
+    /// <summary>How long each check of the last run took, for trials.</summary>
+    public static IReadOnlyList<(string Name, double Seconds)> LastTimes { get; private set; } = [];
+
+    /// <summary>Names of checks as an argument; the window puts them into words.</summary>
+    public static string Named(params string[] checks) => "check:" + string.Join(',', checks);
+    public static string[] NamesIn(string argument) => argument.StartsWith("check:", StringComparison.Ordinal) ? argument[6..].Split(',') : [];
+
+    public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null, IEnumerable<HealthItem>? extra = null)
     {
         // Two dozen questions that have nothing to do with each other: they are asked together and answered in the order written here.
-        var steps = new List<(Action<List<HealthItem>> Ask, string Area)>();
+        var steps = new List<Step>();
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
-        void Try(Action<List<HealthItem>> a, string area = "system") => steps.Add((a, area));
-        Try(items => Memory(snapshot, items, BlueScreens()), "memory");
-        Try(items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)), "graphics");
-        Try(items => Graphics(items), "graphics");
-        Try(items => Power(snapshot, items), "power");
-        Try(items =>
+        void Try(string name, string area, Action<List<HealthItem>> a) => steps.Add(new(name, area, a));
+        Try("memory", "memory", items => Memory(snapshot, items, BlueScreens()));
+        Try("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)));
+        Try("graphics", "graphics", items => Graphics(items));
+        Try("power", "power", items => Power(snapshot, items));
+        Try("drives", "storage", items =>
         {
             string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
             var drive = new DriveInfo(system);
@@ -43,68 +55,97 @@ public static class HealthCheck
             RoundSize(items, disks);
             if (Volt.Windows.Inventory.DiskErrors.ReadRetries(30) is { Count: >= Volt.Windows.Inventory.DiskErrors.ManyRetries } retries) Retried(items, Volt.Windows.Inventory.DiskErrors.Retried(retries, Volt.Windows.Inventory.DiskErrors.Seen(), Volt.Windows.Inventory.DiskErrors.Now(disks)), disks);
             if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), Volt.Windows.Inventory.DiskErrors.Now(disks)), disks);
-        }, "storage");
-        Try(items => Protected(items, WriteProtection.Read()), "storage");
-        Try(items => Restless(items, UsbWatch.Current?.Flapping() ?? [], UsbWatch.Current?.SinceUtc ?? DateTime.UtcNow, UsbWatch.Latest()), "devices");
-        Try(items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)), "storage");
-        Try(items => PageFile(items), "memory");
-        Try(items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())), "memory");
-        Try(items => Hoard(items, KernelMemory.Find()), "memory");
-        Try(items => Devices(items, drivers), "devices");
-        Try(items => Printing(items, PrintCheck.Read()), "devices");
-        Try(items => Stopped(items,
+        });
+        Try("readonly", "storage", items => Protected(items, WriteProtection.Read()));
+        Try("usb", "devices", items => Restless(items, UsbWatch.Current?.Flapping() ?? [], UsbWatch.Current?.SinceUtc ?? DateTime.UtcNow, UsbWatch.Latest()));
+        Try("usb", "storage", items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)));
+        Try("pagefile", "memory", items => PageFile(items));
+        Try("shortage", "memory", items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())));
+        Try("kernel", "memory", items => Hoard(items, KernelMemory.Find()));
+        Try("devices", "devices", items => Devices(items, drivers ?? DriverInventory.Read()));
+        Try("print", "devices", items => Printing(items, PrintCheck.Read()));
+        Try("crash", "crashes", items => Stopped(items,
             // Off by the button or while shutting down has a reason of its own; these two have none.
             Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power" or "hung" or "heat"),
             Crashes.CrashAnalyzer.Read(30).Count,
-            Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")), "crashes");
-        Try(items => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)), "crashes");
-        Try(items => Woken(items, WakeUps.Judge(WakeUps.Read())), "power");
-        Try(items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power");
-        Try(items => Awake(items, StayAwake.Now()), "power");
-        Try(items => Uptime(items));
-        Try(items => PendingReboot(items, RebootReasons()));
-        Try(items => Updates(items, UpdateFailures.Judge(UpdateFailures.Read(), DateTime.UtcNow)));
-        Try(items => Firmware(items, BootPerformance.FirmwareSeconds()));
-        Try(items => Boot(items, BootPerformance.Read()));
-        Try(items => Shutdown(items, ShutdownPerformance.Read(), ShutdownPerformance.WipesPageFile()));
+            Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")));
+        Try("crash", "crashes", items => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)));
+        Try("wake", "power", items => Woken(items, WakeUps.Judge(WakeUps.Read())));
+        Try("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()));
+        Try("awake", "power", items => Awake(items, StayAwake.Now()));
+        Try("uptime", "system", items => Uptime(items));
+        Try("restart", "system", items => PendingReboot(items, RebootReasons()));
+        Try("update", "system", items => Updates(items, UpdateFailures.Judge(UpdateFailures.Read(), DateTime.UtcNow)));
+        Try("boot", "system", items => Firmware(items, BootPerformance.FirmwareSeconds()));
+        Try("boot", "system", items => Boot(items, BootPerformance.Read()));
+        Try("shutdown", "system", items => Shutdown(items, ShutdownPerformance.Read(), ShutdownPerformance.WipesPageFile()));
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
-        foreach (var extra in ExtraChecks) Try(items => items.AddRange(extra()));
-        Try(items => GpuDriverAge(snapshot, items), "graphics");
-        Try(items => DisplayRefresh(Displays.Read(), items), "graphics");
+        foreach (var more in ExtraChecks) Try("features", "graphics", items => items.AddRange(more()));
+        Try("cards", "graphics", items => GpuDriverAge(snapshot, items));
+        Try("display", "graphics", items => DisplayRefresh(Displays.Read(), items));
         var all = AskAll(steps);
         // Alone, because the others would slow it down. From the battery a laptop may save as much as it likes.
-        if (snapshot.Conditions.OnAcPower != false) all.AddRange(Answer((items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()), "power")));
-        return all;
+        if (snapshot.Conditions.OnAcPower != false) all.AddRange(AskAll([new("pace", "power", items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()))], LastTimes));
+        return HealthOrder.Finish(all.Concat(extra ?? []), Interop.ProcessInfo.IsElevated());
     }
 
-    private static List<HealthItem> Answer((Action<List<HealthItem>> Ask, string Area) step)
+    private static List<HealthItem> Answer(Step step)
     {
         var found = new List<HealthItem>();
-        try { step.Ask(found); } catch (Exception) { found.Add(new(step.Area, "failed", HealthLevel.NotChecked)); }
+        try { step.Ask(found); } catch (Exception) { found.Add(new(step.Area, "failed", HealthLevel.NotChecked, Named(step.Name))); }
         return found;
     }
 
-    private static List<HealthItem> AskAll(List<(Action<List<HealthItem>> Ask, string Area)> steps)
+    /// <summary>A hard disk that sleeps may need fifteen seconds, and Windows soon after a start nearly thirty. Whoever takes longer hangs.</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(35);
+    /// <summary>Checks that have not come back. They are not asked once more, or every look would leave another thread behind.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.MethodInfo, int), Task> Hanging = new();
+
+    /// <summary>Six at a time. One that hangs, on a drive or a driver that does not answer, is left out and said so; before, all others waited for it forever.</summary>
+    internal static List<HealthItem> AskAll(IReadOnlyList<Step> steps, IReadOnlyList<(string Name, double Seconds)>? before = null, TimeSpan? patience = null)
     {
-        var answers = new List<HealthItem>[steps.Count];
-        Parallel.For(0, steps.Count, new ParallelOptions { MaxDegreeOfParallelism = 6 }, i => answers[i] = Answer(steps[i]));
+        using var places = new SemaphoreSlim(6);
+        var times = new double[steps.Count];
+        async Task<List<HealthItem>> One(int i)
+        {
+            var step = steps[i];
+            List<HealthItem> late = [new(step.Area, "late", HealthLevel.NotChecked, Named(step.Name))];
+            var key = (step.Ask.Method, i);
+            await places.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (Hanging.TryGetValue(key, out var old) && !old.IsCompleted) return late;
+                Hanging.TryRemove(key, out _);
+                long begin = System.Diagnostics.Stopwatch.GetTimestamp();
+                // A thread of its own: a hanging one must not take one away from the rest of Volt.
+                var work = Task.Factory.StartNew(() => Answer(step), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                bool answered = await Task.WhenAny(work, Task.Delay(patience ?? Patience)).ConfigureAwait(false) == work;
+                times[i] = System.Diagnostics.Stopwatch.GetElapsedTime(begin).TotalSeconds;
+                if (answered) return await work.ConfigureAwait(false);
+                Hanging[key] = work;
+                return late;
+            }
+            finally { places.Release(); }
+        }
+        var answers = Task.WhenAll(Enumerable.Range(0, steps.Count).Select(One)).GetAwaiter().GetResult();
+        LastTimes = [.. before ?? [], .. steps.Select((s, i) => (s.Name, times[i]))];
         return answers.SelectMany(a => a).ToList();
     }
 
     /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
     public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DisplayInfo> displays) => AskAll([
-        (items => Memory(snapshot, items, BlueScreens()), "memory"),
-        (items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)), "graphics"),
-        (items => items.AddRange(snapshot.Gpus.Zip(CardNames(snapshot.Gpus)).Where(g => g.First.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Second))), "graphics"),
-        (items => DisplayRefresh(displays, items), "graphics"),
-        (items => Power(snapshot, items), "power"),
-        (items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow()), "power"),
+        new("memory", "memory", items => Memory(snapshot, items, BlueScreens())),
+        new("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read))),
+        new("cards", "graphics", items => items.AddRange(snapshot.Gpus.Zip(CardNames(snapshot.Gpus)).Where(g => g.First.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Second)))),
+        new("display", "graphics", items => DisplayRefresh(displays, items)),
+        new("power", "power", items => Power(snapshot, items)),
+        new("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadFlow())),
     ]);
 
     /// <summary>The same for the drives, apart from the others: a hard disk that sleeps takes ten seconds and more to answer.</summary>
     public static List<HealthItem> OfDrives(IReadOnlyList<DiskDetail> disks) => AskAll([
-        (items => { items.AddRange(disks.Select(d => OfDrive(d) with { Args = [NameOf(d, disks)] })); Links(items, disks); }, "storage"),
-        (items => items.AddRange(UsbLink.SlowDrives().Select(d => new HealthItem("storage", "usb.slow", HealthLevel.Warning, d.Model) { Subject = $"disk:{d.Number}" })), "storage"),
+        new("drives", "storage", items => { items.AddRange(disks.Select(d => OfDrive(d) with { Args = [NameOf(d, disks)] })); Links(items, disks); }),
+        new("usb", "storage", items => items.AddRange(UsbLink.SlowDrives().Select(d => new HealthItem("storage", "usb.slow", HealthLevel.Warning, d.Model) { Subject = $"disk:{d.Number}" }))),
     ]);
 
     private static string WordFor(DiskVerdict v) => v.Settled ? "disk.settled" : v.Act switch { "growing" => "disk.grown", "cable" => "disk.cable", _ => "disk.errors" };
@@ -172,7 +213,7 @@ public static class HealthCheck
         var told = modules.Select(m => MemoryModules.Channel(m.Slot, m.Bank)).ToList();
         var channels = told.OfType<string>().Distinct().ToList();
         if (modules.Count == 1)
-            items.Add(new("memory", "ram.single", HealthLevel.Warning));
+            items.Add(new("memory", "ram.single", HealthLevel.Info)); // half of all laptops are sold like this, and nothing is broken
         else if (channels.Count == 1 && !told.Contains(null))
             items.Add(new("memory", "ram.sameChannel", HealthLevel.Warning, channels[0].Split('/')[^1]));
         else if (channels.Count >= 2)
@@ -199,20 +240,18 @@ public static class HealthCheck
         // Laptops and boards that share lanes give a card eight on purpose, and games hardly notice.
         if (link.CurrentWidth < link.MaxWidth) return link.CurrentWidth >= 8 ? new("graphics", "pcie.eight", HealthLevel.Info, name, current, max) : new("graphics", "pcie.narrow", HealthLevel.Warning, name, current, max);
         // GPUs lower the link speed at idle to save power; only the width is a reliable sign of a problem.
-        return link.CurrentSpeed < link.MaxSpeed ? new("graphics", "pcie.idle", HealthLevel.Info, name, current, max) : new("graphics", "pcie.ok", HealthLevel.Ok, name, current);
+        return link.CurrentSpeed < link.MaxSpeed ? new("graphics", "pcie.idle", HealthLevel.Ok, name, current, max) : new("graphics", "pcie.ok", HealthLevel.Ok, name, current);
     }
 
     private static void Graphics(List<HealthItem> items)
     {
         using (var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"))
         {
-            if (key?.GetValue("HwSchMode") is int hags)
-                items.Add(new("graphics", hags == 2 ? "hags.on" : "hags.off", HealthLevel.Info));
+            if (key?.GetValue("HwSchMode") is int hags && hags != 2) items.Add(new("graphics", "hags.off", HealthLevel.Info));
         }
         using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\GameBar"))
         {
-            bool on = key?.GetValue("AutoGameModeEnabled") is not int v || v != 0;
-            items.Add(new("graphics", on ? "gamemode.on" : "gamemode.off", on ? HealthLevel.Ok : HealthLevel.Info));
+            if (key?.GetValue("AutoGameModeEnabled") is 0) items.Add(new("graphics", "gamemode.off", HealthLevel.Info));
         }
     }
 
@@ -321,17 +360,12 @@ public static class HealthCheck
 
     internal static void Devices(List<HealthItem> items, IReadOnlyList<DriverEntry>? drivers)
     {
-        if (drivers is null) { items.Add(new("devices", "failed", HealthLevel.NotChecked)); return; }
-        var leftovers = drivers.Where(d => d.HasProblem && IsLeftover(d)).ToList();
+        if (drivers is null) { items.Add(new("devices", "failed", HealthLevel.NotChecked, Named("devices"))); return; }
+        // Leftovers, devices somebody has switched off and unsigned drivers stand in the list of drivers. Here they only asked for attention.
         var faulty = drivers.Where(d => d.HasProblem && !IsLeftover(d)).ToList();
         int problems = faulty.Count;
-        int disabled = drivers.Count(d => d.ProblemCode == 22);
         if (problems > 0) items.Add(new("devices", "devices.problems", HealthLevel.Warning, problems.ToString(CultureInfo.InvariantCulture), Names(faulty)));
         else items.Add(new("devices", "devices.ok", HealthLevel.Ok));
-        if (leftovers.Count > 0) items.Add(new("devices", "devices.leftover", HealthLevel.Info, Names(leftovers)));
-        if (disabled > 0) items.Add(new("devices", "devices.disabled", HealthLevel.Info, disabled.ToString(CultureInfo.InvariantCulture)));
-        int unsigned = drivers.Count(d => !d.Signed);
-        if (unsigned > 0) items.Add(new("devices", "devices.unsigned", HealthLevel.Info, unsigned.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <param name="stops">Went off without a reason in the last 7 days.</param>
@@ -340,9 +374,10 @@ public static class HealthCheck
     internal static void Stopped(List<HealthItem> items, int stops, int blueScreens, int graphics)
     {
         static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
-        if (stops > 0) items.Add(new("crashes", "crash.stops", HealthLevel.Problem, N(stops)));
-        if (blueScreens > 0) items.Add(new("crashes", "crash.blue", HealthLevel.Problem, N(blueScreens)));
-        if (graphics > 0) items.Add(new("crashes", "crash.gpu", HealthLevel.Warning, N(graphics)));
+        // Once in a month may have been the mains or a driver that is replaced by now. Twice is a fault.
+        if (stops > 0) items.Add(new("crashes", "crash.stops", stops > 1 ? HealthLevel.Problem : HealthLevel.Warning, N(stops)));
+        if (blueScreens > 0) items.Add(new("crashes", "crash.blue", blueScreens > 1 ? HealthLevel.Problem : HealthLevel.Warning, N(blueScreens)));
+        if (graphics > 0) items.Add(new("crashes", "crash.gpu", graphics > 1 ? HealthLevel.Warning : HealthLevel.Info, N(graphics)));
         if (stops + blueScreens + graphics == 0) items.Add(new("crashes", "crash.none", HealthLevel.Ok));
     }
 
@@ -431,7 +466,7 @@ public static class HealthCheck
     private static void Uptime(List<HealthItem> items)
     {
         var up = TimeSpan.FromMilliseconds(Environment.TickCount64);
-        if (up.TotalDays >= 14) items.Add(new("system", "uptime.long", HealthLevel.Info, ((int)up.TotalDays).ToString(CultureInfo.InvariantCulture)));
+        if (up.TotalDays >= 30) items.Add(new("system", "uptime.long", HealthLevel.Info, ((int)up.TotalDays).ToString(CultureInfo.InvariantCulture)));
     }
 
     internal static void DisplayRefresh(IEnumerable<DisplayInfo> displays, List<HealthItem> items)
@@ -500,7 +535,7 @@ public static class HealthCheck
 
     internal static void PendingReboot(List<HealthItem> items, List<string> reasons)
     {
-        if (reasons.Count > 0) items.Add(new("system", "reboot.pending", HealthLevel.Warning, string.Join(", ", reasons)));
+        if (reasons.Count > 0) items.Add(new("system", "reboot.pending", HealthLevel.Info, string.Join(", ", reasons)));
         else items.Add(new("system", "reboot.none", HealthLevel.Ok));
     }
 

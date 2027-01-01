@@ -75,7 +75,7 @@
                         <TextBlock Text="{Binding StatusGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{Binding StatusBrush, Converter={StaticResource ResourceBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel>
-                        <TextBlock Text="{Binding StatusTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
+                        <TextBlock Text="{Binding StatusTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
                         <WrapPanel>
                             <Button Style="{StaticResource Chip}" Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}"
                                     Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T overview.access.title}">
@@ -91,8 +91,9 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button VerticalAlignment="Bottom" Content="{i:T home.allChecks}" Command="{Binding OpenHealthCommand}" Style="{StaticResource Chip}"/>
+                            <Button VerticalAlignment="Bottom" Content="{Binding AllChecksText}" Command="{Binding OpenHealthCommand}" Style="{StaticResource Chip}"/>
                         </WrapPanel>
+                        <TextBlock Text="{Binding Unchecked}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding Unchecked, Converter={StaticResource Visible}}"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

@@ -63,7 +63,7 @@ public class OwnLimitTests
     [InlineData(95, 100, "temp.cpuLimit")]
     [InlineData(86, null, "temp.cpuHigh")]
     [InlineData(80, null, null)]
-    public void The_health_check_goes_by_it_too(double celsius, int? limit, string? key) => Assert.Equal(key, HealthViewModel.HotNow(celsius, limit)?.Key);
+    public void The_health_check_goes_by_it_too(double celsius, int? limit, string? key) => Assert.Equal(key, Volt.Desktop.Services.HealthFindings.HotNow(celsius, limit)?.Key);
 
     [Fact]
     public void Limits_of_cards_reach_the_right_device()

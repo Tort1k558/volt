@@ -538,6 +538,21 @@ public sealed class MainViewModel : ObservableObject
             ?? Hubs.SelectMany(h => h.Sections).FirstOrDefault(s => s.Key == key)?.Page;
     }
 
+    /// <summary>The button of a finding, see <see cref="HealthAction"/>.</summary>
+    public void Follow(string target)
+    {
+        switch (target)
+        {
+            case "startup": Optimization.SelectedTab = OptimizationViewModel.StartupTab; Navigate(Optimization); return;
+            case "pagefile": Optimization.SelectedTab = OptimizationViewModel.PageFileTab; Navigate(Optimization); return;
+            case "access": Overview.AccessCommand.Execute(null); return;
+            case "nav.space": Space.Tab = 0; break;
+        }
+        if (FindPage(target) is { } page) { Navigate(page); return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) { ShowBanner(ex.Message, error: true); }
+    }
+
     /// <summary>A click on a warning leads to the page with the answer to it.</summary>
     public void ShowWarning(Warning w)
     {

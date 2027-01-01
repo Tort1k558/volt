@@ -52,6 +52,7 @@
                             </Expander.Header>
                             <StackPanel>
                                 <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" Visibility="{Binding Detail, Converter={StaticResource Visible}}"/>
+                                <TextBlock Text="{Binding Related}" Style="{StaticResource Body}" Margin="0,6,0,0" Visibility="{Binding Related, Converter={StaticResource Visible}}"/>
                                 <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="10,6" Margin="0,8,0,0" Visibility="{Binding HasAdvice, Converter={StaticResource Visible}}">
                                     <DockPanel>
                                         <Button DockPanel.Dock="Right" Content="{Binding ActionTitle}" CommandParameter="{Binding Destination}"
