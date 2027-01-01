@@ -5,11 +5,42 @@
              xmlns:c="clr-namespace:Volt.Desktop.Controls">
     <!-- As high as the window, but never so low that nothing is left for the list; then the page scrolls. -->
     <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Grid Height="{Binding ViewportHeight, ElementName=Page}" MinHeight="620">
+    <Grid MinHeight="620">
+        <Grid.Style>
+            <Style TargetType="Grid">
+                <Setter Property="Height" Value="{Binding ViewportHeight, ElementName=Page}"/>
+                <Style.Triggers><DataTrigger Binding="{Binding Tall}" Value="True"><Setter Property="Height" Value="Auto"/></DataTrigger></Style.Triggers>
+            </Style>
+        </Grid.Style>
     <DockPanel Margin="{StaticResource HostedPageMargin}">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="{i:T nav.drivers}" Style="{StaticResource PageTitle}"/>
             <TextBlock Text="{i:T drivers.subtitle}" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
+            <!-- Devices that do not work: what they are and what to do -->
+            <ItemsControl ItemsSource="{Binding Cards}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,0,10,12">
+                            <StackPanel>
+                                <WrapPanel>
+                                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,10,2"/>
+                                    <c:Pill Text="{Binding Problem}" Kind="warn" VerticalAlignment="Center" Margin="0,0,0,2"/>
+                                </WrapPanel>
+                                <TextBlock Text="{Binding What}" Style="{StaticResource Muted}" TextWrapping="Wrap" Visibility="{Binding HasWhat, Converter={StaticResource Visible}}"/>
+                                <TextBlock Text="{Binding Todo}" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="{Binding Look}" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource TextBrush}" Visibility="{Binding HasLook, Converter={StaticResource Visible}}"/>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="{Binding PageTitle}" Command="{Binding DataContext.OpenPageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Page}"
+                                            Margin="0,0,8,4" Visibility="{Binding HasPage, Converter={StaticResource Visible}}"/>
+                                    <Button Content="{i:T drivers.openDevice}" Command="{Binding DataContext.OpenDeviceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Entry.InstanceId}" Margin="0,0,8,4"/>
+                                    <Button Content="{i:T drivers.copyCode}" Command="{Binding DataContext.CopyCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Code}" ToolTip="{Binding Code}" Margin="0,0,8,4"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding Leftovers}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,10,10" Visibility="{Binding Leftovers, Converter={StaticResource Visible}}"/>
             <WrapPanel Margin="0,0,0,8">
                 <Grid Width="260" Margin="0,0,12,4">
                     <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" 
@@ -51,7 +82,11 @@
                                 <CheckBox IsChecked="{Binding Selected}" Margin="0,2" AutomationProperties.Name="{Binding Title}">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12"/>
+                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"/>
+                                        <WrapPanel Margin="0,3,0,0">
+                                            <c:Pill Text="{Binding VerdictText}" Kind="{Binding VerdictKind}" Margin="0,0,8,2"/>
+                                            <TextBlock Text="{Binding Compared}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="{Binding HasCompared, Converter={StaticResource Visible}}"/>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </CheckBox>
                             </DataTemplate>
@@ -73,6 +108,11 @@
         <DataGrid ItemsSource="{Binding View}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                   GridLinesVisibility="Horizontal" SelectionMode="Single" CanUserAddRows="False"
                   AutomationProperties.Name="{i:T nav.drivers}">
+            <DataGrid.Style>
+                <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                    <Style.Triggers><DataTrigger Binding="{Binding Tall}" Value="True"><Setter Property="Height" Value="460"/></DataTrigger></Style.Triggers>
+                </Style>
+            </DataGrid.Style>
             <DataGrid.Columns>
                 <DataGridTextColumn Binding="{Binding Symbol}" Width="36" MinWidth="36">
                     <DataGridTextColumn.ElementStyle>
@@ -100,6 +140,15 @@
                 <DataGridTextColumn Header="{i:T drivers.col.provider}" Binding="{Binding Provider}" Width="1.2*" MinWidth="110" i:Room.From="600"/>
                 <DataGridTextColumn Header="{i:T drivers.col.version}" Binding="{Binding Version}" Width="142"/>
                 <DataGridTextColumn Header="{i:T drivers.col.date}" Binding="{Binding Date}" SortMemberPath="Entry.Date" Width="122"/>
+                <DataGridTemplateColumn Width="48" MinWidth="48">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Content="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Padding="6,4" Background="Transparent" BorderThickness="0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    ToolTip="{i:T drivers.openDevice.hint}" AutomationProperties.Name="{i:T drivers.openDevice}" Visibility="{Binding CanOpen, Converter={StaticResource Visible}}"
+                                    Command="{Binding DataContext.OpenDeviceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Entry.InstanceId}"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
             </DataGrid.Columns>
         </DataGrid>
     </DockPanel>
