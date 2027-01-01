@@ -25,6 +25,28 @@ public partial class App : Application
         }
     }
 
+    private static async Task PressAllAsync(Window window, MainViewModel main, AppServices services, string file)
+    {
+        string[] keys = [.. Volt.Core.Localization.Localizer.Load("en").Keys.Where(k => k.StartsWith("health.", StringComparison.Ordinal) && k.EndsWith(".title", StringComparison.Ordinal)).Select(k => k[7..^6]).Order(StringComparer.Ordinal)];
+        // What the page is asking for itself at this moment would come on top of the made-up findings.
+        while (main.Health.Busy) await Task.Delay(200);
+        foreach (string key in keys.Where(k => k != "crash.none"))
+        {
+            var item = new Volt.Windows.Inventory.HealthItem("system", key, Volt.Windows.Inventory.HealthLevel.Warning, "1", "2", "3", "4", "5");
+            if (HealthAction.Of(item) is not { } action) continue;
+            if (action.Target == "access") { File.AppendAllText(file, $"{key} | {action.Target} | not pressed: asks Windows for rights\n"); continue; }
+            services.Findings.Show(new([item], DateTime.UtcNow, true));
+            main.Navigate(main.Health);
+            main.Health.Filter = 0;
+            await Task.Delay(700);
+            if (Parts<System.Windows.Controls.Button>(window).FirstOrDefault(b => b.IsVisible && b.CommandParameter as string == action.Target) is not { } button) { File.AppendAllText(file, $"{key} | {action.Target} | NO BUTTON\n"); continue; }
+            string text = button.Content as string ?? "";
+            ((System.Windows.Automation.Provider.IInvokeProvider)new System.Windows.Automation.Peers.ButtonAutomationPeer(button)).Invoke();
+            await Task.Delay(action.Target.StartsWith("nav.", StringComparison.Ordinal) || action.Target is "startup" or "pagefile" ? 900 : 6000);
+            File.AppendAllText(file, $"{key} | {action.Target} | \"{text}\" | {main.CurrentPage.GetType().Name} {(main.CurrentPage == main.Optimization ? "tab " + main.Optimization.SelectedTab : main.CurrentPage is HubViewModel hub ? hub.Selected.Page.GetType().Name : "")} | {main.Banner}\n");
+        }
+    }
+
     private static IEnumerable<T> Parts<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
@@ -515,6 +537,14 @@ if (!reportOnly)
                         if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
                         // "--snapshot-section=<key>": a part of the made-up PC instead of its summary.
                         if (p == "system" && e.Args.Contains("--snapshot-example")) _main.SystemPage.ShowExample(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-section=", StringComparison.Ordinal))?[19..]);
+                        // "--snapshot-findings": a made-up PC with ten findings on Home and in the list of checks; with "--snapshot-noaccess" without administrator rights.
+                        if (p is "health" or "overview" && e.Args.Contains("--snapshot-findings"))
+                        {
+                            await _main.Overview.CheckAttentionAsync();
+                            _services.Findings.Show(new(HealthViewModel.Example(elevated: !e.Args.Contains("--snapshot-noaccess")), DateTime.UtcNow, true));
+                        }
+                        // "--snapshot-buttons": presses the button of every finding there can be; what it has opened goes into buttons.txt.
+                        if (p == "health" && e.Args.Contains("--snapshot-buttons")) { await PressAllAsync(window, _main, _services, Path.Combine(snapshotDir, "buttons.txt")); return; }
                         if (p == "health") for (int i = 0; i < 80 && (_main.Health.Busy || _main.Health.Rows.Count == 0); i++) await Task.Delay(500); // a picture of "Checking…" shows nothing
                         // "--snapshot-expand": open what is folded and fold what is open; "--snapshot-scroll=<px>": look further down.
                         if (e.Args.Contains("--snapshot-expand")) { await Task.Delay(800); foreach (var x in Parts<System.Windows.Controls.Expander>(window).ToList()) x.IsExpanded = !x.IsExpanded; }

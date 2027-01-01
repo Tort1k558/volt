@@ -73,7 +73,7 @@ public class BadPcTests
     {
         var items = HealthCheck.Run(new ConfigSnapshot(), [new DriverEntry("Adapter", "Net", "", "", "", true, 22)], []);
         Assert.Contains(items, i => i.Key == "devices.ok");
-        Assert.Contains(items, i => i.Key == "devices.disabled" && i.Level == HealthLevel.Info);
+        Assert.DoesNotContain(items, i => i.Area == "devices" && i.Level is not (HealthLevel.Ok or HealthLevel.NotChecked)); // it stands in the list of drivers
     }
 
     [Fact]
