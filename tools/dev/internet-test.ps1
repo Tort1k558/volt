@@ -28,6 +28,8 @@ $card = Get-NetAdapter -InterfaceIndex $route.InterfaceIndex; $gate = $route.Nex
 $server = (Get-DnsClientServerAddress -InterfaceIndex $card.ifIndex -AddressFamily IPv4).ServerAddresses[0]; $hosts = "$env:windir\System32\drivers\etc\hosts"; $internet = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 "card '$($card.Name)', gateway and name server as given by DHCP; $([Environment]::OSVersion.VersionString)"
 Copy-Item $hosts "$work\hosts.before"
+# The image of the server blocks a program itself (GoogleUpdate); what Volt says about that is true and would only blur the cases.
+Get-NetFirewallRule -Direction Outbound -Action Block -Enabled True -ErrorAction SilentlyContinue | Disable-NetFirewallRule
 # Puts everything back, whoever calls it: this script after each case, or Windows itself when this script has died.
 @"
 Get-Process net, cloudsync -ErrorAction SilentlyContinue | Where-Object Path -like '$work*' | Stop-Process -Force
@@ -57,26 +59,26 @@ $all = [ordered]@{
     'proxy'      = { Line; Set-ItemProperty $internet ProxyEnable 1; Set-ItemProperty $internet ProxyServer '127.0.0.1:7890' }, 'program that is not running', $calm
     'card-off'   = { Disable-NetAdapter -Name $card.Name -Confirm:$false; Start-Sleep 4 }, 'switched off', 'router'
     'no-address' = { Run 'net' 'drop dhcp'; ipconfig /release | Out-Null; $n = 0; while ($n++ -lt 20 -and -not (Get-NetIPAddress -InterfaceIndex $card.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object IPAddress -like '169.254.*')) { Start-Sleep 3 } }, 'no address', 'not connected to a network'
-    'gateway'    = { Set-NetIPInterface -InterfaceIndex $card.ifIndex -Dhcp Disabled; Remove-NetRoute -InterfaceIndex $card.ifIndex -DestinationPrefix 0.0.0.0/0 -Confirm:$false -ErrorAction SilentlyContinue; Get-NetIPAddress -InterfaceIndex $card.ifIndex -AddressFamily IPv4 | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
+    'gateway'    = { Set-NetIPInterface -InterfaceIndex $card.ifIndex -Dhcp Disabled; Remove-NetRoute -InterfaceIndex $card.ifIndex -DestinationPrefix 0.0.0.0/0 -Confirm:$false -ErrorAction SilentlyContinue; Get-NetIPAddress -InterfaceIndex $card.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
                      New-NetIPAddress -InterfaceIndex $card.ifIndex -IPAddress $own.IPAddress -PrefixLength $own.PrefixLength -DefaultGateway (($own.IPAddress -replace '\d+$', '') + '251') | Out-Null; Start-Sleep 5 }, 'by hand', ''
     'router-off' = { Run 'net' 'drop all' }, 'router does not answer', 'by hand'
-    'line-off'   = { Line; Run 'net' 'drop all' }, 'no internet behind it', ''
+    'line-off'   = { Line 'loss=100'; Run 'net' 'drop all' }, 'no internet behind it', ''
     'ipv6'       = { Line; New-NetIPAddress -InterfaceIndex $card.ifIndex -IPAddress 2001:db8::10 -PrefixLength 64 -DefaultGateway 2001:db8::1 | Out-Null; Start-Sleep 4 }, 'IPv6', $calm
     'one-site'   = { Line; New-NetFirewallRule -DisplayName volt-trial -Direction Outbound -RemoteAddress 203.0.113.0/24 -Action Block | Out-Null }, 'only one site', ''
     'loss'       = { Line 'loss=10' }, 'behind your router', 'own traffic takes'
     'late'       = { Line 'outside=20,12' }, 'behind your router', 'own traffic takes'
     'home'       = { Line 'router=2,15 outside=22,15' }, 'begins at home', ''
     'dumb-router' = { Line 'outside=20,12 silent' }, 'delay', 'At home everything is steady'
-    'satellite'  = { Line 'outside=620,0' }, 'slow to answer', 'own traffic'
+    'satellite'  = { Line 'outside=620,0'; ping -n 8 -w 1000 1.1.1.1 | Select-String 'Reply|timed|Lost' | ForEach-Object { "   ping -w 1000: $_" | Out-Host } }, 'slow to answer', 'own traffic'
     'upload'     = { Line 'outside=20,40'; Run 'cloudsync' 'send 20' }, 'own traffic', ''
     'small-line' = { Line 'outside=20,40'; Run 'cloudsync' 'send 2.5' }, 'own traffic', 'At home everything is steady'      # ADSL: 3 Mbit/s are all there is
     'full-line'  = { Line 'outside=450,0'; Run 'cloudsync' 'send 20' }, 'own traffic', 'satellite'                           # late, but evenly late
     'home-upload' = { Line 'router=2,40 outside=22,40'; Run 'cloudsync' 'send 40' }, 'own traffic', ''                       # the Wi-Fi is full of it
     'firewall'   = { Line; New-NetFirewallRule -DisplayName volt-trial -Direction Outbound -Program "$env:windir\System32\curl.exe" -Action Block | Out-Null }, 'curl', ''
-    'portal'     = { Line; Run 'net' 'portal'; Add-Content $hosts "`r`n127.0.0.1 www.msftconnecttest.com"; ipconfig /flushdns | Out-Null }, 'sign-in', $calm
-    'vpn-dead'   = { Line; "[Interface]`nPrivateKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey | & 'C:\Program Files\WireGuard\wg.exe' pubkey)`nAllowedIPs = 1.1.1.1/32, 8.8.8.8/32, 77.88.8.8/32, $server/32`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
+    'portal'     = { Line; Stop-Service W3SVC, WAS -Force -ErrorAction SilentlyContinue; Run 'net' 'portal'; Add-Content $hosts "`r`n127.0.0.2 www.msftconnecttest.com"; ipconfig /flushdns | Out-Null }, 'sign-in', $calm
+    'vpn-dead'   = { Line; "[Interface]`nPrivateKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey | & 'C:\Program Files\WireGuard\wg.exe' pubkey)`nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
                      & 'C:\Program Files\WireGuard\wireguard.exe' /installtunnelservice "$work\volttrial.conf"; Start-Sleep 8 }, 'VPN lets nothing through', $calm
-    'clock'      = { Line; Stop-Service vmictimesync, w32time -Force -ErrorAction SilentlyContinue; $script:set = [Diagnostics.Stopwatch]::StartNew(); $script:true = [DateTime]::UtcNow; Set-Date (Get-Date).AddYears(1) | Out-Null }, 'clock|date', $calm
+    'clock'      = { Line; Stop-Service vmictimesync, w32time -Force -ErrorAction SilentlyContinue; $script:set = [Diagnostics.Stopwatch]::StartNew(); $script:right = [DateTime]::UtcNow; Set-Date (Get-Date).AddYears(1) | Out-Null }, 'clock|date', $calm
 }
 if (-not $Cases -or $Cases -match 'vpn') { Invoke-WebRequest 'https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi' -OutFile "$work\wg.msi" -TimeoutSec 120; Start-Process msiexec "/i $work\wg.msi /qn DO_NOT_LAUNCH=1" -Wait }
 $wrong = 0
@@ -90,7 +92,7 @@ foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
     catch { "   the trial itself failed: $($_.Exception.Message)" }
     finally {
         # The clock first, or the task that guards everything would run at once or never.
-        if ($case -eq 'clock') { Set-Date ($script:true + $script:set.Elapsed).ToLocalTime() | Out-Null; Start-Service w32time, vmictimesync -ErrorAction SilentlyContinue }
+        if ($case -eq 'clock') { Set-Date ($script:right + $script:set.Elapsed).ToLocalTime() | Out-Null; Start-Service w32time, vmictimesync -ErrorAction SilentlyContinue }
         Set-ItemProperty $internet ProxyEnable 0; Remove-ItemProperty $internet ProxyServer -ErrorAction SilentlyContinue
         powershell -NoProfile -ExecutionPolicy Bypass -File "$work\back.ps1" 2>&1 | Out-Null; ipconfig /flushdns | Out-Null
         foreach ($i in 1..20) { if (Resolve-DnsName github.com -DnsOnly -QuickTimeout -ErrorAction SilentlyContinue) { break }; Start-Sleep 3 }; if ($i -eq 20) { '   the line did not come back' }

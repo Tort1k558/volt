@@ -46,6 +46,7 @@ public static class LocalBlocks
     /// <summary>Names of the internet that the file answers itself. Names of this PC and of devices at home have no dot or belong to nobody outside.</summary>
     internal static List<string> Sites(IEnumerable<string> lines)
     {
+        string me = Environment.MachineName + ".";
         string[] own = [".local", ".lan", ".home", ".internal", ".test", ".localhost", ".localdomain", ".home.arpa"];
         var found = new List<string>();
         foreach (string line in lines)
@@ -53,7 +54,7 @@ public static class LocalBlocks
             string[] parts = line.Split('#')[0].Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2 || !IPAddress.TryParse(parts[0], out _)) continue;
             foreach (string name in parts.Skip(1))
-                if (name.Contains('.') && !IPAddress.TryParse(name, out _) && !own.Any(o => name.EndsWith(o, StringComparison.OrdinalIgnoreCase)) && !found.Contains(name, StringComparer.OrdinalIgnoreCase)) found.Add(name);
+                if (name.Contains('.') && !name.StartsWith(me, StringComparison.OrdinalIgnoreCase) && !IPAddress.TryParse(name, out _) && !own.Any(o => name.EndsWith(o, StringComparison.OrdinalIgnoreCase)) && !found.Contains(name, StringComparer.OrdinalIgnoreCase)) found.Add(name);
         }
         return found;
     }

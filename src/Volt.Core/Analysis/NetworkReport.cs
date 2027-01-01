@@ -49,6 +49,8 @@ public sealed record NetworkState(bool Connected, bool Wireless, NetworkPath Rou
     public bool ByHand { get; init; }
     /// <summary>How far the clock of this PC is ahead of the internet; null when unknown.</summary>
     public TimeSpan? ClockOff { get; init; }
+    /// <summary>Whether any page arrived from Microsoft; null = not asked. Through a tunnel it takes the same way as everything else.</summary>
+    public bool? Page { get; init; }
     /// <summary>Sites the hosts file of this PC leads elsewhere, and programs the firewall of Windows keeps offline.</summary>
     public IReadOnlyList<string> Hosts { get; init; } = [];
     public IReadOnlyList<string> Blocked { get; init; } = [];
@@ -86,7 +88,8 @@ public static class NetworkReport
         }
         // The line works and no page opens: worse than any delay, and no ping shows it.
         if (dead) return new("dnsDead");
-        if (s.Tunnel.Length > 0 && !names && !double.IsFinite(s.ThroughTunnel)) return new("tunnelDead");
+        // Names may still be answered by the router at home, beside the tunnel. That no page comes either settles it.
+        if (s.Tunnel.Length > 0 && !double.IsFinite(s.ThroughTunnel) && (!names || s.Page == false)) return new("tunnelDead");
         if (proxy.Length > 0) return new(proxy);
         bool much = s.DownMbit >= MuchDown || s.UpMbit >= MuchUp, some = s.DownMbit >= SomeDown || s.UpMbit >= SomeUp;
         if (s.Outside.Unsteady)

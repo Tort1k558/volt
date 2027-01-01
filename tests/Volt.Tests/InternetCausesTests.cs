@@ -52,6 +52,18 @@ public class InternetCausesTests
         Assert.Equal("fine", Key(Fine));
     }
 
+    /// <summary>The router at home still answers names, so "names work" proved nothing, and a VPN without a way out was called fine.</summary>
+    [Fact]
+    public void A_dead_vpn_is_noticed_while_names_are_still_answered()
+    {
+        var vpn = Fine with { Tunnel = "VPN" };
+        Assert.Equal("tunnelDead", Key(vpn with { Page = false }));
+        Assert.Equal("tunnelDead", Key(vpn with { NameMs = double.NaN }));
+        Assert.Equal("fine", Key(vpn with { Page = true }));                       // only the three servers are closed to it
+        Assert.Equal("fine", Key(vpn with { Page = false, ThroughTunnel = 40 }));  // only Microsoft is
+        Assert.Equal("fine", Key(Fine with { Page = false }));
+    }
+
     [Fact]
     public void Not_connected_has_several_reasons()
     {
@@ -94,7 +106,7 @@ public class InternetCausesTests
     public void The_hosts_file_is_read_as_Windows_does()
     {
         Assert.Equal(["www.example.com", "ads.example.net", "two.example.org"], LocalBlocks.Sites(["# 1.2.3.4 comment.example.com", "127.0.0.1 localhost", "203.0.113.5\twww.example.com # mine", "0.0.0.0 ads.example.net two.example.org", "0.0.0.0 ADS.example.net",
-            "192.168.1.5 nas.local printer", "127.0.0.1 kubernetes.docker.internal", "", "nonsense line here", "::1 localhost"]));
+            "192.168.1.5 nas.local printer", "127.0.0.1 kubernetes.docker.internal", "", "nonsense line here", "::1 localhost", $"10.0.0.4 {Environment.MachineName}.example.cloud"]));
         Assert.True(LocalBlocks.SelfMade(IPAddress.Parse("169.254.7.1")));
         Assert.False(LocalBlocks.SelfMade(IPAddress.Parse("192.168.1.2")));
     }
@@ -135,8 +147,9 @@ public class InternetCausesTests
             if (await s.ReadAsync(new byte[4096]) == 0) return;
             await s.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nDate: {DateTime.UtcNow.AddDays(-365):R}\r\n{more}Content-Length: {page.Length}\r\nConnection: close\r\n\r\n{page}"));
         });
-        var (isPortal, off) = await NetworkCheck.PageAsync($"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/", CancellationToken.None, 20);
+        var (isPortal, off, arrived) = await NetworkCheck.PageAsync($"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/", CancellationToken.None, 20);
         await serve;
+        Assert.True(arrived);
         Assert.Equal((portal, days), (isPortal, off is { } o ? (int)Math.Round(o.TotalDays) : null));
     }
 }

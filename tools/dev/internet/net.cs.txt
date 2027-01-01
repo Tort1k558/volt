@@ -26,8 +26,12 @@ if (args[0] == "send")
 }
 if (args[0] == "portal")
 {
-    var http = new HttpListener(); http.Prefixes.Add("http://*:80/"); http.Start(); Console.WriteLine("portal ready");
-    while (true) { var c = http.GetContext(); c.Response.StatusCode = 302; c.Response.RedirectLocation = "http://login.example.com/"; c.Response.Close(); }
+    var door = new TcpListener(IPAddress.Parse("127.0.0.2"), 80); door.Start(); Console.WriteLine("portal ready");
+    while (true)
+    {
+        using var c = door.AcceptTcpClient(); var way = c.GetStream();
+        if (way.Read(new byte[8192]) > 0) way.Write("HTTP/1.1 302 Found\r\nLocation: http://login.example.com/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8);
+    }
 }
 string[] outside = ["1.1.1.1", "8.8.8.8", "77.88.8.8"];
 string gate = Value("gate", "");

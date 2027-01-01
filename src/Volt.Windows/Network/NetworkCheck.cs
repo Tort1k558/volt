@@ -28,7 +28,8 @@ public static class NetworkCheck
         if (real is null || Address(real) is not { } own || LocalBlocks.SelfMade(own) && Gateway(real) is null)
         {
             // A card that is connected and still leads nowhere is another matter than a cable that is not plugged in.
-            var idle = ways.FirstOrDefault(n => IsHardware(n.Id));
+            // It must have tried: cards that only serve a virtual one are up as well and never get an address.
+            var idle = ways.FirstOrDefault(n => IsHardware(n.Id) && Address(n) is { } a && (LocalBlocks.SelfMade(a) || LocalBlocks.ByHand(n)));
             return new(false, idle?.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, none, none, "", double.NaN, double.NaN, 0, 0, "")
                 { NoAddress = idle is not null, ByHand = idle is not null && LocalBlocks.ByHand(idle), CardOff = idle is null ? await Task.Run(LocalBlocks.CardOff, token) : "" };
         }
@@ -65,7 +66,7 @@ public static class NetworkCheck
         string nameServer = direct ? NameServers(real.GetIPProperties().DnsAddresses) : "";
         return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, nameMs,
             (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set, DeadProxy = dead, ProxyHere = SystemProxy.IsHere(dead),
-            Portal = (await portal).Portal, ClockOff = (await portal).ClockOff, ByHand = LocalBlocks.ByHand(real), Hosts = await hosts, Blocked = await Soon(blocked), Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
+            Portal = (await portal).Portal, Page = (await portal).Arrived, ClockOff = (await portal).ClockOff, ByHand = LocalBlocks.ByHand(real), Hosts = await hosts, Blocked = await Soon(blocked), Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
     }
 
     /// <summary>A list of firewall rules can be endless; nobody waits for it.</summary>
@@ -129,7 +130,7 @@ public static class NetworkCheck
     internal static async Task<bool> PortalAsync(string page, CancellationToken token, double patience = 8) => (await PageAsync(page, token, patience)).Portal;
 
     /// <returns>ClockOff: how far this PC is ahead of the server that has sent the true page. Pages kept on the way tell their age.</returns>
-    internal static async Task<(bool Portal, TimeSpan? ClockOff)> PageAsync(string page, CancellationToken token, double patience = 8)
+    internal static async Task<(bool Portal, TimeSpan? ClockOff, bool Arrived)> PageAsync(string page, CancellationToken token, double patience = 8)
     {
         try
         {
@@ -138,9 +139,9 @@ public static class NetworkCheck
             int status = (int)answer.StatusCode;
             // As bytes: a sign-in page in windows-1251 or with a made-up character set cannot be read as text, and that ended the whole measurement.
             bool its = status == 200 && (await answer.Content.ReadAsByteArrayAsync(token)).AsSpan().IndexOf("Microsoft Connect Test"u8) >= 0;
-            return (status is >= 300 and < 400 or 511 || status == 200 && !its, its && answer.Headers.Date is { } date ? DateTimeOffset.UtcNow - date - (answer.Headers.Age ?? TimeSpan.Zero) : null);
+            return (status is >= 300 and < 400 or 511 || status == 200 && !its, its && answer.Headers.Date is { } date ? DateTimeOffset.UtcNow - date - (answer.Headers.Age ?? TimeSpan.Zero) : null, true);
         }
-        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return (false, null); }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return (false, null, false); }
     }
 
     /// <summary>Whether a public server looks up the name that the one of this PC did not.</summary>
@@ -232,13 +233,19 @@ public static class NetworkCheck
         finally { IcmpCloseHandle(handle); }
     }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    /// <summary>
+    /// Windows counts this time in steps of half a second and may end it one step early: with 1000 ms an answer after 620 was sometimes a
+    /// lost one, and every satellite line looked as if it lost half of its packets.
+    /// </summary>
+    private const uint Wait = 1500;
+
     private static unsafe double? Echo(IntPtr handle, IPAddress from, IPAddress to)
     {
         byte* data = stackalloc byte[32], reply = stackalloc byte[256];
         new Span<byte>(data, 32).Clear();
         var options = new Options { Ttl = 128 };
         long start = Stopwatch.GetTimestamp();
-        uint n = IcmpSendEcho2Ex(handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, BitConverter.ToUInt32(from.GetAddressBytes()), BitConverter.ToUInt32(to.GetAddressBytes()), data, 32, &options, reply, 256, 1000);
+        uint n = IcmpSendEcho2Ex(handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, BitConverter.ToUInt32(from.GetAddressBytes()), BitConverter.ToUInt32(to.GetAddressBytes()), data, 32, &options, reply, 256, Wait);
         double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         return n > 0 && *(uint*)(reply + 4) == 0 ? ms : null;
     }
