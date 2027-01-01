@@ -3,6 +3,7 @@
 //   <anything else> <case> <folder>         the guilty program: waits until the game asks for it, or works all the time
 using System.Diagnostics; using System.Globalization; using System.Runtime.InteropServices; using Microsoft.Win32.SafeHandles; using Vortice.Direct3D; using Vortice.Direct3D11; using Vortice.DXGI;
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+[DllImport("kernel32.dll")] static extern bool DeviceIoControl(SafeFileHandle h, uint code, ref uint ms, int size, nint output, int outputSize, out int got, nint o);
 [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p); timeBeginPeriod(1);
 using var ask = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-truth-ask"); using var answer = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-truth-answer");
 const FileOptions Uncached = (FileOptions)0x20000000;
@@ -100,6 +101,8 @@ while (clock.Elapsed.TotalSeconds < seconds)
                     for (int i = 0; i < 8; i++) { string file = Path.Combine(folder, $"new-{k}-{i}.exe"); try { File.WriteAllBytes(file, [.. program, .. filler, .. Guid.NewGuid().ToByteArray()]); using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); RandomAccess.Read(h, new byte[4096], 0); } catch (IOException) { /* held by Defender */ } catch (UnauthorizedAccessException) { } }
                     break;
                 }
+            case "driver": // by a driver made for this, see driver.c.txt
+                { using var d = File.OpenHandle(@"\\.\VoltTruth", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite); uint ms = 160; if (!DeviceIoControl(d, 0x222000, ref ms, 4, 0, 0, out _, 0)) throw new IOException("the driver does not answer"); break; }
             case "limit": Thread.Sleep(160); break; // what a limiter or a wait for the monitor looks like: a timer ends it
         }
     }

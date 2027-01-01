@@ -1,0 +1,43 @@
+// Holds one processor for as many milliseconds as it is asked for, the way a bad driver does. Built, signed for testing and loaded by
+// stutter-test.ps1 on the servers of GitHub only, which accept such drivers and are thrown away afterwards. Never for a real PC.
+#include <ntddk.h>
+
+static KDPC Call;
+
+static KDEFERRED_ROUTINE Hold;
+static VOID Hold(PKDPC dpc, PVOID context, PVOID ms, PVOID unused)
+{
+    LARGE_INTEGER hz, now = KeQueryPerformanceCounter(&hz);
+    LONGLONG end = now.QuadPart + hz.QuadPart * (LONGLONG)(ULONG_PTR)ms / 1000;
+    UNREFERENCED_PARAMETER(dpc); UNREFERENCED_PARAMETER(context); UNREFERENCED_PARAMETER(unused);
+    while (KeQueryPerformanceCounter(NULL).QuadPart < end) KeStallExecutionProcessor(20);
+}
+
+static DRIVER_DISPATCH Ask;
+static NTSTATUS Ask(PDEVICE_OBJECT device, PIRP irp)
+{
+    PIO_STACK_LOCATION at = IoGetCurrentIrpStackLocation(irp);
+    UNREFERENCED_PARAMETER(device);
+    if (at->MajorFunction == IRP_MJ_DEVICE_CONTROL && at->Parameters.DeviceIoControl.InputBufferLength >= sizeof(ULONG))
+    {
+        ULONG ms = *(ULONG *)irp->AssociatedIrp.SystemBuffer;
+        // On the processor of whoever asks, and at once.
+        if (ms <= 400) KeInsertQueueDpc(&Call, (PVOID)(ULONG_PTR)ms, NULL);
+    }
+    irp->IoStatus.Status = STATUS_SUCCESS; irp->IoStatus.Information = 0;
+    IoCompleteRequest(irp, IO_NO_INCREMENT);
+    return STATUS_SUCCESS;
+}
+
+DRIVER_INITIALIZE DriverEntry;
+NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING path)
+{
+    UNICODE_STRING name = RTL_CONSTANT_STRING(L"\\Device\\VoltTruth"), link = RTL_CONSTANT_STRING(L"\\DosDevices\\VoltTruth");
+    PDEVICE_OBJECT device;
+    NTSTATUS status = IoCreateDevice(driver, 0, &name, FILE_DEVICE_UNKNOWN, 0, FALSE, &device);
+    UNREFERENCED_PARAMETER(path);
+    if (!NT_SUCCESS(status)) return status;
+    KeInitializeDpc(&Call, Hold, NULL);
+    driver->MajorFunction[IRP_MJ_CREATE] = driver->MajorFunction[IRP_MJ_CLOSE] = driver->MajorFunction[IRP_MJ_DEVICE_CONTROL] = Ask;
+    return IoCreateSymbolicLink(&link, &name);
+}

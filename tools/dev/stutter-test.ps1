@@ -25,6 +25,7 @@ $all = [ordered]@{
     'memory'    = 'browser', 'memory', 'RAM|memory', 'Move the game to an SSD'
     'antivirus' = '', '', 'Defender|antivirus|Virus', '-'
     'limit'     = '', '', 'was waiting', $blame
+    'driver'    = '', '', 'volttruth|driver held', $blame
 }
 $work = 'C:\t\volt-stutter'; New-Item -ItemType Directory "$work\game", "$work\report", "$work\files" -Force | Out-Null; $wrong = 0
 $packages = (Get-Content "$PSScriptRoot\..\..\Directory.Packages.props") -join "`n"
@@ -40,6 +41,22 @@ if ($bin -is [array] -or -not (Test-Path "$bin\game.exe")) { $bin; exit 1 }
 $refs = ('Volt', 'Volt.Core', 'Volt.Storage', 'Volt.Windows' | ForEach-Object { "<Reference Include=`"$_`"><HintPath>$Volt\$_.dll</HintPath></Reference>" }) -join ''
 $say = Build 'report' "<UseWPF>true</UseWPF><RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>false</SelfContained></PropertyGroup><ItemGroup>$refs$(Package 'Microsoft.Data.Sqlite')</ItemGroup>"
 if ($say -is [array] -or -not (Test-Path "$say\report.exe")) { $say; exit 1 }
+# A driver that holds the processor on purpose. The headers come from the driver kit of Microsoft on NuGet; these servers run with test signing.
+function Add-TruthDriver {
+    $d = "$work\driver"; New-Item -ItemType Directory $d -Force | Out-Null; $v = '10.0.26100.6584'; $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.x64/$v/microsoft.windows.wdk.x64.$v.nupkg" -OutFile "$d\wdk.zip" -UseBasicParsing -TimeoutSec 300
+    Expand-Archive "$d\wdk.zip" "$d\wdk" -Force; Copy-Item "$PSScriptRoot\stutter\driver.c.txt" "$d\volttruth.c"
+    $km = (Get-ChildItem "$d\wdk" -Recurse -Filter ntddk.h | Select-Object -First 1).DirectoryName; $kit = 'C:\Program Files (x86)\Windows Kits\10'
+    $cl = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -latest -find 'VC\Tools\MSVC\**\Hostx64\x64\cl.exe' | Select-Object -Last 1; $vc = (Split-Path $cl) -replace '\\bin\\.*', ''
+    $include = @($km, "$km\crt", "$(Split-Path $km)\shared", "$vc\include") + @(Get-ChildItem "$kit\Include" -Directory | ForEach-Object { "$($_.FullName)\shared"; "$($_.FullName)\um" }) | Where-Object { Test-Path $_ } | ForEach-Object { '/I'; $_ }
+    $lib = (Get-ChildItem "$d\wdk" -Recurse -Filter ntoskrnl.lib | Where-Object FullName -match '\\x64\\' | Select-Object -First 1).FullName
+    $o = & $cl /nologo /kernel /c /W3 /GS- /O2 /D_AMD64_ /DAMD64 /D_WIN64 @include "/Fo$d\volttruth.obj" "$d\volttruth.c" 2>&1; if ($LASTEXITCODE) { $o | Select-Object -Last 8; return }
+    $o = & "$(Split-Path $cl)\link.exe" /nologo /driver /subsystem:native /machine:x64 /nodefaultlib /entry:DriverEntry "/out:$d\volttruth.sys" "$d\volttruth.obj" $lib (Join-Path (Split-Path $lib) 'hal.lib') 2>&1; if ($LASTEXITCODE) { $o | Select-Object -Last 8; return }
+    $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Volt trial' -CertStoreLocation Cert:\CurrentUser\My
+    $sign = (Get-ChildItem "$kit\bin" -Recurse -Filter signtool.exe | Where-Object FullName -match '\\x64\\' | Select-Object -Last 1).FullName
+    & $sign sign /q /fd sha256 /sha1 $c.Thumbprint "$d\volttruth.sys" 2>&1 | Out-Null
+    sc.exe create VoltTruth type= kernel start= demand binPath= "$d\volttruth.sys" | Out-Null; $o = sc.exe start VoltTruth; if ($LASTEXITCODE) { $o } else { 'loaded' }
+}
 # The files of the game and of others on the same drive.
 $part = New-Object byte[] (4MB); (New-Object Random 1).NextBytes($part)
 foreach ($n in 'game.bin', 'other.bin') { $f = [IO.File]::Create("$work\files\$n"); 1..300 | ForEach-Object { $f.Write($part, 0, $part.Length) }; $f.Close() }
@@ -48,6 +65,7 @@ $env:VOLT_NO_ELEVATE = '1'; $env:VOLT_START_MINIMIZED = '1'
 "$([Environment]::ProcessorCount) processors, $([int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)) MB, page file $((Get-CimInstance Win32_PageFileUsage | ForEach-Object { "$($_.Name) $($_.AllocatedBaseSize) MB" }) -join ', ')"
 foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
     $program, $kind, $expected, $never = $all[$case]
+    if ($case -eq 'driver') { $state = @(Add-TruthDriver); "   trial driver: $($state -join ' ')"; if ($state[-1] -ne 'loaded') { "WRONG ${case}: no driver, so no trial"; $wrong++; continue } }
     # Defender looks at everything the trial writes; it belongs into one case only.
     Set-MpPreference -DisableRealtimeMonitoring ($case -ne 'antivirus') -ErrorAction SilentlyContinue
     # The servers of GitHub leave out whole drives.
