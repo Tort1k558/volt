@@ -8,6 +8,9 @@ using Volt.Windows.Inventory;
 
 string self = Environment.ProcessPath!;
 if (args is ["play", ..]) { Player.Play(args[1], args[2] == "exclusive", args[2] == "muted", int.Parse(args[3])); return; }
+// Volt and the trial would share one object of Windows under two types, so everything of the trial itself runs in processes of its own.
+if (args is ["outputs"]) { foreach (var o in Player.Outputs()) Console.WriteLine(o.Id); return; }
+if (args is ["mute", ..]) { Player.Mute(args[1], args[2] == "on"); return; }
 if (args is ["awake"]) { SetThreadExecutionState(0x80000000 | 1 | 2); Thread.Sleep(20_000); return; }
 
 int wrong = 0, all = 0;
@@ -19,9 +22,9 @@ void Look(string truth, string expected, bool quiet = false)
 }
 Process Start(params string[] a) { var p = Process.Start(new ProcessStartInfo(self, string.Join(' ', a.Select(x => $"\"{x}\""))) { UseShellExecute = false })!; Thread.Sleep(1500); return p; }
 void With(Process p, Action act) { try { act(); } finally { try { p.Kill(); } catch (Exception) { } p.WaitForExit(); Thread.Sleep(700); } }
-void Run(string exe, string a) { using var p = Process.Start(new ProcessStartInfo(exe, a) { UseShellExecute = false, RedirectStandardOutput = true })!; p.StandardOutput.ReadToEnd(); p.WaitForExit(); }
+string Run(string exe, string a) { using var p = Process.Start(new ProcessStartInfo(exe, a) { UseShellExecute = false, RedirectStandardOutput = true })!; string s = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return s; }
 
-var outputs = Player.Outputs();
+var outputs = Run(self, "outputs").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(id => (Id: id, Name: "")).ToList();
 foreach (var o in outputs) Console.WriteLine("output " + o.Id + " " + o.Name);
 if (outputs.Count == 0) { Console.WriteLine("no output, nothing to try"); return; }
 var policy = (IPolicy)new Policy();
@@ -32,7 +35,7 @@ Thread.Sleep(1000);
 Look("nothing plays", "silent");
 With(Start("play", main, "shared", "15"), () => Look("plays to the default output, which is a virtual cable", "virtual"));
 With(Start("play", main, "muted", "15"), () => Look("the program is muted in the mixer", "programMuted"));
-Player.Mute(main, true); With(Start("play", main, "shared", "15"), () => Look("the output is muted", "muted")); Player.Mute(main, false);
+Run(self, $"mute \"{main}\" on"); With(Start("play", main, "shared", "15"), () => Look("the output is muted", "muted")); Run(self, $"mute \"{main}\" off");
 if (other.Length > 0) With(Start("play", other, "shared", "15"), () => Look("plays to the other output", "elsewhere"));
 With(Start("play", main, "exclusive", "15"), () => Look("a program has the output for itself alone", "exclusive"));
 Look("that program has ended", "silent");

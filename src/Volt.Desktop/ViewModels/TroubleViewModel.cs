@@ -181,7 +181,7 @@ public sealed class TroubleViewModel : ObservableObject
         string first = found.FirstOrDefault() ?? "fine";
         var (title, text) = Words(first);
         var lines = new List<string> { text };
-        if (found.Count > 1) lines.Add(Loc.F("trouble.sleep.also", string.Join("\n", found.Skip(1).Select(k => "• " + Words(k).Title))));
+        if (found.Count > 1) lines.Add(Loc.F("trouble.sleep.also", string.Join("\n", found.Skip(1).Select(k => "• " + Words(k).Title + (k == "wake" ? $" ({s.WakerName})" : "")))));
         var facts = new List<string>();
         if (s.CanSleep && s.AfterMinutes is > 0 and var after) facts.Add(Loc.F("trouble.sleep.after", after));
         if (s.LastWakeUtc is { } woke) facts.Add(s.LastWakeBy.Length > 0 ? Loc.F("trouble.sleep.last", When(woke), s.LastWakeBy) : Loc.F("trouble.sleep.last.unknown", When(woke)));
@@ -196,7 +196,7 @@ public sealed class TroubleViewModel : ObservableObject
             "wake" => [s.WakerKind == "timer" ? Open("health.open.plan", "powercfg.cpl", true) : Open("health.open.devices", "devmgmt.msc", true)],
             _ => [],
         };
-        TroubleAction[] admin = s.CanSleep && s.KeptBy is null ? [new(Loc.T("overview.restartAdmin"), _main.Overview.RestartElevatedCommand, false)] : [];
+        TroubleAction[] admin = s.CanSleep && s.KeptBy is null && !_main.Services.Elevated ? [new(Loc.T("overview.restartAdmin"), _main.Overview.RestartElevatedCommand, false)] : [];
         Show(title, string.Join("\n\n", lines), [.. actions, .. admin, new(Loc.T("trouble.sleep.again"), new(() => _ = SleepAsync()), false), Boot]);
     }
 

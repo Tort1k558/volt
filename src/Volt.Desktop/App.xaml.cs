@@ -467,7 +467,7 @@ if (!reportOnly)
                         {
                             await Task.Delay(1500);
                             if (e.Args.Contains("--snapshot-real")) await _main.Trouble.SleepAsync();
-                            else _main.Trouble.ShowSleep(new() { AfterMinutes = 15, Loss = new(4.1, 21, 0.38), WakerKind = "timer", WakerName = @"Microsoft\Windows\UpdateOrchestrator\Reboot", WakerTimes = 5, WakerLastUtc = DateTime.UtcNow.AddHours(-9), LastWakeUtc = DateTime.UtcNow.AddHours(-2) });
+                            else _main.Trouble.ShowSleep(new() { AfterMinutes = 15, KeptBy = [], Loss = new(4.1, 21, 0.38), WakerKind = "timer", WakerName = @"Microsoft\Windows\UpdateOrchestrator\Reboot", WakerTimes = 5, WakerLastUtc = DateTime.UtcNow.AddHours(-9), LastWakeUtc = DateTime.UtcNow.AddHours(-2) });
                         }
                         if (p == "overview" && e.Args.Contains("--snapshot-monitor")) { await Task.Delay(1500); _main.Trouble.ShowSound(new("monitor", Output: "Speakers (Example Audio)", Default: "Example 27Q (HDMI)") { SwitchedOff = "Headphones (Example Audio)" }); }
                         // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
