@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Volt.Core.Localization;
 using Volt.Desktop.Infrastructure;
 using Volt.Windows.Inventory;
 
@@ -27,7 +28,7 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     /// <summary>Pill colour: ok, info, warn, bad, none.</summary>
     public string Kind => Item.Level switch { HealthLevel.Ok => "ok", HealthLevel.Info => "info", HealthLevel.Warning => "warn", HealthLevel.Problem => "bad", _ => "none" };
     /// <summary>"check:boot,awake" in words.</summary>
-    private string[] Args => Item.Args.Length == 0 || HealthCheck.NamesIn(Item.Args[0]).Length == 0 ? Item.Args : [Words(HealthCheck.NamesIn(Item.Args[0])), .. Item.Args[1..]];
+    private string[] Args => ArgText.Show(Item.Args.Length == 0 || HealthCheck.NamesIn(Item.Args[0]).Length == 0 ? Item.Args : [Words(HealthCheck.NamesIn(Item.Args[0])), .. Item.Args[1..]], Loc.Instance.Localizer.Culture);
     internal static string Words(IEnumerable<string> checks) => string.Join(", ", checks.Distinct().Select(c => Loc.T("health.check." + c)));
     /// <summary>Findings that may have the same cause: whoever sees a slow processor should know of the heat next to it.</summary>
     public string Related => Item.Related.Count == 0 ? "" : Loc.F("health.related", string.Join("; ", Item.Related.Select(r => new HealthRow(r).Title)));
@@ -123,12 +124,12 @@ public sealed class HealthViewModel : PageViewModel
     internal static IReadOnlyList<HealthItem> Example(bool elevated) => HealthOrder.Finish(
     [
         new("memory", "ram.slow", HealthLevel.Warning, "2133", "3600"), new("memory", "ram.dual", HealthLevel.Ok, "2"), new("graphics", "pcie.ok", HealthLevel.Ok, "Example RTX", "PCIe 4.0 x16"),
-        new("graphics", "display.lowRefresh", HealthLevel.Warning, "Example 27Q", "60", "165"), new("storage", "disk.space", HealthLevel.Ok, "C:", "212 GB"),
+        new("graphics", "display.lowRefresh", HealthLevel.Warning, "Example 27Q", "60", "165"), new("storage", "disk.space", HealthLevel.Ok, "C:", ArgText.Size(212L << 30)),
         new("storage", "disk.grown", HealthLevel.Warning, "Example HDD 2TB") { Reasons = [new("grown", "Reallocated Sectors Count", 8L, 24L, DateTime.UtcNow.AddDays(-12))] },
-        new("storage", "disk.logged", HealthLevel.Warning, "Example HDD 2TB", "3", "2026-12-28"), new("storage", "usb.slow", HealthLevel.Warning, "Example Portable SSD"),
-        new("devices", "print.address", HealthLevel.Warning, "Office", "2", "2026-12-30 13:09", "192.168.1.20"), new("crashes", "crash.blue", HealthLevel.Problem, "3"),
-        new("power", "cpu.slow", HealthLevel.Problem, "1.2", "3.8"), new("temperature", "temp.cpuLimit", HealthLevel.Warning, "95"), new("system", "reboot.pending", HealthLevel.Info, "update"),
-        new("system", "boot.slow", HealthLevel.Warning, "48", "95", "—"), new("system", "update.store", HealthLevel.Warning, "2026-12 Cumulative Update (KB5072002)", "4", "0x80073712", "2026-12-30"),
+        new("storage", "disk.logged", HealthLevel.Warning, "Example HDD 2TB", "3", ArgText.Day(DateTime.UtcNow.AddDays(-4))), new("storage", "usb.slow", HealthLevel.Warning, "Example Portable SSD"),
+        new("devices", "print.address", HealthLevel.Warning, "Office", "2", ArgText.Moment(DateTime.UtcNow.AddHours(-20)), "192.168.1.20"), new("crashes", "crash.blue", HealthLevel.Problem, "3"),
+        new("power", "cpu.slow", HealthLevel.Problem, ArgText.Number(1.2), ArgText.Number(3.8)), new("temperature", "temp.cpuLimit", HealthLevel.Warning, "95"), new("system", "reboot.pending", HealthLevel.Info, "update"),
+        new("system", "boot.slow", HealthLevel.Warning, "48", "95", "—"), new("system", "update.store", HealthLevel.Warning, "2026-12 Cumulative Update (KB5072002)", "4", "0x80073712", ArgText.Day(DateTime.UtcNow.AddDays(-2))),
         new("storage", "disk.noCounters", HealthLevel.NotChecked, "Example SSD"), new("power", "awake.needsAdmin", HealthLevel.NotChecked),
     ], elevated);
 

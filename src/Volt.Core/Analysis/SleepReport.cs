@@ -5,6 +5,9 @@ public sealed record SleepState
 {
     /// <summary>S1 to S3 or modern standby. Hibernation alone is no sleep.</summary>
     public bool CanSleep { get; init; } = true;
+    /// <summary>The PC can save everything to the drive and switch off.</summary>
+    public bool CanHibernate { get; init; }
+    public bool HibernateOn { get; init; }
     /// <summary>The graphics card runs with the emergency driver of Windows, which allows no sleep.</summary>
     public bool NoGraphicsDriver { get; init; }
     /// <summary>After so many minutes without use, for mains or battery as it is now; 0 = never, null = unknown.</summary>
@@ -32,10 +35,10 @@ public sealed record SleepState
 /// </summary>
 public static class SleepReport
 {
-    /// <returns>driver, unable, died, blind, drain, wake, never, kept: the most important first; empty when nothing speaks against a quiet sleep.</returns>
+    /// <returns>driver, hibernate, hibernateOff, unable, died, blind, drain, wake, never, kept: the most important first; empty when nothing speaks against a quiet sleep.</returns>
     public static List<string> Judge(SleepState s)
     {
-        if (!s.CanSleep) return [s.NoGraphicsDriver ? "driver" : "unable"];
+        if (!s.CanSleep) return [s.NoGraphicsDriver ? "driver" : s.HibernateOn ? "hibernate" : s.CanHibernate ? "hibernateOff" : "unable"];
         var found = new List<string>();
         // Once may have been a power failure.
         if (s.Died >= 2) found.Add("died");

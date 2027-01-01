@@ -394,7 +394,7 @@ public sealed class CompareViewModel : PageViewModel
                 a = Loc.T("session.status." + w.A);
                 b = Loc.T("session.status." + w.B);
             }
-            if (w.Key == "compare.warn.gaps") (a, b) = (a.Replace(".", culture.NumberFormat.NumberDecimalSeparator), b.Replace(".", culture.NumberFormat.NumberDecimalSeparator));
+            (a, b) = (Volt.Core.Localization.ArgText.Show(a, culture), Volt.Core.Localization.ArgText.Show(b, culture));
             Warnings.Add("⚠ " + Loc.F(w.Key, a, b));
         }
         Raise(nameof(HasResult));

@@ -39,7 +39,7 @@ public class LaptopTests(Xunit.Abstractions.ITestOutputHelper output)
     public void A_processor_that_is_stuck_is_told_and_a_saving_one_is_not()
     {
         static List<HealthItem> Of(double measured, double rated) { var l = new List<HealthItem>(); HealthCheck.Pace(l, measured, rated); return l; }
-        Assert.Equal(["0.39", "1.8"], Assert.Single(Of(0.39, 1.8)).Args);
+        Assert.Equal(["0.39", "1.8"], Volt.Core.Localization.ArgText.Show(Assert.Single(Of(0.39, 1.8)).Args, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
         Assert.Empty(Of(1.2, 1.8));
         Assert.Empty(Of(4.2, 3.6));
         Assert.Empty(Of(0.4, 0)); // Windows does not say what is ordinary

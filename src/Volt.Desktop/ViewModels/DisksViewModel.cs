@@ -145,7 +145,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public List<SmartAttribute> Smart => d.Smart.Select(a => a with { Name = SmartTitle(a.Name) }).ToList();
     public bool HasSmart => d.Smart.Count > 0;
     private DiskVerdict Verdict => DiskVerdict.Of(d);
-    public static string Explain(DiskReason r) => Loc.F("disk.problem." + r.Key, r.Args.Select(a => a is string s ? s.StartsWith("disk.", StringComparison.Ordinal) ? Loc.T(s) : SmartTitle(s) : a is DateTime t ? t.ToLocalTime().ToString("d", C) : a).ToArray());
+    public static string Explain(DiskReason r) => Loc.F("disk.problem." + r.Key, r.Args.Select(a => a is string s ? s.StartsWith("disk.", StringComparison.Ordinal) ? Loc.T(s) : SmartTitle(ArgText.Show(s, C)) : a is DateTime t ? t.ToLocalTime().ToString("d", C) : a).ToArray());
     public List<string> Problems
     {
         get

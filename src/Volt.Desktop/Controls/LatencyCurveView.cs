@@ -29,8 +29,7 @@ public sealed class LatencyCurveView : FrameworkElement
     public IReadOnlyList<LatencyPoint>? Points { get => (IReadOnlyList<LatencyPoint>?)GetValue(PointsProperty); set => SetValue(PointsProperty, value); }
     public IReadOnlyList<(long Bytes, string Label)>? Markers { get => (IReadOnlyList<(long, string)>?)GetValue(MarkersProperty); set => SetValue(MarkersProperty, value); }
 
-    public static string SizeText(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.#} GB"
-        : bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.#} MB" : $"{bytes / 1024.0:0.#} KB";
+    public static string SizeText(long bytes) => Volt.Core.Localization.ValueFormatter.Bytes(bytes, Volt.Desktop.Infrastructure.Loc.Instance.Localizer.Culture);
 
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => Infrastructure.Loc.T("latency.tab.curve"));
 
