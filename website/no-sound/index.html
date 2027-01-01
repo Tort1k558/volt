@@ -63,9 +63,10 @@
 <h2>No sound at all</h2>
 <ol class="steps">
   <li><b>Start some music</b>Without it you cannot tell silence from a fault.</li>
-  <li><b>Check the output</b>In the sound settings of Windows choose the speakers or headphones you really use. A monitor or a program can be an output too.</li>
+  <li><b>Check the output</b>In the sound settings of Windows choose the speakers or headphones you really use. A monitor can be one too: when it is connected, it often takes over the sound, even without speakers.</li>
+  <li><b>Is your output missing from the list?</b>Then it may be switched off. Open “All sound devices” there, choose it and press “Allow”. If it is a socket, push the plug in to the end.</li>
   <li><b>Check both volumes</b>That of the output and, in the volume mixer, that of the program. Each can be muted on its own.</li>
-  <li><b>Set the program to the default output</b>Do that in the volume mixer, then restart the program.</li>
+  <li><b>Set the program to the default output</b>Do that in the volume mixer, then restart the program. If only one program is heard and all others are silent, it has taken the output for itself: close it, or turn off “exclusive mode” in its settings.</li>
   <li><b>Plug the headphones in again</b>Best into another port. Look at the cable and at the volume control on the headphones or speakers.</li>
   <li><b>Restart the PC</b>If there is still no sound, see in Services whether “Windows Audio” is running. If nothing helps, install the sound driver again.</li>
 </ol>
@@ -84,7 +85,7 @@
 <p>There is no driver update for these files. They are parts of Windows that work for other drivers: behind ndis.sys there is often the network card or Wi-Fi, behind dxgkrnl.sys the graphics card. Update those, or switch Wi-Fi off for a try.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">What Volt can tell</h2>
-<p><b>No sound:</b> start music and choose “Sound or microphone” on the Home page. Volt listens for 3 seconds and says where the sound ends: muted, no output, or a program that plays to another output.</p>
+<p><b>No sound:</b> start music and choose “Sound or microphone” on the Home page. Volt listens for 3 seconds and says where the sound ends: muted, an output that is switched off or unplugged, a program that plays elsewhere or keeps the output to itself, or a monitor that has taken over.</p>
 <p><b>Crackling:</b> start “Crackling and hitches” as administrator and do what usually causes it. Each time it crackles, press “It happened just now” or Ctrl+Alt+M, at least twice in all. Volt compares these moments with what the drivers did and names the one that was there. If a part of Windows such as ndis.sys stands in front, it names the driver at work behind it when it can see it.</p>
 <a class="shot p-dpc" href="../img/dpc-en.png" title="Open the whole picture"><img src="../img/dpc-en.png" width="1384" height="861" alt="Crackling and hitches with made-up data: a Wi-Fi driver behind ndis.sys was there at the moments pointed out" loading="lazy"></a>
 <p class="caption">A made-up example.</p>
@@ -95,6 +96,7 @@
 </section>
 <h2>More problems</h2>
 <ul class="links">
+  <li><a href="../unknown-device-driver/">Unknown device</a></li>
   <li><a href="../microphone-not-working/">Nobody hears me</a></li>
   <li><a href="../slow-pc/">PC is slow</a></li>
   <li><a href="../pc-does-not-sleep/">Does not sleep, wakes up</a></li>

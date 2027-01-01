@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Неизвестное устройство: какой драйвер нужен | Volt</title>
+  <meta name="description" content="Неизвестное устройство или жёлтый значок в Диспетчере устройств? Как узнать его по ИД оборудования, где взять драйвер и почему не нужны драйверпаки.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/unknown-device-driver/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/unknown-device-driver/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/unknown-device-driver/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/unknown-device-driver/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Неизвестное устройство: какой драйвер нужен | Volt">
+  <meta property="og:description" content="Неизвестное устройство или жёлтый значок в Диспетчере устройств? Как узнать его по ИД оборудования, где взять драйвер и почему не нужны драйверпаки.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/unknown-device-driver/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Volt",
+      "item": "https://tort1k558.github.io/volt/ru/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Неизвестное устройство: какой драйвер нужен?",
+      "item": "https://tort1k558.github.io/volt/ru/unknown-device-driver/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../unknown-device-driver/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Неизвестное устройство: какой драйвер нужен?</h1>
+<p class="lead">Windows не знает его имени, но устройство само сообщает производителя и модель в коде. С ним вы найдёте нужный драйвер без всяких программ для драйверов.</p>
+<h2>Узнайте, что это</h2>
+<ol class="steps">
+  <li><b>Сначала пусть поищет Windows</b>«Параметры», «Центр обновления Windows», «Дополнительные параметры», «Необязательные обновления»: есть ли в списке драйверы? <a href="https://support.microsoft.com/en-us/windows/automatically-get-recommended-and-updated-hardware-drivers-0549a8d9-4842-8acb-75fa-a6faadb62507">Microsoft</a> советует начинать отсюда, а если Windows ничего не нашла, идти на сайт производителя.</li>
+  <li><b>Прочитайте код устройства</b>Правый щелчок по «Пуску», «Диспетчер устройств». Откройте устройство с жёлтым значком, вкладка «Сведения», свойство «<a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/install/hardware-ids">ИД оборудования</a>».</li>
+  <li><b>Поймите код</b>В <code>PCI\VEN_8086&amp;DEV_A0E8</code> четыре знака после <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/install/identifiers-for-pci-devices">VEN</a> — производитель, здесь Intel, а после DEV — модель. У USB-устройств это VID и PID.</li>
+  <li><b>Найдите код в списке</b>Открытый <a href="https://pci-ids.ucw.cz/">список PCI ID</a> назовёт производителя и модель. Можно ввести обе части и в поисковик, но не скачивайте драйвер с первой попавшейся страницы.</li>
+</ol>
+<h2>Где взять правильный драйвер</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Что это</th><th scope="col">Где драйвер</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Деталь внутри ноутбука</th><td>На странице поддержки производителя ноутбука, именно для вашей модели.</td></tr>
+    <tr><th scope="row">Деталь внутри настольного ПК</th><td>На странице поддержки производителя платы. Её название написано на самой плате, а <code>msinfo32</code> показывает его в строке про модель основной платы.</td></tr>
+    <tr><th scope="row">Видеокарта</th><td>NVIDIA, AMD или Intel. У некоторых ноутбуков особые функции есть только в драйвере производителя ноутбука, о чём предупреждает <a href="https://www.amd.com/en/resources/support-articles/faqs/GPU-56.html">AMD</a>.</td></tr>
+    <tr><th scope="row">USB-устройство, принтер</th><td>У производителя самого устройства.</td></tr>
+    <tr><th scope="row">«PCI-контроллер Simple Communications», «SM-контроллер шины»</th><td>Чаще всего это части чипсета. Ищите в разделе «Chipset» на странице ПК или платы.</td></tr>
+  </tbody>
+</table></div>
+<p>Помогает и номер ошибки. <a href="https://support.microsoft.com/en-us/topic/error-codes-in-device-manager-in-windows-524e9e89-4dee-8883-0afa-6bca0456324e">Код 28</a> значит, что драйвер не установлен. Код 10 — что устройство не запускается: сначала перезагрузите ПК, а USB-устройство попробуйте в другом порту.</p>
+<h2>Обходите драйверпаки и «обновляторы»</h2>
+<p>Они живут на страхе, что старые драйверы — это плохо. <a href="https://www.malwarebytes.com/blog/news/2015/06/driver-updaters-digital-snake-oil-part-2">Malwarebytes</a> пишет, что подавляющему большинству компьютеров обновления драйверов для нормальной работы не нужны, а такие программы советуют их независимо от надобности. Один известный <a href="https://www.malwarebytes.com/blog/detections/pup-optional-driverpack">драйверпак</a> там блокируют, потому что он приносит с собой другие программы.</p>
+<p><a href="https://www.microsoft.com/en-us/security/blog/2018/01/30/protecting-customers-from-being-intimidated-into-making-an-unnecessary-purchase/">Microsoft</a> считает нежелательными программы, которые пугают преувеличенными ошибками, чтобы человек заплатил. А драйвер работает в самой глубине Windows: <a href="https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/microsoft-recommended-driver-block-rules">уязвимый драйвер</a> может открыть дорогу злоумышленнику, даже если он подписан.</p>
+<h2>Всё работает? Тогда не трогайте</h2>
+<p>Сам по себе номер новее — не причина. Обновляйте, если что-то не работает, если производитель закрыл уязвимость или если новой игре нужен свежий видеодрайвер. Обновления безопасности Windows — другое дело, их ставьте.</p>
+<p><b>После обновления стало хуже?</b> Откройте устройство в «Диспетчере устройств», вкладка «Драйвер», <a href="https://support.microsoft.com/en-us/windows/update-drivers-through-device-manager-in-windows-ec62f46c-ff14-c91d-eead-d7126dc1f7b6">«Откатить»</a>.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Volt назовёт устройство и без интернета</h2>
+<p>Откройте «Мой ПК», «Драйверы». Сначала идёт то, что не работает: что это, что значит код ошибки, что делать и где взять драйвер. Списки производителей и моделей у Volt с собой, поэтому интернет не нужен — например, когда не хватает драйвера самой сетевой карты.</p>
+<p><b>Поиск обновлений драйверов</b> обращается к каталогу Microsoft и только когда вы нажмёте кнопку. О каждом предложении Volt скажет, новее оно вашего драйвера или старее, а перед установкой отмеченного попробует создать точку восстановления.</p>
+<a class="shot p-drivers" href="../../img/drivers-ru.png" title="Открыть картинку целиком"><img src="../../img/drivers-ru.png" width="1384" height="861" alt="Страница «Драйверы» с придуманными данными: неработающие устройства, что это такое, что значит код и где взять драйвер" loading="lazy"></a>
+<p class="caption">Устройства придуманы. В списках есть не всё: тогда Volt покажет вид устройства или только его код. С сайтов производителей он драйверы не скачивает.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../no-sound/">Нет звука или трещит</a></li>
+  <li><a href="../blue-screen/">Синий экран, ПК гаснет</a></li>
+  <li><a href="../windows-update-fails/">Не ставится обновление</a></li>
+  <li><a href="../pc-does-not-sleep/">Не засыпает, просыпается</a></li>
+  <li><a href="../#problems">Все проблемы</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>
