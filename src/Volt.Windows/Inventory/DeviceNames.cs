@@ -74,6 +74,10 @@ public sealed partial class DeviceNames
         "01" => "audio", "02" or "0A" => "serial", "03" => "input", "06" => "camera", "07" => "printer", "08" => "storage", "0B" => "smartcard", "0E" => "camera", "E0" => "bluetooth", _ => "",
     };
 
+    [GeneratedRegex(@"(?:,? (?:Inc|Corp|Corporation|Incorporated|Co|Ltd|LLC|GmbH|AG|S\.A|Limited|International|Semiconductor)\b\.?,?)+$", RegexOptions.IgnoreCase)] private static partial Regex Legal();
+    /// <summary>"Logitech, Inc." is called Logitech by everybody.</summary>
+    private string MakerOf(string key) => _names.TryGetValue(key, out string? full) ? Legal().Replace(full, "") is { Length: > 1 } name ? name : full : "";
+
     /// <param name="ids">Hardware and compatible IDs, the most exact first.</param>
     /// <param name="ownName">What a USB device calls itself; it knows better than any list.</param>
     public DeviceIdentity Of(IReadOnlyList<string> ids, string ownName = "")
@@ -84,13 +88,13 @@ public sealed partial class DeviceNames
             if (Pci().Match(id) is { Success: true } p)
             {
                 string maker = "P" + p.Groups[1].Value.ToUpperInvariant();
-                return new(_names.GetValueOrDefault(maker, ""), _names.GetValueOrDefault(maker + ":" + p.Groups[2].Value.ToUpperInvariant(), ""),
+                return new(MakerOf(maker), _names.GetValueOrDefault(maker + ":" + p.Groups[2].Value.ToUpperInvariant(), ""),
                     id.StartsWith("HDAUDIO", StringComparison.OrdinalIgnoreCase) ? "audio" : KindOfPci(First(PciClass())));
             }
             if (Usb().Match(id) is { Success: true } u)
             {
                 string maker = "U" + u.Groups[1].Value.ToUpperInvariant();
-                return new(_names.GetValueOrDefault(maker, ""), ownName.Length > 0 ? ownName : _names.GetValueOrDefault(maker + ":" + u.Groups[2].Value.ToUpperInvariant(), ""), KindOfUsb(First(UsbClass())));
+                return new(MakerOf(maker), ownName.Length > 0 ? ownName : _names.GetValueOrDefault(maker + ":" + u.Groups[2].Value.ToUpperInvariant(), ""), KindOfUsb(First(UsbClass())));
             }
             if (Acpi().Match(id) is { Success: true } a && Board.TryGetValue(a.Groups[3].Success ? a.Groups[3].Value : a.Groups[1].Value + a.Groups[2].Value, out var board)) return new(board.Maker, "", board.Kind);
         }

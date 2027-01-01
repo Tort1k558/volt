@@ -17,8 +17,8 @@ public class DeviceHelpTests
     private static DriverEntry Device(string name, int code, params string[] ids) => new(name, "", "", "", "", true, code) { Ids = ids, Identity = Names.Value.Of(ids) };
 
     [Theory]
-    [InlineData("Intel Corporation: Wi-Fi 6 AX201", "wifi", "wifi", @"PCI\VEN_8086&DEV_A0F0&SUBSYS_00748086&REV_20", @"PCI\VEN_8086&DEV_A0F0&CC_0280")]
-    [InlineData("Realtek Semiconductor Co., Ltd.", "audio", "audio", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0256&SUBSYS_10280A25")]
+    [InlineData("Intel: Wi-Fi 6 AX201", "wifi", "wifi", @"PCI\VEN_8086&DEV_A0F0&SUBSYS_00748086&REV_20", @"PCI\VEN_8086&DEV_A0F0&CC_0280")]
+    [InlineData("Realtek", "audio", "audio", @"HDAUDIO\FUNC_01&VEN_10EC&DEV_0256&SUBSYS_10280A25")]
     [InlineData("", "thermal", "chipset", @"ACPI\VEN_INT&DEV_3400", @"ACPI\INT3400")]
     [InlineData("", "board", "chipset", @"ACPI\ABCD1234")]
     [InlineData("", "", "other", @"ROOT\SOMETHING")]
@@ -33,8 +33,8 @@ public class DeviceHelpTests
     public void A_maker_is_known_even_when_the_model_is_not()
     {
         var d = Names.Value.Of([@"PCI\VEN_8086&DEV_FFFE", @"PCI\VEN_8086&CC_0C0500"]);
-        Assert.Equal(("Intel Corporation", "", "smbus"), (d.Maker, d.Model, d.Kind));
-        Assert.Equal(DeviceIdentity.None, Names.Value.Of([@"PCI\VEN_FFFE&DEV_0001"]));
+        Assert.Equal(("Intel", "", "smbus"), (d.Maker, d.Model, d.Kind));
+        Assert.Equal(DeviceIdentity.None, Names.Value.Of([@"PCI\VEN_FFFD&DEV_0001"]));
         Assert.Equal(DeviceIdentity.None, Names.Value.Of([]));
         Assert.Equal("Own name", Names.Value.Of([@"USB\VID_046D&PID_0825"], "Own name").Model); // what the device says itself goes first
         Assert.InRange(Names.Value.Count, 40_000, 100_000);
@@ -56,6 +56,8 @@ public class DeviceHelpTests
         Assert.Equal("USB Camera", camera.Title);
         Assert.Contains("Logitech", camera.Look);
         Assert.False(camera.HasPage);
+        Assert.DoesNotContain("..", camera.Look);
+        Assert.Equal("Intel: " + Loc.T("drivers.kind.thermal"), new DriverCard(Device(@"ACPI\INT3400", 28, @"ACPI\INT3400"), pc).Title);
         // A restart is all it needs.
         Assert.False(new DriverCard(Device("Something", 14), pc).HasLook);
         Assert.Equal(Loc.T("drivers.do.other"), new DriverCard(Device("Something", 99), null).Todo);

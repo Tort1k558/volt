@@ -12,11 +12,11 @@ public sealed class DriverCard(DriverEntry entry, PcMaker? pc) : SpokenItem
     public DriverEntry Entry { get; } = entry;
     private string Kind => Entry.Identity.Kind.Length > 0 ? Loc.T("drivers.kind." + Entry.Identity.Kind) : "";
     public string Title => DeviceTitle(Entry);
-    internal static string DeviceTitle(DriverEntry e) => !e.Device.Contains('\\') ? e.Device : e.Identity.Name.Length > 0 ? e.Identity.Name
+    internal static string DeviceTitle(DriverEntry e) => !e.Device.Contains('\\') ? e.Device : e.Identity is { Model: "", Maker.Length: > 0, Kind.Length: > 0 } part ? $"{part.Maker}: {Loc.T("drivers.kind." + part.Kind)}" : e.Identity.Name.Length > 0 ? e.Identity.Name
         : e.Identity.Kind.Length > 0 ? Loc.T("drivers.kind." + e.Identity.Kind) : Loc.T("drivers.unknown");
 
     /// <summary>Maker and kind, as far as the title does not say it already.</summary>
-    public string What => string.Join(" · ", new[] { Entry.Identity.Name, Kind }.Where(s => s.Length > 0 && s != Title));
+    public string What => string.Join(" · ", new[] { Entry.Identity.Name, Kind }.Where(s => s.Length > 0 && !Title.Contains(s, StringComparison.Ordinal)));
     public bool HasWhat => What.Length > 0;
     public string Problem => new DriverRow(Entry).Problem;
     public string Todo => Loc.T(Loc.Instance.Localizer.Has($"drivers.do.{Entry.ProblemCode}") ? $"drivers.do.{Entry.ProblemCode}" : "drivers.do.other");

@@ -138,7 +138,7 @@ public sealed class DriverUpdatesPanel : ObservableObject
         Offers.Clear();
         static DriverOfferRow Row(string title, string cls, string key, string device, string version, string date) =>
             new(new("", title, title.Split(" - ")[0], cls, new DateTime(2026, 5, 12), "", 24_000_000), new(key, device.Length == 0 ? null : new(device, [], version, date, 0)));
-        Offers.Add(Row("Intel - net - 23.60.1.2", "Net", "missing", "Intel Corporation: Wi-Fi 6 AX201", "", ""));
+        Offers.Add(Row("Intel - net - 23.60.1.2", "Net", "missing", "Intel: Wi-Fi 6 AX201", "", ""));
         Offers.Add(Row("Realtek Semiconductor Corp. - MEDIA - 6.0.9662.1", "Media", "older", "Realtek High Definition Audio", "6.0.9788.1", "2026-10-02"));
         Offers.Add(Row("Lenovo Ltd. - Firmware - 1.0.0.52", "Firmware", "firmware", "", "", ""));
         Status = Loc.F("drvupd.found", Offers.Count);
