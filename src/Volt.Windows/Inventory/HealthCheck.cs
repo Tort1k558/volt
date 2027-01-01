@@ -35,7 +35,11 @@ public static class HealthCheck
     public static string Named(params string[] checks) => "check:" + string.Join(',', checks);
     public static string[] NamesIn(string argument) => argument.StartsWith("check:", StringComparison.Ordinal) ? argument[6..].Split(',') : [];
 
-    public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null, IEnumerable<HealthItem>? extra = null)
+    public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null, IEnumerable<HealthItem>? extra = null) =>
+        HealthOrder.Finish(Ask(snapshot, drivers, disks).Concat(extra ?? []), Interop.ProcessInfo.IsElevated());
+
+    /// <summary>The answers as they come, for somebody who adds more before <see cref="HealthOrder"/> makes one list of them.</summary>
+    public static List<HealthItem> Ask(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null)
     {
         // Two dozen questions that have nothing to do with each other: they are asked together and answered in the order written here.
         var steps = new List<Step>();
@@ -86,7 +90,7 @@ public static class HealthCheck
         var all = AskAll(steps);
         // Alone, because the others would slow it down. From the battery a laptop may save as much as it likes.
         if (snapshot.Conditions.OnAcPower != false) all.AddRange(AskAll([new("pace", "power", items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()))], LastTimes));
-        return HealthOrder.Finish(all.Concat(extra ?? []), Interop.ProcessInfo.IsElevated());
+        return all;
     }
 
     private static List<HealthItem> Answer(Step step)

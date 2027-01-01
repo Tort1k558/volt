@@ -105,13 +105,24 @@ public sealed class OverviewViewModel : PageViewModel
     private bool? _checked;
     /// <summary>"Fine" is said only when everything was looked at. Missing sensors are no fault of the PC, and "needs attention" frightened for nothing.</summary>
     private string StatusKind => HasAttention ? "attention" : _checked switch { true => Unchecked.Length > 0 || AccessLimited ? "partly" : "fine", null => "checking", false => "unknown" };
-    /// <summary>What the check could not look at; "" when nothing is missing.</summary>
-    public string Unchecked { get; private set; } = "";
+    private string[] _rights = [], _left = [];
+    /// <summary>What the check could not look at for other reasons than missing rights; "" when nothing is missing.</summary>
+    public string Unchecked => _left.Length > 0 ? Loc.F("home.notChecked", HealthRow.Words(_left)) : "";
+    /// <summary>What missing rights or the missing driver leave out, on the button that changes it. Said twice, once here and once below, it looked like two troubles.</summary>
+    public string AccessText => _rights.Length > 0 ? Loc.F("home.unread", HealthRow.Words(_rights)) : Loc.T("overview.access.title");
+    public string AccessStepText => _rights.Length > 0 && Step == "driver" ? Loc.T("home.unread.how") : AccessAction;
+    /// <param name="limited">The button about rights and driver is there.</param>
+    internal static (string[] Rights, string[] Others) Split(IEnumerable<Volt.Windows.Inventory.HealthItem> items, bool limited)
+    {
+        var all = items.ToLookup(i => limited && i.Key is ("access.admin" or "temp.unavailable"));
+        string[] Of(bool rights) => [.. all[rights].SelectMany(Volt.Windows.Inventory.HealthOrder.UncheckedOf).Distinct()];
+        return (Of(true), Of(false));
+    }
     public string StatusTitle => Loc.T(StatusKind == "attention" ? "overview.attention.title" : "home." + StatusKind);
     public string StatusGlyph => StatusKind switch { "fine" or "partly" => "\uE73E", "attention" => "\uE7BA", "checking" => "\uE895", _ => "\uE9CE" };
     public string StatusBrush => StatusKind switch { "fine" or "partly" => "OkBrush", "attention" => "WarningBrush", _ => "MutedTextBrush" };
     public string StatusBack => StatusKind switch { "fine" or "partly" => "OkBgBrush", "attention" => "WarnBgBrush", _ => "NeutralBgBrush" };
-    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(Unchecked), nameof(AllChecksText), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
+    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(Unchecked), nameof(AccessText), nameof(AccessStepText), nameof(AllChecksText), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
 
@@ -177,8 +188,7 @@ public sealed class OverviewViewModel : PageViewModel
             Attention.Add(new AttentionItem("⚠", Loc.F("overview.attention.slower", app, Math.Abs(shift.Change * 100).ToString("0", Loc.Instance.Localizer.Culture)), Main.Games, new(() => { Main.Games.Show(app); Main.Navigate(Main.Games); })));
         _more = Math.Max(0, Attention.Count - MostShown);
         while (Attention.Count > MostShown) Attention.RemoveAt(MostShown);
-        string left = HealthRow.Words(result.Items.SelectMany(Volt.Windows.Inventory.HealthOrder.UncheckedOf));
-        Unchecked = left.Length > 0 ? Loc.F("home.notChecked", left) : "";
+        (_rights, _left) = Split(result.Items, AccessLimited);
         _checked = true;
         RaiseStatus();
     }
@@ -355,7 +365,8 @@ public sealed class OverviewViewModel : PageViewModel
     public override void OnTick()
     {
         if (!Main.SensorsReady) return;
-        if (++_roomTicks % 30 == 0) { _ = ReadRoomAsync(); LookAgain(); if (AccessLimited) Raise(nameof(AccessAction)); }
+        if (++_roomTicks % 30 == 0) { _ = ReadRoomAsync(); LookAgain(); if (AccessLimited) { Raise(nameof(AccessAction)); Raise(nameof(AccessStepText)); } }
+        Services.Findings.LookAtHeat();
         var hub = Services.Hub;
         var metrics = hub.Metrics;
         var live = hub.Live.Snapshot();

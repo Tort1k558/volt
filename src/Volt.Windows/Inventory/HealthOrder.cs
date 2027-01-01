@@ -33,7 +33,7 @@ public static class HealthOrder
         Relate(Merge(found, elevated).OrderBy(LevelOf).ThenBy(i => WeightOf(i.Key)).ToList());
 
     /// <summary>What four checks said one after the other, each with words of its own: "needs administrator rights".</summary>
-    private static readonly (string Key, string Check)[] ForAdministrators = [("temp.unavailable", "heat"), ("disk.noCounters", "drives"), ("boot.needsAdmin", "boot"), ("awake.needsAdmin", "awake")];
+    private static readonly (string Key, string Check)[] ForAdministrators = [("temp.unavailable", "cpuheat"), ("disk.noCounters", "drives"), ("boot.needsAdmin", "boot"), ("awake.needsAdmin", "awake")];
 
     private static List<HealthItem> Merge(IEnumerable<HealthItem> found, bool elevated)
     {
@@ -87,5 +87,5 @@ public static class HealthOrder
     public static string[] UncheckedOf(HealthItem i) => i.Level != HealthLevel.NotChecked ? []
         : i.Args.Length > 0 && HealthCheck.NamesIn(i.Args[0]) is { Length: > 0 } names ? names
         : i.Key == "ram.channels" ? ["channels"]
-        : i.Key.Split('.')[0] switch { "temp" => ["heat"], "disk" => ["drives"], "ram" => ["memory"], var other => [other] };
+        : i.Key.Split('.')[0] switch { "temp" => ["cpuheat"], "disk" => ["drives"], "ram" => ["memory"], var other => [other] };
 }

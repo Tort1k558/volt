@@ -53,7 +53,7 @@ public class HomeStatusTests
 
         home.Show(Of([.. HealthOrder.Finish([new("storage", "disk.noCounters", HealthLevel.NotChecked, "SSD"), new("temperature", "temp.unavailable", HealthLevel.NotChecked), new("system", "late", HealthLevel.NotChecked, HealthCheck.Named("print"))], elevated: false)]));
         Assert.Equal(Loc.T("home.partly"), home.StatusTitle);
-        foreach (string check in new[] { "drives", "heat", "print" }) Assert.Contains(Loc.T("health.check." + check), home.Unchecked);
+        foreach (string check in new[] { "drives", "cpuheat", "print" }) Assert.Contains(Loc.T("health.check." + check), home.Unchecked);
 
         home.Show(Of([.. HealthViewModel.Example(elevated: false)]));
         Assert.Equal(Loc.T("overview.attention.title"), home.StatusTitle);
@@ -70,6 +70,15 @@ public class HomeStatusTests
         Assert.NotSame(first, await one);
         Assert.NotEqual(OverviewViewModel.MostShown.ToString(System.Globalization.CultureInfo.InvariantCulture), home.AllChecksText);
         Assert.DoesNotContain(home.Attention, a => a.Text.Contains("Example", StringComparison.Ordinal));
+
+        // Heat comes and goes on Home by itself, and no check is asked again for it.
+        var before = services.Findings.Last!;
+        services.Findings.Replace([new("temperature", "temp.cpuLimit", HealthLevel.Warning, "95")]);
+        Assert.Contains(home.Attention, a => a.Text == Loc.F("health.temp.cpuLimit.title", "95"));
+        Assert.Equal(before.AtUtc, services.Findings.Last!.AtUtc);
+        services.Findings.Replace([]);
+        Assert.DoesNotContain(home.Attention, a => a.Text.Contains("95 °C", StringComparison.Ordinal));
+        Assert.Equal(before.AtUtc, services.Findings.Last!.AtUtc);
         main.Shutdown();
     }
 }

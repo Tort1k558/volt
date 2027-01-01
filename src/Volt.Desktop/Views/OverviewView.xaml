@@ -88,8 +88,8 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <Button Style="{StaticResource Chip}" Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}"
-                                    Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T overview.access.title}">
-                                <TextBlock TextWrapping="Wrap"><Run Text="{i:T overview.access.title}"/><Run Text="  ·  "/><Run Text="{Binding AccessAction, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
+                                    Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{Binding AccessText}">
+                                <TextBlock TextWrapping="Wrap"><Run Text="{Binding AccessText, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding AccessStepText, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
                             </Button>
                             <Button VerticalAlignment="Bottom" Content="{Binding AllChecksText}" Command="{Binding OpenHealthCommand}" Style="{StaticResource Chip}"/>
                         </WrapPanel>

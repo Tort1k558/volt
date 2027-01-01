@@ -62,7 +62,7 @@ public class HealthOrderTests
     {
         HealthItem[] found = [.. new[] { "temp.unavailable", "disk.noCounters", "boot.needsAdmin", "awake.needsAdmin" }.Select(k => new HealthItem("x", k, HealthLevel.NotChecked, "SSD"))];
         var one = Assert.Single(HealthOrder.Finish(found, elevated: false));
-        Assert.Equal(["heat", "drives", "boot", "awake"], HealthOrder.UncheckedOf(one));
+        Assert.Equal(["cpuheat", "drives", "boot", "awake"], HealthOrder.UncheckedOf(one));
         var row = new HealthRow(one);
         Assert.Contains(Loc.T("health.check.drives"), row.Title);
         Assert.DoesNotContain("check:", row.Title);
@@ -149,7 +149,7 @@ public class HealthOrderTests
     public void Every_check_has_a_name_in_both_languages()
     {
         HealthCheck.Run(new ConfigSnapshot(), [], []);
-        var names = HealthCheck.LastTimes.Select(t => t.Name).Concat(["heat", "channels"]).Distinct().ToList();
+        var names = HealthCheck.LastTimes.Select(t => t.Name).Concat(["heat", "cpuheat", "channels"]).Distinct().ToList();
         Assert.True(names.Count > 15);
         foreach (string l in Localizer.Languages) Assert.DoesNotContain(names, n => !Localizer.Load(l).ContainsKey("health.check." + n));
     }
@@ -159,18 +159,18 @@ public class HealthOrderTests
     {
         var metric = new MetricInfo("cpu/t", "cpu", "CPU", MetricKind.Temperature, "°C", "test", MetricRole.CpuTemperature);
         LiveValue value = new(celsius ?? double.NaN, celsius is null ? SampleStatus.NotSupported : SampleStatus.Ok, true, 0, 0, 0, 1, DateTime.UtcNow);
-        return HealthFindings.Heat([metric], [value], [], 95, sensors, driver, arm);
+        return HealthFindings.Heat([metric], [value], _ => ([], []), [], 95, sensors, driver, arm);
     }
 
     [Fact]
     public void A_temperature_nobody_read_is_not_cool()
     {
         Assert.Empty(Heat(50));
-        Assert.Equal("temp.cpuLimit", Assert.Single(Heat(93)).Key);
         Assert.Equal("temp.unavailable", Assert.Single(Heat(null, driver: false)).Key);
         Assert.Equal("temp.arm", Assert.Single(Heat(null, arm: true, driver: false)).Key);
         // The driver is there and the sensor stays silent, or the sensors are still starting: that was not mentioned at all.
-        foreach (var silent in new[] { Heat(null), Heat(null, sensors: false, driver: false) }) Assert.Equal(["heat"], HealthOrder.UncheckedOf(Assert.Single(silent)));
+        Assert.Equal(["cpuheat"], HealthOrder.UncheckedOf(Assert.Single(Heat(null))));
+        Assert.Equal(["heat"], HealthOrder.UncheckedOf(Assert.Single(Heat(null, sensors: false, driver: false)))); // then really none was read
     }
 
     [Fact]

@@ -100,6 +100,8 @@ public sealed class HealthViewModel : PageViewModel
     public int InfoCount { get; private set; }
     public int OkCount { get; private set; }
     public int NotCheckedCount { get; private set; }
+    public override void OnTick() { if (Main.SensorsReady) Services.Findings.LookAtHeat(); }
+
     public override void OnShown()
     {
         if (!Busy && (!_loaded || Services.Findings.OlderThan(Volt.Desktop.Services.HealthFindings.Fresh))) _ = RunAsync();
@@ -125,7 +127,7 @@ public sealed class HealthViewModel : PageViewModel
         new("storage", "disk.grown", HealthLevel.Warning, "Example HDD 2TB") { Reasons = [new("grown", "Reallocated Sectors Count", 8L, 24L, DateTime.UtcNow.AddDays(-12))] },
         new("storage", "disk.logged", HealthLevel.Warning, "Example HDD 2TB", "3", "2026-12-28"), new("storage", "usb.slow", HealthLevel.Warning, "Example Portable SSD"),
         new("devices", "print.address", HealthLevel.Warning, "Office", "2", "2026-12-30 13:09", "192.168.1.20"), new("crashes", "crash.blue", HealthLevel.Problem, "3"),
-        new("power", "cpu.slow", HealthLevel.Problem, "1.2", "3.8"), new("temperature", "temp.cpuLimit", HealthLevel.Warning, "93", "95"), new("system", "reboot.pending", HealthLevel.Info, "update"),
+        new("power", "cpu.slow", HealthLevel.Problem, "1.2", "3.8"), new("temperature", "temp.cpuLimit", HealthLevel.Warning, "95"), new("system", "reboot.pending", HealthLevel.Info, "update"),
         new("system", "boot.slow", HealthLevel.Warning, "48", "95", "—"), new("system", "update.store", HealthLevel.Warning, "2026-12 Cumulative Update (KB5072002)", "4", "0x80073712", "2026-12-30"),
         new("storage", "disk.noCounters", HealthLevel.NotChecked, "Example SSD"), new("power", "awake.needsAdmin", HealthLevel.NotChecked),
     ], elevated);

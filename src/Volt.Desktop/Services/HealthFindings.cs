@@ -35,57 +35,105 @@ public sealed class HealthFindings(AppServices services)
 
     private async Task<Result> RunAsync(bool sensors)
     {
-        double? limit = sensors ? (await services.LimitsAsync()).Cpu : null;
-        var heat = Heat(services.Hub.Metrics, services.Hub.Live.Snapshot(), services.Hub.Devices, limit, sensors, services.KernelDriverAvailable, AppServices.Arm);
-        var items = await Task.Run(() => HealthCheck.Run(services.SnapshotNow(), extra: heat));
-        Show(new(items, DateTime.UtcNow, sensors));
+        if (sensors) await services.LimitsAsync();
+        _others = await Task.Run(() => HealthCheck.Ask(services.SnapshotNow()));
+        Publish(HeatNow(sensors), DateTime.UtcNow, sensors);
         return Last!;
     }
 
-    /// <summary>Also for design checks with a made-up result.</summary>
+    /// <summary>The answers of all checks without the heat; null when the result is a made-up one.</summary>
+    private List<HealthItem>? _others;
+    private string _heat = "";
+    private static string Told(IEnumerable<HealthItem> heat) => string.Join('\n', heat.Select(i => i.Key + "|" + string.Join('|', i.Args)));
+
+    private void Publish(List<HealthItem> heat, DateTime at, bool sensors)
+    {
+        _heat = Told(heat);
+        Last = new(HealthOrder.Finish(_others!.Concat(heat), services.Elevated), at, sensors);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Heat comes and goes within minutes, while everything else holds for hours. So it is looked at every second a page with findings is seen, and nothing else is asked again.</summary>
+    public void LookAtHeat() { if (_others is not null && services.LimitsAsync().IsCompleted) Replace(HeatNow(sensors: true)); }
+
+    internal void Replace(List<HealthItem> heat)
+    {
+        if (_others is null || Last is not { } last || last.Sensors && Told(heat) == _heat) return;
+        Publish(heat, last.AtUtc, sensors: true);
+    }
+
+    /// <summary>A made-up result for design checks; its heat stays as it is.</summary>
     internal void Show(Result result)
     {
+        _others = null;
         Last = result;
         Changed?.Invoke();
     }
 
-    /// <summary>What is too hot at this moment, and what could not be read.</summary>
-    internal static List<HealthItem> Heat(IReadOnlyList<MetricInfo> metrics, IReadOnlyList<LiveValue> live, IEnumerable<DeviceInfo> devices, double? limit, bool sensors, bool driver, bool arm)
+    private List<HealthItem> HeatNow(bool sensors) =>
+        Heat(services.Hub.Metrics, services.Hub.Live.Snapshot(), services.Hub.Live.GetWindow, services.Hub.Devices, services.Limits.Cpu, sensors, services.KernelDriverAvailable, AppServices.Arm);
+
+    /// <summary>
+    /// What has been too hot for a while and still is, and what could not be read. Processors jump to their limit for a second all the
+    /// time, above all while Windows starts. With too little history nothing is said.
+    /// </summary>
+    /// <param name="course">The last five minutes of a metric.</param>
+    internal static List<HealthItem> Heat(IReadOnlyList<MetricInfo> metrics, IReadOnlyList<LiveValue> live, Func<int, (long[] T, double[] V)> course, IEnumerable<DeviceInfo> devices, double? limit, bool sensors, bool driver, bool arm)
     {
         var found = new List<HealthItem>();
         bool processor = false;
         int count = Math.Min(metrics.Count, live.Count);
         for (int i = 0; i < count; i++)
         {
-            var (m, v) = (metrics[i], live[i]);
-            if (v.Status != SampleStatus.Ok) continue;
-            string device = devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey, t = v.Value.ToString("0", CultureInfo.InvariantCulture);
-            if (m.Role == MetricRole.CpuTemperature)
+            var m = metrics[i];
+            if (live[i].Status != SampleStatus.Ok) continue;
+            string device = devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey;
+            processor |= m.Role == MetricRole.CpuTemperature;
+            (double From, HealthItem Finding)? judged = m.Role switch
             {
-                processor = true;
-                if (HotNow(v.Value, limit) is { } hot) found.Add(hot);
-            }
-            if (m.Role == MetricRole.DiskTemperature)
-            {
-                double own = double.NaN;
-                for (int k = 0; k < count; k++)
-                    if (metrics[k].DeviceKey == m.DeviceKey && metrics[k].Name == DriveHeat.LimitSensor && live[k].Status == SampleStatus.Ok) own = DriveHeat.Limit(live[k].Value);
-                if (double.IsNaN(own)) { if (v.Value >= DriveHeat.Usual) found.Add(new("temperature", "temp.diskHigh", HealthLevel.Warning, device, t)); }
-                else if (v.Value >= own - 5) found.Add(new("temperature", "temp.diskLimit", HealthLevel.Warning, device, t, own.ToString("0", CultureInfo.InvariantCulture)));
-            }
-            if (m.Role == MetricRole.GpuHotspot && v.Value >= 100) found.Add(new("temperature", "temp.gpuHigh", HealthLevel.Warning, device, t));
+                MetricRole.CpuTemperature => OfProcessor(limit),
+                MetricRole.GpuHotspot => (100, new("temperature", "temp.gpuHigh", HealthLevel.Warning, device, "100")),
+                MetricRole.DiskTemperature => OfDrive(device, Own(m.DeviceKey)),
+                _ => null,
+            };
+            if (judged is { } j && Lasted(course(i), j.From, m.IntervalSeconds)) found.Add(j.Finding);
         }
+        if (!sensors) found.Add(new("temperature", "failed", HealthLevel.NotChecked, HealthCheck.Named("heat")));
         // With the driver there and no value all the same, silence looked like "cool".
-        if (!processor) found.Add(arm ? new("temperature", "temp.arm", HealthLevel.NotChecked) : sensors && !driver ? new("temperature", "temp.unavailable", HealthLevel.NotChecked)
-            : new("temperature", "failed", HealthLevel.NotChecked, HealthCheck.Named("heat")));
-        return found;
+        else if (!processor) found.Add(arm ? new("temperature", "temp.arm", HealthLevel.NotChecked) : !driver ? new("temperature", "temp.unavailable", HealthLevel.NotChecked)
+            : new("temperature", "failed", HealthLevel.NotChecked, HealthCheck.Named("cpuheat")));
+        return found.DistinctBy(f => Told([f])).ToList(); // a drive may have several sensors
+
+        double Own(string key)
+        {
+            for (int k = 0; k < count; k++) if (metrics[k].DeviceKey == key && metrics[k].Name == DriveHeat.LimitSensor && live[k].Status == SampleStatus.Ok) return DriveHeat.Limit(live[k].Value);
+            return double.NaN;
+        }
     }
 
-    /// <summary>85 °C are little for one processor and too much for another. Five degrees before its own limit it is worth a word.</summary>
-    internal static HealthItem? HotNow(double celsius, double? limit)
+    /// <summary>At 85 °C one processor is at its limit and another has nothing to fear, so its own limit counts. The same numbers as under "Hot or noisy".</summary>
+    internal static (double From, HealthItem Finding) OfProcessor(double? limit) => limit is { } l
+        ? (l - 2, new("temperature", "temp.cpuLimit", HealthLevel.Warning, Number(l))) : (90, new("temperature", "temp.cpuHigh", HealthLevel.Warning, "90"));
+
+    /// <summary>The limit at which a drive calls itself hot is the place where it slows down. Below it nothing happens, and many live there.</summary>
+    private static (double From, HealthItem Finding) OfDrive(string name, double own) => double.IsNaN(own)
+        ? (DriveHeat.Usual, new("temperature", "temp.diskHigh", HealthLevel.Warning, name, Number(DriveHeat.Usual))) : (own, new("temperature", "temp.diskLimit", HealthLevel.Warning, name, Number(own)));
+    private static string Number(double celsius) => celsius.ToString("0", CultureInfo.InvariantCulture);
+
+    private const long Minute = 60_000;
+
+    /// <summary>At least a minute of the time seen was that hot, and the last of it is no minute ago.</summary>
+    internal static bool Lasted((long[] T, double[] V) course, double from, int interval)
     {
-        string t = celsius.ToString("0", CultureInfo.InvariantCulture);
-        if (limit is { } l) return celsius >= l - 5 ? new("temperature", "temp.cpuLimit", HealthLevel.Warning, t, l.ToString("0", CultureInfo.InvariantCulture)) : null;
-        return celsius >= 85 ? new("temperature", "temp.cpuHigh", HealthLevel.Warning, t) : null;
+        var (t, v) = course;
+        long hot = 0, last = long.MinValue, hole = Math.Max(5000, interval * 2000L);
+        for (int i = 0; i < t.Length; i++)
+        {
+            if (!(v[i] >= from)) continue;
+            // Between two hot values it was hot; a hole in the readings counts for nothing.
+            if (i > 0 && v[i - 1] >= from && t[i] - t[i - 1] <= hole) hot += t[i] - t[i - 1];
+            last = t[i];
+        }
+        return hot >= Minute && t[^1] - last < Minute;
     }
 }
