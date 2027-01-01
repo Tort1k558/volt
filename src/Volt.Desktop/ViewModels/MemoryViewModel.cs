@@ -62,7 +62,7 @@ public sealed class MemoryViewModel : PageViewModel
     public bool MemIdle => !MemRunning;
 
     // ---- answer ----
-    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0, long total = 0, int speed = 0, string[]? slots = null, long installed = 0);
+    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0, long total = 0, int speed = 0, string[]? slots = null, long installed = 0, string[]? parts = null);
 
     // ---- how much of the memory ----
     /// <summary>Below this "no errors" says little: the bad place may lie in the part that was in use.</summary>
@@ -102,7 +102,10 @@ public sealed class MemoryViewModel : PageViewModel
     public IReadOnlyList<string> Trials => _trials.Count(t => t.Speed > 0) < 2 ? [] : [.. _trials.Where(t => t.Speed > 0).OrderByDescending(t => t.Utc).Take(6).Select(TrialText)];
     public bool HasTrials => Trials.Count > 0;
     private static string TrialText(MemoryTrial t) => Loc.F("mem.trial", t.Utc.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(t.Bytes, Culture), string.Join(", ", t.Slots), t.Speed, t.Errors == 0 ? Loc.T("mem.badge.ok") : Loc.F("mem.trial.errors", t.Errors.ToString("N0", Culture)));
-    private static MemoryTrial TrialOf(DateTime at, Saved s) => new(at, s.errors, s.memory > 0 ? (double)s.bytesTested / s.memory : 0, s.speed, s.slots ?? [], s.installed, s.interrupted);
+    /// <param name="json">A stored test. Memory that was given back on the way counts as asked for, or half of the work would look like all of it.</param>
+    internal static MemoryTrial? TrialOf(DateTime at, string json) => System.Text.Json.JsonSerializer.Deserialize<Saved>(json) is not { } s ? null
+        : new(at, s.errors, s.memory + s.released is > 0 and var asked ? (double)s.bytesTested / asked : 0, s.speed, s.slots ?? [], s.installed, s.interrupted, s.installed > 0 ? (double)s.memory / s.installed : 0)
+            { Parts = s.parts is { } p && p.All(x => x.Length > 0) ? p : [] };
     public bool HasErrors => MemErrors.Count > 0;
 
     private void LoadLast()
@@ -113,7 +116,7 @@ public sealed class MemoryViewModel : PageViewModel
             _last = runs is [var run, ..] && System.Text.Json.JsonSerializer.Deserialize<Saved>(run.Json) is { } s ? (run.StartedUtc, s) : null;
             _trials = [];
             foreach (var r in runs)
-                try { if (System.Text.Json.JsonSerializer.Deserialize<Saved>(r.Json) is { } old) _trials.Add(TrialOf(r.StartedUtc, old)); }
+                try { if (TrialOf(r.StartedUtc, r.Json) is { } old) _trials.Add(old); }
                 catch (System.Text.Json.JsonException) { /* a damaged old result says nothing */ }
         }
         catch (Exception ex) { _last = null; Main.NoticeDamage(ex); }
@@ -257,7 +260,7 @@ public sealed class MemoryViewModel : PageViewModel
             try
             {
                 Services.Database.SaveRun(MemoryRunKind, _memStartedUtc, MemStatus, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = s.Errors, bytesTested = s.TestedBytes, minutes = s.Elapsed.TotalMinutes, memory = _memTest.AllocatedBytes, locked = s.LockedBytes, released = s.ReleasedBytes, total = MemoryTest.Total(),
-                    speed = _installed.Select(m => m.ConfiguredMts).DefaultIfEmpty(0).Min(), slots = _installed.Select(m => m.Slot).ToArray(), installed = _installed.Sum(m => m.CapacityBytes) }));
+                    speed = _installed.Select(m => m.ConfiguredMts).DefaultIfEmpty(0).Min(), slots = _installed.Select(m => m.Slot).ToArray(), parts = _installed.Select(m => m.PartNumber).ToArray(), installed = _installed.Sum(m => m.CapacityBytes) }));
             }
             catch (Exception) { /* history is optional */ }
         _memTest.Dispose();

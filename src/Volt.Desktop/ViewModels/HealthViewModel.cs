@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
-using Volt.Core.Model;
 using Volt.Desktop.Infrastructure;
 using Volt.Windows.Inventory;
 
@@ -8,21 +6,9 @@ namespace Volt.Desktop.ViewModels;
 
 public sealed class HealthRow(HealthItem item) : SpokenItem
 {
-    public string? Destination => Item.Key switch
-    {
-        "disk.lowSpace" or "update.space" => "nav.space",
-        "usb.size" => "nav.diskspeed",
-        _ when Item.Key.StartsWith("print.", StringComparison.Ordinal) => null,
-        _ when Item.Area == "devices" => "nav.drivers",
-        _ when Item.Area == "crashes" => "nav.crashes",
-        _ when Item.Area == "storage" => "nav.disks",
-        _ when Item.Area == "temperature" => "nav.sensors",
-        _ when Item.Key.StartsWith("ram.", StringComparison.Ordinal) => "nav.memory",
-        _ when Item.Key.StartsWith("gpu.lost.", StringComparison.Ordinal) => "nav.overclock",
-        _ when Item.Area is "memory" or "graphics" => "nav.system",
-        _ => null,
-    };
-    public string ActionTitle => Destination is { } key && IsWarning ? Loc.T(key) : "";
+    private readonly HealthAction? _action = HealthAction.Of(item);
+    public string? Destination => _action?.Target;
+    public string ActionTitle => _action is { } a ? Loc.T(a.TitleKey) : "";
     public HealthItem Item { get; } = item;
     public HealthLevel Level => Item.Level;
     public string Symbol => SymbolOf(Item.Level);
@@ -32,7 +18,7 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     /// <summary>A device Windows has no name for is known by its code only, for example PCI\\VEN_1022&amp;DEV_1639.</summary>
     private static bool IsCode(string name) => name.Contains('\\');
     private string[] Codes => Item.Key == "devices.problems" && Item.Args.Length > 1 ? $"{Item.Args[1]}".Split(", ").Where(IsCode).ToArray() : [];
-    public string Title => Codes.Length == 0 ? Loc.F($"health.{Item.Key}.title", Item.Args)
+    public string Title => Codes.Length == 0 ? Loc.F($"health.{Item.Key}.title", Args)
         : Loc.F($"health.{Item.Key}.title", Item.Args[0], string.Join(", ", $"{Item.Args[1]}".Split(", ").Select(n => IsCode(n) ? Loc.T("health.devices.unknown") : n).Distinct()));
     public string Detail => Codes.Length > 0 ? Loc.F("health.devices.unknown.detail", string.Join(", ", Codes)) : Item.Reasons.Count > 0 ? string.Join("\n", Item.Reasons.Select(DiskCard.Explain)) : Text("detail");
     public string Advice => (Text("advice")) + (Item.Key is "ram.slow" or "ram.aboveCrashes" or "rebar.off" ? BiosNote.Text : "");
@@ -40,6 +26,11 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     public bool IsWarning => Item.Level is HealthLevel.Warning or HealthLevel.Problem;
     /// <summary>Pill colour: ok, info, warn, bad, none.</summary>
     public string Kind => Item.Level switch { HealthLevel.Ok => "ok", HealthLevel.Info => "info", HealthLevel.Warning => "warn", HealthLevel.Problem => "bad", _ => "none" };
+    /// <summary>"check:boot,awake" in words.</summary>
+    private string[] Args => Item.Args.Length == 0 || HealthCheck.NamesIn(Item.Args[0]).Length == 0 ? Item.Args : [Words(HealthCheck.NamesIn(Item.Args[0])), .. Item.Args[1..]];
+    internal static string Words(IEnumerable<string> checks) => string.Join(", ", checks.Distinct().Select(c => Loc.T("health.check." + c)));
+    /// <summary>Findings that may have the same cause: whoever sees a slow processor should know of the heat next to it.</summary>
+    public string Related => Item.Related.Count == 0 ? "" : Loc.F("health.related", string.Join("; ", Item.Related.Select(r => new HealthRow(r).Title)));
     public bool HasDetails => Detail.Length > 0 || HasAdvice;
     /// <summary>Problems open by themselves; everything else shows only its one-line title.</summary>
     public bool StartExpanded => Item.Level is HealthLevel.Warning or HealthLevel.Problem;
@@ -52,7 +43,7 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     private string Text(string part)
     {
         string key = $"health.{Item.Key}.{part}";
-        return Loc.Instance.Localizer.Has(key) ? Loc.F(key, Item.Args) : "";
+        return Loc.Instance.Localizer.Has(key) ? Loc.F(key, Args) : "";
     }
 }
 
@@ -94,9 +85,10 @@ public sealed class HealthViewModel : PageViewModel
     {
         OpenSectionCommand = new RelayCommand(p =>
         {
-            if (p is string key && Main.FindPage(key) is { } page) Main.Navigate(page);
+            if (p is string target) Main.Follow(target);
         });
-        RefreshCommand = new RelayCommand(() => _ = RunAsync(), () => !Busy);
+        RefreshCommand = new RelayCommand(() => _ = RunAsync(again: true), () => !Busy);
+        Services.Findings.Changed += () => { if (_loaded && !Busy) Take(Services.Findings.Last!); };
     }
 
     public ObservableCollection<HealthRow> Rows { get; } = [];
@@ -108,55 +100,46 @@ public sealed class HealthViewModel : PageViewModel
     public int InfoCount { get; private set; }
     public int OkCount { get; private set; }
     public int NotCheckedCount { get; private set; }
+    public override void OnTick() { if (Main.SensorsReady) Services.Findings.LookAtHeat(); }
+
     public override void OnShown()
     {
-        if (!_loaded && !Busy) _ = RunAsync();
+        if (!Busy && (!_loaded || Services.Findings.OlderThan(Volt.Desktop.Services.HealthFindings.Fresh))) _ = RunAsync();
     }
 
-    private async Task RunAsync()
+    private void Take(Volt.Desktop.Services.HealthFindings.Result result)
+    {
+        _items = [.. result.Items];
+        _checkedAt = result.AtUtc.ToLocalTime();
+        if (!_loaded && _items.Any(i => i.Level is HealthLevel.Warning or HealthLevel.Problem)) _filter = 1;
+        _loaded = true;
+        Fill();
+    }
+
+    /// <summary>Opened from a finding on Home: that one is among those that need attention, and they stand there unfolded.</summary>
+    public void ShowAttention() => Filter = 1;
+
+    /// <summary>A made-up PC with ten findings at once, for design checks.</summary>
+    internal static IReadOnlyList<HealthItem> Example(bool elevated) => HealthOrder.Finish(
+    [
+        new("memory", "ram.slow", HealthLevel.Warning, "2133", "3600"), new("memory", "ram.dual", HealthLevel.Ok, "2"), new("graphics", "pcie.ok", HealthLevel.Ok, "Example RTX", "PCIe 4.0 x16"),
+        new("graphics", "display.lowRefresh", HealthLevel.Warning, "Example 27Q", "60", "165"), new("storage", "disk.space", HealthLevel.Ok, "C:", "212 GB"),
+        new("storage", "disk.grown", HealthLevel.Warning, "Example HDD 2TB") { Reasons = [new("grown", "Reallocated Sectors Count", 8L, 24L, DateTime.UtcNow.AddDays(-12))] },
+        new("storage", "disk.logged", HealthLevel.Warning, "Example HDD 2TB", "3", "2026-12-28"), new("storage", "usb.slow", HealthLevel.Warning, "Example Portable SSD"),
+        new("devices", "print.address", HealthLevel.Warning, "Office", "2", "2026-12-30 13:09", "192.168.1.20"), new("crashes", "crash.blue", HealthLevel.Problem, "3"),
+        new("power", "cpu.slow", HealthLevel.Problem, "1.2", "3.8"), new("temperature", "temp.cpuLimit", HealthLevel.Warning, "95"), new("system", "reboot.pending", HealthLevel.Info, "update"),
+        new("system", "boot.slow", HealthLevel.Warning, "48", "95", "—"), new("system", "update.store", HealthLevel.Warning, "2026-12 Cumulative Update (KB5072002)", "4", "0x80073712", "2026-12-30"),
+        new("storage", "disk.noCounters", HealthLevel.NotChecked, "Example SSD"), new("power", "awake.needsAdmin", HealthLevel.NotChecked),
+    ], elevated);
+
+    private async Task RunAsync(bool again = false)
     {
         Busy = true;
         Raise(nameof(Empty));
         Summary = Loc.T("health.checking");
         try
         {
-            var hub = Services.Hub;
-            double? limit = Main.SensorsReady ? (await Services.LimitsAsync()).Cpu : null;
-            var live = hub.Live.Snapshot();
-            var extra = new List<HealthItem>();
-            for (int i = 0; i < hub.Metrics.Count && i < live.Length; i++)
-            {
-                var m = hub.Metrics[i];
-                var v = live[i];
-                string device = hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey;
-                if (v.Status != SampleStatus.Ok) continue;
-                string t = v.Value.ToString("0", CultureInfo.InvariantCulture);
-                if (m.Role == MetricRole.CpuTemperature && HotNow(v.Value, limit) is { } hot) extra.Add(hot);
-                if (m.Role == MetricRole.DiskTemperature)
-                {
-                    double own = double.NaN;
-                    for (int k = 0; k < hub.Metrics.Count && k < live.Length; k++)
-                        if (hub.Metrics[k].DeviceKey == m.DeviceKey && hub.Metrics[k].Name == Volt.Core.Diagnostics.DriveHeat.LimitSensor && live[k].Status == SampleStatus.Ok) own = Volt.Core.Diagnostics.DriveHeat.Limit(live[k].Value);
-                    if (double.IsNaN(own)) { if (v.Value >= Volt.Core.Diagnostics.DriveHeat.Usual) extra.Add(new("temperature", "temp.diskHigh", HealthLevel.Warning, device, t)); }
-                    else if (v.Value >= own - 5) extra.Add(new("temperature", "temp.diskLimit", HealthLevel.Warning, device, t, own.ToString("0", CultureInfo.InvariantCulture)));
-                }
-                if (m.Role == MetricRole.GpuHotspot && v.Value >= 100) extra.Add(new("temperature", "temp.gpuHigh", HealthLevel.Warning, device, t));
-            }
-            if (!Services.KernelDriverAvailable) extra.Add(new("temperature", Volt.Desktop.Services.AppServices.Arm ? "temp.arm" : "temp.unavailable", HealthLevel.NotChecked));
-
-            var snapshot = await Task.Run(Services.SnapshotNow);
-            _items = await Task.Run(() =>
-            {
-                List<DriverEntry>? drivers = null;
-                try { drivers = DriverInventory.Read(); } catch (Exception) { }
-                var list = HealthCheck.Run(snapshot, drivers);
-                list.AddRange(extra);
-                return list;
-            });
-            _checkedAt = DateTime.Now;
-            if (!_loaded && _items.Any(i => i.Level is HealthLevel.Warning or HealthLevel.Problem)) _filter = 1;
-            _loaded = true;
-            Fill();
+            Take(await Services.Findings.AskAsync(Main.SensorsReady, again));
         }
         catch (Exception ex)
         {
@@ -171,20 +154,8 @@ public sealed class HealthViewModel : PageViewModel
         }
     }
 
-    /// <summary>85 °C are little for one processor and too much for another. Five degrees before its own limit it is worth a word.</summary>
-    internal static HealthItem? HotNow(double celsius, double? limit)
-    {
-        string t = celsius.ToString("0", CultureInfo.InvariantCulture);
-        if (limit is { } l) return celsius >= l - 5 ? new("temperature", "temp.cpuLimit", HealthLevel.Warning, t, l.ToString("0", CultureInfo.InvariantCulture)) : null;
-        return celsius >= 85 ? new("temperature", "temp.cpuHigh", HealthLevel.Warning, t) : null;
-    }
-
     private void Fill()
     {
-        _items = _items.OrderByDescending(i => i.Level switch
-        {
-            HealthLevel.Problem => 4, HealthLevel.Warning => 3, HealthLevel.NotChecked => 2, HealthLevel.Info => 1, _ => 0
-        }).ToList();
         if (_filter == 1 && !_items.Any(i => i.Level is HealthLevel.Warning or HealthLevel.Problem)) _filter = 0;
         ApplyFilter();
         int bad = _items.Count(i => i.Level is HealthLevel.Warning or HealthLevel.Problem);

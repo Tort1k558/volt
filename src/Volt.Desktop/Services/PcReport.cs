@@ -53,14 +53,11 @@ public static class PcReport
 
         // Health check.
         var snapshot = await Task.Run(services.SnapshotNow);
-        var items = await Task.Run(() =>
-        {
-            List<DriverEntry>? drivers = null;
-            try { drivers = DriverInventory.Read(); } catch (Exception) { }
-            return HealthCheck.Run(snapshot, drivers);
-        });
-        if (!services.KernelDriverAvailable) items.Add(new("temperature", AppServices.Arm ? "temp.arm" : "temp.unavailable", HealthLevel.NotChecked));
-        var rows = items.OrderBy(i => i.Level switch { HealthLevel.Problem => 0, HealthLevel.Warning => 1, HealthLevel.Info => 2, HealthLevel.Ok => 3, _ => 4 }).Select(i => new HealthRow(i)).ToList();
+        // The heat of processor and graphics card is told below with its course over the last minutes, and not a second time as a finding.
+        List<HealthItem> more = main.SensorsReady ? services.Findings.HotDrives() : [];
+        HealthItem[] unread = services.KernelDriverAvailable ? [] : [new("temperature", AppServices.Arm ? "temp.arm" : "temp.unavailable", HealthLevel.NotChecked)];
+        var items = await Task.Run(() => HealthCheck.Run(snapshot, extra: unread.Concat(more)));
+        var rows = items.Select(i => new HealthRow(i)).ToList();
 
         // What is wrong.
         var list = await Task.Run(() => CrashAnalyzer.Read());

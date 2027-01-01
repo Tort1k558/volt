@@ -11,6 +11,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Stability: a temperature sensor that is stuck at the start of a check stops it.
+- All checks: the most important finding stands first, nothing is told twice, and findings that may belong together name each other.
+- Home says what could not be checked and no longer calls missing sensors a problem. It tells of heat that lasts for a minute or more, and only as long as it lasts.
+
+### Fixed
+- The buttons of findings lead to the repair, also into the settings of Windows.
+- A check that hangs no longer stops the others.
 
 ## [1.0.0-beta.32] — 2026-12-31
 
