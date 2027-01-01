@@ -701,6 +701,16 @@ public sealed class VoltDatabase : IDisposable
         }
     }
 
+    /// <summary>Room in the file that deleted recordings have left behind.</summary>
+    public long UnusedBytes()
+    {
+        lock (_lock)
+        {
+            long Number(string what) { using var cmd = Command($"PRAGMA {what};"); return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture); }
+            return Number("freelist_count") * Number("page_size");
+        }
+    }
+
     /// <summary>A little of the free room goes back to the drive. False when there is nothing more to give.</summary>
     private bool GiveBack()
     {

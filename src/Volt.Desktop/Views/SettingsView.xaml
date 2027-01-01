@@ -20,6 +20,9 @@
             <c:SettingRow Glyph="&#xE916;" Title="{i:T settings.period}">
                 <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding Period}" IsEnabled="{Binding CanChangePeriod}" MinWidth="200" AutomationProperties.Name="{i:T settings.period}"/>
             </c:SettingRow>
+            <c:SettingRow Glyph="&#xE968;" Title="{i:T settings.ping}" Description="{i:T settings.pingHint}">
+                <TextBox Text="{Binding PingHost, UpdateSourceTrigger=LostFocus}" Width="200" AutomationProperties.Name="{i:T settings.ping}" ToolTip="1.1.1.1"/>
+            </c:SettingRow>
             <c:SettingRow Glyph="&#xE7C1;" Title="{i:T settings.hotkey}" Description="{i:T settings.hotkey.keys}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding MarkerHotkey}" AutomationProperties.Name="{i:T settings.hotkey}"/>
             </c:SettingRow>
@@ -36,10 +39,10 @@
             <c:SettingRow Glyph="&#xE7FC;" Title="{i:T settings.autoGames}" Description="{i:T settings.autoGamesHint}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoRecordGames}" AutomationProperties.Name="{i:T settings.autoGames}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE710;" Title="{i:T settings.extraGames}" Description="{i:T settings.extraGamesHint}" IsEnabled="{Binding AutoRecordGames}">
+            <c:SettingRow Glyph="&#xE710;" Title="{i:T settings.extraGames}" Description="{i:T settings.extraGamesHint}" Visibility="{Binding HasExtraGames, Converter={StaticResource Visible}}">
                 <TextBox Text="{Binding ExtraGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.extraGames}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE711;" Title="{i:T settings.notGames}" Description="{i:T settings.extraGamesHint}">
+            <c:SettingRow Glyph="&#xE711;" Title="{i:T settings.notGames}" Description="{i:T settings.extraGamesHint}" Visibility="{Binding HasNotGames, Converter={StaticResource Visible}}">
                 <TextBox Text="{Binding NotGames, UpdateSourceTrigger=LostFocus}" Width="300" AutomationProperties.Name="{i:T settings.notGames}"/>
             </c:SettingRow>
 
@@ -57,7 +60,7 @@
             <c:SettingRow Glyph="&#xE8BB;" Title="{i:T settings.closeToTray}" IsEnabled="{Binding TrayIcon}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding CloseToTray}" AutomationProperties.Name="{i:T settings.closeToTray}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE80A;" Title="{i:T settings.panelInTray}" Description="{i:T settings.panelInTray.text}" IsEnabled="{Binding TrayIcon}">
+            <c:SettingRow Glyph="&#xE80A;" Title="{i:T settings.panelInTray}" Description="{i:T settings.panelInTray.text}" IsEnabled="{Binding TrayIcon}" Visibility="{Binding UsesPanel, Converter={StaticResource Visible}}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding PanelInTray}" AutomationProperties.Name="{i:T settings.panelInTray}"/>
             </c:SettingRow>
 
@@ -65,24 +68,6 @@
             <TextBlock Text="{i:T settings.section.alerts}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
             <c:SettingRow Glyph="&#xEA8F;" Title="{i:T settings.alerts}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Alerts}" AutomationProperties.Name="{i:T settings.alerts}"/>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE9CA;" Title="{i:T settings.ownLimits}" Description="{Binding OwnLimitsText}" IsEnabled="{Binding Alerts}">
-                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OwnLimits}" AutomationProperties.Name="{i:T settings.ownLimits}"/>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE950;" Title="{i:T settings.alertCpu}" IsEnabled="{Binding Alerts}" Visibility="{Binding CpuTemperatureCounts, Converter={StaticResource Visible}}">
-                <StackPanel Orientation="Horizontal">
-                    <Slider Minimum="70" Maximum="105" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertCpuTemperature}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertCpu}"/>
-                    <TextBlock Text="{Binding AlertCpuTemperature, StringFormat=\{0:0\} °C}" Width="52" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                </StackPanel>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE7F4;" Title="{i:T settings.alertGpu}" IsEnabled="{Binding Alerts}">
-                <StackPanel Orientation="Horizontal">
-                    <Slider Minimum="70" Maximum="110" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertGpuTemperature}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertGpu}"/>
-                    <TextBlock Text="{Binding AlertGpuTemperature, StringFormat=\{0:0\} °C}" Width="52" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                </StackPanel>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE7BA;" Title="{i:T settings.alertErrors}" IsEnabled="{Binding Alerts}">
-                <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlertHardwareErrors}" AutomationProperties.Name="{i:T settings.alertErrors}"/>
             </c:SettingRow>
             <Border Style="{StaticResource Card}" Margin="0,0,0,4" Padding="16,12" Visibility="{Binding HasSilenced, Converter={StaticResource Visible}}">
                 <StackPanel>
@@ -99,14 +84,33 @@
                     </ItemsControl>
                 </StackPanel>
             </Border>
-            <Expander Style="{StaticResource RowCard}" Tag="{i:T alert.customTitle}" Margin="0,0,0,4">
+            <Expander Style="{StaticResource RowCard}" Tag="{i:T settings.alertRules}" Margin="0,0,0,4" Visibility="{Binding Alerts, Converter={StaticResource Visible}}">
                 <Expander.Header>
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Left" Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Width="24" Margin="2,0,16,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Text="{i:T alert.customTitle}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock DockPanel.Dock="Left" Text="&#xE9CA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Width="24" Margin="2,0,16,0" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{i:T settings.alertRules}" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                     </DockPanel>
                 </Expander.Header>
                 <StackPanel>
+                    <c:SettingRow Glyph="&#xE9CA;" Title="{i:T settings.ownLimits}" Description="{Binding OwnLimitsText}">
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OwnLimits}" AutomationProperties.Name="{i:T settings.ownLimits}"/>
+                    </c:SettingRow>
+                    <c:SettingRow Glyph="&#xE950;" Title="{i:T settings.alertCpu}" Visibility="{Binding CpuTemperatureCounts, Converter={StaticResource Visible}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Slider Minimum="70" Maximum="105" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertCpuTemperature}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertCpu}"/>
+                            <TextBlock Text="{Binding AlertCpuTemperature, StringFormat=\{0:0\} °C}" Width="52" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        </StackPanel>
+                    </c:SettingRow>
+                    <c:SettingRow Glyph="&#xE7F4;" Title="{i:T settings.alertGpu}">
+                        <StackPanel Orientation="Horizontal">
+                            <Slider Minimum="70" Maximum="110" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AlertGpuTemperature}" Width="200" VerticalAlignment="Center" AutomationProperties.Name="{i:T settings.alertGpu}"/>
+                            <TextBlock Text="{Binding AlertGpuTemperature, StringFormat=\{0:0\} °C}" Width="52" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+                        </StackPanel>
+                    </c:SettingRow>
+                    <c:SettingRow Glyph="&#xE7BA;" Title="{i:T settings.alertErrors}">
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlertHardwareErrors}" AutomationProperties.Name="{i:T settings.alertErrors}"/>
+                    </c:SettingRow>
+                    <TextBlock Text="{i:T alert.customTitle}" Style="{StaticResource Caption}" Margin="2,12,0,6"/>
                     <ItemsControl ItemsSource="{Binding AlertRows}" Margin="0,0,0,6" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -140,23 +144,16 @@
                     <Button Content="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Command="{Binding ResetFolderCommand}" ToolTip="{i:T settings.resetFolder}" AutomationProperties.Name="{i:T settings.resetFolder}"/>
                 </WrapPanel>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE81C;" Title="{i:T retention.label}" Description="{i:T settings.privacy}">
+            <c:SettingRow Glyph="&#xE81C;" Title="{i:T retention.label}">
                 <ComboBox ItemsSource="{Binding RetentionChoices}" SelectedItem="{Binding Retention}" MinWidth="200" AutomationProperties.Name="{i:T retention.label}"/>
             </c:SettingRow>
-            <c:SettingRow Glyph="&#xE74C;" Title="{i:T compact.button}" Description="{i:T compact.hint}">
+            <c:SettingRow Glyph="&#xE74C;" Title="{i:T compact.button}" Description="{i:T compact.hint}" Visibility="{Binding CanCompact, Converter={StaticResource Visible}}">
                 <Button Content="{i:T compact.button}" Command="{Binding CompactCommand}"/>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE968;" Title="{i:T settings.ping}" Description="{i:T settings.pingHint}">
-                <TextBox Text="{Binding PingHost, UpdateSourceTrigger=LostFocus}" Width="200" AutomationProperties.Name="{i:T settings.ping}" ToolTip="1.1.1.1"/>
-            </c:SettingRow>
-            <c:SettingRow Glyph="&#xE9D9;" Title="{i:T settings.demoTitle}" Description="{i:T settings.demoText}">
-                <Button Content="{i:T settings.demo}" Command="{Binding LoadDemoCommand}"/>
             </c:SettingRow>
 
             <!-- About -->
             <TextBlock Text="{i:T settings.about}" Style="{StaticResource Caption}" Margin="2,18,0,8"/>
-            <c:SettingRow Glyph="&#xE72E;" Title="{i:T settings.access}" Description="{Binding AccessText}"/>
-            <c:SettingRow Glyph="&#xE946;" Title="{Binding Version}" Description="{i:T settings.aboutText}">
+            <c:SettingRow Glyph="&#xE946;" Title="{Binding Version}" Description="{i:T settings.privacy}">
                 <WrapPanel HorizontalAlignment="Right">
                     <Button Content="{i:T update.check}" Command="{Binding CheckUpdateCommand}" Margin="0,0,6,0"/>
                     <Button Content="{i:T settings.licenses}" Command="{Binding OpenLicensesCommand}"/>
