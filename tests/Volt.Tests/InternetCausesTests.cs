@@ -87,7 +87,7 @@ public class InternetCausesTests
     [InlineData("somewhere")]
     public void Every_answer_has_its_words(string key)
     {
-        foreach (string l in Localizer.Languages) Assert.True(Localizer.Load(l).ContainsKey("trouble.net." + key) && Localizer.Load(l).ContainsKey($"trouble.net.{key}.text"), key);
+        foreach (string l in Localizer.Languages) Assert.True(Localizer.Load(l).ContainsKey("trouble.net." + key) && Localizer.Load(l).ContainsKey($"trouble.net.{key}.step"), key);
     }
 
     [Fact]

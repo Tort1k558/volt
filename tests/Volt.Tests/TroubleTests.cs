@@ -48,6 +48,7 @@ public class TroubleTests
         var trouble = new TroubleViewModel(null!);
         await Until(trouble.AskAsync<string>(_ => throw new InvalidOperationException("no network"), _ => { }, "trouble.net.failed"));
         Assert.True(trouble.HasAnswer);
-        Assert.Equal("no network", trouble.Text);
+        Assert.Contains("no network", trouble.Text);
+        Assert.NotEmpty(trouble.Answer.Step);
     }
 }

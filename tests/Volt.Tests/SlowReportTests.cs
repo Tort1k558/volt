@@ -133,7 +133,7 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Every_answer_has_its_words()
     {
         foreach (string key in new[] { "stuck", "memory", "disk", "cpu", "many", "drivers", "thread", "fine", "hoard", "dying", "dyingAlike", "plan", "full" })
-            foreach (string part in new[] { "", ".text" }) Assert.NotEqual($"trouble.slow.{key}{part}", Loc.F($"trouble.slow.{key}{part}", "1", "2"));
+            foreach (string part in new[] { "", ".step" }) Assert.NotEqual($"trouble.slow.{key}{part}", Loc.F($"trouble.slow.{key}{part}", "1", "2"));
         Assert.Equal(("C: D:", "2"), (BusyWatch.Letters("0 C: D:"), BusyWatch.Letters("2")));
     }
 
