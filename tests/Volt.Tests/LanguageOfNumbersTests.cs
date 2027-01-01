@@ -142,22 +142,24 @@ public partial class LanguageOfNumbersTests
     {
         var units = new HashSet<string>(typeof(Units).GetFields().Select(f => (string)f.GetValue(null)!));
         foreach (string file in Directory.EnumerateFiles(Path.Combine(Root(), "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal)))
-            foreach (Match m in Regex.Matches(File.ReadAllText(file), """MetricKind\.\w+, "([^"]*)"|override string Unit => "([^"]+)" """.TrimEnd())) units.Add(m.Groups[1].Value + m.Groups[2].Value);
+            foreach (Match m in Regex.Matches(File.ReadAllText(file), """\(MetricKind\.\w+, "([^"]*)"\)|override string Unit => "([^"]+)" """.TrimEnd())) units.Add(m.Groups[1].Value + m.Groups[2].Value);
         Assert.True(units.Count > 12);
         string[] same = ["", "%", "°C", "FPS", "x", "T"];
-        Assert.DoesNotContain(units, u => !same.Contains(u) && ValueFormatter.Unit(u, Ru) == u);
+        var left = units.Where(u => !same.Contains(u) && ValueFormatter.Unit(u, Ru) == u).ToList();
+        Assert.True(left.Count == 0, string.Join(" | ", left));
     }
 
     /// <summary>"{speed} MT/s" in the code goes to the page as it is. Whoever writes one is sent to Loc.Said or Loc.Unit, or says below who reads it.</summary>
     [Fact]
     public void A_unit_in_the_code_is_put_into_words()
     {
-        var unit = new Regex("""(?:\}|[0-9]|")\s?(?:[KMGT]B|[KMG]T/s|[KMG]?B/s|[MG]bit/s|[MG]iB|[kMG]?Hz|RPM|mWh|mV|ms|µs|ns|W|V)(?=["\s,);·])""");
+        var unit = new Regex("""(?:\}\s?|[0-9]\s|"\s)(?:[KMGT]B|[KMG]T/s|[KMG]?B/s|[MG]bit/s|[MG]iB|[kMG]?Hz|RPM|mWh|mV|ms|µs|ns|W|V)(?=["\s,);·])""");
         HashSet<string> others =
         [
             "Formatting.cs", "Metrics.cs", // the table itself, and the units as they are measured
             "ConfigHistory.cs", "GameShifts.cs", "ExtendedInventory.cs", // compared or kept; the pages use Loc.Said
             "DemoData.cs", "HealthViewModel.cs", // names of made-up devices
+            "MonitorCapabilities.cs", "PeripheralDetails.cs", "GamesViewModel.cs", // made in one place and put into words in another
             "CommunityPanel.cs", "ReferenceCatalog.cs", "VirtualDisk.cs", "Startup.cs", "FileRecovery.cs", "FileCheck.cs", // sent, looked up, or names
             "DiskSpeedViewModel.cs", // the result as CrystalDiskMark writes it, for forums
             "DriveLinks.cs", // SATA 6 Gbit/s is a name

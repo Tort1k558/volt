@@ -19,6 +19,7 @@ public static partial class ValueFormatter
         ["Hz"] = "Гц", ["kHz"] = "кГц", ["MHz"] = "МГц", ["GHz"] = "ГГц", ["RPM"] = "об/мин",
         ["W"] = "Вт", ["V"] = "В", ["mV"] = "мВ", ["A"] = "А", ["mWh"] = "мВт·ч", ["L/h"] = "л/ч", ["dBA"] = "дБА",
         ["ns"] = "нс", ["µs"] = "мкс", ["ms"] = "мс", ["s"] = "с", ["bit"] = "бит", ["nm"] = "нм", ["ch"] = "кан.",
+        ["GFLOPS"] = "ГФлопс", ["GPix/s"] = "Гпикс/с", ["GTri/s"] = "Гтреуг/с", ["M items/s"] = "млн элем./с", ["M iter/s"] = "млн итер./с", ["M rays/s"] = "млн лучей/с",
     };
 
     /// <summary>A unit alone; a space in front of it stays.</summary>
