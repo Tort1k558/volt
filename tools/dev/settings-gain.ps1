@@ -1,14 +1,17 @@
 # What do the settings that promise speed really bring? Each is measured several times in turn with and without it, so that a server that gets
 # faster or slower meanwhile does not decide the result. CHANGES WINDOWS: for the disposable servers of GitHub only.
-param([int]$Rounds = 4)
+param([ValidateSet('defender', 'search', 'plan', 'rest')][string]$Part = 'rest', [int]$Rounds = 4)
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This changes Windows and runs on the servers of GitHub only.' }
 $ErrorActionPreference = 'Continue'
 $os = Get-CimInstance Win32_OperatingSystem; "== $($os.Caption) $($os.BuildNumber), $([Environment]::ProcessorCount) threads, $([Math]::Round($os.TotalVisibleMemorySize / 1MB)) GB"
 function Middle($v) { $s = @($v | Sort-Object); if ($s.Count % 2) { $s[($s.Count - 1) / 2] } else { ($s[$s.Count / 2 - 1] + $s[$s.Count / 2]) / 2 } }
 function Show($name, $unit, $with, $without) { if (-not @($with).Count -or -not @($without).Count) { "${name}: not measured"; return }; '{0,-44} without {1,8:0.00}  with the setting {2,8:0.00} {3}  ({4:+0.0;-0.0} %)   [{5}] [{6}]' -f $name, (Middle $without), (Middle $with), $unit, (100 * ((Middle $with) / (Middle $without) - 1)), (($without | ForEach-Object { '{0:0.00}' -f $_ }) -join ' '), (($with | ForEach-Object { '{0:0.00}' -f $_ }) -join ' ') }
+$env:MSBUILDDISABLENODEREUSE = '1'
+function Build { $p = Start-Process dotnet "build $w\app\app.csproj -v q --nologo -p:UseSharedCompilation=false" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$w\build.txt"; if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; 'the build hangs' } }
 function Cpu($names) { [double](Get-Process -Name $names -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
 $w = 'C:\gain'; New-Item -ItemType Directory $w -Force | Out-Null
 
+if ($Part -eq 'defender') {
 Write-Host '#### Defender'
 # The servers leave whole drives out; then nothing would be measured.
 foreach ($e in @((Get-MpPreference).ExclusionPath)) { Remove-MpPreference -ExclusionPath $e -ErrorAction SilentlyContinue }
@@ -24,8 +27,8 @@ if ($s.RealTimeProtectionEnabled) {
     '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>' | Set-Content "$w\app\app.csproj"
     'System.Console.WriteLine("ok");' | Set-Content "$w\app\Main.cs"
     1..400 | ForEach-Object { "namespace A; public class C$_ { public int F(int x) { int s = 0; for (int i = 0; i < x; i++) s += i * $_; return s; } }" | Set-Content "$w\app\C$_.cs" }
-    $exe = "$w\app\bin\Debug\net10.0\app.exe"; $said = dotnet build "$w\app\app.csproj" -v q --nologo 2>&1
-    if (-not (Test-Path $exe)) { 'the test program was not built:'; $said | Select-Object -First 8 }
+    $exe = "$w\app\bin\Debug\net10.0\app.exe"; Build
+    if (-not (Test-Path $exe)) { 'the test program was not built:'; Get-Content "$w\build.txt" -TotalCount 8 }
     $small = @{ on = @(); off = @() }; $large = @{ on = @(); off = @() }; $build = @{ on = @(); off = @() }; $start = @{ on = @(); off = @() }; $cpu = @{ on = @(); off = @() }
     foreach ($r in 1..$Rounds) {
         foreach ($m in $(if ($r % 2) { 'on', 'off' } else { 'off', 'on' })) {
@@ -37,12 +40,11 @@ if ($s.RealTimeProtectionEnabled) {
             $t = Measure-Command { Copy-Item $src "$w\copy" -Recurse }; $small[$m] += $t.TotalSeconds; Remove-Item "$w\copy" -Recurse -Force
             $t = Measure-Command { Copy-Item "$w\big.bin" "$w\big2.bin" }; $large[$m] += $t.TotalSeconds; Remove-Item "$w\big2.bin" -Force
             Remove-Item "$w\app\bin", "$w\app\obj" -Recurse -Force -ErrorAction SilentlyContinue
-            $t = Measure-Command { dotnet build "$w\app\app.csproj" -v q --nologo | Out-Null }; $build[$m] += $t.TotalSeconds
+            $t = Measure-Command { Build }; $build[$m] += $t.TotalSeconds
             if (Test-Path $exe) { $t = Measure-Command { foreach ($i in 1..20) { & $exe | Out-Null } }; $start[$m] += $t.TotalSeconds }
             $cpu[$m] += (Cpu 'MsMpEng') - $c
         }
     }
-    dotnet build-server shutdown | Out-Null
     Show 'copy 1,500 small programs' 's' $small.off $small.on
     Show 'copy one file of 2 GB' 's' $large.off $large.on
     Show 'build a program of 400 files' 's' $build.off $build.on
@@ -51,6 +53,8 @@ if ($s.RealTimeProtectionEnabled) {
 }
 Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
 
+}
+if ($Part -eq 'search') {
 Write-Host '#### Search index'
 $service = Get-Service WSearch -ErrorAction SilentlyContinue
 if (-not $service) { 'there is no search service here' } else {
@@ -73,6 +77,8 @@ if (-not $service) { 'there is no search service here' } else {
     Stop-Service WSearch -Force -ErrorAction SilentlyContinue
 }
 
+}
+if ($Part -eq 'plan') {
 Write-Host '#### Power plan'
 Add-Type -TypeDefinition @'
 using System; using System.Diagnostics; using System.Threading;
@@ -92,6 +98,8 @@ powercfg /setactive $before
 Show 'long work, one thread' 's' $l.h $l.b
 Show 'short work after a rest' 'ms' $q.h $q.b
 
+}
+if ($Part -eq 'rest') {
 Write-Host '#### Telemetry service'
 $id = (Get-CimInstance Win32_Service -Filter "Name='DiagTrack'").ProcessId
 if ($id) { $p = Get-Process -Id $id; 'DiagTrack: running {0:0} min, processor {1:0.00} s, memory {2:0.0} MB private' -f ((Get-Date) - $p.StartTime).TotalMinutes, $p.CPU, ($p.PrivateMemorySize64 / 1MB); $c = $p.CPU; Start-Sleep 60; $p.Refresh(); 'nothing happens, 60 s: processor {0:0.00} s' -f ($p.CPU - $c) } else { 'DiagTrack does not run here' }
@@ -101,5 +109,6 @@ $g = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard Win32_DeviceG
 "virtualization-based security: $($g.VirtualizationBasedSecurityStatus), running: $($g.SecurityServicesRunning -join ',') (2 = memory integrity); changing it needs a restart, and the servers do not survive one"
 Write-Host '#### Hibernation'
 powercfg /hibernate on 2>&1 | Select-Object -First 2
+}
 Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue
 exit 0
