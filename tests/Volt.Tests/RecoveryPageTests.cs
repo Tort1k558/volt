@@ -45,6 +45,8 @@ public class RecoveryPageTests(ITestOutputHelper output)
             await Task.Delay(1000);
             foreach (string f in Directory.GetFiles(letter + @"\Photos")) File.Delete(f);
             await Task.Delay(1000);
+            // What is still in memory is written first: a write-protected drive cannot catch up on it.
+            using (var flush = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -Command Write-VolumeCache " + letter[..1]) { UseShellExecute = false, CreateNoWindow = true })!) flush.WaitForExit();
             // From here on nobody can write to it, neither Volt nor Windows.
             Part(select, "detach vdisk");
             string before = Hash();
@@ -57,6 +59,7 @@ public class RecoveryPageTests(ITestOutputHelper output)
             Assert.True(page.HasResult, page.Status);
             page.FilterText = "note";
             for (int i = 0; i < 200 && page.Rows.Count < 12; i++) await Task.Delay(25);
+            output.WriteLine($"TRIAL found: {page.Summary} {page.Limit} none {page.NoneFound}, there {(Directory.Exists(root + "Photos") ? Directory.GetFiles(root + "Photos").Length : -1)}");
             Assert.Equal(12, page.Rows.Count);
             page.Select(page.Rows.Take(5).Select(r => r.File!).ToList(), true);
             string chosen = page.SaveText;
