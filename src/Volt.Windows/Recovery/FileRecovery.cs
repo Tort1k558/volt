@@ -551,7 +551,10 @@ public sealed class FileRecovery : IDisposable
     }
 
     /// <summary>Saving to the searched drive could overwrite the very files that are to be saved. Files in the recycle bin still exist.</summary>
-    public bool Refuses(IReadOnlyList<LostFile> files, string target) => _part is not null ? LostPartitions.Covers(_part, target) : !_image && files.Any(f => f.Source != LostSource.RecycleBin) && SameVolume(_root, target);
+    public bool Refuses(IReadOnlyList<LostFile> files, string target) => (_part is not null || files.Any(f => f.Source != LostSource.RecycleBin)) && WritesTo(target);
+
+    /// <summary>Whether something saved there would be written to the searched drive.</summary>
+    public bool WritesTo(string target) => _part is not null ? LostPartitions.Covers(_part, target) : !_image && SameVolume(_root, target);
 
     /// <summary>Creates the file to be written; replaceable for tests.</summary>
     internal Func<string, Stream> Create { get; set; } = path => new FileStream(path, FileMode.CreateNew, FileAccess.Write);

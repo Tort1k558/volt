@@ -503,6 +503,12 @@ if (!reportOnly)
                             _main.Recovery.SelectAll();
                             await _main.Recovery.SaveAsync(recover[1]);
                             if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-folder=", StringComparison.Ordinal)) is { } inner) await _main.Recovery.ShowAsync(inner[18..]);
+                            // "--snapshot-days": the finds by day; "--snapshot-days=2026-07-18": that day opened.
+                            if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-days", StringComparison.Ordinal)) is { } day)
+                            {
+                                _main.Recovery.Order = _main.Recovery.OrderChoices.ToList().FindIndex(o => o.Key == "days");
+                                if (day.Length > 16) await _main.Recovery.ShowAsync(day[16..]);
+                            }
                             await Task.Delay(1500);
                         }
                         // "--snapshot-diskspeed=E:": a real measurement, reading only.

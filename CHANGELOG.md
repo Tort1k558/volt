@@ -3,6 +3,14 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- File recovery: the finds can be shown by day, like a photo album. Before unsaved documents are written to the drive with the deleted files, Volt asks.
+
+### Changed
+- Settings are much shorter; everything you have set stays.
+
 ## [1.0.0-beta.34] — 2027-01-01
 
 ### Added

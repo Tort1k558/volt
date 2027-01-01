@@ -41,6 +41,7 @@ var thread = new Thread(() =>
             await Do("one file more or less", () => Now(() => page.Rows[5].Selected = false), () => true);
             await Do("newest first", () => Then(() => page.Order = 2), Changed);
             await Do("only photos", () => Then(() => page.Kind = 1), Changed);
+            await Do("photos by day", () => Then(() => page.Order = 4), Changed);
             await Do("show the lost ones too", () => Then(() => page.ShowLost = true), Changed);
         }
         catch (Exception e) { Console.WriteLine(e); bad++; }
