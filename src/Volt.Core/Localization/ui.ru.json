@@ -3640,5 +3640,8 @@
   "rec.drafts.sameDrive": "Это диск, выбранный выше. Если с него нужно вернуть удалённые файлы, запись сюда может их затереть.\n\nВсё равно сохранить сюда?",
   "rec.order.days": "По дням",
   "rec.day.unknown": "Без даты",
-  "settings.alertRules": "О чём предупреждать"
+  "settings.alertRules": "О чём предупреждать",
+  "settings.problem": "Сообщить о проблеме",
+  "settings.problem.text": "Откроет в браузере форму на GitHub, версии Volt и Windows уже вписаны. Нужна учётная запись GitHub.",
+  "settings.problem.button": "Открыть форму…"
 }

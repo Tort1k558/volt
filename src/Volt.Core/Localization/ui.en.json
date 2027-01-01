@@ -3640,5 +3640,8 @@
   "rec.drafts.sameDrive": "This is the drive chosen above. If deleted files are to come back from it, saving here could overwrite them.\n\nSave here all the same?",
   "rec.order.days": "By day",
   "rec.day.unknown": "Without a date",
-  "settings.alertRules": "When Volt warns"
+  "settings.alertRules": "When Volt warns",
+  "settings.problem": "Report a problem",
+  "settings.problem.text": "Opens a form on GitHub in the browser, with the versions of Volt and Windows filled in. You need an account there.",
+  "settings.problem.button": "Open the form…"
 }

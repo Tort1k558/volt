@@ -39,7 +39,9 @@ jobs:
           $pattern = "(?s)## \[$([regex]::Escape($version))\].*?(?=\r?\n## \[|\r?\n\[|$)"
           $section = [regex]::Match($text, $pattern).Value
           if (-not $section) { $section = "See CHANGELOG.md" }
-          Set-Content release-notes.md $section
+          # Somebody who comes here for the first time sees four files. No list marks: Volt shows the points of the notes before an update.
+          $which = "**Download ``Volt-$version-win-x64.zip``**, unzip it and run ``Volt.exe``. Windows may warn about an unknown publisher: the releases are not signed yet. (``volt-cli`` is for the terminal, the ``.sha256`` files are checksums.)`n`n**Скачайте ``Volt-$version-win-x64.zip``**, распакуйте и запустите ``Volt.exe``. Windows может предупредить о неизвестном издателе: выпуски пока не подписаны. (``volt-cli`` — для терминала, файлы ``.sha256`` — контрольные суммы.)`n`n"
+          Set-Content release-notes.md ($which + $section)
 
       - name: Create GitHub release
         env:

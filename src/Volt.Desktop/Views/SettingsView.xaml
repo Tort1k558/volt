@@ -159,6 +159,9 @@
                     <Button Content="{i:T settings.licenses}" Command="{Binding OpenLicensesCommand}"/>
                 </WrapPanel>
             </c:SettingRow>
+            <c:SettingRow Glyph="&#xED15;" Title="{i:T settings.problem}" Description="{i:T settings.problem.text}">
+                <Button Content="{i:T settings.problem.button}" Command="{Binding ReportProblemCommand}"/>
+            </c:SettingRow>
             <ContentControl Content="{Binding Update}" Focusable="False"/>
             <c:SettingRow Glyph="&#xE895;" Title="{i:T update.auto}" Description="{i:T update.note}">
                 <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Update.Auto}" AutomationProperties.Name="{i:T update.auto}"/>
