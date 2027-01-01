@@ -17,12 +17,16 @@ public sealed class StressOptions
     public double TemperatureLimit { get; init; } = 95;
     /// <summary>The test ends when a temperature that was known is missing for this long.</summary>
     public TimeSpan SensorSilence { get; init; } = Volt.Core.Sampling.TemperatureGuard.Silence;
+    /// <summary>And when it has not changed for this long.</summary>
+    public TimeSpan SensorStuck { get; init; } = Volt.Core.Sampling.TemperatureGuard.Stuck;
     public int Threads { get; init; } = Environment.ProcessorCount;
     /// <summary>
     /// Only one core works at a time and therefore boosts to its highest clock. Too low a voltage shows here first; under
     /// full load all cores run slower and may pass.
     /// </summary>
     public bool OneCoreAtATime { get; init; }
+    /// <summary>All processors rest and load together in the rhythm of <see cref="Volt.Core.Sampling.LoadRhythm"/>.</summary>
+    public bool Jumps { get; init; }
     /// <summary>Time per core before the next one; null = fitted to the duration.</summary>
     public TimeSpan? CoreTime { get; init; }
 }
@@ -40,6 +44,8 @@ public sealed class StressStatus
     public long MemoryBytesTested { get; init; }
     public long MemoryBytesAllocated { get; init; }
     public int Errors { get; init; }
+    /// <summary>Those of them that were wrong data in memory; the others are wrong results of the processor.</summary>
+    public int MemoryErrors { get; init; }
     public bool Running { get; init; }
     public StressStopReason StopReason { get; init; }
     public double? Temperature { get; init; }
@@ -75,7 +81,7 @@ public sealed class StressTest : IDisposable
     private readonly Volt.Core.Sampling.AwakeClock _clock = new();
     private Thread? _watchdog;
     private long _cpuChunks, _memoryPasses, _memoryBytes;
-    private int _errorCount;
+    private int _errorCount, _memoryErrors;
     private volatile StressStopReason _stopReason;
     private double? _lastTemperature;
     private ulong[] _intReference = [];
@@ -204,6 +210,7 @@ public sealed class StressTest : IDisposable
         {
             while (!token.IsCancellationRequested)
             {
+                if (_options.Jumps) { Volt.Core.Sampling.LoadRhythm.Wait(token); if (token.IsCancellationRequested) break; }
                 // Every thread sits on one processor, so that an error has an address, and moves on after a while, so that
                 // no processor is left to the memory threads for the whole test.
                 // A turn ends by its own clock and never without a check: on a busy PC no core is skipped.
@@ -319,12 +326,13 @@ public sealed class StressTest : IDisposable
             if (core >= 0) _failedCores.Add(core);
         }
         Interlocked.Increment(ref _errorCount);
+        if (worker.StartsWith("RAM", StringComparison.Ordinal)) Interlocked.Increment(ref _memoryErrors);
         if (_options.StopOnError) RequestStop(StressStopReason.Error);
     }
 
     private void Watchdog(CancellationToken token)
     {
-        var guard = new Volt.Core.Sampling.TemperatureGuard(_options.TemperatureLimit, _options.SensorSilence);
+        var guard = new Volt.Core.Sampling.TemperatureGuard(_options.TemperatureLimit, _options.SensorSilence, _options.SensorStuck);
         while (!token.WaitHandle.WaitOne(500))
         {
             if (_clock.Elapsed >= _options.Duration)
@@ -373,7 +381,7 @@ public sealed class StressTest : IDisposable
         List<int> failed;
         int covered;
         lock (_errorLock) { recent = _errors.TakeLast(20).ToList(); failed = [.. _failedCores]; covered = _checkedCores.Count; }
-        double asked = _clock.Elapsed.TotalSeconds * Math.Max(1, _threads.Count), got = (_clock.IsRunning ? ProcessorTime() - _processorTime : _processorUsed).TotalSeconds;
+        double asked = _clock.Elapsed.TotalSeconds * Math.Max(1, _threads.Count) * (_options.Jumps ? Volt.Core.Sampling.LoadRhythm.Share : 1), got = (_clock.IsRunning ? ProcessorTime() - _processorTime : _processorUsed).TotalSeconds;
         return new StressStatus
         {
             Elapsed = _clock.Elapsed,
@@ -382,6 +390,7 @@ public sealed class StressTest : IDisposable
             MemoryBytesTested = Interlocked.Read(ref _memoryBytes),
             MemoryBytesAllocated = (long)_blocks.Count * MemoryBlockBytes,
             Errors = _errorCount,
+            MemoryErrors = _memoryErrors,
             Running = _clock.IsRunning,
             StopReason = _stopReason,
             Temperature = _lastTemperature,
@@ -393,6 +402,9 @@ public sealed class StressTest : IDisposable
             Share = asked < 1 ? 1 : Math.Clamp(got / asked, 0, 1),
         };
     }
+
+    /// <summary>Tested memory, so that a test can damage it on purpose.</summary>
+    internal IReadOnlyList<(IntPtr Ptr, long Bytes)> Blocks { get { unsafe { return _blocks.Select(b => ((IntPtr)b.Pointer, (long)b.Length)).ToList(); } } }
 
     /// <summary>Test hook: makes the next comparison fail, to prove that errors are detected and stop the test.</summary>
     internal void InjectReferenceFault() => _intReference[0] ^= 1;
