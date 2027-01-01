@@ -28,7 +28,9 @@ public partial class App : Application
     private static async Task PressAllAsync(Window window, MainViewModel main, AppServices services, string file)
     {
         string[] keys = [.. Volt.Core.Localization.Localizer.Load("en").Keys.Where(k => k.StartsWith("health.", StringComparison.Ordinal) && k.EndsWith(".title", StringComparison.Ordinal)).Select(k => k[7..^6]).Order(StringComparer.Ordinal)];
-        foreach (string key in keys)
+        // What the page is asking for itself at this moment would come on top of the made-up findings.
+        while (main.Health.Busy) await Task.Delay(200);
+        foreach (string key in keys.Where(k => k != "crash.none"))
         {
             var item = new Volt.Windows.Inventory.HealthItem("system", key, Volt.Windows.Inventory.HealthLevel.Warning, "1", "2", "3", "4", "5");
             if (HealthAction.Of(item) is not { } action) continue;

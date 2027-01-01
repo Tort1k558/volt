@@ -77,10 +77,6 @@
                     <StackPanel>
                         <TextBlock Text="{Binding StatusTitle}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
                         <WrapPanel>
-                            <Button Style="{StaticResource Chip}" Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}"
-                                    Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T overview.access.title}">
-                                <TextBlock TextWrapping="Wrap"><Run Text="{i:T overview.access.title}"/><Run Text="  ·  "/><Run Text="{Binding AccessAction, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
-                            </Button>
                             <ItemsControl ItemsSource="{Binding Attention}" Focusable="False">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
@@ -91,6 +87,10 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <Button Style="{StaticResource Chip}" Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}"
+                                    Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}" AutomationProperties.Name="{i:T overview.access.title}">
+                                <TextBlock TextWrapping="Wrap"><Run Text="{i:T overview.access.title}"/><Run Text="  ·  "/><Run Text="{Binding AccessAction, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
+                            </Button>
                             <Button VerticalAlignment="Bottom" Content="{Binding AllChecksText}" Command="{Binding OpenHealthCommand}" Style="{StaticResource Chip}"/>
                         </WrapPanel>
                         <TextBlock Text="{Binding Unchecked}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding Unchecked, Converter={StaticResource Visible}}"/>

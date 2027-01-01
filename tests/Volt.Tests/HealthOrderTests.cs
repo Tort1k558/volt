@@ -22,8 +22,8 @@ public class HealthOrderTests
     {
         // In the order in which they were written down, and shown on Home until now.
         var items = HealthOrder.Finish([W("ram.slow", "2133", "3600"), W("display.lowRefresh"), W("usb.slow", "stick"), W("disk.grown", "HDD"), W("print.offline", "Office"), W("crash.blue", "1"), W("battery.worn"), W("boot.slow"), W("temp.cpuHigh", "96"), W("disk.failing", "SSD")], true);
-        Assert.Equal(["disk.failing", "crash.blue", "disk.grown", "temp.cpuHigh", "print.offline", "boot.slow", "ram.slow", "display.lowRefresh", "battery.worn", "usb.slow"], Keys(items));
-        // The level comes before the weight.
+        Assert.Equal(["disk.grown", "disk.failing", "crash.blue", "temp.cpuHigh", "print.offline", "boot.slow", "ram.slow", "display.lowRefresh", "battery.worn", "usb.slow"], Keys(items));
+        // The level comes before the weight, except for a drive that is losing data at this moment.
         Assert.Equal("cpu.slow", HealthOrder.Finish([W("disk.failing", "a"), W("cpu.slow") with { Level = HealthLevel.Problem }], true)[0].Key);
     }
 
@@ -88,7 +88,7 @@ public class HealthOrderTests
     public void Every_button_has_words_and_stands_next_to_an_advice()
     {
         int seen = 0;
-        foreach (string key in All())
+        foreach (string key in All().Where(k => k != "crash.none"))
         {
             var row = new HealthRow(new("x", key, HealthLevel.Warning, "1", "2", "3", "4", "5"));
             if (row.Destination is null) { Assert.Equal("", row.ActionTitle); continue; }

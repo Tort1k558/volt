@@ -12,7 +12,7 @@ public static class HealthOrder
     /// </summary>
     private static readonly string[] Weight =
     [
-        "disk.failing", "crash.blue", "crash.stops", "gpudriver.none", "disk.grown", "disk.logged", "disk.errors", "disk.retried",
+        "disk.failing", "disk.grown", "crash.blue", "crash.stops", "gpudriver.none", "disk.logged", "disk.errors", "disk.retried",
         "temp.cpu", "temp.gpu", "temp.disk", "cpu.slow", "kernel.", "memory.", "pagefile.off", "ram.aboveCrashes", "crash.gpu", "gpu.lost.crash",
         "update.space", "disk.lowSpace", "readonly.device", "usb.size", "battery.weak", "disk.cable", "devices.problems", "update.", "crash.program",
         "readonly.", "usb.flapping", "print.", "power.saver", "boot.slow", "ram.slow", "ram.sameChannel", "pcie.narrow", "shutdown.", "boot.firmware",
@@ -25,11 +25,12 @@ public static class HealthOrder
     ];
 
     internal static int WeightOf(string key) => Array.FindIndex(Weight, w => key.StartsWith(w, StringComparison.Ordinal)) is >= 0 and var at ? at : int.MaxValue;
-    private static int LevelOf(HealthLevel l) => l switch { HealthLevel.Problem => 0, HealthLevel.Warning => 1, HealthLevel.NotChecked => 2, HealthLevel.Info => 3, _ => 4 };
+    /// <summary>A drive that gets worse costs data while one reads about anything else.</summary>
+    private static int LevelOf(HealthItem i) => i.Key == "disk.grown" ? 0 : i.Level switch { HealthLevel.Problem => 0, HealthLevel.Warning => 1, HealthLevel.NotChecked => 2, HealthLevel.Info => 3, _ => 4 };
 
     /// <param name="elevated">Whether Volt has administrator rights.</param>
     public static List<HealthItem> Finish(IEnumerable<HealthItem> found, bool elevated) =>
-        Relate(Merge(found, elevated).OrderBy(i => LevelOf(i.Level)).ThenBy(i => WeightOf(i.Key)).ToList());
+        Relate(Merge(found, elevated).OrderBy(LevelOf).ThenBy(i => WeightOf(i.Key)).ToList());
 
     /// <summary>What four checks said one after the other, each with words of its own: "needs administrator rights".</summary>
     private static readonly (string Key, string Check)[] ForAdministrators = [("temp.unavailable", "heat"), ("disk.noCounters", "drives"), ("boot.needsAdmin", "boot"), ("awake.needsAdmin", "awake")];

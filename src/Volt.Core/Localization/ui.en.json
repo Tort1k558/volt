@@ -3469,7 +3469,7 @@
   "health.access.admin.advice": "Restart Volt as administrator and check again.",
   "health.temp.unavailable.advice": "Volt shows where to get the driver. Everything else works without it.",
   "health.temp.gpuHigh.advice": "Clean out the dust and check that the fans of the card turn. On a card that is some years old, fresh thermal paste helps.",
-  "health.related": "May have the same cause: {0}",
+  "health.related": "May belong together with: {0}",
   "health.open.sensors": "How to turn them on",
   "health.open.power": "Power settings",
   "health.open.plan": "Power options",
@@ -3483,5 +3483,8 @@
   "disk.problem.retried": "Windows had to ask it again {0} times, last on {1}.",
   "home.partly": "Nothing wrong in what was checked",
   "home.notChecked": "Not checked: {0}.",
-  "home.more": "{0} more in all checks  ›"
+  "home.more": "{0} more in all checks  ›",
+  "health.gpu.lost.crash.advice": "\"Graphics card\" shows what was set. Choose milder values.",
+  "health.gpu.lost.update.advice": "\"Graphics card\" shows what was set before.",
+  "health.gpu.lost.unknown.advice": "\"Graphics card\" shows what was set before."
 }
