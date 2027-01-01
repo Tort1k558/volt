@@ -51,7 +51,8 @@ int main(int argc, char** argv)
     }
     if (!strcmp(how, "end"))
     {
-        // As somebody does who closes a window that no longer answers.
+        // As somebody does who closes a window that no longer answers: Windows has put a pale copy in its place.
+        HWND pale = FindWindowW(L"Ghost", nullptr); if (pale) { printf("pale copy closed\n"); PostMessageW(pale, WM_SYSCOMMAND, SC_CLOSE, 0); Sleep(25000); }
         HWND w = FindWindowW(L"hang", nullptr); typedef BOOL(WINAPI * End)(HWND, BOOL, BOOL);
         auto end = (End)GetProcAddress(GetModuleHandleW(L"user32.dll"), "EndTask");
         printf("window %d, ended %d\n", w != nullptr, w && end ? end(w, FALSE, TRUE) : -1);

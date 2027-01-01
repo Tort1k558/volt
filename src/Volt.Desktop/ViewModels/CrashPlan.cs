@@ -54,9 +54,9 @@ public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnly
 {
     public string Title => Loc.T($"inv.suspect.{Suspect.Id}");
     /// <summary>For these the log knows no culprit, and none is claimed.</summary>
-    private bool Open => Suspect.Id is "off" or "freeze";
-    public string Label => Loc.T(Open ? "inv.open" : Main ? "inv.main" : "inv.also");
-    public string Kind => Main && !Open ? "bad" : "warn";
+    private bool Open => Suspect.Id is "off" or "freeze" or "process";
+    public string Label => Loc.T(Open ? "inv.open" : Main && Suspect.Weak ? "inv.first" : Main ? "inv.main" : "inv.also");
+    public string Kind => Main && !Open && !Suspect.Weak ? "bad" : "warn";
     public string Glyph => Suspect.Id switch
     {
         "memory" => "\uE964", "driver" => "\uE90F", "storage" => "\uEDA2", "gpu" or "monitor" => "\uE7F4", "cpu" => "\uE950", _ => "\uE945",

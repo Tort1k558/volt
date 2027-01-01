@@ -91,10 +91,10 @@ public static class PcReport
         content.Happened.Add(crashes);
 
         // Program crashes.
-        var (groups, appsSince) = await Task.Run(() => (AppCrashes.Group(AppCrashes.Read(30)), AppCrashes.Since(30)));
+        var (groups, appsSince) = await Task.Run(() => (AppCrashes.Group(AppCrashes.Read(30).Concat(AppCrashes.Starts(30))), AppCrashes.Since(30)));
         var apps = new InfoSection(CrashesViewModel.TitleOf(appsSince).TrimEnd(':'), "");
         foreach (var g in groups.Take(15))
-            apps.Add(Loc.F("appcrash.row", g.App, g.Module, g.Count), Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + CrashesViewModel.MeaningOf(g));
+            apps.Add(CrashesViewModel.RowOf(g, g.App), Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + CrashesViewModel.MeaningOf(g));
         content.Happened.Add(apps);
 
         // Every check, also those that found nothing.
