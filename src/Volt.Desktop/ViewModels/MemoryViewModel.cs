@@ -143,7 +143,7 @@ public sealed class MemoryViewModel : PageViewModel
     private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(AnswerDetail), nameof(Steps), nameof(HasErrors), nameof(Conclusion), nameof(Trials), nameof(HasTrials) }) Raise(p); }
 
     /// <summary>A made-up failure for design checks.</summary>
-    public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); RaiseAnswer(); }
+    public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); _trials = [new(DateTime.UtcNow.AddHours(-3), 14, 32, 3600, ["DIMM_A2", "DIMM_B2"], 32L << 30), new(DateTime.UtcNow, 0, 9, 0, [], 0, Cut: true)]; RaiseAnswer(); }
     /// <param name="cured">The same modules, slower and without errors.</param>
     public void ShowExample(bool cured = false)
     {
