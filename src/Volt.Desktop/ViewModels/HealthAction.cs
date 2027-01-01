@@ -20,7 +20,7 @@ public sealed record HealthAction(string TitleKey, string Target)
         "temp.unavailable" => new("health.open.sensors", "access"),
         "disk.lowSpace" or "update.space" => Page("nav.space"),
         "usb.size" or "link.rest" => Page("nav.diskspeed"),
-        "disk.failing" or "disk.grown" or "disk.errors" or "disk.cable" or "disk.settled" => Page("nav.disks"),
+        "disk.failing" or "disk.grown" or "disk.errors" or "disk.cable" or "disk.settled" or "disk.silent" => Page("nav.disks"),
         "devices.problems" or "gpudriver.none" or "gpudriver.old" or "update.driver" or "kernel.driver" => Page("nav.drivers"),
         "ram.slow" or "ram.above" or "ram.aboveCrashes" => Page("nav.memory"),
         "boot.slow" => new("opt.tab.startup", "startup"),

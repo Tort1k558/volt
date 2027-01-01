@@ -3511,5 +3511,11 @@
   "health.temp.cpuHigh.detail": "At least a minute of the last five. This line goes away by itself when it has cooled down.",
   "health.temp.gpuHigh.detail": "At least a minute of the last five. This line goes away by itself when it has cooled down.",
   "health.temp.diskHigh.detail": "At least a minute of the last five. This line goes away by itself when it has cooled down.",
-  "health.temp.diskLimit.detail": "At least a minute of the last five. This line goes away by itself when it has cooled down."
+  "health.temp.diskLimit.detail": "At least a minute of the last five. This line goes away by itself when it has cooled down.",
+  "health.check.space": "free space",
+  "health.check.disklog": "drive errors in the Windows log",
+  "health.disk.silent.title": "{0} no longer tells its error counters",
+  "health.disk.silent.detail": "It did at {1}, and what it told then still counts here. Windows may only have been busy, but drives do this before they fail as well.",
+  "health.disk.silent.advice": "Check again. If it stays so, copy what matters from this drive.",
+  "disk.old": "The drive no longer tells a part of these values. They are from {0}."
 }

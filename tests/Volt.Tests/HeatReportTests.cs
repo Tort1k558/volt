@@ -84,7 +84,7 @@ public class HeatReportTests
     public void A_drive_without_a_verdict_is_named_instead_of_left_out()
     {
         var items = new List<HealthItem>();
-        HealthCheck.Storage(items, [new DiskDetail { Model = "Good", Health = "healthy", ReliabilityAvailable = true }, new DiskDetail { Model = "Mute", Health = "unknown" }], "C:", 200L << 30, 500L << 30);
+        HealthCheck.Storage(items, [new DiskDetail { Model = "Good", Health = "healthy", ReliabilityAvailable = true }, new DiskDetail { Model = "Mute", Health = "unknown" }]);
         Assert.Equal((HealthLevel.NotChecked, "Mute"), items.Single(i => i.Key == "disk.unknown") is var u ? (u.Level, u.Args[0]) : default);
         Assert.DoesNotContain(items, i => i.Key == "disk.healthy");
     }
@@ -93,10 +93,10 @@ public class HeatReportTests
     public void Without_error_counters_the_check_says_so()
     {
         var items = new List<HealthItem>();
-        HealthCheck.Storage(items, [new DiskDetail { Model = "Good", Health = "healthy" }], "C:", 200L << 30, 500L << 30);
+        HealthCheck.Storage(items, [new DiskDetail { Model = "Good", Health = "healthy" }]);
         Assert.Contains(items, i => i is { Key: "disk.noCounters", Level: HealthLevel.NotChecked });
         items.Clear();
-        HealthCheck.Storage(items, [], "C:", 200L << 30, 500L << 30);
+        HealthCheck.Storage(items, []);
         Assert.Contains(items, i => i is { Key: "disk.none", Level: HealthLevel.NotChecked });
     }
 }

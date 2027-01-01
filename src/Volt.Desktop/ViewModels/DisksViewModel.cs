@@ -91,7 +91,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     public string Act => OnlyWindows || Verdict.Act.Length == 0 ? "" : Loc.F("disk.act." + Verdict.Act, d.Trend?.SinceUtc.ToLocalTime().ToString("d", C) ?? "");
     public bool HasAct => Act.Length > 0;
     /// <summary>Nothing speaks against the drive, but its own counters were not read: no reason for a green tick.</summary>
-    private bool OnlyWindows => Verdict.Level == HealthLevel.Ok && !d.CountersRead;
+    private bool OnlyWindows => Verdict.Level == HealthLevel.Ok && (!d.CountersRead || d.ToldAt is not null);
     public string HealthSymbol => OnlyWindows ? "?" : Verdict.Settled ? "✓" : Verdict.Level switch { HealthLevel.Problem => "⛔", HealthLevel.Warning => "⚠", HealthLevel.Ok => "✓", _ => "?" };
     public List<InfoRow> Rows
     {
@@ -154,7 +154,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
         }
     }
     public bool HasProblems => Problems.Count > 0;
-    public string NoDetails => d.CountersRead || !elevated ? "" : Loc.T("disk.noDetails");
+    public string NoDetails => d.ToldAt is { } told ? Loc.F("disk.old", told.ToLocalTime().ToString("g", C)) : d.CountersRead || !elevated ? "" : Loc.T("disk.noDetails");
 }
 
 /// <summary>What keeps one drive busy, in words.</summary>

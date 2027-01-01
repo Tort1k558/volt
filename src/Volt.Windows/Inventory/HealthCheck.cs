@@ -36,10 +36,10 @@ public static class HealthCheck
     public static string[] NamesIn(string argument) => argument.StartsWith("check:", StringComparison.Ordinal) ? argument[6..].Split(',') : [];
 
     public static List<HealthItem> Run(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null, IEnumerable<HealthItem>? extra = null) =>
-        HealthOrder.Finish(Ask(snapshot, drivers, disks).Concat(extra ?? []), Interop.ProcessInfo.IsElevated());
+        HealthOrder.Finish(Ask(snapshot, drivers, disks).Items.Concat(extra ?? []), Interop.ProcessInfo.IsElevated());
 
     /// <summary>The answers as they come, for somebody who adds more before <see cref="HealthOrder"/> makes one list of them.</summary>
-    public static List<HealthItem> Ask(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null)
+    public static HealthRound Ask(ConfigSnapshot snapshot, IReadOnlyList<DriverEntry>? drivers = null, IReadOnlyList<DiskDetail>? disks = null)
     {
         // Two dozen questions that have nothing to do with each other: they are asked together and answered in the order written here.
         var steps = new List<Step>();
@@ -49,17 +49,7 @@ public static class HealthCheck
         Try("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)));
         Try("graphics", "graphics", items => Graphics(items));
         Try("power", "power", items => Power(snapshot, items));
-        Try("drives", "storage", items =>
-        {
-            string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
-            var drive = new DriveInfo(system);
-            disks ??= DiskDetails.Read();
-            Storage(items, disks, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
-            Links(items, disks);
-            RoundSize(items, disks);
-            if (Volt.Windows.Inventory.DiskErrors.ReadRetries(30) is { Count: >= Volt.Windows.Inventory.DiskErrors.ManyRetries } retries) Retried(items, Volt.Windows.Inventory.DiskErrors.Retried(retries, Volt.Windows.Inventory.DiskErrors.Seen(), Volt.Windows.Inventory.DiskErrors.Now(disks)), disks);
-            if (Volt.Windows.Inventory.DiskErrors.Read(DiskErrorDays) is { Count: > 0 } errors) Logged(items, Volt.Windows.Inventory.DiskErrors.OfConnected(errors, Volt.Windows.Inventory.DiskErrors.Seen(), Volt.Windows.Inventory.DiskErrors.Now(disks)), disks);
-        });
+        steps.AddRange(DriveSteps(() => disks ?? DiskDetails.Read()));
         Try("readonly", "storage", items => Protected(items, WriteProtection.Read()));
         Try("usb", "devices", items => Restless(items, UsbWatch.Current?.Flapping() ?? [], UsbWatch.Current?.SinceUtc ?? DateTime.UtcNow, UsbWatch.Latest()));
         Try("usb", "storage", items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)));
@@ -87,23 +77,77 @@ public static class HealthCheck
         foreach (var more in ExtraChecks) Try("features", "graphics", items => items.AddRange(more()));
         Try("cards", "graphics", items => GpuDriverAge(snapshot, items));
         Try("display", "graphics", items => DisplayRefresh(Displays.Read(), items));
-        var all = AskAll(steps);
+        var all = AskRound(steps);
         // Alone, because the others would slow it down. From the battery a laptop may save as much as it likes.
-        if (snapshot.Conditions.OnAcPower != false) all.AddRange(AskAll([new("pace", "power", items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()))], LastTimes));
+        if (snapshot.Conditions.OnAcPower != false) all.With(AskRound([new("pace", "power", items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()))], LastTimes));
         return all;
     }
 
-    private static List<HealthItem> Answer(Step step)
+    /// <summary>
+    /// Three checks instead of one: free space and what Windows has written down need no answer of the drives, and were missing together
+    /// with everything else when one of them hung.
+    /// </summary>
+    /// <param name="read">Asks the drives themselves.</param>
+    internal static List<Step> DriveSteps(Func<List<DiskDetail>> read, TimeSpan? wait = null)
     {
-        var found = new List<HealthItem>();
-        try { step.Ask(found); } catch (Exception) { found.Add(new(step.Area, "failed", HealthLevel.NotChecked, Named(step.Name))); }
-        return found;
+        var listed = new TaskCompletionSource<List<DiskDetail>?>();
+        return
+        [
+            new("space", "storage", items =>
+            {
+                string system = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+                var drive = new DriveInfo(system);
+                Space(items, system.TrimEnd('\\'), drive.AvailableFreeSpace, drive.TotalSize);
+            }),
+            new("drives", "storage", items =>
+            {
+                List<DiskDetail>? disks = null;
+                try { disks = read(); } finally { listed.TrySetResult(disks); }
+                Storage(items, disks);
+                Links(items, disks);
+                RoundSize(items, disks);
+            }),
+            new("disklog", "storage", items =>
+            {
+                var retries = DiskErrors.ReadRetries(30, strict: true);
+                var errors = DiskErrors.Read(DiskErrorDays, strict: true);
+                if (retries.Count < DiskErrors.ManyRetries && errors.Count == 0) return;
+                // The drives themselves know their letters. When they do not answer, the notes of Windows have to do.
+                var disks = !Hangs("drives") && listed.Task.Wait(wait ?? TimeSpan.FromSeconds(10)) ? listed.Task.Result : null;
+                var seen = DiskErrors.Seen();
+                var connected = disks is null ? DiskErrors.Connected(seen, DiskErrors.Present()) : DiskErrors.Now(disks);
+                if (retries.Count >= DiskErrors.ManyRetries) Retried(items, DiskErrors.Retried(retries, seen, connected), disks);
+                Logged(items, DiskErrors.OfConnected(errors, seen, connected), disks);
+            }),
+        ];
     }
 
-    /// <summary>A hard disk that sleeps may need fifteen seconds, and Windows soon after a start nearly thirty. Whoever takes longer hangs.</summary>
+    /// <summary>
+    /// A check that ends with an error has still found what it found before that, and its earlier warnings are not taken back by an
+    /// error: a dying drive may just as well throw as hang.
+    /// </summary>
+    private static List<HealthItem> Answer(Step step, (System.Reflection.MethodInfo, int) key)
+    {
+        var found = new List<HealthItem>();
+        try { step.Ask(found); return Known[key] = found; }
+        catch (Exception)
+        {
+            found = [.. Warned(key).Where(k => !found.Exists(f => SameMatter(f, k))), .. found];
+            Known[key] = found;
+            return [.. found, new(step.Area, "failed", HealthLevel.NotChecked, Named(step.Name))];
+        }
+    }
+
+    private static IEnumerable<HealthItem> Warned((System.Reflection.MethodInfo, int) key) => Known.TryGetValue(key, out var known) ? known.Where(k => k.Level is HealthLevel.Warning or HealthLevel.Problem) : [];
+    /// <summary>"Errors" that have become "may fail" are one matter; the health of a drive and its connection are two.</summary>
+    private static bool SameMatter(HealthItem a, HealthItem b) => a.Subject.Length > 0 && b.Subject.Length > 0 ? a.Subject == b.Subject && a.Key.Split('.')[0] == b.Key.Split('.')[0]
+        : a.Key == b.Key && a.Args.FirstOrDefault() == b.Args.FirstOrDefault();
+
+    /// <summary>A hard disk that sleeps may need fifteen seconds, and Windows soon after a start nearly thirty. Whoever takes longer hangs, or comes later.</summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(35);
     /// <summary>Checks that have not come back. They are not asked once more, or every look would leave another thread behind.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.MethodInfo, int), Task> Hanging = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.MethodInfo, int), (string Name, Task<List<HealthItem>> Work)> Hanging = new();
+    private static bool Hangs(string name) => Hanging.Values.Any(h => h.Name == name && !h.Work.IsCompleted);
 
     /// <summary>
     /// What each check has answered last. A drive that fails is the very one that stops answering, and its finding must not disappear
@@ -111,35 +155,42 @@ public static class HealthCheck
     /// </summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.MethodInfo, int), List<HealthItem>> Known = new();
 
-    /// <summary>Six at a time. One that hangs, on a drive or a driver that does not answer, is left out and said so; before, all others waited for it forever.</summary>
-    internal static List<HealthItem> AskAll(IReadOnlyList<Step> steps, IReadOnlyList<(string Name, double Seconds)>? before = null, TimeSpan? patience = null)
+    internal static List<HealthItem> AskAll(IReadOnlyList<Step> steps, IReadOnlyList<(string Name, double Seconds)>? before = null, TimeSpan? patience = null) => AskRound(steps, before, patience).Items;
+
+    /// <summary>Six at a time. One that hangs, on a drive or a driver that does not answer, is left out and said so; its answer is taken when it comes.</summary>
+    internal static HealthRound AskRound(IReadOnlyList<Step> steps, IReadOnlyList<(string Name, double Seconds)>? before = null, TimeSpan? patience = null)
     {
         using var places = new SemaphoreSlim(6);
         var times = new double[steps.Count];
-        async Task<List<HealthItem>> One(int i)
+        var round = new HealthRound(steps.Count);
+        async Task One(int i)
         {
             var step = steps[i];
             var key = (step.Ask.Method, i);
-            List<HealthItem> Late() => [.. Known.TryGetValue(key, out var known) ? known.Where(k => k.Level is HealthLevel.Warning or HealthLevel.Problem) : [], new(step.Area, "late", HealthLevel.NotChecked, Named(step.Name))];
+            void Later(Task<List<HealthItem>> work)
+            {
+                round.Set(i, [.. Warned(key), new(step.Area, "late", HealthLevel.NotChecked, Named(step.Name))]);
+                _ = work.ContinueWith(w => round.Arrive(i, w.Result), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            }
             await places.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (Hanging.TryGetValue(key, out var old) && !old.IsCompleted) return Late();
+                if (Hanging.TryGetValue(key, out var old) && !old.Work.IsCompleted) { Later(old.Work); return; }
                 Hanging.TryRemove(key, out _);
                 long begin = System.Diagnostics.Stopwatch.GetTimestamp();
                 // A thread of its own: a hanging one must not take one away from the rest of Volt.
-                var work = Task.Factory.StartNew(() => Known[key] = Answer(step), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                var work = Task.Factory.StartNew(() => Answer(step, key), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                 bool answered = await Task.WhenAny(work, Task.Delay(patience ?? Patience)).ConfigureAwait(false) == work;
                 times[i] = System.Diagnostics.Stopwatch.GetElapsedTime(begin).TotalSeconds;
-                if (answered) return await work.ConfigureAwait(false);
-                Hanging[key] = work;
-                return Late();
+                if (answered) { round.Set(i, await work.ConfigureAwait(false)); return; }
+                Hanging[key] = (step.Name, work);
+                Later(work);
             }
             finally { places.Release(); }
         }
-        var answers = Task.WhenAll(Enumerable.Range(0, steps.Count).Select(One)).GetAwaiter().GetResult();
+        Task.WhenAll(Enumerable.Range(0, steps.Count).Select(One)).GetAwaiter().GetResult();
         LastTimes = [.. before ?? [], .. steps.Select((s, i) => (s.Name, times[i]))];
-        return answers.SelectMany(a => a).ToList();
+        return round;
     }
 
     /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
@@ -166,7 +217,7 @@ public static class HealthCheck
         var verdict = DiskVerdict.Of(d);
         string key = verdict.Level switch
         {
-            HealthLevel.Problem => "disk.failing", HealthLevel.Warning => WordFor(verdict), HealthLevel.Ok => d.CountersRead ? "disk.good" : "disk.noCounters", _ => "disk.unknown",
+            HealthLevel.Problem => "disk.failing", HealthLevel.Warning => WordFor(verdict), HealthLevel.Ok => d.CountersRead && d.ToldAt is null ? "disk.good" : "disk.noCounters", _ => "disk.unknown",
         };
         return new("storage", key, key == "disk.noCounters" ? HealthLevel.NotChecked : verdict.Settled ? HealthLevel.Info : verdict.Level, d.Model) { Reasons = verdict.Reasons, Subject = $"disk:{d.DiskNumber}" };
     }
@@ -295,26 +346,33 @@ public static class HealthCheck
     {
         // Once may have been a loss of power or a cable.
         foreach (var e in errors.Where(e => e.Count >= 2))
-            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), e.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), e.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) { Subject = SubjectOf(e.Number) });
     }
 
     /// <summary>Equal drives are told apart by their letters, or by their number when they have none.</summary>
     internal static string NameOf(DiskDetail d, IReadOnlyList<DiskDetail> all) => all.Count(o => o.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)) < 2 ? d.Model
         : $"{d.Model} ({(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : $"#{d.DiskNumber}")})";
-    private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
+    private static string SubjectOf(int disk) => disk < 0 ? "" : $"disk:{disk}";
+    private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => disks is null && f is { Unsure: false, Alike: > 1 } ? $"{f.Model} (#{f.Number})" : f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
 
-    internal static void Storage(List<HealthItem> items, IReadOnlyList<DiskDetail> disks, string system, long freeBytes, long totalBytes)
+    internal static void Space(List<HealthItem> items, string system, long freeBytes, long totalBytes)
     {
         string free = $"{freeBytes / (1024.0 * 1024 * 1024):0.#} GB";
         items.Add(LowSpace(freeBytes, totalBytes)
             ? new("storage", "disk.lowSpace", HealthLevel.Warning, system, free, $"{100.0 * freeBytes / totalBytes:0}")
             : new("storage", "disk.space", SpaceLevel(freeBytes, totalBytes) == 1 ? HealthLevel.Info : HealthLevel.Ok, system, free));
+    }
+
+    internal static void Storage(List<HealthItem> items, IReadOnlyList<DiskDetail> disks)
+    {
         int fine = 0;
         foreach (var d in disks)
         {
             var verdict = DiskVerdict.Of(d);
-            if (verdict.Level == HealthLevel.Ok) fine++;
-            else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : WordFor(verdict), verdict.Settled ? HealthLevel.Info : verdict.Level, NameOf(d, disks)) { Reasons = verdict.Reasons });
+            if (verdict.Level == HealthLevel.Ok) fine += d.ToldAt is null ? 1 : 0;
+            else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : WordFor(verdict), verdict.Settled ? HealthLevel.Info : verdict.Level, NameOf(d, disks)) { Reasons = verdict.Reasons, Subject = SubjectOf(d.DiskNumber) });
+            // It has told its counters before. An error while reading them is no "nothing found".
+            if (d.ToldAt is { } at) items.Add(new("storage", "disk.silent", HealthLevel.NotChecked, NameOf(d, disks), at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)));
         }
         // What could not be judged is named; leaving it out would look like "fine".
         if (disks.Count == 0) items.Add(new("storage", "disk.none", HealthLevel.NotChecked));
@@ -416,7 +474,7 @@ public static class HealthCheck
 
     internal static void Retried(List<HealthItem> items, IEnumerable<DiskFault> drives, IReadOnlyList<DiskDetail>? disks = null)
     {
-        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), d.LastUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)));
+        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), d.LastUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)) { Subject = SubjectOf(d.Number) });
     }
 
     /// <summary>
