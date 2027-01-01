@@ -232,7 +232,8 @@ public sealed class FileRecovery : IDisposable
         if (ExFatVolume.Former(source, sweep, present) is { } exfat) yield return exfat;
     }
 
-    private static string Key(LostFile f) => $"{f.Folder}\\{f.Name}|{f.Size}|{f.ModifiedUtc?.Ticks}";
+    /// <summary>The same file in the finds of two searches.</summary>
+    public static string Key(LostFile f) => $"{f.Folder}\\{f.Name}|{f.Size}|{f.ModifiedUtc?.Ticks}";
 
     // ---- recycle bin ----
     /// <summary>

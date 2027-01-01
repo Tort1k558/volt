@@ -70,7 +70,7 @@ public sealed class DriverUpdatesPanel : ObservableObject
         {
             var found = await Task.Run(() => DriverUpdater.Search(liftBlock: true));
             // Without an answer about the present drivers the offers are shown all the same, only without a judgement.
-            var mine = found.Count == 0 ? [] : await Task.Run(() => { try { return OfferJudge.ReadInstalled(); } catch (System.Management.ManagementException) { return []; } });
+            var mine = found.Count == 0 ? [] : await Task.Run(() => { try { return OfferJudge.ReadInstalled(); } catch (Exception) { return []; } });
             foreach (var row in found.Select(o => new DriverOfferRow(o, OfferJudge.Of(o, mine))).OrderBy(r => r.Verdict.Place)) Offers.Add(row);
             _searched = true;
             Status = found.Count == 0 ? Loc.T("drvupd.none") : Loc.F("drvupd.found", found.Count);

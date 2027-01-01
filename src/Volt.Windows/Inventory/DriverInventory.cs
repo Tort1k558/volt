@@ -21,8 +21,12 @@ public sealed record DriverEntry(string Device, string Class, string Provider, s
 /// Lists installed device drivers and devices that Device Manager marks as faulty. It only reports what
 /// Windows already knows: it does not judge whether a driver is "outdated" and never installs anything.
 /// </summary>
-public static class DriverInventory
+public static partial class DriverInventory
 {
+    /// <summary>"BTHENUM\Dev_A1B2C3D4E5F6": the address of a Bluetooth device, by which it can be recognised anywhere.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=DEV_)[0-9A-F]{12}(?![0-9A-F])", System.Text.RegularExpressions.RegexOptions.IgnoreCase)] private static partial System.Text.RegularExpressions.Regex Address();
+    public static string WithoutAddress(string id) => Address().Replace(id, "…");
+
     public static List<DriverEntry> Read()
     {
         // By the device and not by its name: of two equal devices only one may be broken.
@@ -87,6 +91,6 @@ public static class DriverInventory
     {
         if (string.IsNullOrWhiteSpace(deviceId)) return "?";
         var parts = deviceId.Split('\\');
-        return parts.Length >= 2 ? $"{parts[0]}\\{parts[1]}" : parts[0];
+        return WithoutAddress(parts.Length >= 2 ? $"{parts[0]}\\{parts[1]}" : parts[0]);
     }
 }
