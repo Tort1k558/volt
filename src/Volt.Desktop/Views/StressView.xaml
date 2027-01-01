@@ -10,17 +10,16 @@
 
             <!-- 1. Choose a check -->
             <StackPanel Visibility="{Binding ShowChooser, Converter={StaticResource Visible}}">
-                <TextBlock Text="{i:T stab.title.choose}" Style="{StaticResource Caption}"/>
-                <ItemsControl ItemsSource="{Binding Profiles}" Focusable="False">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:AutoGrid MinColumnWidth="200"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl ItemsSource="{Binding Profiles}" Focusable="False" AutomationProperties.Name="{i:T stab.title.choose}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><c:AutoGrid MinColumnWidth="205" MaxColumns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Button Command="{Binding DataContext.SelectProfileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                    Margin="0,0,10,10" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Cursor="Hand"
-                                    AutomationProperties.Name="{Binding Title}">
+                                    Margin="0,0,10,8" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Cursor="Hand"
+                                    AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Description}" ToolTip="{Binding Description}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Card" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16,14">
+                                        <Border x:Name="Card" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10">
                                             <ContentPresenter/>
                                         </Border>
                                         <ControlTemplate.Triggers>
@@ -35,29 +34,26 @@
                                     </ControlTemplate>
                                 </Button.Template>
                                 <DockPanel>
-                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                                        <Border DockPanel.Dock="Left" Width="38" Height="38" CornerRadius="19" Background="{DynamicResource Badge0Brush}" Margin="0,0,12,0">
-                                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                                            <TextBlock Text="{Binding Line}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}"/>
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Muted}" FontSize="12"/>
+                                    <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" Background="{DynamicResource Badge0Brush}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource Line0Brush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                                        <TextBlock Text="{Binding Line}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedTextBrush}"/>
+                                    </StackPanel>
                                 </DockPanel>
                             </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Button Content="{i:T stab.memoryPage}" Command="{Binding MemoryPageCommand}" Style="{StaticResource Chip}" HorizontalAlignment="Left"/>
                 <DockPanel Margin="0,6,10,0">
                     <Button DockPanel.Dock="Right" Content="{i:T stab.start}" Command="{Binding StartProfileCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="200" Padding="20,8"
                             AutomationProperties.AutomationId="StartStability"/>
                     <TextBlock Text="{i:T stab.recordingBlocks}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" VerticalAlignment="Center"
                                Visibility="{Binding RecordingBlocks, Converter={StaticResource Visible}}"/>
                     <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock Text="{Binding ProfileNote}" Style="{StaticResource Muted}" FontSize="12"/>
+                        <TextBlock Text="{Binding SelectedProfile.Description}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{Binding ProfileNote}" Style="{StaticResource Muted}" FontSize="12" Margin="0,2,0,0"/>
                         <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding RestartHelps, Converter={StaticResource Visible}}"/>
                     </StackPanel>
                 </DockPanel>

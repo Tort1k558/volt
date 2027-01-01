@@ -9,6 +9,17 @@ namespace Volt.Desktop.ViewModels;
 
 public sealed record ModuleRow(string Slot, string Name, string Speed, string Note, bool Warn, bool Above) : SpokenRecord;
 
+/// <summary>One line of "Your tests".</summary>
+public sealed class TrialRow(string when, string speed, string slots, string result, string kind) : ObservableObject
+{
+    public string When => when;
+    public string Speed => speed;
+    public string Slots => slots;
+    public string Result => result;
+    public string Kind => kind;
+    public override string ToString() => string.Join(", ", new[] { Speed, When, Slots, Result }.Where(s => s.Length > 0));
+}
+
 /// <summary>Installed memory modules with their rated speed and the RAM test inside Windows.</summary>
 public sealed class MemoryViewModel : PageViewModel
 {
@@ -83,8 +94,9 @@ public sealed class MemoryViewModel : PageViewModel
     public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted ? "warn" : "ok";
     public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : l.Run.interrupted ? "mem.badge.cut" : "mem.badge.ok");
     public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T(Partly(l.Run.memory, l.Run.total) ? "mem.answer.ok.part" : "mem.answer.ok");
-    public string AnswerText => _last is not { } l ? "" : (l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short"))
-        + " " + Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
+    public string AnswerText => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short");
+    /// <summary>When and how much, in small letters: nobody has to read it to know what to do.</summary>
+    public string AnswerDetail => _last is not { } l ? "" : Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
         + (l.Run.errors > 0 ? "" : Covered(l.Run.memory, l.Run.total))
         + (l.Run.minutes >= 1 ? " " + Loc.F("mem.minutes", l.Run.minutes.ToString("0", Culture)) : "")
         // What Windows may have moved to the drive was not necessarily tested as memory.
@@ -99,9 +111,13 @@ public sealed class MemoryViewModel : PageViewModel
     public string Conclusion => MemoryTrials.Conclude(_trials) is ({ Length: > 0 } key, { } bad)
         ? Loc.F("mem.conclude." + key, bad.Speed, _trials.MaxBy(t => t.Utc)!.Speed, bad.Slots.Count, _trials.MaxBy(t => t.Utc)!.Slots.Count) : "";
     /// <summary>The last ones, to keep track while testing one module after the other.</summary>
-    public IReadOnlyList<string> Trials => _trials.Count(t => t.Speed > 0) < 2 ? [] : [.. _trials.Where(t => t.Speed > 0).OrderByDescending(t => t.Utc).Take(6).Select(TrialText)];
+    public IReadOnlyList<TrialRow> Trials => _trials.Count(t => t.Speed > 0) < 2 ? [] : [.. _trials.Where(t => t.Speed > 0).OrderByDescending(t => t.Utc).Take(6).Select(TrialText)];
     public bool HasTrials => Trials.Count > 0;
-    private static string TrialText(MemoryTrial t) => Loc.F("mem.trial", t.Utc.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(t.Bytes, Culture), string.Join(", ", t.Slots), t.Speed, t.Errors == 0 ? Loc.T("mem.badge.ok") : Loc.F("mem.trial.errors", t.Errors.ToString("N0", Culture)));
+    private TrialRow TrialText(MemoryTrial t) => new(t.Utc.ToLocalTime().ToString("g", Culture), SpeedText(t.Speed),
+        // The slots only say something when modules were taken out or moved between the tests.
+        _trials.Where(x => x.Speed > 0).Select(x => string.Join(", ", x.Slots)).Distinct().Count() > 1 ? string.Join(", ", t.Slots) : "",
+        // A test the PC did not survive found no errors either, and is the opposite of a good one.
+        t.Errors > 0 ? Loc.F("mem.trial.errors", t.Errors.ToString("N0", Culture)) : Loc.T(t.Cut ? "mem.badge.cut" : "mem.badge.ok"), t.Errors > 0 ? "bad" : t.Cut ? "warn" : "ok");
     /// <param name="json">A stored test. Memory that was given back on the way counts as asked for, or half of the work would look like all of it.</param>
     internal static MemoryTrial? TrialOf(DateTime at, string json) => System.Text.Json.JsonSerializer.Deserialize<Saved>(json) is not { } s ? null
         : new(at, s.errors, s.memory + s.released is > 0 and var asked ? (double)s.bytesTested / asked : 0, s.speed, s.slots ?? [], s.installed, s.interrupted, s.installed > 0 ? (double)s.memory / s.installed : 0)
@@ -122,7 +138,7 @@ public sealed class MemoryViewModel : PageViewModel
         catch (Exception ex) { _last = null; Main.NoticeDamage(ex); }
         RaiseAnswer();
     }
-    private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(Steps), nameof(HasErrors), nameof(Conclusion), nameof(Trials), nameof(HasTrials) }) Raise(p); }
+    private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(AnswerDetail), nameof(Steps), nameof(HasErrors), nameof(Conclusion), nameof(Trials), nameof(HasTrials) }) Raise(p); }
 
     /// <summary>A made-up failure for design checks.</summary>
     public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); RaiseAnswer(); }

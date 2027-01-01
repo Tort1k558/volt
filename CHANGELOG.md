@@ -13,6 +13,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Stability: a temperature sensor that is stuck at the start of a check stops it.
 - All checks: the most important finding stands first, nothing is told twice, and findings that may belong together name each other.
 - Home says what could not be checked and no longer calls missing sensors a problem. It tells of heat that lasts for a minute or more, and only as long as it lasts.
+- Stability: all checks and the start button are seen together in a small window too.
+- Cleanup shows how much the ticked items free; startup programs have a simple switch.
+- Memory test: your earlier tests as a clear list.
 
 ### Fixed
 - The buttons of findings lead to the repair, also into the settings of Windows.

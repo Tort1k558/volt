@@ -129,14 +129,10 @@ public sealed class StartupRow : ObservableObject
         _slow = slow;
         _cost = cost;
         Item = item;
-        ChangeCommand = new RelayCommand(() => Enabled = !Enabled, () => CanChange);
         _owner = owner;
     }
 
-    public RelayCommand ChangeCommand { get; }
-    public string StateLabel => Loc.T(Enabled ? "opt.on" : "opt.off");
-    public string StateKind => Enabled ? "ok" : "none";
-    public string ChangeLabel => Loc.T(!CanChange ? "opt.adminOnly" : Enabled ? "opt.turnOff" : "opt.turnOn");
+    public string? WhyNot => CanChange ? null : Loc.T("opt.adminOnly");
     public void RefreshTexts() => RaiseAll();
     public StartupItem Item { get; }
     public string Name => Item.DisplayName;
@@ -227,7 +223,7 @@ public sealed class OptimizationViewModel : PageViewModel
     public bool Idle => !Busy;
     public string Status { get => _status; private set => Set(ref _status, value); }
     public bool CreateRestorePoint { get => _createRestorePoint && Elevated; set => Set(ref _createRestorePoint, value); }
-    public string SelectionSummary => Loc.F("opt.selected", Rows.Count(r => r.Selected));
+    public string ApplyText => Rows.Count(r => r.Selected) is > 0 and var n ? Loc.F("opt.applyCount", n) : Loc.T("opt.apply");
     public string StartupSummary { get => _startupSummary; private set => Set(ref _startupSummary, value); }
 
     public string PageFileText { get => _pageFileText; private set => Set(ref _pageFileText, value); }
@@ -249,7 +245,7 @@ public sealed class OptimizationViewModel : PageViewModel
 
     public void OnSelectionChanged()
     {
-        Raise(nameof(SelectionSummary));
+        Raise(nameof(ApplyText));
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 

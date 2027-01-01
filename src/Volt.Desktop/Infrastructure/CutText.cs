@@ -17,6 +17,21 @@ internal static class CutText
         return [.. found.Distinct()];
     }
 
+    /// <summary>Buttons that start something (their AutomationId begins with "Start") and lie below the edge of the window.</summary>
+    public static IEnumerable<string> Below(FrameworkElement root)
+    {
+        var all = new List<ButtonBase>();
+        Collect(root, all);
+        return all.Select(b => (Id: System.Windows.Automation.AutomationProperties.GetAutomationId(b), Bottom: b.TransformToAncestor(root).Transform(new Point(0, b.ActualHeight)).Y))
+            .Where(b => b.Id.StartsWith("Start", StringComparison.Ordinal) && b.Bottom > root.ActualHeight).Select(b => $"below {b.Bottom:0} of {root.ActualHeight:0}: {b.Id}");
+    }
+    private static void Collect(DependencyObject at, List<ButtonBase> all)
+    {
+        if (at is UIElement { IsVisible: false }) return;
+        if (at is ButtonBase b) all.Add(b);
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) Collect(VisualTreeHelper.GetChild(at, i), all);
+    }
+
     /// <summary>How many words stand on the page: a page that shows nothing in a narrow window has far fewer than in a wide one.</summary>
     public static int Count(DependencyObject at)
     {
