@@ -50,7 +50,7 @@
                         <Border Style="{StaticResource Card}" Padding="14,12" Margin="0,0,10,8">
                             <DockPanel>
                                 <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Selected}" VerticalAlignment="Center" MinWidth="0" Margin="0,0,10,0"
-                                          IsEnabled="{Binding IsBlocked, Converter={StaticResource Not}}" AutomationProperties.Name="{Binding Name}" Click="OnCheck"/>
+                                          IsEnabled="{Binding IsBlocked, Converter={StaticResource Not}}" AutomationProperties.Name="{Binding Name}"/>
                                 <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="17" Background="{DynamicResource NeutralBgBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource MutedTextBrush}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"/>

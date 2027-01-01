@@ -43,7 +43,7 @@ public static class HealthOrder
         // A drive that reports errors, and whose errors Windows has written down: one drive, one finding, all reasons.
         foreach (var more in items.Where(i => i.Key is "disk.logged" or "disk.retried").ToList())
         {
-            int at = items.FindIndex(i => i.Args.Length > 0 && (i.Subject.Length > 0 && more.Subject.Length > 0 ? i.Subject == more.Subject : i.Args[0] == more.Args[0]) && (i.Key is "disk.failing" or "disk.grown" or "disk.errors" || i.Key == "disk.cable" && more.Key == "disk.retried"));
+            int at = items.FindIndex(i => i.Args.Length > 0 && (i.Subject.Length > 0 && more.Subject.Length > 0 ? HealthCheck.SamePart(i, more) : i.Args[0] == more.Args[0]) && (i.Key is "disk.failing" or "disk.grown" or "disk.errors" || i.Key == "disk.cable" && more.Key == "disk.retried"));
             if (at < 0) continue;
             items[at] = items[at] with { Reasons = [.. items[at].Reasons, new(more.Key["disk.".Length..], more.Args[1], more.Args[2])] };
             items.Remove(more);

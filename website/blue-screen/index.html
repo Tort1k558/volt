@@ -63,18 +63,25 @@
 <div class="note"><b>Before you change anything in the BIOS,</b> save your BitLocker recovery key: <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a>. Many PCs are encrypted without their owners knowing. Windows may ask for the key after a change, and without it your data are out of reach.</div>
 <h2>After a blue screen</h2>
 <ol class="steps">
-  <li><b>Test the memory</b>A single error settles the matter. Finding none does not prove that the memory is sound. MemTest86+ from a USB stick also reaches the part of memory that Windows occupies.</li>
+  <li><b>Test the memory</b>For at least half an hour, better overnight. A single error settles the matter. Finding none does not prove that the memory is sound. MemTest86+ from a USB stick also reaches the part of memory that Windows occupies.</li>
   <li><b>Run the memory at its rated speed</b>Turn off XMP, EXPO or DOCP in the BIOS. If the crashes stop, the memory was the cause.</li>
   <li><b>Undo overclocking and undervolting</b>Set processor and graphics card back to their defaults, including PBO and Curve Optimizer.</li>
   <li><b>Remove monitoring and tuning tools for a while</b>Many bring drivers that work directly with the hardware. That includes the PawnIO driver Volt can use.</li>
   <li><b>Update the drivers</b>If a crash dump names a driver, begin with that one. Then chipset, network and graphics card.</li>
   <li><b>Keep the evidence</b>Do not let cleaners empty <code>C:\Windows\Minidump</code>, and keep the page file on the Windows drive. Without a dump the driver behind a crash cannot be named.</li>
 </ol>
+<h2>The memory test has found errors?</h2>
+<ol class="steps">
+  <li><b>Set the memory to its rated speed</b>Turn off XMP, EXPO or DOCP, undo any undervolt of the processor, and test again for just as long. No errors now? Then the speed was most likely too high, and you need not replace the modules.</li>
+  <li><b>Still errors? Test every module alone</b>Always in the same slot; the manual of the board names the right one. The module with errors is the faulty one.</li>
+  <li><b>All of them fail there, or none does</b>If all fail, it is the slot or the processor. If none fails alone, they are too fast together: lower the memory speed.</li>
+  <li><b>Replace the faulty module</b>Most makers give a long warranty.</li>
+</ol>
 <h2>When it goes off without a blue screen</h2>
 <div class="scroll"><table>
   <thead><tr><th scope="col">When it happens</th><th scope="col">What to suspect first</th></tr></thead>
   <tbody>
-    <tr><th scope="row">Under full load</th><td>The power supply or its cables. As a test, lower the power limit of the graphics card. If the PC then stays on, that points to the power supply.</td></tr>
+    <tr><th scope="row">Under full load</th><td>Heat, tuning, the power supply, its cables or the graphics card. How to tell them apart: <a href="../pc-turns-off-while-gaming/">PC turns off while gaming</a>.</td></tr>
     <tr><th scope="row">With nothing to do</th><td>The mains, the socket, a loose cable or the Reset button. Then the power supply itself and the board.</td></tr>
     <tr><th scope="row">When it is very hot</th><td>The cooler, the fans, dust and the thermal paste.</td></tr>
     <tr><th scope="row">Only the game closes</th><td>Windows may have run out of memory. Let Windows manage the size of the page file.</td></tr>
@@ -85,11 +92,15 @@
 <p>The Crashes page reads the log and the dumps of Windows, names the main suspect and gives you the plan. If Volt was running, you also see temperatures, load, memory and power from the last minutes before the crash.</p>
 <a class="shot p-crashes" href="../img/crashes-en.png" title="Open the whole picture"><img src="../img/crashes-en.png" width="1384" height="861" alt="Crashes page: the graphics card is the main suspect, with evidence and three steps" loading="lazy"></a>
 <p class="caption">The suspects are leads, not proof. The plan is there to test them.</p>
+<p><b>The memory test</b> also lets the data rest for some seconds before it reads them again. That finds cells that lose their contents. Volt remembers the speed and the slots of every test. If one had errors and the next has none, it says what has changed: the speed, or the number of modules.</p>
+<a class="shot p-memory" href="../img/memory-en.png" title="Open the whole picture"><img src="../img/memory-en.png" width="1384" height="861" alt="Memory test with made-up results: errors at 3600 MT/s, none at 2666 MT/s, so the speed is most likely too high" loading="lazy"></a>
+<p class="caption">Made-up results. Volt compares only tests of the same modules, or of some of them, when the second test ran at least as long, covered a similar part of the memory and came not more than 30 days later. It cannot test the part Windows occupies, and it does not provoke the rare errors that come from hammering single rows.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
 <p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
 </section>
 <h2>More problems</h2>
 <ul class="links">
+  <li><a href="../pc-turns-off-while-gaming/">Turns off in games</a></li>
   <li><a href="../overheating/">Hot or noisy</a></li>
   <li><a href="../is-my-drive-dying/">Is my drive dying?</a></li>
   <li><a href="../windows-update-fails/">Windows update fails</a></li>
