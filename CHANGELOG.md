@@ -3,11 +3,12 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.33] — 2027-01-01
 
 ### Added
 - Memory test: also lets data rest and finds addresses that end in the same place; compares your tests and says whether the speed or a module is the likely cause.
 - Stability: "Load jumps" for PCs that go off in games; the verdict names the part that was wrong.
+- The website has a guide for PCs that turn off in games.
 
 ### Changed
 - Stability: a temperature sensor that is stuck at the start of a check stops it.
@@ -21,6 +22,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The buttons of findings lead to the repair, also into the settings of Windows.
 - A check that hangs no longer stops the others.
 - All checks: a drive that stops answering, or answers with an error, keeps its warning; free space and logged drive errors are shown all the same, and a late answer is added when it comes.
+
+### Tested
+- Memory test: errors planted into its own buffers are found by every pattern; two addresses that end in one place were made with memory mapped twice. Resting data stayed in memory on a server while another 10 GB were taken.
+- "Load jumps" on servers with the processor and the software graphics adapter of Windows, not with a real graphics card.
+- The buttons of about 50 kinds of findings, the startup switch, "Undo all changes" and the sums in Cleanup, pressed in real windows on servers.
+- Drives that hang, fail or answer late were simulated. Two independent reviews before the release; what they could show is repaired. Known: two disks of equal size used one after the other in the same USB box are taken for one.
+- Not tested: faulty memory, a weak power supply, a stuck sensor, a drive that is really dying, heat on a real PC.
+
+### По-русски
+- **Тест памяти:** даёт данным полежать и находит адреса, ведущие в одно место. Сравнивает ваши проверки и говорит, в чём вероятная причина: в скорости или в планке.
+- **Стабильность:** «Скачки нагрузки» для ПК, которые гаснут в играх. Итог называет ошибшуюся часть. Если датчик температуры в начале проверки застыл, она останавливается. Все проверки и кнопка запуска видны сразу.
+- **Главная и «Проверка ПК»:** самое важное стоит первым, ничто не повторяется, кнопки ведут туда, где это исправляют. Volt говорит, что проверить не удалось, и сообщает о нагреве, только если он держится.
+- **Диски:** если диск перестал отвечать, его предупреждение остаётся, а свободное место и ошибки из журнала Windows видны в любом случае.
+- **«Очистка»** показывает, сколько освободит отмеченное. У программ автозагрузки простой переключатель.
+- На [сайте](https://tort1k558.github.io/volt/ru/) есть инструкция для ПК, который гаснет в играх.
 
 ## [1.0.0-beta.32] — 2026-12-31
 
