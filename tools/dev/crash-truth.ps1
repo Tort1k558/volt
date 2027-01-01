@@ -19,15 +19,16 @@ Check (dotnet build "$work\net\net.csproj" -c Release -o "$work\netout" -v q --n
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 Push-Location "$work\bin"
 @"
+@echo off
 call "$vs\VC\Auxiliary\Build\vcvarsall.bat" x64 >nul
-cl /nologo /EHsc /Od /MD /DPHYSICS /LD /TP crash.cpp /Fe:physics.dll >nul || exit 1
-cl /nologo /EHsc /Od /MD /TP crash.cpp physics.lib /Fe:needs.exe >nul || exit 1
-cl /nologo /EHsc /Od /MD /TP crash.cpp physics.lib /Fe:crash.exe /link /DELAYLOAD:physics.dll >nul || exit 1
-mkdir refuses & cl /nologo /EHsc /Od /MD /DPHYSICS /DREFUSES /LD /TP crash.cpp /Fe:refuses\physics.dll >nul || exit 1
+cl /nologo /EHsc /Od /MD /DPHYSICS /LD /TP crash.cpp /Fe:physics.dll || exit 1
+cl /nologo /EHsc /Od /MD /TP crash.cpp physics.lib /Fe:needs.exe || exit 1
+cl /nologo /EHsc /Od /MD /TP crash.cpp physics.lib /Fe:crash.exe /link /DELAYLOAD:physics.dll || exit 1
+mkdir refuses & cl /nologo /EHsc /Od /MD /DPHYSICS /DREFUSES /LD /TP crash.cpp /Fe:refuses\physics.dll || exit 1
 call "$vs\VC\Auxiliary\Build\vcvarsall.bat" x86 >nul
-mkdir x86 & cl /nologo /EHsc /Od /MD /DPHYSICS /LD /TP crash.cpp /Fe:x86\physics.dll >nul || exit 1
+mkdir x86 & cl /nologo /EHsc /Od /MD /DPHYSICS /LD /TP crash.cpp /Fe:x86\physics.dll || exit 1
 "@ | Set-Content build.cmd -Encoding ascii
-cmd /c build.cmd; if ($LASTEXITCODE) { 'the programs could not be built'; exit 1 }; Pop-Location
+$made = cmd /c build.cmd 2>&1; if ($LASTEXITCODE) { $made | Select-Object -Last 15 | ForEach-Object { "$_" }; 'the programs could not be built'; exit 1 }; Pop-Location
 
 # Each in a folder of its own and under a name of its own, as Windows keeps them apart.
 $cases = New-Object Collections.Generic.List[string]
