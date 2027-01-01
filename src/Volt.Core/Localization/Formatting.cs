@@ -1,14 +1,39 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Volt.Core.Model;
 
 namespace Volt.Core.Localization;
 
-public static class ValueFormatter
+public static partial class ValueFormatter
 {
     public const string Missing = "—";
 
-    /// <summary>Sizes stand in the middle of sentences, and there "ГБ" is the word. The units of sensors stay as the devices call them.</summary>
-    public static string Unit(string unit, CultureInfo culture) => culture.TwoLetterISOLanguageName != "ru" ? unit : unit switch { "KB" => "КБ", "MB" => "МБ", "GB" => "ГБ", "TB" => "ТБ", _ => unit };
+    /// <summary>
+    /// Units as they are written in Russian. Only for what is shown: recordings, CSV, JSON, settings and everything a program reads or compares
+    /// keep the units of <see cref="Units"/>. "FPS" and "%" are the same in both languages.
+    /// </summary>
+    private static readonly Dictionary<string, string> Russian = new(StringComparer.Ordinal)
+    {
+        ["KB"] = "КБ", ["MB"] = "МБ", ["GB"] = "ГБ", ["TB"] = "ТБ", ["MiB"] = "МиБ", ["GiB"] = "ГиБ",
+        ["B/s"] = "Б/с", ["KB/s"] = "КБ/с", ["MB/s"] = "МБ/с", ["GB/s"] = "ГБ/с", ["Mbit/s"] = "Мбит/с", ["Gbit/s"] = "Гбит/с", ["MT/s"] = "МТ/с",
+        ["Hz"] = "Гц", ["kHz"] = "кГц", ["MHz"] = "МГц", ["GHz"] = "ГГц", ["RPM"] = "об/мин",
+        ["W"] = "Вт", ["V"] = "В", ["mV"] = "мВ", ["A"] = "А", ["mWh"] = "мВт·ч", ["L/h"] = "л/ч", ["dBA"] = "дБА",
+        ["ns"] = "нс", ["µs"] = "мкс", ["ms"] = "мс", ["s"] = "с", ["bit"] = "бит", ["nm"] = "нм", ["ch"] = "кан.",
+        ["GFLOPS"] = "ГФлопс", ["GPix/s"] = "Гпикс/с", ["GTri/s"] = "Гтреуг/с", ["M items/s"] = "млн элем./с", ["M iter/s"] = "млн итер./с", ["M rays/s"] = "млн лучей/с",
+    };
+
+    /// <summary>A unit alone; a space in front of it stays.</summary>
+    public static string Unit(string unit, CultureInfo culture) =>
+        culture.TwoLetterISOLanguageName == "ru" && Russian.TryGetValue(unit.TrimStart(' '), out var said) ? unit[..^unit.TrimStart(' ').Length] + said : unit;
+
+    [GeneratedRegex(@"(?:(?<=\d[ \u00A0])|(?<=, )(?=\S+$))(?:[KMG]T/s|[KMG]?B/s|[MG]bit/s|[KMGT]B|[MG]iB|[kMG]?Hz|RPM|mWh|mV|W|V|ns|µs|ms|bit|nm|ch)(?![\w/·-])", RegexOptions.CultureInvariant)]
+    private static partial Regex Measured();
+
+    /// <summary>
+    /// The units in a finished piece of text: behind a number ("16 GB, 3200 MT/s") or alone at its end ("Core clock, MHz"). Not for the names of
+    /// devices: "RTX 3060 12 GB" is called like that in every language.
+    /// </summary>
+    public static string Said(string text, CultureInfo culture) => culture.TwoLetterISOLanguageName != "ru" ? text : Measured().Replace(text, m => Unit(m.Value, culture));
 
     public static string Number(double value, MetricKind kind, CultureInfo culture)
     {
@@ -25,7 +50,7 @@ public static class ValueFormatter
     public static string WithUnit(double value, MetricInfo metric, CultureInfo culture) =>
         double.IsNaN(value) ? Missing : string.IsNullOrEmpty(metric.Unit)
             ? Number(value, metric.Kind, culture)
-            : $"{Number(value, metric.Kind, culture)} {metric.Unit}";
+            : $"{Number(value, metric.Kind, culture)} {Unit(metric.Unit, culture)}";
 
     /// <summary>Signed difference; a plus sign is always shown so that direction does not depend on colour.</summary>
     public static string Delta(double value, MetricKind kind, CultureInfo culture)
@@ -104,9 +129,9 @@ public static class EventText
             "thermal-throttle" => ev.Facts.ContainsKey("maxTemperature")
                 ? loc.Format("rule.thermal-throttle.message.temp", deviceName, Fact(ev, "samples", loc), Fact(ev, "maxTemperature", loc), Fact(ev, "source", loc))
                 : loc.Format("rule.thermal-throttle.message", deviceName, Fact(ev, "samples", loc), Fact(ev, "source", loc)),
-            "commit-high" => loc.Format("rule.commit-high.message", Fact(ev, "maxPercent", loc), Fact(ev, "maxCommit", loc), Fact(ev, "limit", loc), Fact(ev, "unit", loc), Fact(ev, "thresholdPercent", loc)),
-            "frozen-sensor" => loc.Format("rule.frozen-sensor.message", deviceName, Fact(ev, "metric", loc), Fact(ev, "value", loc), Fact(ev, "unit", loc), Fact(ev, "minutes", loc)),
-            "implausible-sensor" => loc.Format("rule.implausible-sensor.message", deviceName, Fact(ev, "metric", loc), Fact(ev, "value", loc), Fact(ev, "unit", loc), Fact(ev, "count", loc), Fact(ev, "total", loc), Fact(ev, "min", loc), Fact(ev, "max", loc)),
+            "commit-high" => loc.Format("rule.commit-high.message", Fact(ev, "maxPercent", loc), Fact(ev, "maxCommit", loc), Fact(ev, "limit", loc), ValueFormatter.Unit(Fact(ev, "unit", loc), loc.Culture), Fact(ev, "thresholdPercent", loc)),
+            "frozen-sensor" => loc.Format("rule.frozen-sensor.message", deviceName, Fact(ev, "metric", loc), Fact(ev, "value", loc), ValueFormatter.Unit(Fact(ev, "unit", loc), loc.Culture), Fact(ev, "minutes", loc)),
+            "implausible-sensor" => loc.Format("rule.implausible-sensor.message", deviceName, Fact(ev, "metric", loc), Fact(ev, "value", loc), ValueFormatter.Unit(Fact(ev, "unit", loc), loc.Culture), Fact(ev, "count", loc), Fact(ev, "total", loc), Fact(ev, "min", loc), Fact(ev, "max", loc)),
             "gpu-power-limit" => loc.Format("rule.gpu-power-limit.message", deviceName, Fact(ev, "power", loc), Fact(ev, "clock", loc), Fact(ev, "maxClock", loc), Fact(ev, "seconds", loc)),
             "below-base-clock" => loc.Format("rule.below-base-clock.message", deviceName, Fact(ev, "avg", loc), Fact(ev, "min", loc), Fact(ev, "base", loc), Fact(ev, "seconds", loc)),
             "cpu-perf-limit" => loc.Format("rule.cpu-perf-limit.message", deviceName, Fact(ev, "minLimit", loc), Fact(ev, "seconds", loc)),

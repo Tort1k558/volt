@@ -104,7 +104,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             if (d.Link is { } link) Add("disk.link", link.State == LinkState.Full ? link.Now : Loc.F("disk.linkValue", link.Now, link.Can));
             if (d.Nvme is { } n)
             {
-                Add("disk.read", $"{n.DataReadTB.ToString("0.00", C)} TB");
+                Add("disk.read", Loc.Said($"{n.DataReadTB.ToString("0.00", C)} TB"));
                 Add("disk.spare", $"{n.AvailableSpare} % ({Loc.F("disk.limit", n.SpareThreshold + " %")})");
                 Add("disk.mediaErrors", n.MediaErrors.ToString("N0", C));
                 Add("disk.powerCycles", n.PowerCycles.ToString("N0", C));
@@ -133,7 +133,7 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
             var list = new List<Stat>();
             if (d.Temperature is { } t) list.Add(new(Loc.T("disk.temperature"), $"{t} °C"));
             if (d.PowerOnHours is { } h) list.Add(new(Loc.T("disk.hoursShort"), UsedFor(h, C), Loc.F("disk.hoursValue", h.ToString("N0", C), (h / 24.0 / 365).ToString("0.0", C))));
-            if (d.Nvme is { } n) list.Add(new(Loc.T("disk.written"), $"{n.DataWrittenTB.ToString("0.0", C)} TB"));
+            if (d.Nvme is { } n) list.Add(new(Loc.T("disk.written"), Loc.Said($"{n.DataWrittenTB.ToString("0.0", C)} TB")));
             if (d.Nvme is { } n2) list.Add(new(Loc.T("disk.unsafe"), n2.UnsafeShutdowns.ToString("N0", C), Loc.T("disk.unsafe.hint")));
             else if (d.ReadErrorsUncorrected is { } re) list.Add(new(Loc.T("disk.readErrors"), re.ToString("N0", C)));
             return list;

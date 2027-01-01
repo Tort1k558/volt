@@ -439,9 +439,9 @@ public sealed class SessionsViewModel : PageViewModel
     public string OtherLows { get; private set; } = "";
     /// <summary>The frames look generated: then the numbers above need a word.</summary>
     public string Bunches { get; private set; } = "";
-    public string FrameMedian => Num(_frameStats.MedianMs, "0.0") + " ms";
-    public string FrameP99 => Num(_frameStats.P99Ms, "0.0") + " ms";
-    public string FrameMax => Num(_frameStats.MaxMs, "0") + " ms";
+    public string FrameMedian => Num(_frameStats.MedianMs, "0.0") + Loc.Unit(" ms");
+    public string FrameP99 => Num(_frameStats.P99Ms, "0.0") + Loc.Unit(" ms");
+    public string FrameMax => Num(_frameStats.MaxMs, "0") + Loc.Unit(" ms");
     public string Stutters => _frameStats.HasData ? _frameStats.Stutters.ToString(Loc.Instance.Localizer.Culture) : "—";
     public string FramesCount => _frameStats.HasData ? Loc.F("frames.count", _frameStats.Frames.ToString("N0", Loc.Instance.Localizer.Culture), ValueFormatter.Duration((long)(_frameStats.DurationSeconds * 1000))) : "";
     private string Num(double v, string format) => _frameStats.HasData && double.IsFinite(v) ? v.ToString(format, Loc.Instance.Localizer.Culture) : "—";
@@ -662,7 +662,7 @@ public sealed class SessionsViewModel : PageViewModel
         }
 
         MetricChoices = data.Series.Select((s, i) => (s, i)).Where(x => x.s.S.Any(st => st == SampleStatus.Ok))
-            .Select(x => new MetricChoice(x.i, $"{data.DeviceName(x.s.Metric.DeviceKey)} — {x.s.Metric.Name}{(x.s.Metric.Unit.Length > 0 ? ", " + x.s.Metric.Unit : "")}"))
+            .Select(x => new MetricChoice(x.i, $"{data.DeviceName(x.s.Metric.DeviceKey)} — {x.s.Metric.Name}{(x.s.Metric.Unit.Length > 0 ? ", " + Loc.Unit(x.s.Metric.Unit) : "")}"))
             .ToList();
         Raise(nameof(MetricChoices));
 

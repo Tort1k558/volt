@@ -1,3 +1,4 @@
+using Volt.Core.Localization;
 using System.Management;
 using Microsoft.Win32;
 
@@ -63,9 +64,9 @@ public sealed partial class HardwareDetails
             Add("network", loc["system.driver"], Text(o, "DriverVersionString"));
             long rx = Number(o, "ReceiveLinkSpeed"), tx = Number(o, "TransmitLinkSpeed");
             if (state == 1 && rx > 0 && tx > 0)
-                Add("network", T("linkSpeed") + " (RX / TX)", $"{rx / 1e6:0.##} / {tx / 1e6:0.##} Mbit/s");
+                Add("network", T("linkSpeed") + " (RX / TX)", ValueFormatter.Said($"{rx / 1e6:0.##} / {tx / 1e6:0.##} Mbit/s", loc.Culture));
             if (totals.TryGetValue(name, out var t))
-                Add("network", T("received") + " / " + T("sent"), $"{t.Received / 1048576d:N1} / {t.Sent / 1048576d:N1} MiB");
+                Add("network", T("received") + " / " + T("sent"), ValueFormatter.Said($"{t.Received / 1048576d:N1} / {t.Sent / 1048576d:N1} MiB", loc.Culture));
         }, scope);
     }
 
@@ -98,7 +99,7 @@ public sealed partial class HardwareDetails
                 if (props?.GetValue("{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0") is not byte[] data ||
                     AudioFormat(data) is not { } format) continue;
                 var description = props.GetValue("{a45c254e-df1c-4efd-8020-67d146a850e0},2") as string;
-                Add("audio", T(flow == "Render" ? "render" : "capture") + " · " + description, format);
+                Add("audio", T(flow == "Render" ? "render" : "capture") + " · " + description, ValueFormatter.Said(format, loc.Culture));
             }
         }
     }

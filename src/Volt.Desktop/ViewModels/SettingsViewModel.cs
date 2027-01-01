@@ -206,11 +206,15 @@ public sealed class SettingsViewModel : PageViewModel
     }
 
 
-    public sealed record MetricChoice(string Key, string Title, string Unit);
+    /// <param name="Stored">With the unit as it is measured: this is what an alert keeps, whatever the language is.</param>
+    public sealed record MetricChoice(string Key, string Stored, string Unit)
+    {
+        public string Title => Loc.Said(Stored);
+    }
     public sealed class AlertRow(CustomAlert alert, SettingsViewModel owner) : SpokenItem
     {
         public CustomAlert Alert => alert;
-        public string Text => Loc.F(alert.Above ? "alert.rule.above" : "alert.rule.below", alert.Title,
+        public string Text => Loc.F(alert.Above ? "alert.rule.above" : "alert.rule.below", Loc.Said(alert.Title),
             alert.Threshold.ToString("0.##", Loc.Instance.Localizer.Culture), alert.Seconds);
         public RelayCommand RemoveCommand => new(() => owner.RemoveAlert(alert));
     }
@@ -283,7 +287,7 @@ public sealed class SettingsViewModel : PageViewModel
             Main.ShowBanner(Loc.T("alert.invalid"), error: true);
             return;
         }
-        string title = NewAlertMetric.Title;
+        string title = NewAlertMetric.Stored;
         Services.Settings.CustomAlerts.Add(new CustomAlert { MetricKey = NewAlertMetric.Key, Title = title, Above = _newAbove, Threshold = threshold, Seconds = NewAlertSeconds });
         Services.Settings.Save();
         if (!Services.Settings.Alerts) Alerts = true;
@@ -438,8 +442,8 @@ public sealed class SettingsViewModel : PageViewModel
                     double ms = frames.FrameMs[i];
                     var finding = n++ % 4 == 3
                         ? new Volt.Core.Analysis.FreezeFinding("self", "demo-game.exe", "demo-game.exe", "", ["demo-game.exe"], ms, ms * 0.9, true, [new(Volt.Core.Analysis.ChainKind.Cpu, "demo-game.exe", ms * 0.9)])
-                        : new Volt.Core.Analysis.FreezeFinding("diskOther", "demo-game.exe", "antivirus.exe", @"D:\Demo\textures.pak", ["demo-game.exe", "antivirus.exe"], ms, ms * 0.8, true,
-                            [new(Volt.Core.Analysis.ChainKind.Disk, "antivirus.exe", ms * 0.8), new(Volt.Core.Analysis.ChainKind.Cpu, "demo-game.exe", ms * 0.2)]);
+                        : new Volt.Core.Analysis.FreezeFinding("diskOther", "demo-game.exe", "cloud-backup.exe", @"D:\Demo\textures.pak", ["demo-game.exe", "cloud-backup.exe"], ms, ms * 0.8, true,
+                            [new(Volt.Core.Analysis.ChainKind.Disk, "cloud-backup.exe", ms * 0.8), new(Volt.Core.Analysis.ChainKind.Cpu, "demo-game.exe", ms * 0.2)]);
                     Services.Database.AddFreeze(id, start.AddMilliseconds(frames.OffsetsMs[i]), frames.OffsetsMs[i], finding);
                 }
                 Services.Database.SetFramesApp(id, "demo-game");

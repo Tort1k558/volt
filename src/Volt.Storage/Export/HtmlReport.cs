@@ -84,7 +84,7 @@ public static class HtmlReport
             Row(sb, loc["report.board"], $"{snap.Board.Manufacturer} {snap.Board.Product}".Trim());
             Row(sb, loc["report.bios"], $"{snap.Board.BiosVersion} {snap.Board.BiosDate}".Trim());
             Row(sb, loc["report.ram"], ValueFormatter.Bytes(snap.RamTotalBytes, culture) + (snap.RamModules.Count > 0
-                ? " — " + string.Join("; ", snap.RamModules.Select(m => $"{m.Slot}: {m.Manufacturer} {m.PartNumber} {ValueFormatter.Bytes(m.CapacityBytes, culture)}{(m.ConfiguredSpeed > 0 ? $" {m.ConfiguredSpeed} MT/s" : "")}".Trim()))
+                ? " — " + string.Join("; ", snap.RamModules.Select(m => $"{m.Slot}: {m.Manufacturer} {m.PartNumber} {ValueFormatter.Bytes(m.CapacityBytes, culture)}{(m.ConfiguredSpeed > 0 ? $" {m.ConfiguredSpeed}{ValueFormatter.Unit(" MT/s", culture)}" : "")}".Trim()))
                 : ""));
             foreach (var gpu in snap.Gpus)
                 Row(sb, loc["report.gpu"], $"{gpu.Name}, {ValueFormatter.Bytes(gpu.DedicatedMemoryBytes, culture)}, {loc.Format("report.gpu.driver", gpu.DriverVersion, gpu.DriverDate)}");
@@ -93,7 +93,7 @@ public static class HtmlReport
             var c = snap.Conditions;
             Row(sb, loc["report.powerplan"], c.PowerPlan);
             Row(sb, loc["report.acpower"], loc[c.OnAcPower switch { true => "report.acpower.ac", false => "report.acpower.battery", null => "report.acpower.unknown" }]);
-            if (c.DisplayWidth > 0) Row(sb, loc["report.display"], $"{c.DisplayWidth}×{c.DisplayHeight}, {c.DisplayRefreshHz} Hz");
+            if (c.DisplayWidth > 0) Row(sb, loc["report.display"], $"{c.DisplayWidth}×{c.DisplayHeight}, {c.DisplayRefreshHz}{ValueFormatter.Unit(" Hz", loc.Culture)}");
             Row(sb, loc["report.access"], loc[c.KernelDriverAvailable ? "report.access.full" : "report.access.limited"]);
             sb.Append("</table>\n");
         }
@@ -149,9 +149,9 @@ public static class HtmlReport
                 Row(sb, loc["frames.avg"], st.AverageFps.ToString("0.0", culture));
                 Row(sb, loc["frames.low1"], st.Low1Fps.ToString("0.0", culture));
                 Row(sb, loc["frames.low01"], st.Low01Fps.ToString("0.0", culture));
-                Row(sb, loc["frames.median"], st.MedianMs.ToString("0.00", culture) + " ms");
-                Row(sb, loc["frames.p99"], st.P99Ms.ToString("0.00", culture) + " ms");
-                Row(sb, loc["frames.max"], st.MaxMs.ToString("0.0", culture) + " ms");
+                Row(sb, loc["frames.median"], st.MedianMs.ToString("0.00", culture) + ValueFormatter.Unit(" ms", culture));
+                Row(sb, loc["frames.p99"], st.P99Ms.ToString("0.00", culture) + ValueFormatter.Unit(" ms", culture));
+                Row(sb, loc["frames.max"], st.MaxMs.ToString("0.0", culture) + ValueFormatter.Unit(" ms", culture));
                 Row(sb, loc["frames.stutters"], st.Stutters.ToString(culture));
                 Row(sb, loc["frames.count"].Replace("{0}", st.Frames.ToString("N0", culture)).Replace("{1}", ValueFormatter.Duration((long)(st.DurationSeconds * 1000))), "");
                 sb.Append("</table>\n<p class=\"muted\">").Append(E(loc["frames.formula"])).Append("</p>\n");
@@ -168,7 +168,7 @@ public static class HtmlReport
             foreach (var series in charted)
             {
                 sb.Append("<h3>").Append(E($"{data.DeviceName(series.Metric.DeviceKey)} — {series.Metric.Name}"))
-                  .Append(series.Metric.Unit.Length > 0 ? ", " + E(series.Metric.Unit) : "").Append("</h3>\n");
+                  .Append(series.Metric.Unit.Length > 0 ? ", " + E(ValueFormatter.Unit(series.Metric.Unit, culture)) : "").Append("</h3>\n");
                 AppendChart(sb, series, range, period, events, loc, culture);
             }
         }
@@ -188,7 +188,7 @@ public static class HtmlReport
                 continue;
             }
             var m = series.Metric;
-            sb.Append("<tr><td>").Append(E(data.DeviceName(m.DeviceKey))).Append("</td><td>").Append(E(m.Name)).Append("</td><td>").Append(E(m.Unit)).Append("</td>");
+            sb.Append("<tr><td>").Append(E(data.DeviceName(m.DeviceKey))).Append("</td><td>").Append(E(m.Name)).Append("</td><td>").Append(E(ValueFormatter.Unit(m.Unit, culture))).Append("</td>");
             sb.Append("<td class=\"num\">").Append(E(ValueFormatter.Number(stats.Min, m.Kind, culture))).Append("</td>");
             sb.Append("<td class=\"num\">").Append(E(ValueFormatter.Number(stats.Avg, m.Kind, culture))).Append("</td>");
             sb.Append("<td class=\"num\">").Append(E(ValueFormatter.Number(stats.Max, m.Kind, culture))).Append("</td>");
@@ -227,7 +227,7 @@ public static class HtmlReport
         string X(double t) => (left + (t - range.FromMs) / length * plotW).ToString("0.#", inv);
         string Y(double v) => (top + (1 - (v - min) / (max - min)) * plotH).ToString("0.#", inv);
 
-        string label = $"{series.Metric.Name}, {series.Metric.Unit}";
+        string label = $"{series.Metric.Name}, {ValueFormatter.Unit(series.Metric.Unit, loc.Culture)}";
         sb.Append("<svg viewBox=\"0 0 ").Append(width).Append(' ').Append(height).Append("\" role=\"img\" aria-label=\"").Append(E(label)).Append("\">\n");
         for (int i = 0; i <= 2; i++)
         {

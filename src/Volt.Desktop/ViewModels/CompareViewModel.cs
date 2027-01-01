@@ -11,7 +11,7 @@ public sealed class CompareRowItem(CompareRow row, System.Globalization.CultureI
 {
     public string Device => row.DeviceName;
     public string Metric => row.Metric.Name;
-    public string Unit => row.Metric.Unit;
+    public string Unit => ValueFormatter.Unit(row.Metric.Unit, culture);
     public string Title => Unit.Length > 0 ? $"{Metric} ({Unit})" : Metric;
     public string AvgA => ValueFormatter.Number(row.A.Avg, row.Metric.Kind, culture);
     public string AvgB => ValueFormatter.Number(row.B.Avg, row.Metric.Kind, culture);

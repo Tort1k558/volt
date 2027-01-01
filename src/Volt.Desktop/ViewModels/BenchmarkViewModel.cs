@@ -18,7 +18,7 @@ public sealed class BenchRow(BenchResult r, System.Globalization.CultureInfo cul
     public string Name => Loc.Instance.Localizer.Has("bench.test." + r.Id) ? Loc.T("bench.test." + r.Id) : r.Id;
     public string Id => r.Id;
     public string Value => r.Ok ? Fmt(r.Median) : "—";
-    public string Unit => r.Unit;
+    public string Unit => Loc.Unit(r.Unit);
     public string Range => r.Ok ? $"{Fmt(r.Min)} – {Fmt(r.Max)}" : "";
     public string Spread => r.Ok ? $"±{(r.Spread * 50).ToString("0.0", culture)} %" : "";
     public string ValueText => r.Ok ? $"{Value} {Unit}" : "—";

@@ -77,6 +77,9 @@ public sealed class Loc : INotifyPropertyChanged
 
     public static string T(string key) => Instance._localizer[key];
     public static string F(string key, params object?[] args) => Instance._localizer.Format(key, args);
+    /// <summary>A unit, and the units in a finished piece of text, in the language of Volt. For the eye only, see <see cref="ValueFormatter.Unit"/>.</summary>
+    public static string Unit(string unit) => ValueFormatter.Unit(unit, Instance._localizer.Culture);
+    public static string Said(string text) => ValueFormatter.Said(text, Instance._localizer.Culture);
 }
 
 public static class ListExtensions

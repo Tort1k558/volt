@@ -16,6 +16,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Windows settings: the largest promises were measured or taken back, every setting says what it costs, and turning off the search index is no longer offered.
 - "Start or sleep" explains hibernation on PCs without sleep.
 - Home is calmer: "Start recording" stands back and says what it is for, "Overlay" and "Panel" have their names in small windows too, and what could not be checked is one sentence.
+- In Russian, all units are written in Russian. The demo recording no longer blames an antivirus.
 
 ### Fixed
 - Numbers, dates and sizes in findings and answers follow the language of Volt.

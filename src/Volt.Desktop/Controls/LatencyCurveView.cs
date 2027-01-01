@@ -66,7 +66,7 @@ public sealed class LatencyCurveView : FrameworkElement
             double v = yMax * i / 5;
             double y = Math.Round(Y(v)) + 0.5;
             dc.DrawLine(grid, new Point(Left, y), new Point(Left + w, y));
-            var label = T(v.ToString(v < 10 ? "0.0" : "0", culture) + " ns", muted);
+            var label = T(v.ToString(v < 10 ? "0.0" : "0", culture) + Volt.Desktop.Infrastructure.Loc.Unit(" ns"), muted);
             dc.DrawText(label, new Point(Left - 6 - label.Width, y - label.Height / 2));
         }
         for (long s = 1L << (int)Math.Ceiling(xMin); s <= pts[^1].Bytes; s *= 4)
@@ -101,7 +101,7 @@ public sealed class LatencyCurveView : FrameworkElement
             var nearest = pts.MinBy(p => Math.Abs(X(p.Bytes) - m.X));
             double x = X(nearest.Bytes), y = Y(nearest.Nanoseconds);
             dc.DrawEllipse(null, new Pen(fg, 1.5), new Point(x, y), 5, 5);
-            var label = T($"{SizeText(nearest.Bytes)}: {nearest.Nanoseconds.ToString("0.00", culture)} ns", fg, 12);
+            var label = T(Volt.Desktop.Infrastructure.Loc.Said($"{SizeText(nearest.Bytes)}: {nearest.Nanoseconds.ToString("0.00", culture)} ns"), fg, 12);
             double lx = x + 8 + label.Width > Left + w ? x - 8 - label.Width : x + 8;
             dc.DrawRectangle(Res("SurfaceBrush", Brushes.White), grid, new Rect(lx - 4, y - label.Height - 8, label.Width + 8, label.Height + 4));
             dc.DrawText(label, new Point(lx, y - label.Height - 6));
