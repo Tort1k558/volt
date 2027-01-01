@@ -3702,5 +3702,8 @@
   "trouble.heat.by.fan.text": "It has turned before and does not now, although it is hot. Save your work and switch the PC off. Look whether a cable touches the blades and whether its plug sits tight.",
   "trouble.heat.by.plan": "The power plan never lets the processor slow down",
   "trouble.heat.by.plan.text": "No program works much. The plan keeps the clock at 100 % even without work, which can cost some warmth and noise. Try \"Balanced\": it costs nothing and can be undone at any time.",
-  "trouble.heat.taskmgr": "Open Task Manager"
+  "trouble.heat.taskmgr": "Open Task Manager",
+  "boot.many": "No single program stands out, but {0} of them together keep the processor busy for about {1} s after signing in, most of all: {2}. Turn off those you do not need right away; you can still open them yourself.",
+  "boot.drive": "No program explains this: Windows itself loads slowly. Most often the drive is the reason, above all a hard disk. Look at \"Drive speed\"; for a hard disk an SSD helps most.",
+  "boot.drive.also": "On top of that come: {0}."
 }
