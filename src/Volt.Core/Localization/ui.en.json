@@ -3699,7 +3699,7 @@
   "appcrash.kind.short": "Windows had no memory left at that moment, so this is probably why it ended: close large programs, and let Windows manage the size of the page file",
   "inv.first": "First to check",
   "inv.suspect.process": "A process of Windows has ended",
-  "inv.ev.oneBit": "In {0} of them a single bit was wrong. That is how a faulty or too fast memory module looks.",
+  "inv.ev.oneBit": "A single bit was wrong, times: {0}. That is how a faulty or too fast memory module looks.",
   "inv.ev.overwritten": "Windows found its own data overwritten, times: {0}. Mostly a driver has written where it must not; faulty memory looks the same.",
   "crash.hint.overwritten": "Windows came upon data that was overwritten or not there. Mostly a driver is at fault: update the one named above. If none is named and it happens again, run the memory test.",
   "crash.hint.process": "A process Windows cannot live without has ended. Why, this code does not tell: check the health of the drive, then repair the files of Windows with \"sfc /scannow\".",

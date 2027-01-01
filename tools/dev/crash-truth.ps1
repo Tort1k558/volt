@@ -66,8 +66,8 @@ $e = Program 'KilledOne' 'crash.exe' 'physics.dll'; $cases.Add('KilledOne;-'); $
 $e = Program 'HangingOne' 'crash.exe' 'physics.dll'; $cases.Add('HangingOne;did not respond'); $p = Start-Process $e -ArgumentList 'hang' -PassThru; Start-Sleep 12; & "$work\bin\crash.exe" end; Start-Sleep 20; if (-not $p.HasExited) { '   the window is still there'; $p.Kill() }
 # The PC has no memory left to promise, and two programs fail because of that.
 $hog = Start-Process "$work\bin\crash.exe" -ArgumentList 'hog' -PassThru -WindowStyle Hidden; Start-Sleep 75
-Crash 'NoMemory' 'crash.exe' 'memory' 'physics.dll' 'memory.*(close|page file)|no more memory|short of memory' 'own module'
-Crash 'NetNoMemory' 'net' 'memory' '' 'no more memory|short of memory'
+Crash 'NoMemory' 'crash.exe' 'memory' 'physics.dll' 'memory.*(close|page file)|no more memory|no memory left' 'own module'
+Crash 'NetNoMemory' 'net' 'memory' '' 'no more memory|no memory left'
 Stop-Process -Id $hog.Id -Force; Start-Sleep 20
 $cases | Set-Content "$work\cases.txt" -Encoding utf8
 '---- programs (real crashes)'; & "$say\report.exe" programs "$work\cases.txt" 2>&1 | ForEach-Object { "$_" }

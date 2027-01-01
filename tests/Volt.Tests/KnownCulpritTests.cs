@@ -104,13 +104,14 @@ public class KnownCulpritTests
         Assert.Equal("crash.hint.monitor", CrashAnalyzer.HintKey(Asked(2, "win32kfull.sys")));
     }
 
+    /// <summary>Microsoft names drivers as the common cause of damaged lists; the memory is looked at as well.</summary>
     [Fact]
-    public void Other_damaged_structures_still_point_to_the_memory()
+    public void Other_damaged_structures_point_to_a_driver_and_then_to_the_memory()
     {
-        Assert.Equal("memory", Top(WithDumps, Asked(3, "win32kfull.sys"))); // a damaged list, not an overrun
-        Assert.Equal("memory", Top(WithDumps, Asked(2, "tcpip.sys")));
+        Assert.Equal("driver", Top(WithDumps, Asked(3, "win32kfull.sys"))); // a damaged list, not an overrun
+        Assert.Equal("driver", Top(WithDumps, Asked(2, "tcpip.sys")));
+        Assert.Equal(["driver", "memory"], CrashInvestigator.Build([C(0x139)], WithDumps).Select(s => s.Id));
         Assert.Equal("driver", Top(WithDumps, Asked(2, "win32kfull.sys", "bad.sys")));
-        Assert.Equal("memory", Top(WithDumps, C(0x139))); // only the log of Windows, no dump
-        Assert.Equal("crash.hint.memory", CrashAnalyzer.HintKey(C(0x139)));
+        Assert.Equal("crash.hint.overwritten", CrashAnalyzer.HintKey(C(0x139)));
     }
 }
