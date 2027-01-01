@@ -478,6 +478,7 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsRecording => Services.Recorder.IsRecording;
     public string RecordingTime => ValueFormatter.Duration(Services.Recorder.ElapsedMs);
+    public string RecordHint => IsRecording ? "Ctrl+R" : Loc.T("record.hint");
     public string RecordButtonText => IsRecording ? Loc.T("record.stop") : Loc.T("record.start");
 
     /// <summary>Where the banner leads to; null = nowhere.</summary>
@@ -930,6 +931,7 @@ public sealed class MainViewModel : ObservableObject
         Raise(nameof(IsRecording));
         Raise(nameof(RecordingTime));
         Raise(nameof(RecordButtonText));
+        Raise(nameof(RecordHint));
         Services.NotifyRecordingChanged();
         KeysChanged?.Invoke();
         Settings.OnRecordingChanged();

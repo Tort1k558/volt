@@ -46,11 +46,13 @@
     <Style x:Key="RecordAction" TargetType="Button" BasedOn="{StaticResource ToolAction}">
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Padding" Value="14,0"/>
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
+        <!-- Games and the last minutes are recorded by themselves, so it is not the first thing to do on every page. -->
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsRecording}" Value="True">
                 <Setter Property="Background" Value="{DynamicResource RecordBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}"/>
             </DataTrigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.88"/></Trigger>
         </Style.Triggers>
