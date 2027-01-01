@@ -457,7 +457,7 @@ public sealed class HibernationTweak : Tweak
     }
 
     public override TweakState Read() => Enabled() ? TweakState.NotApplied : Supported() ? TweakState.Applied : TweakState.NotApplicable;
-    public override string? CurrentText() => Enabled() ? $"hiberfil.sys {HiberfilBytes() / (1024.0 * 1024 * 1024):0.0} GB" : null;
+    public override string? CurrentText() => Enabled() ? "hiberfil.sys " + Volt.Core.Localization.ValueFormatter.Bytes(HiberfilBytes(), System.Globalization.CultureInfo.CurrentCulture) : null;
     public override string Capture() => JsonSerializer.Serialize(new[] { Enabled() });
     public override void Apply() => Shell.Run("powercfg.exe", "/hibernate off");
 

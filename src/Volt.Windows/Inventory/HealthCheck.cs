@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Management;
 using Microsoft.Win32;
+using Volt.Core.Localization;
 using Volt.Core.Model;
 
 namespace Volt.Windows.Inventory;
@@ -289,7 +290,7 @@ public static partial class HealthCheck
             items.Add(new("memory", "ram.channels", HealthLevel.NotChecked));
 
         if (modules.Select(m => m.CapacityBytes).Distinct().Count() > 1 || modules.Select(m => m.PartNumber).Distinct().Count() > 1)
-            items.Add(new("memory", "ram.mixed", HealthLevel.Info, string.Join(" + ", modules.Select(m => $"{m.CapacityBytes >> 30} GB"))));
+            items.Add(new("memory", "ram.mixed", HealthLevel.Info, string.Join(" + ", modules.Select(m => ArgText.Size((long)m.CapacityBytes)))));
     }
 
     /// <summary>The names of the cards; equal ones are numbered, because each sits in a slot of its own.</summary>
@@ -352,7 +353,7 @@ public static partial class HealthCheck
     {
         // Once may have been a loss of power or a cable.
         foreach (var e in errors.Where(e => e.Count >= 2))
-            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), e.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) { Subject = SubjectOf(e.Number) });
+            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(e.LastUtc)) { Subject = SubjectOf(e.Number) });
     }
 
     /// <summary>Equal drives are told apart by their letters, or by their number when they have none.</summary>
@@ -363,7 +364,7 @@ public static partial class HealthCheck
 
     internal static void Space(List<HealthItem> items, string system, long freeBytes, long totalBytes)
     {
-        string free = $"{freeBytes / (1024.0 * 1024 * 1024):0.#} GB";
+        string free = ArgText.Size(freeBytes);
         items.Add(LowSpace(freeBytes, totalBytes)
             ? new("storage", "disk.lowSpace", HealthLevel.Warning, system, free, $"{100.0 * freeBytes / totalBytes:0}")
             : new("storage", "disk.space", SpaceLevel(freeBytes, totalBytes) == 1 ? HealthLevel.Info : HealthLevel.Ok, system, free));
@@ -378,7 +379,7 @@ public static partial class HealthCheck
             if (verdict.Level == HealthLevel.Ok) fine += d.ToldAt is null ? 1 : 0;
             else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : WordFor(verdict), verdict.Settled ? HealthLevel.Info : verdict.Level, NameOf(d, disks)) { Reasons = verdict.Reasons, Subject = SubjectOf(d.DiskNumber) });
             // It has told its counters before. An error while reading them is no "nothing found".
-            if (d.ToldAt is { } at) items.Add(new("storage", "disk.silent", HealthLevel.NotChecked, NameOf(d, disks), at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)));
+            if (d.ToldAt is { } at) items.Add(new("storage", "disk.silent", HealthLevel.NotChecked, NameOf(d, disks), ArgText.Moment(at)));
         }
         // What could not be judged is named; leaving it out would look like "fine".
         if (disks.Count == 0) items.Add(new("storage", "disk.none", HealthLevel.NotChecked));
@@ -401,7 +402,7 @@ public static partial class HealthCheck
     internal static void Hoard(List<HealthItem> items, KernelHoard? h)
     {
         if (h is null) return;
-        string gb = (h.Bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);
+        string gb = ArgText.Number(h.Bytes / (double)(1L << 30));
         items.Add(new("memory", h.Drivers.Count > 0 ? "kernel.driver" : h.Tag.Length > 0 ? "kernel.tag" : "kernel.high", HealthLevel.Warning, gb, h.Tag.Trim(), string.Join(", ", h.Drivers)));
     }
 
@@ -470,7 +471,7 @@ public static partial class HealthCheck
 
     internal static void Woken(List<HealthItem> items, Waker? w)
     {
-        if (w is not null) items.Add(new("power", "wake." + w.Kind, HealthLevel.Warning, w.Name, w.Times.ToString(CultureInfo.InvariantCulture), w.LastUtc.ToLocalTime().ToString("dd.MM HH:mm", CultureInfo.InvariantCulture)));
+        if (w is not null) items.Add(new("power", "wake." + w.Kind, HealthLevel.Warning, w.Name, w.Times.ToString(CultureInfo.InvariantCulture), ArgText.Moment(w.LastUtc)));
     }
 
     internal static void Awake(List<HealthItem> items, List<string>? names)
@@ -481,7 +482,7 @@ public static partial class HealthCheck
 
     internal static void Retried(List<HealthItem> items, IEnumerable<DiskFault> drives, IReadOnlyList<DiskDetail>? disks = null)
     {
-        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), d.LastUtc.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)) { Subject = SubjectOf(d.Number) });
+        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(d.LastUtc)) { Subject = SubjectOf(d.Number) });
     }
 
     /// <summary>
@@ -493,7 +494,7 @@ public static partial class HealthCheck
     internal static void RoundSize(List<HealthItem> items, IEnumerable<DiskDetail> disks)
     {
         foreach (var d in disks.Where(d => d.Interface == "USB" && Typed(d.SizeBytes)))
-            items.Add(new("storage", "usb.size", HealthLevel.Warning, d.Model.Replace(" USB Device", "", StringComparison.Ordinal).Trim(), $"{d.SizeBytes >> 30} GB"));
+            items.Add(new("storage", "usb.size", HealthLevel.Warning, d.Model.Replace(" USB Device", "", StringComparison.Ordinal).Trim(), ArgText.Size(d.SizeBytes)));
     }
 
     internal static void SlowUsb(List<HealthItem> items, IEnumerable<string> models)
@@ -508,7 +509,7 @@ public static partial class HealthCheck
         if (batteries.Count == 0) return;
         if (ExtendedInventory.HeldAt(batteries, flow) is { } held) items.Add(new("power", "battery.held", HealthLevel.Info, held.ToString(CultureInfo.InvariantCulture)));
         if (report is { DrainsInSleep: true, UsualLossPerHour: { } lost })
-            items.Add(new("power", "battery.sleep", HealthLevel.Warning, Math.Min(100, lost * 8).ToString("0", CultureInfo.InvariantCulture), lost.ToString("0.0", CultureInfo.InvariantCulture)));
+            items.Add(new("power", "battery.sleep", HealthLevel.Warning, Math.Min(100, lost * 8).ToString("0", CultureInfo.InvariantCulture), ArgText.Number(lost)));
         if (flow is { WeakCharger: true }) items.Add(new("power", "battery.weak", HealthLevel.Warning, (-flow.Watts).ToString("0", CultureInfo.InvariantCulture)));
         double wear = batteries.Select(b => b.WearPercent).Where(double.IsFinite).DefaultIfEmpty(0).Max();
         if (wear >= Worn) items.Add(new("power", "battery.worn", HealthLevel.Warning, wear.ToString("0", CultureInfo.InvariantCulture)));
@@ -516,13 +517,12 @@ public static partial class HealthCheck
 
     internal static void Pace(List<HealthItem> items, double measured, double rated)
     {
-        if (ProcessorPace.Stuck(measured, rated)) items.Add(new("power", "cpu.slow", HealthLevel.Problem, measured.ToString("0.0#", CultureInfo.InvariantCulture), rated.ToString("0.0#", CultureInfo.InvariantCulture)));
+        if (ProcessorPace.Stuck(measured, rated)) items.Add(new("power", "cpu.slow", HealthLevel.Problem, ArgText.Number(measured, 2), ArgText.Number(rated, 2)));
     }
 
     internal static void Restless(List<HealthItem> items, IReadOnlyList<FlappingDevice> flapping, DateTime since, (string Name, DateTime TimeUtc)? last)
     {
-        static string Time(DateTime utc) => utc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
-        foreach (var d in flapping.Take(4)) items.Add(new("devices", "usb.flapping", HealthLevel.Warning, d.Name, d.Times.ToString(CultureInfo.InvariantCulture), Time(d.LastUtc), Time(since)));
+        foreach (var d in flapping.Take(4)) items.Add(new("devices", "usb.flapping", HealthLevel.Warning, d.Name, d.Times.ToString(CultureInfo.InvariantCulture), ArgText.Clock(d.LastUtc), ArgText.Clock(since)));
         if (flapping.Count == 0 && last is { } l) items.Add(new("devices", "usb.last", HealthLevel.Info, l.Name, Time(l.TimeUtc)));
     }
 
@@ -588,13 +588,13 @@ public static partial class HealthCheck
         // Switched off is what some want; stopped although it should run is what nobody wants.
         if (s.Service.Length > 0) items.Add(new("devices", "print." + s.Service, s.Service == "disabled" ? HealthLevel.Info : HealthLevel.Warning));
         foreach (var t in s.Troubles.Take(3))
-            items.Add(new("devices", "print." + t.Kind, HealthLevel.Warning, t.Printer, t.Jobs.ToString(CultureInfo.InvariantCulture), t.SinceUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), t.Host));
+            items.Add(new("devices", "print." + t.Kind, HealthLevel.Warning, t.Printer, t.Jobs.ToString(CultureInfo.InvariantCulture), ArgText.Moment(t.SinceUtc), t.Host));
     }
 
     internal static void Updates(List<HealthItem> items, FailingUpdate? f)
     {
         if (f is not null) items.Add(new("system", "update." + f.Kind, f.Kind == "newer" ? HealthLevel.Info : HealthLevel.Warning, f.Title, f.Times.ToString(CultureInfo.InvariantCulture),
-            "0x" + f.Code.ToString("X8", CultureInfo.InvariantCulture), f.LastUtc.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            "0x" + f.Code.ToString("X8", CultureInfo.InvariantCulture), ArgText.Day(f.LastUtc)));
     }
 
     internal static void Firmware(List<HealthItem> items, double? seconds)
@@ -625,8 +625,8 @@ public static partial class HealthCheck
             if (DriverDates.OfWindows(g.DriverDate)) continue; // that of a virtual machine, for example: its date says nothing
             if (!DateTime.TryParse(g.DriverDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)) continue;
             int days = (int)(DateTime.UtcNow - date).TotalDays;
-            if (days > 365) items.Add(new("graphics", "gpudriver.old", HealthLevel.Info, g.Name, g.DriverDate, (days / 30).ToString(CultureInfo.InvariantCulture)));
-            else items.Add(new("graphics", "gpudriver.recent", HealthLevel.Ok, g.Name, g.DriverVersion, g.DriverDate));
+            if (days > 365) items.Add(new("graphics", "gpudriver.old", HealthLevel.Info, g.Name, ArgText.Day(date), (days / 30).ToString(CultureInfo.InvariantCulture)));
+            else items.Add(new("graphics", "gpudriver.recent", HealthLevel.Ok, g.Name, g.DriverVersion, ArgText.Day(date)));
         }
     }
 }

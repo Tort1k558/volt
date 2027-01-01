@@ -25,11 +25,11 @@ public static partial class WakeUps
     /// <summary>Somebody who has just sent the PC to sleep does not want it back at once.</summary>
     private static readonly TimeSpan AtOnce = TimeSpan.FromMinutes(2);
 
-    public static List<WakeUp> Read()
+    public static List<WakeUp> Read(int days = Days)
     {
         var list = new List<WakeUp>();
         using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName,
-            $"*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1 and TimeCreated[timediff(@SystemTime) <= {Days * 86_400_000L}]]]"));
+            $"*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1 and TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]]]"));
         for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
             using (e) if (Parse(e.ToXml()) is { } w) list.Add(w);
         return list;

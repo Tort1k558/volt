@@ -351,7 +351,7 @@ public sealed class OptimizationViewModel : PageViewModel
                 Volt.Windows.Crashes.MemoryShortages.Report(Volt.Windows.Crashes.MemoryShortages.Read(), DateTime.UtcNow, 0)));
             _recommended = PageFile.Recommend(_pageFile.RamMB, peak);
             var c = Loc.Instance.Localizer.Culture;
-            string Gb(double mb) => (mb / 1024).ToString("0.#", c) + " GB";
+            string Gb(double mb) => (mb / 1024).ToString("0.#", c) + " " + Volt.Core.Localization.ValueFormatter.Unit("GB", c);
             string settings = _pageFile.AutomaticAllDrives ? Loc.T("opt.pf.auto")
                 : _pageFile.Settings.Count == 0 ? Loc.T("opt.pf.none")
                 : string.Join("; ", _pageFile.Settings.Select(s => s.SystemManaged ? Loc.F("opt.pf.systemSize", s.Path) : Loc.F("opt.pf.fixed", s.Path, Gb(s.InitialMB), Gb(s.MaximumMB))));
@@ -491,13 +491,13 @@ public sealed class OptimizationViewModel : PageViewModel
         string drive = PageFileDrive;
         var (initial, maximum) = PageFileMode switch { 1 => _recommended, 2 => (CustomInitial, CustomMaximum), _ => (0, 0) };
         if (PageFileMode == 2 && (maximum < initial || initial < 0)) { Status = Loc.T("opt.pf.invalid"); return; }
-        string what = PageFileMode == 0 ? Loc.T("opt.pf.auto") : Loc.F("opt.pf.fixed", drive, $"{initial} MB", $"{maximum} MB");
+        string what = PageFileMode == 0 ? Loc.T("opt.pf.auto") : Loc.F("opt.pf.fixed", drive, $"{initial} {Volt.Core.Localization.ValueFormatter.Unit("MB", Loc.Instance.Localizer.Culture)}", $"{maximum} {Volt.Core.Localization.ValueFormatter.Unit("MB", Loc.Instance.Localizer.Culture)}");
         if (PageFileMode != 0 && _pageFile is { } present)
         {
             int room;
             try { room = PageFile.RoomMB(present, drive, new DriveInfo(drive + "\\").TotalFreeSpace); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { Status = Loc.F("opt.failed", ex.Message); return; }
-            string gb = (room / 1024.0).ToString("0.#", Loc.Instance.Localizer.Culture) + " GB";
+            string gb = (room / 1024.0).ToString("0.#", Loc.Instance.Localizer.Culture) + " " + Volt.Core.Localization.ValueFormatter.Unit("GB", Loc.Instance.Localizer.Culture);
             if (initial > room) { Status = Loc.F("opt.pf.noRoom", drive, gb); return; }
             if (maximum > room) what += "\n\n" + Loc.F("opt.pf.tight", drive, gb);
         }

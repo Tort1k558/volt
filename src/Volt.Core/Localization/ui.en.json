@@ -3640,5 +3640,9 @@
   "rec.none": "Nothing was found that can be saved",
   "rec.none.ssd": "This drive usually erases deleted files itself, so the chances are small.",
   "rec.none.deep": "The thorough search has not found anything either.",
-  "rec.none.elsewhere": "Look for other copies: in OneDrive, on the phone, in e-mails. An older version of an overwritten file may be in Explorer under Properties, \"Previous Versions\"."
+  "rec.none.elsewhere": "Look for other copies: in OneDrive, on the phone, in e-mails. An older version of an overwritten file may be in Explorer under Properties, \"Previous Versions\".",
+  "trouble.sleep.hibernate": "This PC has no sleep mode, but it can hibernate",
+  "trouble.sleep.hibernate.text": "It saves everything that is open to the drive and switches off: no power is used, and after switching on you go on where you stopped, only some seconds later than from sleep. If \"Hibernate\" is missing in the power menu, turn it on under Power Options, \"Choose what the power buttons do\". Nothing can wake it in the night.",
+  "trouble.sleep.hibernateOff": "This PC has no sleep mode; hibernation is possible but off",
+  "trouble.sleep.hibernateOff.text": "Hibernation saves everything that is open to the drive and switches off; after switching on you go on where you stopped. To turn it on, open the terminal as administrator and enter: powercfg /hibernate on. It takes up to 40 % of the memory size on the system drive."
 }

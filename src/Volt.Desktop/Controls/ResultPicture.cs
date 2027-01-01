@@ -38,7 +38,7 @@ public static class ResultPicture
         if (s.RamTotalBytes > 0)
         {
             int speed = s.RamModules.Count > 0 ? s.RamModules.Min(m => m.ConfiguredSpeed) : 0;
-            parts.Add($"{Math.Round(s.RamTotalBytes / (double)(1L << 30))} GB" + (speed > 0 ? $" {speed} MT/s" : ""));
+            parts.Add($"{Math.Round(s.RamTotalBytes / (double)(1L << 30))} {Volt.Core.Localization.ValueFormatter.Unit("GB", Volt.Desktop.Infrastructure.Loc.Instance.Localizer.Culture)}" + (speed > 0 ? $" {speed} MT/s" : ""));
         }
         if (s.Conditions is { DisplayWidth: > 0, DisplayHeight: > 0 } d) parts.Add($"{d.DisplayWidth}×{d.DisplayHeight}" + (d.DisplayRefreshHz > 0 ? $" {d.DisplayRefreshHz} Hz" : ""));
         return string.Join("  ·  ", parts.Where(p => p.Length > 0));

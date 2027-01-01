@@ -7,6 +7,9 @@ public static class ValueFormatter
 {
     public const string Missing = "—";
 
+    /// <summary>Sizes stand in the middle of sentences, and there "ГБ" is the word. The units of sensors stay as the devices call them.</summary>
+    public static string Unit(string unit, CultureInfo culture) => culture.TwoLetterISOLanguageName != "ru" ? unit : unit switch { "KB" => "КБ", "MB" => "МБ", "GB" => "ГБ", "TB" => "ТБ", _ => unit };
+
     public static string Number(double value, MetricKind kind, CultureInfo culture)
     {
         if (double.IsNaN(value)) return Missing;
@@ -34,17 +37,17 @@ public static class ValueFormatter
 
     public static string Megabytes(double megabytes, CultureInfo culture) =>
         double.IsNaN(megabytes) ? Missing : megabytes >= 1024
-            ? (megabytes / 1024).ToString("0.0", culture) + " GB"
-            : megabytes.ToString("0", culture) + " MB";
+            ? (megabytes / 1024).ToString("0.0", culture) + " " + Unit("GB", culture)
+            : megabytes.ToString("0", culture) + " " + Unit("MB", culture);
 
     public static string Bytes(long bytes, CultureInfo culture)
     {
         if (bytes <= 0) return Missing;
         double gb = bytes / (1024.0 * 1024 * 1024);
         double mb = bytes / (1024.0 * 1024);
-        if (gb >= 1) return gb.ToString(gb >= 100 ? "0" : "0.#", culture) + " GB";
-        if (mb >= 1) return mb.ToString(mb >= 100 ? "0" : "0.#", culture) + " MB";
-        return (bytes / 1024.0).ToString("0", culture) + " KB";
+        if (gb >= 1) return gb.ToString(gb >= 100 ? "0" : "0.#", culture) + " " + Unit("GB", culture);
+        if (mb >= 1) return mb.ToString(mb >= 100 ? "0" : "0.#", culture) + " " + Unit("MB", culture);
+        return (bytes / 1024.0).ToString("0", culture) + " " + Unit("KB", culture);
     }
 
     /// <summary>Elapsed time as m:ss or h:mm:ss.</summary>
@@ -81,7 +84,7 @@ public static class EventText
     public static string Title(SessionEvent ev, Localizer loc) => ev.Kind switch
     {
         EventKind.Marker => ev.Facts.TryGetValue("label", out var label) && label.Length > 0 ? loc.Format("event.marker.named", label) : loc["event.marker"],
-        EventKind.System => loc.Has(ev.RuleId + ".title") ? loc[ev.RuleId + ".title"] : loc.Format("winlog.generic.title", Fact(ev, "provider"), Fact(ev, "id")),
+        EventKind.System => loc.Has(ev.RuleId + ".title") ? loc[ev.RuleId + ".title"] : loc.Format("winlog.generic.title", Fact(ev, "provider", loc), Fact(ev, "id", loc)),
         _ => loc[$"rule.{ev.RuleId}.title"],
     };
 
@@ -99,21 +102,21 @@ public static class EventText
         return ev.RuleId switch
         {
             "thermal-throttle" => ev.Facts.ContainsKey("maxTemperature")
-                ? loc.Format("rule.thermal-throttle.message.temp", deviceName, Fact(ev, "samples"), Fact(ev, "maxTemperature"), Fact(ev, "source"))
-                : loc.Format("rule.thermal-throttle.message", deviceName, Fact(ev, "samples"), Fact(ev, "source")),
-            "commit-high" => loc.Format("rule.commit-high.message", Fact(ev, "maxPercent"), Fact(ev, "maxCommit"), Fact(ev, "limit"), Fact(ev, "unit"), Fact(ev, "thresholdPercent")),
-            "frozen-sensor" => loc.Format("rule.frozen-sensor.message", deviceName, Fact(ev, "metric"), Fact(ev, "value"), Fact(ev, "unit"), Fact(ev, "minutes")),
-            "implausible-sensor" => loc.Format("rule.implausible-sensor.message", deviceName, Fact(ev, "metric"), Fact(ev, "value"), Fact(ev, "unit"), Fact(ev, "count"), Fact(ev, "total"), Fact(ev, "min"), Fact(ev, "max")),
-            "gpu-power-limit" => loc.Format("rule.gpu-power-limit.message", deviceName, Fact(ev, "power"), Fact(ev, "clock"), Fact(ev, "maxClock"), Fact(ev, "seconds")),
-            "below-base-clock" => loc.Format("rule.below-base-clock.message", deviceName, Fact(ev, "avg"), Fact(ev, "min"), Fact(ev, "base"), Fact(ev, "seconds")),
-            "cpu-perf-limit" => loc.Format("rule.cpu-perf-limit.message", deviceName, Fact(ev, "minLimit"), Fact(ev, "seconds")),
-            "temp-high" => loc.Format("rule.temp-high.message", deviceName, Fact(ev, "sensor"), Fact(ev, "max"), Fact(ev, "threshold"), Fact(ev, "seconds")),
-            "network-loss" => loc.Format("rule.network-loss.message", Fact(ev, "maxLoss"), Fact(ev, "maxPing")),
-            "frame-stutter" => loc.Format("rule.frame-stutter.message", Fact(ev, "frames"), Fact(ev, "worstMs"), Fact(ev, "medianMs")),
-            "disk-health" => loc.Format("rule.disk-health.message", deviceName, loc["diskhealth." + Fact(ev, "status")], Fact(ev, "source")),
-            "data-gap" => Fact(ev, "scope") == "all"
-                ? loc.Format("rule.data-gap.message.all", Fact(ev, "missingSeconds"))
-                : loc.Format("rule.data-gap.message.device", deviceName, Fact(ev, "missingSeconds"), Fact(ev, "metrics"), Fact(ev, "example"), StatusName(Fact(ev, "status"), loc)),
+                ? loc.Format("rule.thermal-throttle.message.temp", deviceName, Fact(ev, "samples", loc), Fact(ev, "maxTemperature", loc), Fact(ev, "source", loc))
+                : loc.Format("rule.thermal-throttle.message", deviceName, Fact(ev, "samples", loc), Fact(ev, "source", loc)),
+            "commit-high" => loc.Format("rule.commit-high.message", Fact(ev, "maxPercent", loc), Fact(ev, "maxCommit", loc), Fact(ev, "limit", loc), Fact(ev, "unit", loc), Fact(ev, "thresholdPercent", loc)),
+            "frozen-sensor" => loc.Format("rule.frozen-sensor.message", deviceName, Fact(ev, "metric", loc), Fact(ev, "value", loc), Fact(ev, "unit", loc), Fact(ev, "minutes", loc)),
+            "implausible-sensor" => loc.Format("rule.implausible-sensor.message", deviceName, Fact(ev, "metric", loc), Fact(ev, "value", loc), Fact(ev, "unit", loc), Fact(ev, "count", loc), Fact(ev, "total", loc), Fact(ev, "min", loc), Fact(ev, "max", loc)),
+            "gpu-power-limit" => loc.Format("rule.gpu-power-limit.message", deviceName, Fact(ev, "power", loc), Fact(ev, "clock", loc), Fact(ev, "maxClock", loc), Fact(ev, "seconds", loc)),
+            "below-base-clock" => loc.Format("rule.below-base-clock.message", deviceName, Fact(ev, "avg", loc), Fact(ev, "min", loc), Fact(ev, "base", loc), Fact(ev, "seconds", loc)),
+            "cpu-perf-limit" => loc.Format("rule.cpu-perf-limit.message", deviceName, Fact(ev, "minLimit", loc), Fact(ev, "seconds", loc)),
+            "temp-high" => loc.Format("rule.temp-high.message", deviceName, Fact(ev, "sensor", loc), Fact(ev, "max", loc), Fact(ev, "threshold", loc), Fact(ev, "seconds", loc)),
+            "network-loss" => loc.Format("rule.network-loss.message", Fact(ev, "maxLoss", loc), Fact(ev, "maxPing", loc)),
+            "frame-stutter" => loc.Format("rule.frame-stutter.message", Fact(ev, "frames", loc), Fact(ev, "worstMs", loc), Fact(ev, "medianMs", loc)),
+            "disk-health" => loc.Format("rule.disk-health.message", deviceName, loc["diskhealth." + Fact(ev, "status", loc)], Fact(ev, "source", loc)),
+            "data-gap" => Fact(ev, "scope", loc) == "all"
+                ? loc.Format("rule.data-gap.message.all", Fact(ev, "missingSeconds", loc))
+                : loc.Format("rule.data-gap.message.device", deviceName, Fact(ev, "missingSeconds", loc), Fact(ev, "metrics", loc), Fact(ev, "example", loc), StatusName(Fact(ev, "status", loc), loc)),
             _ => ev.RuleId,
         };
     }
@@ -140,5 +143,7 @@ public static class EventText
 
     public static string StatusName(SampleStatus status, Localizer loc) => loc["status." + status];
 
-    private static string Fact(SessionEvent ev, string key) => ev.Facts.TryGetValue(key, out var value) ? value : "?";
+    /// <summary>Facts are stored in one form for all languages; "16.7" becomes "16,7" where that is how one writes it.</summary>
+    private static string Fact(SessionEvent ev, string key, Localizer loc) => !ev.Facts.TryGetValue(key, out var value) ? "?"
+        : value.Contains('.') && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _) ? value.Replace(".", loc.Culture.NumberFormat.NumberDecimalSeparator, StringComparison.Ordinal) : value;
 }

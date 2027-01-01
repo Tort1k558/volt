@@ -21,6 +21,9 @@ public class SleepReportTests
         Assert.Equal(["unable"], SleepReport.Judge(new() { CanSleep = false, AfterMinutes = 0 }));
         Assert.Equal(["driver"], SleepReport.Judge(new() { CanSleep = false, NoGraphicsDriver = true }));
         Assert.DoesNotContain("driver", SleepReport.Judge(new() { NoGraphicsDriver = true }));
+        // A desktop that can only hibernate: that is the answer, and not only what it lacks.
+        Assert.Equal(["hibernate"], SleepReport.Judge(new() { CanSleep = false, CanHibernate = true, HibernateOn = true }));
+        Assert.Equal(["hibernateOff"], SleepReport.Judge(new() { CanSleep = false, CanHibernate = true }));
     }
 
     [Fact]
@@ -32,6 +35,10 @@ public class SleepReportTests
         Assert.True(SleepFacts.CanSleep(With(5)));      // S3
         Assert.True(SleepFacts.CanSleep(With(20)));     // modern standby
         Assert.True(SleepFacts.CanSleep([]));           // no answer is no fault
+        Assert.Equal((true, true), (SleepFacts.CanHibernate(With(6, 8)), SleepFacts.HibernateOn(With(6, 8))));
+        Assert.Equal((true, false), (SleepFacts.CanHibernate(With(6)), SleepFacts.HibernateOn(With(6))));
+        Assert.False(SleepFacts.HibernateOn(With(8)));  // a file that was left behind
+        Assert.False(SleepFacts.CanHibernate([]));
     }
 
     // ---- sleep and Fast Startup ----
@@ -88,7 +95,7 @@ public class SleepReportTests
         {
             var t = Localizer.Load(l);
             Assert.True(t.ContainsKey("health.battery.sleep.title") && t.ContainsKey("health.battery.sleep.advice"));
-            foreach (string key in new[] { "driver", "unable", "died", "blind", "never", "fine" }) { Assert.True(t.ContainsKey($"trouble.sleep.{key}"), key); Assert.True(t.ContainsKey($"trouble.sleep.{key}.text"), key); }
+            foreach (string key in new[] { "driver", "unable", "hibernate", "hibernateOff", "died", "blind", "never", "fine" }) { Assert.True(t.ContainsKey($"trouble.sleep.{key}"), key); Assert.True(t.ContainsKey($"trouble.sleep.{key}.text"), key); }
             foreach (string kind in new[] { "timer", "network", "device" }) Assert.True(t.ContainsKey($"health.wake.{kind}.title") && t.ContainsKey($"health.wake.{kind}.advice"));
         }
     }
