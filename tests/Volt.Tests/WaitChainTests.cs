@@ -67,6 +67,36 @@ public class WaitChainTests
         Assert.Equal((ChainKind.DiskBusy, "other.exe"), Crowded(50, 1 << 20, writtenFor: Other).Main is { } w ? (w.Kind, w.Detail) : default);
     }
 
+    private static DriverStretch Held(int cpu, double from, double to, params (string, double)[] parts) => new(cpu, from, to, parts);
+
+    /// <summary>For Windows the thread ran all the time. That was called the game's own work.</summary>
+    [Fact]
+    public void A_driver_that_holds_the_processor_is_told_from_the_work_of_the_thread()
+    {
+        var d = Trace();
+        Run(d, 0, 0, Game);
+        d.Drivers.AddRange([Held(0, 20, 170, ("slow.sys", 140), ("quick.sys", 10)), Held(1, 0, 200, ("elsewhere.sys", 200)), Held(0, 195, 215, ("slow.sys", 20))]);
+        var r = new WaitChain(d).Explain(Game, 0, 200);
+        Assert.Equal((ChainKind.Driver, "slow.sys", 145d), (r.Main!.Kind, r.Main.Detail, Math.Round(r.Main.Ms, 3)));
+        Assert.Equal(45, r.Parts.Where(p => p.Kind == ChainKind.Cpu).Sum(p => p.Ms), 3);
+        Assert.Equal(200, r.Parts.Sum(p => p.Ms), 3); // nothing lost, nothing counted twice
+        Assert.DoesNotContain(r.Parts, p => p.Detail == "elsewhere.sys"); // another processor
+    }
+
+    [Fact]
+    public void A_thread_that_queues_behind_a_driver_was_held_up_by_it()
+    {
+        var d = Trace();
+        Run(d, 0, 0, Game); Wait(d, 10, 0, Game);
+        Run(d, 0, 2, Scanner); Wake(d, 20, 2, Game); // the one that wakes it runs elsewhere
+        d.Drivers.Add(Held(1, 20, 90, ("slow.sys", 70)));
+        Run(d, 90, 1, Game);
+        d.Switches.Sort((a, b) => a.T.CompareTo(b.T));
+        var r = new WaitChain(d).Explain(Game, 0, 100);
+        Assert.Equal((ChainKind.Driver, "slow.sys", 70d), (r.Main!.Kind, r.Main.Detail, Math.Round(r.Main.Ms, 3)));
+        Assert.Equal(100, r.Parts.Sum(p => p.Ms), 3);
+    }
+
     [Fact]
     public void A_little_traffic_or_another_drive_accuses_nobody()
     {

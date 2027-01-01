@@ -29,7 +29,10 @@ public sealed class FlightRecorder : IDisposable
     /// <summary>Started and not stopped since. Without a session all the same, it was ended from outside or could not be opened.</summary>
     private bool _wanted;
 
-    public FlightRecorder(int bufferMb = 256) => _bufferMb = bufferMb;
+    private readonly bool _drivers;
+
+    /// <param name="drivers">False only to measure what recording them costs (volt-cli blackbox hold).</param>
+    public FlightRecorder(int bufferMb = 256, bool drivers = true) => (_bufferMb, _drivers) = (bufferMb, drivers);
 
     public static bool IsSupported => TraceEventSession.IsElevated() == true;
     public bool Running { get { lock (_lock) return _session is not null; } }
@@ -46,7 +49,7 @@ public sealed class FlightRecorder : IDisposable
             {
                 session.EnableKernelProvider(KernelTraceEventParser.Keywords.ContextSwitch | KernelTraceEventParser.Keywords.Dispatcher | KernelTraceEventParser.Keywords.DiskIO
                     | KernelTraceEventParser.Keywords.DiskIOInit | KernelTraceEventParser.Keywords.DiskFileIO | KernelTraceEventParser.Keywords.FileIOInit
-                    | KernelTraceEventParser.Keywords.Process | KernelTraceEventParser.Keywords.Thread);
+                    | KernelTraceEventParser.Keywords.Process | KernelTraceEventParser.Keywords.Thread | (_drivers ? DriverCalls.Keywords : KernelTraceEventParser.Keywords.None));
                 session.EnableProvider(Dxgi, TraceEventLevel.Informational, 0x2); // presentation events only
                 session.EnableProvider(D3D9, TraceEventLevel.Informational, 0x2);
                 _session = session;
@@ -117,7 +120,8 @@ public sealed class FlightRecorder : IDisposable
         using var source = new ETWTraceEventSource(file);
         var kernel = source.Kernel;
         // A thread that began and ended since the last look is known only from its own events.
-        void Belongs(int thread, int process) { if (thread > 0 && process > 0 && !threads.ContainsKey(thread) && programs.TryGetValue(process, out string? name)) threads[thread] = new(process, name); }
+        var alive = threads.Keys.ToHashSet();
+        void Belongs(int thread, int process) => Note(threads, alive, programs, thread, process);
         void Seen(double t) { if (double.IsNaN(first)) first = t; data.End = Math.Max(data.End, t); }
         kernel.ThreadCSwitch += e =>
         {
@@ -141,13 +145,39 @@ public sealed class FlightRecorder : IDisposable
             if (e.ProviderGuid == Dxgi && (int)e.ID is 42 or 55 || e.ProviderGuid == D3D9 && (int)e.ID == 1)
                 data.Presents.Add(new(e.TimeStampRelativeMSec, e.ProcessID, e.ThreadID));
         };
+        var calls = new BlockedStretches(0);
+        DriverCalls.Listen(kernel, (e, routine, ms, _) =>
+        {
+            double end = e.TimeStampRelativeMSec * 1000;
+            calls.Add(e.ProcessorNumber, end - ms * 1000, end, routine);
+            data.DriversSeen = true;
+        });
         kernel.FileIOWrite += e => { if (e.FileName is { Length: > 0 } name) writers[name] = e.ThreadID; };
         source.Process();
+        calls.Finish();
+        if (data.DriversSeen)
+        {
+            var map = DriverMap.Now();
+            foreach (var s in calls.Found)
+                data.Drivers.Add(new(s.Cpu, s.StartUs / 1000, (s.StartUs + s.LengthUs) / 1000, [.. s.Parts.GroupBy(p => map.Of(p.Key), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Sum(p => p.Value) / 1000))]));
+        }
         for (int i = 0; i < data.Disk.Count; i++)
             if (data.Disk[i] is { Write: true } d && (!threads.TryGetValue(d.Thread, out var by) || by.Process == 4) && writers.TryGetValue(d.File, out int writer)) data.Disk[i] = d with { For = writer };
         data.Start = double.IsNaN(first) ? 0 : first;
         data.StartUtc = source.SessionStartTime.ToUniversalTime();
         return data;
+    }
+
+    /// <summary>
+    /// Notes to whom a thread belongs that has ended since. Windows soon gives its number to another one: of 1752 numbers in a busy trace of
+    /// twenty seconds 1383 had been used by several programs. Such a number belongs to nobody then, which is better than to the wrong one.
+    /// </summary>
+    /// <param name="alive">Threads that existed at the end; about them nobody has to guess.</param>
+    internal static void Note(Dictionary<int, ThreadOwner> threads, HashSet<int> alive, Dictionary<int, string> programs, int thread, int process)
+    {
+        if (thread <= 0 || process <= 0 || alive.Contains(thread)) return;
+        if (!threads.TryGetValue(thread, out var known)) threads[thread] = new(process, programs.GetValueOrDefault(process, ""));
+        else if (known.Process != process) threads[thread] = new(0, "");
     }
 
     /// <summary>Which program every existing thread belongs to.</summary>

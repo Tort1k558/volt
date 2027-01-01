@@ -64,7 +64,7 @@ public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewMode
     public string Size { get; } = ValueFormatter.Bytes(folder?.Size ?? file!.Size, C);
     /// <summary>When it was deleted, if anybody knows, otherwise when it was last changed.</summary>
     /// <remarks>In the order of the last change the list would look unsorted next to dates of deletion.</remarks>
-    public string Date => owner.ByDay ? file?.ModifiedUtc?.ToLocalTime().ToString("t", C) ?? "" : owner.ByChange ? file?.ModifiedUtc is { } changed ? Loc.F("rec.modifiedAt", changed.ToLocalTime().ToString("d", C)) : "" : file?.DeletedUtc is { } gone ? DeletedText(gone.ToLocalTime(), file.DeletionKnown, DateTime.Now, C) : file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
+    public string Date => owner.ByDay ? file?.ModifiedUtc?.ToLocalTime().ToString(LostDays.DayOf(file) is null ? "d" : "t", C) ?? "" : owner.ByChange ? file?.ModifiedUtc is { } changed ? Loc.F("rec.modifiedAt", changed.ToLocalTime().ToString("d", C)) : "" : file?.DeletedUtc is { } gone ? DeletedText(gone.ToLocalTime(), file.DeletionKnown, DateTime.Now, C) : file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
     internal static string DeletedText(DateTime at, DeletionTime known, DateTime now, System.Globalization.CultureInfo culture) => known == DeletionTime.NotBefore ? Loc.F("rec.deletedAfter", at.ToString("d", culture))
         : Loc.F("rec.deletedAt", known == DeletionTime.Minute && at.Date == now.Date ? at.ToString("t", culture) : at.ToString("d", culture));
     public string State => file is null ? "" : Loc.T("rec.state." + file.State);

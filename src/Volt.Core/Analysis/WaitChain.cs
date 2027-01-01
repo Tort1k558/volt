@@ -17,6 +17,10 @@ public readonly record struct PresentMark(double T, int Process, int Thread);
 
 public readonly record struct ThreadOwner(int Process, string Name);
 
+/// <summary>A time in which drivers held a processor without a break, above every thread. The thread counts as running all the same.</summary>
+/// <param name="Parts">Driver and ms; "" where the driver is not known.</param>
+public sealed record DriverStretch(int Cpu, double Start, double End, IReadOnlyList<(string Name, double Ms)> Parts);
+
 /// <summary>Everything the flight recorder kept, ordered by time (milliseconds from the start of the trace).</summary>
 public sealed class TraceData
 {
@@ -25,6 +29,9 @@ public sealed class TraceData
     public List<DiskEvent> Disk { get; init; } = [];
     public List<PresentMark> Presents { get; init; } = [];
     public Dictionary<int, ThreadOwner> Threads { get; init; } = [];
+    public List<DriverStretch> Drivers { get; init; } = [];
+    /// <summary>Calls of drivers were recorded. Without them nobody can say that no driver was in the way.</summary>
+    public bool DriversSeen { get; set; }
     /// <summary>The program with the most memory of its own at that moment besides the delayed one, and its bytes.</summary>
     public IReadOnlyList<(string Name, int Process, long Bytes)> Memory { get; init; } = [];
     public double Start { get; set; }
@@ -33,6 +40,7 @@ public sealed class TraceData
     public DateTime StartUtc { get; set; }
 }
 
+/// <remarks>Stored with the findings as numbers, so a new kind belongs at the end.</remarks>
 public enum ChainKind
 {
     /// <summary>The thread was computing.</summary>
@@ -40,13 +48,15 @@ public enum ChainKind
     /// <summary>The thread could run, but every processor it may use was taken.</summary>
     Queue,
     Disk,
-    /// <summary>The thread waited for a drive that another program kept busy; that program is the detail.</summary>
-    DiskBusy,
     /// <summary>A timer, a device or the graphics card ended the wait; the trace shows no thread behind it.</summary>
     Device,
     /// <summary>The program waited for a window message: it was idle.</summary>
     Idle,
     Unknown,
+    /// <summary>The thread waited for a drive that another program kept busy; that program is the detail.</summary>
+    DiskBusy,
+    /// <summary>A driver held the processor; the thread seemed to run, or to wait for its turn. The driver is the detail.</summary>
+    Driver,
 }
 
 /// <summary>A part of the delay with one reason. Path leads from the delayed thread to the one that held it up.</summary>
@@ -73,6 +83,7 @@ public sealed class WaitChain
     private readonly Dictionary<int, List<int>> _readies = [];
     private readonly Dictionary<int, List<int>> _cpus = [];
     private readonly Dictionary<int, List<DiskEvent>> _disk;
+    private readonly Dictionary<int, List<DriverStretch>> _drivers;
     private (double From, double To) _asked;
     private readonly Dictionary<(int Disk, int Process), string> _busy = [];
 
@@ -92,6 +103,7 @@ public sealed class WaitChain
             Add(_cpus, s.Cpu, i);
         }
         for (int i = 0; i < data.Readies.Count; i++) Add(_readies, data.Readies[i].Woken, i);
+        _drivers = data.Drivers.GroupBy(d => d.Cpu).ToDictionary(g => g.Key, g => g.OrderBy(d => d.Start).ToList());
         _disk = data.Disk.GroupBy(d => d.Thread).ToDictionary(g => g.Key, g => g.OrderBy(d => d.End).ToList());
     }
 
@@ -112,6 +124,14 @@ public sealed class WaitChain
         {
             if (b > a) parts.Add(new(kind, b - a, thread, detail, path.ToArray()));
         }
+        // What drivers took of this time on that processor is theirs, the rest has the other reason.
+        void TakeOn(int cpu, ChainKind kind, double a, double b, string detail = "")
+        {
+            double theirs = 0;
+            foreach (var (driver, ms) in DriversOn(cpu, a, b)) { theirs += ms; parts.Add(new(ChainKind.Driver, ms, thread, driver, path.ToArray())); }
+            if (b - a - theirs > 1e-6) parts.Add(new(kind, b - a - theirs, thread, detail, path.ToArray()));
+        }
+        int got = -1; // the processor it got in the end, when it had to queue
         if (!_switches.TryGetValue(thread, out var list)) { Take(ChainKind.Unknown, from, to); return; }
 
         double t = to;
@@ -121,15 +141,15 @@ public sealed class WaitChain
             if (k < 0) { Take(ChainKind.Unknown, from, t); return; }
             var s = _data.Switches[list[k--]];
             double a = Math.Max(from, s.T);
-            if (s.NewThread == thread) { Take(ChainKind.Cpu, a, t); t = a; continue; }
-            if (!s.OldWaits) { Take(ChainKind.Queue, a, t, Occupant(s.Cpu, a, t)); t = a; continue; }
+            if (s.NewThread == thread) { TakeOn(s.Cpu, ChainKind.Cpu, a, t); got = s.Cpu; t = a; continue; }
+            if (!s.OldWaits) { TakeOn(got < 0 ? s.Cpu : got, ChainKind.Queue, a, t, Occupant(s.Cpu, a, t)); t = a; continue; }
 
             // Waited from s.T until somebody made it runnable, then stood in the queue until t.
             ReadyEvent? ready = null;
             if (_readies.TryGetValue(thread, out var woken) && Before(woken, i => _data.Readies[i].T, t, inclusive: true) is >= 0 and var r && _data.Readies[woken[r]] is var candidate && candidate.T >= s.T) ready = candidate;
             double end = ready is { } found ? Math.Clamp(found.T, a, t) : t;
             // A thread that was ready before the examined moment may still be queued.
-            if (ready is not null) Take(ChainKind.Queue, end, t, Occupant(ready.Value.Cpu, end, t));
+            if (ready is not null) TakeOn(got < 0 ? ready.Value.Cpu : got, ChainKind.Queue, end, t, Occupant(ready.Value.Cpu, end, t));
 
             if (DiskWait(thread, a, end) is { } io)
             {
@@ -152,6 +172,24 @@ public sealed class WaitChain
         }
     }
 
+    /// <summary>How long each driver held this processor between two moments, in ms.</summary>
+    private Dictionary<string, double> DriversOn(int cpu, double from, double to)
+    {
+        var all = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        if (to <= from || !_drivers.TryGetValue(cpu, out var list)) return all;
+        int low = 0, high = list.Count;
+        while (low < high) { int mid = (low + high) / 2; if (list[mid].End <= from) low = mid + 1; else high = mid; }
+        for (int i = low; i < list.Count && list[i].Start < to; i++)
+        {
+            var d = list[i];
+            double whole = d.Parts.Sum(p => p.Ms), inside = Math.Min(to, d.End) - Math.Max(from, d.Start);
+            if (whole <= 0 || inside <= 0) continue;
+            // Between two calls that count as one stretch there is next to nothing, so the parts are laid over all of it.
+            foreach (var (name, ms) in d.Parts) all[name] = all.GetValueOrDefault(name) + ms / whole * inside;
+        }
+        return all;
+    }
+
     /// <summary>The drive operation of this thread that ended the wait: it finished just before the thread was woken.</summary>
     private DiskEvent? DiskWait(int thread, double from, double to)
     {
@@ -171,20 +209,25 @@ public sealed class WaitChain
     /// <summary>
     /// Another program that kept this drive busy during the whole delay, or "". It has to have moved at least four times as much as the
     /// waiting program, at least half of what all others moved, and the drive must have been at work for the others most of the time.
+    /// A single small request does not count: when the drive itself stands still, everybody waits.
     /// </summary>
     private string Rival(int disk, int thread)
     {
         int process = _data.Threads.TryGetValue(thread, out var own) ? own.Process : 0;
         if (_busy.TryGetValue((disk, process), out string? known)) return known;
         var bytes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var requests = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // Windows reads ahead with a thread of its own for whoever reads a file from front to back.
+        var files = _data.Disk.Where(d => d.File.Length > 0 && process != 0 && _data.Threads.TryGetValue(d.Thread, out var o) && o.Process == process).Select(d => d.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
         long mine = 0;
         var times = new List<(double From, double To)>();
         foreach (var d in _data.Disk)
         {
             if (d.Disk != disk || d.End <= _asked.From || d.Start >= _asked.To) continue;
             var by = _data.Threads.TryGetValue(d.For != 0 ? d.For : d.Thread, out var o) ? o : default;
-            if (by.Process == process) { mine += d.Bytes; continue; }
+            if (by.Process == process || by.Process == 4 && !d.Write && files.Contains(d.File)) { mine += d.Bytes; continue; }
             bytes[by.Name ?? ""] = bytes.GetValueOrDefault(by.Name ?? "") + d.Bytes;
+            requests[by.Name ?? ""] = requests.GetValueOrDefault(by.Name ?? "") + 1;
             times.Add((Math.Max(d.Start, _asked.From), Math.Min(d.End, _asked.To)));
         }
         string answer = "";
@@ -194,7 +237,7 @@ public sealed class WaitChain
             foreach (var (from, to) in times.OrderBy(t => t.From)) { busy += Math.Max(0, to - Math.Max(from, until)); until = Math.Max(until, to); }
             var top = bytes.MaxBy(b => b.Value);
             long others = bytes.Values.Sum();
-            if (others >= mine * 4 && top.Value * 2 >= others && busy >= (_asked.To - _asked.From) * 0.6) answer = top.Key;
+            if (others >= mine * 4 && top.Value * 2 >= others && (top.Value >= 1 << 20 || requests[top.Key] >= 8) && busy >= (_asked.To - _asked.From) * 0.6) answer = top.Key;
         }
         return _busy[(disk, process)] = answer;
     }
