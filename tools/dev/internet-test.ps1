@@ -81,13 +81,13 @@ $all = [ordered]@{
     'clock'      = { Line; Stop-Service vmictimesync, w32time -Force -ErrorAction SilentlyContinue; $script:set = [Diagnostics.Stopwatch]::StartNew(); $script:right = [DateTime]::UtcNow; Set-Date (Get-Date).AddYears(1) | Out-Null }, 'clock|date', $calm
 }
 if (-not $Cases -or $Cases -match 'vpn') { Invoke-WebRequest 'https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi' -OutFile "$work\wg.msi" -TimeoutSec 120; Start-Process msiexec "/i $work\wg.msi /qn DO_NOT_LAUNCH=1" -Wait }
-$wrong = 0
+$wrong = @{}; $sum = @()
 foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
     $make, $expected, $never = $all[$case]
     "---- $case"; Guard
     try {
         & $make
-        foreach ($a in $askers) { $o = & $a[1] $case $expected $never 2>&1 | ForEach-Object { "$_" }; $o | ForEach-Object { $_ -replace '^(RIGHT|WRONG|SILENT) ', "`$1 [$($a[0])] " }; if ($o -notmatch '^RIGHT') { $wrong++ } }
+        foreach ($a in $askers) { $o = & $a[1] $case $expected $never 2>&1 | ForEach-Object { "$_" }; $o | ForEach-Object { $_ -replace '^(RIGHT|WRONG|SILENT) ', "`$1 [$($a[0])] " }; $said = if ($o -match '^RIGHT') { 'right' } elseif ($o -match '^SILENT') { 'silent' } else { 'wrong' }; if ($said -ne 'right') { $wrong[$a[0]]++ }; $sum += "$case [$($a[0])] $said" }
     }
     catch { "   the trial itself failed: $($_.Exception.Message)" }
     finally {
@@ -99,4 +99,4 @@ foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
     }
 }
 schtasks /delete /f /tn volt-trial 2>&1 | Out-Null
-"$wrong not right"
+"#### in short"; $sum; foreach ($a in $askers) { "$($a[0]): $([int]$wrong[$a[0]]) not right" }
