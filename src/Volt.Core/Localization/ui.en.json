@@ -3672,5 +3672,8 @@
   "opt.suggestions.note": "Windows then also says nothing about its new features.",
   "opt.svc.diagtrack.note": "This is about privacy; nothing gets noticeably faster. The Insider program needs this service.",
   "record.hint": "Records temperatures, load and frame rate, so that Volt can say afterwards why it stuttered or got hot. Ctrl+R",
-  "search.overlay": "Show or hide the overlay"
+  "search.overlay": "Show or hide the overlay",
+  "settings.problem": "Report a problem",
+  "settings.problem.text": "Opens a form on GitHub in the browser, with the versions of Volt and Windows filled in. You need an account there.",
+  "settings.problem.button": "Open the form…"
 }

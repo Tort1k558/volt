@@ -1,35 +1,44 @@
-name: Hardware report / Отчёт о железе
-description: Tell us which sensors work on your PC / Какие датчики работают на вашем ПК
+name: How Volt works on my PC / Как Volt работает на моём ПК
+description: Intel, NVIDIA and laptops above all, also when everything is right / Особенно Intel, NVIDIA и ноутбуки, даже если всё верно
 labels: [hardware-report]
 body:
   - type: markdown
     attributes:
       value: |
-        Run `volt-cli.exe 15 report.md` and attach the file. If you can, run it once more as administrator with PawnIO installed.
-        The report contains model names, driver versions and sensor values only. Please check it before posting.
-
-        Запустите `volt-cli.exe 15 report.md` и приложите файл. Если можете — ещё раз от имени администратора с установленным PawnIO.
-        В отчёте только модели, версии драйверов и значения датчиков. Пожалуйста, проверьте его перед отправкой.
-  - type: input
-    id: summary
+        Volt has been tested mostly on one PC with an AMD processor and graphics card. Your report shows what works elsewhere. It takes about three minutes, and everything here is public.
+        Volt проверяли в основном на одном ПК с процессором и видеокартой AMD. Ваш отчёт покажет, что работает на других. Это около трёх минут, и всё, что здесь написано, видно всем.
+  - type: textarea
+    id: pc
     attributes:
-      label: CPU / GPU / board / Процессор / видеокарта / плата
-      placeholder: Intel Core i5-12400F / NVIDIA RTX 3060 / MSI B660
+      label: Your PC / Ваш ПК
+      description: 'In Volt: "My PC → Copy in short", then paste here. A laptop? Please name the model. / В Volt: «Мой ПК → Скопировать кратко» и вставьте сюда. Ноутбук? Назовите модель.'
+      placeholder: Intel Core i5-12400F, NVIDIA RTX 3060, MSI B660 / Lenovo ThinkPad E14
     validations:
       required: true
-  - type: textarea
-    id: report-user
-    attributes:
-      label: Report as normal user / Отчёт обычного пользователя
-      description: Attach or paste report.md / Приложите или вставьте report.md
-    validations:
-      required: true
-  - type: textarea
-    id: report-admin
-    attributes:
-      label: Report as administrator (optional) / Отчёт администратора (необязательно)
   - type: textarea
     id: notes
     attributes:
-      label: Anything wrong or missing? / Что неверно или чего не хватает?
-      description: For example a temperature that is clearly wrong, or a sensor HWiNFO shows but Volt does not.
+      label: What is wrong or missing? / Что неверно или чего не хватает?
+      description: Look at Home, My PC and Sensors. Is everything right? Then write just that. / Посмотрите на Главную, «Мой ПК» и «Датчики». Всё верно? Так и напишите.
+      placeholder: No fan speeds; the battery shows 0 % wear, but it is four years old. / Нет оборотов вентиляторов; износ батареи 0 %, хотя ей четыре года.
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: How did Volt run? / Как был запущен Volt?
+      options:
+        - I do not know / Не знаю
+        - Without administrator rights / Без прав администратора
+        - As administrator, without PawnIO / От администратора, без PawnIO
+        - As administrator, with PawnIO / От администратора, с PawnIO
+  - type: textarea
+    id: report
+    attributes:
+      label: PC report (helps a lot) / Отчёт о ПК (очень помогает)
+      description: |
+        "My PC → PC report…" saves one HTML file; drag it into this field. It has no serial numbers, and your name and the name of the PC are cut out. Names of other people, for example in the name of headphones, can remain: open it and have a look first.
+        For those who like the terminal: `volt-cli.exe 15 report.md` also lists every sensor.
+
+        «Мой ПК → Отчёт о ПК…» сохранит один HTML-файл, перетащите его в это поле. Серийных номеров в нём нет, ваше имя и имя ПК вырезаны. Чужие имена, например в названии наушников, могут остаться: сначала откройте его и посмотрите.
+        Для тех, кто дружит с терминалом: `volt-cli.exe 15 report.md` перечислит ещё и все датчики.
