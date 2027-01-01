@@ -36,7 +36,7 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     {
         get
         {
-            var blamed = _caught.Where(g => g.First().Blames).ToList();
+            var blamed = _caught.Where(g => g.First().Blames && g.First().Key != "driver").ToList(); // a program, something that can be closed
             if (blamed.Count > 0 && (blamed.Count == 1 || blamed[0].Count() > blamed[1].Count())) return blamed[0].First().Culprit;
             var seen = report.Stutters.Where(s => s.Cause == StutterCause.Background && s.Program.Length > 0).GroupBy(s => s.Program, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).ToList();
             return seen.Count > 0 && seen[0].Count() * 2 > seen.Sum(g => g.Count()) ? seen[0].Key : "";
@@ -83,7 +83,10 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     public string Proof => Culprit is not null ? Loc.T("stut.culprit.proof") : !Clear ? "" : double.IsFinite(Main!.NormalShare) ? Loc.F("stut.proof", $"{Main.NormalShare * 100:0}") : Loc.T("stut.proofFrame");
     public string Advice => Culprit is { } c ? FreezeReport.AdviceFor(c) : Clear && Main!.Cause == StutterCause.Background && Disturber is { Length: > 0 } who
         ? FreezeReport.PartOfWindows(who) is { } part ? Loc.T("frz.advice.part." + part) : Loc.F("stut.advice.Background.named", FreezeReport.Friendly(who))
-        : Clear && Main!.Cause == StutterCause.Paging && Hungry is { Length: > 0 } hungry ? FreezeReport.PagingAdvice(hungry) : Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
+        : Clear && Main!.Cause == StutterCause.Paging && Hungry is { Length: > 0 } hungry ? FreezeReport.PagingAdvice(hungry) : Clear && Main!.Cause == StutterCause.Game && !DriversRuledOut ? Loc.T("stut.advice.Game") + " " + Loc.T("stut.advice.Game.driver")
+        : Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
+    /// <summary>In most of the stutters called the game's own, drivers were recorded and were not in the way. The averages cannot see them at all.</summary>
+    private bool DriversRuledOut => report.Stutters.Where(s => s.Cause == StutterCause.Game).ToList() is { Count: > 0 } own && own.Count(s => s.Exact is { Drivers: true }) * 2 >= own.Count;
     public bool HasAdvice => Advice.Length > 0;
 
     public string Notes
@@ -131,7 +134,7 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     internal static string Brush(StutterCause cause) => cause switch
     {
         StutterCause.Gpu or StutterCause.GpuClock => "Line1Brush",
-        StutterCause.VideoMemory or StutterCause.Paging => "WarningBrush",
+        StutterCause.VideoMemory or StutterCause.Paging or StutterCause.Driver => "WarningBrush",
         StutterCause.Loading => "Line2Brush",
         StutterCause.Background => "Line3Brush",
         StutterCause.Game or StutterCause.CpuFull or StutterCause.CpuClock => "Line0Brush",
