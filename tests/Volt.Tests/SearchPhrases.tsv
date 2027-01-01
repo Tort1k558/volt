@@ -1,0 +1,195 @@
+# language	where it comes from	phrase	places that are right
+en	superuser.com/q/1765584	My Windows 10 computer wakes up by itself from sleep mode	sleep boot
+en	superuser.com/q/1291985	Microphone not working on Windows 10 Version 1803	mic
+en	superuser.com/q/1615496	Microphone not working with headset jack splitter	mic
+en	superuser.com/q/566102	Microphone not working with Google Hangout	mic
+en	superuser.com/q/305659	Why does my computer slow down when the free space on logical disk C is less than 1 GB?	slow space
+en	superuser.com/q/248758	Why does my computer slow down after being on too long?	slow
+en	superuser.com/q/402333	Computer slow after installing 32GB RAM	slow memory
+en	superuser.com/q/176723	What makes a computer slow?	slow
+en	superuser.com/q/759152	Windows 8.1 Update 1 Disk Usage 100%	disk slow
+en	superuser.com/q/1042422	windows 10 hard disk usage 100 %, computer hangs	disk slow
+en	superuser.com/q/1097234	Where can I find last "blue screen" error message after reboot in Windows 10?	crash crashes
+en	superuser.com/q/171196	How to analyze a memory dump on Windows after a blue screen error?	crash crashes
+en	superuser.com/q/588275	Computer restarts randomly	crash crashes
+en	superuser.com/q/148385	usb write protected!	readonly
+en	superuser.com/q/1651256	Windows 10 - C drive full but no files	space
+en	superuser.com/q/397094	1T C:drive full with only 87GB of files -- why?	space
+en	superuser.com/q/119714	Windows Vista C: drive full - how to clear - what to clear?	space cleaner
+en	superuser.com/q/1	Why does the /winsxs folder grow so large, and can it be made smaller?	space optimization cleaner
+en	superuser.com/q/669942	Why is my wifi slow on one pc in my network?	net
+en	superuser.com/q/1158620	WiFi slow on laptop	net
+en	superuser.com/q/860131	How do I diagnose and visualize high ping times to wifi router?	net
+en	superuser.com/q/260337	Internet connection speed slow, high ping, low bandwidth, what can be causing it?	net
+en	superuser.com/q/258531	How to resolve Windows Update Error 8024402F on Windows 7 Home Premium 64bit?	health
+en	superuser.com/q/1195688	Windows Update error 0x80070006	health
+en	superuser.com/q/423158	I am receiving a message stating "unknown device" when i plug a usb or external hard-drive in my computer.	drivers
+en	superuser.com/q/291607	Is there a utility or a method to easily determine what an "unknown device" is in Device Manager?	drivers
+en	superuser.com/q/112768	Windows RAM Test Program	memory
+en	superuser.com/q/668152	Cannot increase monitor refresh rate on second monitor	health
+en	superuser.com/q/698351	Monitor refresh rate?	health
+en	superuser.com/q/1242529	Very slow boot time on Windows 10. 100+ second long Session Init boot phase	boot
+en	superuser.com/q/1833630	New SSD slow boot ~1m30s to boot	boot
+en	superuser.com/q/170237	Sound crackling on a brand new Gigabyte motherboard	dpc sound
+en	superuser.com/q/505744	Sound crackling in Windows 8	dpc sound
+en	superuser.com/q/781932	sound crackling/popping after wake from suspend	dpc sound
+en	superuser.com/q/1247341	Mouse lag/stutter playing games in Windows 10	game dpc
+en	superuser.com/q/1231662	Why am I having a severe mouse lag when CPU usage spikes up to %100?	slow dpc
+en	superuser.com/q/554798	Chrome mouse lag	dpc slow
+en	superuser.com/q/354212	Is my hard drive failing?	disks
+en	superuser.com/q/526922	old hard drive failing and cannot access files	disks recovery files
+en	superuser.com/q/1328631	Is this external hard-drive failing? (clicking noise, not recognized on Windows)	disks recovery
+en	superuser.com/q/1755905	Cheap SSD: Slow Speed Issue	diskspeed disks
+en	superuser.com/q/1106687	Windows 10 laptop battery drains during sleep	sleep boot
+en	superuser.com/q/1546534	Laptop battery drains fully when left over night	sleep boot health
+en	superuser.com/q/1235115	Laptop battery drains really fast after firmware update. 10 hours life to 2.5 hours	health boot sleep
+en	superuser.com/q/1135777	Program Not Responding Occurs Randomly in Windows 8.1	crashes slow
+en	superuser.com/q/286527	How to undelete big file in NTFS?	recovery files
+en	superuser.com/q/432535	Successful data recovery but most files are corrupted	recovery files
+en	superuser.com/q/520277	Will a quick format delete files on a flash drive?	recovery files
+en	superuser.com/q/1765126	Hard disk failed, no backup - how to proceed with data recovery?	recovery files disks
+en	superuser.com/q/8881	Can't read External Hard Drive anymore!	recovery files disks
+ru	made up	комп сам включается ночью	sleep
+ru	made up	ноут не уходит в спящий режим	sleep
+ru	made up	за ночь разряжается ноутбук	sleep boot
+ru	made up	батарея быстро садится	health boot
+ru	made up	вентиляторы орут	heat
+ru	made up	процессор 95 градусов	heat sensors
+ru	made up	ноут горячий как утюг	heat
+ru	made up	фризы в кс	game
+ru	made up	в играх мало кадров	game
+ru	made up	хрипят колонки	dpc sound
+ru	made up	звук заикается	dpc sound
+ru	made up	мышка дергается	dpc
+ru	made up	инет тупит	net
+ru	made up	сайты не грузятся	net
+ru	made up	долго копирует на флешку	diskspeed
+ru	made up	флешка показывает не тот объем	diskspeed
+ru	made up	флешка просит форматировать	recovery files
+ru	made up	стёр фотки	recovery files
+ru	made up	не сохранил документ ворд	recovery files
+ru	made up	диск ц красный	space
+ru	made up	что занимает место	space
+ru	made up	обнова винды не ставится	health
+ru	made up	ошибка обновления 0x80070002	health
+ru	made up	неизвестное устройство	drivers
+ru	made up	слетел драйвер видеокарты	drivers crash
+ru	made up	какая у меня оперативка	system memory
+ru	made up	сколько герц монитор	health system
+ru	made up	комп перезагружается под нагрузкой	crash stress
+ru	made up	выкидывает из игры	crash game
+ru	made up	программа не отвечает	crashes slow
+ru	made up	мало оперативки	slow health memory
+ru	made up	проц загружен на 100	slow
+ru	made up	включить темную тему	settings
+ru	made up	поменять язык	settings
+ru	made up	выключить телеметрию	optimization -
+ru	made up	записать игру	sessions start
+ru	made up	сравнить до и после	compare sessions
+ru	made up	не могу вытащить флешку	hold
+ru	made up	файл занят другим процессом	hold
+ru	made up, typing error	компютер виснет	slow crash
+ru	made up, typing error	синий икран	crash
+ru	made up, typing error	опиративка	memory
+ru	made up, typing error	дравера	drivers
+ru	made up, typing error	востановление фоток	recovery files
+ru	made up, typing error	микрафон не работает	mic
+ru	made up, typing error	принтир не печатает	print
+ru	made up, typing error	темпиратура	heat sensors
+ru	made up, typing error	перезагружаеться сам	crash
+ru	made up, typing error	интирнет пропал	net
+ru	made up, wrong keyboard layout	cbybq 'rhfy	crash
+ru	made up, wrong keyboard layout	ytn pderf	sound
+ru	made up, wrong keyboard layout	njhvjpbn rjvg	slow
+ru	made up, wrong keyboard layout	dbltjrfhnf	overclock system heat
+ru	made up, wrong keyboard layout	jxbcnrf	cleaner
+ru	made up, wrong keyboard layout	lhfqdthf	drivers
+ru	made up, wrong keyboard layout	ytn vtcnf	space
+en	made up, wrong keyboard layout	идгу ыскуут	crash
+en	made up, wrong keyboard layout	тщ ыщгтв	sound
+en	made up, wrong keyboard layout	вкшмукы	drivers
+en	second set, superuser.com/q/1221469	Cannot delete folder with space in name in windows 10	hold
+en	second set, superuser.com/q/733893	Cannot delete folder or files inside	hold
+en	second set, superuser.com/q/1229101	Showing no audio output devices installed	sound
+en	second set, superuser.com/q/483162	I have no sound on my computer The speaker icon has a red x on it and it says: No audio output device is installed	sound
+en	second set, superuser.com/q/302401	My computer freezes irregularly	slow crash crashes
+en	second set, superuser.com/q/235806	Diagnosing computer freezes	slow crash crashes
+en	second set, superuser.com/q/782021	Internet keeps dropping. 5 different routers have failed, changed modem, etc.	net
+en	second set, superuser.com/q/566466	File copy slow from desktop	diskspeed slow
+en	second set, superuser.com/q/521483	Laptop overheating after doing the usual cleaning routine	heat
+en	second set, superuser.com/q/55597	Laptop Overheating. Is there a way to cool it?	heat
+en	second set, superuser.com/q/279261	Printer offline until spooler service is restarted multiple times	print
+en	second set, superuser.com/q/1253065	Windows 10 Storage sense not deleting files from Recycle Bin	space cleaner
+en	second set, superuser.com/q/1495993	How can I free up space taken up by an incomplete Microsoft Store download?	space cleaner
+en	second set, superuser.com/q/152924	Getting 'running low on memory errors' on Windows 7 64-bit with 8GB RAM	slow health memory
+en	second set, superuser.com/q/129263	Out of memory errors but not actually out of memory	slow health memory
+en	second set, superuser.com/q/787819	Why does my computer take an abnormally long time to shut down?	boot
+en	second set, superuser.com/q/478659	Windows takes a very long time to shut down even in safe mode	boot
+en	second set, superuser.com/q/1010345	How to find *all* startup programs on Windows 10?	boot optimization
+en	second set, superuser.com/q/337666	recovering data on lost partition	recovery files
+en	second set, superuser.com/q/165045	Recover a lost partition on a USB flash drive (after using it for boot)	recovery files
+en	second set, superuser.com/q/244945	Monitor flickers in native resolution	health drivers
+en	second set, superuser.com/q/820929	Periodic FPS drops in games, regardless of graphis card	game
+en	second set, superuser.com/q/1033764	FPS drops when playing video in background	game
+en	second set, superuser.com/q/305285	GPU Temperature	heat sensors sensor
+en	second set, superuser.com/q/118766	Software for monitoring and measuring GPU temperature (Windows XP/7)	heat sensors overlay
+en	second set, superuser.com/q/326301	GPU temperature monitor that stays on top while playing	overlay sensors
+en	second set, superuser.com/q/1563794	Computer Randomly Turns Off Playing Taxing Gamesa	crash game
+ru	second set, made up	пк вырубается сам по себе	crash
+ru	second set, made up	экран гаснет на секунду	health crash drivers
+ru	second set, made up	не слышно собеседника в зуме	sound
+ru	second set, made up	клавиатура отключается сама	usb
+ru	second set, made up	ноутбук гудит как самолет	heat
+ru	second set, made up	видео тормозит на ютубе	net slow dpc
+ru	second set, made up	не открывается флешка	recovery files readonly
+ru	second set, made up	windows просит отформатировать диск	recovery files
+ru	second set, made up	пропал второй диск	disks recovery
+ru	second set, made up	долго открываются папки	slow disk
+ru	second set, made up	забилась память на компьютере	space slow
+ru	second set, made up	куда делось место	space
+ru	second set, made up	удалил игру а место не освободилось	space cleaner
+ru	second set, made up	винда обновилась и все тормозит	slow health
+ru	second set, made up	греется ссд	heat disks sensors
+ru	second set, made up	не видит наушники	sound
+ru	second set, made up	проверить новый компьютер	health stress
+ru	second set, made up	сбросить настройки видеокарты	overclock
+en	not tuned for, superuser.com/q/555504	100% disk usage, 100% of the time on Windows 8 with an SSD	disk slow
+en	not tuned for, superuser.com/q/457281	Running VirtualBox machine causes Blue Screen of Death on host Windows 7 PC	crash crashes
+en	not tuned for, superuser.com/q/1849619	How to fix the CrowdStrike blue screen?	crash crashes
+en	not tuned for, superuser.com/q/654931	WiFi Slow Download speed, fast upload. Affects only one device	net
+en	not tuned for, superuser.com/q/821267	TP-Link router (TD-W8951ND) super high ping	net
+en	not tuned for, superuser.com/q/741065	Cannot install Windows 8.1 Update Kb2919355. Windows Update Error 80073712	health
+en	not tuned for, superuser.com/q/545583	USB drive shows up as unknown device, but can't be used	drivers usb
+en	not tuned for, superuser.com/q/1466732	Windows 10 Slow Boot Time, require help to check Windows Performance Analyzer Logs	boot
+en	not tuned for, superuser.com/q/1605269	My very first SSD - slow, resource hog?	slow diskspeed disks
+en	not tuned for, superuser.com/q/912978	Is it normal that a laptop battery drains when the laptop is off?	boot sleep health
+en	not tuned for, superuser.com/q/1574766	C drive full after reinstalling Windows	space
+en	not tuned for, superuser.com/q/286143	Cannot delete folder (which contains several other empty folders)	hold
+en	not tuned for, superuser.com/q/1585806	Internet keeps dropping	net
+en	not tuned for, superuser.com/q/409534	Computer Freezes with "Bugcheck 0" on Windows 7. How do I figure out why?	slow crash crashes
+en	not tuned for, superuser.com/q/348066	Will an SSD help prevent laptop overheating?	heat
+en	not tuned for, superuser.com/q/417374	windows 7 - set printer offline	print
+en	not tuned for, superuser.com/q/1826367	How low is "low free disk space" to trigger Windows 10 Storage Sense?	space
+en	not tuned for, superuser.com/q/988335	How does Dell's Pre Boot System Diagnostics "resolve" memory errors?	memory
+en	not tuned for, superuser.com/q/611681	Does removing a memory module and sticking it back in fix memory errors	memory
+en	not tuned for, superuser.com/q/729738	How to tell when Windows and all startup programs have completed booting?	boot
+en	not tuned for, superuser.com/q/147079	Cause of lost partition replaced by 2 Raw partitions	recovery files
+en	not tuned for, superuser.com/q/332364	Monitor flickers and turns off after 1-2 seconds after connection to my laptop	health drivers
+en	not tuned for, superuser.com/q/1102873	Dell Precision M4400 Overheating and FPS drops	heat game
+en	not tuned for, superuser.com/q/334162	ATI Radeon FPS drops	game
+ru	not tuned for, made up	система падает раз в день	crash
+ru	not tuned for, made up	игра закрывается сама	crash game
+ru	not tuned for, made up	пропадает изображение на мониторе	health crash drivers
+ru	not tuned for, made up	колонки молчат	sound
+ru	not tuned for, made up	вебка не видна в дискорде	drivers
+ru	not tuned for, made up	роутер режет скорость	net
+ru	not tuned for, made up	не качает обновления	health
+ru	not tuned for, made up	копирование прыгает и падает до нуля	diskspeed
+ru	not tuned for, made up	сколько проживет мой ссд	disks
+ru	not tuned for, made up	как почистить диск с	cleaner space
+ru	not tuned for, made up	мышь отваливается каждые пять минут	usb
+ru	not tuned for, made up	комп просыпается в три часа ночи	sleep
+ru	not tuned for, made up	не дает удалить папку	hold
+ru	not tuned for, made up	купил память проверить на ошибки	memory
+ru	not tuned for, made up	сравнить фпс до и после драйвера	compare sessions game
+ru	not tuned for, made up	отчет для мастера	pc.button

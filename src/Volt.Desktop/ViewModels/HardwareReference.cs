@@ -77,7 +77,7 @@ public sealed partial class SystemViewModel
                 Field("boostClock", Loc.T("hw.boost"), " MHz");
                 Field("memoryClock", Loc.T("hw.clockMem"), " MHz");
                 Field("memoryType", Loc.T("hw.memoryType"));
-                Field("memorySize", Loc.T("system.vram"), " GB");
+                Field("memorySize", Loc.T("system.vram"), " " + Volt.Core.Localization.ValueFormatter.Unit("GB", Loc.Instance.Localizer.Culture));
                 Field("memoryBus", Loc.T("hw.bus"), " bit");
                 Field("memoryBandwidth", Loc.T("hw.bandwidth"), " GB/s");
                 Field("tdp", "TDP", " W");

@@ -14,14 +14,15 @@ public static class SleepFacts
 
     public static SleepState Look(bool noGraphicsDriver)
     {
-        var wakes = Try(WakeUps.Read) ?? [];
+        var wakes = Try(() => WakeUps.Read(Days)) ?? [];
         var asleep = wakes.Where(w => w.FromSleep).ToList();
-        var waker = WakeUps.Judge(wakes);
+        var waker = WakeUps.Judge(wakes.Where(w => w.WokeUtc > DateTime.UtcNow.AddDays(-WakeUps.Days))); // "in two weeks" stands in its words
         var stops = Try(() => StopHistory.Read(Days).Stops) ?? [];
+        var able = Capabilities();
         var last = asleep.MaxBy(w => w.WokeUtc);
         return new()
         {
-            CanSleep = CanSleep(Capabilities()), NoGraphicsDriver = noGraphicsDriver, AfterMinutes = AfterMinutes(), KeptBy = Try(StayAwake.Now),
+            CanSleep = CanSleep(able), CanHibernate = CanHibernate(able), HibernateOn = HibernateOn(able), NoGraphicsDriver = noGraphicsDriver, AfterMinutes = AfterMinutes(), KeptBy = Try(StayAwake.Now),
             WakerKind = waker?.Kind ?? "", WakerName = waker?.Name ?? "", WakerTimes = waker?.Times ?? 0, WakerLastUtc = waker?.LastUtc ?? default,
             Died = stops.Count(s => s.Asleep), Blind = Blind(stops, asleep.Select(w => w.WokeUtc).ToList()), LossPerHour = ExtendedInventory.HasBattery() && Try(BatteryReport.Read) is { DrainsInSleep: true } battery ? battery.UsualLossPerHour : null,
             LastWakeUtc = last?.WokeUtc, LastWakeBy = last is null ? "" : last.Timer.Length > 0 ? last.Timer : last.Device,
@@ -40,6 +41,9 @@ public static class SleepFacts
     // ---- what the PC can do ----
     /// <summary>S1, S2, S3 or modern standby ("AoAc") in SYSTEM_POWER_CAPABILITIES; an empty answer counts as yes.</summary>
     internal static bool CanSleep(byte[] c) => c.Length < 21 || c[3] != 0 || c[4] != 0 || c[5] != 0 || c[20] != 0;
+    /// <summary>S4 in the same answer, and whether its file is there: until then it is only possible.</summary>
+    internal static bool CanHibernate(byte[] c) => c.Length > 8 && c[6] != 0;
+    internal static bool HibernateOn(byte[] c) => CanHibernate(c) && c[8] != 0;
     private static byte[] Capabilities()
     {
         var able = new byte[128];

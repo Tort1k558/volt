@@ -10,6 +10,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Settings are much shorter; everything you have set stays.
+- The search understands what was typed in the wrong keyboard layout and more everyday words.
+- "Health check" is now called "All checks" everywhere.
+- Windows settings: the largest promises were measured or taken back, every setting says what it costs, and turning off the search index is no longer offered.
+- "Start or sleep" explains hibernation on PCs without sleep.
+
+### Fixed
+- Numbers, dates and sizes in findings and answers follow the language of Volt.
 
 ## [1.0.0-beta.34] — 2027-01-01
 

@@ -63,7 +63,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **Formatted by mistake?** Use "Search thoroughly": quick formatting does not erase the files themselves. On a large drive this takes hours, but you need not wait for the end: "Show what was found" stops reading and shows what there is. Names usually come back too, but those of the main folders may be gone; such a folder is called "Folder 001". After a full (not quick) format nothing is left.
 
-**You have written an image (Rufus, a Windows installer) onto a stick and remembered the files?** Write nothing more to it. Choose it in "Recovery" with "Search thoroughly"; if there is a line about a lost partition, search that as well. What lies under the image is gone, the rest is usually intact. NTFS gives the names back too, FAT32 and exFAT mostly only the photos, videos and documents themselves, without names and folders.
+**You have written an image (Rufus, a Windows installer) onto a stick and remembered the files?** Write nothing more to it. Choose it in "File recovery" with "Search thoroughly"; if there is a line about a lost partition, search that as well. What lies under the image is gone, the rest is usually intact. NTFS gives the names back too, FAT32 and exFAT mostly only the photos, videos and documents themselves, without names and folders.
 
 **Films or pictures of a camera, dash camera or drone are gone?** Take the card out and do not use it any more. Begin with the ordinary search; when Volt says that there was no time to put films together from their pieces, use the thorough one. Look through pictures and films from FAT32 that are not judged "Intact" after saving them: a frame or a part of a picture may be damaged.
 
@@ -97,9 +97,9 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **The printer does not print?** Home → All checks. When documents hang in the queue for more than ten minutes, Volt says why: paused, no paper, or a printer that does not answer at its address.
 
-**A stick or card is "write-protected"?** Plug it in and open the health check. Volt says what forbids writing: a mark in Windows, a setting of this PC or the drive itself. If it is the drive itself, copy your data at once.
+**A stick or card is "write-protected"?** Plug it in and open "All checks" on Home. Volt says what forbids writing: a mark in Windows, a setting of this PC or the drive itself. If it is the drive itself, copy your data at once.
 
-**Windows keeps making the sound of a connected device?** Leave Volt in the tray and look at the health check when it has happened again: it names the device that goes and comes back, and how often.
+**Windows keeps making the sound of a connected device?** Leave Volt in the tray and look at "All checks" when it has happened again: it names the device that goes and comes back, and how often.
 
 ## 8. Ask for help on a forum
 

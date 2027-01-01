@@ -241,7 +241,7 @@ public sealed partial class SystemViewModel : PageViewModel
         foreach (var (g, name) in cards)
         {
             gpu.Add(name, $"{T("system.vram")}: {B(g.DedicatedMemoryBytes)}");
-            gpu.Add("   " + T("system.driver"), $"{g.DriverVersion} ({g.DriverDate})");
+            gpu.Add("   " + T("system.driver"), $"{g.DriverVersion} ({Volt.Core.Localization.ArgText.Date(g.DriverDate, Loc.Instance.Localizer.Culture)})");
         }
         foreach (var d in devices.Where(d => d.Category == "Display" && d.Detail.Length > 0)) gpu.Add("   " + T("system.mode"), d.Detail);
         list.Add(gpu);
@@ -257,8 +257,8 @@ public sealed partial class SystemViewModel : PageViewModel
         system.Add(T("system.version"), os.DisplayVersion);
         system.Add(T("system.build"), os.Build);
         system.Add(T("system.arch"), snap.Os.Architecture);
-        system.Add(T("system.installed"), os.InstallDate);
-        system.Add(T("system.lastBoot"), os.LastBoot);
+        system.Add(T("system.installed"), Volt.Core.Localization.ArgText.Date(os.InstallDate, Loc.Instance.Localizer.Culture));
+        system.Add(T("system.lastBoot"), Volt.Core.Localization.ArgText.Date(os.LastBoot, Loc.Instance.Localizer.Culture));
         system.Add(T("system.uptime"), $"{(int)os.Uptime.TotalDays} {T("system.days")} {os.Uptime:hh\\:mm}");
         system.Add(T("system.locale"), os.Locale);
         system.Add(T("system.powerplan"), snap.Conditions.PowerPlan);

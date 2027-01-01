@@ -25,7 +25,7 @@ public class ForgedSizeTests
     {
         var items = new List<HealthItem>();
         HealthCheck.RoundSize(items, [new() { Model = "T5 USB Device", Interface = "USB", SizeBytes = 1L << 40 }, new() { Model = "Array", Interface = "RAID", SizeBytes = 1L << 40 }, new() { Model = "Real", Interface = "USB", SizeBytes = 1000204886016 }]);
-        Assert.Equal(["T5", "1024 GB"], Assert.Single(items).Args);
+        Assert.Equal(["T5", "1024 GB"], Volt.Core.Localization.ArgText.Show(Assert.Single(items).Args, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
         foreach (string part in new[] { "title", "detail", "advice" }) Assert.NotEqual($"health.usb.size.{part}", Loc.F($"health.usb.size.{part}", "T5", "1024 GB"));
         Assert.Equal("nav.diskspeed", new Volt.Desktop.ViewModels.HealthRow(items[0]).Destination);
     }

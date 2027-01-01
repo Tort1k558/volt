@@ -6,7 +6,7 @@ namespace Volt.Windows.Optimization;
 
 /// <summary>
 /// The list of settings Volt offers. Selection rules: documented Windows settings only, every change reversible,
-/// nothing that weakens security (Defender, UAC, updates, firewall, VBS) and no "tweaks" without a measurable effect
+/// nothing that weakens security (Defender, UAC, updates, firewall, VBS) and no "tweaks" without an effect that was measured or that Microsoft describes
 /// (network throttling index, priority separation, Nagle, "RAM cleaners").
 /// </summary>
 public static class TweakCatalog
@@ -190,7 +190,9 @@ public static class TweakCatalog
             Id = "svc.spooler", Category = "services", Service = "Spooler", DesiredStart = 3, Recommended = false, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Restart,
             Risk = TweakRisk.Moderate, Applicable = () => !HasRealPrinter(),
         },
-        new ServiceTweak { Id = "svc.wsearch", Category = "services", Service = "WSearch", DesiredStart = 4, Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
+        // Measured (tools/dev/settings-gain.ps1): 3,000 new documents cost the index some 20 s of processor time, once, and at rest it does next to
+        // nothing. For that the search would be slow and incomplete for ever.
+        new ServiceTweak { Id = "svc.wsearch", Category = "services", Service = "WSearch", DesiredStart = 4, Recommended = false, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
         new ServiceTweak { Id = "svc.xbox", Category = "services", Service = "XblGameSave", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Advanced },
     ];
 

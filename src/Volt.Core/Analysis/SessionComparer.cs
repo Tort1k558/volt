@@ -49,14 +49,14 @@ public static class SessionComparer
     {
         var warnings = new List<CompareWarning>();
         static string Seconds(long ms) => (ms / 1000.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
-        static string Percent(double share) => (share * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        static string Percent(double share) => Volt.Core.Localization.ArgText.Number(share * 100);
 
         long la = rangeA.LengthMs, lb = rangeB.LengthMs;
         if (Math.Abs(la - lb) > DurationTolerance * Math.Max(la, lb))
             warnings.Add(new CompareWarning("compare.warn.duration", Seconds(la), Seconds(lb)));
 
         if (a.Info.PeriodMs != b.Info.PeriodMs)
-            warnings.Add(new CompareWarning("compare.warn.period", Seconds(a.Info.PeriodMs), Seconds(b.Info.PeriodMs)));
+            warnings.Add(new CompareWarning("compare.warn.period", Volt.Core.Localization.ArgText.Number(a.Info.PeriodMs / 1000.0, 2), Volt.Core.Localization.ArgText.Number(b.Info.PeriodMs / 1000.0, 2)));
 
         double covA = Aggregator.FrameCoverage(a.FrameOffsetsMs, rangeA, a.Info.PeriodMs);
         double covB = Aggregator.FrameCoverage(b.FrameOffsetsMs, rangeB, b.Info.PeriodMs);
