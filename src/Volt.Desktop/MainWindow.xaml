@@ -210,7 +210,7 @@
                             <TextBlock Text="&#xE7C1;" Style="{StaticResource ToolIcon}"/>
                         </Button>
                         <Button AutomationProperties.AutomationId="RecordButton" Command="{Binding ToggleRecordingCommand}"
-                                Content="{Binding RecordButtonText}" ToolTip="Ctrl+R" Style="{StaticResource RecordAction}"/>
+                                Content="{Binding RecordButtonText}" ToolTip="{Binding RecordHint}" AutomationProperties.HelpText="{Binding RecordHint}" Style="{StaticResource RecordAction}"/>
                     </StackPanel>
                     <Button x:Name="SearchButton" TabIndex="0" Command="{Binding Search.OpenCommand}" MaxWidth="340" Margin="0,0,6,0"
                             Style="{StaticResource ToolAction}" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
