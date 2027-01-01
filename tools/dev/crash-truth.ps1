@@ -40,7 +40,7 @@ function Program($name, $from, $library) {
 function Crash($name, $from, $how, $library, $expected, $never = '') {
     $exe = Program $name $from $library; $script:cases.Add("$name;$expected;$never")
     if ($name -eq 'NoRuntime') { $f = "$(Split-Path $exe)\net.runtimeconfig.json"; (Get-Content $f -Raw) -replace '"version": "[\d.]+"', '"version": "99.0.0"' | Set-Content $f }
-    $p = Start-Process $exe -ArgumentList $how -PassThru -WindowStyle Hidden; $null = $p.Handle
+    $p = Start-Process $exe -ArgumentList "$how " -PassThru -WindowStyle Hidden; $null = $p.Handle
     if ($p.WaitForExit(60000)) { "   $name ended with $('{0:X8}' -f $p.ExitCode)" } else { "   $name did not end"; $p.Kill() }
 }
 # Nobody is there to answer a question of Windows.

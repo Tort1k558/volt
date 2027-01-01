@@ -63,7 +63,7 @@ if (args[0] == "screens")
     // All of these are made up from the codes and parameters Microsoft documents; none is a real dump.
     void Case(string what, string expected, string never, CrashFacts facts, params CrashInfo[] all) => Tell("(documented) " + what, Said(CrashInvestigator.Build(all, facts)), expected, never);
     Case("0x124 once, a cache of the processor", "Processor.*cpu.defaults", "Drive|driver ", plain, C(1, 0x124, null, 0, 0xFFFFD00000000000, 0xBE000000, 0x0100110A));
-    Case("0x124 once, PCI Express", "PCI Express", "Processor", plain, C(1, 0x124, null, 4, 0xFFFFD00000000000, 0, 0));
+    Case("0x124 once, PCI Express", @"^\[[^\]]*\] A device on PCI Express", "", plain, C(1, 0x124, null, 4, 0xFFFFD00000000000, 0, 0));
     Case("0x124 once, the record names nobody", "first try|first to check|not known", main, plain, C(1, 0x124, null, 3, 0xFFFFD00000000000, 0, 0));
     Case("0x116 twice", "Graphics.*gpu.reset", "", dumps, C(1, 0x116, "nvlddmkm.sys"), C(9, 0x116, "nvlddmkm.sys"));
     Case("0xD1 twice in a network driver, Afterburner runs", "driver.*first: drv.update.*rtwlane", "first: drv.tools", tools, C(1, 0xD1, "rtwlane.sys", 0x28, 2, 0, 0xFFFFF80512345678), C(9, 0xD1, "rtwlane.sys", 0x28, 2, 0, 0xFFFFF80512395678));
