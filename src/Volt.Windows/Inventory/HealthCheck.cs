@@ -523,7 +523,7 @@ public static partial class HealthCheck
     internal static void Restless(List<HealthItem> items, IReadOnlyList<FlappingDevice> flapping, DateTime since, (string Name, DateTime TimeUtc)? last)
     {
         foreach (var d in flapping.Take(4)) items.Add(new("devices", "usb.flapping", HealthLevel.Warning, d.Name, d.Times.ToString(CultureInfo.InvariantCulture), ArgText.Clock(d.LastUtc), ArgText.Clock(since)));
-        if (flapping.Count == 0 && last is { } l) items.Add(new("devices", "usb.last", HealthLevel.Info, l.Name, Time(l.TimeUtc)));
+        if (flapping.Count == 0 && last is { } l) items.Add(new("devices", "usb.last", HealthLevel.Info, l.Name, ArgText.Clock(l.TimeUtc)));
     }
 
     internal static void Protected(List<HealthItem> items, IReadOnlyList<ProtectedDrive> drives)
