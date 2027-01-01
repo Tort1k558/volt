@@ -79,7 +79,7 @@ public sealed class TroubleViewModel : ObservableObject
             case "crash": _main.Navigate(_main.Crashes); return;
             case "space": _main.Space.Tab = 0; _main.Navigate(_main.Space); return;
             case "slow": await SlowAsync(); return;
-            case "boot": _main.Optimization.SelectedTab = OptimizationViewModel.StartupTab; _main.Navigate(_main.Optimization); return;
+            case "boot": await SleepAsync(); return;
             case "files": _main.Navigate(_main.Recovery); return;
             case "game": await GameAsync(); return;
             case "heat": await HeatAsync(); return;
@@ -153,6 +153,53 @@ public sealed class TroubleViewModel : ObservableObject
         Show(title, text.Trim() + "\n" + Loc.F("trouble.slow.measured", N(s.Cpu), N(s.DiskBusy), Size(s.FreeMemory)), actions);
     }
 
+    /// <summary>Starting and sleeping share a button. Whoever means the start is one click away from it, also while the log is being read.</summary>
+    private TroubleAction Boot => new(Loc.T("trouble.sleep.boot"), new(() => { _main.Optimization.SelectedTab = OptimizationViewModel.StartupTab; _main.Navigate(_main.Optimization); }), false);
+
+    internal Task SleepAsync()
+    {
+        Show(Loc.T("trouble.sleep.looking"), "", [Boot]);
+        return AskAsync(_ => Task.Run(() => Volt.Windows.Inventory.SleepFacts.Look(_main.Services.Snapshot().Gpus.Any(g => g.BasicDriver))), ShowSleep, "trouble.sleep.failed");
+    }
+
+    internal void ShowSleep(SleepState s)
+    {
+        var culture = Loc.Instance.Localizer.Culture;
+        string When(DateTime utc) => utc.ToLocalTime().ToString("g", culture);
+        string[] waker = [s.WakerName, s.WakerTimes.ToString(culture), When(s.WakerLastUtc)];
+        string kept = string.Join(", ", (s.KeptBy ?? []).Take(4));
+        (string Title, string Text) Words(string key) => key switch
+        {
+            "wake" => (Loc.F($"health.wake.{s.WakerKind}.title", waker), Loc.F($"health.wake.{s.WakerKind}.advice", waker)),
+            "kept" => (Loc.F("health.awake.kept.title", kept), Loc.F("health.awake.kept.advice", kept)),
+            "died" => (Loc.F("trouble.sleep.died", s.Died), Loc.T("trouble.sleep.died.text")),
+            "blind" => (Loc.F("trouble.sleep.blind", s.Blind), Loc.T("trouble.sleep.blind.text")),
+            "drain" => (Loc.F("trouble.sleep.drain", s.Loss!.PerHour.ToString("0.#", culture)), (double.IsFinite(s.Loss.Rest) ? Loc.F("trouble.sleep.drain.rest", (s.Loss.Rest * 100).ToString("0", culture)) + " " : "") + Loc.T("trouble.sleep.drain.text")),
+            _ => (Loc.T("trouble.sleep." + key), Loc.T($"trouble.sleep.{key}.text")),
+        };
+        var found = SleepReport.Judge(s);
+        string first = found.FirstOrDefault() ?? "fine";
+        var (title, text) = Words(first);
+        var lines = new List<string> { text };
+        if (found.Count > 1) lines.Add(Loc.F("trouble.sleep.also", string.Join("\n", found.Skip(1).Select(k => "• " + Words(k).Title))));
+        var facts = new List<string>();
+        if (s.CanSleep && s.AfterMinutes is > 0 and var after) facts.Add(Loc.F("trouble.sleep.after", after));
+        if (s.LastWakeUtc is { } woke) facts.Add(s.LastWakeBy.Length > 0 ? Loc.F("trouble.sleep.last", When(woke), s.LastWakeBy) : Loc.F("trouble.sleep.last.unknown", When(woke)));
+        if (s.CanSleep && s.KeptBy is null) facts.Add(Loc.T("trouble.sleep.needsAdmin"));
+        if (facts.Count > 0) lines.Add(string.Join(" ", facts));
+
+        TroubleAction[] actions = first switch
+        {
+            "driver" or "blind" => [Go("nav.drivers", _main.Drivers, main: true)],
+            "died" => [Go("nav.crashes", _main.Crashes, main: true)],
+            "drain" or "never" => [Open("health.open.power", "ms-settings:powersleep", true)],
+            "wake" => [s.WakerKind == "timer" ? Open("health.open.plan", "powercfg.cpl", true) : Open("health.open.devices", "devmgmt.msc", true)],
+            _ => [],
+        };
+        TroubleAction[] admin = s.CanSleep && s.KeptBy is null ? [new(Loc.T("overview.restartAdmin"), _main.Overview.RestartElevatedCommand, false)] : [];
+        Show(title, string.Join("\n\n", lines), [.. actions, .. admin, new(Loc.T("trouble.sleep.again"), new(() => _ = SleepAsync()), false), Boot]);
+    }
+
     private Task SoundAsync()
     {
         Show(Loc.T("trouble.nosound.listening"), "", [Microphone]);
@@ -202,11 +249,16 @@ public sealed class TroubleViewModel : ObservableObject
             "elsewhere" or "programMuted" => [Open("trouble.nosound.mixer", "ms-settings:apps-volume", true), again],
             "silent" => [again, crackles],
             "broken" => [Go("nav.drivers", _main.Drivers), again],
+            "off" => [Open("trouble.nosound.settings", "ms-settings:sound-devices", true), again],
+            "exclusive" => [Open("trouble.nosound.classic", "mmsys.cpl", true), again],
             "handsfree" => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
             "arrives" => [Open("trouble.nosound.settings", "ms-settings:sound", true), crackles, again],
             _ => [Open("trouble.nosound.settings", "ms-settings:sound", true), again],
         };
-        Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default), [.. actions, Microphone]);
+        if (program.Length == 0 && v.Key == "exclusive") program = Loc.T("trouble.nosound.someone");
+        string text = Loc.F($"trouble.nosound.{v.Key}.text", program, v.Output, v.Default);
+        if (v.SwitchedOff.Length > 0) text += " " + Loc.F("trouble.nosound.also", v.SwitchedOff);
+        Show(Loc.F("trouble.nosound." + v.Key, program, v.Output, v.Default), text, [.. actions, Microphone]);
     }
 
     private Task NetworkAsync()

@@ -59,7 +59,40 @@ public class SoundReportTests
         Assert.Equal("arrives", SoundReport.Judge(With(false, "Discord")).Key); // played elsewhere
     }
 
+    /// <summary>"How do I get rid of monitor audio devices" (superuser.com/questions/1478390): a new monitor becomes the output by itself.</summary>
+    [Fact]
+    public void A_monitor_that_has_taken_over_is_named_with_the_way_back()
+    {
+        var monitor = Out("LG", main: true, level: 0.3) with { Display = true };
+        Assert.Equal(new SoundVerdict("monitor", "", "Speakers", "LG"), SoundReport.Judge(new(true, [monitor, Out("Speakers"), Out("Cable", made: true), Out("TV") with { Display = true }], [])));
+        Assert.Equal("arrives", Key([monitor])); // there is nothing else to choose
+        Assert.Equal("arrives", Key([Out("Speakers", main: true, level: 0.3), Out("LG") with { Display = true }]));
+    }
+
+    [Fact]
+    public void Outputs_that_Windows_hides_are_told()
+    {
+        SoundState With(params SoundOutput[] o) => new(true, o, []) { SwitchedOff = ["Headphones"], Unplugged = ["Jack"] };
+        Assert.Equal(new SoundVerdict("off", "", "Headphones"), SoundReport.Judge(With()));
+        Assert.Equal(new SoundVerdict("unplugged", "", "Jack"), SoundReport.Judge(With() with { SwitchedOff = [] }));
+        Assert.Equal("Headphones", SoundReport.Judge(With(Out("a", main: true, level: 0.3))).SwitchedOff);
+        Assert.Equal("", SoundReport.Judge(With(Out("a", main: true, muted: true))).SwitchedOff); // the reason is another one
+    }
+
+    [Fact]
+    public void A_program_that_has_the_output_for_itself_alone_is_named()
+    {
+        SoundState With(bool taken, params SoundStream[] s) => new(true, [Out("a", main: true)], s) { Taken = taken };
+        Assert.Equal(new SoundVerdict("exclusive", "player", "", "a"), SoundReport.Judge(With(true, new SoundStream("player", "a", 1, false, 0))));
+        Assert.Equal("exclusive", SoundReport.Judge(With(true)).Key); // Windows does not always tell who it is
+        Assert.Equal("silent", SoundReport.Judge(With(false)).Key);
+    }
+
     [Theory]
+    [InlineData("off")]
+    [InlineData("unplugged")]
+    [InlineData("exclusive")]
+    [InlineData("monitor")]
     [InlineData("service")]
     [InlineData("none")]
     [InlineData("muted")]

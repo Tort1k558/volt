@@ -118,7 +118,7 @@ public sealed class SearchViewModel : ObservableObject
         Act("search.hold", "\uE72E", () => { _main.Navigate(_main.Space); _main.Space.Tab = 0; });
         Act("search.readonly", "\uE72E", () => { _main.Navigate(_main.Health); _main.Health.Filter = 0; _main.Health.RefreshCommand.Execute(null); });
         Act("search.usb", "\uE88E", () => { _main.Navigate(_main.Health); _main.Health.Filter = 0; _main.Health.RefreshCommand.Execute(null); });
-        Act("search.sleep", "\uE708", () => { _main.Navigate(_main.Health); _main.Health.Filter = 0; _main.Health.RefreshCommand.Execute(null); });
+        Act("search.sleep", "\uE708", () => { _main.Navigate(_main.Overview); _ = _main.Trouble.SleepAsync(); });
         Act("clean.analyze", "\uE74D", () => { _main.Navigate(_main.Cleaner); _main.Cleaner.AnalyzeCommand.Execute(null); });
         Act("update.check", "\uE895", () => { _main.Navigate(_main.Settings); _main.Settings.CheckUpdateCommand.Execute(null); });
         Act("help.guide", "\uE897", _main.OpenGuide);

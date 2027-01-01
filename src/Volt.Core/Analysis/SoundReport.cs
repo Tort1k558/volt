@@ -6,6 +6,8 @@ public sealed record SoundOutput(string Id, string Name, bool IsDefault, bool Vi
 {
     public bool Bluetooth { get; init; }
     public bool Usb { get; init; }
+    /// <summary>The speakers of a monitor or television, by HDMI or DisplayPort. Many monitors report some and have none.</summary>
+    public bool Display { get; init; }
 }
 
 /// <summary>A program that has opened an output.</summary>
@@ -17,10 +19,20 @@ public sealed record SoundState(bool ServiceRuns, IReadOnlyList<SoundOutput> Out
     public IReadOnlyList<string> Broken { get; init; } = [];
     /// <summary>The program that listens to the microphone of a Bluetooth headset at this moment; "" when none does.</summary>
     public string HeadsetUser { get; init; } = "";
+    /// <summary>Speakers and headphones that are there but switched off in Windows; its list does not even show them.</summary>
+    public IReadOnlyList<string> SwitchedOff { get; init; } = [];
+    /// <summary>Known to Windows, but nothing is plugged into the socket.</summary>
+    public IReadOnlyList<string> Unplugged { get; init; } = [];
+    /// <summary>A program has taken the default output for itself alone, and all others are silent.</summary>
+    public bool Taken { get; init; }
 }
 
-/// <param name="Key">service, none, muted, elsewhere, programMuted, broken, handsfree, virtual, arrives or silent.</param>
-public sealed record SoundVerdict(string Key, string Program = "", string Output = "", string Default = "");
+/// <param name="Key">service, none, off, unplugged, muted, elsewhere, programMuted, exclusive, broken, handsfree, virtual, monitor, arrives or silent.</param>
+public sealed record SoundVerdict(string Key, string Program = "", string Output = "", string Default = "")
+{
+    /// <summary>Outputs that are switched off in Windows; worth a word when the sound goes to a place where nobody hears it.</summary>
+    public string SwitchedOff { get; init; } = "";
+}
 
 /// <summary>
 /// Why is nothing to be heard? Goes the way of the sound and names the first place where it ends. What happens behind the
@@ -33,8 +45,17 @@ public static class SoundReport
 
     public static SoundVerdict Judge(SoundState s)
     {
+        var v = Find(s);
+        return v.Key is "arrives" or "monitor" or "silent" or "virtual" ? v with { SwitchedOff = Names(s.SwitchedOff) } : v;
+    }
+
+    private static string Names(IEnumerable<string> all) => string.Join(", ", all.Distinct().Take(3));
+
+    private static SoundVerdict Find(SoundState s)
+    {
         if (!s.ServiceRuns) return new("service");
-        if (s.Outputs.FirstOrDefault(o => o.IsDefault) is not { } main) return s.Broken.Count > 0 ? new("broken", Output: s.Broken[0]) : new("none");
+        if (s.Outputs.FirstOrDefault(o => o.IsDefault) is not { } main) return s.Broken.Count > 0 ? new("broken", Output: s.Broken[0])
+            : s.SwitchedOff.Count > 0 ? new("off", Output: Names(s.SwitchedOff)) : s.Unplugged.Count > 0 ? new("unplugged", Output: Names(s.Unplugged)) : new("none");
         if (main.Muted || main.Volume < 0.01) return new("muted", Default: main.Name);
         // A program that is muted in the mixer still sends sound; its level shows it.
         if (s.Streams.Where(x => x.OutputId == main.Id && x.Level >= Audible && (x.Muted || x.Volume < 0.01)).MaxBy(x => x.Level) is { } mute
@@ -44,11 +65,14 @@ public static class SoundReport
             var other = s.Streams.Where(x => x.OutputId != main.Id && x.Level >= Audible).OrderByDescending(x => x.Level).FirstOrDefault();
             if (other is not null && s.Outputs.FirstOrDefault(o => o.Id == other.OutputId) is { } place) return new("elsewhere", other.Program, place.Name, main.Name);
         }
+        if (s.Taken) return new("exclusive", s.Streams.FirstOrDefault(x => x.OutputId == main.Id)?.Program ?? "", Default: main.Name);
         // There is sound, but it may be faint or dull: these two are known to Windows and heard at once.
         if (s.Broken.Count > 0) return new("broken", Output: s.Broken[0], Default: main.Name);
         if (main.Bluetooth && s.HeadsetUser.Length > 0) return new("handsfree", s.HeadsetUser, Default: main.Name);
         if (main.Level >= Audible)
-            return main.Virtual && !s.Outputs.Any(o => !o.Virtual && o.Level >= Audible && !o.Muted) ? new("virtual", Default: main.Name) : new("arrives", Default: main.Name);
+            return main.Virtual && !s.Outputs.Any(o => !o.Virtual && o.Level >= Audible && !o.Muted) ? new("virtual", Default: main.Name)
+                // A new monitor becomes the default output by itself, and the sound is gone from the speakers.
+                : main.Display && Names(s.Outputs.Where(o => !o.IsDefault && !o.Display && !o.Virtual).Select(o => o.Name)) is { Length: > 0 } others ? new("monitor", Output: others, Default: main.Name) : new("arrives", Default: main.Name);
         return new("silent", Default: main.Name);
     }
 }
