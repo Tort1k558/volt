@@ -34,14 +34,14 @@ if ($n -eq 1) { Add-Type -TypeDefinition 'using System; using System.Runtime.Int
 Set-Content "$d\ready-$n.txt" (Get-Date -Format u)
 if ($n -eq 1) { Start-Sleep 5; $was = $false; $one = 1; [K]::RtlAdjustPrivilege(20, $true, $false, [ref]$was) | Out-Null; [K]::NtSetInformationProcess([Diagnostics.Process]::GetCurrentProcess().Handle, 29, [ref]$one, 4) | Out-Null; [Diagnostics.Process]::GetCurrentProcess().Kill() }
 if ($n -in 4, 5) { Start-Sleep 5; C:\fault\notmyfaultc64.exe /accepteula crash $(if ($n -eq 4) { "0x01" } else { "0x08" }) 2>&1 | Out-File "$d\fault-$n.txt" }
-if ($n -ge 8) { foreach ($r in "report-old", "report") { if (Test-Path "C:\$r\report.exe") { "== $r"; & "C:\$r\report.exe" pc 2>&1 | ForEach-Object { "$_" } } } | Out-File "$d\volt.txt" -Encoding utf8; New-Item -ItemType Directory "$d\dumps" -Force | Out-Null; Copy-Item C:\Windows\Minidump\*.dmp "$d\dumps" -ErrorAction SilentlyContinue; Set-Content "$d\finished.txt" ok }
+if ($n -ge 8) { $(foreach ($r in "report-old", "report") { if (Test-Path "C:\$r\report.exe") { "== $r"; & "C:\$r\report.exe" pc 2>&1 | ForEach-Object { "$_" } } }) | Out-File "$d\volt.txt" -Encoding utf8; New-Item -ItemType Directory "$d\dumps" -Force | Out-Null; Copy-Item C:\Windows\Minidump\*.dmp "$d\dumps" -ErrorAction SilentlyContinue; Set-Content "$d\finished.txt" ok }
 EOF
 docker run -d --name win --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -e VERSION=${WINDOWS:-11l} -e RAM_SIZE=6G -e CPU_CORES=4 -e DISK_SIZE=34G -e ARGUMENTS="-action panic=none" -v $root/vm/storage:/storage -v $root/vm/data:/data -v $root/vm/data:/shared -v $root/vm/oem:/oem dockurr/windows > /dev/null || { echo 'the machine did not start'; exit 0; }
 began=$SECONDS
 wait_for() { local until=$((SECONDS + $2)); while [ $SECONDS -lt $until ]; do [ -e "$root/vm/data/$1" ] && { echo "$1 after $((SECONDS - began)) s"; return 0; }; docker ps -q -f name=win | grep -q . || { echo 'the machine has ended'; docker logs win 2>&1 | tail -5; return 1; }; sleep 5; done; echo "$1 did not come within $2 s"; docker logs win 2>&1 | tail -8; return 1; }
 monitor() { echo "host: $1"; { sleep 1; echo "$1"; sleep 2; } | docker exec -i win nc -q 1 localhost 7100 2>&1 | tr -d '\r' | tail -3; }
 wait_for installed.txt ${INSTALL:-3000} || exit 0
-wait_for ready-1.txt 600                                              # a critical process is ended by Windows itself
+wait_for ready-1.txt 600 || { docker rm -f win > /dev/null; exit 0; }                                              # a critical process is ended by Windows itself
 wait_for ready-2.txt 600 && monitor 'mce 0 1 0xbe00000000800400 0x5 0x0 0x0'  # the processor reports an error inside of a core
 wait_for ready-3.txt 600 && monitor 'nmi'                             # the board reports broken hardware
 wait_for ready-4.txt 600                                              # a driver reads at the wrong time
