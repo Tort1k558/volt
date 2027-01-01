@@ -1,0 +1,86 @@
+// Makes trouble with the internet and takes it away again when it ends. Used by internet-test.ps1, on servers only.
+// The servers of GitHub let no pings out, so the packets Volt sends are caught (WinDivert) and answered as a line of our choice would.
+//   net line router=1,0 outside=20,0 loss=0 [dns=1500] [jump=250] [silent] seconds=40     router and outside: milliseconds and percent of late answers
+//   net drop dhcp|dns:<server>|all seconds=40       swallows these packets
+//   net send <Mbit/s> seconds=40                    sends that much to an address nobody has
+//   net portal seconds=40                           answers every plain page with a redirection
+using System.Diagnostics; using System.Globalization; using System.Net; using System.Net.Sockets; using System.Runtime.InteropServices;
+[DllImport("WinDivert.dll", SetLastError = true)] static extern IntPtr WinDivertOpen([MarshalAs(UnmanagedType.LPStr)] string filter, int layer, short priority, ulong flags);
+[DllImport("WinDivert.dll", SetLastError = true)] static extern unsafe bool WinDivertRecv(IntPtr h, byte* packet, uint size, uint* got, byte* address);
+[DllImport("WinDivert.dll", SetLastError = true)] static extern unsafe bool WinDivertSend(IntPtr h, byte* packet, uint size, uint* sent, byte* address);
+[DllImport("WinDivert.dll")] static extern unsafe bool WinDivertHelperCalcChecksums(byte* packet, uint size, byte* address, ulong flags);
+[DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+
+string Value(string name, string other) => args.FirstOrDefault(a => a.StartsWith(name + "=")) is { } v ? v[(name.Length + 1)..] : other;
+double N(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+double seconds = N(Value("seconds", "40"));
+// Whatever happens, this program is gone after its time and the line is as before.
+new Thread(() => { Thread.Sleep((int)(seconds * 1000)); Environment.Exit(0); }) { IsBackground = true }.Start();
+timeBeginPeriod(1);
+
+if (args[0] == "send")
+{
+    using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp); s.Connect(IPAddress.Parse("192.0.2.1"), 9);
+    var part = new byte[1200]; double perSecond = N(args[1]) * 1e6 / 8 / part.Length; long sent = 0;
+    for (var c = Stopwatch.StartNew(); ; Thread.Sleep(2)) while (sent < c.Elapsed.TotalSeconds * perSecond) { s.Send(part); sent++; }
+}
+if (args[0] == "portal")
+{
+    var http = new HttpListener(); http.Prefixes.Add("http://*:80/"); http.Start(); Console.WriteLine("portal ready");
+    while (true) { var c = http.GetContext(); c.Response.StatusCode = 302; c.Response.RedirectLocation = "http://login.example.com/"; c.Response.Close(); }
+}
+string[] outside = ["1.1.1.1", "8.8.8.8", "77.88.8.8"];
+string gate = Value("gate", "");
+if (args[0] == "drop")
+{
+    string what = args[1] == "dhcp" ? "udp.DstPort == 67" : args[1].StartsWith("dns:") ? $"(udp.DstPort == 53 or tcp.DstPort == 53) and ip.DstAddr == {args[1][4..]}" : "!loopback";
+    Catch($"outbound and ({what})", -10, (_, _) => null); return;
+}
+double[] router = [.. Value("router", "1,0").Split(',').Select(N)], far = [.. Value("outside", "20,0").Split(',').Select(N)];
+double loss = N(Value("loss", "0")), jump = N(Value("jump", "250")), dns = N(Value("dns", "0")); bool silent = args.Contains("silent");
+string pings = string.Join(" or ", outside.Append(gate).Where(a => a.Length > 0).Select(a => $"ip.DstAddr == {a}"));
+var chance = new Random(1);
+if (dns > 0) new Thread(() => Catch("inbound and udp.SrcPort == 53", 10, (_, _) => dns)) { IsBackground = true }.Start();
+Catch($"outbound and icmp.Type == 8 and ({pings})", 0, (to, _) =>
+{
+    bool home = to == gate;
+    if (home && silent) return null;
+    lock (chance)
+    {
+        if (!home && chance.NextDouble() * 100 < loss) return null;
+        var way = home ? router : far;
+        return way[0] + (chance.NextDouble() * 100 < way[1] ? jump : 0);
+    }
+});
+
+/// <param name="after">Milliseconds until the packet goes on, or its answer comes back; null = it is lost.</param>
+unsafe void Catch(string filter, short priority, Func<string, int, double?> after)
+{
+    IntPtr h = WinDivertOpen(filter, 0, priority, 0);
+    if (h == new IntPtr(-1)) { Console.WriteLine($"WinDivert: error {Marshal.GetLastWin32Error()} for {filter}"); Environment.Exit(2); }
+    Console.WriteLine("caught: " + filter);
+    while (true)
+    {
+        var packet = new byte[65535]; var address = new byte[80]; uint got;
+        fixed (byte* p = packet, a = address) if (!WinDivertRecv(h, p, 65535, &got, a)) continue;
+        string to = new IPAddress(packet.AsSpan(16, 4)).ToString();
+        if (after(to, (int)got) is not { } ms) continue;
+        bool echo = packet[9] == 1 && packet[(packet[0] & 15) * 4] == 8;
+        int size = (int)got;
+        new Thread(() =>
+        {
+            for (var c = Stopwatch.StartNew(); c.Elapsed.TotalMilliseconds < ms;) Thread.Sleep(ms - c.Elapsed.TotalMilliseconds > 3 ? 1 : 0);
+            fixed (byte* p = packet, a = address)
+            {
+                if (echo)
+                {
+                    for (int i = 0; i < 4; i++) (p[12 + i], p[16 + i]) = (p[16 + i], p[12 + i]);
+                    p[(p[0] & 15) * 4] = 0; // the answer to an echo
+                    a[10] &= 0xFD;          // from now on it comes in
+                    WinDivertHelperCalcChecksums(p, (uint)size, a, 0);
+                }
+                uint sent; WinDivertSend(h, p, (uint)size, &sent, a);
+            }
+        }) { IsBackground = true }.Start();
+    }
+}
