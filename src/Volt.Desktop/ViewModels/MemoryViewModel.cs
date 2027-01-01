@@ -10,7 +10,15 @@ namespace Volt.Desktop.ViewModels;
 public sealed record ModuleRow(string Slot, string Name, string Speed, string Note, bool Warn, bool Above) : SpokenRecord;
 
 /// <summary>One line of "Your tests".</summary>
-public sealed record TrialRow(string When, string Speed, string Slots, string Result, string Kind);
+public sealed class TrialRow(string when, string speed, string slots, string result, string kind) : ObservableObject
+{
+    public string When => when;
+    public string Speed => speed;
+    public string Slots => slots;
+    public string Result => result;
+    public string Kind => kind;
+    public override string ToString() => string.Join(", ", new[] { Speed, When, Slots, Result }.Where(s => s.Length > 0));
+}
 
 /// <summary>Installed memory modules with their rated speed and the RAM test inside Windows.</summary>
 public sealed class MemoryViewModel : PageViewModel

@@ -3441,7 +3441,7 @@
   "mem.conclude.speed": "The same modules had errors at {0} MT/s and have none at {1} MT/s. So the speed is most likely too high, and the modules need not be replaced. If you have also removed an undervolt of the processor, it may have been that: try one of the two alone. Keep this speed, or one in between that passes the test too.",
   "mem.conclude.fewer": "With modules in {2} slots there were errors, now with {3} there are none. Test the other modules the same way in the same slot. If one makes errors, it is faulty. If none does, they are too fast together: lower the memory speed.",
   "mem.trials": "Your tests",
-  "mem.trial.errors": "errors: {0}",
+  "mem.trial.errors": "Errors: {0}",
   "stab.profile.jumps": "Load jumps",
   "stab.profile.jumps.desc": "For a PC that goes off in games: processor and graphics card from rest to full load, again and again.",
   "stab.v.ok.advice.jumps": "The power supply, the cables and the voltages held out the jumps. Memory and long heat were not tested. If the PC still goes off, look for what it does at idle.",
