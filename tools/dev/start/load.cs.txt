@@ -1,0 +1,26 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+
+// A startup program with a known cost: load.exe cpu <seconds> [threads] | disk <megabytes> | sleep <seconds>
+static class Load
+{
+    static void Main(string[] a)
+    {
+        int n = a.Length > 1 ? int.Parse(a[1]) : 1;
+        if (a.Length == 0 || a[0] == "sleep") { Thread.Sleep(n * 1000); return; }
+        if (a[0] == "cpu")
+        {
+            int threads = a.Length > 2 ? int.Parse(a[2]) : 1;
+            for (int i = 0; i < threads; i++)
+                new Thread(() => { var c = Stopwatch.StartNew(); double x = 1; while (c.Elapsed.TotalSeconds < n) x = Math.Sqrt(x + 1); GC.KeepAlive(x); }).Start();
+            return;
+        }
+        // Reads past the cache of Windows, in small pieces from everywhere, as programs do that open many files.
+        var random = new Random(1);
+        var b = new byte[1 << 20];
+        using (var f = new FileStream(@"C:\trial\big.bin", FileMode.Open, FileAccess.Read, FileShare.Read, 4096, (FileOptions)0x20000000))
+            for (int i = 0; i < n * 16; i++) { f.Position = (long)random.Next((int)(f.Length >> 16)) << 16; f.Read(b, 0, 1 << 16); }
+    }
+}

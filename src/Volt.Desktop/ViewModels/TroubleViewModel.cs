@@ -208,9 +208,10 @@ public sealed class TroubleViewModel : ObservableObject
         return AskAsync(_ => Task.Run(() => SoundReport.Judge(Volt.Windows.Audio.SoundCheck.Look(TimeSpan.FromSeconds(3)))), ShowSound, "trouble.nosound.failed");
     }
 
-    private static TroubleAction Open(string key, string page, bool main) => new(Loc.T(key), new(() =>
+    /// <param name="change">A file of Windows that only administrators may change: Windows asks.</param>
+    private static TroubleAction Open(string key, string page, bool main, string? change = null) => new(Loc.T(key), new(() =>
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); } catch (Exception) { /* the page is missing in this Windows */ }
+        try { System.Diagnostics.Process.Start(change is null ? new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true } : new System.Diagnostics.ProcessStartInfo(page, $"\"{change}\"") { UseShellExecute = true, Verb = "runas" }); } catch (Exception) { /* the page is missing in this Windows */ }
     }), main);
 
     private TroubleAction Microphone => new(Loc.T("trouble.mic.check"), new(() => _ = MicrophoneAsync()), false);
@@ -293,12 +294,27 @@ public sealed class TroubleViewModel : ObservableObject
         // A connection set up by hand without any name server is not one whose server is silent.
         string words = key == "dnsDead" && s.NameServer.Length == 0 ? "dnsNone" : key;
         string text = Loc.F($"trouble.net.{words}.text", key == "busy" ? program : "", s.DownMbit.ToString("0", c), s.UpMbit.ToString("0", c), s.DeadProxy, s.NameServer);
-        Show(Loc.F("trouble.net." + words, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy, s.NameServer), text + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
+        if (key is "maybeBusy" && program.Length > 0) text += " " + program.Trim();
+        // The line is fine, so what somebody misses is a single site or program, and that can be kept away by this PC itself.
+        var notes = new List<string>();
+        var more = new List<TroubleAction>();
+        static string Some(IReadOnlyList<string> all) => string.Join(", ", all.Take(3)) + (all.Count > 3 ? " +" + (all.Count - 3) : "");
+        if (key is "fine" or "far" or "unknown")
+        {
+            if (s.Hosts.Count > 0) { notes.Add(Loc.F("trouble.net.note.hosts", Some(s.Hosts))); more.Add(Open("trouble.net.hosts.open", "notepad.exe", false, Volt.Windows.Network.LocalBlocks.HostsFile)); }
+            if (s.Blocked.Count > 0) { notes.Add(Loc.F("trouble.net.note.firewall", Some([.. s.Blocked.Select(b => FreezeReport.Friendly(b + ".exe"))]))); more.Add(Open("trouble.net.firewall.open", "wf.msc", false)); }
+        }
+        string off = s.ClockOff is { } o ? Loc.F(o > TimeSpan.Zero ? "trouble.net.clock.ahead" : "trouble.net.clock.behind", Math.Round(o.Duration().TotalDays).ToString("0", c)) : "";
+        if (key == "clock") text = off + " " + text;
+        Show(Loc.F("trouble.net." + words, s.Tunnel, Ms(s.ThroughTunnel - s.Outside.Median), s.DeadProxy, s.NameServer, s.CardOff), string.Join("\n", [text, .. notes]) + (measured.Count > 0 ? "\n" + string.Join(" · ", measured) : ""),
             key == "portal" ? [Open("trouble.net.portal.action", "http://www.msftconnecttest.com/redirect", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
                 : key == "dnsDead" ? [Open("trouble.net.dns.settings", "ms-settings:network-status", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
                 : key is "proxyHere" or "proxyAway"
                 ? [Open("trouble.net.proxy.settings", "ms-settings:network-proxy", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
-                : [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true)]);
+                : key is "clock" ? [Open("trouble.net.clock.settings", "ms-settings:dateandtime", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : key is "cardOff" ? [Open("trouble.net.cards", "ncpa.cpl", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : key is "addressSet" ? [Open("trouble.net.dns.settings", "ms-settings:network-status", true), new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), false)]
+                : [new(Loc.T("trouble.net.again"), new(() => _ = NetworkAsync()), true), .. more]);
     }
 
     private Task GameAsync()
@@ -330,7 +346,54 @@ public sealed class TroubleViewModel : ObservableObject
     }
 
     /// <summary>Looks at the last half hour, because people ask after the game and not during it.</summary>
-    private Task HeatAsync() => AskAsync(_ => MeasureHeatAsync(), ShowHeat);
+    private Task HeatAsync()
+    {
+        Show(Loc.T("trouble.heat.looking"), Loc.T("trouble.heat.looking.text"), []);
+        return AskAsync(async token =>
+        {
+            var report = await MeasureHeatAsync();
+            var fans = _main.Services.StoppedFans;
+            var work = await Task.Run(() => LookAtWork(fans, token), token);
+            var cause = HeatCause.Of(report, work);
+            return (report, work, cause, About: cause.Program is { } p ? await Task.Run(() => About(p), token) : "");
+        }, x => ShowHeat(x.report, x.work, x.cause, x.About), "trouble.slow.failed");
+    }
+
+    /// <summary>The temperatures alone do not tell who makes them.</summary>
+    private static HeatWork LookAtWork(IReadOnlyList<string> fans, CancellationToken token)
+    {
+        var time = TimeSpan.FromSeconds(6);
+        var cards = Task.Run(() => { try { return Volt.Windows.Frames.GpuUsers.Over(time, token); } catch (Exception ex) when (ex is not OperationCanceledException) { return []; } }, token);
+        var state = Volt.Windows.Inventory.BusyWatch.Look(time, token);
+        return new(state.Cpu, state.Programs, cards.GetAwaiter().GetResult(), fans, Volt.Windows.Inventory.BusyWatch.LeastPercent());
+    }
+
+    /// <summary>Parts of Windows end by themselves and must not be ended by hand.</summary>
+    private static bool OfWindows(BusyProgram p) => Path.GetFileNameWithoutExtension(p.Name).ToLowerInvariant() is var n && (n == "svchost" || Loc.Instance.Localizer.Has("trouble.slow.know." + n));
+
+    internal void ShowHeat(HeatReport h, HeatWork w, HeatCause cause, string about)
+    {
+        if (cause.Key.Length == 0) { ShowHeat(h); return; }
+        var c = Loc.Instance.Localizer.Culture;
+        static string Name(BusyProgram p) => FreezeReport.Friendly(Volt.Windows.ProgramNames.ShownFile(p.Pid, p.Name));
+        string who = cause.Program is { } p ? Name(p) : cause.Card?.Name ?? cause.Fan;
+        string text = cause.Key switch
+        {
+            "program" or "core" => Loc.F("trouble.heat.by." + cause.Key + ".text", cause.Program!.Cpu.ToString(cause.Key == "core" ? "0.#" : "0", c)) + (about.Length > 0 ? "\n" + about + "\n" : " ") + Loc.T(OfWindows(cause.Program) ? "trouble.heat.by.windows" : "trouble.heat.by.close"),
+            "card" => Loc.F("trouble.heat.by.card.text", cause.Card!.Load.ToString("0", c)),
+            "many" => Loc.F("trouble.slow.many.text", string.Join(", ", w.Programs.Take(3).Select(x => $"{Name(x)} {x.Cpu.ToString("0", c)} %"))),
+            _ => Loc.T($"trouble.heat.by.{cause.Key}.text"),
+        };
+        var again = new TroubleAction(Loc.T("trouble.slow.again"), new(() => _ = HeatAsync()), cause.Key == "fan");
+        TroubleAction[] actions = cause.Key switch
+        {
+            "fan" => [again, Go("nav.sensors", _main.Sensors)],
+            "plan" => [Open("trouble.slow.plan.action", "powercfg.cpl", true), again],
+            "program" or "core" when cause.Program!.Name == "System" => [Go("nav.dpc", _main.DriverDelay, main: true), again],
+            _ => [Open("trouble.heat.taskmgr", "taskmgr.exe", true), again],
+        };
+        Show(Loc.F("trouble.heat.by." + cause.Key, who), (h.Verdict == "none" ? "" : Measured(h) + "\n") + text.Replace("  ", " ").Trim(), actions);
+    }
 
     internal async Task<HeatReport> MeasureHeatAsync()
     {

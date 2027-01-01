@@ -39,7 +39,7 @@ public static class ShutdownPerformance
     {
         double? Seconds(string name) => double.TryParse(data.GetValueOrDefault(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double ms) ? ms / 1000 : null;
         if (id == 200) { if (Seconds("ShutdownTime") is { } s) times.Add((time, s)); return; }
-        string name = data.GetValueOrDefault("FriendlyName") is { Length: > 0 } f ? f : data.GetValueOrDefault("Name") ?? "";
+        string name = BootPerformance.NameIn(data);
         if (name.Length > 0) blamed.Add((name, Seconds("DegradationTime") ?? 0, time, data.GetValueOrDefault("Path") ?? ""));
     }
 

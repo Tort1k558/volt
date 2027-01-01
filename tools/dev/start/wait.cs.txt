@@ -1,0 +1,12 @@
+using System.ServiceProcess;
+using System.Threading;
+
+// A service that takes its time: wait.exe <seconds to start> <seconds to stop>
+class Wait : ServiceBase
+{
+    static int start, stop;
+    static void Main(string[] a) { start = int.Parse(a[0]); stop = int.Parse(a[1]); ServiceBase.Run(new Wait { ServiceName = "VoltWait", CanShutdown = true, CanStop = true }); }
+    protected override void OnStart(string[] a) { RequestAdditionalTime((start + 20) * 1000); Thread.Sleep(start * 1000); }
+    protected override void OnShutdown() { Thread.Sleep(stop * 1000); }
+    protected override void OnStop() { Thread.Sleep(stop * 1000); }
+}

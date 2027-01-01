@@ -56,6 +56,21 @@ public sealed class GpuUsers(Func<int?> game) : IDisposable
         catch (Exception) { /* an addition: the recording goes on without it */ }
     }
 
+    /// <summary>Who uses a graphics card, as the average over some seconds. Empty when Windows does not count it.</summary>
+    public static IReadOnlyList<GpuUser> Over(TimeSpan time, CancellationToken token)
+    {
+        using var query = new PdhQuery();
+        IntPtr load = query.Add(@"\GPU Engine(*)\Utilization Percentage");
+        if (load == IntPtr.Zero || !query.Collect()) return [];
+        token.WaitHandle.WaitOne(time);
+        token.ThrowIfCancellationRequested();
+        if (!query.Collect()) return [];
+        var use = new GpuUse();
+        var names = new Dictionary<int, string>();
+        use.Add(PdhQuery.ReadArray(load), [], -1, id => NameOf(id, names));
+        return [.. use.Top().Where(u => u.Load >= 1).OrderByDescending(u => u.Load)];
+    }
+
     /// <summary>Video memory of every program at this moment, without the game itself.</summary>
     public static IReadOnlyList<GpuUser> MemoryNow(int game)
     {

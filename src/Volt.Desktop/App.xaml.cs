@@ -314,6 +314,7 @@ if (!reportOnly)
                         if (p == "compare" && e.Args.Contains("--snapshot-swap")) { await Task.Delay(3000); _main.Compare.SwapCommand.Execute(null); }
                         // "--snapshot-opt=<n>": tab of Windows settings.
                         if (p == "optimization" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-opt=", StringComparison.Ordinal))?[15..], out int optTab)) _main.Optimization.SelectedTab = optTab;
+                        if (p == "optimization" && e.Args.Contains("--snapshot-example")) { await Task.Delay(500); while (_main.Optimization.Busy) await Task.Delay(200); _main.Optimization.SelectedTab = OptimizationViewModel.StartupTab; _main.Optimization.ShowStartExample(); }
                         // "--snapshot-freeze": the real recorder on whatever window is in front.
                         if (p == "freeze" && e.Args.Contains("--snapshot-freeze"))
                         {
@@ -474,6 +475,20 @@ if (!reportOnly)
                             else _main.Trouble.ShowSleep(new() { AfterMinutes = 15, KeptBy = [], LossPerHour = 4.1, WakerKind = "timer", WakerName = @"Microsoft\Windows\UpdateOrchestrator\Reboot", WakerTimes = 5, WakerLastUtc = DateTime.UtcNow.AddHours(-9), LastWakeUtc = DateTime.UtcNow.AddHours(-2) });
                         }
                         if (p == "overview" && e.Args.Contains("--snapshot-monitor")) { await Task.Delay(1500); _main.Trouble.ShowSound(new("monitor", Output: "Speakers (Example Audio)", Default: "Example 27Q (HDMI)") { SwitchedOff = "Headphones (Example Audio)" }); }
+                        // "--snapshot-netcase=clock|late|hosts|address": the answer about the internet for a made-up line.
+                        if (p == "overview" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-netcase=", StringComparison.Ordinal))?[19..] is { } line)
+                        {
+                            await Task.Delay(1500);
+                            static Volt.Core.Analysis.NetworkPath Way(double ms, int late) => Volt.Core.Analysis.NetworkPath.Of([.. Enumerable.Repeat(ms, 80 - late), .. Enumerable.Repeat(ms + 260, late)], 80);
+                            var calm = new Volt.Core.Analysis.NetworkState(true, false, Way(1.2, 0), Way(21, 0), "", double.NaN, 25, 0.2, 0.1, "");
+                            _main.Trouble.ShowNetwork(line switch
+                            {
+                                "clock" => calm with { ClockOff = TimeSpan.FromDays(-3652) },
+                                "late" => calm with { Outside = Way(24, 14), UpMbit = 2.6, Program = "cloud-backup" },
+                                "address" => calm with { Connected = false, NoAddress = true },
+                                _ => calm with { Hosts = ["www.example.com", "store.example.net"], Blocked = ["example-launcher"] },
+                            });
+                        }
                         // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
                         if (p == "overview" && e.Args.Contains("--snapshot-trouble")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("game", "")); await Task.Delay(1500); }
                         // "--snapshot-many": sixty recordings of four games.
@@ -552,6 +567,14 @@ if (!reportOnly)
                         }
                         // "--snapshot-noaccess": the made-up PC as somebody without administrator rights sees it.
                         if (p == "sensors" && e.Args.Contains("--snapshot-example")) { _main.Sensors.ShowExample(access: !e.Args.Contains("--snapshot-noaccess")); if (e.Args.Contains("--snapshot-noaccess")) _main.Sensors.KindIndex = 1; }
+                        // "--snapshot-heatby": a task that hangs in the background, and who it is.
+                        if (p == "overview" && e.Args.Contains("--snapshot-heatby"))
+                        {
+                            Volt.Core.Analysis.BusyProgram hanging = new("updater.exe", 6.3, 1, 1, 0);
+                            Volt.Core.Analysis.HeatReport warm = new(81, 44, 9, 1, 30) { CpuLimit = 95 };
+                            Volt.Core.Analysis.HeatWork work = new(9, [hanging], [], [], 5);
+                            _main.Trouble.ShowHeat(warm, work, Volt.Core.Analysis.HeatCause.Of(warm, work), Volt.Desktop.Infrastructure.Loc.F("trouble.slow.path", @"C:\Program Files\Example\updater.exe"));
+                        }
                         if (p == "overview" && e.Args.Contains("--snapshot-limit")) _main.Trouble.ShowHeat(new(89, 78, 95, 40, 12) { CpuLimit = 90 });
                         if (p == "settings" && e.Args.Contains("--snapshot-example")) _main.Settings.ShowExample();
                         if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);
