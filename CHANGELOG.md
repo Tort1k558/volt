@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Settings are much shorter; everything you have set stays.
+- The search understands what was typed in the wrong keyboard layout and more everyday words.
+- "Health check" is now called "All checks" everywhere.
 
 ## [1.0.0-beta.34] — 2027-01-01
 
