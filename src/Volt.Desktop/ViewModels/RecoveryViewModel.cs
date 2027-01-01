@@ -42,7 +42,7 @@ public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewMode
     public LostFile? File => file;
     public LostFolder? Folder => folder;
     public bool IsFolder => folder is not null;
-    public string Name => folder is not null ? (folder.Path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : folder.Name) : file!.Name;
+    public string Name => folder is not null ? (folder.Path == LostFolders.Unknown ? Loc.T(owner.ByDay ? "rec.day.unknown" : "rec.place.unknown") : owner.ByDay ? LostDays.Title(folder.Path, C) : folder.Name) : file!.Name;
     public string Place => folder is not null ? Loc.F("rec.folder.count", folder.Files.Count.ToString("N0", C))
         : file!.Source == LostSource.Content ? Loc.T("rec.place.content") : file.FolderUnknown ? (file.Folder.Length > 0 ? "…\\" + file.Folder : Loc.T("rec.place.unknown"))
         : owner.Browsing ? "" : "\\" + file.Folder; // inside a folder its name stands above the list
@@ -50,19 +50,21 @@ public sealed class LostRow(LostFile? file, LostFolder? folder, RecoveryViewMode
     // ---- the photo itself instead of a sign for photos: "IMG_2041" tells nobody anything ----
     private bool _asked;
     private BitmapSource? _thumb;
-    public bool IsPhoto => file is { Kind: "photo" };
+    /// <summary>A day is recognised by one of its photos sooner than by its date.</summary>
+    internal LostFile? Cover { get; } = file ?? (owner.ByDay ? folder!.Files.FirstOrDefault(f => f.Kind == "photo" && f.State == LostState.Whole) ?? folder.Files.FirstOrDefault(f => f.Kind == "photo") : null);
+    public bool IsPhoto => Cover is { Kind: "photo" };
     public double IconWidth => owner.HasPhotos ? 66 : 28;
     /// <summary>Asked for by the row when it is seen, so of a hundred thousand photos only those on the screen are read.</summary>
     public BitmapSource? Thumb
     {
-        get { if (!_asked && owner.Draws(file)) { _asked = true; owner.Draw(this); } return _thumb; }
+        get { if (!_asked && owner.Draws(Cover)) { _asked = true; owner.Draw(this); } return _thumb; }
         internal set { _thumb = value; Raise(); }
     }
     internal void Forget() => (_asked, _thumb) = (false, null);
     public string Size { get; } = ValueFormatter.Bytes(folder?.Size ?? file!.Size, C);
     /// <summary>When it was deleted, if anybody knows, otherwise when it was last changed.</summary>
     /// <remarks>In the order of the last change the list would look unsorted next to dates of deletion.</remarks>
-    public string Date => owner.ByChange ? file?.ModifiedUtc is { } changed ? Loc.F("rec.modifiedAt", changed.ToLocalTime().ToString("d", C)) : "" : file?.DeletedUtc is { } gone ? DeletedText(gone.ToLocalTime(), file.DeletionKnown, DateTime.Now, C) : file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
+    public string Date => owner.ByDay ? file?.ModifiedUtc?.ToLocalTime().ToString("t", C) ?? "" : owner.ByChange ? file?.ModifiedUtc is { } changed ? Loc.F("rec.modifiedAt", changed.ToLocalTime().ToString("d", C)) : "" : file?.DeletedUtc is { } gone ? DeletedText(gone.ToLocalTime(), file.DeletionKnown, DateTime.Now, C) : file?.ModifiedUtc?.ToLocalTime().ToString("d", C) ?? "";
     internal static string DeletedText(DateTime at, DeletionTime known, DateTime now, System.Globalization.CultureInfo culture) => known == DeletionTime.NotBefore ? Loc.F("rec.deletedAfter", at.ToString("d", culture))
         : Loc.F("rec.deletedAt", known == DeletionTime.Minute && at.Date == now.Date ? at.ToString("t", culture) : at.ToString("d", culture));
     public string State => file is null ? "" : Loc.T("rec.state." + file.State);
@@ -210,12 +212,23 @@ public sealed class RecoveryViewModel : PageViewModel
 
     private void ChooseDrafts()
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("rec.drafts.save") };
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.T("rec.drafts.save"), InitialDirectory = SuggestedTarget() ?? "" };
         if (dialog.ShowDialog() == true) _ = SaveDraftsAsync(dialog.FolderName);
     }
 
+    /// <summary>Replaceable for tests.</summary>
+    internal Func<string, bool> Sure { get; set; } = text => Confirm.Ask(text, MessageBoxImage.Warning);
+
+    /// <remarks>
+    /// A question and no refusal as for deleted files: whoever only misses a document has deleted nothing, and many a PC has a single drive.
+    /// </remarks>
     internal async Task SaveDraftsAsync(string folder)
     {
+        if (Drive is { } drive)
+        {
+            using var chosen = new FileRecovery(drive.Root);
+            if (chosen.WritesTo(folder) && !Sure(Loc.T("rec.drafts.sameDrive"))) return;
+        }
         var drafts = _drafts;
         int done = await Task.Run(() => Drafts.Save(drafts, folder));
         _savedTo = folder;
@@ -473,7 +486,7 @@ public sealed class RecoveryViewModel : PageViewModel
     // ---- results ----
     private List<LostFile> Shown { get; set; } = [];
     public List<LostRow> Rows => _rows;
-    public string FilterText { get => _filter; set { if (Set(ref _filter, value)) _ = FilterAsync(); } }
+    public string FilterText { get => _filter; set { if (!Set(ref _filter, value)) return; if (ByDay) Top(); _ = FilterAsync(); } }
     /// <summary>The same objects all the time: a new list would clear the choice in the box.</summary>
     public IReadOnlyList<KindChoice> KindChoices { get; } = Kinds.Select(k => new KindChoice(k)).ToList();
     /// <summary>Not on the thread of the window: with half a million files it would stand still for half a second.</summary>
@@ -487,8 +500,11 @@ public sealed class RecoveryViewModel : PageViewModel
     public int Kind { get => _kind; set { if (value >= 0 && Set(ref _kind, value)) _ = FilterAsync(); } }
     private int _order;
     /// <summary>"Recently deleted" is offered only when the time is known for at least one file. The list itself stays: a new one would clear the choice in the box.</summary>
-    public ObservableCollection<OrderChoice> OrderChoices { get; } = [new(""), new("newest"), new("largest")];
-    public int Order { get => _order; set { if (value >= 0 && Set(ref _order, value)) _ = FilterAsync(); } }
+    public ObservableCollection<OrderChoice> OrderChoices { get; } = [new(""), new("newest"), new("largest"), new("days")];
+    public int Order { get => _order; set { bool days = ByDay; if (value < 0 || !Set(ref _order, value)) return; if (days != ByDay) Top(); _ = FilterAsync(); } }
+    /// <summary>The way into folders means nothing among days, and the other way round.</summary>
+    private void Top() { _path = ""; _above.Clear(); }
+    internal bool ByDay => OrderKey == "days";
     internal bool ByChange => OrderKey == "newest";
     private string OrderKey => _order < OrderChoices.Count ? OrderChoices[_order].Key : "";
     private void OfferOrders()
@@ -532,8 +548,8 @@ public sealed class RecoveryViewModel : PageViewModel
 
     /// <summary>Without words to look for the result is shown folder by folder, otherwise as one list.</summary>
     internal bool Browsing => string.IsNullOrWhiteSpace(FilterText) && OrderKey.Length == 0;
-    public bool CanGoUp => HasResult && Browsing && _path.Length > 0;
-    public string PathText => !HasResult ? "" : !Browsing ? Loc.F("rec.path.search", _matches.ToString("N0", C)) : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? "" : "\\" + _path;
+    public bool CanGoUp => HasResult && (Browsing || ByDay) && _path.Length > 0;
+    public string PathText => !HasResult ? "" : ByDay ? (_path == LostFolders.Unknown ? Loc.T("rec.day.unknown") : LostDays.Title(_path, C)) : !Browsing ? Loc.F("rec.path.search", _matches.ToString("N0", C)) : _path == LostFolders.Unknown ? Loc.T("rec.place.unknown") : _path.Length == 0 ? "" : "\\" + _path;
     private void Go(string path) { _path = path; _ = FilterAsync(); }
 
     private async Task FilterAsync()
@@ -542,10 +558,11 @@ public sealed class RecoveryViewModel : PageViewModel
         int number = ++_filterNumber;
         var search = new LostSearch(FilterText, C);
         string kind = Kinds[Kind], path = _path, order = OrderKey;
-        bool browse = Browsing, lost = ShowLost;
+        bool browse = Browsing, byDay = ByDay, lost = ShowLost;
         var (shown, folders, files) = await Task.Run(() =>
         {
             var all = result.Files.Where(f => (lost || f.State != LostState.Lost) && (kind.Length == 0 || f.Kind == kind) && search.Fits(f));
+            if (byDay) { var (days, inDay) = LostDays.Open(all, path); return (days.SelectMany(g => g.Files).Concat(inDay).ToList(), days, inDay); }
             if (!browse) { var list = Sorted(all, order).ToList(); return (list, new List<LostFolder>(), list); }
             var (inside, direct) = LostFolders.Open(all, path, largestFirst: kind.Length > 0);
             return (inside.SelectMany(g => g.Files).Concat(direct).ToList(), inside, direct);
@@ -584,8 +601,8 @@ public sealed class RecoveryViewModel : PageViewModel
                 if (_wanted.Count == 0) break;
                 var row = _wanted[0];
                 _wanted.RemoveAt(0);
-                if (!Draws(row.File)) { row.Forget(); continue; } // the drive has begun to fail while others waited
-                var (picture, note) = await Task.Run(() => Load(row.File!, 132));
+                if (!Draws(row.Cover)) { row.Forget(); continue; } // the drive has begun to fail while others waited
+                var (picture, note) = await Task.Run(() => Load(row.Cover!, 132));
                 if (picture is null || note.Length > 0) continue; // the little picture inside a file looks fine although the file is damaged
                 row.Thumb = picture;
                 _drawn.Enqueue(row);
