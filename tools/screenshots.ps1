@@ -68,6 +68,8 @@ $volume = (Get-Volume | Where-Object FileSystemLabel -eq 'voltshot').Path; Write
 Remove-Item "$work\volt-rec-mount\Holiday", "$work\volt-rec-mount\Documents" -Recurse -Force; Write-VolumeCache -Path $volume; & $Python "$PSScriptRoot\dev\recovery-test.py" image "$work\volt-rec-mount" "$work\volt-rec-flash.img" 2>&1 | ForEach-Object { Say $_ }
 DiskPartRun "select vdisk file=`"$vhd`"", 'detach vdisk'
 
+# The page names this folder, and the one for temporary files has the name of the user in it.
+$saved = "$env:SystemDrive\volt-recovered"; New-Item -ItemType Directory $saved -Force | Out-Null
 foreach ($lang in 'ru', 'en') {
     Remove-Item "$work\volt\data\volt.db*" -Force -ErrorAction SilentlyContinue
     Shot $lang 'settings' '--demo', '--snapshot-wait=500'   # loads the two sample recordings in this language
@@ -91,9 +93,9 @@ foreach ($lang in 'ru', 'en') {
     # Only now: the start page would show it as one more drive.
     if ($withMap) { & subst "$($letter):" $disk; Shot $lang 'space' "--snapshot-map=$($letter):\Games", '--snapshot-wait=3000'; & subst "$($letter):" /d }
     Shot $lang 'diskspeed' '--snapshot-example', '--snapshot-wait=1500'
-    Shot $lang 'recovery' "--snapshot-recover=$work\volt-rec-flash.img|$work\lost\$lang", '--snapshot-folder=Holiday', '--snapshot-wait=2500'
+    Shot $lang 'recovery' "--snapshot-recover=$work\volt-rec-flash.img|$saved\$lang", '--snapshot-folder=Holiday', '--snapshot-wait=2500'
     foreach ($f in Get-ChildItem "$work\out-$lang" -Filter *.png) { if ($f.BaseName -ne 'settings') { Copy-Item $f.FullName (Join-Path $OutDir "$($f.BaseName)-$lang.png") -Force; Say "$($f.BaseName)-$lang" } }
 }
 if ($withMap) { Remove-Item $disk -Recurse -Force -ErrorAction SilentlyContinue }
-Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $work, $saved -Recurse -Force -ErrorAction SilentlyContinue
 Say "left: virtual disks $(@(Get-Disk | Where-Object BusType -eq 'File Backed Virtual').Count), folder $(Test-Path $disk)"
