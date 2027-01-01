@@ -15,7 +15,8 @@ public class RecoveryPageTests(ITestOutputHelper output)
     public async Task What_was_found_survives_a_cancelled_search_and_a_drive_that_is_pulled_out()
     {
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
-        string file = Path.Combine(Path.GetTempPath(), $"volt-page-{Guid.NewGuid():N}.vhdx"), script = file + ".txt", select = $"select vdisk file=\"{file}\"", to = file + "-saved";
+        string file = Path.Combine(Path.GetTempPath(), $"volt-page-{Guid.NewGuid():N}.vhd"), script = file + ".txt", select = $"select vdisk file=\"{file}\"", to = file + "-saved";
+        // The older kind of image: with the newer one Windows erases deleted files at once, and nothing would be left to find.
         string letter = "NOPQRS".First(c => !Directory.Exists($"{c}:\\")) + ":";
         void Part(params string[] lines)
         {
@@ -37,7 +38,7 @@ public class RecoveryPageTests(ITestOutputHelper output)
             {
                 var data = new byte[300_000 + i];
                 random.NextBytes(data);
-                string path = $@"{letter}\Photos\note{i}.bin.zip";
+                string path = $@"{letter}\Photos\note{i}.bin";
                 File.WriteAllBytes(path, data);
                 kept[Path.GetFileName(path)] = Convert.ToHexString(SHA256.HashData(data));
             }
@@ -72,7 +73,7 @@ public class RecoveryPageTests(ITestOutputHelper output)
             Assert.Equal(chosen, page.SaveText);
             await page.SaveAsync(to);
             output.WriteLine("TRIAL after cancelling: " + page.Outcome);
-            var saved = Directory.GetFiles(to, "*.zip", SearchOption.AllDirectories);
+            var saved = Directory.GetFiles(to, "*.bin", SearchOption.AllDirectories);
             Assert.Equal(5, saved.Length);
             Assert.All(saved, f => Assert.Equal(kept[Path.GetFileName(f)], Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))));
             await page.SaveAsync(root + "x");
