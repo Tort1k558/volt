@@ -30,7 +30,7 @@ public class HealthOrderTests
     [Fact]
     public void Every_finding_has_its_place()
     {
-        Assert.Empty(All().Where(k => HealthOrder.WeightOf(k) == int.MaxValue));
+        Assert.DoesNotContain(All(), k => HealthOrder.WeightOf(k) == int.MaxValue);
         Assert.True(All().Count() > 80);
     }
 
@@ -151,7 +151,7 @@ public class HealthOrderTests
         HealthCheck.Run(new ConfigSnapshot(), [], []);
         var names = HealthCheck.LastTimes.Select(t => t.Name).Concat(["heat", "channels"]).Distinct().ToList();
         Assert.True(names.Count > 15);
-        foreach (string l in Localizer.Languages) Assert.Empty(names.Where(n => !Localizer.Load(l).ContainsKey("health.check." + n)));
+        foreach (string l in Localizer.Languages) Assert.DoesNotContain(names, n => !Localizer.Load(l).ContainsKey("health.check." + n));
     }
 
     // ---- temperatures ----
