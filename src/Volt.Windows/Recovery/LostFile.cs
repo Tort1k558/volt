@@ -56,6 +56,8 @@ public sealed class LostFile
     public bool Encrypted { get; init; }
 
     internal IBlockSource? Blocks { get; init; }
+    /// <summary>Its drive could not be read at some place, be it during the search or since.</summary>
+    public bool DriveFails => Blocks is { BadBytes: > 0 };
     /// <summary>To be saved. A mark here and not a set of files: choosing half a million of them happens while the window waits.</summary>
     public bool Chosen { get; set; }
     internal IReadOnlyList<Extent> Extents { get; set; } = [];

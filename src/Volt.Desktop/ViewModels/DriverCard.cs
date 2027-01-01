@@ -31,7 +31,7 @@ public sealed class DriverCard(DriverEntry entry, PcMaker? pc) : SpokenItem
     public string Page => HasLook && !(OfUsb && Entry.Identity.Maker.Length > 0) ? pc?.Page ?? "" : "";
     public bool HasPage => Page.Length > 0;
     public string PageTitle => Loc.F("drivers.makerPage", pc?.Name ?? "");
-    /// <summary>For a search or a forum; without the last part, which may be a serial number.</summary>
-    public string Code => Entry.Ids.Count > 0 ? Entry.Ids[0] : Entry.Device;
+    /// <summary>For a search or a forum; without the last part, which may be a serial number, and without the address of a Bluetooth device.</summary>
+    public string Code => DriverInventory.WithoutAddress(Entry.Ids.Count > 0 ? Entry.Ids[0] : Entry.Device);
     public string Name => $"{Title}. {Problem}";
 }

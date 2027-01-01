@@ -45,7 +45,7 @@ public sealed partial class DeviceNames
     [GeneratedRegex(@"^(?:PCI\\VEN|HDAUDIO\\FUNC_\d+&VEN)_([0-9A-F]{4})&DEV_([0-9A-F]{4})", RegexOptions.IgnoreCase)] private static partial Regex Pci();
     [GeneratedRegex(@"^USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", RegexOptions.IgnoreCase)] private static partial Regex Usb();
     [GeneratedRegex(@"[\\&]CC_([0-9A-F]{4})", RegexOptions.IgnoreCase)] private static partial Regex PciClass();
-    [GeneratedRegex(@"^USB\\Class_([0-9A-F]{2})", RegexOptions.IgnoreCase)] private static partial Regex UsbClass();
+    [GeneratedRegex(@"^USB\\Class_([0-9A-F]{2})(?:&SubClass_([0-9A-F]{2}))?(?:&Prot_([0-9A-F]{2}))?", RegexOptions.IgnoreCase)] private static partial Regex UsbClass();
     [GeneratedRegex(@"^ACPI\\(?:VEN_([A-Z0-9]{3,4})&DEV_([0-9A-F]{4})|([A-Z0-9]{7,8}))", RegexOptions.IgnoreCase)] private static partial Regex Acpi();
 
     /// <summary>
@@ -62,16 +62,21 @@ public sealed partial class DeviceNames
     };
 
     /// <summary>By the class every PCI device has to tell: the kind of work it does, whoever made it.</summary>
-    private static string KindOfPci(string code) => code.ToUpperInvariant() switch
+    private static string KindOfPci(string code, string vendor) => code.ToUpperInvariant() switch
     {
-        "0280" => "wifi", "0403" or "0401" or "0480" => "audio", "0C03" => "usb", "0C05" => "smbus", "0700" or "0780" => "chipsetlink", "1180" => "thermal", "0805" => "cardreader",
+        // Three classes that say little: 0480 is the sound chip of AMD and the camera of Intel, 1180 and 0780 are anything.
+        "0480" => vendor == "1022" ? "audio" : "media", "1180" => vendor == "8086" ? "thermal" : "", "0780" when vendor != "8086" => "", "0700" when vendor != "8086" => "serial",
+        "0280" => "wifi", "0403" or "0401" => "audio", "0C03" => "usb", "0C05" => "smbus", "0700" or "0780" => "chipsetlink", "0805" => "cardreader",
         ['0', '1', ..] => "storage", ['0', '2', ..] => "network", ['0', '3', ..] => "graphics", ['0', '4', ..] => "media", ['0', '5' or '6' or '8', ..] or "0C80" => "chipset",
         ['0', 'D', ..] => "wifi", ['1', '0', ..] => "crypto", ['1', '2', ..] => "accelerator", _ => "",
     };
 
-    private static string KindOfUsb(string code) => code.ToUpperInvariant() switch
+    private static string KindOfUsb(string code, string sub, string protocol) => code.ToUpperInvariant() switch
     {
-        "01" => "audio", "02" or "0A" => "serial", "03" => "input", "06" => "camera", "07" => "printer", "08" => "storage", "0B" => "smartcard", "0E" => "camera", "E0" => "bluetooth", _ => "",
+        // Serial ports and network adapters share a class, and so do Bluetooth and a phone that shares its connection.
+        "02" => sub.ToUpperInvariant() switch { "" or "02" => "serial", "06" or "0C" or "0D" or "0E" => "network", _ => "" },
+        "E0" => (sub, protocol) switch { ("" or "01", "" or "01") => "bluetooth", ("01", "03") => "network", _ => "" },
+        "01" => "audio", "0A" => "serial", "03" => "input", "06" => "camera", "07" => "printer", "08" => "storage", "0B" => "smartcard", "0E" => "camera", _ => "",
     };
 
     [GeneratedRegex(@"(?:,? (?:Inc|Corp|Corporation|Incorporated|Co|Ltd|LLC|GmbH|AG|S\.A|Limited|International|Semiconductor)\b\.?,?)+$", RegexOptions.IgnoreCase)] private static partial Regex Legal();
@@ -88,13 +93,14 @@ public sealed partial class DeviceNames
             if (Pci().Match(id) is { Success: true } p)
             {
                 string maker = "P" + p.Groups[1].Value.ToUpperInvariant();
-                return new(MakerOf(maker), _names.GetValueOrDefault(maker + ":" + p.Groups[2].Value.ToUpperInvariant(), ""),
-                    id.StartsWith("HDAUDIO", StringComparison.OrdinalIgnoreCase) ? "audio" : KindOfPci(First(PciClass())));
+                // The list is one of cards. Sound chips have numbers of their own, which there mean something else.
+                if (id.StartsWith("HDAUDIO", StringComparison.OrdinalIgnoreCase)) return new(MakerOf(maker), "", "audio");
+                return new(MakerOf(maker), _names.GetValueOrDefault(maker + ":" + p.Groups[2].Value.ToUpperInvariant(), ""), KindOfPci(First(PciClass()), maker[1..]));
             }
             if (Usb().Match(id) is { Success: true } u)
             {
                 string maker = "U" + u.Groups[1].Value.ToUpperInvariant();
-                return new(MakerOf(maker), ownName.Length > 0 ? ownName : _names.GetValueOrDefault(maker + ":" + u.Groups[2].Value.ToUpperInvariant(), ""), KindOfUsb(First(UsbClass())));
+                return new(MakerOf(maker), ownName.Length > 0 ? ownName : _names.GetValueOrDefault(maker + ":" + u.Groups[2].Value.ToUpperInvariant(), ""), ids.Select(i => UsbClass().Match(i)).FirstOrDefault(m => m.Success) is { } c ? KindOfUsb(c.Groups[1].Value, c.Groups[2].Value, c.Groups[3].Value) : "");
             }
             if (Acpi().Match(id) is { Success: true } a && Board.TryGetValue(a.Groups[3].Success ? a.Groups[3].Value : a.Groups[1].Value + a.Groups[2].Value, out var board)) return new(board.Maker, "", board.Kind);
         }

@@ -425,6 +425,9 @@ public sealed class RecoveryViewModel : PageViewModel
             _result = found;
             _recovery = recovery;
             _deep = deep;
+            // What was ticked before is still wanted, and most of it is among the new finds as well.
+            var ticked = finds?.Files.Where(f => f.Chosen).Select(FileRecovery.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (ticked is { Count: > 0 }) foreach (var f in found.Files) if (f.State != LostState.Lost && ticked.Contains(FileRecovery.Key(f))) Choose(f, true);
             before?.Dispose();
             Status = "";
             OfferOrders();
@@ -565,7 +568,7 @@ public sealed class RecoveryViewModel : PageViewModel
     private bool _drawing;
     public bool HasPhotos { get; private set; }
     /// <summary>Every look at a failing drive may be its last, and it belongs to the files that are saved.</summary>
-    internal bool Draws(LostFile? f) => f is { Kind: "photo", State: not LostState.Lost, Size: < 40 << 20 } && !Running && _result is { BadBytes: 0 } && Drive?.Ailing != true;
+    internal bool Draws(LostFile? f) => f is { Kind: "photo", State: not LostState.Lost, Size: < 40 << 20, DriveFails: false } && !Running && _result is { BadBytes: 0 } && Drive?.Ailing != true;
     internal void Draw(LostRow row) { _wanted.Add(row); if (!_drawing) _ = DrawAsync(); }
     private async Task DrawAsync()
     {
@@ -581,6 +584,7 @@ public sealed class RecoveryViewModel : PageViewModel
                 if (_wanted.Count == 0) break;
                 var row = _wanted[0];
                 _wanted.RemoveAt(0);
+                if (!Draws(row.File)) { row.Forget(); continue; } // the drive has begun to fail while others waited
                 var (picture, note) = await Task.Run(() => Load(row.File!, 132));
                 if (picture is null || note.Length > 0) continue; // the little picture inside a file looks fine although the file is damaged
                 row.Thumb = picture;
