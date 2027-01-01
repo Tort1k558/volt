@@ -3646,7 +3646,6 @@
   "trouble.fig.behind": "days behind",
   "trouble.fig.limit": "processor, limit {0} °C",
   "trouble.fig.gpu": "graphics card, hot spot",
-  "trouble.fig.rest": "processor without work",
   "trouble.fig.nodata": "no data",
   "trouble.fig.after": "min until sleep",
   "trouble.fig.night": "battery in a night",
@@ -3740,7 +3739,7 @@
   "trouble.heat.fine.step": "If the noise bothers you, make the graphics card cooler: its fans then turn slower.",
   "trouble.heat.none.step": "Reading them needs administrator rights, and for the processor also the PawnIO driver.",
   "trouble.heat.restHot.step": "Check that the fan or pump of the cooler turns and that it sits tight, and clean out the dust.",
-  "trouble.heat.restHot.more": "With almost nothing to do it stays this hot, so the heat does not get away. Renew the thermal paste if it is old.",
+  "trouble.heat.restHot.more": "With almost nothing to do it stays at {0} °C, so the heat does not get away. Renew the thermal paste if it is old.",
   "trouble.heat.warm.step": "For a laptop this is usual. In a desktop PC clean out the dust and check the fans.",
   "trouble.heat.warm.more": "Play and ask again to see what happens under load.",
   "trouble.heat.limit.step": "It protects itself and takes no harm. If it happens in games too, clean out the dust and check the cooler.",
@@ -3762,7 +3761,7 @@
   "trouble.nosound.muted.step": "Turn up the volume of this output or take it off mute.",
   "trouble.nosound.elsewhere.step": "In the mixer set the output of {0} to \"Default\", then restart the program.",
   "trouble.nosound.elsewhere.more": "The default output is \"{2}\", and nothing arrives there.",
-  "trouble.nosound.programMuted.step": "Turn it up in the mixer.",
+  "trouble.nosound.programMuted.step": "Turn the program up in the mixer.",
   "trouble.nosound.programMuted.more": "It plays, but its own volume is off.",
   "trouble.nosound.virtual.step": "Choose your speakers or headphones as the output.",
   "trouble.nosound.virtual.more": "\"{2}\" is an output made by a program. You can also set your speakers as the output in that program.",
@@ -3836,5 +3835,6 @@
   "trouble.game.card.more": "It used the one inside the processor ({0}), while {1} had nothing to do. The way there: Settings, System, Display, Graphics. The plug on the motherboard belongs to the weak one.",
   "trouble.game.card.settings": "Graphics settings",
   "unit.perSecond": "/s",
-  "trouble.fig.ofDrive": "{0}, of its work"
+  "trouble.fig.ofDrive": "{0}, of its work",
+  "trouble.fig.mixed": "Load now, temperatures: highest in the last {0} min"
 }

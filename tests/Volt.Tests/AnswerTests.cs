@@ -103,6 +103,14 @@ public class AnswerTests
         Assert.Equal(order.Order(), order);
     }
 
+    /// <summary>The highest of half an hour beside the load of this moment would pass for a temperature of this moment.</summary>
+    [Fact]
+    public void Temperatures_say_from_when_they_are()
+    {
+        foreach (var (name, a) in All().Where(x => x.Name.StartsWith("heat-", StringComparison.Ordinal) && x.Answer.Figures.Any(f => f.Value.Contains("°C"))))
+            Assert.True(a.FiguresFrom.Contains("30"), name);
+    }
+
     [Fact]
     public void A_measurement_tells_how_long_it_takes()
     {

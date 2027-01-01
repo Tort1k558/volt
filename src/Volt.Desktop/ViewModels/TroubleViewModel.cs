@@ -500,7 +500,7 @@ public sealed class TroubleViewModel : ObservableObject
             "program" or "core" when OfWindows(cause.Program) => [HeatAgain(true)],
             _ => [TaskManager, HeatAgain(false)],
         };
-        Show(a with { Figures = [.. own, .. h.Verdict == "none" ? [] : Temperatures(h)], FiguresFrom = own.Length == 0 ? From(h) : "", Actions = actions });
+        Show(a with { Figures = [.. own, .. h.Verdict == "none" ? [] : Temperatures(h)], FiguresFrom = h.Verdict == "none" ? "" : own.Length == 0 ? From(h) : h.Minutes >= 1 ? Loc.F("trouble.fig.mixed", Math.Round(h.Minutes)) : Loc.T("trouble.fig.now"), Actions = actions });
     }
 
     internal async Task<HeatReport> MeasureHeatAsync()
@@ -561,14 +561,13 @@ public sealed class TroubleViewModel : ObservableObject
             _ when noCpu && !arm => [new(Loc.T("home.unread.how"), new(() => _main.Overview.AccessCommand.Execute(null)), true), HeatAgain(false)],
             _ => [HeatAgain(true)],
         };
-        string[] more = [.. MoreOf(words)];
+        string[] more = [.. MoreOf(words, $"{h.CpuAtRest:0}")];
         // The word about the BIOS stands behind "More", and so does what has to be known before.
         if (h.Verdict == "limit" && more.Length > 0) more[0] += BiosNote.Text;
-        AnswerFigure[] rest = double.IsFinite(h.CpuAtRest) && h.Verdict == "restHot" ? [new($"{h.CpuAtRest:0}\u00A0°C", Loc.T("trouble.fig.rest"), true)] : [];
         Show(new(Loc.F(words, $"{h.CpuLimit:0}"), step)
         {
             More = more, MoreActions = h.Verdict is "hot" or "idle" ? [card] : [], Actions = actions,
-            Figures = h.Verdict == "none" ? [] : [.. rest, .. Temperatures(h)], FiguresFrom = h.Verdict == "none" ? "" : From(h),
+            Figures = h.Verdict == "none" ? [] : Temperatures(h), FiguresFrom = h.Verdict == "none" ? "" : From(h),
         });
     }
 }
