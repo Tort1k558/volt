@@ -25,7 +25,7 @@ public sealed record HealthAction(string TitleKey, string Target)
         "ram.slow" or "ram.above" or "ram.aboveCrashes" => Page("nav.memory"),
         "boot.slow" => new("opt.tab.startup", "startup"),
         "pagefile.off" or "memory.shortSmall" => PageFile,
-        "power.saver" => new("health.open.power", "ms-settings:powersleep"),
+        "power.saver" or "battery.sleep" => new("health.open.power", "ms-settings:powersleep"),
         "display.lowRefresh" => new("health.open.display", "ms-settings:display-advanced"),
         "wake.timer" => new("health.open.plan", "powercfg.cpl"),
         "wake.network" or "wake.device" => Devices,

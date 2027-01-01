@@ -6,8 +6,15 @@ using Volt.Windows.Drivers;
 
 namespace Volt.Desktop.ViewModels;
 
-public sealed class DriverOfferRow(DriverOffer offer) : ObservableObject
+public sealed class DriverOfferRow(DriverOffer offer, OfferVerdict? verdict = null) : ObservableObject
 {
+    public OfferVerdict Verdict { get; } = verdict ?? new("unknown", null);
+    public string VerdictText => Loc.T("drvupd.is." + Verdict.Key);
+    public string VerdictKind => Verdict.Kind;
+    /// <summary>For which device, and what it has now: without that nobody can decide.</summary>
+    public string Compared => Verdict.Now is not { } now ? Verdict.Key == "firmware" ? Loc.T("drvupd.firmware") : "" : now.Version.Length == 0 ? now.Device
+        : Loc.F("drvupd.now", now.Device, now.Version, Volt.Core.Model.DriverDates.OfWindows(now.Date) ? Loc.T("drivers.date.windows") : now.Date);
+    public bool HasCompared => Compared.Trim().Length > 0;
     // Nothing is preselected: Windows sometimes offers drivers older than the installed ones.
     private bool _selected;
     public DriverOffer Offer { get; } = offer;
@@ -62,7 +69,9 @@ public sealed class DriverUpdatesPanel : ObservableObject
         try
         {
             var found = await Task.Run(() => DriverUpdater.Search(liftBlock: true));
-            foreach (var o in found) Offers.Add(new DriverOfferRow(o));
+            // Without an answer about the present drivers the offers are shown all the same, only without a judgement.
+            var mine = found.Count == 0 ? [] : await Task.Run(() => { try { return OfferJudge.ReadInstalled(); } catch (System.Management.ManagementException) { return []; } });
+            foreach (var row in found.Select(o => new DriverOfferRow(o, OfferJudge.Of(o, mine))).OrderBy(r => r.Verdict.Place)) Offers.Add(row);
             _searched = true;
             Status = found.Count == 0 ? Loc.T("drvupd.none") : Loc.F("drvupd.found", found.Count);
         }
@@ -81,7 +90,7 @@ public sealed class DriverUpdatesPanel : ObservableObject
     {
         var chosen = Offers.Where(o => o.Selected).ToList();
         if (chosen.Count == 0) return;
-        if (!Confirm.Ask(Loc.F("drvupd.installConfirm", string.Join("\n", chosen.Select(c => "• " + c.Title))))) return;
+        if (!Confirm.Ask(QuestionFor(chosen))) return;
         if (!AskLift()) return;
         Busy = true;
         _cts = new CancellationTokenSource();
@@ -89,7 +98,10 @@ public sealed class DriverUpdatesPanel : ObservableObject
         {
             // A restore point first: a driver can be rolled back in Device Manager, but the point covers everything.
             Status = Loc.T("opt.restorePoint.creating");
-            await Task.Run(() => Volt.Windows.Optimization.Maintenance.CreateRestorePoint(Loc.T("drvupd.restorePointName"), out _));
+            string why = "";
+            bool point = await Task.Run(() => Volt.Windows.Optimization.Maintenance.CreateRestorePoint(Loc.T("drvupd.restorePointName"), out why));
+            // It was promised. Protection is switched off on many PCs, and nobody was told that there is no way back.
+            if (!point && !Confirm.Ask(NoPoint(why), System.Windows.MessageBoxImage.Warning)) { Status = Loc.T("drvupd.notInstalled"); return; }
             var progress = new Progress<string>(stage => Status = Loc.T("drvupd.stage." + stage));
             var (results, reboot) = await Task.Run(() => DriverUpdater.Install(chosen.Select(c => c.Offer.UpdateId).ToList(), liftBlock: true, progress, _cts.Token));
             int ok = results.Count(r => r.Succeeded);
@@ -108,6 +120,29 @@ public sealed class DriverUpdatesPanel : ObservableObject
             Busy = false;
             Raise(nameof(HasOffers));
         }
+    }
+
+    internal static string NoPoint(string why) => Loc.F("drvupd.noPoint", Loc.T(why == "disabled" ? "drvupd.noPoint.off" : "drvupd.noPoint.failed"));
+
+    internal static string QuestionFor(IReadOnlyList<DriverOfferRow> chosen)
+    {
+        string text = Loc.F("drvupd.installConfirm", string.Join("\n", chosen.Select(c => "• " + c.Title)));
+        if (chosen.Any(c => c.Verdict.Key == "firmware")) text += "\n\n" + Loc.T("drvupd.warn.firmware");
+        if (chosen.Any(c => c.Verdict.Key == "older")) text += "\n\n" + Loc.T("drvupd.warn.older");
+        return text;
+    }
+
+    /// <summary>Offers of every kind, for design checks. Nothing is asked and nothing can be installed from them.</summary>
+    public void ShowExample()
+    {
+        Offers.Clear();
+        static DriverOfferRow Row(string title, string cls, string key, string device, string version, string date) =>
+            new(new("", title, title.Split(" - ")[0], cls, new DateTime(2026, 5, 12), "", 24_000_000), new(key, device.Length == 0 ? null : new(device, [], version, date, 0)));
+        Offers.Add(Row("Intel - net - 23.60.1.2", "Net", "missing", "Intel Corporation: Wi-Fi 6 AX201", "", ""));
+        Offers.Add(Row("Realtek Semiconductor Corp. - MEDIA - 6.0.9662.1", "Media", "older", "Realtek High Definition Audio", "6.0.9788.1", "2026-10-02"));
+        Offers.Add(Row("Lenovo Ltd. - Firmware - 1.0.0.52", "Firmware", "firmware", "", "", ""));
+        Status = Loc.F("drvupd.found", Offers.Count);
+        Raise(nameof(HasOffers));
     }
 
     /// <summary>Null for a card of nobody known, for example in a virtual machine: then there is no page to offer.</summary>

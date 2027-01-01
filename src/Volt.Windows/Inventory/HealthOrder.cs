@@ -16,11 +16,11 @@ public static class HealthOrder
         "temp.cpu", "temp.gpu", "temp.disk", "cpu.slow", "kernel.", "memory.", "pagefile.off", "ram.aboveCrashes", "crash.gpu", "gpu.lost.crash",
         "update.space", "disk.lowSpace", "readonly.device", "usb.size", "battery.weak", "disk.cable", "devices.problems", "update.", "crash.program",
         "readonly.", "usb.flapping", "print.", "power.saver", "boot.slow", "ram.slow", "ram.sameChannel", "pcie.narrow", "shutdown.", "boot.firmware",
-        "display.lowRefresh", "wake.", "battery.worn", "link.slow", "link.sata", "usb.slow", "display.chroma", "gpu.lost.",
+        "display.lowRefresh", "wake.", "battery.sleep", "battery.worn", "link.slow", "link.sata", "usb.slow", "display.chroma", "gpu.lost.",
         // not checked
         "access.admin", "disk.silent", "late", "failed", "temp.", "disk.none", "disk.unknown", "disk.noCounters", "boot.needsAdmin", "awake.needsAdmin", "ram.unknown", "ram.channels",
         // worth knowing, and all right
-        "reboot.pending", "disk.settled", "disk.space", "ram.single", "rebar.", "ram.", "gpudriver.", "pcie.", "link.", "awake.", "hags.", "gamemode.", "power.",
+        "reboot.pending", "disk.settled", "disk.space", "ram.single", "rebar.", "ram.", "gpudriver.", "pcie.", "link.", "awake.", "hags.", "gamemode.", "power.", "battery.held",
         "uptime.", "crash.", "disk.", "devices.", "display.", "pagefile.", "boot.", "reboot.", "usb.last",
     ];
 

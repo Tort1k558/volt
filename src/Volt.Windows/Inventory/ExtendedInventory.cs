@@ -264,6 +264,28 @@ public static class ExtendedInventory
     {
         /// <summary>Some watts back and forth are normal near the end of charging.</summary>
         public bool WeakCharger => Plugged && Watts <= -5;
+        /// <summary>What is in it now; null when the battery does not tell.</summary>
+        public long? RemainingMWh { get; init; }
+        /// <summary>When everything goes on as at this moment.</summary>
+        public double? HoursLeft => Watts <= -1 && RemainingMWh is > 0 and var left ? left / 1000.0 / -Watts : null;
+    }
+
+    public static bool HasBattery() => InventoryService.HasBattery();
+
+    /// <summary>
+    /// Plugged in and neither charging nor full: the maker's program or Windows stops there to spare the battery. People take it for a
+    /// fault (superuser.com/questions/276578). Null when it is not so; with two batteries one always waits for the other.
+    /// </summary>
+    internal static int? HeldAt(IReadOnlyList<BatteryInfo> batteries, BatteryFlow? flow) =>
+        flow is { Plugged: true, Watts: > -1 and < 1 } && batteries is [{ ChargePercent: >= 50 and <= 90 and var charge }] ? charge : null;
+
+    /// <summary>A fast laptop takes some seconds from its battery at every peak of work. Weak is only a charger that is still too weak a little later.</summary>
+    public static BatteryFlow? ReadSteadyFlow()
+    {
+        var flow = ReadFlow();
+        if (flow is not { WeakCharger: true }) return flow;
+        Thread.Sleep(8000);
+        return ReadFlow() ?? flow;
     }
 
     /// <summary>All batteries together at this moment; null when there is none or it does not tell.</summary>
@@ -272,12 +294,13 @@ public static class ExtendedInventory
         BatteryFlow? flow = null;
         Try(() =>
         {
-            using var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT PowerOnline, ChargeRate, DischargeRate FROM BatteryStatus WHERE Active=TRUE");
+            using var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT PowerOnline, ChargeRate, DischargeRate, RemainingCapacity FROM BatteryStatus WHERE Active=TRUE");
             using var c = s.Get();
             var all = new List<(bool, long, long)>();
+            long left = 0;
             foreach (ManagementBaseObject o in c)
-                using (o) all.Add((o["PowerOnline"] is true, Convert.ToInt64(o["ChargeRate"] ?? 0L, CultureInfo.InvariantCulture), Convert.ToInt64(o["DischargeRate"] ?? 0L, CultureInfo.InvariantCulture)));
-            flow = FlowOf(all);
+                using (o) { left += Convert.ToInt64(o["RemainingCapacity"] ?? 0L, CultureInfo.InvariantCulture); all.Add((o["PowerOnline"] is true, Convert.ToInt64(o["ChargeRate"] ?? 0L, CultureInfo.InvariantCulture), Convert.ToInt64(o["DischargeRate"] ?? 0L, CultureInfo.InvariantCulture))); }
+            flow = FlowOf(all) is { } f ? f with { RemainingMWh = left is > 0 and < 1_000_000 ? left : null } : null;
         });
         return flow;
     }
