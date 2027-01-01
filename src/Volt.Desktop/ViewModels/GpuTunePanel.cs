@@ -80,8 +80,8 @@ public sealed class GpuTunePanel : ObservableObject
                 if (!double.IsFinite(before) || !double.IsFinite(after)) return;
                 double d = after - before;
                 bool same = Math.Abs(d) < noise;
-                list.Add(new(Loc.T("tune.fig." + key), $"{before.ToString("0", culture)} {unit}", $"{after.ToString("0", culture)} {unit}",
-                    same ? Loc.T("tune.same") : $"{d.ToString("+0;−0", culture)} {unit}", same ? "none" : d < 0 == lowerIsBetter ? "ok" : "warn"));
+                list.Add(new(Loc.T("tune.fig." + key), $"{before.ToString("0", culture)} {Loc.Unit(unit)}", $"{after.ToString("0", culture)} {Loc.Unit(unit)}",
+                    same ? Loc.T("tune.same") : $"{d.ToString("+0;−0", culture)} {Loc.Unit(unit)}", same ? "none" : d < 0 == lowerIsBetter ? "ok" : "warn"));
             }
             Add("power", b.PowerW, a.PowerW, "W", 2, true);
             Add("temp", b.Temperature, a.Temperature, "°C", 1, true);

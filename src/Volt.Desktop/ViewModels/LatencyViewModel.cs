@@ -154,10 +154,10 @@ public sealed class LatencyViewModel : PageViewModel
         {
             double At(long bytes) => c.MinBy(p => Math.Abs(Math.Log2(p.Bytes) - Math.Log2(Math.Max(4096, bytes)))).Nanoseconds;
             var caches = Services.CacheSizes();
-            Summary.Add(new LatencySummaryRow("L1d", $"{At(caches.L1Data / 2).ToString("0.00", culture)} ns", LatencyCurveView.SizeText(caches.L1Data)));
-            Summary.Add(new LatencySummaryRow("L2", $"{At(caches.L2 / 2).ToString("0.00", culture)} ns", LatencyCurveView.SizeText(caches.L2)));
-            Summary.Add(new LatencySummaryRow("L3", $"{At(caches.L3 / 2).ToString("0.00", culture)} ns", $"{LatencyCurveView.SizeText(caches.L3)} × {caches.L3Instances}"));
-            Summary.Add(new LatencySummaryRow(Loc.T("latency.ram"), $"{c[^1].Nanoseconds.ToString("0.0", culture)} ns", LatencyCurveView.SizeText(c[^1].Bytes)));
+            Summary.Add(new LatencySummaryRow("L1d", Loc.Said($"{At(caches.L1Data / 2).ToString("0.00", culture)} ns"), LatencyCurveView.SizeText(caches.L1Data)));
+            Summary.Add(new LatencySummaryRow("L2", Loc.Said($"{At(caches.L2 / 2).ToString("0.00", culture)} ns"), LatencyCurveView.SizeText(caches.L2)));
+            Summary.Add(new LatencySummaryRow("L3", Loc.Said($"{At(caches.L3 / 2).ToString("0.00", culture)} ns"), $"{LatencyCurveView.SizeText(caches.L3)} × {caches.L3Instances}"));
+            Summary.Add(new LatencySummaryRow(Loc.T("latency.ram"), Loc.Said($"{c[^1].Nanoseconds.ToString("0.0", culture)} ns"), LatencyCurveView.SizeText(c[^1].Bytes)));
         }
         if (_matrix is { } m)
         {
@@ -165,8 +165,8 @@ public sealed class LatencyViewModel : PageViewModel
             foreach (double v in m) if (!double.IsNaN(v)) values.Add(v);
             if (values.Count > 0)
             {
-                Summary.Add(new LatencySummaryRow(Loc.T("latency.c2c.min"), $"{values.Min().ToString("0", culture)} ns", Loc.T("latency.c2c.minNote")));
-                Summary.Add(new LatencySummaryRow(Loc.T("latency.c2c.max"), $"{values.Max().ToString("0", culture)} ns", Loc.T("latency.c2c.maxNote")));
+                Summary.Add(new LatencySummaryRow(Loc.T("latency.c2c.min"), Loc.Said($"{values.Min().ToString("0", culture)} ns"), Loc.T("latency.c2c.minNote")));
+                Summary.Add(new LatencySummaryRow(Loc.T("latency.c2c.max"), Loc.Said($"{values.Max().ToString("0", culture)} ns"), Loc.T("latency.c2c.maxNote")));
             }
         }
         if (_measuredUtc != default)

@@ -168,7 +168,7 @@
                                     <TextBox Text="{Binding CustomInitial}" Width="90" AutomationProperties.Name="{i:T opt.pf.initial}"/>
                                     <TextBlock Text="{i:T opt.pf.maximum}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="16,0,6,0"/>
                                     <TextBox Text="{Binding CustomMaximum}" Width="90" AutomationProperties.Name="{i:T opt.pf.maximum}"/>
-                                    <TextBlock Text="MB" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource MutedTextBrush}"/>
+                                    <TextBlock Text="{i:T opt.pf.unit}" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource MutedTextBrush}"/>
                                 </WrapPanel>
                                 <DockPanel Margin="0,4,0,8">
                                     <TextBlock DockPanel.Dock="Left" Text="{i:T opt.pf.drive}" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,8,0"/>

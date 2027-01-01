@@ -109,7 +109,7 @@ public partial class LanguageOfNumbersTests
     [Fact]
     public void Units_in_the_texts_belong_to_the_language()
     {
-        var latin = new Regex(@"(?:\d|\}) ?(?:KB|MB|GB|TB|MHz|GHz|ms|W)(?![\w/])");
+        var latin = new Regex(@"(?:\d|\}|^) ?(?:[KMGT]B|[KMG]T/s|[KMG]?B/s|[MG]bit/s|[kMG]?Hz|RPM|mV|ms|µs|ns|W|V)(?![\w/])");
         var cyrillic = new Regex(@"\p{IsCyrillic}");
         foreach (string part in new[] { "ui", "core" })
         {
@@ -120,6 +120,76 @@ public partial class LanguageOfNumbersTests
             using var en = JsonDocument.Parse(File.ReadAllText(Text("en")));
             Assert.DoesNotContain(en.RootElement.EnumerateObject(), p => !p.Name.StartsWith("find.", StringComparison.Ordinal) && !p.Name.Contains("lang", StringComparison.OrdinalIgnoreCase) && cyrillic.IsMatch(p.Value.GetString()!));
         }
+    }
+
+    // ---- units ----
+    [Fact]
+    public void Units_are_Russian_in_Russian_and_as_before_in_English()
+    {
+        foreach (var (text, said) in new[] { ("32 GB (16 GB + 16 GB, 2133 MT/s)", "32 ГБ (16 ГБ + 16 ГБ, 2133 МТ/с)"), ("3678 MHz", "3678 МГц"), ("18,7 W", "18,7 Вт"), ("2560 × 1440, 60 Hz, 32 bit", "2560 × 1440, 60 Гц, 32 бит"),
+            ("0,95 V", "0,95 В"), ("A 7,0 ms   B 8,1 ms", "A 7,0 мс   B 8,1 мс"), ("Card — Core, MHz", "Card — Core, МГц"), ("71 °C", "71 °C"), ("97 FPS", "97 FPS"), ("1 TB NVMe SSD", "1 ТБ NVMe SSD"),
+            ("Example HDD 2TB", "Example HDD 2TB"), ("PCIe 4.0 x16", "PCIe 4.0 x16"), ("1 Winter", "1 Winter"), ("5 V-Sync", "5 V-Sync"), ("", "") })
+            Assert.Equal((said, text), (ValueFormatter.Said(text, Ru), ValueFormatter.Said(text, En)));
+        Assert.Equal((" МТ/с", "ГБ", " MT/s", "%"), (ValueFormatter.Unit(" MT/s", Ru), ValueFormatter.Unit("GB", Ru), ValueFormatter.Unit(" MT/s", En), ValueFormatter.Unit("%", Ru)));
+        Assert.Equal("МГц", ValueFormatter.Unit(ValueFormatter.Unit("MHz", Ru), Ru)); // twice does no harm
+        var clock = new MetricInfo("c", "cpu", "Core", MetricKind.Frequency, Units.Megahertz, "test");
+        Assert.Equal(("3678 МГц", "3678 MHz"), (ValueFormatter.WithUnit(3678, clock, Ru), ValueFormatter.WithUnit(3678, clock, En)));
+    }
+
+    /// <summary>A source that brings a new unit is noticed here.</summary>
+    [Fact]
+    public void Every_unit_that_is_measured_has_a_Russian_word()
+    {
+        var units = new HashSet<string>(typeof(Units).GetFields().Select(f => (string)f.GetValue(null)!));
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(Root(), "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal)))
+            foreach (Match m in Regex.Matches(File.ReadAllText(file), """\(MetricKind\.\w+, "([^"]*)"\)|override string Unit => "([^"]+)" """.TrimEnd())) units.Add(m.Groups[1].Value + m.Groups[2].Value);
+        Assert.True(units.Count > 12);
+        string[] same = ["", "%", "°C", "FPS", "x", "T"];
+        var left = units.Where(u => !same.Contains(u) && ValueFormatter.Unit(u, Ru) == u).ToList();
+        Assert.True(left.Count == 0, string.Join(" | ", left));
+    }
+
+    /// <summary>"{speed} MT/s" in the code goes to the page as it is. Whoever writes one is sent to Loc.Said or Loc.Unit, or says below who reads it.</summary>
+    [Fact]
+    public void A_unit_in_the_code_is_put_into_words()
+    {
+        var unit = new Regex("""(?:\}\s?|[0-9]\s|"\s)(?:[KMGT]B|[KMG]T/s|[KMG]?B/s|[MG]bit/s|[MG]iB|[kMG]?Hz|RPM|mWh|mV|ms|µs|ns|W|V)(?=["\s,);·])""");
+        HashSet<string> others =
+        [
+            "Formatting.cs", "Metrics.cs", // the table itself, and the units as they are measured
+            "ConfigHistory.cs", "GameShifts.cs", "ExtendedInventory.cs", // compared or kept; the pages use Loc.Said
+            "DemoData.cs", "HealthViewModel.cs", // names of made-up devices
+            "MonitorCapabilities.cs", "PeripheralDetails.cs", "GamesViewModel.cs", // made in one place and put into words in another
+            "CommunityPanel.cs", "ReferenceCatalog.cs", "VirtualDisk.cs", "Startup.cs", "FileRecovery.cs", "FileCheck.cs", // sent, looked up, or names
+            "DiskSpeedViewModel.cs", // the result as CrystalDiskMark writes it, for forums
+            "DriveLinks.cs", // SATA 6 Gbit/s is a name
+            "App.xaml.cs", "MftScanner.cs", "GpuAutoTuner.cs", // logs and errors for developers
+        ];
+        var wrong = new List<string>();
+        foreach (string file in new[] { "Volt.Desktop", "Volt.Storage", "Volt.Windows", "Volt.Core", "Volt.Gpu" }.SelectMany(p => Directory.EnumerateFiles(Path.Combine(Root(), "src", p), "*.cs", SearchOption.AllDirectories)).Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal) && !others.Contains(Path.GetFileName(f))))
+        {
+            int n = 0;
+            foreach (string line in File.ReadLines(file))
+            {
+                n++;
+                string code = line.Trim();
+                if (code.StartsWith("//", StringComparison.Ordinal) || code.Contains("Said(", StringComparison.Ordinal) || code.Contains("Unit(", StringComparison.Ordinal) || code.Contains("override string Unit", StringComparison.Ordinal) || code.Contains("MetricKind.", StringComparison.Ordinal)) continue;
+                foreach (Match s in Regex.Matches(code, "\"(?:[^\"\\\\]|\\\\.)*\"")) if (unit.IsMatch(s.Value)) { wrong.Add($"{Path.GetFileName(file)}:{n}: {code}"); break; }
+            }
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    /// <summary>What is kept and compared does not know the language.</summary>
+    [Fact]
+    public void Stored_units_stay_as_they_are_measured()
+    {
+        Assert.Equal(("MHz", "MB", "W", "ms"), (Units.Megahertz, Units.Megabyte, Units.Watt, Units.Milliseconds));
+        var choice = new SettingsViewModel.MetricChoice("key", "Card — Core, MHz", "MHz");
+        Assert.EndsWith("MHz", choice.Stored);
+        var e = new SessionEvent { RuleId = "commit-high", Kind = EventKind.Rule, Facts = { ["maxPercent"] = "95", ["maxCommit"] = "30000", ["limit"] = "32000", ["unit"] = "MB", ["thresholdPercent"] = "90" } };
+        Assert.Contains("МБ", EventText.Message(e, new Localizer("ru"), "x"));
+        Assert.Equal("MB", e.Facts["unit"]);
     }
 
     [Fact]

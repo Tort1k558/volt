@@ -135,9 +135,8 @@ public sealed partial class SystemViewModel : PageViewModel
                 var when = records[i].CapturedUtc.ToLocalTime();
                 foreach (var c in Volt.Core.Analysis.ConfigHistory.Compare(records[i - 1].Snapshot, records[i].Snapshot))
                 {
-                    string change = c.Before.Length == 0 ? Loc.F("history.added", c.After)
-                        : c.After.Length == 0 ? Loc.F("history.removed", c.Before)
-                        : $"{c.Before} → {c.After}";
+                    string before = Loc.Said(c.Before), after = Loc.Said(c.After);
+                    string change = before.Length == 0 ? Loc.F("history.added", after) : after.Length == 0 ? Loc.F("history.removed", before) : $"{before} → {after}";
                     string label = c.Item is "CPU" or "Board" or "BIOS" or "RAM" or "Windows" ? Loc.T("history.cat." + c.Category) : $"{Loc.T("history.cat." + c.Category)}: {c.Item}";
                     entries.Add((when, $"{when.ToString("g", culture)} · {label}", change, IsGone(c, records[^1].Snapshot), true));
                 }
@@ -197,11 +196,11 @@ public sealed partial class SystemViewModel : PageViewModel
         summary.Link("os", T("system.os"), $"{os.Name} {os.DisplayVersion} ({T("system.build")} {os.Build})", "os");
         summary.Link("cpu", T("system.cpu"), $"{cpu.Name} — " + (cpu.Cores > 0 ? $"{cpu.Cores} {T("system.cores")}, " : "") + $"{cpu.Threads} {T("system.threads")}");
         summary.Link("board", T("system.board"), $"{snap.Board.Manufacturer} {snap.Board.Product}".Trim() is { Length: > 0 } board0 ? board0 : T("common.unknown"));
-        summary.Link("ram", T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}{(snap.RamModules.Max(m => m.ConfiguredSpeed) is > 0 and var speed ? $", {speed} MT/s" : "")})" : ""), "ram");
+        summary.Link("ram", T("system.ram"), $"{B(snap.RamTotalBytes)}" + (snap.RamModules.Count > 0 ? $" ({string.Join(" + ", snap.RamModules.Select(m => B(m.CapacityBytes)))}{(snap.RamModules.Max(m => m.ConfiguredSpeed) is > 0 and var speed ? Loc.Said($", {speed} MT/s") : "")})" : ""), "ram");
         var cards = snap.Gpus.Zip(HealthCheck.CardNames(snap.Gpus)).ToList();
         foreach (var (g, name) in cards) summary.Link("gpu", T("system.gpu"), $"{name}, {B(g.DedicatedMemoryBytes)}", "gpu:" + name);
         foreach (var d in snap.Disks) summary.Link("storage", T("system.disk"), $"{d.Model}, {B(d.SizeBytes)} {d.Interface} {d.MediaType}".Trim(), $"disk:{d.Number}");
-        for (int i = 0; i < displays.Count; i++) summary.Link("display", T("system.display.model"), $"{displays[i].Name}, {displays[i].Current.Width}×{displays[i].Current.Height}, {displays[i].Current.RefreshHz} Hz", $"display:{i}");
+        for (int i = 0; i < displays.Count; i++) summary.Link("display", T("system.display.model"), $"{displays[i].Name}, {displays[i].Current.Width}×{displays[i].Current.Height}, {displays[i].Current.RefreshHz}{Loc.Unit(" Hz")}", $"display:{i}");
         var batteries = ExtendedInventory.ReadBatteries();
         foreach (var b in batteries)
             summary.Link("battery", T("system.battery"), double.IsFinite(b.WearPercent) ? BatterySection.Capacity(b) : b.ChargePercent is { } left ? $"{T("system.battery.charge")}: {left} %" : b.Name, "battery");
@@ -213,7 +212,7 @@ public sealed partial class SystemViewModel : PageViewModel
         proc.Add(T("system.identifier"), cpu.Identifier);
         proc.Add(T("system.socket"), cpu.Socket);
         proc.Add(T("system.coresThreads"), $"{(cpu.Cores > 0 ? cpu.Cores.ToString(culture) : "?")} / {cpu.Threads}" + (cpu.Sockets > 1 ? $" ({cpu.Sockets} {T("system.sockets")})" : ""));
-        if (cpu.BaseMhz > 0) proc.Add(T("system.baseClock"), $"{cpu.BaseMhz} MHz");
+        if (cpu.BaseMhz > 0) proc.Add(T("system.baseClock"), Loc.Said($"{cpu.BaseMhz} MHz"));
         foreach (var c in cpu.Caches)
         {
             string type = c.Type switch { "Data" => T("system.cache.data"), "Instruction" => T("system.cache.instruction"), "Unified" => T("system.cache.unified"), _ => c.Type };
@@ -233,7 +232,7 @@ public sealed partial class SystemViewModel : PageViewModel
         var ram = new InfoSection(T("system.ram"), "\uE964", "ram");
         ram.Add(T("system.total"), B(snap.RamTotalBytes));
         foreach (var m in snap.RamModules)
-            ram.Add(m.Bank.Length > 0 && snap.RamModules.Count(x => x.Slot == m.Slot) > 1 ? $"{m.Slot} · {m.Bank}" : m.Slot, $"{B(m.CapacityBytes)}, {(m.ConfiguredSpeed > 0 ? $"{m.ConfiguredSpeed} MT/s" : T("common.unknown"))} — {m.Manufacturer} {m.PartNumber}".Trim());
+            ram.Add(m.Bank.Length > 0 && snap.RamModules.Count(x => x.Slot == m.Slot) > 1 ? $"{m.Slot} · {m.Bank}" : m.Slot, $"{B(m.CapacityBytes)}, {(m.ConfiguredSpeed > 0 ? Loc.Said($"{m.ConfiguredSpeed} MT/s") : T("common.unknown"))} — {m.Manufacturer} {m.PartNumber}".Trim());
         ram.Add(T("system.pagefile"), os.PageFileBytes > 0 ? B(os.PageFileBytes) : T("system.pagefile.auto"));
         list.Add(ram);
 
@@ -243,7 +242,7 @@ public sealed partial class SystemViewModel : PageViewModel
             gpu.Add(name, $"{T("system.vram")}: {B(g.DedicatedMemoryBytes)}");
             gpu.Add("   " + T("system.driver"), $"{g.DriverVersion} ({Volt.Core.Localization.ArgText.Date(g.DriverDate, Loc.Instance.Localizer.Culture)})");
         }
-        foreach (var d in devices.Where(d => d.Category == "Display" && d.Detail.Length > 0)) gpu.Add("   " + T("system.mode"), d.Detail);
+        foreach (var d in devices.Where(d => d.Category == "Display" && d.Detail.Length > 0)) gpu.Add("   " + T("system.mode"), Loc.Said(d.Detail));
         list.Add(gpu);
 
         var storage = new InfoSection(T("system.storage"), "\uEDA2", "storage");
@@ -263,7 +262,7 @@ public sealed partial class SystemViewModel : PageViewModel
         system.Add(T("system.locale"), os.Locale);
         system.Add(T("system.powerplan"), snap.Conditions.PowerPlan);
         system.Add(T("system.power"), snap.Conditions.OnAcPower switch { true => T("report.acpower.ac"), false => T("report.acpower.battery"), null => T("report.acpower.unknown") });
-        system.Add(T("system.display"), snap.Conditions.DisplayWidth > 0 ? $"{snap.Conditions.DisplayWidth}×{snap.Conditions.DisplayHeight}, {snap.Conditions.DisplayRefreshHz} Hz" : "");
+        system.Add(T("system.display"), snap.Conditions.DisplayWidth > 0 ? Loc.Said($"{snap.Conditions.DisplayWidth}×{snap.Conditions.DisplayHeight}, {snap.Conditions.DisplayRefreshHz} Hz") : "");
         system.Add(".NET", os.DotNet);
         list.Add(system);
 
@@ -282,7 +281,7 @@ public sealed partial class SystemViewModel : PageViewModel
 
         var dev = new InfoSection(T("system.devices"), "\uE772", "devices");
         foreach (var d in devices.Where(d => d.Category is not ("Display" or "Audio" or "Network" or "Storage controller" or "USB controller")))
-            dev.Add(Loc.Instance.Localizer.Has("device.cat." + d.Category) ? T("device.cat." + d.Category) : d.Category, d.Detail.Length > 0 ? $"{d.Name} — {d.Detail}" : d.Name);
+            dev.Add(Loc.Instance.Localizer.Has("device.cat." + d.Category) ? T("device.cat." + d.Category) : d.Category, d.Detail.Length > 0 ? $"{d.Name} — {Loc.Said(d.Detail)}" : d.Name);
         list.Add(dev);
 
         var ev = new InfoSection(T("system.events"), "\uE7BA", "events");
@@ -297,9 +296,9 @@ public sealed partial class SystemViewModel : PageViewModel
             foreach (var d in displays)
             {
                 mon.Add(T("system.display.model"), d.Name + (d.Primary ? " · " + T("system.display.primary") : ""));
-                mon.Add(T("system.display.mode"), $"{d.Current.Width} × {d.Current.Height}, {d.Current.RefreshHz} Hz, {d.Current.BitsPerPixel} bit");
-                mon.Add(T("system.display.rates"), string.Join(", ", d.RefreshRates.Select(r => r + " Hz")));
-                mon.Add(T("system.display.maxMode"), $"{d.MaxResolution.Width} × {d.MaxResolution.Height}, {d.MaxResolution.RefreshHz} Hz");
+                mon.Add(T("system.display.mode"), Loc.Said($"{d.Current.Width} × {d.Current.Height}, {d.Current.RefreshHz} Hz, {d.Current.BitsPerPixel} bit"));
+                mon.Add(T("system.display.rates"), string.Join(", ", d.RefreshRates.Select(r => r + Loc.Unit(" Hz"))));
+                mon.Add(T("system.display.maxMode"), Loc.Said($"{d.MaxResolution.Width} × {d.MaxResolution.Height}, {d.MaxResolution.RefreshHz} Hz"));
                 if (d.Color.Length > 0) mon.Add(T("system.display.color"), d.BitsPerChannel > 0 ? Loc.F("system.display.colorBits", d.Color, d.BitsPerChannel) : d.Color);
                 mon.Add(T("system.display.adapter"), d.Adapter);
             }

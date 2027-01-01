@@ -126,9 +126,9 @@ public sealed partial class HardwareDetails(Localizer loc)
             long ranks = Number(o, "Attributes") & 15;
             if (ranks is > 0 and < 15) parts.Add($"{T("ranks")}: {ranks}");
             long mv = Number(o, "ConfiguredVoltage");
-            if (mv is > 0 and < 5000) parts.Add($"{mv} mV");
+            if (mv is > 0 and < 5000) parts.Add(ValueFormatter.Said($"{mv} mV", loc.Culture));
             long width = Number(o, "DataWidth");
-            if (width is > 0 and < 65535) parts.Add($"{width} bit");
+            if (width is > 0 and < 65535) parts.Add(ValueFormatter.Said($"{width} bit", loc.Culture));
             Add("ram", slot, string.Join(" · ", parts));
             var (rated, _) = MemoryModules.RatedSpeed(Text(o, "PartNumber"));
             if (rated > 0 && speed > 0)

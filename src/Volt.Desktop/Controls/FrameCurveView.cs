@@ -58,7 +58,7 @@ public sealed class FrameCurveView : FrameworkElement
         {
             double v = max * i / 4, y = Math.Round(Y(v)) + 0.5;
             dc.DrawLine(grid, new Point(Left, y), new Point(Left + w, y));
-            var l = T(v.ToString("0.#", culture) + " ms", muted);
+            var l = T(v.ToString("0.#", culture) + Volt.Desktop.Infrastructure.Loc.Unit(" ms"), muted);
             dc.DrawText(l, new Point(Left - 6 - l.Width, y - l.Height / 2));
         }
         foreach (double p in new[] { 0.0, 50, 90, 95, 99 })
@@ -92,7 +92,7 @@ public sealed class FrameCurveView : FrameworkElement
             }
             double x = X(FrameStats.CurvePercentiles[index]);
             dc.DrawLine(new Pen(fg, 1) { DashStyle = DashStyles.Dot }, new Point(x, Top), new Point(x, Top + h));
-            string text = $"{FrameStats.CurvePercentiles[index].ToString("0.#", culture)} %:  A {(a is { Length: > 0 } ? a[index].ToString("0.0", culture) : "—")} ms   B {(b is { Length: > 0 } ? b[index].ToString("0.0", culture) : "—")} ms";
+            string text = Volt.Desktop.Infrastructure.Loc.Said($"{FrameStats.CurvePercentiles[index].ToString("0.#", culture)} %:  A {(a is { Length: > 0 } ? a[index].ToString("0.0", culture) : "—")} ms   B {(b is { Length: > 0 } ? b[index].ToString("0.0", culture) : "—")} ms").Replace(" ms ", Volt.Desktop.Infrastructure.Loc.Unit(" ms") + " ", StringComparison.Ordinal);
             var label = T(text, fg, 12);
             double lx = Math.Min(x + 8, Left + w - label.Width - 8);
             dc.DrawRectangle(Res("SurfaceBrush", Brushes.White), grid, new Rect(lx - 4, Top + 2, label.Width + 8, label.Height + 4));

@@ -149,6 +149,8 @@ public sealed class MemoryViewModel : PageViewModel
     {
         var now = DateTime.UtcNow;
         string[] both = ["DIMM_A2", "DIMM_B2"];
+        // The same modules as in the result; those of this PC next to a made-up failure would look like their fault.
+        ShowModules([.. both.Select(slot => new MemoryModule(slot, "Example", "DDR4-3600", 16L << 30, cured ? 2666 : 3600, 3600, "", 4))]);
         _trials = [new(now.AddHours(-3), 14, 32, 3600, both, 32L << 30)];
         if (cured) _trials.Add(new(now, 0, 32, 2666, both, 32L << 30));
         _last = cured ? (now, new(0, 800L << 30, 48, memory: 25L << 30, total: 32L << 30)) : (now, new(14, 61L << 30, 42));
@@ -157,13 +159,19 @@ public sealed class MemoryViewModel : PageViewModel
     }
 
     /// <summary>0 = the board does not tell, which is common in virtual machines; that is no speed.</summary>
-    internal static string SpeedText(int mts) => mts > 0 ? $"{mts} MT/s" : Loc.T("common.unknown");
+    internal static string SpeedText(int mts) => mts > 0 ? Loc.Said($"{mts} MT/s") : Loc.T("common.unknown");
 
     private async Task LoadAsync()
     {
         _loaded = true;
         LoadLast();
         var modules = _installed = await Task.Run(MemoryModules.Read);
+        ShowModules(modules);
+        RaiseAnswer();
+    }
+
+    private void ShowModules(IReadOnlyList<MemoryModule> modules)
+    {
         Modules.Clear();
         foreach (var m in modules)
         {
@@ -176,7 +184,6 @@ public sealed class MemoryViewModel : PageViewModel
         }
         ModulesUnread = Modules.Count == 0;
         Raise(nameof(ModulesUnread));
-        RaiseAnswer();
     }
     public bool ModulesUnread { get; private set; }
 
