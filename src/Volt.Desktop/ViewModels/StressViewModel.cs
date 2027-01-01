@@ -91,7 +91,7 @@ public sealed partial class StressViewModel : PageViewModel
         {
             Cpu = _profileActive ? _runProfile!.Cpu : Cpu, Memory = _profileActive ? _runProfile!.Memory : Memory,
             MemoryShare = (CombinedRunning ? Math.Min(50, MemoryShare) : MemoryShare) / 100, Duration = Duration,
-            StopOnError = StopOnError && !oneCore, TemperatureLimit = TemperatureLimit, OneCoreAtATime = oneCore,
+            StopOnError = StopOnError && !oneCore, TemperatureLimit = TemperatureLimit, OneCoreAtATime = oneCore, Jumps = _profileActive && _runProfile!.Jumps,
         };
         _activeOptions = options;
         _test = new StressTest(options, () => Services.CpuTemperature());
@@ -123,6 +123,7 @@ public sealed partial class StressViewModel : PageViewModel
         var status = _test.Status();
         Update(status);
         _lastCpuErrors = status.Errors;
+        _lastMemoryErrors = status.MemoryErrors;
         _lastCpuReason = reason;
         _lastFailedCores = status.FailedCores;
         _lastCores = (status.CoresChecked, status.Cores);
@@ -191,7 +192,7 @@ public sealed partial class StressViewModel : PageViewModel
             return;
         }
         CombinedState = Loc.F("combined.running", ValueFormatter.Duration((long)duration.TotalMilliseconds));
-        Gpu.StartSilently(duration);
+        Gpu.StartSilently(duration, _runProfile?.Jumps == true);
     }
 
     private async Task CheckCombinedDoneAsync()
@@ -307,6 +308,7 @@ public sealed partial class StressViewModel : PageViewModel
         MemoryWork = _activeOptions.Memory ? Loc.F("stress.memoryWork", ValueFormatter.Bytes(s.MemoryBytesAllocated, culture), ValueFormatter.Bytes(s.MemoryBytesTested, culture), s.MemoryPasses) : "—";
         Errors = s.Errors == 0 ? "✓ 0" : $"⚠ {s.Errors}";
         HasErrors = s.Errors > 0;
+        (_processorErred, _memoryErred) = (s.Errors > s.MemoryErrors, s.MemoryErrors > 0);
         Temperature = s.Temperature is { } t ? $"{t:0.0} °C" : Loc.T("status.NotSupported");
         if (s.RecentErrors.Count != ErrorLines.Count)
         {

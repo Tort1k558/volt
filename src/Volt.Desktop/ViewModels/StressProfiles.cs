@@ -8,7 +8,7 @@ using Volt.Gpu;
 namespace Volt.Desktop.ViewModels;
 
 /// <summary>A ready-made stability check: what is loaded and for how long.</summary>
-public sealed class StabilityProfile(string id, string glyph, TimeSpan duration, bool cpu, bool memory, bool gpu, bool recommended = false, bool oneCore = false) : ObservableObject
+public sealed class StabilityProfile(string id, string glyph, TimeSpan duration, bool cpu, bool memory, bool gpu, bool recommended = false, bool oneCore = false, bool jumps = false) : ObservableObject
 {
     private bool _selected;
     public string Id { get; } = id;
@@ -19,6 +19,8 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
     public bool Gpu { get; } = gpu;
     public bool Recommended { get; } = recommended;
     public bool OneCore { get; } = oneCore;
+    /// <summary>Rest and full load in turn instead of a steady load.</summary>
+    public bool Jumps { get; } = jumps;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
     public string Title => Loc.T($"stab.profile.{Id}");
     public string Description => Loc.T($"stab.profile.{Id}.desc");
@@ -70,7 +72,10 @@ public sealed partial class StressViewModel
     private DateTime _runStartedUtc;
     private readonly Volt.Core.Sampling.AwakeClock _runClock = new();
     private bool _profileActive, _hasVerdict, _verdictOk;
-    private long _lastCpuErrors;
+    private long _lastCpuErrors, _lastMemoryErrors;
+    private bool _processorErred, _memoryErred;
+    /// <summary>The test knows which part was wrong, and the next step depends on it.</summary>
+    internal static string PartKey(long errors, long ofMemory) => ofMemory == 0 ? "processorErrors" : ofMemory == errors ? "memoryErrors" : "cpuErrors";
     private IReadOnlyList<int> _lastFailedCores = [];
     private (int Checked, int All) _lastCores;
     private double _lastShare = 1;
@@ -112,7 +117,7 @@ public sealed partial class StressViewModel
             if (ParseMarker(text, DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } m)
                 return voltCrashed && text.Split('|') is [var profile, ..] && Loc.Instance.Localizer.Has("stab.profile." + profile) ? Loc.F("stab.crashed", Loc.T("stab.profile." + profile)) : null;
             KeepCut(m.Profile, text);
-            return Loc.F("stab.interrupted", Loc.T("stab.profile." + m.Profile)) + " " + (m.Core >= 0 ? Loc.F("stab.interrupted.core", m.Core) : Loc.T("stab.interrupted.text"));
+            return Loc.F("stab.interrupted", Loc.T("stab.profile." + m.Profile)) + " " + (m.Core >= 0 ? Loc.F("stab.interrupted.core", m.Core) : Loc.T(m.Profile == "jumps" ? "stab.interrupted.jumps" : "stab.interrupted.text"));
         }
         catch (Exception) { return null; }
     }
@@ -144,6 +149,7 @@ public sealed partial class StressViewModel
         new("quick", "\uE916", TimeSpan.FromMinutes(5), true, true, true),
         new("full", "\uE9F5", TimeSpan.FromMinutes(15), true, true, true, recommended: true),
         new("long", "\uE823", TimeSpan.FromHours(1), true, true, true),
+        new("jumps", "\uE945", TimeSpan.FromMinutes(10), true, false, true, jumps: true),
         new("cpu", "\uE950", TimeSpan.FromMinutes(15), true, false, false),
         new("cores", "\uE9D9", TimeSpan.FromMinutes(20), true, false, false, oneCore: true),
         new("gpu", "\uE7F4", TimeSpan.FromMinutes(15), false, false, true),
@@ -209,7 +215,8 @@ public sealed partial class StressViewModel
         _runStartedUtc = DateTime.UtcNow;
         _runClock.Restart();
         Gpu.ResetResult();
-        _lastCpuErrors = 0;
+        _lastCpuErrors = _lastMemoryErrors = 0;
+        _processorErred = _memoryErred = false;
         _lastCpuReason = StressStopReason.None;
         _hasVerdict = false;
         _profileActive = true;
@@ -272,9 +279,9 @@ public sealed partial class StressViewModel
         Raise(nameof(RunProgress)); Raise(nameof(RunElapsed)); Raise(nameof(RunRemaining));
 
         bool cpuOn = _test is not null && _runProfile.Cpu, memOn = _test is not null && _runProfile.Memory, gpuOn = Gpu.Running;
-        Fill(Components[0], _runProfile.Cpu, cpuOn, CpuWork, HasErrors, _lastCpuReason == StressStopReason.TimeLimit);
-        Fill(Components[1], _runProfile.Memory, memOn, MemoryWork, HasErrors, _lastCpuReason == StressStopReason.TimeLimit);
-        Fill(Components[2], _runProfile.Gpu, gpuOn, Gpu.ComputeText + " · " + Gpu.VramText, Gpu.HasErrors, Gpu.LastReason == GpuStressStop.TimeLimit);
+        Fill(Components[0], _runProfile.Cpu, cpuOn, CpuWork, _processorErred, _lastCpuReason == StressStopReason.TimeLimit);
+        Fill(Components[1], _runProfile.Memory, memOn, MemoryWork, _memoryErred, _lastCpuReason == StressStopReason.TimeLimit);
+        Fill(Components[2], _runProfile.Gpu, gpuOn, _runProfile.Jumps ? Gpu.ComputeText : Gpu.ComputeText + " · " + Gpu.VramText, Gpu.HasErrors, Gpu.LastReason == GpuStressStop.TimeLimit);
     }
 
     private static void Fill(ComponentTile tile, bool planned, bool running, string work, bool errors, bool done)
@@ -296,6 +303,7 @@ public sealed partial class StressViewModel
         var gpuReason = p.Gpu ? Gpu.LastReason : GpuStressStop.None;
         string time = ValueFormatter.Duration((long)elapsed.TotalMilliseconds);
         var result = p.Evaluate(_lastCpuReason, cpuErrors, gpuReason, gpuErrors);
+        if (result.Key == "cpuErrors") result.Key = PartKey(cpuErrors, _lastMemoryErrors);
         VerdictKind = result.Kind;
         VerdictTitle = Loc.T("stab.v." + result.Key);
         VerdictAdvice = Loc.T("stab.v." + result.Key + ".advice" + (result.Key == "ok" ? "." + p.Id : ""));
@@ -312,7 +320,8 @@ public sealed partial class StressViewModel
             VerdictAdvice = Loc.T("stab.v.someCores.advice");
         }
         else if (VerdictKind == "ok" && (p.Cpu || p.Memory) && _lastShare < 0.75) VerdictAdvice = Loc.F("stab.v.busy", Math.Round(_lastShare * 100)) + " " + VerdictAdvice;
-        if (VerdictKind == "ok" && p.Gpu)
+        if (p.Jumps) VerdictText += " " + Loc.F("stab.v.jumps", LoadJumps(elapsed));
+        else if (VerdictKind == "ok" && p.Gpu)
         {
             var (seen, all) = Gpu.LastVram;
             if (seen == 0)
@@ -331,6 +340,8 @@ public sealed partial class StressViewModel
         _hasVerdict = true;
 
     }
+
+    private static string LoadJumps(TimeSpan time) => Volt.Core.Sampling.LoadRhythm.JumpsIn(time).ToString("N0", Loc.Instance.Localizer.Culture);
 
     private void RefreshProfiles()
     {

@@ -14,6 +14,11 @@ public sealed class MemoryTestOptions
     public int Passes { get; init; } = 2;
     public int Threads { get; init; } = Environment.ProcessorCount;
     public bool StopOnError { get; init; }
+    /// <summary>
+    /// How long the data rests before it is read again, twice in every pass. Longer would leave less time for the other tests, which
+    /// load the memory: 10 GB go through all of them in eight seconds on a server.
+    /// </summary>
+    public TimeSpan Hold { get; init; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>One wrong word: which algorithm, where and which bits flipped.</summary>
@@ -31,13 +36,13 @@ public sealed record MemoryTestStatus(bool Running, int Pass, string Test, doubl
 
 /// <summary>
 /// RAM test in the spirit of MemTest86 inside Windows: address-in-address, walking ones/zeros, moving inversions
-/// (MemTest86 test 3–5 style), random sequence, block move and checkerboard, multi-threaded over most of the free
+/// (MemTest86 test 3–5 style), random sequence, block move, checkerboard and data that rests, multi-threaded over most of the free
 /// memory. Pages are locked in RAM when Windows allows it, so the data is not tested on the page file. Memory used by
 /// Windows and other programs is not tested; a boot-time test (MemTest86) covers that.
 /// </summary>
 public sealed class MemoryTest : IDisposable
 {
-    public static readonly string[] Tests = ["address", "walking", "inversions", "random", "blockmove", "checkerboard"];
+    public static readonly string[] Tests = ["address", "walking", "inversions", "random", "blockmove", "checkerboard", "hold"];
     /// <summary>Small, because memory is given back between two blocks only; all threads together still go far beyond every cache.</summary>
     private const long BlockBytes = 64L << 20;
 
@@ -140,7 +145,7 @@ public sealed class MemoryTest : IDisposable
         for (long done = 0; done + (16L << 20) <= target;)
         {
             long size = Math.Min(BlockBytes, target - done);
-            IntPtr p = VirtualAlloc(IntPtr.Zero, (nuint)size, 0x1000 | 0x2000, 0x04); // commit|reserve, read/write
+            IntPtr p = Allocate((nuint)size);
             if (p == IntPtr.Zero) break;
             bool locked = VirtualLock(p, (nuint)size);
             _blocks.Add(new(p, size, locked));
@@ -197,6 +202,7 @@ public sealed class MemoryTest : IDisposable
     private void RunTest(string test, int pass, ulong seed)
     {
         var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, _options.Threads), CancellationToken = _cts.Token };
+        if (test == "hold") { Rest(options, pass, seed); return; }
         Parallel.For(0, _blocks.Count, options, i =>
         {
             var block = _blocks[i];
@@ -210,6 +216,70 @@ public sealed class MemoryTest : IDisposable
         });
     }
 
+    /// <summary>
+    /// All other tests read a block right after writing it. Here everything is filled first, each block with data of its own, and then left
+    /// alone for a while. That shows cells that lose their charge, and two addresses far from each other that end in the same place.
+    /// The second time every bit has the opposite value.
+    /// </summary>
+    private void Rest(ParallelOptions options, int pass, ulong seed)
+    {
+        int parts = 4 * _blocks.Count, done = 0;
+        void Step() => _progress = (_step + (double)Interlocked.Increment(ref done) / parts) / _steps;
+        for (int round = 0; round < 2; round++)
+        {
+            ulong turn = round == 0 ? 0 : ulong.MaxValue;
+            var filled = new bool[_blocks.Count];
+            Parallel.For(0, _blocks.Count, options, i =>
+            {
+                var block = _blocks[i];
+                if (!block.Gone && !GiveBack(block))
+                {
+                    unsafe { Scatter((ulong*)block.Ptr, block.Bytes / 8, seed + (ulong)i * 0x632BE59BD9B4E019UL, turn, null); }
+                    filled[i] = true;
+                }
+                Step();
+            });
+            Resting?.Invoke();
+            // Other programs may need the memory just now: it is given back during the rest as between two blocks.
+            for (var clock = Stopwatch.StartNew(); _options.Hold - clock.Elapsed is var left && left > TimeSpan.Zero;)
+            {
+                if (_cts.Token.WaitHandle.WaitOne(left < Look ? left : Look)) _cts.Token.ThrowIfCancellationRequested();
+                foreach (var block in _blocks) if (!block.Gone && !GiveBack(block)) break;
+            }
+            Parallel.For(0, _blocks.Count, options, i =>
+            {
+                var block = _blocks[i];
+                if (filled[i] && !block.Gone && !GiveBack(block))
+                {
+                    long offset = _blocks.Take(i).Sum(b => b.Bytes);
+                    unsafe { Scatter((ulong*)block.Ptr, block.Bytes / 8, seed + (ulong)i * 0x632BE59BD9B4E019UL, turn, (w, expected, actual) => Note(pass, "hold", offset + w * 8, expected, actual)); }
+                    Interlocked.Add(ref _tested, block.Bytes);
+                }
+                Step();
+            });
+        }
+    }
+
+    private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Test hooks: called when all is filled; where the memory comes from.</summary>
+    internal Action? Resting { get; init; }
+    internal Func<nuint, IntPtr> Allocate { get; init; } = size => VirtualAlloc(IntPtr.Zero, size, 0x1000 | 0x2000, 0x04); // commit|reserve, read/write
+
+    /// <summary>Writes random data, or compares with it when there is somebody to tell.</summary>
+    private static unsafe void Scatter(ulong* p, long words, ulong seed, ulong turn, Action<long, ulong, ulong>? check)
+    {
+        ulong x = seed | 1;
+        if (check is null) for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; p[w] = x ^ turn; }
+        else for (long w = 0; w < words; w++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; ulong now = p[w]; if (now != (x ^ turn)) check(w, x ^ turn, now); }
+    }
+
+    private void Note(int pass, string test, long at, ulong expected, ulong actual)
+    {
+        _errors.Add(new MemoryError(pass, test, at, expected, actual));
+        if (_options.StopOnError) Finish("error");
+    }
+
     private unsafe void TestBlock(ulong* p, long words, string test, int pass, ulong seed, long offset)
     {
         // The value is the one that was read first. Reading again could give the right one: memory at its limit fails now and
@@ -217,8 +287,7 @@ public sealed class MemoryTest : IDisposable
         void Check(long w, ulong expected, ulong actual)
         {
             if (actual == expected) return;
-            _errors.Add(new MemoryError(pass, test, offset + w * 8, expected, actual));
-            if (_options.StopOnError) Finish("error");
+            Note(pass, test, offset + w * 8, expected, actual);
         }
         var token = _cts.Token;
         switch (test)

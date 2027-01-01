@@ -15,6 +15,10 @@ public sealed class GpuStressOptions
     public bool StopOnError { get; init; } = true;
     /// <summary>Small pieces of work with irregular pauses instead of a constant load: the card boosts to its highest clocks, as in games.</summary>
     public bool Bursts { get; init; }
+    /// <summary>Rest and full load in turn, together with the processor.</summary>
+    public bool Jumps { get; init; }
+    /// <summary>A temperature that does not move for this long is not believed; null for the short steps of the automatic tuning.</summary>
+    public TimeSpan? SensorStuck { get; init; }
 }
 
 public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed, SensorLost }
@@ -63,7 +67,7 @@ public sealed class GpuStressTest : IDisposable
         _adapter = adapter;
         _options = options;
         _temperature = temperature ?? (() => null);
-        _guard = new(options.TemperatureLimit, Volt.Core.Sampling.TemperatureGuard.Silence);
+        _guard = new(options.TemperatureLimit, Volt.Core.Sampling.TemperatureGuard.Silence, options.SensorStuck);
     }
 
     public event Action<GpuStressStop>? Stopped;
@@ -148,8 +152,9 @@ public sealed class GpuStressTest : IDisposable
             {
                 if (_options.Compute)
                 {
-                    for (int r = 0; r < 4 && !_cts.IsCancellationRequested; r++)
+                    for (int r = 0; r < (_options.Jumps ? 1 : 4) && !_cts.IsCancellationRequested; r++) // the temperature is looked at after each rest
                     {
+                        if (_options.Jumps) { Volt.Core.Sampling.LoadRhythm.Wait(_cts.Token); if (_cts.IsCancellationRequested) break; }
                         uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : WorkGroups;
                         if (_options.Bursts && random.Next(3) == 0) _cts.Token.WaitHandle.WaitOne(random.Next(1, 25));
                         RunLoad(gpu, cb, curUav, groups, Damage == "step");

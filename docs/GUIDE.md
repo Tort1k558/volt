@@ -33,12 +33,12 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 **Games simply close?** Look for "Windows ran out of memory" on Crashes: the modules may be fine while the page file is too small.
 
-Most often the first step is the **Memory test**: restart the PC, open nothing else, start Volt as administrator and choose at least 4 passes, better 10 overnight. The line "About … can be tested now" tells how much of the memory it will reach. A single error settles the matter. When there are none and the crashes go on, use MemTest86+ from a USB stick: it also reaches the part Windows occupies.
+Most often the first step is the **Memory test**: restart the PC, open nothing else, start Volt as administrator and choose so many passes that it runs for at least half an hour, better overnight. The line "About … can be tested now" tells how much of the memory it will reach. A single error settles the matter. When there are none and the crashes go on, use MemTest86+ from a USB stick: it also reaches the part Windows occupies.
 
 ## 4. Check a PC after building, buying or overclocking
 
 1. **Home → All checks**: memory speed, channels, graphics card link, monitor, drives, devices with errors.
-2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors.
+2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors, and for a PC that goes off in games **Load jumps**.
 3. **Drive speed** tells whether the result is normal for that kind of drive, and names the reason when Windows knows it: a slower connection than the drive can use, encryption, heat or too little free space. **Copies start fast and then crawl?** "Does a large copy stay fast?" on the same page shows after how many gigabytes the drive slows down.
 
 **Bought a USB stick, a memory card or a "portable SSD"?** Check it while it is empty: Drive speed → choose it → Check the size. A forged one shows 1 TB, holds 32 GB and spoils the rest without a word. If there are files on it already, the same button only reads them and says from which place on they are spoiled; why, only the full check of the empty drive can tell. Files deleted from it may be beyond recovery afterwards.
