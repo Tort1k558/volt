@@ -60,7 +60,8 @@ public static class SoundReport
         // A program that is muted in the mixer still sends sound; its level shows it.
         if (s.Streams.Where(x => x.OutputId == main.Id && x.Level >= Audible && (x.Muted || x.Volume < 0.01)).MaxBy(x => x.Level) is { } mute
             && !s.Streams.Any(x => x.OutputId == main.Id && x.Level >= Audible && !x.Muted && x.Volume >= 0.01)) return new("programMuted", mute.Program, main.Name, main.Name);
-        if (main.Level < Audible)
+        // Two outputs of one device can share a meter, so where the programs play says more than the meter of the output.
+        if (main.Level < Audible || !s.Streams.Any(x => x.OutputId == main.Id && x.Level >= Audible))
         {
             var other = s.Streams.Where(x => x.OutputId != main.Id && x.Level >= Audible).OrderByDescending(x => x.Level).FirstOrDefault();
             if (other is not null && s.Outputs.FirstOrDefault(o => o.Id == other.OutputId) is { } place) return new("elsewhere", other.Program, place.Name, main.Name);
