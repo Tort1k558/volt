@@ -84,4 +84,18 @@ public class SettingsFileTests
         Assert.False(File.Exists(file + ".damaged"));
         Assert.Equal(60, AppSettings.Load(file).BackgroundMinutes);
     }
+
+    /// <summary>Rows were taken out of the page Settings. What they had stored still counts, and is shown where it can be changed.</summary>
+    [Fact]
+    public void Choices_of_older_versions_survive_a_shorter_page()
+    {
+        using var dir = new TempDir();
+        string file = System.IO.Path.Combine(dir.Path, "settings.json");
+        System.IO.File.WriteAllText(file, """{"ExtraGames":["mygame"],"NotGames":["editor"],"PingHost":"1.1.1.1","AlertCpuTemperature":85,"AlertGpuTemperature":90,"AlertHardwareErrors":false,"PanelInTray":true,"KeepSessionsDays":90}""");
+        Volt.Desktop.Services.AppSettings.Load(file).Save(file);
+        var s = Volt.Desktop.Services.AppSettings.Load(file);
+        Assert.Equal(("mygame", "editor", "1.1.1.1", 85.0, 90.0, false, true, 90), (s.ExtraGames[0], s.NotGames[0], s.PingHost, s.AlertCpuTemperature, s.AlertGpuTemperature, s.AlertHardwareErrors, s.PanelInTray, s.KeepSessionsDays));
+        Assert.True(Volt.Desktop.ViewModels.SettingsViewModel.PanelUsed(s));
+        Assert.False(Volt.Desktop.ViewModels.SettingsViewModel.PanelUsed(new()));
+    }
 }

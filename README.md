@@ -64,7 +64,7 @@ The links lead to short guides that also help without Volt.
 
 1. Download `Volt-<version>-win-x64.zip` from [Releases](../../releases).
 2. Unzip it anywhere and run `Volt.exe`. There is no installer, and .NET is not required. From then on Volt updates itself with one click.
-3. Just looking? *Settings → Load demo recordings* adds two sample recordings.
+3. Just looking? *Games → Load demo recordings* adds two sample recordings.
 
 **Windows may warn about an unknown publisher:** releases are not code-signed yet. Every release is built by [public GitHub Actions](../../actions) from this source and comes with a SHA-256 checksum.
 
