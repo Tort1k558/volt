@@ -13,6 +13,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Driver offers say whether they are newer or older than yours. Volt asks when no restore point can be created.
+- File recovery: photos are seen in the list, the most important advice stands first, and when nothing is found the page says what to do next.
+- File recovery: the thorough search is offered after the quick one and keeps the earlier finds if it fails.
 
 ### Fixed
 - Drivers: of two equal devices only the one that does not work is called broken.

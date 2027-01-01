@@ -498,6 +498,8 @@ if (!reportOnly)
                         if (p == "recovery" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-recover=", StringComparison.Ordinal))?[19..].Split('|') is { Length: 2 } recover)
                         {
                             await _main.Recovery.ScanAsync(recover[0]);
+                            // "--snapshot-deeper": and then the thorough search, as the page offers it.
+                            if (e.Args.Contains("--snapshot-deeper")) await _main.Recovery.ScanAsync(thorough: true);
                             _main.Recovery.SelectAll();
                             await _main.Recovery.SaveAsync(recover[1]);
                             if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-folder=", StringComparison.Ordinal)) is { } inner) await _main.Recovery.ShowAsync(inner[18..]);
