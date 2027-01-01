@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PC turns off or restarts while gaming: find the cause | Volt</title>
+  <meta name="description" content="The PC shuts off or restarts in games, without a blue screen? What to check first, what Kernel-Power 41 means and why it is not always the power supply.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/pc-turns-off-while-gaming/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/pc-turns-off-while-gaming/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/pc-turns-off-while-gaming/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/pc-turns-off-while-gaming/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="PC turns off or restarts while gaming: find the cause | Volt">
+  <meta property="og:description" content="The PC shuts off or restarts in games, without a blue screen? What to check first, what Kernel-Power 41 means and why it is not always the power supply.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/pc-turns-off-while-gaming/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Volt",
+      "item": "https://tort1k558.github.io/volt/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "PC turns off or restarts while gaming",
+      "item": "https://tort1k558.github.io/volt/pc-turns-off-while-gaming/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: home page"><img src="../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Problems</a>
+    <a class="wide" href="../#faq">FAQ</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../ru/pc-turns-off-while-gaming/" hreflang="ru" lang="ru">Русский</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">All problems</a></p>
+<h1>PC turns off or restarts while gaming</h1>
+<p class="lead">No blue screen, just dark. It is not always the power supply: heat, tuning, a cable or the graphics card do the same. Find out before you buy a part.</p>
+<div class="note"><b>Before you change anything in the BIOS,</b> save your BitLocker recovery key: <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a>. Windows may ask for it afterwards.</div>
+<h2>Go in this order</h2>
+<ol class="steps">
+  <li><b>Check the plugs and the socket</b>Switch the PC off and unplug it. Push all power plugs firmly in, inside the case too, above all those of the graphics card. Then use another wall socket, without power strip or UPS.</li>
+  <li><b>Undo all tuning</b>Processor, graphics card and memory back to their defaults, XMP or EXPO off for the time of the test. Too little voltage ends a PC without a word.</li>
+  <li><b>Look at the temperatures</b>Watch them while you play. Clean out the dust and check that all fans and the pump turn.</li>
+  <li><b>Did it begin recently?</b>Update or remove programs that read sensors or control fans. Fan Control 290, for example, restarted PCs with DDR5 memory; version 291 has it fixed.</li>
+  <li><b>Limit the graphics card to 70 % power</b>MSI Afterburner or the program of the maker can do that. Play the same game again. If the PC stays on now, the load is what does it: the power supply, its cables, the mains or the card itself.</li>
+  <li><b>Try another power supply, borrowed for a while</b>Only now, when nothing else has helped. No program can test a power supply, so do not buy one on suspicion.</li>
+</ol>
+<h2>What you notice, and what it hints at</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">What you notice</th><th scope="col">What to suspect first</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">It starts again within seconds</th><td>The power supply, then processor and memory. When the electricity fails, a PC usually stays dark for longer.</td></tr>
+    <tr><th scope="row">It goes off and stays off</th><td>The mains or the socket. If the lights stayed on: the power supply or heat.</td></tr>
+    <tr><th scope="row">The picture freezes, the sound goes on</th><td>The graphics card or its driver.</td></tr>
+    <tr><th scope="row">It goes off at idle as well</th><td>The mains, a loose cable or the power supply. Then games are not the cause.</td></tr>
+    <tr><th scope="row">There is a blue screen</th><td>Then follow the guide <a href="../blue-screen/">Blue screen</a>.</td></tr>
+    <tr><th scope="row">Only the game closes</th><td>Then the PC itself has not gone down. Windows may have run out of memory, or the game has crashed.</td></tr>
+  </tbody>
+</table></div>
+<h2>“Kernel-Power 41” in the log</h2>
+<p>This entry only says that Windows had not been shut down properly. It is a consequence, not the cause. <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/event-id-41-restart">Microsoft</a> names several possible reasons: power that was interrupted, a power supply that is too weak or faulty, or a PC that had frozen and was switched off by hand.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Let Volt try the jumps of the load</h2>
+<p>In games the load keeps jumping, and that is harder for a power supply than a steady one. “Stability”, “Load jumps” sends processor and graphics card together from rest to full load, about 300 times in ten minutes. Save your work first: the PC may go off.</p>
+<p><b>It went off?</b> After the restart Volt tells you the next step: undo all tuning and repeat, then repeat with the graphics card at 70 %. The test does not say which part is faulty.</p>
+<p><b>It held out?</b> That is a good sign, but no proof that the power supply is sound. Long heat and the memory were not tested, and a game can do other things than a test.</p>
+<a class="shot p-stress" href="../img/stress-en.png" title="Open the whole picture"><img src="../img/stress-en.png" width="1384" height="861" alt="Stability page with the sensors of a made-up PC: seven ready-made checks, among them Load jumps" loading="lazy"></a>
+<p class="caption">The PC in the picture is made up. Leave Volt running while you play: after the next time, “Crashes” shows how hot it was just before and how much power it drew. The temperature of the processor needs administrator rights and the PawnIO driver.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
+<p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
+</section>
+<h2>More problems</h2>
+<ul class="links">
+  <li><a href="../blue-screen/">Blue screen, sudden shutdown</a></li>
+  <li><a href="../overheating/">Hot or noisy</a></li>
+  <li><a href="../game-stutters/">Game stutters</a></li>
+  <li><a href="../pc-does-not-sleep/">Does not sleep, wakes up</a></li>
+  <li><a href="../#problems">All problems</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.md">Guide</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.md">All features</a>
+    <a href="https://github.com/Tort1k558/volt">Source code</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Report a bug</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Licence: MPL-2.0</a>
+    <p>Volt is not affiliated with Microsoft, hardware vendors or other diagnostic tools. This site has no cookies and no trackers.</p>
+  </div>
+</footer>
+</body>
+</html>

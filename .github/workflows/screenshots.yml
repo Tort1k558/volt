@@ -29,7 +29,7 @@ jobs:
           powershell -File tools/screenshots.ps1 -Volt C:\v -Python (Get-Command python).Source -OutDir C:\shots -Log C:\shots.log
           Get-Content C:\shots.log
           $count = @(Get-ChildItem C:\shots -Filter *.png).Count; "$count pictures"
-          if ($count -ne 30) { exit 1 }
+          if ($count -ne 32) { exit 1 }
           exit 0
       - uses: actions/upload-artifact@v4
         if: always()

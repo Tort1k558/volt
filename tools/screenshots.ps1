@@ -81,6 +81,7 @@ foreach ($lang in 'ru', 'en') {
     Rename-Item "$work\out-$lang\diskspeed.png" 'longcopy.png' -ErrorAction SilentlyContinue
     Shot $lang 'overclock' '--snapshot-card=nvidia', '--snapshot-wait=2000'
     Rename-Item "$work\out-$lang\overclock.png" 'gpu.png' -ErrorAction SilentlyContinue
+    Shot $lang 'memory' '--snapshot-example', '--snapshot-cured', '--snapshot-wait=2000'
     Shot $lang 'dpc,disks' '--snapshot-example', '--snapshot-drive=1', '--snapshot-wait=2000'
     # Only now: the start page would show it as one more drive.
     if ($withMap) { & subst "$($letter):" $disk; Shot $lang 'space' "--snapshot-map=$($letter):\Games", '--snapshot-wait=3000'; & subst "$($letter):" /d }
