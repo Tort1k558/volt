@@ -7,7 +7,7 @@ public class MemoryTestTests
     [Fact]
     public void Small_run_completes_all_algorithms_without_errors()
     {
-        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2 });
+        using var t = new MemoryTest(new MemoryTestOptions { Hold = TimeSpan.FromMilliseconds(20), Passes = 1, Threads = 2 });
         string? reason = null;
         using var done = new ManualResetEventSlim();
         t.Stopped += r => { reason = r; done.Set(); };
@@ -33,9 +33,10 @@ public class MemoryTestTests
     [InlineData("random")]
     [InlineData("blockmove")]
     [InlineData("checkerboard")]
+    [InlineData("hold")]
     public unsafe void Every_algorithm_notices_a_bad_cell(string algorithm)
     {
-        using var t = new MemoryTest(new MemoryTestOptions { Passes = 0, Threads = 1 });
+        using var t = new MemoryTest(new MemoryTestOptions { Hold = TimeSpan.FromMilliseconds(20), Passes = 0, Threads = 1 });
         using var stop = new CancellationTokenSource();
         t.Start(64L << 20);
         var (ptr, bytes) = t.Blocks[0];
@@ -58,7 +59,7 @@ public class MemoryTestTests
     [Fact]
     public void Progress_only_moves_forward_and_ends_at_the_end()
     {
-        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2 });
+        using var t = new MemoryTest(new MemoryTestOptions { Hold = TimeSpan.FromMilliseconds(20), Passes = 1, Threads = 2 });
         using var done = new ManualResetEventSlim();
         t.Stopped += _ => done.Set();
         t.Start(64L << 20);
@@ -135,7 +136,7 @@ public class MemoryTestTests
     {
         int asked = 0;
         // The first question is asked at the start; scarce for the second one only.
-        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2, Share = 0.9 }) { Free = () => (Interlocked.Increment(ref asked) == 2 ? 100L << 20 : 8L << 30, 8L << 30) };
+        using var t = new MemoryTest(new MemoryTestOptions { Hold = TimeSpan.FromMilliseconds(20), Passes = 1, Threads = 2, Share = 0.9 }) { Free = () => (Interlocked.Increment(ref asked) == 2 ? 100L << 20 : 8L << 30, 8L << 30) };
         using var done = new ManualResetEventSlim();
         t.Stopped += _ => done.Set();
         t.Start(320L << 20); // five blocks
@@ -150,7 +151,7 @@ public class MemoryTestTests
     [Fact]
     public void Something_is_always_left_to_test()
     {
-        using var t = new MemoryTest(new MemoryTestOptions { Passes = 1, Threads = 2 }) { Free = () => (0, 0) };
+        using var t = new MemoryTest(new MemoryTestOptions { Hold = TimeSpan.FromMilliseconds(20), Passes = 1, Threads = 2 }) { Free = () => (0, 0) };
         using var done = new ManualResetEventSlim();
         t.Stopped += _ => done.Set();
         t.Start(400L << 20);

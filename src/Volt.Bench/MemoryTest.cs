@@ -237,11 +237,16 @@ public sealed class MemoryTest : IDisposable
                 Step();
             });
             Resting?.Invoke();
-            if (_cts.Token.WaitHandle.WaitOne(_options.Hold)) _cts.Token.ThrowIfCancellationRequested();
+            // Other programs may need the memory just now: it is given back during the rest as between two blocks.
+            for (var clock = Stopwatch.StartNew(); _options.Hold - clock.Elapsed is var left && left > TimeSpan.Zero;)
+            {
+                if (_cts.Token.WaitHandle.WaitOne(left < Look ? left : Look)) _cts.Token.ThrowIfCancellationRequested();
+                foreach (var block in _blocks) if (!block.Gone && !GiveBack(block)) break;
+            }
             Parallel.For(0, _blocks.Count, options, i =>
             {
                 var block = _blocks[i];
-                if (filled[i] && !block.Gone)
+                if (filled[i] && !block.Gone && !GiveBack(block))
                 {
                     long offset = _blocks.Take(i).Sum(b => b.Bytes);
                     unsafe { Scatter((ulong*)block.Ptr, block.Bytes / 8, seed + (ulong)i * 0x632BE59BD9B4E019UL, turn, (w, expected, actual) => Note(pass, "hold", offset + w * 8, expected, actual)); }
@@ -251,6 +256,8 @@ public sealed class MemoryTest : IDisposable
             });
         }
     }
+
+    private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(250);
 
     /// <summary>Test hooks: called when all is filled; where the memory comes from.</summary>
     internal Action? Resting { get; init; }

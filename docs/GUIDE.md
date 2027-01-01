@@ -38,7 +38,7 @@ Most often the first step is the **Memory test**: restart the PC, open nothing e
 ## 4. Check a PC after building, buying or overclocking
 
 1. **Home → All checks**: memory speed, channels, graphics card link, monitor, drives, devices with errors.
-2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors.
+2. **Stability → Full check**, 15 minutes. For undervolting and Curve Optimizer there is **Cores one by one**, which names the cores that make errors, and for a PC that goes off in games **Load jumps**.
 3. **Drive speed** tells whether the result is normal for that kind of drive, and names the reason when Windows knows it: a slower connection than the drive can use, encryption, heat or too little free space. **Copies start fast and then crawl?** "Does a large copy stay fast?" on the same page shows after how many gigabytes the drive slows down.
 
 **Bought a USB stick, a memory card or a "portable SSD"?** Check it while it is empty: Drive speed → choose it → Check the size. A forged one shows 1 TB, holds 32 GB and spoils the rest without a word. If there are files on it already, the same button only reads them and says from which place on they are spoiled; why, only the full check of the empty drive can tell. Files deleted from it may be beyond recovery afterwards.
