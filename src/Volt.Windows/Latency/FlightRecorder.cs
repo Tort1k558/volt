@@ -8,7 +8,11 @@ using Volt.Core.Analysis;
 namespace Volt.Windows.Latency;
 
 /// <summary>A saved buffer: the file and which program every thread belonged to at that moment.</summary>
-public sealed record RawTrace(string File, Dictionary<int, ThreadOwner> Threads, DateTime TakenUtc);
+public sealed record RawTrace(string File, Dictionary<int, ThreadOwner> Threads, DateTime TakenUtc)
+{
+    /// <summary>The programs with the most memory of their own at that moment.</summary>
+    public IReadOnlyList<(string Name, int Process, long Bytes)> Memory { get; init; } = [];
+}
 
 /// <summary>
 /// "Black box" of Windows: thread switches, wake-ups, drive operations and presented frames of the last seconds in a
@@ -72,7 +76,7 @@ public sealed class FlightRecorder : IDisposable
             try
             {
                 _session.SetFileName(file);
-                trace = new(file, Owners(), at);
+                trace = new(file, Owners(out var memory), at) { Memory = memory };
             }
             catch
             {
@@ -100,11 +104,13 @@ public sealed class FlightRecorder : IDisposable
         finally { try { File.Delete(trace.File); } catch (IOException) { } }
     }
 
-    public static TraceData Read(RawTrace trace) => Read(trace.File, new(trace.Threads));
+    public static TraceData Read(RawTrace trace) => Read(trace.File, new(trace.Threads), trace.Memory);
 
-    private static TraceData Read(string file, Dictionary<int, ThreadOwner> threads)
+    private static TraceData Read(string file, Dictionary<int, ThreadOwner> threads, IReadOnlyList<(string Name, int Process, long Bytes)> memory)
     {
-        var data = new TraceData { Threads = threads };
+        var data = new TraceData { Threads = threads, Memory = memory };
+        // What a program saves, Windows brings to the drive later with a thread of its own. Who saved is known from the order to write.
+        var writers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         double first = double.NaN;
         // Threads that ended before the dump are known only by the process number in their events.
         var programs = threads.Values.GroupBy(o => o.Process).ToDictionary(g => g.Key, g => g.First().Name);
@@ -120,7 +126,7 @@ public sealed class FlightRecorder : IDisposable
         // Bit 0: made runnable from a deferred routine, so the thread on that processor is only a bystander.
         kernel.DispatcherReadyThread += e => data.Readies.Add(new(e.TimeStampRelativeMSec, e.ProcessorNumber, e.AwakenedThreadID, ((int)e.Flags & 1) != 0));
         void Disk(DiskIOTraceData e, bool write) =>
-            data.Disk.Add(new(e.TimeStampRelativeMSec - e.ElapsedTimeMSec, e.TimeStampRelativeMSec, e.ThreadID, e.FileName ?? "", e.TransferSize, write));
+            data.Disk.Add(new(e.TimeStampRelativeMSec - e.ElapsedTimeMSec, e.TimeStampRelativeMSec, e.ThreadID, e.FileName ?? "", e.TransferSize, write, e.DiskNumber));
         kernel.DiskIORead += e => Disk(e, false);
         kernel.DiskIOWrite += e => Disk(e, true);
         kernel.ThreadStart += e => { if (!threads.ContainsKey(e.ThreadID)) threads[e.ThreadID] = new(e.ProcessID, programs.GetValueOrDefault(e.ProcessID, "")); };
@@ -130,15 +136,22 @@ public sealed class FlightRecorder : IDisposable
             if (e.ProviderGuid == Dxgi && (int)e.ID is 42 or 55 || e.ProviderGuid == D3D9 && (int)e.ID == 1)
                 data.Presents.Add(new(e.TimeStampRelativeMSec, e.ProcessID, e.ThreadID));
         };
+        kernel.FileIOWrite += e => { if (e.FileName is { Length: > 0 } name) writers[name] = e.ThreadID; };
         source.Process();
+        for (int i = 0; i < data.Disk.Count; i++)
+            if (data.Disk[i] is { Write: true } d && (!threads.TryGetValue(d.Thread, out var by) || by.Process == 4) && writers.TryGetValue(d.File, out int writer)) data.Disk[i] = d with { For = writer };
         data.Start = double.IsNaN(first) ? 0 : first;
         data.StartUtc = source.SessionStartTime.ToUniversalTime();
         return data;
     }
 
     /// <summary>Which program every existing thread belongs to.</summary>
-    internal static unsafe Dictionary<int, ThreadOwner> Owners()
+    internal static Dictionary<int, ThreadOwner> Owners() => Owners(out _);
+
+    private static unsafe Dictionary<int, ThreadOwner> Owners(out IReadOnlyList<(string Name, int Process, long Bytes)> memory)
     {
+        var bytes = new Dictionary<string, (int Process, long Bytes)>(StringComparer.OrdinalIgnoreCase);
+        memory = [];
         var map = new Dictionary<int, ThreadOwner>();
         uint size = 2 << 20;
         byte* buffer = (byte*)NativeMemory.Alloc(size);
@@ -156,12 +169,15 @@ public sealed class FlightRecorder : IDisposable
             {
                 int pid = (int)*(long*)(p + 80);
                 string name = pid == 0 ? "" : ProgramNames.ShownFile(pid, new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2));
+                // Programs of many processes (browsers) count as one.
+                if (name.Length > 0) bytes[name] = (pid, bytes.GetValueOrDefault(name).Bytes + *(long*)(p + 200));
                 if (pid != 0)
                     for (uint i = 0, n = *(uint*)(p + 4); i < n; i++) map[(int)*(long*)(p + 256 + i * 80 + 48)] = new(pid, name);
                 if (*(uint*)p == 0) break;
             }
         }
         finally { NativeMemory.Free(buffer); }
+        memory = [.. bytes.OrderByDescending(b => b.Value.Bytes).Take(5).Select(b => (b.Key, b.Value.Process, b.Value.Bytes))];
         return map;
     }
 

@@ -76,6 +76,15 @@ public class StutterAnalysisTests
         Assert.Equal((StutterCause.Background, "MsMpEng.exe"), (r.Stutters[0].Cause, r.Stutters[0].Program));
     }
 
+    /// <summary>Measured: twelve threads on four processors, none of them busy for even half of the time.</summary>
+    [Fact]
+    public void A_game_that_computes_on_all_processors_is_not_waiting()
+    {
+        List<ActivitySample> Busy(double game) => Activity(t => Covers(t, Irregular), a => a with { GameCpu = game, GameThread = 30 });
+        Assert.All(StutterAnalyzer.Analyze(Frames(Irregular, 0.9, 0.1), Busy(85), null).Stutters, s => Assert.Equal(StutterCause.Game, s.Cause));
+        Assert.All(StutterAnalyzer.Analyze(Frames(Irregular, 0.9, 0.1), Busy(20), null).Stutters, s => Assert.Equal(StutterCause.Wait, s.Cause));
+    }
+
     [Fact]
     public void Waiting_and_missing_measurements_are_not_blamed_on_anything()
     {

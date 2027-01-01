@@ -25,6 +25,51 @@ public class FreezeFindingTests
         Assert.False(f.Blames);
     }
 
+    private static FreezeFinding Say(TraceData data, params ChainPart[] parts) => FreezeExplainer.Describe("game.exe", true, new(1, 0, parts.Sum(p => p.Ms), parts), data);
+
+    /// <summary>Measured with tools/dev/stutter-test.ps1: twelve threads that prepare shaders on four processors. "game: behind 6 of 7 stutters, close this program".</summary>
+    [Fact]
+    public void A_game_that_stands_in_its_own_way_is_not_another_program()
+    {
+        var f = Say(Names, new(ChainKind.Queue, 170, 1, "game.exe", [1]), new(ChainKind.Cpu, 70, 1, "", [1]), new(ChainKind.Device, 8, 1, "", [1]));
+        Assert.Equal(("self", 240d, false), (f.Key, f.MainMs, f.Blames));
+        // With a little of this and that in between, as on a server.
+        Assert.Equal("self", Say(Names, new(ChainKind.Queue, 247, 1, "game.exe", [1]), new(ChainKind.Queue, 122, 1, "MsMpEng.exe", [1]), new(ChainKind.Cpu, 63, 1, "", [1]), new(ChainKind.Queue, 79, 1, "WindowsTerminal.exe", [1])).Key);
+        Assert.Equal(("queue", "MsMpEng.exe"), Say(Names, new ChainPart(ChainKind.Queue, 200, 1, "MsMpEng.exe", [1])) is var q ? (q.Key, q.Culprit) : default);
+    }
+
+    /// <summary>The page file is no data of the game: an SSD does not help, memory does.</summary>
+    [Fact]
+    public void Memory_that_was_moved_out_is_told_from_loading()
+    {
+        ChainPart[] parts = [new(ChainKind.Disk, 170, 1, @"D:\pagefile.sys", [1]), new(ChainKind.Cpu, 57, 1, "", [1])];
+        var data = new TraceData { Threads = Names.Threads, Memory = [("game.exe", 1, 9L << 30), ("browser.exe", 7, 5L << 30), ("small.exe", 8, 1 << 20)] };
+        Assert.Equal(("paging", "browser.exe", ""), Say(data, parts) is var f ? (f.Key, f.Culprit, f.Detail) : default);
+        Assert.Equal(("paging", ""), Say(Names, parts) is var g ? (g.Key, g.Culprit) : default); // nobody worth closing
+        Assert.False(Say(data, parts).Blames);
+    }
+
+    [Fact]
+    public void Many_small_files_are_one_reason()
+    {
+        var f = Say(Names, [.. Enumerable.Range(0, 40).Select(i => new ChainPart(ChainKind.Disk, 4, 1, $@"D:\game\{i}.pak", [1])), new(ChainKind.Cpu, 20, 1, "", [1])]);
+        Assert.Equal(("disk", "", 160d), (f.Key, f.Detail, f.MainMs)); // none of them is named
+    }
+
+    [Fact]
+    public void A_drive_kept_busy_accuses_who_did_it() =>
+        Assert.Equal(("diskBusy", "cloudsync.exe", true), Say(Names, new(ChainKind.DiskBusy, 150, 1, "cloudsync.exe", [1]), new(ChainKind.Cpu, 20, 1, "", [1])) is var f ? (f.Key, f.Culprit, f.Blames) : default);
+
+    [Fact]
+    public void What_was_followed_to_a_timer_is_blamed_on_nobody()
+    {
+        StutterFinding S(double at, StutterCause c) => new(at, 170, c, 1, 1, "x.exe");
+        var report = new StutterReport([S(1000, StutterCause.Background), S(30000, StutterCause.Gpu), S(60000, StutterCause.Loading)], [], double.NaN, false, true, true);
+        FreezeFinding F(string key) => new(key, "game.exe", "", "", ["game.exe"], 170, 160, true, []);
+        var r = StutterAnalyzer.Refine(report, [(1000, F("device")), (30000, F("device")), (60000, F("paging"))]);
+        Assert.Equal([StutterCause.Wait, StutterCause.Gpu, StutterCause.Paging], r.Stutters.Select(s => s.Cause)); // the graphics card was measured
+    }
+
     [Fact]
     public void The_trigger_waits_between_dumps_and_has_an_allowance()
     {

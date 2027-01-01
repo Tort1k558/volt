@@ -45,6 +45,37 @@ public class WaitChainTests
         Assert.Equal(90, r.Main.Ms, 1);
     }
 
+    /// <summary>The game reads 64 KB at a time and waits 90 ms in all, because somebody else has the drive.</summary>
+    private static ChainResult Crowded(int rivalThread, long rivalBytes, int disk = 0, string file = @"D:\game\a.pak", int writtenFor = 0)
+    {
+        var d = Trace();
+        d.Threads[50] = new(4, "System");
+        Run(d, 0, 0, Game);
+        Wait(d, 10, 0, Game);
+        d.Disk.Add(new(10, 99.9, Game, file, 64 << 10, false));
+        for (int t = 0; t < 110; t += 10) d.Disk.Add(new(t, t + 10, rivalThread, @"D:\other.bin", rivalBytes, writtenFor != 0, disk, writtenFor));
+        Wake(d, 100, 3, Game, interrupt: true);
+        Run(d, 100, 0, Game);
+        return new WaitChain(d).Explain(Game, 0, 110);
+    }
+
+    [Fact]
+    public void A_program_that_keeps_the_drive_busy_is_named()
+    {
+        Assert.Equal((ChainKind.DiskBusy, "other.exe"), Crowded(Other, 1 << 20).Main is { } m ? (m.Kind, m.Detail) : default);
+        // What a program saves is written later by Windows; the program is meant.
+        Assert.Equal((ChainKind.DiskBusy, "other.exe"), Crowded(50, 1 << 20, writtenFor: Other).Main is { } w ? (w.Kind, w.Detail) : default);
+    }
+
+    [Fact]
+    public void A_little_traffic_or_another_drive_accuses_nobody()
+    {
+        Assert.Equal(ChainKind.Disk, Crowded(Other, 4096).Main!.Kind);
+        Assert.Equal(ChainKind.Disk, Crowded(Other, 1 << 20, disk: 1).Main!.Kind);
+        Assert.Equal(ChainKind.Disk, Crowded(Helper, 1 << 20).Main!.Kind); // a thread of the game itself
+        Assert.Equal(ChainKind.Disk, Crowded(Other, 1 << 20, file: @"D:\pagefile.sys").Main!.Kind); // then memory is what is missing
+    }
+
     [Fact]
     public void An_interrupt_does_not_accuse_the_thread_it_interrupted()
     {

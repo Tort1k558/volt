@@ -70,7 +70,7 @@ using var own = File.Exists(Path.Combine(folder, "game.bin")) ? File.OpenHandle(
 // Data of the game it needs only now and then: Windows moves them out first when memory runs short.
 byte[] cold = what == "memory" ? new byte[1200 << 20] : []; if (cold.Length > 0) new Random(8).NextBytes(cold);
 double speed; { var s = Stopwatch.StartNew(); Work(3e6); s.Restart(); Work(3e6); speed = 3e6 / s.Elapsed.TotalMilliseconds; }
-var log = new List<string>(); var clock = Stopwatch.StartNew(); double next = what == "none" || what == "limit30" ? double.MaxValue : 55, last = 0, asked = 0; int k = 0;
+var log = new List<string>(); var own40 = new List<string>(); var clock = Stopwatch.StartNew(); double next = what == "none" || what == "limit30" ? double.MaxValue : 55, last = 0, asked = 0; int k = 0;
 while (clock.Elapsed.TotalSeconds < seconds)
 {
     ctx.ClearRenderTargetView(rt, new Vortice.Mathematics.Color4(0.1f, 0.2f, 0.3f));
@@ -94,19 +94,22 @@ while (clock.Elapsed.TotalSeconds < seconds)
             case "antivirus":
                 {
                     byte[] program = File.ReadAllBytes(Environment.ProcessPath!);
-                    for (int i = 0; i < 6; i++) { string file = Path.Combine(folder, $"new-{k}-{i}.exe"); File.WriteAllBytes(file, [.. program, .. Guid.NewGuid().ToByteArray()]); using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read); Work(1); }
+                    // Programs nobody has seen yet, as after an update of the game: each is looked at before it may be opened.
+                    byte[] filler = new byte[6 << 20]; new Random(k).NextBytes(filler);
+                    for (int i = 0; i < 8; i++) { string file = Path.Combine(folder, $"new-{k}-{i}.exe"); File.WriteAllBytes(file, [.. program, .. filler, .. Guid.NewGuid().ToByteArray()]); using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read); RandomAccess.Read(h, new byte[4096], 0); }
                     break;
                 }
             case "limit": Thread.Sleep(160); break; // what a limiter or a wait for the monitor looks like: a timer ends it
         }
     }
     // The other program has just begun to use the drive, and the game needs a little from it.
-    if (asked > 0 && began - asked > 300) { asked = 0; now = true; Read(own!, 64 << 10, 3000, 12, k); }
+    if (asked > 0 && began - asked > 300) { asked = 0; now = true; Read(own!, 64 << 10, 3000, 30, k); }
     Burn(2); sc.Present(0, PresentFlags.None);
     double end = clock.Elapsed.TotalMilliseconds; if (now && !(what is "reader" or "writer" && asked > 0)) log.Add($"{utc:O};{end - began:0.0}");
+    else if (end - last > 40 && last > 0) own40.Add($"#{utc:O};{end - last:0.0}");
     last = end; Thread.Sleep(what == "limit30" ? 30 : 7);
 }
-File.WriteAllLines(args[2], log);
+File.WriteAllLines(args[2], [.. log, .. own40]);
 
 internal sealed class Volt
 {

@@ -21,6 +21,34 @@ public class StutterPanelTests
         Assert.Equal(Loc.T("stut.advice.Background"), new StutterPanel(Background("a.exe", "b.exe", "c.exe", "d.exe"), [], NoLimits, []).Advice);
     }
 
+    /// <summary>"Close this program" about the antivirus or a part of Windows helps nobody.</summary>
+    [Theory]
+    [InlineData("MsMpEng.exe", "defender")]
+    [InlineData("System", "system")]
+    [InlineData("dwm.exe", "dwm")]
+    [InlineData("SearchIndexer.exe", "search")]
+    [InlineData("TiWorker.exe", "update")]
+    [InlineData("vmmemWSL", "wsl")]
+    public void Parts_of_windows_get_advice_that_can_be_followed(string program, string part)
+    {
+        string expected = Loc.T("frz.advice.part." + part);
+        Assert.Equal(expected, new StutterPanel(Background(program, program, program, program), [], NoLimits, []).Advice);
+        foreach (string key in new[] { "other", "queue", "diskBusy", "diskOther" })
+            Assert.Equal(expected, new StutterPanel(Background("a.exe", "a.exe"), [], NoLimits, [Caught(0, key, program), Caught(1, key, program)]).Advice);
+    }
+
+    [Fact]
+    public void Who_keeps_the_drive_busy_or_takes_the_memory_is_in_the_advice()
+    {
+        var drive = new StutterPanel(Background("a.exe", "a.exe", "a.exe", "a.exe"), [], NoLimits, [Caught(0, "diskBusy", "cloudsync.exe"), Caught(1, "diskBusy", "cloudsync.exe")]);
+        Assert.Contains("cloudsync", drive.Title);
+        Assert.Contains("cloudsync", drive.Advice);
+        var memory = new StutterPanel(Background("a.exe", "a.exe", "a.exe", "a.exe"), [], NoLimits, [.. Enumerable.Range(0, 4).Select(i => Caught(i, "paging", "browser.exe"))]);
+        Assert.Contains(Loc.T("stut.cause.Paging"), memory.Title); // the browser is not called the culprit
+        Assert.Contains("browser", memory.Advice);
+        Assert.Equal(Loc.T("stut.advice.Paging"), new StutterPanel(Background("a.exe", "a.exe", "a.exe", "a.exe"), [], NoLimits, [.. Enumerable.Range(0, 4).Select(i => Caught(i, "paging", ""))]).Advice);
+    }
+
     [Fact]
     public void What_the_exact_examination_found_comes_first()
     {

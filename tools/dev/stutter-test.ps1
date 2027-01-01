@@ -8,20 +8,20 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This loads the PC on purpose and ru
 $blame = 'another program|got in the way|close this program|close it before|behind \d'
 # name = program that is guilty, its kind, what has to be in the answer, what must not be in it
 $all = [ordered]@{
-    'none'      = '', '', 'no stutters|too few', ''
-    'limit30'   = '', '', 'no stutters|too few', ''
+    'none'      = '', '', 'no stutters|too few', '-'
+    'limit30'   = '', '', 'no stutters|too few', '-'
     'self'      = '', '', 'inside the game', $blame
     'worker'    = '', '', 'inside the game', $blame
     'burst'     = '', '', 'inside the game', $blame
     'record'    = 'screenrec', 'record', 'inside the game', $blame
-    'lock'      = 'scanner', 'lock', 'scanner', ''
-    'hog'       = 'encoder', 'hog', 'encoder', ''
+    'lock'      = 'scanner', 'lock', 'scanner', '-'
+    'hog'       = 'encoder', 'hog', 'encoder', '-'
     'disk'      = '', '', 'loading data', $blame
     'files'     = '', '', 'loading data', $blame
     'reader'    = 'cloudsync', 'reader', 'cloudsync', 'Move the game to an SSD'
     'writer'    = 'download', 'writer', 'download', 'Move the game to an SSD'
     'memory'    = 'browser', 'memory', 'RAM|memory', 'Move the game to an SSD'
-    'antivirus' = '', '', 'Defender', ''
+    'antivirus' = '', '', 'Defender|antivirus|Virus', '-'
     'limit'     = '', '', 'was waiting', $blame
 }
 $work = 'C:\t\volt-stutter'; New-Item -ItemType Directory "$work\game", "$work\report", "$work\files" -Force | Out-Null; $wrong = 0
@@ -48,7 +48,8 @@ foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
     $program, $kind, $expected, $never = $all[$case]
     # Defender looks at everything the trial writes; it belongs into one case only.
     Set-MpPreference -DisableRealtimeMonitoring ($case -ne 'antivirus') -ErrorAction SilentlyContinue
-    if ($case -eq 'antivirus') { Start-Sleep 5; "   Defender watches: $((Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled)" }
+    # The servers of GitHub leave out whole drives.
+    if ($case -eq 'antivirus') { (Get-MpPreference).ExclusionPath | ForEach-Object { if ($_) { Remove-MpPreference -ExclusionPath $_ -ErrorAction SilentlyContinue } }; Start-Sleep 5; "   Defender watches: $((Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled)" }
     Remove-Item "$work\volt" -Recurse -Force -ErrorAction SilentlyContinue; Copy-Item $Volt "$work\volt" -Recurse; Set-Content "$work\volt\portable.txt" ''; New-Item -ItemType Directory "$work\volt\data" -Force | Out-Null
     [IO.File]::WriteAllText("$work\volt\data\settings.json", '{"CheckUpdates":false,"AlwaysAdmin":false,"AutoRecordGames":true,"AutoRecordIntroduced":true,"WelcomeDismissed":true,"ExtraGames":["game"]}')
     $v = Start-Process "$work\volt\Volt.exe" -PassThru -WindowStyle Hidden; Start-Sleep 15

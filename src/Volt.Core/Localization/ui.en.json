@@ -3640,5 +3640,18 @@
   "rec.none": "Nothing was found that can be saved",
   "rec.none.ssd": "This drive usually erases deleted files itself, so the chances are small.",
   "rec.none.deep": "The thorough search has not found anything either.",
-  "rec.none.elsewhere": "Look for other copies: in OneDrive, on the phone, in e-mails. An older version of an overwritten file may be in Explorer under Properties, \"Previous Versions\"."
+  "rec.none.elsewhere": "Look for other copies: in OneDrive, on the phone, in e-mails. An older version of an overwritten file may be in Explorer under Properties, \"Previous Versions\".",
+  "frz.title.diskBusy": "{0} waited for the drive, which {1} kept busy",
+  "frz.title.paging": "{0} waited for its memory, which Windows had moved to the drive",
+  "frz.role.DiskBusy": "kept the drive busy",
+  "frz.kind.DiskBusy": "Drive busy",
+  "frz.kind.Paging": "Page file",
+  "frz.advice.diskBusy": "Pause what {0} downloads, copies or checks while you play, or move the game to another drive.",
+  "frz.advice.paging.named": "There is not enough RAM. Besides the game, {0} takes the most: close it before playing. If that is not enough, more RAM will help.",
+  "frz.advice.part.defender": "Do not turn the protection off. If you trust the game, add its folder under Windows Security → Virus & threat protection → Manage settings → Exclusions, and let scans run when you do not play.",
+  "frz.advice.part.system": "This is Windows itself or a driver, so there is nothing to close. Update the drivers of network, sound and storage; the page \"Crackling and hitches\" shows which driver takes long.",
+  "frz.advice.part.dwm": "Windows draws the desktop with it, so it cannot be closed. Close animated wallpapers, overlays and videos on a second monitor.",
+  "frz.advice.part.search": "Windows is building its search index, and that ends by itself. To keep it away from the game, exclude its folder in Settings → Privacy & security → Searching Windows.",
+  "frz.advice.part.update": "Windows is installing or checking updates. Let it finish before you play, and set the active hours in Settings → Windows Update.",
+  "frz.advice.part.wsl": "Linux or Docker runs in the background. End Docker Desktop, or enter \"wsl --shutdown\" in a terminal before playing."
 }
