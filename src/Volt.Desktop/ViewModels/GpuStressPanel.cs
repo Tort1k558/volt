@@ -115,15 +115,16 @@ public sealed class GpuStressPanel : ObservableObject
     }
 
     /// <summary>Starts compute + video memory without asking (used by the stability profiles).</summary>
-    public void StartSilently(TimeSpan duration)
+    /// <param name="jumps">Rest and full load in turn. Without the video memory, whose long passes would blur the jumps.</param>
+    public void StartSilently(TimeSpan duration, bool jumps = false)
     {
         if (Adapter is null || _test is not null) { _owner.OnGpuStopped(); return; }
-        StartCore(duration, compute: true, vram: true);
+        StartCore(duration, compute: true, vram: !jumps, jumps);
     }
 
     private TimeSpan _activeDuration;
 
-    private void StartCore(TimeSpan duration, bool compute, bool vram)
+    private void StartCore(TimeSpan duration, bool compute, bool vram, bool jumps = false)
     {
         ResetResult();
         _activeCompute = compute;
@@ -132,7 +133,7 @@ public sealed class GpuStressPanel : ObservableObject
         _test = new GpuStressTest(Adapter!, new GpuStressOptions
         {
             Compute = compute, Vram = vram, VramShare = VramShare / 100, Duration = duration,
-            TemperatureLimit = TemperatureLimit, StopOnError = StopOnError,
+            TemperatureLimit = TemperatureLimit, StopOnError = StopOnError, Jumps = jumps, SensorStuck = Volt.Core.Sampling.TemperatureGuard.Stuck,
         }, GpuTemperature);
         _test.Stopped += reason => Application.Current?.Dispatcher.BeginInvoke(() => OnStopped(reason));
         _startedUtc = DateTime.UtcNow;

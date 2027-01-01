@@ -3,6 +3,15 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Memory test: also lets data rest and finds addresses that end in the same place; compares your tests and says whether the speed or a module is the likely cause.
+- Stability: "Load jumps" for PCs that go off in games; the verdict names the part that was wrong.
+
+### Changed
+- Stability: a temperature sensor that is stuck at the start of a check stops it.
+
 ## [1.0.0-beta.32] — 2026-12-31
 
 ### Added
