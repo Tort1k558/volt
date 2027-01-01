@@ -16,6 +16,26 @@ public class HomeStatusTests
     [Fact]
     public void Home_says_what_was_not_checked_and_shows_the_worst_first() => InWindow(Test);
 
+    /// <summary>It was said twice, in a button and below it. What can be turned on comes first, beside its link.</summary>
+    [Fact]
+    public void What_was_not_checked_is_one_sentence()
+    {
+        Assert.Equal(".", OverviewViewModel.MoreOf(named: true, ""));
+        Assert.Equal(", drives, print.", OverviewViewModel.MoreOf(named: true, "drives, print"));
+        Assert.Equal(". " + Loc.F("home.notChecked", "drives"), OverviewViewModel.MoreOf(named: false, "drives"));
+        Assert.Equal(".", OverviewViewModel.MoreOf(named: false, ""));
+    }
+
+    [Theory]
+    [InlineData(1280, false, false, true)]
+    [InlineData(1028, false, false, true)]
+    [InlineData(900, false, false, true)]
+    [InlineData(584, true, false, true)]
+    [InlineData(584, true, true, false)] // the time and the marker need the room
+    [InlineData(1028, false, true, true)]
+    [InlineData(900, false, true, false)]
+    public void The_overlay_and_the_panel_have_words_where_they_fit(double width, bool compact, bool recording, bool words) => Assert.Equal(words, Volt.Desktop.MainWindow.WordsFit(width, compact, recording));
+
     /// <summary>On a thread with a message loop, like the one of the window.</summary>
     internal static void InWindow(Func<Task> test)
     {
@@ -53,6 +73,7 @@ public class HomeStatusTests
 
         home.Show(Of(new HealthItem("crashes", "crash.none", HealthLevel.Ok)));
         Assert.Equal((Loc.T("home.fine"), ""), (home.StatusTitle, home.Unchecked));
+        Assert.Equal(home.Unchecked, home.UncheckedAlone);
 
         home.Show(Of([.. HealthOrder.Finish([new("storage", "disk.noCounters", HealthLevel.NotChecked, "SSD"), new("temperature", "temp.unavailable", HealthLevel.NotChecked), new("system", "late", HealthLevel.NotChecked, HealthCheck.Named("print"))], elevated: false)]));
         Assert.Equal(Loc.T("home.partly"), home.StatusTitle);

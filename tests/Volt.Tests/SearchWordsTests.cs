@@ -182,7 +182,7 @@ public class SearchWordsTests(Xunit.Abstractions.ITestOutputHelper output)
     private static List<SearchItem> Everything(string language)
     {
         var loc = new Localizer(language);
-        string[] others = ["nav.overview", "nav.games", "nav.latency", "overlay.toggle", "panel.open", "bench.run", "latency.runAll", "health.recheck", "clean.analyze", "update.check", "help.guide", "settings.demo", "overview.restartAdmin"];
+        string[] others = ["nav.overview", "nav.games", "nav.latency", "search.overlay", "panel.open", "bench.run", "latency.runAll", "health.recheck", "clean.analyze", "update.check", "help.guide", "settings.demo", "overview.restartAdmin"];
         var items = SearchMatch.Known.Select(k => new SearchItem(loc[k], "", k[(k.IndexOf('.') + 1)..], "", () => { }, loc["find." + k])).ToList();
         items.AddRange(others.Select(k => new SearchItem(loc[k], "", k[(k.IndexOf('.') + 1)..], "", () => { })));
         foreach (string k in Localizer.Load(language).Keys.Where(k => k.StartsWith("opt.", StringComparison.Ordinal) && k.EndsWith(".title", StringComparison.Ordinal))) items.Add(new(loc[k], loc["nav.optimization"], "-", loc["search.kind.setting"], () => { }));
@@ -214,6 +214,14 @@ public class SearchWordsTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(rows > 150 && three >= rows * 0.93, $"{three} of {rows}");
         Assert.True(honestThree >= honest * 0.85, $"{honestThree} of {honest}");
         Assert.True(most <= 12, $"{most} results are a flood");
+    }
+
+    /// <summary>"Overlay" stood twice in the list, once for the page and once for the switch.</summary>
+    [Fact]
+    public void Two_results_are_never_called_the_same()
+    {
+        foreach (string language in Localizer.Languages)
+            Assert.Empty(Everything(language).Where(i => i.Glyph is not ("-" or "sensor")).GroupBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).Where(g => g.Count() > 1).Select(g => $"{language}: {g.Key}"));
     }
 
     [Fact]

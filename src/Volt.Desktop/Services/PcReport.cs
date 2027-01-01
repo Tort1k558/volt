@@ -103,6 +103,12 @@ public static class PcReport
             health.Add($"{row.Symbol} {row.Title}", string.Join(" ", new[] { row.Detail, row.Advice }.Where(s => s.Length > 0)) is { Length: > 0 } d ? d : row.LevelText);
         content.Details.Add(health);
 
+        // Where the values come from, and why some are missing. It stood on Home, where nobody knew what to do with it.
+        var sources = new InfoSection(Loc.T("overview.sources"), "");
+        foreach (var s in services.Hub.SourceStatuses)
+            sources.Add($"{(s.Health == Volt.Core.Sampling.SourceHealth.Ok ? "✓" : "⚠")} {s.Name}", s.DetailKey is null ? "—" : Loc.Instance.Localizer.Format(s.DetailKey, s.Detail));
+        content.Details.Add(sources);
+
         // Disks.
         var disks = new InfoSection(Loc.T("nav.disks"), "");
         foreach (var d in await Task.Run(DiskDetails.Read))
