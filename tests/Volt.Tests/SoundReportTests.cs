@@ -86,6 +86,8 @@ public class SoundReportTests
         Assert.Equal(new SoundVerdict("exclusive", "player", "", "a"), SoundReport.Judge(With(true, new SoundStream("player", "a", 1, false, 0))));
         Assert.Equal("exclusive", SoundReport.Judge(With(true)).Key); // Windows does not always tell who it is
         Assert.Equal("silent", SoundReport.Judge(With(false)).Key);
+        // Its own sound does arrive; the one that is missed is that of all others.
+        Assert.Equal("exclusive", SoundReport.Judge(new SoundState(true, [Out("a", main: true, level: 0.3)], []) { Taken = true }).Key);
     }
 
     [Theory]

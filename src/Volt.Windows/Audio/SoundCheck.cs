@@ -49,8 +49,8 @@ public static partial class SoundCheck
             streams.Select((s, i) => new SoundStream(s.Program, s.Output, s.Volume, s.Muted, sent[i])).ToList()) 
         {
             Broken = Broken(), HeadsetUser = HeadsetUser(all), SwitchedOff = Missing(all, 2), Unplugged = Missing(all, 8),
-            // Only when nothing is heard there, and never Bluetooth: opening it would switch the headphones on.
-            Taken = usual is not null && !outputs.Where((o, i) => o.Default && (loud[i] >= SoundReport.Audible || o.Bluetooth)).Any() && IsTaken(usual),
+            // Also while it is loud: that is the one program, and all others are silent. Never Bluetooth: opening it would switch the headphones on.
+            Taken = usual is not null && !outputs.Any(o => o.Default && o.Bluetooth) && IsTaken(usual),
         };
     }
 

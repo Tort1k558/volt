@@ -16,9 +16,11 @@ if (args is ["awake"]) { SetThreadExecutionState(0x80000000 | 1 | 2); Thread.Sle
 int wrong = 0, all = 0;
 void Look(string truth, string expected, bool quiet = false)
 {
-    var v = SoundReport.Judge(SoundCheck.Look(TimeSpan.FromSeconds(2)));
+    var s = SoundCheck.Look(TimeSpan.FromSeconds(2));
+    var v = SoundReport.Judge(s);
     bool right = v.Key == expected; all++; if (!right) wrong++;
     Console.WriteLine($"{(right ? "right" : "WRONG")} | {truth} | {v.Key} | program '{v.Program}' output '{v.Output}' default '{v.Default}'");
+    if (!right) { foreach (var o in s.Outputs) Console.WriteLine($"   output {o.Id[^6..]} {o.Name} default {o.IsDefault} level {o.Level:0.0000}"); foreach (var x in s.Streams) Console.WriteLine($"   stream {x.Program} to {x.OutputId[^6..]} level {x.Level:0.0000}"); Console.WriteLine($"   taken {s.Taken}"); }
 }
 Process Start(params string[] a) { var p = Process.Start(new ProcessStartInfo(self, string.Join(' ', a.Select(x => $"\"{x}\""))) { UseShellExecute = false })!; Thread.Sleep(1500); return p; }
 void With(Process p, Action act) { try { act(); } finally { try { p.Kill(); } catch (Exception) { } p.WaitForExit(); Thread.Sleep(700); } }
@@ -48,7 +50,9 @@ Console.WriteLine($"sound: {wrong} wrong of {all}");
 
 // ---- sleep ----
 Console.WriteLine("kept awake by: " + string.Join(", ", StayAwake.Now() ?? ["?"]));
-With(Start("awake"), () => { var n = StayAwake.Now() ?? []; Console.WriteLine($"{(n.Contains("soundtrial.exe") || n.Count == 0 ? "see" : "WRONG")} | a program keeps the PC awake | {string.Join(", ", n)} (Volt leaves out its own program, here the trial itself)"); });
+string twin = Path.Combine(Path.GetDirectoryName(self)!, "keeps-awake.exe"); File.Copy(self, twin, true); // another name, because Volt leaves out its own program
+var awake = Process.Start(new ProcessStartInfo(twin, "awake") { UseShellExecute = false })!; Thread.Sleep(1500);
+With(awake, () => { var n = StayAwake.Now() ?? []; Console.WriteLine($"{(n.Contains("keeps-awake.exe") ? "right" : "WRONG")} | a program keeps the PC awake | {string.Join(", ", n)}"); });
 foreach (int minutes in new[] { 0, 30, 90 }) { Run("powercfg.exe", $"/change standby-timeout-ac {minutes}"); Run("powercfg.exe", $"/change standby-timeout-dc {minutes}"); var s = SleepFacts.Look(false); Console.WriteLine($"{(s.AfterMinutes == minutes ? "right" : "WRONG")} | sleep after {minutes} | {s.AfterMinutes} | can sleep: {s.CanSleep} | {string.Join(",", SleepReport.Judge(s))}"); }
 var clock = Stopwatch.StartNew(); SleepFacts.Look(false); Console.WriteLine($"sleep answer takes {clock.Elapsed.TotalSeconds:0.00} s");
 
