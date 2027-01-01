@@ -67,7 +67,7 @@ public class BatteryReportTests
         var items = new List<HealthItem>();
         HealthCheck.Battery(items, [new("B", 57_000, 50_000, 100, 70)], null, r);
         var i = Assert.Single(items);
-        Assert.Equal(("battery.sleep", "24", "3.0"), (i.Key, i.Args[0], i.Args[1]));
+        Assert.Equal(("battery.sleep", "24", "3.0"), (i.Key, i.Args[0], Volt.Core.Localization.ArgText.Show(i.Args[1], System.Globalization.CultureInfo.GetCultureInfo("en-US"))));
         Assert.Equal("ms-settings:powersleep", HealthAction.Of(i)!.Target);
         Assert.Equal("battery", PartNotes.PartOf(i));
     }

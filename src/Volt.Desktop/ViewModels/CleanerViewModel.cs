@@ -25,10 +25,10 @@ public sealed class CleanRow : ObservableObject
     public bool Selected { get => _selected; set => Set(ref _selected, value); }
     public long Bytes { get => _bytes; set { if (Set(ref _bytes, value)) { Raise(nameof(SizeText)); Raise(nameof(SizeShort)); } } }
     public int Files { get => _files; set { if (Set(ref _files, value)) { Raise(nameof(SizeText)); Raise(nameof(SizeShort)); Raise(nameof(FilesText)); } } }
-    public string SizeShort => Files == 0 && Bytes == 0 ? "—" : Bytes > 0 ? ValueFormatter.Bytes(Bytes, Loc.Instance.Localizer.Culture) : "0 KB";
+    public string SizeShort => Files == 0 && Bytes == 0 ? "—" : Bytes > 0 ? ValueFormatter.Bytes(Bytes, Loc.Instance.Localizer.Culture) : "0 " + ValueFormatter.Unit("KB", Loc.Instance.Localizer.Culture);
     public string FilesText => Files == 0 ? "" : Loc.F("clean.files", Files);
     public string SizeText => Files == 0 && Bytes == 0 ? "—"
-        : $"{(Bytes > 0 ? ValueFormatter.Bytes(Bytes, Loc.Instance.Localizer.Culture) : "0 KB")} · {Loc.F("clean.files", Files)}";
+        : $"{(Bytes > 0 ? ValueFormatter.Bytes(Bytes, Loc.Instance.Localizer.Culture) : "0 " + ValueFormatter.Unit("KB", Loc.Instance.Localizer.Culture))} · {Loc.F("clean.files", Files)}";
     public string Blocked { get => _blocked; set { if (Set(ref _blocked, value)) Raise(nameof(IsBlocked)); } }
     public bool IsBlocked => _blocked.Length > 0;
     private string _open = "";

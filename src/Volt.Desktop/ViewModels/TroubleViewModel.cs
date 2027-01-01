@@ -193,6 +193,7 @@ public sealed class TroubleViewModel : ObservableObject
         {
             "driver" or "blind" => [Go("nav.drivers", _main.Drivers, main: true)],
             "died" => [Go("nav.crashes", _main.Crashes, main: true)],
+            "hibernate" => [Open("health.open.plan", "powercfg.cpl", true)],
             "drain" or "never" => [Open("health.open.power", "ms-settings:powersleep", true)],
             "wake" => [s.WakerKind == "timer" ? Open("health.open.plan", "powercfg.cpl", true) : Open("health.open.devices", "devmgmt.msc", true)],
             _ => [],

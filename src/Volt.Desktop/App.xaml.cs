@@ -200,6 +200,10 @@ if (!reportOnly)
         // "--lang=en" overrides the language for this run only (used for screenshots).
         string? langArg = e.Args.FirstOrDefault(a => a.StartsWith("--lang=", StringComparison.Ordinal))?[7..];
         Loc.Instance.SetLanguage(langArg ?? (string.IsNullOrEmpty(settings.Language) ? Localizer.DetectLanguage() : settings.Language));
+        // Numbers and dates woven into texts follow the language of Volt and not that of Windows; on all threads.
+        void Speak() => System.Globalization.CultureInfo.DefaultThreadCurrentCulture = Loc.Instance.Localizer.Culture;
+        Speak();
+        Loc.Instance.LanguageChanged += Speak;
         // "--theme=light|dark" overrides the theme for this run only (snapshots of both themes).
         string? themeArg = e.Args.FirstOrDefault(a => a.StartsWith("--theme=", StringComparison.Ordinal))?[8..];
         ThemeService.Apply(themeArg == "light" ? ThemeChoice.Light : themeArg == "dark" ? ThemeChoice.Dark : settings.Theme);
