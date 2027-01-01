@@ -23,6 +23,8 @@ public sealed record SuddenStop(DateTime TimeUtc, string Kind, TimeSpan? Dark = 
     /// <summary>The start after it, and the last sign of life before it.</summary>
     public DateTime? BootUtc { get; init; }
     public DateTime? AliveUtc { get; init; }
+    /// <summary>It was asleep, or on the way there or back. A shutdown with Fast Startup leaves nearly the same note and is not meant.</summary>
+    public bool Asleep { get; init; }
 }
 
 /// <summary>Several unexpected ends, blue screens included, each soon after the start before.</summary>
@@ -122,8 +124,9 @@ public sealed record StopHistory(IReadOnlyList<DateTime> BootsUtc, IReadOnlyList
         bool Set(string name) => data.TryGetValue(name, out var v) && v is not ("" or "0" or "0x0" or "false");
         if (Set("BugcheckCode")) return null;
         // The status of the boot loader is an error only when it was to bring back a hibernated Windows and could not.
-        return new(timeUtc, Set("PowerButtonTimestamp") || Set("LongPowerButtonPressDetected") ? "button" : Set("SleepInProgress") && Set("BootAppStatus") ? "wake"
+        var stop = new SuddenStop(timeUtc, Set("PowerButtonTimestamp") || Set("LongPowerButtonPressDetected") ? "button" : Set("SleepInProgress") && Set("BootAppStatus") ? "wake"
             : Set("SleepInProgress") || Set("ConnectedStandbyInProgress") ? "transition" : "power");
+        return stop with { Asleep = stop.Kind is "wake" or "transition" && (Set("ConnectedStandbyInProgress") || data.GetValueOrDefault("SleepInProgress") is "2" or "3" or "4" or "5") };
     }
 
     private static List<(DateTime TimeUtc, Dictionary<string, string> Data)> Events(string query)
