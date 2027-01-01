@@ -69,13 +69,14 @@
                                     <TextBlock x:Name="AnswerCaution" Text="{Binding Answer.Caution}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                 </DockPanel>
                                 <WrapPanel Margin="0,4,0,0">
+                                <WrapPanel Margin="0,0,24,0">
                                     <Button Content="{Binding Answer.Main.Title}" Command="{Binding Answer.Main.Run}" Style="{DynamicResource AccentButtonStyle}" Margin="0,6,8,0" Visibility="{Binding Answer.Main.Title, Converter={StaticResource Visible}, FallbackValue=Collapsed}"/>
                                     <ItemsControl ItemsSource="{Binding Answer.Others}" Focusable="False">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate><DataTemplate><Button Content="{Binding Title}" Command="{Binding Run}" Margin="0,6,8,0"/></DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </WrapPanel>
-                                <StackPanel Margin="0,14,0,0" Visibility="{Binding Answer.Figures.Count, Converter={StaticResource Visible}}">
+                                <StackPanel Margin="0,6,0,0" Visibility="{Binding Answer.Figures.Count, Converter={StaticResource Visible}}">
                                     <TextBlock Text="{Binding Answer.FiguresFrom}" Style="{StaticResource Muted}" FontSize="12" Margin="0,0,0,4" Visibility="{Binding Answer.FiguresFrom, Converter={StaticResource Visible}}"/>
                                     <ItemsControl ItemsSource="{Binding Answer.Figures}" Focusable="False" Margin="0,0,0,-6">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -85,6 +86,7 @@
                                                     <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" Foreground="{Binding BrushKey, Converter={StaticResource ResourceBrush}}"/>
                                                     <TextBlock Text="{Binding Name}" Style="{StaticResource Muted}" FontSize="12"/>
                                                 </StackPanel>
+                                </WrapPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

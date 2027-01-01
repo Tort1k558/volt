@@ -83,8 +83,12 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         var s = State(disk: 99) with { DriveUsers = [new("Dism", 0.48, "", 1), new("TiWorker", 0.2, "", 1), new("System", 0.1, "", 1), new("d", 0.05, "", 1)] };
         var trouble = new Volt.Desktop.ViewModels.TroubleViewModel(null!);
         trouble.ShowSlow(s, SlowReport.Judge(s), "");
-        Assert.Matches("48 %.*TiWorker.*20 %.*10 %", trouble.Text.Replace('\u00A0', ' ').Split('\n')[0]);
-        Assert.DoesNotContain("5 %", trouble.Text.Split('\n')[0]);
+        // Three shares of the drive, then the processor, the drive and the memory.
+        var shares = trouble.Answer.Figures.Take(3).Select(f => f.Spoken.Replace('\u00A0', ' ')).ToList();
+        Assert.EndsWith("48 %", shares[0]);
+        Assert.Matches("TiWorker.*20 %$", shares[1]);
+        Assert.EndsWith("10 %", shares[2]);
+        Assert.Equal(6, trouble.Answer.Figures.Count);
     }
 
     [Fact]
