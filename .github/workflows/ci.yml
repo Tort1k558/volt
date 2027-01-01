@@ -27,8 +27,9 @@ jobs:
         run: dotnet build Volt.slnx -c Release --no-restore -warnaserror
 
       # Tests with virtual drives take minutes: drives.yml runs them when what they test changes, and a release runs everything.
+      # Six at once on four processors: many of them only wait for a program or a moment.
       - name: Test
-        run: dotnet test tests/Volt.Tests -c Release --no-build --filter "Runs!=drives" --logger "trx;LogFileName=results.trx"
+        run: dotnet test tests/Volt.Tests -c Release --no-build --filter "Runs!=drives" --logger "trx;LogFileName=results.trx" -- xUnit.MaxParallelThreads=6
 
       - name: Upload test results
         if: always()

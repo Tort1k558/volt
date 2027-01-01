@@ -54,10 +54,10 @@ public class PhoneMoveTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { FolderMover.Patience = null; }
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void A_backup_moves_away_and_back_without_losing_a_byte(int place)
+    [Fact]
+    public void A_backup_moves_away_and_back_without_losing_a_byte() => AwayAndBack(0, output);
+
+    internal static void AwayAndBack(int place, Xunit.Abstractions.ITestOutputHelper output)
     {
         if (OtherDrive() is not { } drive) return;
         string source = SpaceAdvisor.PhoneBackups()[place], target = Path.Combine(drive, "volt-phone-" + place, "iPhone-Backup");
@@ -142,4 +142,11 @@ public class PhoneMoveTests(Xunit.Abstractions.ITestOutputHelper output)
                 }
         }
     }
+}
+
+/// <summary>The other place Apple uses, in a class of its own so that both run side by side.</summary>
+public class PhoneMoveStoreTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    [Fact]
+    public void A_backup_moves_away_and_back_without_losing_a_byte() => PhoneMoveTests.AwayAndBack(1, output);
 }
