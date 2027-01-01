@@ -76,6 +76,7 @@ The links lead to short guides that also help without Volt.
 - **You can check where it comes from.** GitHub signs every package: `gh attestation verify Volt-<version>-win-x64.zip --repo Tort1k558/volt` proves that it was built from this code. Download Volt only from the releases page.
 - **It stays offline.** Volt uses the network only when you ask or have agreed to it: update check, driver search, community results, a ping host you set, or measuring your connection with "Internet trouble". It never reads serial numbers, and cuts your name and the name of the PC out of reports.
 - **It does not guess.** A missing value is shown as "no access" or "not supported", never as zero. The [diagnostic rules](docs/DIAGNOSTICS.md) and [benchmark method](docs/BENCHMARKS.md) are public.
+- **It is written with the help of AI.** The code is public, and automated tests run for every change. Judge it by what you can check.
 - **It is a beta.** So far it has been tested mostly on one PC (Ryzen 5 3600, Radeon RX 6700 XT). Intel and NVIDIA reports are especially welcome.
 
 ## Help the project
