@@ -1,0 +1,120 @@
+// A game with stutters whose cause is known, and the programs that cause them. Used by stutter-test.ps1.
+//   game <seconds> <log> <case> <folder>    draws about 100 frames a second; from second 55 on one stutter every 21 to 25 seconds
+//   <anything else> <case> <folder>         the guilty program: waits until the game asks for it, or works all the time
+using System.Diagnostics; using System.Globalization; using System.Runtime.InteropServices; using Microsoft.Win32.SafeHandles; using Vortice.Direct3D; using Vortice.Direct3D11; using Vortice.DXGI;
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+[DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint p); timeBeginPeriod(1);
+using var ask = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-truth-ask"); using var answer = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\volt-truth-answer");
+const FileOptions Uncached = (FileOptions)0x20000000;
+void Burn(double ms) { var s = Stopwatch.StartNew(); while (s.Elapsed.TotalMilliseconds < ms) { } }
+// An amount of work, which takes longer when somebody else has the processor.
+double sink = 0; void Work(double rounds) { double x = 1; for (long i = 0; i < (long)rounds; i++) x = Math.Sqrt(x + i); sink += x; }
+unsafe void Read(SafeFileHandle h, int size, double ms, int most, int seed)
+{
+    byte* m = (byte*)NativeMemory.AlignedAlloc((nuint)size, 4096); var r = new Random(seed); var s = Stopwatch.StartNew(); long last = RandomAccess.GetLength(h) / size - 1;
+    for (int i = 0; i < most && s.Elapsed.TotalMilliseconds < ms; i++) RandomAccess.Read(h, new Span<byte>(m, size), r.NextInt64(last) * size);
+    NativeMemory.AlignedFree(m);
+}
+if (args[0] != "game")
+{
+    string kind = args[0], place = args[1];
+    if (kind == "record") // like a program that records the screen: about one processor and a file, all the time
+    {
+        using var video = new FileStream(Path.Combine(place, "video.bin"), FileMode.Create); var part = new byte[200_000]; new Random(4).NextBytes(part);
+        while (true) { Burn(16); video.Write(part); if (video.Length > 500 << 20) video.Position = 0; Thread.Sleep(4); }
+    }
+    if (kind == "memory") // takes what is free and keeps using it
+    {
+        var blocks = new List<byte[]>(); var random = new Random(5);
+        while (true)
+        {
+            // Three quarters of everything: with Windows and the game that is more than there is, and still less than with the page file.
+            long all = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, free = (long)new Volt().Free();
+            if ((blocks.Count + 1L) * (64 << 20) < all * 0.76 && free > 150 << 20) { var b = new byte[64 << 20]; random.NextBytes(b); blocks.Add(b); continue; }
+            foreach (var b in blocks.ToArray()) { for (int at = 0; at < b.Length; at += 4096) b[at]++; if (new Volt().Free() < 200 << 20) Thread.Sleep(30); }
+            Thread.Sleep(50);
+        }
+    }
+    while (true)
+    {
+        ask.WaitOne();
+        if (kind == "lock") { Burn(160); answer.Set(); }
+        else if (kind == "hog")
+        {
+            var all = Enumerable.Range(0, Environment.ProcessorCount).Select(_ => new Thread(() => Burn(260)) { Priority = ThreadPriority.Highest }).ToList();
+            using (var me = Process.GetCurrentProcess()) me.PriorityClass = ProcessPriorityClass.High;
+            all.ForEach(t => t.Start()); all.ForEach(t => t.Join());
+        }
+        else if (kind is "reader" or "writer")
+        {
+            using var h = File.OpenHandle(Path.Combine(place, kind == "reader" ? "other.bin" : "download.bin"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, kind == "reader" ? Uncached : FileOptions.None);
+            var data = new byte[8 << 20]; new Random(6).NextBytes(data); var s = Stopwatch.StartNew();
+            var all = Enumerable.Range(0, 16).Select(n => new Thread(() =>
+            {
+                if (kind == "reader") Read(h, 1 << 20, 1500, int.MaxValue, n);
+                else for (long at = n; s.ElapsedMilliseconds < 1500; at += 16) RandomAccess.Write(h, data, at * data.Length % (1200L << 20));
+            })).ToList();
+            if (kind == "writer") { var flush = new Thread(() => { while (s.ElapsedMilliseconds < 1500) { RandomAccess.FlushToDisk(h); } }); all.Add(flush); }
+            all.ForEach(t => t.Start()); all.ForEach(t => t.Join());
+        }
+    }
+}
+
+double seconds = double.Parse(args[1], CultureInfo.InvariantCulture); string what = args[3], folder = args[4];
+var hwnd = CreateWindowExW(0x08000080, "STATIC", "fake", 0x90000000, -9000, -9000, 800, 600, 0, 0, 0, 0); // far outside the screen, never active
+if (D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out ID3D11Device dev, out ID3D11DeviceContext ctx).Failure)
+    D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_0], out dev, out ctx).CheckError();
+using var f = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
+using var sc = f.CreateSwapChainForHwnd(dev, hwnd, new SwapChainDescription1 { Width = 320, Height = 200, Format = Format.B8G8R8A8_UNorm, BufferCount = 2, BufferUsage = Usage.RenderTargetOutput, SampleDescription = new(1, 0), SwapEffect = SwapEffect.FlipDiscard });
+using var rt = dev.CreateRenderTargetView(sc.GetBuffer<ID3D11Texture2D>(0));
+using var own = File.Exists(Path.Combine(folder, "game.bin")) ? File.OpenHandle(Path.Combine(folder, "game.bin"), FileMode.Open, FileAccess.Read, FileShare.Read, Uncached) : null;
+// Data of the game it needs only now and then: Windows moves them out first when memory runs short.
+byte[] cold = what == "memory" ? new byte[1200 << 20] : []; if (cold.Length > 0) new Random(8).NextBytes(cold);
+double speed; { var s = Stopwatch.StartNew(); Work(3e6); s.Restart(); Work(3e6); speed = 3e6 / s.Elapsed.TotalMilliseconds; }
+var log = new List<string>(); var own40 = new List<string>(); var clock = Stopwatch.StartNew(); /* its own hitch of about 50 ms at second 100 is there without Volt as well */ double next = what == "none" || what == "limit30" ? double.MaxValue : 55, last = 0, asked = 0; int k = 0;
+while (clock.Elapsed.TotalSeconds < seconds)
+{
+    ctx.ClearRenderTargetView(rt, new Vortice.Mathematics.Color4(0.1f, 0.2f, 0.3f));
+    bool now = clock.Elapsed.TotalSeconds > next; double began = clock.Elapsed.TotalMilliseconds; var utc = DateTime.UtcNow;
+    if (now)
+    {
+        next += 21 + k * 7 % 5; k++;
+        switch (what)
+        {
+            case "self": case "record": Burn(160); break;
+            case "worker": { using var done = new ManualResetEventSlim(); new Thread(() => { Burn(200); done.Set(); }).Start(); done.Wait(); break; }
+            case "burst": // shaders on every processor at once, more threads than processors, and the drawing thread has work of its own
+                { var all = Enumerable.Range(0, Environment.ProcessorCount * 3).Select(_ => new Thread(() => Work(speed * 70))).ToList(); all.ForEach(t => t.Start()); Work(speed * 60); all.ForEach(t => t.Join()); break; }
+            case "lock": ask.Set(); answer.WaitOne(3000); break;
+            case "hog": ask.Set(); Work(speed * 30); break;
+            case "disk": Read(own!, 1 << 20, 160, int.MaxValue, k); break;
+            case "files": // many small files instead of one large
+                foreach (string file in Directory.GetFiles(Path.Combine(folder, "parts")).Skip(k * 40).Take(40)) { using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.Read, Uncached); Read(h, 1 << 20, 1000, 4, k); } break;
+            case "reader": case "writer": if (asked == 0) { asked = began; ask.Set(); } break;
+            case "memory": { var r = new Random(k); long start = r.NextInt64(cold.Length - (80 << 20)); for (int i = 0; i < 80 << 20; i += 4096) cold[start + i]++; break; }
+            case "antivirus":
+                {
+                    byte[] program = File.ReadAllBytes(Environment.ProcessPath!);
+                    // Programs nobody has seen yet, as after an update of the game: each is looked at before it may be opened.
+                    byte[] filler = new byte[6 << 20]; new Random(k).NextBytes(filler);
+                    for (int i = 0; i < 8; i++) { string file = Path.Combine(folder, $"new-{k}-{i}.exe"); try { File.WriteAllBytes(file, [.. program, .. filler, .. Guid.NewGuid().ToByteArray()]); using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); RandomAccess.Read(h, new byte[4096], 0); } catch (IOException) { /* held by Defender */ } catch (UnauthorizedAccessException) { } }
+                    break;
+                }
+            case "limit": Thread.Sleep(160); break; // what a limiter or a wait for the monitor looks like: a timer ends it
+        }
+    }
+    // The other program has just begun to use the drive, and the game needs a little from it.
+    if (asked > 0 && began - asked > 300) { asked = 0; now = true; Read(own!, 64 << 10, 3000, 30, k); }
+    Burn(2); sc.Present(0, PresentFlags.None);
+    double end = clock.Elapsed.TotalMilliseconds; if (now && !(what is "reader" or "writer" && asked > 0)) log.Add($"{utc:O};{end - began:0.0}");
+    else if (end - last > 40 && last > 0) own40.Add($"#{utc:O};{end - last:0.0}");
+    last = end; Thread.Sleep(what == "limit30" ? 30 : 7);
+}
+File.WriteAllLines(args[2], [.. log, .. own40]);
+
+internal sealed class Volt
+{
+    [StructLayout(LayoutKind.Sequential)] private struct Status { public uint Length, Load; public ulong Total, Free, TotalPage, FreePage, TotalVirtual, FreeVirtual, Extended; }
+    [DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref Status s);
+    public ulong Free() { var s = new Status { Length = (uint)Marshal.SizeOf<Status>() }; GlobalMemoryStatusEx(ref s); return s.Free; }
+}

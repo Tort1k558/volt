@@ -101,8 +101,13 @@ public static class StutterAnalyzer
         }
 
         double usualFrame = Middle(FrameStats.Ascending(frames, x => x.FrameMs, double.IsFinite)), usualGpu = Middle(FrameStats.Ascending(frames, x => x.GpuMs, double.IsFinite));
-        double usualThread = Median(activity.Select(a => a.GameThread));
-        var findings = indexes.Select(i => Explain(frames[i], HeldUpByGpu(frames, i, usualFrame, usualGpu), Worked(activity, frames[i], usualThread), conditions, usable)).ToList();
+        double usualThread = Median(activity.Select(a => a.GameThread)), usualGame = Median(activity.Select(a => a.GameCpu));
+        var findings = indexes.Select(i =>
+        {
+            var during = MostOverlapping(activity, frames[i].OffsetMs, frames[i].OffsetMs + frames[i].FrameMs);
+            return Explain(frames[i], HeldUpByGpu(frames, i, usualFrame, usualGpu), Worked(activity, frames[i], usualThread), conditions, usable,
+                everywhere: during is { } a && a.GameCpu >= Math.Max(40, usualGame * 2), load: during is { } b ? b.GameCpu + b.OtherCpu : double.NaN);
+        }).ToList();
         var causes = findings.GroupBy(f => f.Cause).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
             .Select(g => new StutterCauseShare(g.Key, g.Count(), normalShare.GetValueOrDefault(g.Key, double.NaN))).ToList();
         bool alwaysFull = normalShare.TryGetValue(StutterCause.VideoMemory, out double vram) && vram >= 0.8;
@@ -119,7 +124,13 @@ public static class StutterAnalyzer
         var stutters = report.Stutters.Select(s =>
         {
             var hit = proved.Where(p => p.OffsetMs >= s.OffsetMs - 100 && p.OffsetMs <= s.OffsetMs + s.FrameMs + 100).OrderBy(p => Math.Abs(p.OffsetMs - s.OffsetMs)).Select(p => p.Finding).FirstOrDefault();
-            StutterCause? cause = hit?.Key switch { "other" or "diskOther" or "queue" => StutterCause.Background, "disk" => StutterCause.Loading, "self" => StutterCause.Game, _ => null };
+            StutterCause? cause = hit?.Key switch
+            {
+                "other" or "diskOther" or "diskBusy" or "queue" => StutterCause.Background, "disk" => StutterCause.Loading, "paging" => StutterCause.Paging, "self" => StutterCause.Game,
+                // Followed to a timer or a device: then no program and no drive was behind it, whatever happened to go on at the same time.
+                "device" when s.Cause is StutterCause.Background or StutterCause.Loading or StutterCause.Paging or StutterCause.Game or StutterCause.CpuFull => StutterCause.Wait,
+                _ => null,
+            };
             return cause is { } c ? s with { Cause = c, Program = hit!.Culprit, Exact = hit } : s;
         }).ToList();
         var normal = report.Causes.ToDictionary(c => c.Cause, c => c.NormalShare);
@@ -161,7 +172,11 @@ public static class StutterAnalyzer
         return overlap >= frame.FrameMs * 0.8 && double.IsFinite(busy) ? Math.Max(0, busy - usualThread / 100 * (covered - frame.FrameMs)) : double.NaN;
     }
 
-    private static StutterFinding Explain(FrameTiming frame, bool heldUpByGpu, double worked, List<Condition> conditions, HashSet<StutterCause> usable)
+    /// <param name="everywhere">
+    /// The game computed on many processors at once, as when it prepares shaders. None of its threads stands out then, and it was called waiting.
+    /// </param>
+    /// <param name="load">How busy the whole processor was, in percent; NaN when that was not recorded.</param>
+    private static StutterFinding Explain(FrameTiming frame, bool heldUpByGpu, double worked, List<Condition> conditions, HashSet<StutterCause> usable, bool everywhere, double load)
     {
         StutterFinding? Try(params StutterCause[] order)
         {
@@ -173,9 +188,11 @@ public static class StutterAnalyzer
         // An unmeasured GPU time is not evidence for the processor side either.
         if (heldUpByGpu || frame.GpuMs >= frame.FrameMs * DominantShare)
             return Try(StutterCause.VideoMemory, StutterCause.GpuClock) ?? new(frame.OffsetMs, frame.FrameMs, StutterCause.Gpu, heldUpByGpu ? Math.Max(frame.GpuMs, frame.FrameMs - frame.CpuMs) : frame.GpuMs, double.NaN, "");
-        if (Try(StutterCause.Paging, StutterCause.Loading, StutterCause.Background, StutterCause.CpuClock, StutterCause.CpuFull) is { } found) return found;
+        if (Try(StutterCause.Paging, StutterCause.Loading, StutterCause.Background, StutterCause.CpuClock, StutterCause.CpuFull) is { } found
+            // The game worked through the whole frame, and other processors were free: whoever used those took nothing away from it.
+            && !(found.Cause == StutterCause.Background && worked >= frame.FrameMs * 0.8 && load < 90)) return found;
         if (!double.IsFinite(frame.CpuMs)) return new(frame.OffsetMs, frame.FrameMs, StutterCause.Unknown, double.NaN, double.NaN, "");
-        if (worked < frame.FrameMs * 0.5) return new(frame.OffsetMs, frame.FrameMs, StutterCause.Wait, frame.FrameMs - worked, double.NaN, "");
+        if (worked < frame.FrameMs * 0.5 && !everywhere) return new(frame.OffsetMs, frame.FrameMs, StutterCause.Wait, frame.FrameMs - worked, double.NaN, "");
         return frame.CpuMs >= frame.FrameMs * DominantShare
             ? new(frame.OffsetMs, frame.FrameMs, StutterCause.Game, frame.CpuMs, double.NaN, "")
             : new(frame.OffsetMs, frame.FrameMs, StutterCause.Wait, Math.Max(0, frame.FrameMs - frame.CpuMs), double.NaN, "");

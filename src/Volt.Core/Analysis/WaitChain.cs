@@ -8,7 +8,9 @@ public readonly record struct SwitchEvent(double T, int Cpu, int OldThread, int 
 /// <summary>A waiting thread was made runnable. The waker is whatever ran on that processor, unless it was an interrupt.</summary>
 public readonly record struct ReadyEvent(double T, int Cpu, int Woken, bool ByInterrupt);
 
-public readonly record struct DiskEvent(double Start, double End, int Thread, string File, long Bytes, bool Write);
+/// <param name="Thread">The thread Windows did it with; it may have waited for it.</param>
+/// <param name="For">The thread that wanted it, when that is another one: what a program writes, Windows itself brings to the drive later. 0 = the same.</param>
+public readonly record struct DiskEvent(double Start, double End, int Thread, string File, long Bytes, bool Write, int Disk = 0, int For = 0);
 
 /// <summary>A presented frame: when and by which thread.</summary>
 public readonly record struct PresentMark(double T, int Process, int Thread);
@@ -23,6 +25,8 @@ public sealed class TraceData
     public List<DiskEvent> Disk { get; init; } = [];
     public List<PresentMark> Presents { get; init; } = [];
     public Dictionary<int, ThreadOwner> Threads { get; init; } = [];
+    /// <summary>The program with the most memory of its own at that moment besides the delayed one, and its bytes.</summary>
+    public IReadOnlyList<(string Name, int Process, long Bytes)> Memory { get; init; } = [];
     public double Start { get; set; }
     public double End { get; set; }
     /// <summary>Wall-clock time of the zero point of the time axis.</summary>
@@ -36,6 +40,8 @@ public enum ChainKind
     /// <summary>The thread could run, but every processor it may use was taken.</summary>
     Queue,
     Disk,
+    /// <summary>The thread waited for a drive that another program kept busy; that program is the detail.</summary>
+    DiskBusy,
     /// <summary>A timer, a device or the graphics card ended the wait; the trace shows no thread behind it.</summary>
     Device,
     /// <summary>The program waited for a window message: it was idle.</summary>
@@ -67,6 +73,8 @@ public sealed class WaitChain
     private readonly Dictionary<int, List<int>> _readies = [];
     private readonly Dictionary<int, List<int>> _cpus = [];
     private readonly Dictionary<int, List<DiskEvent>> _disk;
+    private (double From, double To) _asked;
+    private readonly Dictionary<(int Disk, int Process), string> _busy = [];
 
     public WaitChain(TraceData data)
     {
@@ -90,6 +98,8 @@ public sealed class WaitChain
     public ChainResult Explain(int thread, double from, double to)
     {
         var parts = new List<ChainPart>();
+        _asked = (from, to);
+        _busy.Clear();
         Walk(thread, from, to, [thread], parts);
         var merged = parts.GroupBy(p => (p.Kind, p.Thread, p.Detail, string.Join('>', p.Path)))
             .Select(g => g.First() with { Ms = g.Sum(p => p.Ms) }).OrderByDescending(p => p.Ms).ToList();
@@ -123,7 +133,8 @@ public sealed class WaitChain
 
             if (DiskWait(thread, a, end) is { } io)
             {
-                Take(ChainKind.Disk, Math.Max(a, io.Start), end, io.File);
+                string rival = PageFile(io.File) ? "" : Rival(io.Disk, thread);
+                Take(rival.Length > 0 ? ChainKind.DiskBusy : ChainKind.Disk, Math.Max(a, io.Start), end, rival.Length > 0 ? rival : io.File);
                 end = Math.Max(a, Math.Min(end, io.Start));
                 Take(ChainKind.Unknown, a, end);
             }
@@ -152,6 +163,40 @@ public sealed class WaitChain
             if (d.End <= to + 0.2 && d.End >= to - 0.5 && (best is null || d.Start < best.Value.Start)) best = d;
         }
         return best;
+    }
+
+    /// <summary>Memory that Windows had moved out. Then it is not the drive that is to blame, however busy it is.</summary>
+    public static bool PageFile(string file) => file.EndsWith("\\pagefile.sys", StringComparison.OrdinalIgnoreCase) || file.EndsWith("\\swapfile.sys", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Another program that kept this drive busy during the whole delay, or "". It has to have moved at least four times as much as the
+    /// waiting program, at least half of what all others moved, and the drive must have been at work for the others most of the time.
+    /// </summary>
+    private string Rival(int disk, int thread)
+    {
+        int process = _data.Threads.TryGetValue(thread, out var own) ? own.Process : 0;
+        if (_busy.TryGetValue((disk, process), out string? known)) return known;
+        var bytes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        long mine = 0;
+        var times = new List<(double From, double To)>();
+        foreach (var d in _data.Disk)
+        {
+            if (d.Disk != disk || d.End <= _asked.From || d.Start >= _asked.To) continue;
+            var by = _data.Threads.TryGetValue(d.For != 0 ? d.For : d.Thread, out var o) ? o : default;
+            if (by.Process == process) { mine += d.Bytes; continue; }
+            bytes[by.Name ?? ""] = bytes.GetValueOrDefault(by.Name ?? "") + d.Bytes;
+            times.Add((Math.Max(d.Start, _asked.From), Math.Min(d.End, _asked.To)));
+        }
+        string answer = "";
+        if (bytes.Count > 0)
+        {
+            double busy = 0, until = double.NegativeInfinity;
+            foreach (var (from, to) in times.OrderBy(t => t.From)) { busy += Math.Max(0, to - Math.Max(from, until)); until = Math.Max(until, to); }
+            var top = bytes.MaxBy(b => b.Value);
+            long others = bytes.Values.Sum();
+            if (others >= mine * 4 && top.Value * 2 >= others && busy >= (_asked.To - _asked.From) * 0.6) answer = top.Key;
+        }
+        return _busy[(disk, process)] = answer;
     }
 
     /// <summary>Thread on a processor at a moment; 0 when idle or unknown.</summary>

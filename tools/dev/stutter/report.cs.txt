@@ -1,0 +1,33 @@
+// What Volt tells about the recording, beside what has really happened. Used by stutter-test.ps1.
+// report <data folder of Volt> <log of the game> <case> <expected, a pattern for title and advice> <must not be in it>
+using System.Globalization; using System.IO; using System.Text.RegularExpressions; using Volt.Core.Analysis; using Volt.Desktop.ViewModels; using Volt.Storage;
+Volt.Desktop.Infrastructure.Loc.Instance.SetLanguage("en");
+using var db = VoltDatabase.Open(args[0]);
+var info = db.ListSessions().OrderByDescending(s => s.Id).FirstOrDefault(s => db.LoadFrameTimings(s.Id).Count > 0);
+if (info is null) { Console.WriteLine($"NO RECORDING {args[2]}"); return; }
+var made = File.ReadAllLines(args[1]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(';')).Select(p => (At: DateTime.Parse(p[0], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), Ms: double.Parse(p[1], CultureInfo.InvariantCulture))).ToList();
+var frames = db.LoadFrameTimings(info.Id); var active = db.LoadActivity(info.Id); var session = db.LoadSession(info.Id)!; var freezes = db.ListFreezes(info.Id);
+var averages = StutterAnalyzer.Analyze(frames, active, session); var limits = BottleneckAnalyzer.Analyze(session, frames, active);
+Console.WriteLine($"   {frames.Count} frames in {(frames[^1].OffsetMs - frames[0].OffsetMs) / 1000:0} s, {made.Count} stutters made, {averages.Stutters.Count} found, {freezes.Count} examined; activity {active.Count}");
+foreach (var (how, list) in new[] { ("examined", freezes), ("averages", new List<VoltDatabase.FreezeRow>()) })
+{
+    var panel = new StutterPanel(averages, session.Events, limits, list);
+    var report = StutterAnalyzer.Refine(averages, list.Select(x => (x.OffsetMs, x.Finding)).ToList());
+    string said = panel.Title + " | " + panel.Advice;
+    bool right = Regex.IsMatch(said, args[3], RegexOptions.IgnoreCase), wrong = args[4].Length > 0 && Regex.IsMatch(said, args[4], RegexOptions.IgnoreCase);
+    string verdict = right && !wrong ? "RIGHT" : panel.Title.StartsWith("The game was waiting") ? "SILENT" : "WRONG";
+    Console.WriteLine($"{verdict} {args[2]} ({how}): {said}");
+    Console.WriteLine($"   causes: {string.Join(", ", report.Causes.Select(c => $"{c.Cause} {c.Count}"))}");
+}
+foreach (var row in freezes)
+{
+    var f = row.Finding; var order = made.Where(m => Math.Abs((m.At - row.AtUtc).TotalMilliseconds) < 1500).Select(m => $"made, {m.Ms:0} ms").FirstOrDefault() ?? "not made by the trial";
+    Console.WriteLine($"   {row.OffsetMs / 1000:0.0} s ({order}): {f.Key} / {f.Culprit} / {f.Detail}; {f.MainMs:0} of {f.TotalMs:0} ms; " + string.Join(", ", f.Parts.Select(p => $"{p.Kind} {p.Who} {p.Ms:0}")));
+}
+Console.WriteLine($"   long frames nobody ordered, by the game itself: {string.Join(", ", File.ReadAllLines(args[1]).Where(l => l.StartsWith('#')).Select(l => l[1..].Split(';')).Select(p => $"{(DateTime.Parse(p[0], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) - info.StartedUtc).TotalSeconds:0.0} s {p[1]} ms"))}");
+foreach (var m in made)
+{
+    var s = averages.Stutters.Where(s => Math.Abs((info.StartedUtc.AddMilliseconds(s.OffsetMs) - m.At).TotalMilliseconds) < 3000).OrderBy(s => Math.Abs(s.FrameMs - m.Ms)).FirstOrDefault();
+    if (s is not null) Console.WriteLine($"   made {m.Ms:0} ms; averages: {s.FrameMs:0} ms {s.Cause}, {StutterText(s)}");
+}
+static string StutterText(StutterFinding s) => $"value {s.Value:0.#}, usual {s.Usual:0.#}, {s.Program}";

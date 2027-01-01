@@ -3,14 +3,14 @@ namespace Volt.Core.Analysis;
 public sealed record FreezePart(ChainKind Kind, string Who, double Ms);
 
 /// <summary>One explained freeze, ready to be stored: program names as Windows reports them, no thread numbers.</summary>
-/// <param name="Key">other, self, disk, diskOther, queue, device, idle, unknown or mixed.</param>
-/// <param name="Culprit">The program to blame; for other keys the program that waited last.</param>
+/// <param name="Key">other, self, disk, diskOther, diskBusy, paging, queue, device, idle, unknown or mixed.</param>
+/// <param name="Culprit">The program to blame; for paging the one with the most memory, when there is one; for other keys the program that waited last.</param>
 /// <param name="Detail">File (disk) or empty.</param>
 /// <param name="Frame">A long frame of a game; otherwise a window that did not respond.</param>
 public sealed record FreezeFinding(string Key, string Program, string Culprit, string Detail, IReadOnlyList<string> Path, double TotalMs, double MainMs, bool Frame, IReadOnlyList<FreezePart> Parts)
 {
     /// <summary>Something outside the program itself is named.</summary>
-    public bool Blames => Key is "other" or "diskOther" or "queue" && Culprit.Length > 0;
+    public bool Blames => Key is "other" or "diskOther" or "diskBusy" or "queue" && Culprit.Length > 0;
 }
 
 public static class FreezeExplainer
@@ -27,26 +27,41 @@ public static class FreezeExplainer
     public static FreezeFinding Describe(string program, bool frame, ChainResult result, TraceData data)
     {
         string Name(int thread) => data.Threads.TryGetValue(thread, out var o) ? o.Name : "";
+        bool Own(string name) => name.Equals(program, StringComparison.OrdinalIgnoreCase);
         // Threads of one program count as one step.
         var groups = result.Parts.Select(p =>
         {
             var path = new List<string>();
             foreach (int t in p.Path) if (Name(t) is var n && (path.Count == 0 || path[^1] != n)) path.Add(n);
             return (p.Kind, p.Detail, Path: path, p.Ms);
-        }).GroupBy(g => (g.Kind, g.Detail, string.Join('>', g.Path))).Select(g => (g.First().Kind, g.First().Detail, g.First().Path, Ms: g.Sum(x => x.Ms))).OrderByDescending(g => g.Ms).ToList();
-        var main = groups[0];
-        string last = main.Path[^1];
-        bool other = !last.Equals(program, StringComparison.OrdinalIgnoreCase);
-        // A name is given only when it explains at least half of the delay.
-        string key = main.Ms < result.Ms * 0.5 ? "mixed" : main.Kind switch
+        }).Select(g =>
         {
-            ChainKind.Cpu => other ? "other" : "self",
-            ChainKind.Disk => other ? "diskOther" : "disk",
-            ChainKind.Queue => "queue", ChainKind.Device => "device", ChainKind.Idle => "idle", _ => "unknown",
-        };
-        var parts = groups.GroupBy(g => (g.Kind, Who: g.Kind == ChainKind.Queue && g.Detail.Length > 0 ? g.Detail : g.Path[^1])).Select(g => new FreezePart(g.Key.Kind, g.Key.Who, g.Sum(x => x.Ms)))
+            string last = g.Path[^1];
+            (string Key, string Who) verdict = g.Kind switch
+            {
+                // A thread nobody knows is no other program: it may have been one of the game that has ended since.
+                ChainKind.Cpu => (Own(last) ? "self" : last.Length == 0 ? "unknown" : "other", last),
+                ChainKind.Disk when WaitChain.PageFile(g.Detail) => ("paging", ""),
+                ChainKind.Disk => (Own(last) ? "disk" : last.Length == 0 ? "unknown" : "diskOther", last),
+                ChainKind.DiskBusy => Own(g.Detail) ? ("disk", last) : ("diskBusy", g.Detail),
+                // More threads than processors, and all of them of the same program: it stands in its own way.
+                ChainKind.Queue => Own(g.Detail) ? ("self", program) : ("queue", g.Detail),
+                ChainKind.Device => ("device", last), ChainKind.Idle => ("idle", last), _ => ("unknown", last),
+            };
+            return (g.Kind, g.Detail, g.Path, g.Ms, verdict.Key, verdict.Who);
+        }).ToList();
+        // What counts is the reason, not the single file or thread: a game that reads forty small files waits for the drive as well.
+        var main = groups.GroupBy(g => (g.Key, Who: g.Who.ToLowerInvariant())).OrderByDescending(g => g.Sum(x => x.Ms)).First().ToList();
+        double ms = main.Sum(g => g.Ms);
+        var strongest = main.GroupBy(g => (g.Kind, g.Detail, string.Join('>', g.Path))).OrderByDescending(g => g.Sum(x => x.Ms)).First();
+        string file = main[0].Key is "disk" or "diskOther" && strongest.Key.Detail is var d && main.Where(g => g.Detail == d).Sum(g => g.Ms) * 2 >= ms ? d : "";
+        // A name is given only when it explains at least half of the delay.
+        string key = ms < result.Ms * 0.5 ? "mixed" : main[0].Key;
+        // For memory that was moved out, the one who took it; only when it is worth closing.
+        string hungry = key == "paging" ? data.Memory.Where(m => !Own(m.Name) && m.Bytes >= 1L << 30).OrderByDescending(m => m.Bytes).Select(m => m.Name).FirstOrDefault() ?? "" : "";
+        var parts = groups.GroupBy(g => (g.Kind, Who: g.Kind is ChainKind.Queue or ChainKind.DiskBusy && g.Detail.Length > 0 ? g.Detail : g.Path[^1])).Select(g => new FreezePart(g.Key.Kind, g.Key.Who, g.Sum(x => x.Ms)))
             .Where(p => p.Ms >= result.Ms * 0.02).OrderByDescending(p => p.Ms).Take(6).ToList();
-        return new(key, program, main.Kind == ChainKind.Queue ? main.Detail : last, main.Kind == ChainKind.Disk ? main.Detail : "", main.Path, result.Ms, main.Ms, frame, parts);
+        return new(key, program, key == "paging" ? hungry : main[0].Who, file, strongest.First().Path, result.Ms, ms, frame, parts);
     }
 }
 

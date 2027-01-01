@@ -37,11 +37,13 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
         get
         {
             var blamed = _caught.Where(g => g.First().Blames).ToList();
-            if (blamed.Count > 0 && (blamed.Count == 1 || blamed[0].Count() > blamed[1].Count())) return FreezeReport.Friendly(blamed[0].First().Culprit);
+            if (blamed.Count > 0 && (blamed.Count == 1 || blamed[0].Count() > blamed[1].Count())) return blamed[0].First().Culprit;
             var seen = report.Stutters.Where(s => s.Cause == StutterCause.Background && s.Program.Length > 0).GroupBy(s => s.Program, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).ToList();
-            return seen.Count > 0 && seen[0].Count() * 2 > seen.Sum(g => g.Count()) ? FreezeReport.Friendly(seen[0].Key) : "";
+            return seen.Count > 0 && seen[0].Count() * 2 > seen.Sum(g => g.Count()) ? seen[0].Key : "";
         }
     }
+    /// <summary>The program that took the memory in most of the examined cases.</summary>
+    private string Hungry => freezes.Select(f => f.Finding).Where(f => f.Key == "paging" && f.Culprit.Length > 0).GroupBy(f => f.Culprit, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "";
     public string CaughtTitle => Loc.F("stut.caught", freezes.Count);
     public List<CaughtRow> Caught => _caught.Select(g => new CaughtRow($"{g.Count()} ×", FreezeReport.Verdict(g.OrderByDescending(f => f.MainMs).First()), g.First().Blames ? "warn" : "none")).ToList();
 
@@ -66,9 +68,11 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
 
     private static System.Globalization.CultureInfo Culture => Loc.Instance.Localizer.Culture;
     private int Total => report.Stutters.Count;
-    private StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause is not (StutterCause.Unknown or StutterCause.Wait)) ?? report.Causes.FirstOrDefault();
     /// <summary>A cause leads when it explains at least 40 % of the stutters; three stutters say too little.</summary>
-    private bool Clear => Main is { } m && m.Cause != StutterCause.Unknown && Total >= 4 && m.Count >= Total * 0.4;
+    private bool Leads(StutterCauseShare c) => c.Cause != StutterCause.Unknown && Total >= 4 && c.Count >= Total * 0.4;
+    // A named cause comes before "the game was waiting", but one that explains a single stutter must not hide that the other seven are alike.
+    private StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause != StutterCause.Wait && Leads(c)) ?? report.Causes.FirstOrDefault(Leads);
+    private bool Clear => Main is not null;
 
     public bool HasStutters => Total > 0;
     public string Title => Culprit is { } c ? Loc.F("stut.culprit", FreezeReport.Friendly(c.Culprit), _caught[0].Count(), freezes.Count)
@@ -77,7 +81,9 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
         : Loc.F(Total < 4 ? "stut.few" : "stut.mixed", Total);
     /// <summary>Why this is more than a coincidence.</summary>
     public string Proof => Culprit is not null ? Loc.T("stut.culprit.proof") : !Clear ? "" : double.IsFinite(Main!.NormalShare) ? Loc.F("stut.proof", $"{Main.NormalShare * 100:0}") : Loc.T("stut.proofFrame");
-    public string Advice => Culprit is { } c ? Loc.T("frz.advice." + (c.Key == "queue" ? "queue" : "other")) : Clear && Main!.Cause == StutterCause.Background && Disturber is { Length: > 0 } who ? Loc.F("stut.advice.Background.named", who) : Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
+    public string Advice => Culprit is { } c ? FreezeReport.AdviceFor(c) : Clear && Main!.Cause == StutterCause.Background && Disturber is { Length: > 0 } who
+        ? FreezeReport.PartOfWindows(who) is { } part ? Loc.T("frz.advice.part." + part) : Loc.F("stut.advice.Background.named", FreezeReport.Friendly(who))
+        : Clear && Main!.Cause == StutterCause.Paging && Hungry is { Length: > 0 } hungry ? FreezeReport.PagingAdvice(hungry) : Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
     public bool HasAdvice => Advice.Length > 0;
 
     public string Notes

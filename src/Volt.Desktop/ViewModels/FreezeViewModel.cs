@@ -17,16 +17,18 @@ public sealed class FreezeReport
     public FreezeReport(FreezeFinding f, DateTime at)
     {
         string program = Friendly(f.Program), culprit = Friendly(f.Culprit), file = FileName(f.Detail);
-        Kind = f.Key is "other" or "disk" or "diskOther" or "queue" or "self" ? "warn" : "info";
+        Kind = f.Key is "other" or "disk" or "diskOther" or "diskBusy" or "paging" or "queue" or "self" ? "warn" : "info";
         var local = at.ToLocalTime();
         When = local.Date == DateTime.Today ? local.ToString("T", Culture) : local.ToString("g", Culture);
         Title = Verdict(f);
         Summary = Loc.F(f.Frame ? "frz.summary.frame" : "frz.summary.window", program, Ms(f.TotalMs), Ms(f.MainMs));
-        Advice = Loc.T("frz.advice." + (f.Key == "diskOther" ? "other" : f.Key));
+        Advice = AdviceFor(f);
         var kind = f.Parts.Count > 0 ? f.Parts[0].Kind : ChainKind.Unknown;
         for (int i = 0; i < f.Path.Count; i++)
             Steps.Add(new(Friendly(f.Path[i]), Loc.T(i == 0 ? "frz.role.victim" : i < f.Path.Count - 1 || kind != ChainKind.Cpu ? "frz.role.waiting" : "frz.role.working"), "\uE7C4", false));
         if (f.Key is "disk" or "diskOther") Steps.Add(new(file, Loc.T("frz.role.Disk"), "\uEDA2", true));
+        else if (f.Key == "diskBusy") Steps.Add(new(culprit, Loc.T("frz.role.DiskBusy"), "\uEDA2", true));
+        else if (f.Key == "paging") Steps.Add(new(Loc.T("frz.kind.Paging"), Loc.T("frz.role.Disk"), "\uEDA2", true));
         else if (f.Key == "queue") Steps.Add(new(culprit, Loc.T("frz.role.Queue"), "\uE950", true));
         else if (f.Key == "device") Steps.Add(new(Loc.T("frz.kind.Device"), Loc.T("frz.role.Device"), "\uE823", true));
         else if (Steps.Count > 0) Steps[^1] = Steps[^1] with { Last = true };
@@ -35,6 +37,33 @@ public sealed class FreezeReport
     }
 
     public static string Verdict(FreezeFinding f) => Loc.F("frz.title." + f.Key + (f.Detail.Length == 0 && (f.Key is "disk" or "diskOther") ? ".noFile" : ""), Friendly(f.Program), Friendly(f.Culprit), f.Key == "queue" ? Friendly(f.Culprit) : FileName(f.Detail));
+
+    /// <summary>
+    /// What a person can do about it. "Close this program" is no help for a part of Windows: some of them cannot be closed, and the
+    /// antivirus should not be.
+    /// </summary>
+    public static string AdviceFor(FreezeFinding f) => f.Key switch
+    {
+        "paging" => PagingAdvice(f.Culprit),
+        _ when f.Blames && PartOfWindows(f.Culprit) is { } part => Loc.T("frz.advice.part." + part),
+        "diskBusy" => Loc.F("frz.advice.diskBusy", Friendly(f.Culprit)),
+        _ => Loc.T("frz.advice." + (f.Key == "diskOther" ? "other" : f.Key)),
+    };
+
+    /// <summary>Who takes the most memory is worth closing only when it can be closed: not the antivirus or another part of Windows.</summary>
+    internal static string PagingAdvice(string hungry) => hungry.Length == 0 ? Loc.T("stut.advice.Paging") : PartOfWindows(hungry) switch
+    {
+        null => Loc.F("frz.advice.paging.named", Friendly(hungry)), "wsl" => Loc.T("frz.advice.part.wsl"), _ => Loc.T("stut.advice.Paging"),
+    };
+
+    /// <summary>Which advice fits a program that belongs to Windows; null for all others.</summary>
+    internal static string? PartOfWindows(string name) => name.ToLowerInvariant() switch
+    {
+        "msmpeng.exe" => "defender", "system" or "registry" or "memcompression" or "csrss.exe" => "system", "dwm.exe" => "dwm",
+        "searchindexer.exe" or "searchprotocolhost.exe" or "searchfilterhost.exe" => "search",
+        "tiworker.exe" or "trustedinstaller.exe" or "mousocoreworker.exe" or "wuauclt.exe" or "dism.exe" or "dismhost.exe" or "compattelrunner.exe" => "update",
+        "vmmem" or "vmmemwsl" => "wsl", _ => null,
+    };
 
     public string When { get; }
     public string Title { get; }
@@ -55,7 +84,7 @@ public sealed class FreezeReport
     };
     private static string Brush(ChainKind kind) => kind switch
     {
-        ChainKind.Cpu => "Line0Brush", ChainKind.Disk => "Line2Brush", ChainKind.Queue => "WarningBrush", ChainKind.Device => "Line3Brush", _ => "MutedTextBrush",
+        ChainKind.Cpu => "Line0Brush", ChainKind.Disk or ChainKind.DiskBusy => "Line2Brush", ChainKind.Queue => "WarningBrush", ChainKind.Device => "Line3Brush", _ => "MutedTextBrush",
     };
 }
 
