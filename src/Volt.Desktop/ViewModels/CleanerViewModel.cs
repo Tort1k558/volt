@@ -59,6 +59,8 @@ public sealed class CleanerViewModel : PageViewModel
     public CleanerViewModel(MainViewModel main) : base(main)
     {
         foreach (var c in SystemCleaner.DefaultCategories()) Rows.Add(new CleanRow(c));
+        // Not by the click of the mouse: a screen reader sets the tick without one.
+        foreach (var r in Rows) r.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CleanRow.Selected)) OnSelectionChanged(); };
         AnalyzeCommand = new RelayCommand(() => _ = AnalyzeAsync(), () => !Busy);
         StopCommand = new RelayCommand(() => _stop?.Cancel(), () => _stop is { IsCancellationRequested: false });
         CleanCommand = new RelayCommand(() => _ = CleanAsync(), () => !Busy && _analyzed && Rows.Any(r => r.Selected && !r.IsBlocked && r.Files > 0));
@@ -186,7 +188,11 @@ public sealed class CleanerViewModel : PageViewModel
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 
-    public void OnSelectionChanged() => Raise(nameof(SelectedTotal));
+    private void OnSelectionChanged()
+    {
+        Raise(nameof(SelectedTotal));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
 
     public override void OnLanguageChanged()
     {

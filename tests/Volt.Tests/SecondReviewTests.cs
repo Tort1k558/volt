@@ -97,6 +97,20 @@ public class SecondReviewTests
         Assert.All(main.Memory.Trials, t => Assert.Equal("", t.Slots)); // not known is no other slot
     });
 
+    /// <summary>However the tick is set; the number followed the mouse only.</summary>
+    [Fact]
+    public void The_sum_of_the_cleanup_follows_the_ticks() => WithVolt((main, _) =>
+    {
+        int told = 0;
+        main.Cleaner.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CleanerViewModel.SelectedTotal)) told++; };
+        var row = main.Cleaner.Rows[0];
+        row.Selected = !row.Selected;
+        Assert.Equal(1, told);
+        row.Bytes = 5;
+        Assert.Equal(1, told);
+        return Task.CompletedTask;
+    });
+
     /// <summary>Work that takes minutes ends while nobody touches the mouse; the buttons stayed grey until the next click.</summary>
     [Fact]
     public void Buttons_are_looked_at_again_when_the_work_ends() => WithVolt(async (main, _) =>
