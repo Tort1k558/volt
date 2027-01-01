@@ -23,7 +23,7 @@ public sealed record HealthItem(string Area, string Key, HealthLevel Level, para
 /// link width, hardware-accelerated GPU scheduling, Game Mode, power plan, free space, page file, device problems,
 /// disk health and uptime. Only facts that Windows reports are used; nothing is changed.
 /// </summary>
-public static class HealthCheck
+public static partial class HealthCheck
 {
     /// <param name="Name">What is looked at, as in "health.check.&lt;name&gt;": told when it could not be.</param>
     internal sealed record Step(string Name, string Area, Action<List<HealthItem>> Ask);
@@ -139,8 +139,14 @@ public static class HealthCheck
     }
 
     private static IEnumerable<HealthItem> Warned((System.Reflection.MethodInfo, int) key) => Known.TryGetValue(key, out var known) ? known.Where(k => k.Level is HealthLevel.Warning or HealthLevel.Problem) : [];
+    /// <summary>The same number and, for drives, the same model: a warning that was kept may be about the one that had this number before.</summary>
+    internal static bool SamePart(HealthItem a, HealthItem b) => a.Subject == b.Subject && (!a.Subject.StartsWith("disk:", StringComparison.Ordinal) || a.Args.Length == 0 || b.Args.Length == 0 || ModelIn(a.Args[0]).Equals(ModelIn(b.Args[0]), StringComparison.OrdinalIgnoreCase));
+    /// <summary>Without the letters or the number that <see cref="NameOf(DiskDetail, IReadOnlyList{DiskDetail})"/> puts behind equal models.</summary>
+    private static string ModelIn(string name) => Apart().Replace(name, "").Trim();
+    [System.Text.RegularExpressions.GeneratedRegex(@" \((#-?\d+|[A-Z]:( [A-Z]:)*)\)$")] private static partial System.Text.RegularExpressions.Regex Apart();
+
     /// <summary>"Errors" that have become "may fail" are one matter; the health of a drive and its connection are two.</summary>
-    private static bool SameMatter(HealthItem a, HealthItem b) => a.Subject.Length > 0 && b.Subject.Length > 0 ? a.Subject == b.Subject && a.Key.Split('.')[0] == b.Key.Split('.')[0]
+    private static bool SameMatter(HealthItem a, HealthItem b) => a.Subject.Length > 0 && b.Subject.Length > 0 ? SamePart(a, b) && a.Key.Split('.')[0] == b.Key.Split('.')[0]
         : a.Key == b.Key && a.Args.FirstOrDefault() == b.Args.FirstOrDefault();
 
     /// <summary>A hard disk that sleeps may need fifteen seconds, and Windows soon after a start nearly thirty. Whoever takes longer hangs, or comes later.</summary>

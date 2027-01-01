@@ -219,7 +219,17 @@ public sealed class OptimizationViewModel : PageViewModel
     public RelayCommand FlushDnsCommand { get; }
     public RelayCommand RestartExplorerCommand { get; }
 
-    public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) Raise(nameof(Idle)); } }
+    public bool Busy
+    {
+        get => _busy;
+        private set
+        {
+            if (!Set(ref _busy, value)) return;
+            Raise(nameof(Idle));
+            // Windows asks the buttons only after a click or a key, and the work may have taken minutes.
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
     public bool Idle => !Busy;
     public string Status { get => _status; private set => Set(ref _status, value); }
     public bool CreateRestorePoint { get => _createRestorePoint && Elevated; set => Set(ref _createRestorePoint, value); }
@@ -437,7 +447,10 @@ public sealed class OptimizationViewModel : PageViewModel
         if (MessageBox.Show(Loc.F("opt.undoAllConfirm", Journal.Entries.Count), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         var rows = Rows.Where(r => Journal.Find(r.Tweak.Id) is not null).ToList();
         await UndoAsync(rows);
-        if (Journal.Find("pagefile") is not null) await UndoPageFileAsync();
+        if (Journal.Find("pagefile") is null) return;
+        string settings = rows.Count > 0 ? Status + " " : "";
+        await UndoPageFileAsync();
+        Status = settings + Status; // what could not be undone must not vanish behind the page file
     }
 
     private async Task UndoAsync(List<TweakRow> rows)

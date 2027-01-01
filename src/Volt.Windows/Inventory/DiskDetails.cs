@@ -151,7 +151,7 @@ public static class DiskDetails
         foreach (var d in disks)
         {
             if (device(d) is not { Length: > 0 } id) continue;
-            if (told.TryGetValue(id, out var last) && last.Disk is var old && old.Model == d.Model)
+            if (told.TryGetValue(id, out var last) && last.Disk is var old && Same(old, d))
             {
                 bool lost = false;
                 if (old.Smart.Count > 0 && d.Smart.Count == 0) { (d.Smart, d.PredictFailure, lost) = (old.Smart, old.PredictFailure, true); }
@@ -167,12 +167,17 @@ public static class DiskDetails
                     d.WearPercent ??= old.WearPercent;
                     d.PowerOnHours ??= old.PowerOnHours;
                     (d.Trend, d.ToldAt) = (old.Trend, last.At);
+                    // With what it did tell this time: when that is missing as well at the next look, the newer and worse word counts.
+                    told[id] = (d, last.At);
                     continue;
                 }
             }
             told[id] = (d, nowUtc);
         }
     }
+
+    /// <summary>A box for hard disks has one name for whatever is put into it, so the size has to fit too; a dying drive may not know it any more.</summary>
+    private static bool Same(DiskDetail old, DiskDetail now) => old.Model == now.Model && (old.SizeBytes == now.SizeBytes || old.SizeBytes == 0 || now.SizeBytes == 0);
 
     /// <summary>
     /// SMART instance names look like "SCSI\Disk&amp;Ven_WDC&amp;Prod_WDS240G2G0A-00JH\5&amp;..."; the product id is truncated
