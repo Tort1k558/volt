@@ -515,6 +515,7 @@ public sealed class DiskSpeedViewModel : PageViewModel
     /// <summary>A made-up SSD whose fast part is full after 42 GB, for design checks; no drive is touched.</summary>
     public void ShowLong()
     {
+        Pretend();
         var samples = new List<WriteSample> { new(0, 0) };
         for (double t = 0.5; t <= 36; t += 0.5) samples.Add(new(t, samples[^1].Bytes + (long)((t <= 14 ? 2950 + 90 * Math.Sin(t * 3) : 410 + 35 * Math.Sin(t * 2)) * 5e5)));
         _long = new(samples, LongWrite.Judge(samples), false);
@@ -522,9 +523,19 @@ public sealed class DiskSpeedViewModel : PageViewModel
         RaiseLong();
     }
 
+    /// <summary>A drive of its own for the examples: on a server the real one is virtual, and Volt rightly knows nothing about it.</summary>
+    private void Pretend()
+    {
+        Drives = [new("D:", "Example SSD 1TB", "NVMe", "SSD", 412_000_000_000) { FileSystem = "NTFS", Total = 1_000_204_886_016 }];
+        Raise(nameof(Drives));
+        Drive = Drives[0];
+        _circumstances = (null, false, "", false);
+    }
+
     /// <summary>Numbers of the reference PC for design checks; no drive is touched.</summary>
     public void ShowExample()
     {
+        Pretend();
         DiskSpeedValue V(double mb, int block, double us, bool uneven = false) => new(mb, mb * 1e6 / block, us, us * 2, uneven);
         _measured = Drive;
         _lines = [new(DiskPattern.Standard[0], V(3710, 1 << 20, 2260), V(3259, 1 << 20, 2568)), new(DiskPattern.Standard[1], V(2133, 1 << 20, 491), V(1978, 1 << 20, 530)), new(DiskPattern.Standard[2], V(113.5, 4096, 1154), V(249.7, 4096, 525)), new(DiskPattern.Standard[3], V(34.6, 4096, 118), V(66.3, 4096, 62, true))];

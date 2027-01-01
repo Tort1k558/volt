@@ -3683,5 +3683,8 @@
   "record.hint": "Records temperatures, load and frame rate, so that Volt can say afterwards why it stuttered or got hot. Ctrl+R",
   "search.overlay": "Show or hide the overlay",
   "opt.pf.unit": "MB",
-  "frz.advice.driver.unknown": "Which one could not be found out. Measure under \"Crackling and hitches\": that page names the driver."
+  "frz.advice.driver.unknown": "Which one could not be found out. Measure under \"Crackling and hitches\": that page names the driver.",
+  "settings.problem": "Report a problem",
+  "settings.problem.text": "Opens a form on GitHub in the browser, with the versions of Volt and Windows filled in. You need an account there.",
+  "settings.problem.button": "Open the form…"
 }
