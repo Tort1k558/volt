@@ -145,7 +145,7 @@ public sealed class FlightRecorder : IDisposable
             if (e.ProviderGuid == Dxgi && (int)e.ID is 42 or 55 || e.ProviderGuid == D3D9 && (int)e.ID == 1)
                 data.Presents.Add(new(e.TimeStampRelativeMSec, e.ProcessID, e.ThreadID));
         };
-        var calls = new BlockedStretches(0);
+        var calls = new BlockedStretches(200, 5000);
         DriverCalls.Listen(kernel, (e, routine, ms, _) =>
         {
             double end = e.TimeStampRelativeMSec * 1000;
@@ -158,8 +158,13 @@ public sealed class FlightRecorder : IDisposable
         if (data.DriversSeen)
         {
             var map = DriverMap.Now();
-            foreach (var s in calls.Found)
-                data.Drivers.Add(new(s.Cpu, s.StartUs / 1000, (s.StartUs + s.LengthUs) / 1000, [.. s.Parts.GroupBy(p => map.Of(p.Key), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Sum(p => p.Value) / 1000))]));
+            void Take(IEnumerable<BlockedStretch> all, bool many)
+            {
+                foreach (var s in all)
+                    data.Drivers.Add(new(s.Cpu, s.StartUs / 1000, (s.StartUs + s.LengthUs) / 1000, [.. s.Parts.GroupBy(p => map.Of(p.Key), StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.Sum(p => p.Value) / 1000))], many));
+            }
+            Take(calls.Found, false);
+            Take(calls.Pooled, true);
         }
         for (int i = 0; i < data.Disk.Count; i++)
             if (data.Disk[i] is { Write: true } d && (!threads.TryGetValue(d.Thread, out var by) || by.Process == 4) && writers.TryGetValue(d.File, out int writer)) data.Disk[i] = d with { For = writer };

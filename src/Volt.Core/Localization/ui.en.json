@@ -3682,5 +3682,6 @@
   "frz.advice.self.unsure": "No other program held it up; whether a driver did was not recorded. Update the program, or lower its settings if it is a game. If others freeze too, measure under \"Crackling and hitches\".",
   "record.hint": "Records temperatures, load and frame rate, so that Volt can say afterwards why it stuttered or got hot. Ctrl+R",
   "search.overlay": "Show or hide the overlay",
-  "opt.pf.unit": "MB"
+  "opt.pf.unit": "MB",
+  "frz.advice.driver.unknown": "Which one could not be found out. Measure under \"Crackling and hitches\": that page names the driver."
 }
