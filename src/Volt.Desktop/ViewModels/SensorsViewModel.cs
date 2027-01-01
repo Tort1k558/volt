@@ -64,7 +64,9 @@ public sealed class SensorRow : ObservableObject
     private double _divisor = 1;
     private string? _unit;
     /// <summary>Unit in which the row is shown; the one that is measured and recorded stays <see cref="MetricInfo.Unit"/>.</summary>
-    public string Unit => _unit ?? Metric.Unit;
+    public string Unit => Loc.Unit(Scaled);
+    /// <summary>The same before it is put into words; charts and comparisons go by this one.</summary>
+    internal string Scaled => _unit ?? Metric.Unit;
     internal double Divisor => _divisor;
 
     /// <summary>Thousands of MB are read more easily as GB, and nobody reads a drive's speed in bytes. The largest value decides, so that all columns of a row agree.</summary>
@@ -78,7 +80,7 @@ public sealed class SensorRow : ObservableObject
     internal void Show(double value, double min, double avg, double max, bool reported, System.Globalization.CultureInfo culture)
     {
         var (divisor, unit) = Scale(Metric.Unit, double.IsFinite(max) ? max : 0);
-        if (unit != Unit) { (_divisor, _unit) = (divisor, unit); Raise(nameof(Unit)); Raise(nameof(Reading)); }
+        if (unit != Scaled) { (_divisor, _unit) = (divisor, unit); Raise(nameof(Unit)); Raise(nameof(Reading)); }
         string N(double v) => divisor == 1 || !double.IsFinite(v) ? ValueFormatter.Number(v, Metric.Kind, culture) : (v / divisor).ToString("N1", culture);
         Value = !reported ? "" : Ok ? N(value) : ValueFormatter.Missing;
         Min = N(min); Avg = N(avg); Max = N(max);
@@ -404,7 +406,7 @@ public sealed class SensorsViewModel : PageViewModel
         {
             var m = hub.Metrics[slot.Row.Index];
             var (t, v) = hub.Live.GetWindow(slot.Row.Index);
-            slot.Series = ChartSeries.FromRaw($"{slot.Row.Device} — {slot.Row.Name}", slot.Row.Unit, slot.Row.Divisor == 1 ? m.Kind : MetricKind.Other, t, slot.Row.Divisor == 1 ? v : v.Select(x => x / slot.Row.Divisor).ToArray(), (long)From, (long)To,
+            slot.Series = ChartSeries.FromRaw($"{slot.Row.Device} — {slot.Row.Name}", slot.Row.Scaled, slot.Row.Divisor == 1 ? m.Kind : MetricKind.Other, t, slot.Row.Divisor == 1 ? v : v.Select(x => x / slot.Row.Divisor).ToArray(), (long)From, (long)To,
                 3L * Math.Max(hub.PeriodMs, m.IntervalSeconds * 1000), 400);
         }
     }

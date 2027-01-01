@@ -55,7 +55,7 @@ public sealed class GpuCardStatus : ObservableObject
     /// <summary>After a change of the language.</summary>
     public void Refresh() => RaiseAll();
 
-    private static string N(double? v, string unit) => v is { } x ? $"{x.ToString("0", Loc.Instance.Localizer.Culture)} {unit}" : "—";
+    private static string N(double? v, string unit) => v is { } x ? $"{x.ToString("0", Loc.Instance.Localizer.Culture)} {Loc.Unit(unit)}" : "—";
     public string Name => _facts.Name;
     public string Title => Loc.T("gpu.state." + _facts.Verdict);
     public string Text => Loc.F($"gpu.state.{_facts.Verdict}.text", N(_facts.Limit, "°C"), N(_facts.PowerLimit, "W")) + (_facts.PowerLowered ? " " + Loc.F("gpu.state.lowered", N(_facts.PowerLimit, "W"), N(_facts.FactoryPower, "W")) : "");

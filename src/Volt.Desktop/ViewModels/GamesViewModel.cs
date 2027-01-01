@@ -54,7 +54,8 @@ public sealed class GameShiftCard(GameShift shift, List<ConfigChange> changes, D
     {
         if (c.Category is "mains" or "battery") return Loc.T("games.shift." + c.Category);
         string what = c.Category is "display" or "power" ? Loc.T("games.shift." + c.Category) : Loc.T("history.cat." + c.Category) + (c.Category is "driver" or "gpu" or "disk" ? " " + c.Item : "");
-        return what + ": " + (c.Before.Length == 0 ? Loc.F("history.added", c.After) : c.After.Length == 0 ? Loc.F("history.removed", c.Before) : $"{c.Before} → {c.After}");
+        string before = Loc.Said(c.Before), after = Loc.Said(c.After);
+        return what + ": " + (before.Length == 0 ? Loc.F("history.added", after) : after.Length == 0 ? Loc.F("history.removed", before) : $"{before} → {after}");
     }
 
     /// <summary>Reads what is needed about the runs; takes a moment.</summary>

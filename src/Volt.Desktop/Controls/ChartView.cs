@@ -89,7 +89,7 @@ public sealed class ChartView : FrameworkElement
     private static void OnSeriesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ChartView chart && e.NewValue is ChartSeries s)
-            AutomationProperties.SetName(chart, string.IsNullOrEmpty(s.Unit) ? s.Title : $"{s.Title}, {s.Unit}");
+            AutomationProperties.SetName(chart, string.IsNullOrEmpty(s.Unit) ? s.Title : $"{s.Title}, {Volt.Desktop.Infrastructure.Loc.Unit(s.Unit)}");
     }
 
     private Brush Res(string key, Brush fallback) => TryFindResource(key) as Brush ?? fallback;
@@ -120,7 +120,7 @@ public sealed class ChartView : FrameworkElement
         if (IsKeyboardFocused) dc.DrawRectangle(null, new Pen(Res("AccentBrush", Brushes.Blue), 1.5), new Rect(0.75, 0.75, ActualWidth - 1.5, ActualHeight - 1.5));
 
         var s = Series;
-        string title = s is null ? "" : string.IsNullOrEmpty(s.Unit) ? s.Title : $"{s.Title}, {s.Unit}";
+        string title = s is null ? "" : string.IsNullOrEmpty(s.Unit) ? s.Title : $"{s.Title}, {Volt.Desktop.Infrastructure.Loc.Unit(s.Unit)}";
         dc.DrawText(Text(title, fg, 12, bold), new Point(Left, 3));
 
         double plotW = PlotWidth, plotH = PlotHeight;
@@ -293,7 +293,7 @@ public sealed class ChartView : FrameworkElement
         // Too far from any sample: there is no value at this moment.
         if (best < 0 || bestDist > Math.Max(3000, (To - From) / 200)) return ValueFormatter.Missing;
         double v = s.RawV[best];
-        return double.IsNaN(v) ? Infrastructure.Loc.T("chart.gap") : $"{ValueFormatter.Number(v, s.Kind, culture)} {s.Unit}".Trim();
+        return double.IsNaN(v) ? Infrastructure.Loc.T("chart.gap") : $"{ValueFormatter.Number(v, s.Kind, culture)} {Volt.Desktop.Infrastructure.Loc.Unit(s.Unit)}".Trim();
     }
 
     private static Brush HatchBrush(Brush color)

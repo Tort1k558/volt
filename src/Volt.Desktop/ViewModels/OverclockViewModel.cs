@@ -221,9 +221,9 @@ public sealed class OverclockViewModel : PageViewModel
     public int Voltage { get => _voltage; set { if (Set(ref _voltage, value)) Raise(nameof(VoltageText)); } }
     public int Vram { get => _vram; set { if (Set(ref _vram, value)) Raise(nameof(VramText)); } }
     public string PowerText => $"{Power:+0;−0;0} %" + Was(_gpu?.PowerLimit, Power);
-    public string ClockText => $"{MaxClock} MHz" + Was(_gpu?.MaxClock, MaxClock);
-    public string VoltageText => $"{Voltage} mV" + Was(_gpu?.Voltage, Voltage);
-    public string VramText => $"{Vram} MHz" + Was(_gpu?.VramClock, Vram);
+    public string ClockText => Loc.Said($"{MaxClock} MHz") + Was(_gpu?.MaxClock, MaxClock);
+    public string VoltageText => Loc.Said($"{Voltage} mV") + Was(_gpu?.Voltage, Voltage);
+    public string VramText => Loc.Said($"{Vram} MHz") + Was(_gpu?.VramClock, Vram);
     private static string Was(int? current, int value) => current is { } c && c != value ? $"  ({Loc.F("oc.was", c)})" : "";
 
     public override void OnLanguageChanged()

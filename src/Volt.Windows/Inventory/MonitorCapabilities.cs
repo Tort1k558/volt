@@ -1,3 +1,4 @@
+using Volt.Core.Localization;
 using System.Management;
 
 namespace Volt.Windows.Inventory;
@@ -26,7 +27,7 @@ public sealed partial class HardwareDetails
                     {
                         if (data[p] != 0 || data[p + 1] != 0 || data[p + 3] != 0xfd || data[p + 4] != 0) continue;
                         if (data[p + 5] > 0 && data[p + 6] >= data[p + 5])
-                            Add("display", T("range"), $"{data[p + 5]}–{data[p + 6]} Hz · {data[p + 7]}–{data[p + 8]} kHz");
+                            Add("display", T("range"), ValueFormatter.Said($"{data[p + 5]}–{data[p + 6]} Hz · {data[p + 7]}–{data[p + 8]} kHz", loc.Culture));
                     }
                     // Chromaticity coordinates are encoded as unsigned ten-bit fixed point.
                     string XY(int component)
@@ -42,7 +43,7 @@ public sealed partial class HardwareDetails
                 }
                 else
                 {
-                    foreach (var (label, value) in CtaFields(data)) Add("display", name + " · " + label, value);
+                    foreach (var (label, value) in CtaFields(data)) Add("display", name + " · " + label, ValueFormatter.Said(value, loc.Culture));
                 }
             }
         }, scope);

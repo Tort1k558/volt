@@ -283,7 +283,7 @@ public sealed class OverviewViewModel : PageViewModel
             ColorIndex = 2,
             TitleKey = "overview.ram",
             Name = ValueFormatter.Bytes(snapshot.RamTotalBytes, Loc.Instance.Localizer.Culture) +
-                   (snapshot.RamModules.FirstOrDefault()?.ConfiguredSpeed is > 0 and var speed ? $", {speed} MT/s" : ""),
+                   (snapshot.RamModules.FirstOrDefault()?.ConfiguredSpeed is > 0 and var speed ? Loc.Said($", {speed} MT/s") : ""),
             Glyph = "\uE964", DeviceKey = "memory", HeadlineRole = MetricRole.RamUsed,
         };
         ram.Rows.Add(new OverviewRow("overview.ram.available", MetricRole.RamAvailable, "memory"));

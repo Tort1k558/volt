@@ -10,7 +10,7 @@ public sealed class StutterRow(StutterFinding finding, SessionEvent? ev) : Spoke
 {
     public SessionEvent? Event => ev;
     public string Time => ValueFormatter.Duration((long)finding.OffsetMs);
-    public string Length => $"{finding.FrameMs:0} ms";
+    public string Length => Loc.Said($"{finding.FrameMs:0} ms");
     public string Cause => Loc.T("stut.cause." + finding.Cause);
     public string Evidence => StutterPanel.EvidenceText(finding);
     public string BrushKey => StutterPanel.Brush(finding.Cause);

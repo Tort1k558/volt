@@ -270,7 +270,7 @@ public sealed class TrayService : IDisposable
             // What simply stays so is told once and not every ten minutes.
             if (_policy.Lasts(key, run >= Math.Max(1, a.Seconds * 1000 / Math.Max(1, _services.Hub.PeriodMs)), DateTime.UtcNow, TimeSpan.Zero))
                 Show(new(key, Infrastructure.Loc.F(a.Above ? "alert.custom.above" : "alert.custom.below",
-                    a.Title, v.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), a.Threshold.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), metrics[i].Unit), a.Title));
+                    Infrastructure.Loc.Said(a.Title), v.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), a.Threshold.ToString("0.#", Infrastructure.Loc.Instance.Localizer.Culture), Infrastructure.Loc.Unit(metrics[i].Unit)), a.Title));
         }
     }
 

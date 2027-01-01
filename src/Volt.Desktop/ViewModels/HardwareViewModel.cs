@@ -97,11 +97,11 @@ public sealed partial class SystemViewModel
         InfoSection S(string key, string title, string glyph) { var s = new InfoSection(Loc.T(title), glyph, key); s.Add(Loc.T("system.model"), "Example"); return s; }
         var summary = new InfoSection(Loc.T("system.summary"), "\uE7F8", "summary");
         summary.Link("cpu", Loc.T("system.cpu"), "Example CPU 8-Core");
-        summary.Link("ram", Loc.T("system.ram"), "32 GB (16 GB + 16 GB, 2133 MT/s)", "ram");
-        summary.Link("gpu", Loc.T("system.gpu"), "Example RTX, 12 GB", "gpu:Example RTX");
-        summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:0");
-        summary.Link("storage", Loc.T("system.disk"), "Example SSD, 1 TB NVMe SSD", "disk:1");
-        summary.Link("display", Loc.T("system.display.model"), "Example 27, 2560×1440, 60 Hz", "display:0");
+        summary.Link("ram", Loc.T("system.ram"), Loc.Said("32 GB (16 GB + 16 GB, 2133 MT/s)"), "ram");
+        summary.Link("gpu", Loc.T("system.gpu"), Loc.Said("Example RTX, 12 GB"), "gpu:Example RTX");
+        summary.Link("storage", Loc.T("system.disk"), Loc.Said("Example SSD, 1 TB NVMe SSD"), "disk:0");
+        summary.Link("storage", Loc.T("system.disk"), Loc.Said("Example SSD, 1 TB NVMe SSD"), "disk:1");
+        summary.Link("display", Loc.T("system.display.model"), Loc.Said("Example 27, 2560×1440, 60 Hz"), "display:0");
         List<ExtendedInventory.BatteryInfo> battery = [new("Example battery", 57_000, 41_600, 412, 63)];
         summary.Link("battery", Loc.T("system.battery"), BatterySection.Capacity(battery[0]), "battery");
         Forget();
@@ -302,15 +302,15 @@ public sealed partial class SystemViewModel
             {
                 "Audio" => "audio", "USB controller" => "usb", "Storage controller" => "storage", _ => null
             };
-            if (section != null) map[section].Add(loc["hw.adapter"], $"{device.Name} {device.Detail}");
+            if (section != null) map[section].Add(loc["hw.adapter"], $"{device.Name} {Loc.Said(device.Detail)}");
         }
         foreach (var f in data.Facts) map[f.Section].Add(f.Label, f.Value, "hw.detail");
         if (map["network"].Rows.Count == 0)
-            foreach (var d in devices.Where(d => d.Category == "Network")) map["network"].Add(d.Name, d.Detail);
+            foreach (var d in devices.Where(d => d.Category == "Network")) map["network"].Add(d.Name, Loc.Said(d.Detail));
 
         var ram = map["ram"];
         foreach (var m in data.Slots)
-            ram.Slots.Add(new(m.Name, ValueFormatter.Bytes(m.Bytes, loc.Culture) + (m.Speed > 0 ? $" · {m.Speed} MT/s" : ""), true));
+            ram.Slots.Add(new(m.Name, ValueFormatter.Bytes(m.Bytes, loc.Culture) + (m.Speed > 0 ? Loc.Said($" · {m.Speed} MT/s") : ""), true));
         if (data.SlotCount <= 32)
             for (int i = data.Slots.Count; i < data.SlotCount; i++) ram.Slots.Add(new(loc["hw.slot"], loc["hw.free"], false));
 
@@ -331,7 +331,7 @@ public sealed partial class SystemViewModel
         if (Main.SensorsReady)
             foreach (var (module, name, ns) in Services.Lhm.MemoryTimings)
             {
-                ram.Add($"{module} · {name}", $"{ns.ToString("0.###", loc.Culture)} ns", "hw.spdTitle");
+                ram.Add($"{module} · {name}", $"{ns.ToString("0.###", loc.Culture)}{Loc.Unit(" ns")}", "hw.spdTitle");
                 foundSpd = true;
             }
         ram.Add("SPD", loc[foundSpd ? "hw.spdHint" : Services.KernelDriverAvailable || Volt.Desktop.Services.AppServices.Arm ? "hw.spdNone" : "hw.spdOff"], "hw.spdTitle");

@@ -139,7 +139,7 @@ public sealed class SearchViewModel : ObservableObject
                 string name = SensorNames.Of(m, owner?.Kind ?? Volt.Core.Model.DeviceKind.Other);
                 if (name != m.Name) device += " · " + m.Name;
                 string kind = Loc.T("metric.kind." + m.Kind);
-                list.Add(new SearchItem($"{name}{(m.Unit.Length > 0 ? $", {m.Unit}" : "")}", kind.Length > 0 ? $"{device} · {kind}" : device, "\uE9D9", sensor, () =>
+                list.Add(new SearchItem($"{name}{(m.Unit.Length > 0 ? $", {Loc.Unit(m.Unit)}" : "")}", kind.Length > 0 ? $"{device} · {kind}" : device, "\uE9D9", sensor, () =>
                 {
                     _main.Navigate(_main.Sensors);
                     _main.Sensors.FocusDevice(m.DeviceKey, name);
