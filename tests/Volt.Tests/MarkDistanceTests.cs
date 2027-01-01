@@ -25,14 +25,17 @@ public class MarkDistanceTests(Xunit.Abstractions.ITestOutputHelper output)
             double formatted = clock.Elapsed.TotalSeconds;
             List<long> places = [];
             var r = RealCapacity.Run(drive.Root, between: marks => places.AddRange(marks.Select(m => m.Place)));
-            output.WriteLine($"MARKS {system} {cluster}: formatted in {formatted:0.0} s, checked in {clock.Elapsed.TotalSeconds - formatted:0.0} s, {places.Count} marks");
+            output.WriteLine($"MARKS {system} {cluster}: formatted in {formatted:0.0} s, checked in {clock.Elapsed.TotalSeconds - formatted:0.0} s, {places.Count} marks, {places.SkipLast(1).Count(p => p < 200L << 20)} in the first 200 MB at {string.Join(" ", places.TakeWhile(p => p < 200L << 20).Select(p => $"{p / 1048576.0:0.##}"))}");
             string which = $"{system} {cluster}";
             Assert.True(r.Verdict == "ok", $"{which}: {r.Verdict}");
-            long step = places[1] - places[0];
+            // In the seconds after formatting Windows lays files of its own in front and pushes the first marks aside. What counts is that the
+            // others hit each other, so they are measured by where most of them stand and not by the first one.
+            long step = places.Zip(places.Skip(1), (a, b) => b - a).GroupBy(g => g).MaxBy(g => g.Count())!.Key;
             Assert.True(step > 0 && (step & (step - 1)) == 0, $"{which}: {step} bytes from mark to mark");
             // Clusters that are in use already push some of them aside. By less than half a mark they still hit each other. The last one
             // stands at the end, wherever that is.
-            int aside = places.SkipLast(1).Count(p => ((p - places[0] + step / 2) % step - step / 2) is var off && Math.Abs(off) > RealCapacity.Mark / 2);
+            long usual = places.GroupBy(p => p % step).MaxBy(g => g.Count())!.Key;
+            int aside = places.SkipLast(1).Count(p => Math.Abs((p - usual + step / 2) % step - step / 2) > RealCapacity.Mark / 2);
             Assert.True(aside <= places.Count / 20, $"{which}: {aside} of {places.Count} aside");
             Assert.True(places.Count > 8, which);
             Assert.True(places[^1] > 4500L << 20, which);
