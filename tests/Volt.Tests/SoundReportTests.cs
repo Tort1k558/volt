@@ -59,7 +59,52 @@ public class SoundReportTests
         Assert.Equal("arrives", SoundReport.Judge(With(false, "Discord")).Key); // played elsewhere
     }
 
+    /// <summary>"How do I get rid of monitor audio devices" (superuser.com/questions/1478390): a new monitor becomes the output by itself.</summary>
+    [Fact]
+    public void A_monitor_that_has_taken_over_is_named_with_the_way_back()
+    {
+        var monitor = Out("LG", main: true, level: 0.3) with { Display = true };
+        Assert.Equal(new SoundVerdict("monitor", "", "Speakers", "LG"), SoundReport.Judge(new(true, [monitor, Out("Speakers"), Out("Cable", made: true), Out("TV") with { Display = true }], [])));
+        Assert.Equal("arrives", Key([monitor])); // there is nothing else to choose
+        Assert.Equal("arrives", Key([Out("Speakers", main: true, level: 0.3), Out("LG") with { Display = true }]));
+    }
+
+    [Fact]
+    public void Outputs_that_Windows_hides_are_told()
+    {
+        SoundState With(params SoundOutput[] o) => new(true, o, []) { SwitchedOff = ["Headphones"], Unplugged = ["Jack"] };
+        Assert.Equal(new SoundVerdict("off", "", "Headphones"), SoundReport.Judge(With()));
+        Assert.Equal(new SoundVerdict("unplugged", "", "Jack"), SoundReport.Judge(With() with { SwitchedOff = [] }));
+        Assert.Equal("Headphones", SoundReport.Judge(With(Out("a", main: true, level: 0.3))).SwitchedOff);
+        Assert.Equal("", SoundReport.Judge(With(Out("a", main: true, muted: true))).SwitchedOff); // the reason is another one
+    }
+
+    [Fact]
+    public void A_program_that_has_the_output_for_itself_alone_is_named()
+    {
+        SoundState With(bool taken, params SoundStream[] s) => new(true, [Out("a", main: true)], s) { Taken = taken };
+        Assert.Equal(new SoundVerdict("exclusive", "player", "", "a"), SoundReport.Judge(With(true, new SoundStream("player", "a", 1, false, 0))));
+        Assert.Equal("exclusive", SoundReport.Judge(With(true)).Key); // Windows does not always tell who it is
+        Assert.Equal("silent", SoundReport.Judge(With(false)).Key);
+        // Its own sound does arrive; the one that is missed is that of all others.
+        Assert.Equal("exclusive", SoundReport.Judge(new SoundState(true, [Out("a", main: true, level: 0.3)], []) { Taken = true }).Key);
+    }
+
+    /// <summary>Measured with a virtual cable that has two entrances: both meters move, and the second one is refused as "in use".</summary>
+    [Fact]
+    public void Two_outputs_of_one_device_are_told_apart_by_the_program()
+    {
+        var s = new SoundState(true, [Out("Speakers", main: true, made: true, level: 0.25), Out("Cable In", made: true, level: 0.25)], [new("player", "Cable In", 1, false, 0.25)]) { Taken = true };
+        Assert.Equal(new SoundVerdict("elsewhere", "player", "Cable In", "Speakers"), SoundReport.Judge(s));
+        // A mixer that passes the sound on to the speakers is no case of this.
+        Assert.Equal("arrives", Key([Out("Mixer", main: true, made: true, level: 0.2), Out("Speakers", level: 0.2)], new("browser", "Mixer", 1, false, 0.2), new("mixer", "Speakers", 1, false, 0.2)));
+    }
+
     [Theory]
+    [InlineData("off")]
+    [InlineData("unplugged")]
+    [InlineData("exclusive")]
+    [InlineData("monitor")]
     [InlineData("service")]
     [InlineData("none")]
     [InlineData("muted")]

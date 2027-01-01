@@ -462,6 +462,14 @@ if (!reportOnly)
                             said.Add(await Press("list, yes", Row()));
                             File.WriteAllLines(Path.Combine(snapshotDir, "delete.txt"), said);
                         }
+                        // "--snapshot-sleep": the answer about sleep for a made-up laptop, with "--snapshot-real" that of this PC; "--snapshot-monitor": sound that went to a made-up monitor.
+                        if (p == "overview" && e.Args.Contains("--snapshot-sleep"))
+                        {
+                            await Task.Delay(1500);
+                            if (e.Args.Contains("--snapshot-real")) await _main.Trouble.SleepAsync();
+                            else _main.Trouble.ShowSleep(new() { AfterMinutes = 15, KeptBy = [], LossPerHour = 4.1, WakerKind = "timer", WakerName = @"Microsoft\Windows\UpdateOrchestrator\Reboot", WakerTimes = 5, WakerLastUtc = DateTime.UtcNow.AddHours(-9), LastWakeUtc = DateTime.UtcNow.AddHours(-2) });
+                        }
+                        if (p == "overview" && e.Args.Contains("--snapshot-monitor")) { await Task.Delay(1500); _main.Trouble.ShowSound(new("monitor", Output: "Speakers (Example Audio)", Default: "Example 27Q (HDMI)") { SwitchedOff = "Headphones (Example Audio)" }); }
                         // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
                         if (p == "overview" && e.Args.Contains("--snapshot-trouble")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("game", "")); await Task.Delay(1500); }
                         // "--snapshot-many": sixty recordings of four games.

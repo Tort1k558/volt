@@ -19,7 +19,8 @@ public static class StayAwake
         bool counts = false;
         foreach (string line in output.Split('\n').Select(l => l.Trim()))
         {
-            if (line.EndsWith(':') && !line.Contains(' ')) { counts = line is "DISPLAY:" or "SYSTEM:" or "AWAYMODE:"; continue; }
+            // French writes "DISPLAY :", with a space that is mostly one of a kind of its own.
+            if (line.EndsWith(':') && line[..^1].TrimEnd() is { Length: > 0 } section && !section.Any(char.IsWhiteSpace)) { counts = section is "DISPLAY" or "SYSTEM" or "AWAYMODE"; continue; }
             if (!counts || line.Length < 3 || line[0] != '[' || line.IndexOf(']') is not (> 0 and var end)) continue;
             string name = line[(end + 1)..].Trim(), extra = "";
             if (name.EndsWith(')') && name.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var open) (name, extra) = (name[..open], name[(open + 2)..^1]);

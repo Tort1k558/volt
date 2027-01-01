@@ -8,6 +8,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 - Drivers explains every device that does not work: what it is, what the code means, what to do and where its driver is, without internet.
 - Laptops: how much the battery loses in sleep, how long a charge really lasts, and that a charge that stops early is mostly a limit set on purpose.
+- Home, "Start or sleep" says why the PC does not sleep, wakes up, goes off while asleep or loses charge. In French Windows Volt now sees what keeps the PC awake.
+- "No sound" recognises outputs that are switched off or unplugged, a program that keeps the output to itself, and a monitor that has taken over.
 
 ### Changed
 - Driver offers say whether they are newer or older than yours. Volt asks when no restore point can be created.

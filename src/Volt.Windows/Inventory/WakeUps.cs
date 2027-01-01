@@ -7,7 +7,12 @@ namespace Volt.Windows.Inventory;
 
 /// <param name="Device">What woke the PC as Windows names it, "" when it does not say.</param>
 /// <param name="Timer">The task or program that had set an alarm, "" when it was none.</param>
-public sealed record WakeUp(DateTime SleptUtc, DateTime WokeUtc, string Device, string Timer);
+public sealed record WakeUp(DateTime SleptUtc, DateTime WokeUtc, string Device, string Timer)
+{
+    /// <summary>2 to 4 = sleep, 5 = hibernation, 6 = shutdown: with Fast Startup that is written down like a sleep; 0 = unknown.</summary>
+    public int Target { get; init; }
+    public bool FromSleep => Target != 6;
+}
 
 /// <param name="Kind">timer, network or device.</param>
 public sealed record Waker(string Kind, string Name, int Times, DateTime LastUtc);
@@ -35,7 +40,7 @@ public static partial class WakeUps
     {
         var data = XElement.Parse(xml).Descendants().Where(x => x.Name.LocalName == "Data" && x.Attribute("Name") is not null).GroupBy(x => x.Attribute("Name")!.Value).ToDictionary(g => g.Key, g => g.First().Value.Trim());
         if (!Time("SleepTime", out var slept) || !Time("WakeTime", out var woke)) return null;
-        return new(slept, woke, data.GetValueOrDefault("WakeSourceText", ""), TimerOf(data.GetValueOrDefault("WakeTimerOwner", ""), data.GetValueOrDefault("WakeTimerContext", "")));
+        return new(slept, woke, data.GetValueOrDefault("WakeSourceText", ""), TimerOf(data.GetValueOrDefault("WakeTimerOwner", ""), data.GetValueOrDefault("WakeTimerContext", ""))) { Target = int.TryParse(data.GetValueOrDefault("TargetState"), out int state) ? state : 0 };
         bool Time(string name, out DateTime utc) => DateTime.TryParse(data.GetValueOrDefault(name), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out utc);
     }
 
@@ -50,7 +55,7 @@ public static partial class WakeUps
 
     /// <summary>The one that does it most often; null when nobody does it often enough to be more than chance.</summary>
     internal static Waker? Judge(IEnumerable<WakeUp> all) =>
-        all.Select(w => (Wake: w, Kind: w.Timer.Length > 0 ? "timer" : w.Device.Length == 0 ? "" : Card().IsMatch(w.Device) ? "network" : w.WokeUtc - w.SleptUtc < AtOnce ? "device" : ""))
+        all.Select(w => (Wake: w, Kind: w.Timer.Length > 0 ? "timer" : w.Device.Length == 0 ? "" : Card().IsMatch(w.Device) ? "network" : w.FromSleep && w.WokeUtc - w.SleptUtc < AtOnce ? "device" : ""))
             .Where(w => w.Kind.Length > 0).GroupBy(w => w.Kind)
             .Select(g => new Waker(g.Key, string.Join(", ", g.GroupBy(w => g.Key == "timer" ? w.Wake.Timer : w.Wake.Device).OrderByDescending(n => n.Count()).Take(2).Select(n => n.Key)), g.Count(), g.Max(w => w.Wake.WokeUtc)))
             .Where(w => w.Times >= Often).MaxBy(w => w.Times);

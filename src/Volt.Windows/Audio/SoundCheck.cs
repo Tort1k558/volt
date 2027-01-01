@@ -15,11 +15,15 @@ public static partial class SoundCheck
         var all = (IDevices)new DeviceEnumerator();
         string main = all.GetDefaultAudioEndpoint(0, 0, out var d) == 0 && d.GetId(out string id) == 0 ? id : "";
         if (all.EnumAudioEndpoints(0, 1, out var list) != 0 || list.GetCount(out int count) != 0) return new(true, [], []) { Broken = Broken() };
+        IDevice? usual = null;
+        var displays = new HashSet<string>();
         for (int i = 0; i < count; i++)
         {
             if (list.Item(i, out var device) != 0 || device.GetId(out string own) != 0 || Open<IVolume>(device) is not { } volume || Open<IMeter>(device) is not { } meter) continue;
             volume.GetMasterVolumeLevelScalar(out float level);
             volume.GetMute(out bool muted);
+            if (own == main) usual = device;
+            if (FormOf(device) == 9) displays.Add(own);
             // Virtual outputs hang on no bus: their "enumerator" is ROOT or SWD.
             string bus = Text(device, 24);
             outputs.Add((own, Text(device, 14), own == main, bus is "ROOT" or "SWD", level, muted, meter, bus.StartsWith("BTH", StringComparison.OrdinalIgnoreCase), bus.StartsWith("USB", StringComparison.OrdinalIgnoreCase)));
@@ -41,8 +45,45 @@ public static partial class SoundCheck
             for (int i = 0; i < loud.Length; i++) if (outputs[i].Meter.GetPeakValue(out float v) == 0) loud[i] = Math.Max(loud[i], v);
             for (int i = 0; i < sent.Length; i++) if (streams[i].Meter.GetPeakValue(out float v) == 0) sent[i] = Math.Max(sent[i], v);
         }
-        return new(true, outputs.Select((o, i) => new SoundOutput(o.Id, o.Name, o.Default, o.Virtual, o.Volume, o.Muted, loud[i]) { Bluetooth = o.Bluetooth, Usb = o.Usb }).ToList(),
-            streams.Select((s, i) => new SoundStream(s.Program, s.Output, s.Volume, s.Muted, sent[i])).ToList()) { Broken = Broken(), HeadsetUser = HeadsetUser(all) };
+        return new(true, outputs.Select((o, i) => new SoundOutput(o.Id, o.Name, o.Default, o.Virtual, o.Volume, o.Muted, loud[i]) { Bluetooth = o.Bluetooth, Usb = o.Usb, Display = displays.Contains(o.Id) }).ToList(),
+            streams.Select((s, i) => new SoundStream(s.Program, s.Output, s.Volume, s.Muted, sent[i])).ToList()) 
+        {
+            Broken = Broken(), HeadsetUser = HeadsetUser(all), SwitchedOff = Missing(all, 2), Unplugged = Missing(all, 8),
+            // Also while it is loud: that is the one program, and all others are silent. Never Bluetooth: opening it would switch the headphones on.
+            Taken = usual is not null && !outputs.Any(o => o.Default && o.Bluetooth) && IsTaken(usual),
+        };
+    }
+
+    /// <summary>Names of speakers, headphones and headsets in a state: 2 = switched off, 8 = nothing plugged in. Line, digital and monitor outputs are off on many PCs, and nobody misses them.</summary>
+    private static List<string> Missing(IDevices all, int state)
+    {
+        var found = new List<string>();
+        if (all.EnumAudioEndpoints(0, state, out var list) != 0 || list.GetCount(out int count) != 0) return found;
+        for (int i = 0; i < count; i++) if (list.Item(i, out var device) == 0 && FormOf(device) is (1 or 3 or 5) && Text(device, 14) is { Length: > 0 } name) found.Add(name);
+        return found;
+    }
+
+    /// <summary>Asks for the output the way every program does, without playing anything. Refused as "in use" means that a program has it for itself alone.</summary>
+    private static bool IsTaken(IDevice device)
+    {
+        if (Open<IClient>(device) is not { } client) return false;
+        try
+        {
+            if (client.GetMixFormat(out IntPtr format) is var error && error != 0) return Reason(error) == "busy";
+            try { return Reason(client.Initialize(0, 0, 1_000_000, 0, format, IntPtr.Zero)) == "busy"; }
+            finally { Marshal.FreeCoTaskMem(format); }
+        }
+        finally { Marshal.FinalReleaseComObject(client); }
+    }
+
+    /// <summary>1 = speakers, 3 = headphones, 4 = microphone, 5 = headset, 6 = handset, 9 = monitor; 0 when unknown.</summary>
+    private static int FormOf(IDevice device)
+    {
+        if (device.OpenPropertyStore(0, out var store) != 0) return 0;
+        var key = new PropertyKey { Format = new("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), Number = 0 };
+        if (store.GetValue(ref key, out var value) != 0) return 0;
+        try { return value.Kind == 19 ? (int)value.Pointer : 0; }
+        finally { PropVariantClear(ref value); }
     }
 
     /// <summary>Sound devices with an error. One that the user has switched off (22) or that is not plugged in (45) has none.</summary>

@@ -98,14 +98,7 @@ public static partial class SoundCheck
     }
 
     /// <summary>A microphone, a headset or a handset. "Stereo mix" and line inputs are switched off on most PCs, and nobody misses them.</summary>
-    private static bool IsMicrophone(IDevice device)
-    {
-        if (device.OpenPropertyStore(0, out var store) != 0) return false;
-        var key = new PropertyKey { Format = new("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), Number = 0 };
-        if (store.GetValue(ref key, out var value) != 0) return false;
-        try { return value.Kind == 19 && (int)value.Pointer is 4 or 5 or 6; }
-        finally { PropVariantClear(ref value); }
-    }
+    private static bool IsMicrophone(IDevice device) => FormOf(device) is 4 or 5 or 6;
 
     /// <summary>One opened microphone.</summary>
     private sealed unsafe class Ear : IDisposable
