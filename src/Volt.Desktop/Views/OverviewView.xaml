@@ -86,11 +86,11 @@
                                                     <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="SemiBold" Foreground="{Binding BrushKey, Converter={StaticResource ResourceBrush}}"/>
                                                     <TextBlock Text="{Binding Name}" Style="{StaticResource Muted}" FontSize="12"/>
                                                 </StackPanel>
-                                </WrapPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
+                                </WrapPanel>
                                 <Expander IsExpanded="{Binding MoreOpen}" Expanded="OnMore" Margin="0,10,0,0" AutomationProperties.Name="{Binding Answer.MoreTitle}" Visibility="{Binding Answer.HasMore, Converter={StaticResource Visible}}">
                                     <Expander.Template>
                                         <!-- A line and no card of its own: whoever has his answer need not see that there is more. -->
