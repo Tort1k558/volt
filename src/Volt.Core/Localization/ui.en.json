@@ -1494,7 +1494,7 @@
   "inv.step.drv.tools": "Remove overclocking and monitoring tools for a while",
   "inv.step.drv.tools.why": "Their drivers work directly with hardware. Uninstall them in Windows settings; you can install them again later.",
   "inv.step.drv.dumps": "Keep the next minidump",
-  "inv.step.drv.dumps.why": "Do not clean C:\\Windows\\Minidump with other cleaners and keep the page file on the system drive. After the next crash Volt will name the driver.",
+  "inv.step.drv.dumps.why": "Do not clean C:\\Windows\\Minidump with other cleaners and keep the page file on the system drive. After the next crash Volt can often name the driver.",
   "inv.step.drv.update": "Update drivers",
   "inv.step.drv.update.why": "Start with the driver named by the dumps, then chipset, network and graphics.",
   "inv.step.disk.health": "Check drive health and run a self-test",
