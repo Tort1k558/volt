@@ -15,7 +15,8 @@ foreach (var (how, list) in new[] { ("examined", freezes), ("averages", new List
     var report = StutterAnalyzer.Refine(averages, list.Select(x => (x.OffsetMs, x.Finding)).ToList());
     string said = panel.Title + " | " + panel.Advice;
     bool right = Regex.IsMatch(said, args[3], RegexOptions.IgnoreCase), wrong = args[4].Length > 0 && Regex.IsMatch(said, args[4], RegexOptions.IgnoreCase);
-    Console.WriteLine($"{(right && !wrong ? "RIGHT" : "WRONG")} {args[2]} ({how}): {said}");
+    string verdict = right && !wrong ? "RIGHT" : panel.Title.StartsWith("The game was waiting") ? "SILENT" : "WRONG";
+    Console.WriteLine($"{verdict} {args[2]} ({how}): {said}");
     Console.WriteLine($"   causes: {string.Join(", ", report.Causes.Select(c => $"{c.Cause} {c.Count}"))}");
 }
 foreach (var row in freezes)

@@ -39,12 +39,13 @@ public static class FreezeExplainer
             string last = g.Path[^1];
             (string Key, string Who) verdict = g.Kind switch
             {
-                ChainKind.Cpu => (Own(last) ? "self" : "other", last),
+                // A thread nobody knows is no other program: it may have been one of the game that has ended since.
+                ChainKind.Cpu => (Own(last) ? "self" : last.Length == 0 ? "unknown" : "other", last),
                 ChainKind.Disk when WaitChain.PageFile(g.Detail) => ("paging", ""),
-                ChainKind.Disk => (Own(last) ? "disk" : "diskOther", last),
+                ChainKind.Disk => (Own(last) ? "disk" : last.Length == 0 ? "unknown" : "diskOther", last),
                 ChainKind.DiskBusy => Own(g.Detail) ? ("disk", last) : ("diskBusy", g.Detail),
                 // More threads than processors, and all of them of the same program: it stands in its own way.
-                ChainKind.Queue => Own(g.Detail) ? ("self", last) : ("queue", g.Detail),
+                ChainKind.Queue => Own(g.Detail) ? ("self", program) : ("queue", g.Detail),
                 ChainKind.Device => ("device", last), ChainKind.Idle => ("idle", last), _ => ("unknown", last),
             };
             return (g.Kind, g.Detail, g.Path, g.Ms, verdict.Key, verdict.Who);

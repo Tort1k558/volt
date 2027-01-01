@@ -96,7 +96,7 @@ while (clock.Elapsed.TotalSeconds < seconds)
                     byte[] program = File.ReadAllBytes(Environment.ProcessPath!);
                     // Programs nobody has seen yet, as after an update of the game: each is looked at before it may be opened.
                     byte[] filler = new byte[6 << 20]; new Random(k).NextBytes(filler);
-                    for (int i = 0; i < 8; i++) { string file = Path.Combine(folder, $"new-{k}-{i}.exe"); File.WriteAllBytes(file, [.. program, .. filler, .. Guid.NewGuid().ToByteArray()]); using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read); RandomAccess.Read(h, new byte[4096], 0); }
+                    for (int i = 0; i < 8; i++) { string file = Path.Combine(folder, $"new-{k}-{i}.exe"); try { File.WriteAllBytes(file, [.. program, .. filler, .. Guid.NewGuid().ToByteArray()]); using var h = File.OpenHandle(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); RandomAccess.Read(h, new byte[4096], 0); } catch (IOException) { /* held by Defender */ } catch (UnauthorizedAccessException) { } }
                     break;
                 }
             case "limit": Thread.Sleep(160); break; // what a limiter or a wait for the monitor looks like: a timer ends it

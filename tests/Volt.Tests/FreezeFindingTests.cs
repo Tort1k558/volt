@@ -49,6 +49,14 @@ public class FreezeFindingTests
         Assert.False(Say(data, parts).Blames);
     }
 
+    /// <summary>A thread of the game that lived for 200 ms was not known any more, and "another program" had no name.</summary>
+    [Fact]
+    public void A_thread_nobody_knows_is_not_another_program()
+    {
+        var f = Say(Names, new(ChainKind.Cpu, 198, 99, "", [1, 99]), new(ChainKind.Device, 8, 1, "", [1]));
+        Assert.Equal(("unknown", false), (f.Key, f.Blames));
+    }
+
     [Fact]
     public void Many_small_files_are_one_reason()
     {

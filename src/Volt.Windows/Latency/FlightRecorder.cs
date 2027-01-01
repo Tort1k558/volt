@@ -116,10 +116,14 @@ public sealed class FlightRecorder : IDisposable
         var programs = threads.Values.GroupBy(o => o.Process).ToDictionary(g => g.Key, g => g.First().Name);
         using var source = new ETWTraceEventSource(file);
         var kernel = source.Kernel;
+        // A thread that began and ended since the last look is known only from its own events.
+        void Belongs(int thread, int process) { if (thread > 0 && process > 0 && !threads.ContainsKey(thread) && programs.TryGetValue(process, out string? name)) threads[thread] = new(process, name); }
         void Seen(double t) { if (double.IsNaN(first)) first = t; data.End = Math.Max(data.End, t); }
         kernel.ThreadCSwitch += e =>
         {
             Seen(e.TimeStampRelativeMSec);
+            Belongs(e.NewThreadID, e.NewProcessID);
+            Belongs(e.OldThreadID, e.OldProcessID);
             // Thread states: 4 terminated, 5 waiting. Wait reason 13 = WrUserRequest: the wait inside GetMessage.
             data.Switches.Add(new(e.TimeStampRelativeMSec, e.ProcessorNumber, e.OldThreadID, e.NewThreadID, (int)e.OldThreadState is 4 or 5, (int)e.OldThreadWaitReason == 13));
         };
@@ -129,7 +133,8 @@ public sealed class FlightRecorder : IDisposable
             data.Disk.Add(new(e.TimeStampRelativeMSec - e.ElapsedTimeMSec, e.TimeStampRelativeMSec, e.ThreadID, e.FileName ?? "", e.TransferSize, write, e.DiskNumber));
         kernel.DiskIORead += e => Disk(e, false);
         kernel.DiskIOWrite += e => Disk(e, true);
-        kernel.ThreadStart += e => { if (!threads.ContainsKey(e.ThreadID)) threads[e.ThreadID] = new(e.ProcessID, programs.GetValueOrDefault(e.ProcessID, "")); };
+        kernel.ThreadStart += e => Belongs(e.ThreadID, e.ProcessID);
+        kernel.ThreadStop += e => Belongs(e.ThreadID, e.ProcessID);
         source.AllEvents += e =>
         {
             // DXGI Present start = 42, multi-plane present = 55; Direct3D 9 present = 1.

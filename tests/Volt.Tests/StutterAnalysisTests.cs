@@ -85,6 +85,33 @@ public class StutterAnalysisTests
         Assert.All(StutterAnalyzer.Analyze(Frames(Irregular, 0.9, 0.1), Busy(20), null).Stutters, s => Assert.Equal(StutterCause.Wait, s.Cause));
     }
 
+    /// <summary>Measured: the game computed for the whole frame on one processor, and svchost.exe used another one.</summary>
+    [Theory]
+    [InlineData(29, StutterCause.Game)] // two of four processors were free
+    [InlineData(72, StutterCause.Background)] // none was
+    public void Who_used_a_free_processor_is_not_to_blame(double others, StutterCause expected)
+    {
+        var activity = Activity(t => Covers(t, Irregular), a => a with { GameThread = 100, GameCpu = 25, OtherCpu = others, TopName = "svchost.exe", TopCpu = others });
+        Assert.All(StutterAnalyzer.Analyze(Frames(Irregular, 0.95, 0.1), activity, null).Stutters, s => Assert.Equal(expected, s.Cause));
+    }
+
+    /// <summary>Games start a thread for one piece of work; it was in no list and the game seemed to wait.</summary>
+    [Fact]
+    public void A_thread_that_has_ended_is_counted()
+    {
+        using var sampler = new ActivitySampler(() => Environment.ProcessId);
+        double best = 0;
+        for (int attempt = 0; attempt < 5 && best < 30; attempt++)
+        {
+            sampler.Sample();
+            var worker = new Thread(() => { var s = System.Diagnostics.Stopwatch.StartNew(); while (s.ElapsedMilliseconds < 300) { } });
+            worker.Start();
+            worker.Join();
+            best = Math.Max(best, sampler.Sample()?.GameThread ?? 0);
+        }
+        Assert.True(best > 30, $"busiest thread {best}");
+    }
+
     [Fact]
     public void Waiting_and_missing_measurements_are_not_blamed_on_anything()
     {

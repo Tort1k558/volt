@@ -68,9 +68,11 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
 
     private static System.Globalization.CultureInfo Culture => Loc.Instance.Localizer.Culture;
     private int Total => report.Stutters.Count;
-    private StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause is not (StutterCause.Unknown or StutterCause.Wait)) ?? report.Causes.FirstOrDefault();
     /// <summary>A cause leads when it explains at least 40 % of the stutters; three stutters say too little.</summary>
-    private bool Clear => Main is { } m && m.Cause != StutterCause.Unknown && Total >= 4 && m.Count >= Total * 0.4;
+    private bool Leads(StutterCauseShare c) => c.Cause != StutterCause.Unknown && Total >= 4 && c.Count >= Total * 0.4;
+    // A named cause comes before "the game was waiting", but one that explains a single stutter must not hide that the other seven are alike.
+    private StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause != StutterCause.Wait && Leads(c)) ?? report.Causes.FirstOrDefault(Leads);
+    private bool Clear => Main is not null;
 
     public bool HasStutters => Total > 0;
     public string Title => Culprit is { } c ? Loc.F("stut.culprit", FreezeReport.Friendly(c.Culprit), _caught[0].Count(), freezes.Count)
