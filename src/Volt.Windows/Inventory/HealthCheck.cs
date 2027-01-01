@@ -88,9 +88,9 @@ public static class HealthCheck
     /// with everything else when one of them hung.
     /// </summary>
     /// <param name="read">Asks the drives themselves.</param>
-    internal static List<Step> DriveSteps(Func<List<DiskDetail>> read, TimeSpan? wait = null)
+    internal static List<Step> DriveSteps(Func<IReadOnlyList<DiskDetail>> read, TimeSpan? wait = null)
     {
-        var listed = new TaskCompletionSource<List<DiskDetail>?>();
+        var listed = new TaskCompletionSource<IReadOnlyList<DiskDetail>?>();
         return
         [
             new("space", "storage", items =>
@@ -101,7 +101,7 @@ public static class HealthCheck
             }),
             new("drives", "storage", items =>
             {
-                List<DiskDetail>? disks = null;
+                IReadOnlyList<DiskDetail>? disks = null;
                 try { disks = read(); } finally { listed.TrySetResult(disks); }
                 Storage(items, disks);
                 Links(items, disks);
