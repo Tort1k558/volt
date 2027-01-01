@@ -14,7 +14,10 @@ namespace Volt.Tests;
 public class HomeStatusTests
 {
     [Fact]
-    public void Home_says_what_was_not_checked_and_shows_the_worst_first()
+    public void Home_says_what_was_not_checked_and_shows_the_worst_first() => InWindow(Test);
+
+    /// <summary>On a thread with a message loop, like the one of the window.</summary>
+    internal static void InWindow(Func<Task> test)
     {
         Exception? error = null;
         var thread = new Thread(() =>
@@ -23,7 +26,7 @@ public class HomeStatusTests
             var frame = new DispatcherFrame();
             async void Run()
             {
-                try { await Test(); }
+                try { await test(); }
                 catch (Exception e) { error = e; }
                 finally { frame.Continue = false; }
             }

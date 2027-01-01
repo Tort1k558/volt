@@ -52,12 +52,13 @@ public static partial class DiskErrors
         return best;
     }
 
-    public static List<DiskError> Read(int days) => Read(days, "EventID=7 or EventID=154");
+    /// <param name="strict">An error while reading the log is thrown: "nothing read" is not "no errors".</param>
+    public static List<DiskError> Read(int days, bool strict = false) => Read(days, "EventID=7 or EventID=154", strict);
 
     /// <summary>The drive did not answer in time and was asked again.</summary>
-    public static List<DiskError> ReadRetries(int days) => Read(days, "EventID=153");
+    public static List<DiskError> ReadRetries(int days, bool strict = false) => Read(days, "EventID=153", strict);
 
-    private static List<DiskError> Read(int days, string which)
+    private static List<DiskError> Read(int days, string which, bool strict)
     {
         var list = new List<DiskError>();
         try
@@ -67,7 +68,7 @@ public static partial class DiskErrors
             for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
                 using (e) if (e.TimeCreated is { } at) list.Add(new(at.ToUniversalTime(), e.Id, NumberOf(e)));
         }
-        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException) { /* then nothing is claimed */ }
+        catch (Exception ex) when (!strict && ex is (EventLogException or UnauthorizedAccessException)) { /* then nothing is claimed */ }
         return list;
     }
 
@@ -111,6 +112,21 @@ public static partial class DiskErrors
     internal const int ManyRetries = 5;
 
     public static List<DiskNow> Now(IEnumerable<DiskDetail> disks) => disks.Select(d => new DiskNow(d.DiskNumber, d.Model.Trim())).ToList();
+
+    /// <summary>
+    /// The drives that are connected, without asking one of them: those of the log whose device Windows lists as present. Of each model
+    /// as many as there are devices, the ones noted last, because a drive keeps its old entries under other numbers.
+    /// </summary>
+    internal static List<DiskNow> Connected(IReadOnlyList<DiskSeen> seen, IReadOnlyList<string> present) =>
+        seen.GroupBy(s => s.Number).Select(g => g.MaxBy(s => s.TimeUtc)).GroupBy(s => s.Model, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(g => g.OrderByDescending(s => s.TimeUtc).Take(present.Count(p => DiskDetails.Matches(p, g.Key)))).Select(s => new DiskNow(s.Number, s.Model)).ToList();
+
+    /// <summary>The names of the drives Windows has started, from the registry.</summary>
+    internal static List<string> Present()
+    {
+        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\disk\Enum");
+        return key is null ? [] : key.GetValueNames().Where(n => n.All(char.IsAsciiDigit)).Select(n => key.GetValue(n) as string ?? "").ToList();
+    }
 
     /// <summary>
     /// Which of the connected drives an error belongs to; null when it is none of them. Of equal ones only the identity tells, and copied

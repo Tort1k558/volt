@@ -36,9 +36,27 @@ public sealed class HealthFindings(AppServices services)
     private async Task<Result> RunAsync(bool sensors)
     {
         if (sensors) await services.LimitsAsync();
-        _others = await Task.Run(() => HealthCheck.Ask(services.SnapshotNow()));
+        var window = SynchronizationContext.Current;
+        var round = _round = await Task.Run(Checks ?? (() => HealthCheck.Ask(services.SnapshotNow())));
+        // An answer that was late takes its place when it comes, with the time of this run and without another one.
+        round.Changed += () =>
+        {
+            if (window is null) Later(round); else window.Post(_ => Later(round), null);
+        };
+        _others = round.Items;
         Publish(HeatNow(sensors), DateTime.UtcNow, sensors);
         return Last!;
+    }
+
+    /// <summary>Other checks than the real ones, for tests.</summary>
+    internal Func<HealthRound>? Checks { get; set; }
+    /// <summary>The run whose result is shown; late answers of any other are out of date.</summary>
+    private HealthRound? _round;
+    private void Later(HealthRound round)
+    {
+        if (round != _round || _others is null || Last is not { } last) return;
+        _others = round.Items;
+        Publish(HeatNow(last.Sensors), last.AtUtc, last.Sensors);
     }
 
     /// <summary>The answers of all checks without the heat; null when the result is a made-up one.</summary>

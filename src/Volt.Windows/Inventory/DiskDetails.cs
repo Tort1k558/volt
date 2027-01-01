@@ -39,6 +39,8 @@ public sealed class DiskDetail
     public DriveLink? Link { get; set; }
     /// <summary>What has become of the error counters since Volt knows the drive; null when it does not.</summary>
     public DriveTrend? Trend { get; set; }
+    /// <summary>A part of the counters is from this earlier moment, because the drive no longer tells them; null when all are of now.</summary>
+    public DateTime? ToldAt { get; set; }
 }
 
 /// <summary>
@@ -59,12 +61,13 @@ public static class DiskDetails
 
     public static List<DiskDetail> Read()
     {
-        var list = new List<DiskDetail>();
-        var smartByInstance = ReadSmart();
+        // The tables of all SATA drives come in one question, and it may be answered while the drives are asked for the rest.
+        var tables = Task.Factory.StartNew(ReadSmart, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         var ids = DeviceIds();
         using var searcher = new ManagementObjectSearcher(Storage, "SELECT * FROM MSFT_PhysicalDisk");
         using var disks = searcher.Get();
-        foreach (ManagementObject disk in disks)
+        // Side by side: three sleeping hard disks need the time of one to wake up.
+        var list = SideBySide(disks.Cast<ManagementObject>().ToList(), disk =>
         {
             using (disk)
             {
@@ -122,13 +125,53 @@ public static class DiskDetails
 
                 try { d.Link = DriveLinks.Read(d, ids.GetValueOrDefault(d.DiskNumber)); } catch (Exception) { /* then it stays unknown */ }
 
-                list.Add(d);
+                return d;
             }
-        }
-        AttachSmart(list, smartByInstance, ids);
+        });
+        AttachSmart(list, tables.GetAwaiter().GetResult(), ids);
         AttachVolumes(list);
+        lock (Told) Remember(list, d => ids.GetValueOrDefault(d.DiskNumber), DateTime.UtcNow, Told);
         DriveMemory.Note(list);
         return list;
+    }
+
+    /// <summary>Each on a thread of its own, the results in the order of the questions. The first error is thrown.</summary>
+    internal static List<TOut> SideBySide<TIn, TOut>(IReadOnlyList<TIn> all, Func<TIn, TOut> ask) =>
+        [.. Task.WhenAll(all.Select(one => Task.Factory.StartNew(() => ask(one), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))).GetAwaiter().GetResult()];
+
+    /// <summary>What each drive has told last, as long as Volt runs. By the name Windows has for the device; it never leaves the memory.</summary>
+    private static readonly Dictionary<string, (DiskDetail Disk, DateTime At)> Told = [];
+
+    /// <summary>
+    /// Errors while reading the counters are swallowed above, because most drives lack one kind of them or the rights are missing. But what
+    /// a drive has told a while ago it can tell: when it is missing now, the drive has a fault, and its old numbers stay with their time.
+    /// </summary>
+    internal static void Remember(IReadOnlyList<DiskDetail> disks, Func<DiskDetail, string?> device, DateTime nowUtc, Dictionary<string, (DiskDetail Disk, DateTime At)> told)
+    {
+        foreach (var d in disks)
+        {
+            if (device(d) is not { Length: > 0 } id) continue;
+            if (told.TryGetValue(id, out var last) && last.Disk is var old && old.Model == d.Model)
+            {
+                bool lost = false;
+                if (old.Smart.Count > 0 && d.Smart.Count == 0) { (d.Smart, d.PredictFailure, lost) = (old.Smart, old.PredictFailure, true); }
+                if (old.Nvme is not null && d.Nvme is null) { (d.Nvme, lost) = (old.Nvme, true); }
+                if (old.ReliabilityAvailable && !d.ReliabilityAvailable)
+                {
+                    (d.ReliabilityAvailable, lost) = (true, true);
+                    (d.ReadErrorsUncorrected, d.WriteErrorsUncorrected, d.ReadErrorsTotal) = (old.ReadErrorsUncorrected, old.WriteErrorsUncorrected, old.ReadErrorsTotal);
+                }
+                if (old.Health != "unknown" && d.Health == "unknown") { (d.Health, lost) = (old.Health, true); }
+                if (lost)
+                {
+                    d.WearPercent ??= old.WearPercent;
+                    d.PowerOnHours ??= old.PowerOnHours;
+                    (d.Trend, d.ToldAt) = (old.Trend, last.At);
+                    continue;
+                }
+            }
+            told[id] = (d, nowUtc);
+        }
     }
 
     /// <summary>

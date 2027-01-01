@@ -68,6 +68,7 @@ public static class DriveMemory
         bool changed = false;
         foreach (var d in disks)
         {
+            if (d.ToldAt is not null) continue; // numbers of an earlier look
             if (!d.CountersRead || d.PowerOnHours is not { } hours || d.Model.Length == 0) continue;
             // Two equal drives could be mixed up, and then one would be accused of what the other has done.
             if (disks.Count(o => o.Model == d.Model && o.SizeBytes == d.SizeBytes) > 1) continue;

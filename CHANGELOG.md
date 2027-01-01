@@ -20,6 +20,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - The buttons of findings lead to the repair, also into the settings of Windows.
 - A check that hangs no longer stops the others.
+- All checks: a drive that stops answering, or answers with an error, keeps its warning; free space and logged drive errors are shown all the same, and a late answer is added when it comes.
 
 ## [1.0.0-beta.32] — 2026-12-31
 

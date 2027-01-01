@@ -9,7 +9,7 @@ public class BadPcTests
     private const long GB = 1L << 30;
     private static DiskDetail Disk(Action<DiskDetail>? change = null) { var d = new DiskDetail { Model = "Test drive", Health = "healthy" }; change?.Invoke(d); return d; }
     private static SmartAttribute Smart(int id, long raw, int value = 100, int threshold = 10) => new(id, "A" + id, value, value, threshold, raw);
-    private static List<HealthItem> Storage(DiskDetail d, long free = 200 * GB, long total = 500 * GB) { var items = new List<HealthItem>(); HealthCheck.Storage(items, [d], "C:", free, total); return items; }
+    private static List<HealthItem> Storage(DiskDetail d, long free = 200 * GB, long total = 500 * GB) { var items = new List<HealthItem>(); HealthCheck.Space(items, "C:", free, total); HealthCheck.Storage(items, [d]); return items; }
 
     public static TheoryData<string, HealthLevel, Action<DiskDetail>> Drives => new()
     {
