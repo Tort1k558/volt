@@ -424,7 +424,7 @@ public static partial class HealthCheck
         ? new("memory", "pagefile.off", HealthLevel.Warning) : new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok);
 
     /// <summary>A nameless device that some program once made and whose driver does not run: a leftover, nothing is missing.</summary>
-    internal static bool IsLeftover(DriverEntry d) => d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
+    public static bool IsLeftover(DriverEntry d) => d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
 
     private static string Names(IEnumerable<DriverEntry> devices)
     {

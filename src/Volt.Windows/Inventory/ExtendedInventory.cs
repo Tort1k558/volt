@@ -276,7 +276,7 @@ public static class ExtendedInventory
     /// Plugged in and neither charging nor full: the maker's program or Windows stops there to spare the battery. People take it for a
     /// fault (superuser.com/questions/276578). Null when it is not so; with two batteries one always waits for the other.
     /// </summary>
-    internal static int? HeldAt(IReadOnlyList<BatteryInfo> batteries, BatteryFlow? flow) =>
+    public static int? HeldAt(IReadOnlyList<BatteryInfo> batteries, BatteryFlow? flow) =>
         flow is { Plugged: true, Watts: > -1 and < 1 } && batteries is [{ ChargePercent: >= 50 and <= 90 and var charge }] ? charge : null;
 
     /// <summary>A fast laptop takes some seconds from its battery at every peak of work. Weak is only a charger that is still too weak a little later.</summary>
