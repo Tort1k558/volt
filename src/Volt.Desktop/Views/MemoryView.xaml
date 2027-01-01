@@ -88,6 +88,7 @@
                                 <ComboBoxItem Tag="{x:Static i:Ints.Four}" Content="4"/>
                                 <ComboBoxItem Tag="{x:Static i:Ints.Ten}" Content="10"/>
                                 <ComboBoxItem Tag="{x:Static i:Ints.Thirty}" Content="30"/>
+                                <ComboBoxItem Tag="{x:Static i:Ints.Hundred}" Content="100"/>
                             </ComboBox>
                             <Slider Minimum="0.1" Maximum="0.9" Value="{Binding MemShare}" Width="180" Margin="0,0,8,4" VerticalAlignment="Center" AutomationProperties.Name="{Binding MemShareText}"
                                     IsEnabled="{Binding MemRunning, Converter={StaticResource Not}}"/>

@@ -94,7 +94,7 @@ public sealed class PercentToWidth : IValueConverter
 /// <summary>Boxed integers for XAML item tags (x:Static).</summary>
 public static class Ints
 {
-    public static readonly object One = 1, Four = 4, Ten = 10, Thirty = 30;
+    public static readonly object One = 1, Four = 4, Ten = 10, Thirty = 30, Hundred = 100;
 }
 
 /// <summary>Visible when any bound value is true.</summary>

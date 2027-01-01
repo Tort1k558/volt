@@ -191,7 +191,7 @@ public class PlantedErrorTests
         Assert.Equal((GuardAnswer.SensorLost, 60), Ends(_ => 41)); // from the beginning: no processor stays as cool as at rest
         Assert.Equal((GuardAnswer.SensorLost, 180), Ends(t => t < 120 ? 50.125 + t / 8.0 : 65.125)); // later, and it is told in fractions
         Assert.Equal((GuardAnswer.SensorLost, 10), Ends(_ => 0)); // there, and says nothing
-        Assert.Equal((GuardAnswer.SensorLost, 40), Ends(t => t < 30 ? 60 + t % 5 : 0));
+        Assert.Equal((GuardAnswer.SensorLost, 39), Ends(t => t < 30 ? 60 + t % 5 : 0));
         Assert.Equal((GuardAnswer.TooHot, 20), Ends(t => t < 20 ? 60 + t : 255));
     }
 

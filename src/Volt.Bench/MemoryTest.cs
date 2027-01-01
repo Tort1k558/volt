@@ -14,8 +14,11 @@ public sealed class MemoryTestOptions
     public int Passes { get; init; } = 2;
     public int Threads { get; init; } = Environment.ProcessorCount;
     public bool StopOnError { get; init; }
-    /// <summary>How long the data rests before it is read again, twice in every pass.</summary>
-    public TimeSpan Hold { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// How long the data rests before it is read again, twice in every pass. Longer would leave less time for the other tests, which
+    /// load the memory: 10 GB go through all of them in eight seconds on a server.
+    /// </summary>
+    public TimeSpan Hold { get; init; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>One wrong word: which algorithm, where and which bits flipped.</summary>
