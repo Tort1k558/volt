@@ -46,6 +46,7 @@ public sealed class FreezeReport
     public static string AdviceFor(FreezeFinding f) => f.Key switch
     {
         "paging" => PagingAdvice(f.Culprit),
+        "driver" when f.Culprit.Length == 0 => Loc.T("frz.advice.driver.unknown"),
         "driver" => Loc.T("dpc.advice." + DriverDelays.KindOf(f.Culprit)),
         "self" when !f.Drivers => Loc.T("frz.advice.self.unsure"),
         _ when f.Blames && PartOfWindows(f.Culprit) is { } part => Loc.T("frz.advice.part." + part),

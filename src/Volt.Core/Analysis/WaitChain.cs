@@ -19,7 +19,8 @@ public readonly record struct ThreadOwner(int Process, string Name);
 
 /// <summary>A time in which drivers held a processor without a break, above every thread. The thread counts as running all the same.</summary>
 /// <param name="Parts">Driver and ms; "" where the driver is not known.</param>
-public sealed record DriverStretch(int Cpu, double Start, double End, IReadOnlyList<(string Name, double Ms)> Parts);
+/// <param name="Many">Not without a break: many short calls within this time, added up.</param>
+public sealed record DriverStretch(int Cpu, double Start, double End, IReadOnlyList<(string Name, double Ms)> Parts, bool Many = false);
 
 /// <summary>Everything the flight recorder kept, ordered by time (milliseconds from the start of the trace).</summary>
 public sealed class TraceData
@@ -83,7 +84,7 @@ public sealed class WaitChain
     private readonly Dictionary<int, List<int>> _readies = [];
     private readonly Dictionary<int, List<int>> _cpus = [];
     private readonly Dictionary<int, List<DiskEvent>> _disk;
-    private readonly Dictionary<int, List<DriverStretch>> _drivers;
+    private readonly Dictionary<(int Cpu, bool Many), List<DriverStretch>> _drivers;
     private (double From, double To) _asked;
     private readonly Dictionary<(int Disk, int Process), string> _busy = [];
 
@@ -103,7 +104,7 @@ public sealed class WaitChain
             Add(_cpus, s.Cpu, i);
         }
         for (int i = 0; i < data.Readies.Count; i++) Add(_readies, data.Readies[i].Woken, i);
-        _drivers = data.Drivers.GroupBy(d => d.Cpu).ToDictionary(g => g.Key, g => g.OrderBy(d => d.Start).ToList());
+        _drivers = data.Drivers.GroupBy(d => (d.Cpu, d.Many)).ToDictionary(g => g.Key, g => g.OrderBy(d => d.Start).ToList());
         _disk = data.Disk.GroupBy(d => d.Thread).ToDictionary(g => g.Key, g => g.OrderBy(d => d.End).ToList());
     }
 
@@ -176,18 +177,28 @@ public sealed class WaitChain
     private Dictionary<string, double> DriversOn(int cpu, double from, double to)
     {
         var all = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        if (to <= from || !_drivers.TryGetValue(cpu, out var list)) return all;
-        int low = 0, high = list.Count;
-        while (low < high) { int mid = (low + high) / 2; if (list[mid].End <= from) low = mid + 1; else high = mid; }
-        for (int i = low; i < list.Count && list[i].Start < to; i++)
-        {
-            var d = list[i];
-            double whole = d.Parts.Sum(p => p.Ms), inside = Math.Min(to, d.End) - Math.Max(from, d.Start);
-            if (whole <= 0 || inside <= 0) continue;
-            // Between two calls that count as one stretch there is next to nothing, so the parts are laid over all of it.
-            foreach (var (name, ms) in d.Parts) all[name] = all.GetValueOrDefault(name) + ms / whole * inside;
-        }
+        if (to <= from) return all;
+        // Apart from each other, because the ends of each kind follow in order and those of both together do not.
+        Add(false);
+        Add(true);
+        double sum = all.Values.Sum();
+        if (sum > to - from) foreach (string name in all.Keys.ToList()) all[name] *= (to - from) / sum;
         return all;
+
+        void Add(bool many)
+        {
+            if (!_drivers.TryGetValue((cpu, many), out var list)) return;
+            int low = 0, high = list.Count;
+            while (low < high) { int mid = (low + high) / 2; if (list[mid].End <= from) low = mid + 1; else high = mid; }
+            for (int i = low; i < list.Count && list[i].Start < to; i++)
+            {
+                var d = list[i];
+                double whole = d.Parts.Sum(p => p.Ms), inside = Math.Min(to, d.End) - Math.Max(from, d.Start);
+                if (whole <= 0 || inside <= 0) continue;
+                // Between two calls that count as one stretch there is next to nothing, so the parts are laid over all of it.
+                foreach (var (name, ms) in d.Parts) all[name] = all.GetValueOrDefault(name) + (many ? ms * inside / (d.End - d.Start) : ms / whole * inside);
+            }
+        }
     }
 
     /// <summary>The drive operation of this thread that ended the wait: it finished just before the thread was woken.</summary>
