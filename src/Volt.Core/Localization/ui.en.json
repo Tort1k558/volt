@@ -517,7 +517,6 @@
   "export.counts": "{0} devices, {1} metrics, {2} polls, {3} events, aggregates and coverage.",
   "export.noNetwork": "The file makes no network requests when opened.",
   "overview.access.short": "CPU temperature, power and motherboard fans need administrator rights and the PawnIO driver.",
-  "overview.sourcesCount": "Data sources: {0}, limited: {1}",
   "overview.chart.cputemp": "CPU temperature, last 5 minutes",
   "overview.chart.commit": "Memory promised to programs, % of the limit, last 5 minutes",
   "sessions.exportCsv": "Export CSV (one column per metric)",
@@ -3658,5 +3657,7 @@
   "opt.transparency.note": "Only the look changes. A gain was not measured.",
   "opt.adid.note": "There will be as much advertising as before, only less tailored to you. Nothing gets faster.",
   "opt.suggestions.note": "Windows then also says nothing about its new features.",
-  "opt.svc.diagtrack.note": "This is about privacy; nothing gets noticeably faster. The Insider program needs this service."
+  "opt.svc.diagtrack.note": "This is about privacy; nothing gets noticeably faster. The Insider program needs this service.",
+  "record.hint": "Records temperatures, load and frame rate, so that Volt can say afterwards why it stuttered or got hot. Ctrl+R",
+  "search.overlay": "Show or hide the overlay"
 }

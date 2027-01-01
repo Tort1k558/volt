@@ -102,7 +102,7 @@ public sealed class SearchViewModel : ObservableObject
         void Act(string key, string glyph, Action run) => list.Add(new SearchItem(Loc.T(key), "", glyph, action, run, Names(Loc.T(key))));
         Act(_main.IsRecording ? "record.stop" : "record.start", "\uE7C8", _main.ToggleRecording);
         if (_main.IsRecording) Act("record.marker", "\uE7C1", () => _main.AddMarker());
-        Act("overlay.toggle", "\uE8A7", _main.ToggleOverlay);
+        Act("search.overlay", "\uE8A7", _main.ToggleOverlay); // the page is called "Overlay"
         Act("panel.open", "\uE80A", () => _main.OpenPanelCommand.Execute(null));
         if (_main.Background.Running)
         {
