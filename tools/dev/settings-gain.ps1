@@ -5,21 +5,27 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This changes Windows and runs on th
 $ErrorActionPreference = 'Continue'
 $os = Get-CimInstance Win32_OperatingSystem; "== $($os.Caption) $($os.BuildNumber), $([Environment]::ProcessorCount) threads, $([Math]::Round($os.TotalVisibleMemorySize / 1MB)) GB"
 function Middle($v) { $s = @($v | Sort-Object); if ($s.Count % 2) { $s[($s.Count - 1) / 2] } else { ($s[$s.Count / 2 - 1] + $s[$s.Count / 2]) / 2 } }
-function Show($name, $unit, $with, $without) { '{0,-44} without {1,8:0.00}  with the setting {2,8:0.00} {3}  ({4:+0.0;-0.0} %)   [{5}] [{6}]' -f $name, (Middle $without), (Middle $with), $unit, (100 * ((Middle $with) / (Middle $without) - 1)), (($without | ForEach-Object { '{0:0.00}' -f $_ }) -join ' '), (($with | ForEach-Object { '{0:0.00}' -f $_ }) -join ' ') }
+function Show($name, $unit, $with, $without) { if (-not @($with).Count -or -not @($without).Count) { "${name}: not measured"; return }; '{0,-44} without {1,8:0.00}  with the setting {2,8:0.00} {3}  ({4:+0.0;-0.0} %)   [{5}] [{6}]' -f $name, (Middle $without), (Middle $with), $unit, (100 * ((Middle $with) / (Middle $without) - 1)), (($without | ForEach-Object { '{0:0.00}' -f $_ }) -join ' '), (($with | ForEach-Object { '{0:0.00}' -f $_ }) -join ' ') }
 function Cpu($names) { [double](Get-Process -Name $names -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
 $w = 'C:\gain'; New-Item -ItemType Directory $w -Force | Out-Null
 
 Write-Host '#### Defender'
-Remove-MpPreference -ExclusionPath (Get-MpPreference).ExclusionPath -ErrorAction SilentlyContinue
+# The servers leave whole drives out; then nothing would be measured.
+foreach ($e in @((Get-MpPreference).ExclusionPath)) { Remove-MpPreference -ExclusionPath $e -ErrorAction SilentlyContinue }
 Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -ErrorAction SilentlyContinue
 Start-Sleep 10; $s = Get-MpComputerStatus -ErrorAction SilentlyContinue
-"real-time protection can be turned on: $($s.RealTimeProtectionEnabled), on access: $($s.OnAccessProtectionEnabled), tamper protection: $($s.IsTamperProtected), exclusions: $(@((Get-MpPreference).ExclusionPath).Count)"
+"real-time protection can be turned on: $($s.RealTimeProtectionEnabled), on access: $($s.OnAccessProtectionEnabled), tamper protection: $($s.IsTamperProtected), exclusions left: [$((Get-MpPreference).ExclusionPath -join '; ')]"
 if ($s.RealTimeProtectionEnabled) {
     $src = "$w\src"; New-Item -ItemType Directory $src -Force | Out-Null
     Get-ChildItem C:\Windows\System32 -File -Filter *.dll -ErrorAction SilentlyContinue | Where-Object Length -lt 400kb | Select-Object -First 1500 | Copy-Item -Destination $src -ErrorAction SilentlyContinue
+    Get-ChildItem $src | ForEach-Object { $_.IsReadOnly = $false }
     $one = [byte[]]::new(64MB); [Random]::new(1).NextBytes($one); $big = [IO.File]::Create("$w\big.bin"); foreach ($i in 1..32) { $big.Write($one, 0, $one.Length) }; $big.Dispose()
     New-Item -ItemType Directory "$w\app" -Force | Out-Null
-    Push-Location "$w\app"; dotnet new console --force | Out-Null; 1..400 | ForEach-Object { "namespace A; public class C$_ { public int F(int x) { int s = 0; for (int i = 0; i < x; i++) s += i * $_; return s; } }" | Set-Content "C$_.cs" }; dotnet build -v q --nologo | Out-Null; Pop-Location
+    '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>' | Set-Content "$w\app\app.csproj"
+    'System.Console.WriteLine("ok");' | Set-Content "$w\app\Main.cs"
+    1..400 | ForEach-Object { "namespace A; public class C$_ { public int F(int x) { int s = 0; for (int i = 0; i < x; i++) s += i * $_; return s; } }" | Set-Content "$w\app\C$_.cs" }
+    $exe = "$w\app\bin\Debug\net10.0\app.exe"; $said = dotnet build "$w\app\app.csproj" -v q --nologo 2>&1
+    if (-not (Test-Path $exe)) { 'the test program was not built:'; $said | Select-Object -First 8 }
     $small = @{ on = @(); off = @() }; $large = @{ on = @(); off = @() }; $build = @{ on = @(); off = @() }; $start = @{ on = @(); off = @() }; $cpu = @{ on = @(); off = @() }
     foreach ($r in 1..$Rounds) {
         foreach ($m in $(if ($r % 2) { 'on', 'off' } else { 'off', 'on' })) {
@@ -31,8 +37,8 @@ if ($s.RealTimeProtectionEnabled) {
             $t = Measure-Command { Copy-Item $src "$w\copy" -Recurse }; $small[$m] += $t.TotalSeconds; Remove-Item "$w\copy" -Recurse -Force
             $t = Measure-Command { Copy-Item "$w\big.bin" "$w\big2.bin" }; $large[$m] += $t.TotalSeconds; Remove-Item "$w\big2.bin" -Force
             Remove-Item "$w\app\bin", "$w\app\obj" -Recurse -Force -ErrorAction SilentlyContinue
-            $t = Measure-Command { dotnet build "$w\app" -v q --nologo | Out-Null }; $build[$m] += $t.TotalSeconds
-            $t = Measure-Command { foreach ($i in 1..20) { & "$w\app\bin\Debug\net10.0\app.exe" | Out-Null } }; $start[$m] += $t.TotalSeconds
+            $t = Measure-Command { dotnet build "$w\app\app.csproj" -v q --nologo | Out-Null }; $build[$m] += $t.TotalSeconds
+            if (Test-Path $exe) { $t = Measure-Command { foreach ($i in 1..20) { & $exe | Out-Null } }; $start[$m] += $t.TotalSeconds }
             $cpu[$m] += (Cpu 'MsMpEng') - $c
         }
     }
@@ -96,3 +102,4 @@ $g = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard Win32_DeviceG
 Write-Host '#### Hibernation'
 powercfg /hibernate on 2>&1 | Select-Object -First 2
 Remove-Item $w -Recurse -Force -ErrorAction SilentlyContinue
+exit 0
