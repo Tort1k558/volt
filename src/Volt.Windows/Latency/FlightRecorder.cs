@@ -117,7 +117,8 @@ public sealed class FlightRecorder : IDisposable
         using var source = new ETWTraceEventSource(file);
         var kernel = source.Kernel;
         // A thread that began and ended since the last look is known only from its own events.
-        void Belongs(int thread, int process) { if (thread > 0 && process > 0 && !threads.ContainsKey(thread) && programs.TryGetValue(process, out string? name)) threads[thread] = new(process, name); }
+        var alive = threads.Keys.ToHashSet();
+        void Belongs(int thread, int process) => Note(threads, alive, programs, thread, process);
         void Seen(double t) { if (double.IsNaN(first)) first = t; data.End = Math.Max(data.End, t); }
         kernel.ThreadCSwitch += e =>
         {
@@ -148,6 +149,18 @@ public sealed class FlightRecorder : IDisposable
         data.Start = double.IsNaN(first) ? 0 : first;
         data.StartUtc = source.SessionStartTime.ToUniversalTime();
         return data;
+    }
+
+    /// <summary>
+    /// Notes to whom a thread belongs that has ended since. Windows soon gives its number to another one: of 1752 numbers in a busy trace of
+    /// twenty seconds 1383 had been used by several programs. Such a number belongs to nobody then, which is better than to the wrong one.
+    /// </summary>
+    /// <param name="alive">Threads that existed at the end; about them nobody has to guess.</param>
+    internal static void Note(Dictionary<int, ThreadOwner> threads, HashSet<int> alive, Dictionary<int, string> programs, int thread, int process)
+    {
+        if (thread <= 0 || process <= 0 || alive.Contains(thread)) return;
+        if (!threads.TryGetValue(thread, out var known)) threads[thread] = new(process, programs.GetValueOrDefault(process, ""));
+        else if (known.Process != process) threads[thread] = new(0, "");
     }
 
     /// <summary>Which program every existing thread belongs to.</summary>

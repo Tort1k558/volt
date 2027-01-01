@@ -21,6 +21,21 @@ public class FourthReviewTests
         Assert.Equal([ChainKind.Device, ChainKind.Unknown, ChainKind.Idle, ChainKind.Disk], f.Parts.Select(p => p.Kind));
     }
 
+    [Fact]
+    public void A_thread_number_that_two_programs_have_used_accuses_neither()
+    {
+        var threads = new Dictionary<int, ThreadOwner> { [7] = new(100, "game.exe") };
+        HashSet<int> alive = [7];
+        Dictionary<int, string> programs = new() { [100] = "game.exe", [200] = "other.exe" };
+        void Note(int thread, params int[] processes) { foreach (int p in processes) Volt.Windows.Latency.FlightRecorder.Note(threads, alive, programs, thread, p); }
+        Note(7, 200); // exists: Windows itself has told whose it is
+        Note(8, 200, 200);
+        Note(9, 200, 100, 200);
+        Note(10, 300, 200); // the first program has ended and is known by its number only
+        Note(11, 300);
+        Assert.Equal(["game.exe", "other.exe", "", "", ""], Enumerable.Range(7, 5).Select(i => threads[i].Name));
+    }
+
     private const int Game = 1, Other = 2, Windows = 50;
     private static ChainKind Waited(params DiskEvent[] others)
     {
