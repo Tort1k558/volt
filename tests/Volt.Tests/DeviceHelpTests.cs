@@ -34,7 +34,7 @@ public class DeviceHelpTests
     {
         var d = Names.Value.Of([@"PCI\VEN_8086&DEV_FFFE", @"PCI\VEN_8086&CC_0C0500"]);
         Assert.Equal(("Intel", "", "smbus"), (d.Maker, d.Model, d.Kind));
-        Assert.Equal(DeviceIdentity.None, Names.Value.Of([@"PCI\VEN_FFFD&DEV_0001"]));
+        Assert.Equal(DeviceIdentity.None, Names.Value.Of([@"PCI\VEN_FFF0&DEV_0001"]));
         Assert.Equal(DeviceIdentity.None, Names.Value.Of([]));
         Assert.Equal("Own name", Names.Value.Of([@"USB\VID_046D&PID_0825"], "Own name").Model); // what the device says itself goes first
         Assert.InRange(Names.Value.Count, 40_000, 100_000);
