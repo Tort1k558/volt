@@ -72,6 +72,44 @@ public class LastingHeatTests
         Assert.Empty(Of(part, (120, true), (65, false)));
     }
 
+    /// <summary>A processor that touches its limit for two of ten seconds: the line came and went all the time, and the list of checks was built anew each time.</summary>
+    [Theory]
+    [InlineData(0.2)]
+    [InlineData(0.3)]
+    public void Around_the_limit_it_does_not_flicker(double duty)
+    {
+        long now = 0;
+        int changes = 0;
+        HashSet<string> told = [];
+        var store = new LiveStore { Clock = () => now };
+        store.Configure([Cpu], 1000);
+        var random = new Random(3);
+        for (int s = 0; s < 3600 + 90; s++)
+        {
+            now = s * 10_000_000L;
+            bool hot = s < 3600 && (s % 10 < duty * 10 ? random.NextDouble() < 0.97 : random.NextDouble() < 0.03);
+            store.Append(new Frame { Utc = DateTime.UtcNow, OffsetMs = s * 1000, Readings = [new Reading(0, hot ? 94 : 85, SampleStatus.Ok)] }, 1000);
+            HashSet<string> next = [.. HealthFindings.Heat([Cpu], store.Snapshot(), store.GetWindow, [], 95, true, true, false, told).Select(i => i.Key + "|" + string.Join('|', i.Args))];
+            if (!next.SetEquals(told)) changes++;
+            told = next;
+        }
+        Assert.InRange(changes, 0, 2); // it comes once and goes once
+        Assert.Empty(told); // and it does go
+    }
+
+    [Fact]
+    public void One_missed_reading_is_no_cooling()
+    {
+        static List<HealthItem> Of(SampleStatus status, int missed)
+        {
+            double[] v = [.. Enumerable.Repeat(97d, 200), .. Enumerable.Repeat(double.NaN, missed)];
+            return HealthFindings.Heat([Cpu], [new LiveValue(double.NaN, status, true, 97, 97, 97, 200, DateTime.UtcNow)], _ => ([.. Enumerable.Range(0, v.Length).Select(i => i * 1000L)], v), [], 95, true, true, false);
+        }
+        Assert.Equal("temp.cpuLimit", Assert.Single(Of(SampleStatus.ReadError, 1)).Key); // it said "temperature not checked" instead
+        Assert.Equal(["cpuheat"], HealthOrder.UncheckedOf(Assert.Single(Of(SampleStatus.ReadError, 70)))); // silent for a minute: now it is
+        Assert.Equal(["cpuheat"], HealthOrder.UncheckedOf(Assert.Single(Of(SampleStatus.Stale, 1))));
+    }
+
     /// <summary>The server on my picture: 72 °C at rest, 76 is where the drive calls itself hot.</summary>
     [Fact]
     public void A_drive_below_its_own_limit_is_not_hot()

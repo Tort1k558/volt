@@ -44,11 +44,14 @@ public sealed class HealthFindings(AppServices services)
     /// <summary>The answers of all checks without the heat; null when the result is a made-up one.</summary>
     private List<HealthItem>? _others;
     private string _heat = "";
+    private HashSet<string> _told = [];
+    private long _lookedAt;
     private static string Told(IEnumerable<HealthItem> heat) => string.Join('\n', heat.Select(i => i.Key + "|" + string.Join('|', i.Args)));
 
     private void Publish(List<HealthItem> heat, DateTime at, bool sensors)
     {
         _heat = Told(heat);
+        _told = [.. heat.Select(i => Told([i]))];
         Last = new(HealthOrder.Finish(_others!.Concat(heat), services.Elevated), at, sensors);
         Changed?.Invoke();
     }
@@ -70,15 +73,25 @@ public sealed class HealthFindings(AppServices services)
         Changed?.Invoke();
     }
 
-    private List<HealthItem> HeatNow(bool sensors) =>
-        Heat(services.Hub.Metrics, services.Hub.Live.Snapshot(), services.Hub.Live.GetWindow, services.Hub.Devices, services.Limits.Cpu, sensors, services.KernelDriverAvailable, AppServices.Arm);
+    private List<HealthItem> HeatNow(bool sensors)
+    {
+        // While nobody was looking it may have cooled down and begun anew: then it has to last once more.
+        long now = Environment.TickCount64;
+        bool seen = now - _lookedAt < 2 * Minute;
+        _lookedAt = now;
+        return Heat(services.Hub.Metrics, services.Hub.Live.Snapshot(), services.Hub.Live.GetWindow, services.Hub.Devices, services.Limits.Cpu, sensors, services.KernelDriverAvailable, AppServices.Arm, seen ? _told : null);
+    }
+
+    /// <summary>Hot drives for the report, which tells the heat of processor and graphics card in its own words.</summary>
+    internal List<HealthItem> HotDrives() => [.. Heat(services.Hub.Metrics, services.Hub.Live.Snapshot(), services.Hub.Live.GetWindow, services.Hub.Devices, services.Limits.Cpu, true, services.KernelDriverAvailable, AppServices.Arm).Where(i => i.Key.StartsWith("temp.disk", StringComparison.Ordinal))];
 
     /// <summary>
     /// What has been too hot for a while and still is, and what could not be read. Processors jump to their limit for a second all the
     /// time, above all while Windows starts. With too little history nothing is said.
     /// </summary>
     /// <param name="course">The last five minutes of a metric.</param>
-    internal static List<HealthItem> Heat(IReadOnlyList<MetricInfo> metrics, IReadOnlyList<LiveValue> live, Func<int, (long[] T, double[] V)> course, IEnumerable<DeviceInfo> devices, double? limit, bool sensors, bool driver, bool arm)
+    /// <param name="told">What is shown at this moment. It stays until a minute without heat, or a value around the limit would come and go every few seconds.</param>
+    internal static List<HealthItem> Heat(IReadOnlyList<MetricInfo> metrics, IReadOnlyList<LiveValue> live, Func<int, (long[] T, double[] V)> course, IEnumerable<DeviceInfo> devices, double? limit, bool sensors, bool driver, bool arm, IReadOnlySet<string>? told = null)
     {
         var found = new List<HealthItem>();
         bool processor = false;
@@ -86,7 +99,8 @@ public sealed class HealthFindings(AppServices services)
         for (int i = 0; i < count; i++)
         {
             var m = metrics[i];
-            if (live[i].Status != SampleStatus.Ok) continue;
+            // One reading that was missed does not make a part cool, and its sensor not silent.
+            if (live[i].Status != SampleStatus.Ok && !(live[i].Status == SampleStatus.ReadError && Recent(course(i)))) continue;
             string device = devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Name ?? m.DeviceKey;
             processor |= m.Role == MetricRole.CpuTemperature;
             (double From, HealthItem Finding)? judged = m.Role switch
@@ -96,7 +110,7 @@ public sealed class HealthFindings(AppServices services)
                 MetricRole.DiskTemperature => OfDrive(device, Own(m.DeviceKey)),
                 _ => null,
             };
-            if (judged is { } j && Lasted(course(i), j.From, m.IntervalSeconds)) found.Add(j.Finding);
+            if (judged is { } j && Lasted(course(i), j.From, m.IntervalSeconds, told?.Contains(Told([j.Finding])) == true)) found.Add(j.Finding);
         }
         if (!sensors) found.Add(new("temperature", "failed", HealthLevel.NotChecked, HealthCheck.Named("heat")));
         // With the driver there and no value all the same, silence looked like "cool".
@@ -122,8 +136,15 @@ public sealed class HealthFindings(AppServices services)
 
     private const long Minute = 60_000;
 
+    private static bool Recent((long[] T, double[] V) course)
+    {
+        for (int i = course.T.Length - 1; i >= 0 && course.T[^1] - course.T[i] < Minute; i--) if (double.IsFinite(course.V[i])) return true;
+        return false;
+    }
+
     /// <summary>At least a minute of the time seen was that hot, and the last of it is no minute ago.</summary>
-    internal static bool Lasted((long[] T, double[] V) course, double from, int interval)
+    /// <param name="told">It is known already, so only the end counts.</param>
+    internal static bool Lasted((long[] T, double[] V) course, double from, int interval, bool told = false)
     {
         var (t, v) = course;
         long hot = 0, last = long.MinValue, hole = Math.Max(5000, interval * 2000L);
@@ -134,6 +155,6 @@ public sealed class HealthFindings(AppServices services)
             if (i > 0 && v[i - 1] >= from && t[i] - t[i - 1] <= hole) hot += t[i] - t[i - 1];
             last = t[i];
         }
-        return hot >= Minute && t[^1] - last < Minute;
+        return last != long.MinValue && (told || hot >= Minute) && t[^1] - last < Minute;
     }
 }

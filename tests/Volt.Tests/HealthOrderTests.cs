@@ -145,6 +145,20 @@ public class HealthOrderTests
         Assert.Equal(2, asked); // it answers again and is asked again
     }
 
+    /// <summary>A drive that dies stops answering. At that moment its finding disappeared from Home, and "nothing wrong in what was checked" stood there.</summary>
+    [Fact]
+    public void A_check_that_hangs_keeps_what_it_has_found_before()
+    {
+        using var end = new ManualResetEventSlim();
+        bool hang = false;
+        List<HealthCheck.Step> steps = [new("drives", "storage", l => { if (Volatile.Read(ref hang)) end.Wait(); l.Add(W("disk.failing", "SSD")); l.Add(new("x", "disk.space", HealthLevel.Ok, "C:")); })];
+        Assert.Equal(["disk.failing", "disk.space"], Keys(HealthCheck.AskAll(steps)));
+        Volatile.Write(ref hang, true);
+        Assert.Equal(["disk.failing", "late"], Keys(HealthCheck.AskAll(steps, patience: TimeSpan.FromSeconds(1))));
+        Assert.Equal(["disk.failing", "late"], Keys(HealthCheck.AskAll(steps, patience: TimeSpan.FromSeconds(1)))); // and while it still hangs
+        end.Set();
+    }
+
     [Fact]
     public void Every_check_has_a_name_in_both_languages()
     {

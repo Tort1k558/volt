@@ -231,6 +231,27 @@ public class PlantedErrorTests
         Assert.Equal("", MemoryTrials.Conclude([Trial(0, 14, 3200), Trial(3, 0, 2133, 32, "A2")]).Key); // slower as well: nobody knows which of both helped
     }
 
+    /// <summary>As the tests are stored. Each of these was told "most likely the speed, no need to replace the modules".</summary>
+    [Fact]
+    public void Only_comparable_tests_are_compared()
+    {
+        const long GB = 1L << 30;
+        static string Of(int errors, double tested, int rounds, int speed, string[] parts, double released = 0) => System.Text.Json.JsonSerializer.Serialize(new { errors, bytesTested = (long)(tested * rounds * GB), minutes = 60, memory = (long)((tested - released) * GB), released = (long)(released * GB), total = 32 * GB, speed, slots = parts.Select((_, i) => "S" + i).ToArray(), parts, installed = 16 * GB * parts.Length });
+        static string Key(string bad, string now) => MemoryTrials.Conclude([MemoryViewModel.TrialOf(Day, bad)!, MemoryViewModel.TrialOf(Day.AddHours(3), now)!]).Key;
+        string[] kit = ["KIT-A", "KIT-A"], other = ["KIT-B", "KIT-B"], unnamed = ["", ""];
+        string bad = Of(14, 26, 32, 3600, kit);
+        Assert.Equal("speed", Key(bad, Of(0, 25, 32, 2666, kit)));
+        Assert.Equal("", Key(bad, Of(0, 3, 32, 2666, kit))); // 3 of 32 GB
+        Assert.Equal("", Key(bad, Of(0, 26, 7, 2666, kit, released: 21))); // a fifth of the work, and most was given back
+        Assert.Equal("", Key(bad, Of(0, 26, 32, 2666, other))); // other modules were bought
+        Assert.Equal("speed", Key(Of(14, 26, 32, 3600, unnamed), Of(0, 26, 32, 2666, unnamed))); // the board names none
+        Assert.Equal("fewer", Key(bad, Of(0, 11, 32, 3600, ["KIT-A"])));
+        Assert.Equal("", Key(bad, Of(0, 11, 32, 3600, ["KIT-B"])));
+        Assert.Equal("fewer", Key(Of(3, 12, 32, 3200, ["KIT-A", "KIT-B"]), Of(0, 5, 32, 3200, ["KIT-B"])));
+        // A test of beta.32 has none of this.
+        Assert.Equal("", Key("""{"errors":14,"bytesTested":800000000000,"minutes":42,"memory":25000000000,"locked":25000000000,"released":0,"total":34000000000}""", Of(0, 25, 32, 2666, kit)));
+    }
+
     [Fact]
     public void One_module_cannot_be_tested_alone()
     {

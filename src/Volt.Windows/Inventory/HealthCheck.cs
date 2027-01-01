@@ -105,6 +105,12 @@ public static class HealthCheck
     /// <summary>Checks that have not come back. They are not asked once more, or every look would leave another thread behind.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.MethodInfo, int), Task> Hanging = new();
 
+    /// <summary>
+    /// What each check has answered last. A drive that fails is the very one that stops answering, and its finding must not disappear
+    /// from Home at that moment.
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Reflection.MethodInfo, int), List<HealthItem>> Known = new();
+
     /// <summary>Six at a time. One that hangs, on a drive or a driver that does not answer, is left out and said so; before, all others waited for it forever.</summary>
     internal static List<HealthItem> AskAll(IReadOnlyList<Step> steps, IReadOnlyList<(string Name, double Seconds)>? before = null, TimeSpan? patience = null)
     {
@@ -113,21 +119,21 @@ public static class HealthCheck
         async Task<List<HealthItem>> One(int i)
         {
             var step = steps[i];
-            List<HealthItem> late = [new(step.Area, "late", HealthLevel.NotChecked, Named(step.Name))];
             var key = (step.Ask.Method, i);
+            List<HealthItem> Late() => [.. Known.TryGetValue(key, out var known) ? known.Where(k => k.Level is HealthLevel.Warning or HealthLevel.Problem) : [], new(step.Area, "late", HealthLevel.NotChecked, Named(step.Name))];
             await places.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (Hanging.TryGetValue(key, out var old) && !old.IsCompleted) return late;
+                if (Hanging.TryGetValue(key, out var old) && !old.IsCompleted) return Late();
                 Hanging.TryRemove(key, out _);
                 long begin = System.Diagnostics.Stopwatch.GetTimestamp();
                 // A thread of its own: a hanging one must not take one away from the rest of Volt.
-                var work = Task.Factory.StartNew(() => Answer(step), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                var work = Task.Factory.StartNew(() => Known[key] = Answer(step), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                 bool answered = await Task.WhenAny(work, Task.Delay(patience ?? Patience)).ConfigureAwait(false) == work;
                 times[i] = System.Diagnostics.Stopwatch.GetElapsedTime(begin).TotalSeconds;
                 if (answered) return await work.ConfigureAwait(false);
                 Hanging[key] = work;
-                return late;
+                return Late();
             }
             finally { places.Release(); }
         }

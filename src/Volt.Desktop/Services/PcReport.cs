@@ -53,9 +53,10 @@ public static class PcReport
 
         // Health check.
         var snapshot = await Task.Run(services.SnapshotNow);
-        // The heat is told below with its course over the last minutes, and not a second time as a finding.
+        // The heat of processor and graphics card is told below with its course over the last minutes, and not a second time as a finding.
+        List<HealthItem> more = main.SensorsReady ? services.Findings.HotDrives() : [];
         HealthItem[] unread = services.KernelDriverAvailable ? [] : [new("temperature", AppServices.Arm ? "temp.arm" : "temp.unavailable", HealthLevel.NotChecked)];
-        var items = await Task.Run(() => HealthCheck.Run(snapshot, extra: unread));
+        var items = await Task.Run(() => HealthCheck.Run(snapshot, extra: unread.Concat(more)));
         var rows = items.Select(i => new HealthRow(i)).ToList();
 
         // What is wrong.
