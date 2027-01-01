@@ -184,7 +184,9 @@ public sealed class TrayService : IDisposable
             }
             readings.Add(new(metrics[i].Key, metrics[i].DeviceKey, live[i].Status == SampleStatus.Ok ? live[i].Value : null, heat, ofCard, limit));
         }
-        foreach (string key in _fans.Look(readings, now))
+        var stopped = _fans.Look(readings, now);
+        _services.StoppedFans = [.. _fans.Standing.Select(k => metrics.FirstOrDefault(m => m.Key == k)).OfType<MetricInfo>().Select(m => ViewModels.SensorNames.Of(m, _services.Hub.Devices.FirstOrDefault(d => d.Key == m.DeviceKey)?.Kind ?? DeviceKind.Other))];
+        foreach (string key in stopped)
         {
             var fan = metrics.First(m => m.Key == key);
             string name = ViewModels.SensorNames.Of(fan, _services.Hub.Devices.FirstOrDefault(d => d.Key == fan.DeviceKey)?.Kind ?? DeviceKind.Other);

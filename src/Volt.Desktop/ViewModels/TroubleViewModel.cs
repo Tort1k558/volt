@@ -330,7 +330,54 @@ public sealed class TroubleViewModel : ObservableObject
     }
 
     /// <summary>Looks at the last half hour, because people ask after the game and not during it.</summary>
-    private Task HeatAsync() => AskAsync(_ => MeasureHeatAsync(), ShowHeat);
+    private Task HeatAsync()
+    {
+        Show(Loc.T("trouble.heat.looking"), Loc.T("trouble.heat.looking.text"), []);
+        return AskAsync(async token =>
+        {
+            var report = await MeasureHeatAsync();
+            var fans = _main.Services.StoppedFans;
+            var work = await Task.Run(() => LookAtWork(fans, token), token);
+            var cause = HeatCause.Of(report, work);
+            return (report, work, cause, About: cause.Program is { } p ? await Task.Run(() => About(p), token) : "");
+        }, x => ShowHeat(x.report, x.work, x.cause, x.About), "trouble.slow.failed");
+    }
+
+    /// <summary>The temperatures alone do not tell who makes them.</summary>
+    private static HeatWork LookAtWork(IReadOnlyList<string> fans, CancellationToken token)
+    {
+        var time = TimeSpan.FromSeconds(6);
+        var cards = Task.Run(() => { try { return Volt.Windows.Frames.GpuUsers.Over(time, token); } catch (Exception ex) when (ex is not OperationCanceledException) { return []; } }, token);
+        var state = Volt.Windows.Inventory.BusyWatch.Look(time, token);
+        return new(state.Cpu, state.Programs, cards.GetAwaiter().GetResult(), fans, Volt.Windows.Inventory.BusyWatch.LeastPercent());
+    }
+
+    /// <summary>Parts of Windows end by themselves and must not be ended by hand.</summary>
+    private static bool OfWindows(BusyProgram p) => Path.GetFileNameWithoutExtension(p.Name).ToLowerInvariant() is var n && (n == "svchost" || Loc.Instance.Localizer.Has("trouble.slow.know." + n));
+
+    internal void ShowHeat(HeatReport h, HeatWork w, HeatCause cause, string about)
+    {
+        if (cause.Key.Length == 0) { ShowHeat(h); return; }
+        var c = Loc.Instance.Localizer.Culture;
+        static string Name(BusyProgram p) => FreezeReport.Friendly(Volt.Windows.ProgramNames.ShownFile(p.Pid, p.Name));
+        string who = cause.Program is { } p ? Name(p) : cause.Card?.Name ?? cause.Fan;
+        string text = cause.Key switch
+        {
+            "program" or "core" => Loc.F("trouble.heat.by." + cause.Key + ".text", cause.Program!.Cpu.ToString(cause.Key == "core" ? "0.#" : "0", c)) + " " + about + " " + Loc.T(OfWindows(cause.Program) ? "trouble.heat.by.windows" : "trouble.heat.by.close"),
+            "card" => Loc.F("trouble.heat.by.card.text", cause.Card!.Load.ToString("0", c)),
+            "many" => Loc.F("trouble.slow.many.text", string.Join(", ", w.Programs.Take(3).Select(x => $"{Name(x)} {x.Cpu.ToString("0", c)} %"))),
+            _ => Loc.T($"trouble.heat.by.{cause.Key}.text"),
+        };
+        var again = new TroubleAction(Loc.T("trouble.slow.again"), new(() => _ = HeatAsync()), cause.Key == "fan");
+        TroubleAction[] actions = cause.Key switch
+        {
+            "fan" => [again, Go("nav.sensors", _main.Sensors)],
+            "plan" => [Open("trouble.slow.plan.action", "powercfg.cpl", true), again],
+            "program" or "core" when cause.Program!.Name == "System" => [Go("nav.dpc", _main.DriverDelay, main: true), again],
+            _ => [Open("trouble.heat.taskmgr", "taskmgr.exe", true), again],
+        };
+        Show(Loc.F("trouble.heat.by." + cause.Key, who), (h.Verdict == "none" ? "" : Measured(h) + "\n") + text.Replace("  ", " ").Trim(), actions);
+    }
 
     internal async Task<HeatReport> MeasureHeatAsync()
     {

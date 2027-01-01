@@ -3686,5 +3686,21 @@
   "frz.advice.driver.unknown": "Which one could not be found out. Measure under \"Crackling and hitches\": that page names the driver.",
   "settings.problem": "Report a problem",
   "settings.problem.text": "Opens a form on GitHub in the browser, with the versions of Volt and Windows filled in. You need an account there.",
-  "settings.problem.button": "Open the form…"
+  "settings.problem.button": "Open the form…",
+  "trouble.heat.looking": "Looking for who makes the heat…",
+  "trouble.heat.looking.text": "About ten seconds. Best while it is hot or loud.",
+  "trouble.heat.by.program": "{0} keeps the processor working",
+  "trouble.heat.by.program.text": "It takes {0} % of the whole processor right now, and that makes heat.",
+  "trouble.heat.by.core": "{0} keeps one core busy all the time",
+  "trouble.heat.by.core.text": "That is only {0} % in the Task Manager, but one core at its highest clock is enough to warm a laptop and turn up its fan.",
+  "trouble.heat.by.close": "Close it if you do not need it. If it does not react, restart the PC. It should get quieter within some minutes.",
+  "trouble.heat.by.windows": "Do not end it by hand. If it still goes on after an hour, restart the PC.",
+  "trouble.heat.by.card": "{0} keeps the graphics card working",
+  "trouble.heat.by.card.text": "It uses {0} % of the graphics card right now. With a game that is normal: a frame limit makes it cooler and quieter at once. If you did not expect this program here, close it.",
+  "trouble.heat.by.many": "Several programs together keep the processor working",
+  "trouble.heat.by.fan": "A fan stands still: {0}",
+  "trouble.heat.by.fan.text": "It has turned before and does not now, although it is hot. Save your work and switch the PC off. Look whether a cable touches the blades and whether its plug sits tight.",
+  "trouble.heat.by.plan": "The power plan never lets the processor slow down",
+  "trouble.heat.by.plan.text": "No program works much. The plan keeps the clock at 100 % even without work, which can cost some warmth and noise. Try \"Balanced\": it costs nothing and can be undone at any time.",
+  "trouble.heat.taskmgr": "Open Task Manager"
 }
