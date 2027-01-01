@@ -112,18 +112,26 @@ public sealed unsafe class ActivitySampler : IDisposable
             double sum = byName[c.Name] = byName.GetValueOrDefault(c.Name) + share;
             if (sum > top) { top = sum; topName = c.Name; }
         }
-        double busiest = 0, listed = 0;
-        foreach (var (id, time) in threads)
-        {
-            // One that was not there before has done all its work since.
-            double share = (time - (previousThreads.TryGetValue(id, out long before) ? before : previousThreads.Count > 0 ? 0 : time)) / ticks * 100;
-            listed += share;
-            busiest = Math.Max(busiest, share);
-        }
-        // A thread that was started for one piece of work and has ended is in no list, but its time is in that of the game.
-        if (previousThreads.Count > 0) busiest = Math.Max(busiest, (g.Cpu - g0.Cpu) / ticks * 100 - listed);
+        double busiest = Busiest(threads, previousThreads, g.Cpu - g0.Cpu) / ticks * 100;
         return new ActivitySample(now, span, Math.Clamp((g.Cpu - g0.Cpu) / all * 100, 0, 100), Math.Clamp(busiest, 0, 100), Math.Max(0, (long)g.Faults - g0.Faults),
             Math.Max(0, g.Read - g0.Read), Math.Clamp(other, 0, 100), topName, Math.Clamp(top, 0, 100));
+    }
+
+    /// <summary>Processor time of the thread that worked most since the last look.</summary>
+    /// <param name="all">That of the whole game.</param>
+    internal static double Busiest(Dictionary<long, long> threads, Dictionary<long, long> before, long all)
+    {
+        if (before.Count == 0) return 0;
+        long busiest = 0, listed = 0;
+        foreach (var (id, time) in threads)
+        {
+            // One that was not there before has done all its work since. So has one with less time than before: Windows has given the number of an ended thread again.
+            long used = before.TryGetValue(id, out long then) && then <= time ? time - then : time;
+            listed += used;
+            busiest = Math.Max(busiest, used);
+        }
+        // A thread that was started for one piece of work and has ended is in no list, but its time is in that of the game.
+        return Math.Max(busiest, all - listed);
     }
 
     private static string Named(long pid, string name, bool game) => game ? name : ProgramNames.ShownFile((int)pid, name);

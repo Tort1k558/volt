@@ -15,12 +15,12 @@ public static class LostDays
     /// <returns>Months or days, the latest first, or the files of a day in the order of their time.</returns>
     public static (List<LostFolder> Groups, List<LostFile> Files) Open(IEnumerable<LostFile> files, string path)
     {
-        if (path == LostFolders.Unknown) return ([], files.Where(f => f.ModifiedUtc is null).OrderByDescending(f => f.Size).ToList());
+        if (path == LostFolders.Unknown) return ([], files.Where(f => DayOf(f) is null).OrderByDescending(f => f.Size).ToList());
         var days = new Dictionary<DateTime, List<LostFile>>();
         var unknown = new List<LostFile>();
         foreach (var f in files)
         {
-            if (f.ModifiedUtc?.ToLocalTime().Date is not { } day) { unknown.Add(f); continue; }
+            if (DayOf(f) is not { } day) { unknown.Add(f); continue; }
             if (!days.TryGetValue(day, out var list)) days[day] = list = [];
             list.Add(f);
         }
@@ -33,6 +33,9 @@ public static class LostDays
         if (path.Length == 0 && unknown.Count > 0) groups.Add(new("", LostFolders.Unknown, unknown));
         return (groups, []);
     }
+
+    /// <summary>The day here, or null: an empty field is read as 1601, and a camera whose clock was wrong has pictures from the future.</summary>
+    public static DateTime? DayOf(LostFile f) => f.ModifiedUtc is { } at && at.Year >= 1900 && at < DateTime.UtcNow.AddDays(2) ? at.ToLocalTime().Date : null;
 
     private static List<LostFile> Timed(IEnumerable<LostFile> files) => files.OrderBy(f => f.ModifiedUtc).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     private static string Key(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

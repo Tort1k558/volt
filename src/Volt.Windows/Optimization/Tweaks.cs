@@ -475,7 +475,7 @@ public static class Shell
         var info = new ProcessStartInfo(exe, args)
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = System.Text.Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
+            StandardOutputEncoding = OfWindows, StandardErrorEncoding = OfWindows,
         };
         using var p = Process.Start(info)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
@@ -487,6 +487,10 @@ public static class Shell
     }
 
     static Shell() => System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
+    /// <summary>The character set in which the programs of Windows write. It belongs to Windows; the present culture is the language of Volt.</summary>
+    private static System.Text.Encoding OfWindows => System.Text.Encoding.GetEncoding((int)GetOEMCP());
+    [DllImport("kernel32.dll")] private static extern uint GetOEMCP();
 }
 
 internal static class NativeSettings

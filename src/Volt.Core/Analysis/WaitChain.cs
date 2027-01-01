@@ -33,6 +33,7 @@ public sealed class TraceData
     public DateTime StartUtc { get; set; }
 }
 
+/// <remarks>Stored with the findings as numbers, so a new kind belongs at the end.</remarks>
 public enum ChainKind
 {
     /// <summary>The thread was computing.</summary>
@@ -40,13 +41,13 @@ public enum ChainKind
     /// <summary>The thread could run, but every processor it may use was taken.</summary>
     Queue,
     Disk,
-    /// <summary>The thread waited for a drive that another program kept busy; that program is the detail.</summary>
-    DiskBusy,
     /// <summary>A timer, a device or the graphics card ended the wait; the trace shows no thread behind it.</summary>
     Device,
     /// <summary>The program waited for a window message: it was idle.</summary>
     Idle,
     Unknown,
+    /// <summary>The thread waited for a drive that another program kept busy; that program is the detail.</summary>
+    DiskBusy,
 }
 
 /// <summary>A part of the delay with one reason. Path leads from the delayed thread to the one that held it up.</summary>
@@ -171,20 +172,25 @@ public sealed class WaitChain
     /// <summary>
     /// Another program that kept this drive busy during the whole delay, or "". It has to have moved at least four times as much as the
     /// waiting program, at least half of what all others moved, and the drive must have been at work for the others most of the time.
+    /// A single small request does not count: when the drive itself stands still, everybody waits.
     /// </summary>
     private string Rival(int disk, int thread)
     {
         int process = _data.Threads.TryGetValue(thread, out var own) ? own.Process : 0;
         if (_busy.TryGetValue((disk, process), out string? known)) return known;
         var bytes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var requests = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // Windows reads ahead with a thread of its own for whoever reads a file from front to back.
+        var files = _data.Disk.Where(d => d.File.Length > 0 && process != 0 && _data.Threads.TryGetValue(d.Thread, out var o) && o.Process == process).Select(d => d.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
         long mine = 0;
         var times = new List<(double From, double To)>();
         foreach (var d in _data.Disk)
         {
             if (d.Disk != disk || d.End <= _asked.From || d.Start >= _asked.To) continue;
             var by = _data.Threads.TryGetValue(d.For != 0 ? d.For : d.Thread, out var o) ? o : default;
-            if (by.Process == process) { mine += d.Bytes; continue; }
+            if (by.Process == process || by.Process == 4 && !d.Write && files.Contains(d.File)) { mine += d.Bytes; continue; }
             bytes[by.Name ?? ""] = bytes.GetValueOrDefault(by.Name ?? "") + d.Bytes;
+            requests[by.Name ?? ""] = requests.GetValueOrDefault(by.Name ?? "") + 1;
             times.Add((Math.Max(d.Start, _asked.From), Math.Min(d.End, _asked.To)));
         }
         string answer = "";
@@ -194,7 +200,7 @@ public sealed class WaitChain
             foreach (var (from, to) in times.OrderBy(t => t.From)) { busy += Math.Max(0, to - Math.Max(from, until)); until = Math.Max(until, to); }
             var top = bytes.MaxBy(b => b.Value);
             long others = bytes.Values.Sum();
-            if (others >= mine * 4 && top.Value * 2 >= others && busy >= (_asked.To - _asked.From) * 0.6) answer = top.Key;
+            if (others >= mine * 4 && top.Value * 2 >= others && (top.Value >= 1 << 20 || requests[top.Key] >= 8) && busy >= (_asked.To - _asked.From) * 0.6) answer = top.Key;
         }
         return _busy[(disk, process)] = answer;
     }

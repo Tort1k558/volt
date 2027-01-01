@@ -59,7 +59,8 @@ public sealed class FreezeReport
     /// <summary>Which advice fits a program that belongs to Windows; null for all others.</summary>
     internal static string? PartOfWindows(string name) => name.ToLowerInvariant() switch
     {
-        "msmpeng.exe" => "defender", "system" or "registry" or "memcompression" or "csrss.exe" => "system", "dwm.exe" => "dwm",
+        "msmpeng.exe" => "defender", "system" or "registry" or "memcompression" or "secure system" or "csrss.exe" or "svchost.exe" or "services.exe" or "lsass.exe" or "wininit.exe" or "winlogon.exe" or "smss.exe"
+            or "audiodg.exe" or "fontdrvhost.exe" or "wmiprvse.exe" or "sihost.exe" or "explorer.exe" => "system", "dwm.exe" => "dwm",
         "searchindexer.exe" or "searchprotocolhost.exe" or "searchfilterhost.exe" => "search",
         "tiworker.exe" or "trustedinstaller.exe" or "mousocoreworker.exe" or "wuauclt.exe" or "dism.exe" or "dismhost.exe" or "compattelrunner.exe" => "update",
         "vmmem" or "vmmemwsl" => "wsl", _ => null,
