@@ -132,7 +132,7 @@ public class InternetCausesTests
         {
             using var c = await server.AcceptTcpClientAsync();
             var s = c.GetStream();
-            await s.ReadAsync(new byte[4096]);
+            if (await s.ReadAsync(new byte[4096]) == 0) return;
             await s.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nDate: {DateTime.UtcNow.AddDays(-365):R}\r\n{more}Content-Length: {page.Length}\r\nConnection: close\r\n\r\n{page}"));
         });
         var (isPortal, off) = await NetworkCheck.PageAsync($"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/", CancellationToken.None, 20);
