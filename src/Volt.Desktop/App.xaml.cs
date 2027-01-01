@@ -314,6 +314,7 @@ if (!reportOnly)
                         if (p == "compare" && e.Args.Contains("--snapshot-swap")) { await Task.Delay(3000); _main.Compare.SwapCommand.Execute(null); }
                         // "--snapshot-opt=<n>": tab of Windows settings.
                         if (p == "optimization" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-opt=", StringComparison.Ordinal))?[15..], out int optTab)) _main.Optimization.SelectedTab = optTab;
+                        if (p == "optimization" && e.Args.Contains("--snapshot-example")) { await Task.Delay(500); while (_main.Optimization.Busy) await Task.Delay(200); _main.Optimization.SelectedTab = OptimizationViewModel.StartupTab; _main.Optimization.ShowStartExample(); }
                         // "--snapshot-freeze": the real recorder on whatever window is in front.
                         if (p == "freeze" && e.Args.Contains("--snapshot-freeze"))
                         {
@@ -566,6 +567,14 @@ if (!reportOnly)
                         }
                         // "--snapshot-noaccess": the made-up PC as somebody without administrator rights sees it.
                         if (p == "sensors" && e.Args.Contains("--snapshot-example")) { _main.Sensors.ShowExample(access: !e.Args.Contains("--snapshot-noaccess")); if (e.Args.Contains("--snapshot-noaccess")) _main.Sensors.KindIndex = 1; }
+                        // "--snapshot-heatby": a task that hangs in the background, and who it is.
+                        if (p == "overview" && e.Args.Contains("--snapshot-heatby"))
+                        {
+                            Volt.Core.Analysis.BusyProgram hanging = new("updater.exe", 6.3, 1, 1, 0);
+                            Volt.Core.Analysis.HeatReport warm = new(81, 44, 9, 1, 30) { CpuLimit = 95 };
+                            Volt.Core.Analysis.HeatWork work = new(9, [hanging], [], [], 5);
+                            _main.Trouble.ShowHeat(warm, work, Volt.Core.Analysis.HeatCause.Of(warm, work), Volt.Desktop.Infrastructure.Loc.F("trouble.slow.path", @"C:\Program Files\Example\updater.exe"));
+                        }
                         if (p == "overview" && e.Args.Contains("--snapshot-limit")) _main.Trouble.ShowHeat(new(89, 78, 95, 40, 12) { CpuLimit = 90 });
                         if (p == "settings" && e.Args.Contains("--snapshot-example")) _main.Settings.ShowExample();
                         if (p == "system") for (int i = 0; i < 80 && (_main.SystemPage.Loading || _main.SystemPage.Judging); i++) await Task.Delay(500);

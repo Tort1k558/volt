@@ -139,7 +139,7 @@
                             <DataGridTextColumn Binding="{Binding Delay}" SortMemberPath="Worst" Width="104" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
                                 <DataGridTextColumn.Header><TextBlock Text="{i:T boot.col.delay}" TextWrapping="Wrap"/></DataGridTextColumn.Header>
                             </DataGridTextColumn>
-                            <DataGridTextColumn Binding="{Binding Work}" SortMemberPath="Seconds" Width="104" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
+                            <DataGridTextColumn Binding="{Binding Work}" SortMemberPath="Seconds" Width="128" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}">
                                 <DataGridTextColumn.Header><TextBlock Text="{i:T boot.col.work}" TextWrapping="Wrap" ToolTip="{i:T boot.work.about}"/></DataGridTextColumn.Header>
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="{i:T opt.startup.publisher}" Binding="{Binding Publisher}" Width="2*" MinWidth="120" i:Room.From="640" IsReadOnly="True" ElementStyle="{StaticResource MiddleCell}"/>

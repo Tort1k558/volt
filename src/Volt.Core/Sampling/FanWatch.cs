@@ -48,6 +48,9 @@ public sealed class FanWatch
     private readonly Dictionary<string, Fan> _fans = [];
     private DateTime? _last, _quietUntil;
 
+    /// <summary>Told and still standing.</summary>
+    public IReadOnlyList<string> Standing => [.. _fans.Where(f => f.Value.Told).Select(f => f.Key)];
+
     /// <summary>Asked about once a second with all fans.</summary>
     /// <returns>Keys of the fans that have stopped, each once until it turns again.</returns>
     public List<string> Look(IReadOnlyList<FanReading> all, DateTime now)

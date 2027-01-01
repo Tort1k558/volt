@@ -86,15 +86,19 @@ public static unsafe class BusyWatch
     }
 
     /// <summary>"Maximum processor state" of the active power plan, for the present source of power; 100 when it is not told.</summary>
-    internal static int PlanPercent()
+    internal static int PlanPercent() => PlanValue(new("bc5038f7-23e0-4960-96da-33abaf5935ec"), 100);
+
+    /// <summary>"Minimum processor state": at 100 the clock never goes down. 0 when it is not told.</summary>
+    public static int LeastPercent() => PlanValue(new("893dee8e-2bef-41e0-89c6-b55d0929964c"), 0);
+
+    private static int PlanValue(Guid which, int unknown)
     {
         var processor = new Guid("54533251-82be-4824-96c1-47b60b740d00");
-        var most = new Guid("bc5038f7-23e0-4960-96da-33abaf5935ec");
-        if (PowerGetActiveScheme(IntPtr.Zero, out Guid* plan) != 0) return 100;
+        if (PowerGetActiveScheme(IntPtr.Zero, out Guid* plan) != 0) return unknown;
         try
         {
-            uint error = InventoryService.OnBattery() ? PowerReadDCValueIndex(IntPtr.Zero, plan, ref processor, ref most, out uint percent) : PowerReadACValueIndex(IntPtr.Zero, plan, ref processor, ref most, out percent);
-            return error == 0 && percent is > 0 and <= 100 ? (int)percent : 100;
+            uint error = InventoryService.OnBattery() ? PowerReadDCValueIndex(IntPtr.Zero, plan, ref processor, ref which, out uint percent) : PowerReadACValueIndex(IntPtr.Zero, plan, ref processor, ref which, out percent);
+            return error == 0 && percent is > 0 and <= 100 ? (int)percent : unknown;
         }
         finally { LocalFree((IntPtr)plan); }
     }
