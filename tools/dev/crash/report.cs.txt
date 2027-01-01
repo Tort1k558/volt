@@ -7,6 +7,7 @@ using Volt.Desktop.Infrastructure; using Volt.Desktop.ViewModels; using Volt.Win
 Loc.Instance.SetLanguage("en");
 var culture = Loc.Instance.Localizer.Culture;
 int wrong = 0;
+string Short(string x) { x = Regex.Replace(x, @"\s+", " "); return x.Length > 330 ? x[..330] : x; }
 void Tell(string what, string said, string expected, string never)
 {
     bool right = Regex.IsMatch(said, expected, RegexOptions.IgnoreCase) && !(never.Length > 0 && Regex.IsMatch(said, never, RegexOptions.IgnoreCase));
@@ -42,7 +43,7 @@ if (args[0] == "programs")
             for (var e = reader.ReadEvent(); e is not null; e = reader.ReadEvent())
                 using (e)
                     if (e.Properties.Select(p => p.Value?.ToString() ?? "").ToList() is var v && v.Any(x => x.Contains(line[0], StringComparison.OrdinalIgnoreCase)) && e.ProviderName != "Windows Error Reporting")
-                        Console.WriteLine($"      {log} {e.ProviderName} {e.Id}: {Regex.Replace(string.Join(" ; ", v), @"\s+", " ") is var t && t.Length > 330 ? t[..330] : t}");
+                        Console.WriteLine($"      {log} {e.ProviderName} {e.Id}: {Short(string.Join(" ; ", v))}");
         }
     }
     if (MemoryShortages.Report(MemoryShortages.Read(), DateTime.UtcNow, MemoryShortages.LimitNow()) is { } s) Console.WriteLine($"   shortages of memory in the log: {s.Count}");
