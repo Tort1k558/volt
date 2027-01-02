@@ -51,6 +51,9 @@ try
             PageFile.Restore(backup); Try("brought back at the end", () => { }, first);
             break;
         }
+        case "page-state": Say(Page(PageFile.Read()) + "; in use: " + string.Join(", ", PageFile.Read().Usage.Select(u => $"{u.Path} {u.AllocatedMB} MB"))); break;
+        case "page-set": File.WriteAllText(flags, PageFile.Capture()); PageFile.SetSingle("C:", 4096, 8192); Say("set: " + Page(PageFile.Read())); break;
+        case "page-back": PageFile.Restore(File.ReadAllText(flags)); Say("brought back: " + Page(PageFile.Read())); break;
         case "hibernation":
         {
             var t = new HibernationTweak { Id = "t", Category = "t" };

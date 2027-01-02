@@ -1,6 +1,6 @@
 # Volt: what to do when…
 
-Start on Home: **"What happened?"** leads from the problem to the right page. Volt changes nothing without your confirmation, and all recordings and results stay on this computer.
+Start on Home: **"What happened?"** leads from the problem to the right page. Volt changes nothing by itself ([what it can change, and how to take it back](CHANGES-ON-YOUR-PC.md)), and all recordings and results stay on this computer.
 
 > **Run Volt as administrator.** Without it there are no processor temperatures, no frame times in games and no examination of stutters.
 
