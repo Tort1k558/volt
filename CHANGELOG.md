@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Graphics test: new comparisons look for a card that calculates wrongly from the start. As long as they are not proved on real cards, they only warn.
+
 ### Fixed
 - "All checks" no longer warns about healthy laptops, office PCs and virtual machines. When the Windows log cannot be read, it says so instead of reporting no crashes.
 - Stability and memory test: a test that was stopped, broke off or hangs never looks like passed, and closing Volt during one is no longer taken for a crash of the PC. The verdict says how much memory was checked.

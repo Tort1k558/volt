@@ -9,6 +9,9 @@ namespace Volt.Gpu;
 internal struct FmaParams { public uint Iter; public float Seed; public uint Pad0, Pad1; }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct KnownParams { public uint Rounds; public uint Seed; public uint Pad0, Pad1; }
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
 internal struct PatternParams { public uint Seed; public uint Offset; public uint Pad0, Pad1; }
 
 /// <summary>GPU benchmarks through Direct3D 11 compute shaders. They share one device created on first use.</summary>

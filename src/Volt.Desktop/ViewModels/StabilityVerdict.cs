@@ -18,6 +18,7 @@ internal sealed record StabilityEnd(StabilityProfile Profile, TimeSpan Elapsed)
     public bool CpuTemperature { get; init; } = true;
     public GpuStressStop Gpu { get; init; } = GpuStressStop.TimeLimit;
     public long GpuErrors { get; init; }
+    public long GpuUnproved { get; init; }
     public (long Checked, long All) Vram { get; init; }
     public bool GpuTemperature { get; init; } = true;
     public bool Battery { get; init; }
@@ -33,7 +34,7 @@ internal sealed record StabilityVerdict(string Kind, string Title, string Text, 
     {
         var p = e.Profile;
         bool host = p.Cpu || p.Memory;
-        var (kind, key) = p.Evaluate(e.Cpu, e.CpuErrors, e.Gpu, e.GpuErrors);
+        var (kind, key) = p.Evaluate(e.Cpu, e.CpuErrors, e.Gpu, e.GpuErrors, e.GpuUnproved);
         if (key == "cpuErrors") key = StressViewModel.PartKey(e.CpuErrors, e.MemoryErrors);
         string title = Loc.T("stab.v." + key), advice = Loc.T("stab.v." + key + ".advice" + (key == "ok" ? "." + p.Id : ""));
         if (e.FailedCores.Count > 0) (title, advice) = (Loc.F(e.FailedCores.Count == 1 ? "stab.v.core" : "stab.v.cores", string.Join(", ", e.FailedCores)), Loc.T("stab.v.cores.advice"));
@@ -50,7 +51,7 @@ internal sealed record StabilityVerdict(string Kind, string Title, string Text, 
         // What "no errors" is about: never left out, and never more than two short sentences.
         var about = new List<string>();
         if (p.Jumps) about.Add(Loc.F("stab.v.jumps", Volt.Core.Sampling.LoadRhythm.JumpsIn(e.Elapsed).ToString("N0", Loc.Instance.Localizer.Culture)));
-        if (e.CpuErrors + e.GpuErrors == 0)
+        if (e.CpuErrors + e.GpuErrors == 0 && key != "unproved")
         {
             var parts = new List<string>();
             if (p.Memory && e.Memory is { Covered: > 0, Total: > 0 }) parts.Add(Loc.F("stab.v.of", Small("stab.comp.memory"), Bytes(e.Memory.Covered), Bytes(e.Memory.Total)));
@@ -59,7 +60,7 @@ internal sealed record StabilityVerdict(string Kind, string Title, string Text, 
         }
         string[] blind = [.. new[] { host && !e.CpuTemperature ? "stab.comp.cpu" : null, p.Gpu && !e.GpuTemperature ? "stab.comp.gpu" : null }.OfType<string>().Select(Small)];
         if (blind.Length > 0) about.Add(Loc.F("stab.v.blind", string.Join(", ", blind)));
-        string text = Loc.F("stab.v.summary", p.Title, ValueFormatter.Duration((long)e.Elapsed.TotalMilliseconds), e.CpuErrors + e.GpuErrors);
+        string text = Loc.F(key == "unproved" ? "stab.v.summary.unproved" : "stab.v.summary", p.Title, ValueFormatter.Duration((long)e.Elapsed.TotalMilliseconds), key == "unproved" ? e.GpuUnproved : e.CpuErrors + e.GpuErrors);
         return new(kind, title, about.Count == 0 ? text : text + "\n" + string.Join(" ", about), BiosNote.With(advice));
     }
 }
@@ -88,6 +89,8 @@ internal static class StabilityExamples
         yield return ("lost", Of("full", 4) with { Cpu = StressStopReason.User, Gpu = GpuStressStop.DeviceLost });
         yield return ("failed", Of("gpu", 1) with { Gpu = GpuStressStop.Failed });
         yield return ("gpu-errors", Of("full", 4) with { Cpu = StressStopReason.User, Gpu = GpuStressStop.Error, GpuErrors = 3 });
+        yield return ("unproved", Of("full", 15) with { GpuUnproved = 512 });
+        yield return ("wrong-math", Of("full", 1) with { Cpu = StressStopReason.User, Gpu = GpuStressStop.WrongMath, GpuErrors = 1048576 });
         yield return ("memory-errors", Of("full", 4) with { Cpu = StressStopReason.Error, CpuErrors = 2, MemoryErrors = 2, Gpu = GpuStressStop.User });
         yield return ("processor-errors", Of("full", 4) with { Cpu = StressStopReason.Error, CpuErrors = 2, Gpu = GpuStressStop.User });
         yield return ("core", Of("cores", 20) with { CpuErrors = 2, FailedCores = [3] });
