@@ -11,6 +11,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - "Hot or noisy" names who makes the heat: a program, even one that hangs on a single core, the graphics card's user, a stopped fan or the power plan.
 - The answers under "What happened?" are shorter: the cause, one step with its button and the measured values; the rest is behind "More".
 
+### Fixed
+- Answers on Home: a dead VPN or a company proxy is not blamed on the router, and nobody is told to close parts of Windows because of heat.
+
 ## [1.0.0-beta.35] — 2027-01-02
 
 ### Added
