@@ -44,7 +44,11 @@ public sealed record CrashSuspect(string Id, int Score, IReadOnlyList<CrashEvide
 }
 
 /// <param name="Kind">"waiting", "helped" or "failed".</param>
-public sealed record StepOutcome(string Kind, int QuietDays, int NeededDays, int NewCrashes);
+public sealed record StepOutcome(string Kind, int QuietDays, int NeededDays, int NewCrashes)
+{
+    /// <summary>Nobody knows on which days the PC ran, so all of them were counted.</summary>
+    public bool EveryDay { get; init; }
+}
 
 /// <summary>
 /// Turns the crash history and the PC's configuration into suspects with evidence and an ordered plan. The rules are
@@ -249,8 +253,9 @@ public static class CrashInvestigator
         int needed = (int)Math.Clamp(Math.Ceiling(gap * 3), 7, 120);
         var from = after > 0 ? times.Max() : changedUtc;
         int quiet = Math.Max(0, (int)(nowUtc - from).TotalDays);
-        if (ran?.Invoke(from) is { } used) quiet = Math.Min(quiet, used);
-        return new(after > 0 ? "failed" : quiet >= needed ? "helped" : "waiting", quiet, needed, after);
+        int? used = ran?.Invoke(from);
+        if (used is { } known) quiet = Math.Min(quiet, known);
+        return new(after > 0 ? "failed" : quiet >= needed ? "helped" : "waiting", quiet, needed, after) { EveryDay = ran is not null && used is null };
     }
 
     private static readonly (string Prefix, string Name)[] Tools =

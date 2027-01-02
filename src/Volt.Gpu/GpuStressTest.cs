@@ -19,9 +19,11 @@ public sealed class GpuStressOptions
     public bool Jumps { get; init; }
     /// <summary>A temperature that does not move for this long is not believed; null for the short steps of the automatic tuning.</summary>
     public TimeSpan? SensorStuck { get; init; }
+    /// <summary>A call to the driver that has not come back for this long hangs. What merely takes long is given up after ten seconds already.</summary>
+    public TimeSpan HangLimit { get; init; } = TimeSpan.FromMinutes(1);
 }
 
-public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed, SensorLost }
+public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed, SensorLost, Hung }
 
 public sealed class GpuStressStatus
 {
@@ -32,6 +34,8 @@ public sealed class GpuStressStatus
     public long VramErrors { get; init; }
     public long VramBytes { get; init; }
     public double? Temperature { get; init; }
+    /// <summary>The temperature was known at least once; otherwise the limit had nothing to go by.</summary>
+    public bool TemperatureSeen { get; init; }
     public bool Running { get; init; }
     public GpuStressStop StopReason { get; init; }
     public string? Detail { get; init; }
@@ -60,6 +64,9 @@ public sealed class GpuStressTest : IDisposable
     private volatile GpuStressStop _stop;
     private string? _detail;
     private double? _lastTemperature;
+    private volatile bool _temperatureSeen, _hung;
+    private readonly ManualResetEventSlim _over = new();
+    private long _beat;
     private readonly Volt.Core.Sampling.TemperatureGuard _guard;
 
     public GpuStressTest(GpuAdapterInfo adapter, GpuStressOptions options, Func<double?>? temperature = null)
@@ -74,6 +81,8 @@ public sealed class GpuStressTest : IDisposable
 
     // Test hooks: a small amount of work on the software adapter with one flipped bit.
     internal string Damage { get; init; } = "";
+    /// <summary>Called on the thread that speaks to the driver, with the number of passes so far.</summary>
+    internal Action<long>? BeforePass { get; init; }
     internal uint WorkGroups { get; init; } = ComputeGroups;
     internal int VramBlocks { get; init; } = int.MaxValue;
 
@@ -91,7 +100,30 @@ public sealed class GpuStressTest : IDisposable
         _clock.Start();
         _thread = new Thread(Run) { IsBackground = true, Name = "Volt.GpuStress" };
         _thread.Start();
+        new Thread(Watch) { IsBackground = true, Name = "Volt.GpuStress.Watch" }.Start();
     }
+
+    /// <summary>
+    /// Only looks whether the work moves on. The temperature stays with the thread that makes the load: when reading it hangs, the load
+    /// ends as well.
+    /// </summary>
+    private void Watch()
+    {
+        long beat = -1;
+        var still = Volt.Core.Sampling.AwakeClock.StartNew();
+        while (!_over.Wait(200))
+        {
+            if (Interlocked.Read(ref _beat) is var now && now != beat) { beat = now; still.Restart(); continue; }
+            if (still.Elapsed < _options.HangLimit) continue;
+            _hung = true;
+            Volt.Core.Sampling.LostWorkers.Add(_thread!);
+            if (_stop is not (GpuStressStop.Error or GpuStressStop.DeviceLost)) (_stop, _detail) = (GpuStressStop.Hung, null);
+            _cts.Cancel();
+            RaiseStopped();
+            return;
+        }
+    }
+    private void Beat() => Interlocked.Increment(ref _beat);
 
     public void Stop() => Finish(GpuStressStop.User);
 
@@ -110,6 +142,7 @@ public sealed class GpuStressTest : IDisposable
         {
             using var gpu = device = GpuDevice.Create(_adapter);
             var ctx = gpu.Context;
+            Beat();
             using var cb = gpu.Constants(new FmaParams { Iter = Iterations, Seed = 0.25f });
             using var reference = gpu.StructuredBuffer(ComputeGroups * Shaders.Group * 4L, 4);
             using var current = gpu.StructuredBuffer(ComputeGroups * Shaders.Group * 4L, 4);
@@ -128,7 +161,7 @@ public sealed class GpuStressTest : IDisposable
                     for (long allocated = 0; (blocks.Count == 0 || allocated + VramBlock <= target) && blocks.Count < VramBlocks; allocated += VramBlock)
                     {
                         var b = gpu.StructuredBuffer(VramBlock, 4);
-                        try { blocks.Add((b, gpu.Uav(b))); }
+                        try { blocks.Add((b, gpu.Uav(b))); Beat(); }
                         catch (Exception) { b.Dispose(); throw; }
                     }
                 }
@@ -148,6 +181,18 @@ public sealed class GpuStressTest : IDisposable
             uint pass = 0;
             var random = new Random(1);
             var lastCheck = Stopwatch.StartNew();
+            // Also between two blocks: a pass over a large video memory can take its time.
+            void Guard()
+            {
+                if (lastCheck.ElapsedMilliseconds < 500) return;
+                lastCheck.Restart();
+                double? t = null;
+                try { t = _temperature(); } catch (Exception) { }
+                _lastTemperature = t;
+                if (t is not null) _temperatureSeen = true;
+                var answer = _guard.Check(t, _clock.Elapsed);
+                if (answer != Volt.Core.Sampling.GuardAnswer.GoOn) Finish(answer == Volt.Core.Sampling.GuardAnswer.TooHot ? GpuStressStop.Temperature : GpuStressStop.SensorLost);
+            }
             while (!_cts.IsCancellationRequested)
             {
                 if (_options.Compute)
@@ -155,10 +200,12 @@ public sealed class GpuStressTest : IDisposable
                     for (int r = 0; r < (_options.Jumps ? 1 : 4) && !_cts.IsCancellationRequested; r++) // the temperature is looked at after each rest
                     {
                         if (_options.Jumps) { Volt.Core.Sampling.LoadRhythm.Wait(_cts.Token); if (_cts.IsCancellationRequested) break; }
+                        BeforePass?.Invoke(_computePasses);
+                        if (Damage == "lost" && _computePasses == 2) new SharpGen.Runtime.Result(unchecked((int)0x887A0005)).CheckError();
                         uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : WorkGroups;
                         if (_options.Bursts && random.Next(3) == 0) _cts.Token.WaitHandle.WaitOne(random.Next(1, 25));
                         RunLoad(gpu, cb, curUav, groups, Damage == "step");
-                        if (Damage == "compute") Flip(gpu, curUav);
+                        if (Damage == "compute" || Damage == "once" && _computePasses == 2) Flip(gpu, curUav);
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, 0, 0, 0));
                         ctx.CSSetShader(gpu.Shader("compare", Shaders.Compare));
                         ctx.CSSetUnorderedAccessView(0, refUav, 0);
@@ -169,6 +216,7 @@ public sealed class GpuStressTest : IDisposable
                         uint bad = found[0];
                         Complete(found[2], groups * Shaders.Group, gpu);
                         Interlocked.Increment(ref _computePasses);
+                        Beat();
                         if (bad > 0)
                         {
                             Interlocked.Add(ref _computeErrors, bad);
@@ -200,6 +248,8 @@ public sealed class GpuStressTest : IDisposable
                         Each("fill", Shaders.Fill, k, Seed(k));
                         if (Damage == "vram") Flip(gpu, blocks[k].View);
                         gpu.WaitIdle();
+                        Beat();
+                        Guard();
                     }
                     if (Damage == "alias" && blocks.Count > 1) ctx.CopyResource(blocks[0].Buffer, blocks[1].Buffer);
                     for (int k = 0; k < blocks.Count && !_cts.IsCancellationRequested; k++)
@@ -209,6 +259,8 @@ public sealed class GpuStressTest : IDisposable
                         Each("verify", Shaders.Verify, k, Seed(k));
                         var err = gpu.Read(errors, 3);
                         Complete(err[2], elements, gpu);
+                        Beat();
+                        Guard();
                         if (err[0] > 0)
                         {
                             Interlocked.Add(ref _vramErrors, err[0]);
@@ -219,16 +271,8 @@ public sealed class GpuStressTest : IDisposable
                     Interlocked.Increment(ref _vramPasses);
                 }
 
-                if (lastCheck.ElapsedMilliseconds >= 500)
-                {
-                    lastCheck.Restart();
-                    if (_clock.Elapsed >= _options.Duration) Finish(GpuStressStop.TimeLimit);
-                    double? t = null;
-                    try { t = _temperature(); } catch (Exception) { }
-                    _lastTemperature = t;
-                    var answer = _guard.Check(t, _clock.Elapsed);
-                    if (answer != Volt.Core.Sampling.GuardAnswer.GoOn) Finish(answer == Volt.Core.Sampling.GuardAnswer.TooHot ? GpuStressStop.Temperature : GpuStressStop.SensorLost);
-                }
+                Guard();
+                if (_clock.Elapsed >= _options.Duration) Finish(GpuStressStop.TimeLimit);
             }
 
             foreach (var (b, v) in blocks) { v.Dispose(); b.Dispose(); }
@@ -242,6 +286,7 @@ public sealed class GpuStressTest : IDisposable
         }
         finally
         {
+            _over.Set();
             RaiseStopped();
         }
     }
@@ -285,6 +330,7 @@ public sealed class GpuStressTest : IDisposable
         VramErrors = Interlocked.Read(ref _vramErrors),
         VramBytes = _vramBytes,
         Temperature = _lastTemperature,
+        TemperatureSeen = _temperatureSeen,
         Running = _clock.IsRunning,
         StopReason = _stop,
         Detail = _detail,
@@ -293,7 +339,8 @@ public sealed class GpuStressTest : IDisposable
     public void Dispose()
     {
         Finish(GpuStressStop.User);
-        _thread?.Join(TimeSpan.FromSeconds(15));
+        if (!_hung) _thread?.Join(TimeSpan.FromSeconds(15));
+        if (_thread is { IsAlive: true } lost) { if (!_hung) Volt.Core.Sampling.LostWorkers.Add(lost); return; } // it still needs the token
         _cts.Dispose();
     }
 }

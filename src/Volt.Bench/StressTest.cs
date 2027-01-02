@@ -389,7 +389,8 @@ public sealed class StressTest : IDisposable
         _processorUsed = ProcessorTime() - _processorTime;
         _clock.Stop();
         // A worker that still holds memory would write into what belongs to somebody else by then.
-        if (!_hung) { foreach (var b in _blocks) b.Dispose(); _blocks.Clear(); }
+        foreach (var t in _threads) if (_hung && t.IsAlive) Volt.Core.Sampling.LostWorkers.Add(t);
+        if (!_threads.Any(t => t.IsAlive && t.Name == "Volt.Stress.Mem")) { foreach (var b in _blocks) b.Dispose(); _blocks.Clear(); }
         Stopped?.Invoke(_stopReason);
     }
 

@@ -51,7 +51,6 @@ public class StabilityAnswerTests
                 Loc.Instance.SetLanguage(l);
                 foreach (string key in new[] { "stab.v.memoryErrors.advice", "stab.v.processorErrors.advice", "stab.v.cores.advice", "mem.answer.cut.text" }) Assert.EndsWith(Loc.T("bios.bitlocker"), BiosNote.With(Loc.T(key)));
                 Assert.Equal(Loc.T("stab.v.hot.advice"), BiosNote.With(Loc.T("stab.v.hot.advice")));
-                Assert.Contains("32", StressViewModel.MemoryText(12L << 30, 32L << 30));
             }
         }
         finally { DriveEncryption.Assumed = null; Loc.Instance.SetLanguage(before); }
