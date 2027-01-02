@@ -4110,5 +4110,8 @@
   "crash.a.update.any": "Update the drivers: chipset and network first, then the graphics card.",
   "crash.go.copied": "After that you can go on using the PC. Save your work often.",
   "crash.a.planned.step": "If you did not start this program yourself, look for it among the installed ones and in its settings.",
-  "space.error.open": "Some of it is still open to others, because it belongs to another user or to the administrators. Restart Volt as administrator and click again:"
+  "space.error.open": "Some of it is still open to others, because it belongs to another user or to the administrators. Restart Volt as administrator and click again:",
+  "crash.go.driveErrors": "The drive Windows runs from reports errors: first copy your important files to another drive.",
+  "crash.a.none.drive": "No crash, but check the health of the drive.",
+  "crash.a.update.older": "Update the driver {0}: the dump of an earlier crash names it."
 }

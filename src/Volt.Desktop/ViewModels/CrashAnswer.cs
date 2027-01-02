@@ -110,7 +110,9 @@ internal static class CrashAnswer
         // Whatever has crashed: with a drive that reports errors nobody hears "go on" without a word about the files.
         if (a.GoOnFine && a.GoOn != Loc.T("crash.go.copied") && c.Facts.SystemDriveErrors is { Count: >= 2 } drive && drive.LastUtc > c.Now.AddDays(-Days))
         {
-            a = a with { GoOn = Loc.T("crash.go.disk"), GoOnFine = false };
+            a = a with { GoOn = Loc.T("crash.go.driveErrors"), GoOnFine = false };
+            // "Nothing to do" would be wrong then.
+            if (!recent && programs is null && a.Title != planned.TrimEnd('.')) a = a with { Step = Loc.T("crash.a.none.drive"), Actions = [Button("nav.disks", "nav.disks", true), .. a.Actions] };
             string line = CrashEvidenceLine.Of(new("driveErrors", drive.Model, drive.Count, drive.LastUtc), Loc.Instance.Localizer.Culture).Text;
             if (!more.Contains(line)) more.Insert(0, line);
         }
@@ -171,7 +173,7 @@ internal static class CrashAnswer
         {
             string why = Loc.T($"inv.step.{next.Id}.why");
             step = Name(next) + ". " + Beginning(why);
-            if (next.Id == "drv.update") step = named ? Loc.F("crash.a.update", latest?.ProbableDriver ?? focus.Evidence.First(e => e.Key == "named").Args[0]) : Loc.T("crash.a.update.any");
+            if (next.Id == "drv.update") step = named ? Loc.F(latest?.ProbableDriver is null ? "crash.a.update.older" : "crash.a.update", latest?.ProbableDriver ?? focus.Evidence.First(e => e.Key == "named").Args[0]) : Loc.T("crash.a.update.any");
             if (next.Id == "disk.copy") (good, goes) = (true, Loc.T("crash.go.copied"));
             if (BiosNote.Steps.Contains(next.Id)) caution = BiosNote.Text.Trim();
             more.Add(why);

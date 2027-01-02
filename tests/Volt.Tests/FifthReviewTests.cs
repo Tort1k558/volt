@@ -56,7 +56,7 @@ public sealed class FifthReviewTests : IDisposable
         HasNot("summer.sys", a.Title);
         HasNot(Loc.T("inv.main"), a.Title);
         Has(Suspect("driver"), a.Title);
-        Has("summer.sys", a.MoreText); // but it is told
+        Assert.Equal(Loc.F("crash.a.update.older", "summer.sys"), a.Step); // but it is told, and from where
     }
 
     /// <summary>A code Volt knows nothing about was explained with the graphics card of last month.</summary>
@@ -82,7 +82,8 @@ public sealed class FifthReviewTests : IDisposable
         foreach (var c in new CrashCase[] { new() { Now = Now, Facts = facts }, new() { Now = Now, Facts = facts, Apps = [app] }, helped with { Facts = facts } })
         {
             var a = Of(c);
-            Assert.Equal((Loc.T("crash.go.disk"), false), (a.GoOn, a.GoOnFine));
+            Assert.Equal((Loc.T("crash.go.driveErrors"), false), (a.GoOn, a.GoOnFine));
+            Assert.NotEqual(Loc.T("crash.a.none.step"), a.Step);
             Has(CrashEvidenceLine.Of(new("driveErrors", "Example SSD", 9, Now.AddDays(-1)), Loc.Instance.Localizer.Culture).Text, a.MoreText);
         }
         // Long ago is long ago.
