@@ -17,6 +17,9 @@ public sealed record PcMaker(string Name, string Model, string Page)
     ];
 
     /// <summary>What boards say when nobody has filled it in.</summary>
+    /// <summary>What a maker has left empty is not shown as an answer: "None" is no part number and no socket.</summary>
+    internal static string Told(string s) => Blank(s) ? "" : s.Trim();
+
     private static bool Blank(string s) => s.Trim() is "" or "None" or "INVALID" || new[] { "system manufacturer", "system product", "to be filled", "default string", "not applicable", "o.e.m" }.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase));
 
     public static PcMaker? Of(string maker, string model, string boardMaker, string board)

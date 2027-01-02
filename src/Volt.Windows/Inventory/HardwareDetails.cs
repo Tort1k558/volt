@@ -82,7 +82,7 @@ public sealed partial class HardwareDetails(Localizer loc)
         if (key?.GetValue("Update Revision") is byte[] { Length: 4 or 8 } raw)
         {
             ulong revision = raw.Length == 4 ? BitConverter.ToUInt32(raw) : BitConverter.ToUInt64(raw);
-            if (revision != 0) Add("cpu", T("microcode"), $"0x{(revision % (1UL << 32) == 0 ? revision >> 32 : revision):X}");
+            if (revision is not (0 or uint.MaxValue or ulong.MaxValue)) Add("cpu", T("microcode"), $"0x{(revision % (1UL << 32) == 0 ? revision >> 32 : revision):X}");
         }
     }
 
