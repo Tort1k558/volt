@@ -10,6 +10,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Stability and memory test: a test that was stopped, broke off or hangs never looks like passed, and closing Volt during one is no longer taken for a crash of the PC. The verdict says how much memory was checked.
 - Memory test: the last bytes of the tested memory are checked too.
 - Crashes: "it helped" counts only days on which the PC ran, as far as the Windows log reaches back.
+- Errors in the Windows log find their drive more often, and of two equal drives both are named.
+- If a part of the memory or graphics test no longer answers, the test ends and is not taken for passed. The result says what was checked and which temperature was unknown.
+
+### Changed
+- Windows settings: four settings that brought nothing or cost protection are offered no longer (no UAC confirmation, SmartScreen off, high performance plan, transparency). What you have applied stays in the list until you undo it. Diagnostic data and its service are one switch.
 
 ## [1.0.0-beta.39] — 2027-01-02
 
