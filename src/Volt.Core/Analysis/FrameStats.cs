@@ -164,6 +164,36 @@ public static class FrameStats
         return 0;
     }
 
+    /// <summary>
+    /// Frames that took much longer than those around them and more than 16 ms: twice as long (felt when there are many), and 2.5 times as long
+    /// (at 240 FPS a frame of 36 ms is plainly seen, although it is no stutter by the usual 40). Compared with the frames nearby and not with the
+    /// whole recording: a menu or another game with its own frame rate is no jump.
+    /// </summary>
+    public static (int Twice, int Hitches) Jumps(IReadOnlyList<double> ms)
+    {
+        const int size = 60;
+        int blocks = ms.Count / size;
+        if (blocks == 0) return default;
+        var usual = new double[blocks];
+        var part = new double[size];
+        for (int b = 0; b < blocks; b++)
+        {
+            for (int i = 0; i < size; i++) part[i] = ms[b * size + i];
+            Array.Sort(part);
+            usual[b] = part[size / 2];
+        }
+        int twice = 0, hitches = 0;
+        for (int i = 0; i < ms.Count; i++)
+        {
+            if (!(ms[i] > 16)) continue;
+            int b = Math.Min(i / size, blocks - 1);
+            double near = Math.Max(usual[b], Math.Max(usual[Math.Max(0, b - 1)], usual[Math.Min(blocks - 1, b + 1)]));
+            if (ms[i] >= near * 2) twice++;
+            if (ms[i] >= near * StutterFactor) hitches++;
+        }
+        return (twice, hitches);
+    }
+
     /// <summary>Indexes of frames that count as stutters, for marking them on a chart.</summary>
     public static List<int> StutterIndexes(IReadOnlyList<double> frameTimesMs)
     {

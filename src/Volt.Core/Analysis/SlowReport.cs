@@ -50,6 +50,10 @@ public static class SlowReport
     /// <summary>Parts of Windows that hold or move what belongs to others.</summary>
     private static bool IsPart(BusyProgram p) => p.Name is "System" or "Memory Compression" or "Secure System" or "Registry";
 
+    /// <summary>Everything somebody opens by hand is started by the Explorer, and every service and task by these. They are not the reason.</summary>
+    private static bool StartsForOthers(BusyProgram p) => IsPart(p) || p.Name.ToLowerInvariant() is "explorer.exe" or "services.exe" or "svchost.exe" or "userinit.exe" or "winlogon.exe" or "wininit.exe"
+        or "smss.exe" or "csrss.exe" or "sihost.exe" or "taskhostw.exe" or "runtimebroker.exe";
+
     public static SlowVerdict Judge(SlowState s)
     {
         var top = s.Programs.MaxBy(p => p.Cpu);
@@ -72,7 +76,7 @@ public static class SlowReport
         }
         if (s.Drivers >= 10) return new("drivers");
         // They are gone before anybody could close them; only who starts them can be stopped.
-        if (s.Cpu >= 70 && s.Short >= s.Cpu * 0.4) return new("short", s.Starter);
+        if (s.Cpu >= 70 && s.Short >= s.Cpu * 0.4) return new("short", s.Starter is { } by && !StartsForOthers(by) ? by : null);
         if (s.Cpu >= 70) return top is not null && top.Cpu >= s.Cpu * 0.4 ? new("cpu", top) : new("many", top);
         // A program that waits for one thread is slow by itself, however much of the processor is free.
         // One that works on several cores is not stuck, but it must not hide another one that is.

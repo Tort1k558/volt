@@ -4002,5 +4002,11 @@
   "space.open.close": "Only for me again",
   "space.open.leave": "Leave as it is",
   "space.open.confirm": "Give these folders the permissions of their old place again?\n\nThe files stay where they are and are not changed. With many files it can take a minute.",
-  "space.open.done": "Done. Other users can no longer open these folders."
+  "space.open.done": "Done. Other users can no longer open these folders.",
+  "play.faster.cpuElsewhere.named": "{0} kept the processor busy: close it before playing and the game gets more FPS.",
+  "play.faster.elsewhere.named": "{0} kept the graphics card busy: close it before playing and the game gets more FPS.",
+  "play.slow.too": "It was also slow: {0} FPS on average.",
+  "play.parts": "In parts it ran at only about {0} FPS: a menu, a film or a heavy scene.",
+  "play.hitches": "No long stutters, but short hitches: {0}",
+  "play.hitches.step": "Play the same place again. If they are gone, it was shader compilation; otherwise try a frame cap a little below your usual FPS."
 }

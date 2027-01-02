@@ -53,6 +53,13 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     // ---- What limited the frame rate for the rest of the time ----
     public bool HasLimits => limits.Seconds >= 20 || wrongCard is not null;
     internal bool HasMeasuredLimit => limits.Seconds >= 20;
+    /// <summary>Who took the processor or the graphics card from the game, when that was the limit; "" when nobody is known.</summary>
+    internal string Taker => limits.Main switch
+    {
+        Limiter.CpuElsewhere => limits.Program,
+        Limiter.GpuElsewhere when (gpuUsers ?? []).FirstOrDefault(u => u.Matters) is { } u => u.Name.Contains('.') || u.Name is "System" or "vmmem" or "vmmemWSL" ? u.Name : u.Name + ".exe",
+        _ => "",
+    };
     internal string LimitKey => limits.Main switch
     {
         Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", Limiter.GpuElsewhere => "elsewhere", Limiter.CpuElsewhere => "cpuElsewhere", _ => "other",

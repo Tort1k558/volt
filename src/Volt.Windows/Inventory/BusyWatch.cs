@@ -7,13 +7,16 @@ namespace Volt.Windows.Inventory;
 /// <summary>Watches for some seconds who uses the processor and the memory and how busy the drives are. Needs no administrator rights.</summary>
 public static unsafe class BusyWatch
 {
-    private readonly record struct Counters(string Name, long Cpu, long Memory, long Asked, long Moved, int Parent);
+    private readonly record struct Counters(string Name, long Cpu, long Memory, long Asked, long Moved, int Parent, long Created);
 
     /// <summary>
     /// The watching begins at once. Counters of Windows and questions to it are prepared beside it: while a service took the whole
     /// processor they needed 70 seconds, and only then was it looked. By that time it was over, and the answer was "nothing holds the PC up".
     /// </summary>
-    public static SlowState Look(TimeSpan time, CancellationToken token = default)
+    public static SlowState Look(TimeSpan time, CancellationToken token = default) => Look(time, token, null);
+
+    /// <param name="measuring">Called just before the clock is measured.</param>
+    internal static SlowState Look(TimeSpan time, CancellationToken token, Action? measuring)
     {
         var usual = Thread.CurrentThread.Priority;
         Thread.CurrentThread.Priority = ThreadPriority.Highest;
@@ -34,6 +37,9 @@ public static unsafe class BusyWatch
             var users = disk.Busy >= 80 && errors < 2 ? DriveUsers(disk.Instance, token) : [];
             // Some live for a few hundredths of a second and stand in no list at all. Where others like them were seen, the rest is theirs.
             double unseen = w.Short > 0 ? Math.Max(0, w.Cpu - w.Drivers - w.Own - programs.Sum(p => p.Cpu)) : 0;
+            // What follows calculates for a quarter of a second without a pause. With high priority it would take a core from the game.
+            Thread.CurrentThread.Priority = usual;
+            measuring?.Invoke();
             return new(w.Cpu, w.Drivers, disk.Busy, Letters(disk.Instance),
                 (long)memory.FreePhysical, (long)memory.AllPhysical, InventoryService.OnBattery() ? 0 : ProcessorPace.MeasureGHz(), rated, programs)
                 { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, ErrorsOfAlike = alike, DriveUsers = users, PlanPercent = PlanPercent(), Short = w.Short + unseen, Starter = w.Starter };
@@ -106,8 +112,8 @@ public static unsafe class BusyWatch
                 (var now, end) = Stamped();
                 foreach (var (pid, p) in now)
                 {
-                    bool known = last.TryGetValue(pid, out var old) && old.Name == p.Name;
-                    if (!known) { born[pid] = p.Parent; names[pid] = p.Name; }
+                    bool known = last.TryGetValue(pid, out var old) && old.Name == p.Name && old.Created == p.Created;
+                    if (!known) { born[pid] = now.TryGetValue(p.Parent, out var by) ? ParentOf(p.Parent, p.Created, by.Created) : p.Parent; names[pid] = p.Name; }
                     var before = known ? old : default;
                     var sum = used.GetValueOrDefault((pid, p.Name));
                     used[(pid, p.Name)] = (sum.Cpu + Math.Max(0, p.Cpu - before.Cpu), p.Memory, p.Asked, sum.Moved + Math.Max(0, p.Moved - before.Moved));
@@ -118,7 +124,7 @@ public static unsafe class BusyWatch
             }
             edge?.Invoke();
             var (busy, drivers) = Share(first0, Times());
-            double ticks = System.Diagnostics.Stopwatch.GetElapsedTime(begin, end).Ticks, whole = ticks * Environment.ProcessorCount / 100;
+            double ticks = System.Diagnostics.Stopwatch.GetElapsedTime(begin, end).Ticks, whole = ticks * Sources.WindowsNativeSource.ProcessorCount() / 100;
             var programs = used.Where(p => p.Key.Pid != Environment.ProcessId)
                 .Select(p => (p.Key.Pid, Name: Family(p.Key.Name), p.Value.Memory, Used: p.Value.Cpu, p.Value.Asked, p.Value.Moved))
                 // The services of Windows share one program, and only the single process tells which of them it is.
@@ -138,12 +144,11 @@ public static unsafe class BusyWatch
     /// <summary>Time of all processors since the start: idle, all of it, and for devices.</summary>
     private static (long Idle, long All, long Devices) Times()
     {
-        const int kind = 8, size = 48; // SystemProcessorPerformanceInformation: idle, kernel with idle, user, DPC, interrupt
-        int count = Math.Max(64, Environment.ProcessorCount);
-        byte* all = stackalloc byte[count * size];
-        if (NtQuerySystemInformation(kind, all, (uint)(count * size), out uint got) != 0) return default;
+        // All groups of processors: the plain question is answered for the group this thread happens to run in, 64 of them at most.
+        var all = new Native.SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[Sources.WindowsNativeSource.ProcessorCount()];
+        if (!Sources.WindowsNativeSource.ReadProcessorTimes(all)) return default;
         (long Idle, long All, long Devices) sum = default;
-        for (long* p = (long*)all, end = (long*)(all + got); p + 5 <= end; p += size / 8) sum = (sum.Idle + p[0], sum.All + p[1] + p[2], sum.Devices + p[3] + p[4]);
+        foreach (var p in all) sum = (sum.Idle + p.IdleTime, sum.All + p.KernelTime + p.UserTime, sum.Devices + p.DpcTime + p.InterruptTime); // the kernel time holds the idle one
         return sum;
     }
 
@@ -160,6 +165,9 @@ public static unsafe class BusyWatch
         var all = Processes();
         return (all, before + (System.Diagnostics.Stopwatch.GetTimestamp() - before) / 2);
     }
+
+    /// <summary>Windows gives the number of a process that has ended to a new one. Whoever is younger than the program cannot have started it; 0 then.</summary>
+    internal static int ParentOf(int parent, long created, long parentCreated) => parentCreated > created ? 0 : parent;
 
     /// <summary>A build starts a shell, the shell a compiler: named is the first one that was there before all of them.</summary>
     internal static int Starter(int pid, IReadOnlyDictionary<int, int> born)
@@ -248,7 +256,7 @@ public static unsafe class BusyWatch
                 for (byte* p = buffer; ; p += *(uint*)p)
                 {
                     int pid = (int)*(long*)(p + 80);
-                    if (pid != 0) found[pid] = new(new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2), *(long*)(p + 40) + *(long*)(p + 48), *(long*)(p + 8), *(long*)(p + 200), *(long*)(p + 232) + *(long*)(p + 240), (int)*(long*)(p + 88)); // 0 is the idle process
+                    if (pid != 0) found[pid] = new(new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2), *(long*)(p + 40) + *(long*)(p + 48), *(long*)(p + 8), *(long*)(p + 200), *(long*)(p + 232) + *(long*)(p + 240), (int)*(long*)(p + 88), *(long*)(p + 32)); // 0 is the idle process
                     if (*(uint*)p == 0) return found;
                 }
             }
