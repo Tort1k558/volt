@@ -248,7 +248,7 @@ public sealed class VoltDatabase : IDisposable
         foreach (string suffix in new[] { "-wal", "-shm" })
             if (File.Exists(path + suffix)) File.Move(path + suffix, movedTo + suffix);
         // The last minute of its recordings belongs to it; the new database would take the files for leftovers and delete them.
-        foreach (string log in Directory.GetFiles(directory, "recording-*.log"))
+        foreach (string log in Directory.GetFiles(directory, "recording-*.log").Where(CrashLog.IsOurs))
             try { File.Move(log, $"{movedTo}.{Path.GetFileName(log)}"); } catch (IOException) { /* in use by another Volt */ } catch (UnauthorizedAccessException) { }
         var fresh = Open(directory);
         fresh.MarkRunning();
@@ -1135,7 +1135,7 @@ public sealed class VoltDatabase : IDisposable
     private bool Replay(long session)
     {
         string path = CrashLog.PathFor(DirectoryPath, session);
-        if (!File.Exists(path)) return true;
+        if (!File.Exists(path) || !CrashLog.IsOurs(path)) return true;
         try
         {
             using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -1186,7 +1186,7 @@ public sealed class VoltDatabase : IDisposable
                 interrupted += cmd.ExecuteNonQuery();
             }
             // A recording that stopped because it could not be stored any more: its last minute is still in the log.
-            foreach (string log in Directory.EnumerateFiles(DirectoryPath, "recording-*.log").ToList())
+            foreach (string log in Directory.EnumerateFiles(DirectoryPath, "recording-*.log").Where(CrashLog.IsOurs).ToList())
             {
                 if (!long.TryParse(Path.GetFileNameWithoutExtension(log)["recording-".Length..], out long id) || open.Contains(id)) continue;
                 using (var exists = Command("SELECT COUNT(*) FROM sessions WHERE id=$id;"))
@@ -1200,7 +1200,7 @@ public sealed class VoltDatabase : IDisposable
                 length.ExecuteNonQuery();
             }
             // Logs whose recording no longer exists; one in use cannot be deleted.
-            foreach (string rest in Directory.EnumerateFiles(DirectoryPath, "recording-*.log"))
+            foreach (string rest in Directory.EnumerateFiles(DirectoryPath, "recording-*.log").Where(CrashLog.IsOurs).ToList())
                 try { File.Delete(rest); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return interrupted;
         }

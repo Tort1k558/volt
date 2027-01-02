@@ -22,6 +22,17 @@ internal sealed class CrashLog : IDisposable
 
     public static string PathFor(string directory, long session) => Path.Combine(directory, $"recording-{session}.log");
 
+    /// <summary>
+    /// Whether Volt made this file. People may choose a folder of their own for the data, and a "recording-notes.log" or the log of
+    /// another program in it was deleted at the next start. Volt's own have a number, and whole steps of room or nothing in them.
+    /// </summary>
+    public static bool IsOurs(string path)
+    {
+        if (!long.TryParse(Path.GetFileNameWithoutExtension(path)["recording-".Length..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) return false;
+        try { return new FileInfo(path).Length % GrowBytes == 0; }
+        catch (IOException) { return false; }
+    }
+
     public CrashLog(string path)
     {
         // Others may read, but not open it as their own: that tells a running recording from an abandoned one.

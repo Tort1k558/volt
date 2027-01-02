@@ -1,0 +1,156 @@
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
+
+namespace Volt.Windows.Space;
+
+/// <summary>
+/// What belongs to a file besides its content: further streams ("file:name"), who may read it, its dates, and whether it is compressed or
+/// has holes. A copy made by reading and writing loses all of it, and after a move nobody has the original any more. All paths are literal
+/// (see <see cref="Inventory.RawPath"/>).
+/// </summary>
+internal static class FileExtras
+{
+    private const int Chunk = 1 << 20;
+
+    /// <summary>Names as Windows gives them, ":name:$DATA"; without the content itself.</summary>
+    public static List<(string Name, long Length)> Streams(string path)
+    {
+        var list = new List<(string, long)>();
+        IntPtr find = FindFirstStreamW(path, 0, out var d, 0);
+        if (find == -1)
+        {
+            int error = Marshal.GetLastWin32Error();
+            if (error is 38 or 87 or 50 or 1) return list; // none, or a file system without streams
+            throw new IOException($"{path}: error {error}", unchecked((int)0x80070000 | error));
+        }
+        try { do if (d.Name != "::$DATA") list.Add((d.Name, d.Size)); while (FindNextStreamW(find, out d)); }
+        finally { FindClose(find); }
+        return list;
+    }
+
+    /// <summary>Copies all further streams and reads them back from the copy.</summary>
+    public static void CopyStreams(string from, string to, CancellationToken token)
+    {
+        var buffer = new byte[Chunk];
+        foreach (var (name, _) in Streams(from))
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            using (var input = new FileStream(Open(from + name, 0x80000000, 3, 3), FileAccess.Read, 1))
+            using (var output = new FileStream(Open(to + name, 0x40000000, 0, 2), FileAccess.Write, 1))
+            {
+                for (int n; (n = input.Read(buffer)) > 0;) { token.ThrowIfCancellationRequested(); hash.AppendData(buffer, 0, n); output.Write(buffer, 0, n); }
+                output.Flush(flushToDisk: true);
+            }
+            using var check = new FileStream(Open(to + name, 0x80000000, 1, 3), FileAccess.Read, 1);
+            if (!SHA256.HashData(check).AsSpan().SequenceEqual(hash.GetHashAndReset())) throw new MoveException("mismatch", to + name);
+        }
+    }
+
+    private static SafeFileHandle Open(string path, uint access, uint share, uint how)
+    {
+        var handle = CreateFile(path, access, share, IntPtr.Zero, how, 0x02000000, IntPtr.Zero);
+        if (!handle.IsInvalid) return handle;
+        int error = Marshal.GetLastWin32Error();
+        handle.Dispose();
+        throw error is 5 or 1314 ? new UnauthorizedAccessException(path) : new IOException($"{path}: error {error}", unchecked((int)0x80070000 | error));
+    }
+
+    /// <summary>A compressed file or one with holes would suddenly need its full length. To be called while the copy is empty.</summary>
+    public static void TakeForm(string path, FileAttributes of)
+    {
+        if ((of & (FileAttributes.Compressed | FileAttributes.SparseFile)) == 0) return;
+        try
+        {
+            using var file = Open(path, 0xC0000000, 7, 3);
+            if ((of & FileAttributes.Compressed) != 0) DeviceIoControl(file, 0x0009C040, [1, 0], 2, IntPtr.Zero, 0, out _, IntPtr.Zero);
+            if ((of & FileAttributes.SparseFile) != 0) DeviceIoControl(file, 0x000900C4, null, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* it only takes more room then */ }
+    }
+
+    /// <summary>Puts a second name of <paramref name="file"/> in the place of an equal copy. False when that is not possible; the copy is there then as before.</summary>
+    public static bool SameFile(string file, string copy)
+    {
+        string name = copy + ".volt-link";
+        if (!CreateHardLinkW(name, file, IntPtr.Zero)) return false;
+        File.Move(name, copy, overwrite: true);
+        return true;
+    }
+
+    /// <summary>A file made with administrator rights belongs to the administrators. Giving it to others than oneself needs a right Volt may not have.</summary>
+    private static void Owner(string from, string to, bool folder)
+    {
+        static FileSystemSecurity Ask(string path, bool folder) => folder ? new DirectoryInfo(path).GetAccessControl(AccessControlSections.Owner) : new FileInfo(path).GetAccessControl(AccessControlSections.Owner);
+        if (Ask(from, folder).GetOwner(typeof(SecurityIdentifier)) is not { } owner || owner.Equals(Ask(to, folder).GetOwner(typeof(SecurityIdentifier)))) return;
+        try
+        {
+            if (folder) { var s = new DirectorySecurity(); s.SetOwner(owner); new DirectoryInfo(to).SetAccessControl(s); }
+            else { var s = new FileSecurity(); s.SetOwner(owner); new FileInfo(to).SetAccessControl(s); }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or IOException) { /* who may read and write it is what counts, and that is kept */ }
+    }
+
+    private static FileSystemSecurity Security(string path, bool folder) => folder
+        ? new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access) : new FileInfo(path).GetAccessControl(AccessControlSections.Access);
+
+    private static void Put(string path, bool folder, string rules)
+    {
+        if (folder) { var s = new DirectorySecurity(); s.SetSecurityDescriptorSddlForm(rules, AccessControlSections.Access); new DirectoryInfo(path).SetAccessControl(s); }
+        else { var s = new FileSecurity(); s.SetSecurityDescriptorSddlForm(rules, AccessControlSections.Access); new FileInfo(path).SetAccessControl(s); }
+    }
+
+    /// <summary>Who may do what, whether given here or taken from the folder around it.</summary>
+    private static List<string> Rules(FileSystemSecurity s) => [.. s.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+        .Select(r => $"{r.IdentityReference.Value} {r.AccessControlType} {(int)r.FileSystemRights:X} {r.InheritanceFlags} {r.PropagationFlags}").Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The folder that is moved leaves the folder it took its permissions from: it lay in the profile, where nobody else can read, and a new
+    /// drive lets every user read. So what held there is written down here. Back home it takes them from the folder around it again when
+    /// that means the same.
+    /// </summary>
+    public static void RootAccess(string from, string to)
+    {
+        Owner(from, to, true);
+        var wanted = Security(from, true);
+        if (Rules(wanted).SequenceEqual(Rules(Security(to, true)))) return;
+        wanted.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
+        Put(to, true, wanted.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
+    }
+
+    /// <summary>
+    /// What has been set for this file itself. Everything else comes from the folder around it, here as there. Mostly: a file that was moved
+    /// into its folder still has the rules of the one before, and "whoever made it" becomes the administrators when Volt runs with their
+    /// rights. Then all that held there is written down for this file.
+    /// </summary>
+    public static void OwnAccess(string from, string to, bool folder)
+    {
+        Owner(from, to, folder);
+        var s = Security(from, folder);
+        if (s.AreAccessRulesProtected || s.GetAccessRules(true, false, typeof(SecurityIdentifier)).Count > 0) Put(to, folder, s.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
+        if (Rules(s).SequenceEqual(Rules(Security(to, folder)))) return;
+        s.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
+        Put(to, folder, s.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct StreamData { public long Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 296)] public string Name; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindFirstStreamW(string file, int level, out StreamData data, uint flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FindNextStreamW(IntPtr find, out StreamData data);
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FindClose(IntPtr find);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string name, string existing, IntPtr security);
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle device, uint code, byte[]? input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
+}
