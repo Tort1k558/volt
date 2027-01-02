@@ -14,7 +14,7 @@ if (args[0] == "show")
     Say("gpus", () => s.Gpus); Say("displays", Displays.Read); Say("battery", () => new { has = InventoryService.HasBattery(), list = ExtendedInventory.ReadBatteries() });
     foreach (var d in DiskDetails.Read().OrderBy(d => d.DiskNumber))
         Say($"disk {d.DiskNumber}", () => new { d.Model, d.Interface, d.MediaType, d.SizeBytes, d.Volumes, d.Health, d.Temperature, d.TemperatureMax, d.WearPercent, d.PowerOnHours, d.CountersRead, smart = d.Smart.Count, d.Nvme, verdict = DiskVerdict.Of(d).Level.ToString(), reasons = DiskVerdict.Of(d).Reasons.Select(r => r.Key + " " + string.Join(" ", r.Args)) });
-    Say("facts", () => HardwareDetails.Read(Localizer.Load("en")).Facts.Select(f => $"{f.Section}: {f.Label} = {f.Value}"));
+    Say("facts", () => HardwareDetails.Read(new Localizer("en")).Facts.Select(f => $"{f.Section}: {f.Label} = {f.Value}"));
 }
 else
     foreach (var l in DiskSpeed.Run(args[1], new DiskSpeedOptions { FileBytes = 1L << 30, Runs = 1, RunTime = TimeSpan.FromSeconds(5) }).Lines)
