@@ -46,7 +46,7 @@
 <table>
   <tr>
     <td width="50%"><a href="docs/screenshots/crashes-ru.png"><img src="docs/screenshots/crashes-ru.png" alt="Синие экраны"></a><br><b>Синие экраны</b><br>Подозреваемый, доводы и что проверить первым.</td>
-    <td width="50%"><a href="docs/screenshots/stutters-ru.png"><img src="docs/screenshots/stutters-ru.png" alt="Рывки в играх"></a><br><b>Рывки в играх</b><br>Кто кого ждал: игра → резервное копирование → файл.</td>
+    <td width="50%"><a href="docs/screenshots/stutters-ru.png"><img src="docs/screenshots/stutters-ru.png" alt="Рывки в играх"></a><br><b>Рывки в играх</b><br>Одна фраза после игры: было ли плавно, что мешало и что делать.</td>
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/recovery-ru.png"><img src="docs/screenshots/recovery-ru.png" alt="Удалённые файлы"></a><br><b>Удалённые файлы</b><br>NTFS, exFAT, FAT32, после форматирования и на дисках RAW. Диск только читается.</td>

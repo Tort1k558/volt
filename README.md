@@ -46,7 +46,7 @@ The links lead to short guides that also help without Volt.
 <table>
   <tr>
     <td width="50%"><a href="docs/screenshots/crashes-en.png"><img src="docs/screenshots/crashes-en.png" alt="Blue screens"></a><br><b>Blue screens</b><br>The suspect, the evidence and what to check first.</td>
-    <td width="50%"><a href="docs/screenshots/stutters-en.png"><img src="docs/screenshots/stutters-en.png" alt="Stutters in games"></a><br><b>Stutters in games</b><br>Who waited for whom: game → backup program → file.</td>
+    <td width="50%"><a href="docs/screenshots/stutters-en.png"><img src="docs/screenshots/stutters-en.png" alt="Stutters in games"></a><br><b>Stutters in games</b><br>One sentence after the game: was it smooth, what got in the way, what to do.</td>
   </tr>
   <tr>
     <td width="50%"><a href="docs/screenshots/recovery-en.png"><img src="docs/screenshots/recovery-en.png" alt="Deleted files"></a><br><b>Deleted files</b><br>NTFS, exFAT, FAT32, after formatting and on RAW drives. The drive is only read.</td>
