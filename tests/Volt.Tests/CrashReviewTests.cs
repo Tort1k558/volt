@@ -61,7 +61,7 @@ public class CrashReviewTests
     [Fact]
     public void A_driver_named_by_a_dump_stands_before_what_no_crash_has_accused()
     {
-        var mixed = new CrashFacts { Dumps = 2, Memory = [new("A1", "KIT-A", 3600, 3200), new("B1", "KIT-B", 3600, 3200)] };
+        var mixed = new CrashFacts { Dumps = 2, Memory = [new("A1", "", "KIT-A", 16L << 30, 3600, 3200, "", 4), new("B1", "", "KIT-B", 16L << 30, 3600, 3200, "", 4)] };
         var all = Of(mixed, C(0xD1, "rtwlane.sys"), C(0x50));
         Assert.Equal(("driver", false), (all[0].Id, all[0].Weak));
         Assert.Contains(all, s => s is { Id: "memory", Weak: true }); // and it is still there
