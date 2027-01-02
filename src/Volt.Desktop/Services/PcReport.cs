@@ -128,6 +128,7 @@ public static class PcReport
                 catch (Exception) { }
             }
             told.AddRange(card.Problems.Select(p => "⚠ " + p));
+            told.AddRange(card.Unread);
             disks.Add(d.Model, string.Join(" · ", told.Where(p => p.Length > 0)));
         }
         content.Details.Add(disks);

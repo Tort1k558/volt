@@ -150,9 +150,12 @@ public sealed class DiskCard(DiskDetail d, bool elevated) : ObservableObject
     {
         get
         {
-            return Verdict.Reasons.Select(Explain).ToList();
+            return Verdict.Reasons.Where(r => r.Key != "unreadable").Select(Explain).ToList();
         }
     }
+    /// <summary>What could not be read. It speaks against nothing, so it stands there without the sign of a warning.</summary>
+    public List<string> Unread => Verdict.Reasons.Where(r => r.Key == "unreadable").Select(Explain).ToList();
+    public bool HasUnread => Unread.Count > 0;
     public bool HasProblems => Problems.Count > 0;
     public string NoDetails => d.ToldAt is { } told ? Loc.F("disk.old", told.ToLocalTime().ToString("g", C)) : d.CountersRead || !elevated ? "" : Loc.T("disk.noDetails");
 }

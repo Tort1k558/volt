@@ -39,6 +39,8 @@ public class DriveReviewTests
         Assert.Equal((Loc.T("disk.health.unsure"), "none", "?"), (card.Health, card.HealthKind, card.HealthSymbol));
         Assert.Contains(DiskCard.Explain(v.Reasons[0]), row.Detail);
         Assert.NotEqual(Loc.T("disk.act.none"), card.Act);
+        Assert.Empty(card.Problems); // these stand beside the sign of a warning
+        Assert.Single(card.Unread);
 
         // A real sign beside it is stronger.
         d.Smart.Add(A(187, 4));

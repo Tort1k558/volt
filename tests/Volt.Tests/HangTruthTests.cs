@@ -150,6 +150,8 @@ public class HangTruthTests(ITestOutputHelper output)
         Assert.NotEqual(all["ok"].Text, all["ok-blind"].Text);
         Assert.Contains(Loc.T("stab.comp.gpu").ToLower(Loc.Instance.Localizer.Culture), all["ok-blind-both"].Text);
         Assert.Equal(Loc.T("stab.v.hungGpu"), all["hung-gpu"].Title);
+        Assert.Equal(("warn", Loc.T("stab.v.unproved")), (all["unproved"].Kind, all["unproved"].Title));
+        Assert.Contains(Loc.T("settings.problem"), all["unproved"].Advice); // the button is called so
         Assert.DoesNotContain(Loc.T("stress.noErrors"), StressViewModel.Found(0, ended: false));
     });
 
