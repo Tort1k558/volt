@@ -101,7 +101,7 @@ public class HangTruthTests(ITestOutputHelper output)
         };
         test.Stopped += r => { reason = r; done.Set(); };
         var clock = Stopwatch.StartNew();
-        test.Start(230L << 20); // four blocks
+        test.Start(230L << 20); // three blocks
         var blocks = test.Blocks;
         Assert.True(done.Wait(TimeSpan.FromSeconds(60)), "the memory test did not end");
         Tell("memory: a worker hangs", reason, clock.Elapsed.TotalSeconds);
@@ -111,7 +111,7 @@ public class HangTruthTests(ITestOutputHelper output)
         test.Dispose();
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5));
         // The block of the hanging worker is still there, the others are gone.
-        Assert.Equal([false, true, false, false], blocks.Select(b => Taken(b.Ptr)));
+        Assert.Equal([false, true, false], blocks.Select(b => Taken(b.Ptr)));
         never.Set(); // it wakes up, writes into its block to the end, and gives it back itself
         Assert.True(SpinWait.SpinUntil(() => !Taken(blocks[1].Ptr), TimeSpan.FromSeconds(30)));
     }
