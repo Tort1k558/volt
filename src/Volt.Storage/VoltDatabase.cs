@@ -305,6 +305,7 @@ public sealed class VoltDatabase : IDisposable
         }
         catch (ArgumentException) { return true; }       // no such process
         catch (IOException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return false; } // it runs, and belongs to another user
         catch (InvalidOperationException) { return true; }
     }
 

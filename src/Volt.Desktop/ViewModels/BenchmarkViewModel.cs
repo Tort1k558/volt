@@ -315,8 +315,12 @@ public sealed class BenchmarkViewModel : PageViewModel
         if (_report is null) return;
         var dialog = new SaveFileDialog { Filter = "JSON|*.json", FileName = $"volt-benchmark-{_report.StartedUtc.ToLocalTime():yyyyMMdd-HHmm}.json" };
         if (dialog.ShowDialog() != true) return;
-        File.WriteAllText(dialog.FileName, ForExport(_report), new UTF8Encoding(false));
-        Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+        try
+        {
+            Volt.Core.Files.WholeFile.Text(dialog.FileName, ForExport(_report));
+            Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Main.ShowBanner(Loc.F("common.saveFailed", ex.Message), error: true); }
     }
 
     /// <summary>Which programs run on a PC is nobody else's business.</summary>

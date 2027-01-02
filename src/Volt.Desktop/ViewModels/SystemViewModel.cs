@@ -337,7 +337,7 @@ public sealed partial class SystemViewModel : PageViewModel
         string content = dialog.FileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? AsText() : AsHtml();
         try
         {
-            File.WriteAllText(dialog.FileName, content, new UTF8Encoding(false));
+            Volt.Core.Files.WholeFile.Text(dialog.FileName, content);
             Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

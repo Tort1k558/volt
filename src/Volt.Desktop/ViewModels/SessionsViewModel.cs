@@ -811,12 +811,8 @@ public sealed class SessionsViewModel : PageViewModel
         if (dialog.ShowDialog() != true) return;
         try
         {
-            if (html) File.WriteAllText(dialog.FileName, HtmlReport.Build(_data, Loc.Instance.Localizer, options), new UTF8Encoding(false));
-            else
-            {
-                using var stream = File.Create(dialog.FileName);
-                JsonExporter.Export(_data, options, stream);
-            }
+            if (html) Volt.Core.Files.WholeFile.Text(dialog.FileName, HtmlReport.Build(_data, Loc.Instance.Localizer, options));
+            else Volt.Core.Files.WholeFile.Write(dialog.FileName, to => JsonExporter.Export(_data, options, to));
             Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
             if (html && preview.OpenAfterSave) Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
         }
@@ -836,8 +832,11 @@ public sealed class SessionsViewModel : PageViewModel
         if (dialog.ShowDialog() != true) return;
         try
         {
-            using var writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true));
-            CsvExporter.Export(_data, writer);
+            Volt.Core.Files.WholeFile.Write(dialog.FileName, to =>
+            {
+                using var writer = new StreamWriter(to, new UTF8Encoding(true), leaveOpen: true);
+                CsvExporter.Export(_data, writer);
+            });
             Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

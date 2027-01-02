@@ -138,7 +138,7 @@ internal sealed class DriverMap
 public sealed class DpcMonitor
 {
     /// <summary>A session of its own: the one named "NT Kernel Logger" exists once, and taking it ended the measurement of other tools.</summary>
-    private const string SessionName = "Volt_Drivers";
+    private static string SessionName => OwnTraces.NameOf("Volt_Drivers");
     private const string Unknown = "unknown";
 
     public static bool IsSupported => TraceEventSession.IsElevated() == true;
@@ -233,7 +233,7 @@ public sealed class DpcMonitor
 /// </summary>
 internal sealed class InsideWatch : IDisposable
 {
-    private const string SessionName = "Volt_Inside";
+    private static string SessionName => OwnTraces.NameOf("Volt_Inside");
     /// <summary>A driver call is over long before that many looks have been taken.</summary>
     private const int Kept = 512;
     private readonly TraceEventSession _session = OwnTraces.Guarded(new(SessionName) { StopOnDispose = true });
