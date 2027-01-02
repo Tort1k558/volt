@@ -30,7 +30,7 @@ internal static class CrashExamples
         yield return ("blue-cpu-bus", Blue(W(0.1, "bus")));
         yield return ("blue-hardware-unknown", Blue(W(0.1, "")));
         yield return ("blue-pcie", Blue(W(0.1, "pcie"), W(2, "pcie")));
-        yield return ("blue-storage", Blue(C(0.1, 0x7A), C(2, 0x24)) with { Facts = new() { Dumps = 1, SystemDriveErrors = new DiskFault("Example SSD 1 TB", 5, now.AddDays(-1)) } });
+        yield return ("blue-storage", Blue(C(0.1, 0x7A), C(2, 0x24)) with { Facts = new() { Dumps = 1, SystemDriveErrors = new DiskFault("Example SSD", 5, now.AddDays(-1)) } });
         yield return ("blue-boot", Blue(C(0.1, 0x7B)));
         yield return ("blue-power", Blue(C(0.1, 0x9F), C(7, 0x9F)));
         yield return ("blue-usb", Blue(C(0.1, 0x144)));
