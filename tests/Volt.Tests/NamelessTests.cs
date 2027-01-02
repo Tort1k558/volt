@@ -8,6 +8,7 @@ using Volt.Windows.Inventory;
 namespace Volt.Tests;
 
 /// <summary>"The output is taken by one program: a program". Windows does not always tell a name, and then a sentence has to do without it.</summary>
+[Collection(LanguageCollection.Name)]
 public partial class NamelessTests
 {
     /// <summary>What a name leaves behind when it is missing: empty quotes or brackets, two spaces, a colon or a comma with nothing around it.</summary>

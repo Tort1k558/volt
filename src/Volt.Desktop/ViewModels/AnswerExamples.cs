@@ -109,7 +109,7 @@ internal static class AnswerExamples
         // ---- sound and microphone
         foreach (string key in new[] { "service", "none", "muted", "elsewhere", "programMuted", "virtual", "arrives", "silent", "broken", "handsfree", "off", "unplugged", "exclusive", "monitor" })
             yield return ("sound-" + key, t => t.ShowSound(new(key, "example-chat", key == "elsewhere" ? "Example 27Q (HDMI)" : "Speakers (Example High Definition Audio)", "Headphones (Example Wireless 700)") { SwitchedOff = key is "arrives" or "silent" ? "Line Out (Example Audio)" : "" }));
-        yield return ("sound-exclusive-unknown", t => t.ShowSound(new("exclusive", Default: "Speakers (Example Audio)")));
+        yield return ("sound-exclusiveSomeone", t => t.ShowSound(new("exclusive", Default: "Speakers (Example Audio)")));
         yield return ("sound-listening", t => t.ShowListening());
         yield return ("sound-failed", t => t.ShowFailure("trouble.nosound.failed", "Element not found.", () => Task.CompletedTask));
         foreach (string key in new[] { "service", "none", "off", "muted", "busy", "failed", "elsewhere", "split", "hears", "other", "zero", "quiet" })
