@@ -31,7 +31,19 @@ public sealed class BlackBox : IDisposable
         _services = services;
         services.Capture.FrameReceived += OnFrame;
         // Left over when Volt or Windows ended in the middle of a game.
-        try { if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true); } catch (Exception) { /* next time */ }
+        Clear(Folder);
+    }
+
+    /// <summary>Only traces with a name Volt gives, and the folder when it is empty then: in a folder people have chosen for the data another "blackbox" may lie.</summary>
+    internal static void Clear(string folder)
+    {
+        try
+        {
+            if (!Directory.Exists(folder) || (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) return;
+            foreach (string file in Directory.GetFiles(folder, "*.etl")) if (Path.GetFileNameWithoutExtension(file) is { Length: 9 } name && name.All(char.IsAsciiDigit)) Delete(file);
+            if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next time */ }
     }
 
     private string Folder => Path.Combine(_services.DataDirectory, "blackbox");
