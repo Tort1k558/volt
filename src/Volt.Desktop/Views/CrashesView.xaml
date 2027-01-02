@@ -120,8 +120,6 @@
                 </ItemsControl>
                 <TextBlock Text="{Binding InnocentText}" Style="{StaticResource Muted}" FontSize="12" Margin="2,2,10,4" Visibility="{Binding InnocentText, Converter={StaticResource Visible}}"/>
                 <TextBlock Text="{i:T inv.note}" Style="{StaticResource Muted}" FontSize="12" Margin="2,0,10,12"/>
-                </StackPanel>
-            </Expander>
             <Border Style="{StaticResource Card}" Visibility="{Binding HasTopDrivers, Converter={StaticResource Visible}}">
                 <StackPanel>
                     <TextBlock Text="{i:T crash.topDrivers}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
@@ -138,6 +136,8 @@
                     <TextBlock Text="{i:T crash.topDriversNote}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
+                </StackPanel>
+            </Expander>
             <!-- Who reported hardware errors: the processor, the memory or a device -->
             <Expander Style="{StaticResource RowCard}" Tag="{i:T whea.title}" Visibility="{Binding HasHardware, Converter={StaticResource Visible}}">
                 <Expander.Header>

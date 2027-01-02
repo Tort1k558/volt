@@ -87,7 +87,7 @@ internal static class CrashAnswer
         Answer a;
         if (recent && (fresh || programs is not { } t || end!.Utc >= t)) a = OfEnd(c, end!, suspects, elevated, go, mark);
         else if (c.Planned is { } asked && asked.TimeUtc > c.Now.AddDays(-2) && !(programs > asked.TimeUtc))
-            a = new(planned.TrimEnd('.'), FirstSentence(Loc.T(asked.Update ? "crash.planned.update.text" : "crash.planned.text"))) { GoOn = Loc.T("crash.go.yes"), GoOnFine = true, More = [Loc.T(asked.Update ? "crash.planned.update.text" : "crash.planned.text")] };
+            a = new(planned.TrimEnd('.'), Loc.T(asked.Update ? "crash.planned.update.text" : "crash.a.planned.step")) { GoOn = Loc.T("crash.go.yes"), GoOnFine = true, More = asked.Update ? [] : [Loc.T("crash.planned.text")] };
         else if (programs is not null) a = OfProgram(c, app, go);
         else
         {

@@ -602,6 +602,7 @@ if (!reportOnly)
                             string crashes = Directory.CreateDirectory(Path.Combine(snapshotDir, "crashes")).FullName;
                             foreach (var (name, made) in ViewModels.CrashExamples.All())
                             {
+                                Volt.Windows.Inventory.DriveEncryption.Assumed = name is "blue-cpu" or "blue-hardware-unknown" ? true : null; // the word about the BitLocker key
                                 _main.Crashes.Put(made);
                                 await Task.Delay(200);
                                 Services.Snapshot.Render(window, Path.Combine(crashes, name + ".png"));

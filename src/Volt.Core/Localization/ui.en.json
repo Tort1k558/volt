@@ -4092,5 +4092,6 @@
   "crash.go.series": "It went down several times in a row. Do only what cannot wait, and copy what matters first.",
   "crash.a.update": "Update the driver {0}: the dump names it.",
   "crash.a.update.any": "Update the drivers: chipset and network first, then the graphics card.",
-  "crash.go.copied": "After that you can go on using the PC. Save your work often."
+  "crash.go.copied": "After that you can go on using the PC. Save your work often.",
+  "crash.a.planned.step": "If you did not start this program yourself, look for it among the installed ones and in its settings."
 }
