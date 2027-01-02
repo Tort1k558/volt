@@ -598,6 +598,9 @@ public static partial class HealthCheck
     /// </summary>
     public static List<Func<IEnumerable<HealthItem>>> ExtraChecks { get; } = [];
 
+    /// <summary>The first start of a fresh Windows, or one after a big update, takes minutes. Fewer than so many say nothing about the usual one.</summary>
+    private const int UsualStarts = 3;
+
     /// <summary>Median of the last five boots; the programs Windows blamed most often for slowing them.</summary>
     internal static void Boot(List<HealthItem> items, (List<BootRecord> Boots, List<BootDegrader> Degraders)? data)
     {
@@ -608,7 +611,7 @@ public static partial class HealthCheck
         double main = Median(recent.Select(b => b.MainPathSeconds)), post = Median(recent.Select(b => double.IsFinite(b.PostBootSeconds) ? b.PostBootSeconds : 0));
         string culprits = string.Join(", ", d.Degraders.Where(x => !StartCause.OnlyWaits(x)).Take(3).Select(x => $"{x.Name} ×{x.Boots}, ≤ {x.WorstSeconds.ToString("0", CultureInfo.InvariantCulture)}"));
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
-        items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
+        items.Add(new("system", slow ? "boot.slow" : "boot.ok", !slow ? HealthLevel.Ok : recent.Count < UsualStarts ? HealthLevel.Info : HealthLevel.Warning,
             main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits));
     }
 

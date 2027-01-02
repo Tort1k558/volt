@@ -41,11 +41,16 @@ else if (args[0] == "policy")
     const string P = @"SOFTWARE\Policies\Microsoft\Windows\", C = @"Software\Microsoft\Windows\CurrentVersion\";
     void Fixed(string id, string key, string name, int value, TweakState truth, string why, params (string Key, string Name, int Value)[] user)
     {
+        // Keys that only this trial needs go again.
+        static bool Has(RegistryKey root, string path) { using var k = root.OpenSubKey(path); return k is not null; }
+        static void Away(RegistryKey root, string path, bool had) { if (!had) root.DeleteSubKey(path, false); }
+        bool hadPolicy = Has(Registry.LocalMachine, P + key); var hadUser = user.Select(u => Has(Registry.CurrentUser, u.Key)).ToList();
         foreach (var u in user) { using var k = Registry.CurrentUser.CreateSubKey(u.Key); k.SetValue(u.Name, u.Value); }
         using (var k = Registry.LocalMachine.CreateSubKey(P + key)) k.SetValue(name, value);
         var now = all.First(t => t.Id == id).Read(); Say(id, $"policy {name}={value}, {why}: shown as {now}, truth {truth}", bad: now != truth);
         using (var k = Registry.LocalMachine.CreateSubKey(P + key)) k.DeleteValue(name);
         foreach (var u in user) { using var k = Registry.CurrentUser.CreateSubKey(u.Key); k.DeleteValue(u.Name); }
+        Away(Registry.LocalMachine, P + key, hadPolicy); for (int i = 0; i < user.Length; i++) Away(Registry.CurrentUser, user[i].Key, hadUser[i]);
     }
     Fixed("adid", "AdvertisingInfo", "DisabledByGroupPolicy", 1, TweakState.Applied, "apps get no advertising ID", (C + "AdvertisingInfo", "Enabled", 1));
     Fixed("gamedvr", "GameDVR", "AllowGameDVR", 0, TweakState.Applied, "nothing is recorded at all", (C + "GameDVR", "HistoricalCaptureEnabled", 1));

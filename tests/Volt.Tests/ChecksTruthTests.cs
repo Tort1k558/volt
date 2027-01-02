@@ -16,7 +16,7 @@ public class ChecksTruthTests
     private static List<HealthItem> Memory(bool laptop, int speed, params string[] parts)
     {
         var items = new List<HealthItem>();
-        HealthCheck.Memory(new ConfigSnapshot { RamModules = [.. parts.Select((p, i) => new RamModule { Slot = $"ChannelA-DIMM{i}", Bank = $"CHANNEL {(char)('A' + i)}", PartNumber = p, CapacityBytes = 8L << 30, ConfiguredSpeed = speed })] }, items, laptop: laptop);
+        HealthCheck.Memory(new ConfigSnapshot { RamModules = [.. parts.Select((p, i) => new RamModule { Slot = "DIMM 0", Bank = $"CHANNEL {(char)('A' + i)}", PartNumber = p, CapacityBytes = 8L << 30, ConfiguredSpeed = speed })] }, items, laptop: laptop);
         return items;
     }
 
@@ -56,6 +56,18 @@ public class ChecksTruthTests
         Assert.Equal(("display.saving", HealthLevel.Info), (battery[0].Key, battery[0].Level));
         Assert.Equal(("display.lowRefresh", HealthLevel.Warning), (mains[0].Key, mains[0].Level));
         Assert.Contains("60", new HealthRow(battery[0]).Title);
+    }
+
+    /// <summary>Windows 11 on a server, started once in its life: "Slow Windows start".</summary>
+    [Theory]
+    [InlineData(1, HealthLevel.Info)]
+    [InlineData(2, HealthLevel.Info)]
+    [InlineData(3, HealthLevel.Warning)]
+    public void The_first_start_of_a_fresh_Windows_is_no_habit(int starts, HealthLevel level)
+    {
+        var items = new List<HealthItem>();
+        HealthCheck.Boot(items, ([.. Enumerable.Range(0, starts).Select(i => new BootRecord(DateTime.UtcNow.AddDays(-i), 130, 10, 120))], []));
+        Assert.Equal(("boot.slow", level), (items[0].Key, items[0].Level));
     }
 
     // ---- not looked at is not healthy ----

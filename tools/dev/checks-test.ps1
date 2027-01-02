@@ -28,13 +28,13 @@ $all = [ordered]@{
     'restart'     = { New-Item $wu -Force | Out-Null }, { Remove-Item $wu -Force }, 'reboot\.pending', 'No restart pending'
     'wiped-page'  = { Set-ItemProperty $sm ClearPageFileAtShutdown 1 }, { Set-ItemProperty $sm ClearPageFileAtShutdown 0 }, 'shutdown\.pagefile', ''
     'crashing'    = { Copy-Item (Split-Path $tool) "$work\flaky" -Recurse -Force; Rename-Item "$work\flaky\ask.exe" 'flaky.exe' -ErrorAction SilentlyContinue; 1..12 | ForEach-Object { $p = Start-Process "$work\flaky\flaky.exe" crash -PassThru -WindowStyle Hidden; $p.WaitForExit(20000) | Out-Null }; Start-Sleep 5 }, { }, 'crash\.program \| flaky', ''
-    'awake'       = { $script:p = Start-Process $tool 'awake 400' -PassThru -WindowStyle Hidden; Start-Sleep 2 }, { Stop-Process -Id $script:p.Id -Force -ErrorAction SilentlyContinue }, 'awake\.kept', ''
-    'spooler'     = { Set-Service Spooler -StartupType Automatic; Stop-Service Spooler -Force }, { Start-Service Spooler }, 'print\.stopped', ''
+    'awake'       = { Copy-Item (Split-Path $tool) "$work\player" -Recurse -Force; Rename-Item "$work\player\ask.exe" 'player.exe' -ErrorAction SilentlyContinue; $script:p = Start-Process "$work\player\player.exe" 'awake 400' -PassThru -WindowStyle Hidden; Start-Sleep 2 }, { Stop-Process -Id $script:p.Id -Force -ErrorAction SilentlyContinue }, 'awake\.kept.*player', ''
+    'spooler'     = { Set-Service Spooler -StartupType Automatic; Stop-Service Spooler -Force; while ([Environment]::TickCount64 -lt 11 * 60000) { Start-Sleep 10 } }, { Start-Service Spooler }, 'print\.stopped', ''
     'drive-error' = { 1..3 | ForEach-Object { Note 'disk' 7 '\Device\Harddisk0\DR0'; Start-Sleep 1 } }, { }, 'disk\.logged', ''
     'blue'        = { Note 'Microsoft-Windows-WER-SystemErrorReporting' 1001 '0x0000003b (0x00000000c0000005, 0xfffff80a10372773, 0xffff980bba516ae0, 0x0000000000000000)' }, { }, 'crash\.blue', 'No blue screens'
     # The one below deletes what the two above have written.
     'log-young'   = { wevtutil cl System; Start-Sleep 2 }, { }, 'No blue screens or sudden shutdowns since', 'No blue screens or sudden shutdowns lately'
-    'log-off'     = { Set-Service EventLog -StartupType Disabled; Stop-Service EventLog -Force; Start-Sleep 3; "   event log: $((Get-Service EventLog).Status)" }, { Set-Service EventLog -StartupType Automatic; Start-Service EventLog }, '^NotChecked .*crashes', 'No blue screens'
+    'log-off'     = { Set-Service EventLog -StartupType Disabled; 1..4 | ForEach-Object { if ((Get-Service EventLog).Status -ne 'Stopped') { Stop-Service EventLog -Force -ErrorAction SilentlyContinue; Start-Sleep 8 } }; "   event log: $((Get-Service EventLog).Status)" }, { Set-Service EventLog -StartupType Automatic; Start-Service EventLog }, '^NotChecked .*crashes', 'No blue screens'
     'wmi-off'     = { Set-Service winmgmt -StartupType Disabled; Stop-Service winmgmt -Force; Start-Sleep 3; "   WMI: $((Get-Service winmgmt).Status)" }, { Set-Service winmgmt -StartupType Automatic; Start-Service winmgmt }, '^NotChecked .*devices', 'No device problems|^HOME No problems found'
 }
 $wrong = @{}; $sum = @()
@@ -46,7 +46,7 @@ foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
             $o = @(& $a[1] 2>&1 | ForEach-Object { "$_" }); $said = @($o | Where-Object { $_ -match $expected }); $no = if ($never) { @($o | Where-Object { $_ -match $never }) } else { @() }
             $right = $said.Count -gt 0 -and $no.Count -eq 0; if (-not $right) { $wrong[$a[0]]++ }; $sum += "$case [$($a[0])] $(if ($right) { 'right' } else { 'WRONG' })"
             "$(if ($right) { 'RIGHT' } else { 'WRONG' }) [$($a[0])] $($said[0]) $(if ($no) { "!! $($no -join ' !! ')" })"
-            $o | Where-Object { $_ -match '^(HOME|DEVICE|BROKEN)' -or $case -eq 'nothing' -or $case -match '-off$' -and $_ -match '^(NotChecked|Ok)' } | ForEach-Object { "     $_" }
+            $o | Where-Object { $_ -match '^(HOME|DEVICE|BROKEN)' -or $case -eq 'nothing' -or -not $right -or ($case -match '-off$' -and $_ -match '^(NotChecked|Ok)') } | ForEach-Object { "     $_" }
         }
     }
     catch { "   the trial itself failed: $($_.Exception.Message)" }
