@@ -55,8 +55,14 @@ public class CrashAnswerTests
     public void The_suspect_belongs_to_the_last_crash()
     {
         var a = Of(Case("off-old-blue"));
-        Assert.DoesNotContain(CrashAnswer.Open(new("memory", 1, [], [])) ? "-" : Loc.T("inv.main"), a.Title);
+        Assert.DoesNotContain(Loc.T("inv.main"), a.Title);
         Assert.StartsWith(Loc.T("stop.power"), a.Title);
+        Assert.DoesNotContain(Loc.T("inv.suspect.memory"), a.Title, StringComparison.CurrentCultureIgnoreCase);
+        // Two older crashes of the graphics card do not explain the driver of today.
+        Assert.Contains("rtwlane.sys", Of(Case("blue-everything")).Title);
+        // But a different driver every time is the sign of bad memory, whichever was the last.
+        CrashInfo D(int days, string driver) => new() { TimeUtc = DateTime.UtcNow.AddDays(-days), BugCheck = 0xD1, Parameters = [1, 2, 3, 4], ProbableDriver = driver, Source = "dump" };
+        Assert.Contains(Loc.T("inv.suspect.memory"), Of(new() { Crashes = [D(1, "one.sys"), D(2, "two.sys"), D(3, "three.sys"), D(4, "four.sys")], Facts = new() { Dumps = 4 } }).Title, StringComparison.CurrentCultureIgnoreCase);
         // A program that crashed this morning does not push aside the blue screen of yesterday, but one of three weeks ago it does.
         var now = DateTime.UtcNow;
         AppCrashGroup game = new("ExampleGame.exe", "x.dll", 1, now.AddHours(-1), "app");
@@ -82,7 +88,7 @@ public class CrashAnswerTests
             // And when the steps before have been done, for every step that leads there.
             foreach (var (name, c) in CrashExamples.All().Where(x => x.Name is "blue-memory" or "blue-pcie" or "blue-cpu" or "blue-boot" or "off-many" or "freeze"))
             {
-                var suspect = CrashAnswer.Focus(CrashAnswer.LastEnd(c, All(c)), All(c))!;
+                var suspect = CrashAnswer.Focus(c, CrashAnswer.LastEnd(c, All(c)), All(c))!;
                 for (int n = 0; n < suspect.Steps.Count; n++)
                 {
                     var a = Of(c with { Marks = suspect.Steps.Take(n).ToDictionary(s => s.Id, _ => c.Now.AddDays(-60)) });
@@ -124,9 +130,16 @@ public class CrashAnswerTests
     }
 
     [Fact]
+    public void Nobody_is_sent_to_a_driver_that_nobody_has_named()
+    {
+        Assert.Equal(Loc.T("crash.a.update.any"), Of(Case("blue-weak")).Step);
+        Assert.Equal(Loc.F("crash.a.update", "rtwlane.sys"), Of(Case("blue-driver-named")).Step);
+    }
+
+    [Fact]
     public void Who_may_lose_files_is_told_to_copy_them_first()
     {
-        foreach (var (name, key) in new[] { ("blue-storage", "disk"), ("blue-memory", "memory"), ("app-unrelated", "memory"), ("heat", "heat"), ("battery", "battery"), ("blue-series", "series"), ("blue-gpu", "careful"), ("app-app", "yes"), ("blue-manual", "yes") })
+        foreach (var (name, key) in new[] { ("blue-storage", "copied"), ("blue-boot", "disk"), ("app-read", "disk"), ("blue-memory", "memory"), ("app-unrelated", "memory"), ("heat", "heat"), ("battery", "battery"), ("blue-series", "series"), ("blue-gpu", "careful"), ("app-app", "yes"), ("blue-manual", "yes") })
             Assert.Equal(Loc.T("crash.go." + key), Of(Case(name)).GoOn);
     }
 

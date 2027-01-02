@@ -4047,15 +4047,14 @@
   "crash.a.blue": "Blue screen, {0}",
   "crash.a.hang": "The graphics card stopped responding, {0}",
   "crash.a.main": "{0}. Main suspect: {1}",
-  "crash.a.main.many": "{0}. Main suspect after {2} blue screens: {1}",
   "crash.a.first": "{0}. Its code names nobody; first to check: {1}",
   "crash.a.open": "{0}. The cause is not known",
   "crash.a.driver": "the driver {0}",
   "crash.a.manual": "Blue screen, {0}: somebody caused it on purpose",
-  "crash.a.helped": "Quiet for {0} days. It looks like this helped: {1}",
+  "crash.a.helped": "Quiet for {0} days. It looks like this step helped: \"{1}\"",
   "crash.a.helped.step": "Leave it that way. Volt goes on watching whether it comes back.",
-  "crash.a.waiting": "You have done this: {0}. Too early to tell, {1} of {2} quiet days. Change nothing else until then.",
-  "crash.a.failed": "This did not help: {0}. It happened again, times: {1}.",
+  "crash.a.waiting": "The step \"{0}\" is done. Too early to tell: {1} of {2} quiet days. Change nothing else until then.",
+  "crash.a.failed": "The step \"{0}\" did not help, it happened again: {1}.",
   "crash.a.allDone": "All steps are done and it still happens. \"PC report\" under \"All checks\" puts everything into one file for a forum or a repair shop.",
   "crash.a.admin": "Restart Volt as administrator: then it can read the dump of this crash and perhaps name the driver.",
   "crash.a.unknown.step": "Once proves little. If it happens again, look here once more: several crashes tell more than one.",
@@ -4090,5 +4089,8 @@
   "crash.go.disk": "First copy your important files to another drive, then go on.",
   "crash.go.heat": "No games or heavy work until that is done: it can switch off again.",
   "crash.go.battery": "You can go on with the charger connected. Save your work often.",
-  "crash.go.series": "It went down several times in a row. Do only what cannot wait, and copy what matters first."
+  "crash.go.series": "It went down several times in a row. Do only what cannot wait, and copy what matters first.",
+  "crash.a.update": "Update the driver {0}: the dump names it.",
+  "crash.a.update.any": "Update the drivers: chipset and network first, then the graphics card.",
+  "crash.go.copied": "After that you can go on using the PC. Save your work often."
 }

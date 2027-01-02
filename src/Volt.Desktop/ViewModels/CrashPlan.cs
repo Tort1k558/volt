@@ -166,7 +166,7 @@ public sealed partial class CrashesViewModel
         var (now, marks) = (made.Now, made.Marks);
         // The suspect of the last crash stands first, as in the answer above.
         var all = Everything(made.Crashes, made.Facts, made.Stops, made.Moments, made.CutTests, now);
-        if (CrashAnswer.Focus(CrashAnswer.LastEnd(made, all), all) is { } focus) all = [focus, .. all.Where(x => x != focus)];
+        if (CrashAnswer.Focus(made, CrashAnswer.LastEnd(made, all), all) is { } focus) all = [focus, .. all.Where(x => x != focus)];
         Suspects.Clear();
         int number = 1;
         var used = new HashSet<string>();
@@ -183,7 +183,7 @@ public sealed partial class CrashesViewModel
             Suspects.Add(new CrashSuspectCard(suspect, Suspects.Count == 0, evidence, steps));
         }
         QuietText = _crashes.Count == 0 ? "" : Loc.F("inv.quiet", Math.Max(0, (int)(now - _crashes.Max(c => c.TimeUtc)).TotalDays));
-        Result = new(CrashAnswer.Of(made, Services.Elevated, Go, step => Mark(step, true)));
+        Result = new(CrashAnswer.Of(made, Services.Elevated && !_made, Go, step => Mark(step, true)));
         foreach (string p in new[] { nameof(HasSuspects), nameof(QuietText), nameof(InnocentText), nameof(SuspectSummary), nameof(Result), nameof(Reading) }) Raise(p);
     }
 

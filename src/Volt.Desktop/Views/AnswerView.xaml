@@ -25,7 +25,7 @@
                     <TextBlock Text="{Binding Answer.GoOn}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                 </DockPanel>
                 <WrapPanel Margin="0,4,0,0">
-                <WrapPanel Margin="0,0,24,0">
+                <WrapPanel Margin="0,0,24,0" Visibility="{Binding Answer.Actions.Count, Converter={StaticResource Visible}}">
                     <Button Content="{Binding Answer.Main.Title}" Command="{Binding Answer.Main.Run}" Style="{DynamicResource AccentButtonStyle}" Margin="0,6,8,0" Visibility="{Binding Answer.Main.Title, Converter={StaticResource Visible}, FallbackValue=Collapsed}"/>
                     <ItemsControl ItemsSource="{Binding Answer.Others}" Focusable="False">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
