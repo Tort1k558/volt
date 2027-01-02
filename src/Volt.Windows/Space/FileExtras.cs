@@ -120,12 +120,19 @@ internal static class FileExtras
         Put(to, true, wanted.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
     }
 
-    /// <summary>What has been set for this file itself. Everything else comes from the folder around it, here as there.</summary>
+    /// <summary>
+    /// What has been set for this file itself. Everything else comes from the folder around it, here as there. Mostly: a file that was moved
+    /// into its folder still has the rules of the one before, and "whoever made it" becomes the administrators when Volt runs with their
+    /// rights. Then all that held there is written down for this file.
+    /// </summary>
     public static void OwnAccess(string from, string to, bool folder)
     {
         Owner(from, to, folder);
         var s = Security(from, folder);
         if (s.AreAccessRulesProtected || s.GetAccessRules(true, false, typeof(SecurityIdentifier)).Count > 0) Put(to, folder, s.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
+        if (Rules(s).SequenceEqual(Rules(Security(to, folder)))) return;
+        s.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
+        Put(to, folder, s.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
