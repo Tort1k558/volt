@@ -13,7 +13,7 @@ public sealed class WholeMoveTests : IDisposable
     private readonly string _home = Path.Combine(Path.GetTempPath(), "volt-whole-" + Guid.NewGuid().ToString("N"));
     private string Source => Path.Combine(_home, "private", "backup");
     /// <summary>On the servers a real second drive, elsewhere another folder.</summary>
-    private readonly string _away = VirtualDrive.Here && Directory.Exists(@"D:\") ? @"D:\volt-whole-" + Guid.NewGuid().ToString("N") : Path.Combine(Path.GetTempPath(), "volt-whole-away-" + Guid.NewGuid().ToString("N"));
+    private readonly string _away = Environment.GetEnvironmentVariable("VOLT_TEST_DRIVE") is { Length: > 0 } other ? other + "volt-whole-" + Guid.NewGuid().ToString("N") : VirtualDrive.Here && Directory.Exists(@"D:\") ? @"D:\volt-whole-" + Guid.NewGuid().ToString("N") : Path.Combine(Path.GetTempPath(), "volt-whole-away-" + Guid.NewGuid().ToString("N"));
     private string Target => Path.Combine(_away, "VoltMoved", "backup");
     private static string Raw(string path) => @"\\?\" + path;
     private static readonly SecurityIdentifier Me = WindowsIdentity.GetCurrent().User!, Everyone = new(WellKnownSidType.WorldSid, null), Guests = new(WellKnownSidType.BuiltinGuestsSid, null);
