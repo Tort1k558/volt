@@ -375,6 +375,7 @@ public static class FolderMover
             FileExtras.RootAccess(from, partial);
             FileExtras.TakeForm(partial, form);
             FileExtras.CopyStreams(from, partial, token);
+            const FileAttributes kept = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive | FileAttributes.NotContentIndexed | FileAttributes.Temporary;
             var hashes = new byte[items.Count][];
             var first = new Dictionary<(uint, uint, uint), int>();
             var buffer = new byte[1 << 20];
@@ -427,20 +428,22 @@ public static class FolderMover
                     first.TryAdd(file.Id, i);
                 }
                 FileExtras.CopyStreams(Path.Combine(from, items[i].Relative), destination, token);
-                FileExtras.OwnAccess(Path.Combine(from, items[i].Relative), destination, folder: false);
                 File.SetCreationTimeUtc(destination, items[i].MadeUtc);
                 File.SetLastWriteTimeUtc(destination, items[i].WriteUtc);
+                File.SetAttributes(destination, (items[i].Attributes & kept) is var own && own == 0 ? FileAttributes.Normal : own);
+                // Last: a file that may only be read would take neither dates nor attributes any more.
+                FileExtras.OwnAccess(Path.Combine(from, items[i].Relative), destination, folder: false);
             }
             Report("copy", force: true);
             done = 0;
+            Report("verify", force: true); // at once, also where everything is read back within the first fifth of a second
             for (int i = 0; i < items.Count; i++)
             {
                 if (items[i].Folder) continue;
                 byte[] found = HashOnDrive(Path.Combine(partial, items[i].Relative), n => { token.ThrowIfCancellationRequested(); done += n; Report("verify"); });
                 if (!found.AsSpan().SequenceEqual(hashes[i])) throw new MoveException("mismatch", items[i].Relative);
             }
-            // Attributes last: a read-only or hidden file could not be written above.
-            const FileAttributes kept = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive | FileAttributes.NotContentIndexed | FileAttributes.Temporary;
+            // Folders last: every file made in them has changed their date.
             foreach (var item in items.AsEnumerable().Reverse())
             {
                 string path = Path.Combine(partial, item.Relative);

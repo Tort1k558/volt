@@ -108,7 +108,7 @@ jobs:
   # Every answer to "What happened?" in both languages: most are rare, and nobody would see a cut one. A job of its own, as 552 pictures take minutes.
   answers:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -127,6 +127,11 @@ jobs:
           foreach ($r in @('1280x800', 100), @('1044x788', 100), @('600x700', 100), @('1360x1080', 225)) { foreach ($lang in 'ru', 'en') {
             Remove-Item C:\v\data -Recurse -Force -ErrorAction SilentlyContinue; $o = "C:\shots\plays-$lang-$($r[0])"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=sessions', '--demo', '--snapshot-plays', "--snapshot-text=$($r[1])", "--size=$($r[0])", '--snapshot-wait=3000', "--lang=$lang" -PassThru; if (-not $p.WaitForExit(240000)) { $p.Kill() }
             $all = @(Get-Content "$o\plays.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $cut = @($all | Where-Object { $_ -notmatch '\|$' }); "FIT plays $lang $($r[0]): $($all.Count) drawn, $($cut.Count) cut"; if ($all.Count -lt 40 -or $cut) { $wrong++; $cut | Select-Object -First 8 | ForEach-Object { "FIT WRONG $_" } }
+          } }
+          # And every kind of answer after a crash, for made-up PCs.
+          foreach ($r in @('1280x800', 100), @('1044x788', 100), @('600x700', 100), @('1360x1080', 225)) { foreach ($lang in 'ru', 'en') {
+            $o = "C:\shots\crashes-$lang-$($r[0])"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=crashes', '--snapshot-crashes', "--snapshot-text=$($r[1])", "--size=$($r[0])", '--snapshot-wait=2000', "--lang=$lang" -PassThru; if (-not $p.WaitForExit(240000)) { $p.Kill() }
+            $all = @(Get-Content "$o\crashes.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $cut = @($all | Where-Object { $_ -notmatch '\|$' }); "FIT crashes $lang $($r[0]): $($all.Count) drawn, $($cut.Count) cut"; if ($all.Count -lt 65 -or $cut) { $wrong++; $cut | Select-Object -First 8 | ForEach-Object { "FIT WRONG $_" } }
           } }
           "$wrong wrong"; exit [Math]::Min($wrong, 1)
       - uses: actions/upload-artifact@v4

@@ -141,9 +141,6 @@ public sealed partial class CrashesViewModel : PageViewModel
     }
 
     private PlannedRestart? _planned;
-    public bool HasPlanned => _planned is not null;
-    public string PlannedTitle => _planned is not { } p ? "" : Loc.F(p.Update ? "crash.planned.update" : "crash.planned", p.TimeUtc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture), FreezeReport.Friendly(p.By));
-    public string PlannedText => _planned is not { } p ? "" : Loc.T(p.Update ? "crash.planned.update.text" : "crash.planned.text");
 
     /// <summary>Blue screens and sudden ends one soon after the other.</summary>
     public string StopSeriesText { get; private set; } = "";
@@ -190,6 +187,8 @@ public sealed partial class CrashesViewModel : PageViewModel
             (YearCount, AppCrashCount, AppCrashSummary) = (_all.Count, 7, Loc.F("appcrash.summary", 7, 1));
             foreach (string p in new[] { nameof(HasTopDrivers), nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
             (_facts, _) = ReadFacts(new([], []));
+            (_case, _made) = (new() { Crashes = _crashes, Facts = _facts, Stops = _stops, Moments = _moments, Apps = _all.Count > 1 ? [new("ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7, DateTime.UtcNow.AddDays(-2), "gpu")] : [], Marks = Services.Settings.CrashSteps }, true);
+            PlanOpen = true;
             BuildPlan();
         }
         if (once)
@@ -198,6 +197,8 @@ public sealed partial class CrashesViewModel : PageViewModel
             (_facts, _all) = (new() { Dumps = 0 }, [.. _crashes.Select(c => new CrashRow(c))]);
             TopDrivers.Clear();
             ShowHardware([]);
+            (_case, _made) = (new() { Crashes = _crashes, Facts = _facts, Stops = _stops, Moments = _moments, Apps = _all.Count > 1 ? [new("ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7, DateTime.UtcNow.AddDays(-2), "gpu")] : [], Marks = Services.Settings.CrashSteps }, true);
+            PlanOpen = true;
             BuildPlan();
             FilterRows();
             YearCount = 1;
@@ -213,6 +214,8 @@ public sealed partial class CrashesViewModel : PageViewModel
             _stops = [new(now.AddDays(-2), "button") { Clue = "gpu" }, new(now.AddDays(-4), "power"), new(now.AddDays(-6), "restart"), new(now.AddDays(-19), "restart"), new(now.AddDays(-25), "button"), new(now.AddDays(-30), "button")];
             _moments = [new(now.AddDays(-4), 74, 62, 71, 84, 98, 61, 58) { PowerEnd = 298, PowerPeak = 312 }];
             ShowStops(new([], _stops), []);
+            (_case, _made) = (new() { Crashes = _crashes, Facts = _facts, Stops = _stops, Moments = _moments, Apps = _all.Count > 1 ? [new("ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7, DateTime.UtcNow.AddDays(-2), "gpu")] : [], Marks = Services.Settings.CrashSteps }, true);
+            PlanOpen = true;
             BuildPlan();
         }
         _all[0] = new CrashRow(_all[0].Info, Make(63));
@@ -249,9 +252,10 @@ public sealed partial class CrashesViewModel : PageViewModel
     private static string Gb(long bytes) => (bytes / (double)(1L << 30)).ToString("0", Loc.Instance.Localizer.Culture);
 
     public sealed record AppCrashRow(string Title, string Detail, bool IsGpu) : SpokenRecord;
+    /// <summary>A command the processor does not know means something else on one without AVX2.</summary>
+    internal static string KindOf(AppCrashGroup g) => g.ModuleKind == "instruction" && System.Runtime.Intrinsics.X86.X86Base.IsSupported && !System.Runtime.Intrinsics.X86.Avx2.IsSupported ? "instruction.old" : g.ModuleKind;
     /// <summary>What a crash of a program means, and what to do.</summary>
-    internal static string MeaningOf(AppCrashGroup g) => g.ModuleKind == "instruction" && System.Runtime.Intrinsics.X86.X86Base.IsSupported && !System.Runtime.Intrinsics.X86.Avx2.IsSupported ? Loc.T("appcrash.kind.instruction.old")
-        : Loc.F("appcrash.kind." + g.ModuleKind, g.By, g.Net[(g.Net.LastIndexOf('.') + 1)..], g.Needs);
+    internal static string MeaningOf(AppCrashGroup g) => Loc.F("appcrash.kind." + KindOf(g), g.By, g.Net[(g.Net.LastIndexOf('.') + 1)..], g.Needs);
     /// <param name="name">With the folder on the page, without it in a report.</param>
     internal static string RowOf(AppCrashGroup g, string name) => g.NotStarted ? Loc.F("appcrash.row.start", name, g.Count) : Loc.F("appcrash.row", name, g.Module.Length > 0 && g.Module != "unknown" ? g.Module : "?", g.Count);
     /// <summary>Four or more programs that have nothing in common.</summary>
@@ -268,8 +272,6 @@ public sealed partial class CrashesViewModel : PageViewModel
     public string AppCrashSummary { get => _appSummary; private set => Set(ref _appSummary, value); }
     private DateTime? _appsSince;
     public string AppCrashTitle => TitleOf(_appsSince);
-    private string _mostly = "";
-    public string AppCrashStat => (_appsSince is { } from ? Loc.F("crash.stat.apps.since", Day(from)) : Loc.T("crash.stat.apps")) + (_mostly.Length > 0 ? ", " + Loc.F("crash.stat.apps.mostly", _mostly) : "");
     /// <param name="since">First day the log knows, when it does not reach back over the 30 days.</param>
     internal static string TitleOf(DateTime? since) => since is { } from ? Loc.F("appcrash.title.since", Day(from)) : Loc.T("appcrash.title");
     private static string Day(DateTime utc) => utc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
@@ -303,8 +305,7 @@ public sealed partial class CrashesViewModel : PageViewModel
                 var all = AppCrashes.Read(30);
                 return (AppCrashes.Group(all.Concat(AppCrashes.Starts(30))), AppCrashes.Unrelated(all), AppCrashes.Since(30));
             });
-            _mostly = AppCrashes.Mostly(appGroups);
-            foreach (string p in new[] { nameof(AppCrashTitle), nameof(AppCrashStat) }) Raise(p);
+            foreach (string p in new[] { nameof(AppCrashTitle) }) Raise(p);
             AppCrashRows.Clear();
             var culture = Loc.Instance.Localizer.Culture;
             foreach (var g in appGroups.Take(10))
@@ -316,7 +317,6 @@ public sealed partial class CrashesViewModel : PageViewModel
             _shortage = await Task.Run(() => MemoryShortages.Report(MemoryShortages.Read(), DateTime.UtcNow, MemoryShortages.LimitNow()));
             foreach (string p in new[] { nameof(HasShortage), nameof(ShortageSummary), nameof(ShortagePrograms), nameof(ShortageAdvice), nameof(ShortagePageFile) }) Raise(p);
             _planned = await Task.Run(() => PlannedRestarts.Last());
-            foreach (string p in new[] { nameof(HasPlanned), nameof(PlannedTitle), nameof(PlannedText) }) Raise(p);
             NeedsAdmin = needsAdmin;
             var (rows, history, stopRows) = await Task.Run(() =>
             {
@@ -348,6 +348,12 @@ public sealed partial class CrashesViewModel : PageViewModel
             foreach (string p in new[] { nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
             _crashes = crashes;
             ((_facts, _cutTests), InnocentText) = await Task.Run(() => (ReadFacts(history), crashes.Count > 0 ? ReadInnocent() : ""));
+            _made = false;
+            _case = new()
+            {
+                LogRead = LogRead, LogBegins = begins, NeedsAdmin = needsAdmin, Crashes = crashes, Stops = history.Stops, Series = history.Series, Facts = _facts, Moments = _moments, CutTests = _cutTests,
+                Apps = appGroups, Unrelated = unrelated, Shortage = _shortage, Planned = _planned,
+            };
             BuildPlan();
             _loaded = true;
             FilterRows();

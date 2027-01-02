@@ -90,6 +90,9 @@ public static class DriveImage
         // The note of a copy that somebody has deleted or moved away stays behind. Believed, it made a file full of zeros that was
         // called complete: what the note says had been copied was never copied again.
         var map = File.Exists(path) ? ReadMap(path) : null;
+        // It has to be gone before the new file is there: that has its full length at once, and when Volt is ended by force before the first
+        // note of its own, the next start would find the two together and believe them.
+        if (map is null) File.Delete(path + MapSuffix);
         long done = map?.Done ?? 0;
         var todo = map?.Todo.Select(x => (From: x[0], To: x[1])).ToList() ?? [];
         source.Assume(map?.Dead.Select(x => (x[0], x[1])) ?? []);

@@ -24,6 +24,11 @@ public sealed record Answer(string Title, string Step) : SpokenRecord
 
     /// <summary>Keeps somebody from harm, so it is never hidden.</summary>
     public string Caution { get; init; } = "";
+    /// <summary>Whether the PC may be used in the meantime; "" where nobody would ask.</summary>
+    public string GoOn { get; init; } = "";
+    public bool GoOnFine { get; init; }
+    public string GoOnGlyph => GoOnFine ? "\uE73E" : "\uE7BA";
+    public string GoOnBrush => GoOnFine ? "OkBrush" : "WarningBrush";
     public IReadOnlyList<AnswerFigure> Figures { get; init; } = [];
     /// <summary>From when the figures are, if that is not this moment.</summary>
     public string FiguresFrom { get; init; } = "";
@@ -43,7 +48,7 @@ public sealed record Answer(string Title, string Step) : SpokenRecord
     public bool HasMore => MoreText.Length > 0 || MoreActions.Count > 0;
     public string MoreTitle => Also > 0 ? Loc.F("trouble.more.also", Also) : Loc.T("trouble.more");
     /// <summary>What a screen reader says by itself when the answer appears: the cause, then the step.</summary>
-    public string Spoken => string.Join(" ", new[] { Title.TrimEnd('.', '…') + ".", Step, Caution }.Where(s => s.Length > 1));
+    public string Spoken => string.Join(" ", new[] { Title.TrimEnd('.', '…') + ".", Step, Caution, GoOn }.Where(s => s.Length > 1));
     /// <summary>Everything in one text.</summary>
-    public string Text => string.Join("\n", new[] { Step, Caution, string.Join(" · ", Figures.Select(f => f.Spoken)), MoreText }.Where(s => s.Length > 0));
+    public string Text => string.Join("\n", new[] { Step, Caution, GoOn, string.Join(" · ", Figures.Select(f => f.Spoken)), MoreText }.Where(s => s.Length > 0));
 }
