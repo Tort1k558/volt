@@ -113,7 +113,7 @@
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <DockPanel KeyboardNavigation.TabNavigation="Local">
                     <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                        <Button Content="{i:T common.save}" Command="{Binding SaveMetaCommand}" Margin="0,0,6,4"/>
+                        <Button Content="{i:T common.save}" Command="{Binding SaveMetaCommand}" Margin="0,0,6,4" Visibility="{Binding Edited, Converter={StaticResource Visible}}"/>
                         <Button Content="{i:T games.compare}" Command="{Binding ComparePreviousCommand}" Margin="0,0,6,4" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
                         <Button Content="{i:T picture.copy}" Command="{Binding CopyPictureCommand}" ToolTip="{i:T picture.hint}" Margin="0,0,6,4" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
                         <Button Content="{i:T games.history}" Command="{Binding GameHistoryCommand}" Margin="0,0,6,4" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
@@ -139,22 +139,11 @@
             </StackPanel>
 
             <TabControl AutomationProperties.Name="{i:T nav.sessions}" SelectedIndex="{Binding DetailTab}" Background="Transparent" BorderThickness="0">
-                <TabItem Header="{i:T frames.tab}" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}">
+                <TabItem Header="{i:T frames.tab}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,8,8,0">
                         <StackPanel>
-                            <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource MutedTextBrush}">
-                                <Run Text="{i:T frames.app}"/><Run Text=": "/><Run Text="{Binding FramesApp, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text=" · "/><Run Text="{Binding FramesCount, Mode=OneWay}"/>
-                            </TextBlock>
-                            <c:AutoGrid MinColumnWidth="152" MaxColumns="4">
-                                <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.avg}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding FpsAverage}" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/></StackPanel></Border>
-                                <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.low1}" ToolTip="{i:T frames.low1.hint}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding FpsLow1}" Style="{StaticResource BigValue}"/></StackPanel></Border>
-                                <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.low01}" ToolTip="{i:T frames.low01.hint}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding FpsLow01}" Style="{StaticResource BigValue}"/></StackPanel></Border>
-                                <Border Style="{StaticResource Card}" Padding="12,8"><StackPanel><TextBlock Text="{i:T frames.stutters}" Style="{StaticResource Muted}"/><TextBlock Text="{Binding Stutters}" Style="{StaticResource BigValue}"/></StackPanel></Border>
-                            </c:AutoGrid>
-                            <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="8" Padding="12,8" Margin="0,0,0,8" Visibility="{Binding Bunches, Converter={StaticResource Visible}}">
-                                <TextBlock Text="{Binding Bunches}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
-                            </Border>
-                            <TextBlock Text="{Binding OtherLows}" ToolTip="{i:T frames.others.text}" Style="{StaticResource Muted}" FontSize="12" Margin="2,0,0,10"/>
+                            <!-- Was it smooth, if not why, and what to do. What proves it stands on the next tab. -->
+                            <v:AnswerView x:Name="PlayView" DataContext="{Binding Play}" Margin="0,0,0,10"/>
                             <!-- Parts measured with the key while playing -->
                             <Border Style="{StaticResource Card}" Padding="18,14" Visibility="{Binding HasRuns, Converter={StaticResource Visible}}">
                                 <StackPanel>
@@ -173,6 +162,19 @@
                                     <Button Content="{i:T testrun.compare}" Command="{Binding CompareRunsCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="{Binding SeveralRuns, Converter={StaticResource Visible}}"/>
                                 </StackPanel>
                             </Border>
+                            <Border x:Name="FrameChartCard" Style="{StaticResource Card}" Padding="6" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}">
+                                <c:ChartView Series="{Binding FrameChart}" Height="200" LineIndex="2" From="{Binding From}" To="{Binding To}" CursorX="{Binding Cursor}"
+                                             Bands="{Binding Bands}" SelectionCommand="{Binding ZoomCommand}" ResetCommand="{Binding ResetZoomCommand}"/>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="{i:T play.tab}" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,8,8,0">
+                        <StackPanel>
+                            <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource MutedTextBrush}">
+                                <Run Text="{i:T frames.app}"/><Run Text=": "/><Run Text="{Binding FramesApp, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text=" · "/><Run Text="{Binding FramesCount, Mode=OneWay}"/>
+                            </TextBlock>
                             <!-- Why it stuttered: answer, share of causes, worst moments -->
                             <Border Style="{StaticResource Card}" Padding="18,14" DataContext="{Binding Why}" Visibility="{Binding Converter={StaticResource Visible}}">
                                 <StackPanel>
@@ -278,14 +280,12 @@
                                 </StackPanel>
                             </Border>
                             <WrapPanel Margin="0,0,0,8">
+                                <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="{i:T frames.low01.hint}"><Run Text="{i:T frames.low01}"/><Run Text=": "/><Run Text="{Binding FpsLow01, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                                 <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}"><Run Text="{i:T frames.median}"/><Run Text=": "/><Run Text="{Binding FrameMedian, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                                 <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}"><Run Text="{i:T frames.p99}"/><Run Text=": "/><Run Text="{Binding FrameP99, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                                 <TextBlock Foreground="{DynamicResource MutedTextBrush}"><Run Text="{i:T frames.max}"/><Run Text=": "/><Run Text="{Binding FrameMax, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                             </WrapPanel>
-                            <Border Style="{StaticResource Card}" Padding="6">
-                                <c:ChartView Series="{Binding FrameChart}" Height="240" LineIndex="2" From="{Binding From}" To="{Binding To}" CursorX="{Binding Cursor}"
-                                             Bands="{Binding Bands}" SelectionCommand="{Binding ZoomCommand}" ResetCommand="{Binding ResetZoomCommand}"/>
-                            </Border>
+                            <TextBlock Text="{Binding OtherLows}" ToolTip="{i:T frames.others.text}" Style="{StaticResource Muted}" FontSize="12" Margin="2,0,0,10"/>
                             <TextBlock Text="{i:T frames.formula}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,8"/>
                         </StackPanel>
                     </ScrollViewer>

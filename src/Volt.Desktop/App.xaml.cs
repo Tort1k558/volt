@@ -569,6 +569,27 @@ if (!reportOnly)
                             _main.DiskSpeed.WithWrite = false;
                             await _main.DiskSpeed.StartAsync();
                         }
+                        // "--snapshot-plays": the page with every kind of result a recording can have. Needs "--demo", so that there is a list.
+                        if (p == "sessions" && e.Args.Contains("--snapshot-plays"))
+                        {
+                            await Task.Delay(2500);
+                            string plays = Directory.CreateDirectory(Path.Combine(snapshotDir, "plays")).FullName;
+                            foreach (var (name, play) in ViewModels.PlayExamples.All())
+                            {
+                                _main.Sessions.Put(play);
+                                await Task.Delay(350);
+                                Services.Snapshot.Render(window, Path.Combine(plays, name + ".png"));
+                                var card = Parts<Views.AnswerView>(window).First(x => x.IsVisible);
+                                double top = card.TranslatePoint(default, window).Y, bottom = top + card.ActualHeight, high = ((FrameworkElement)window.Content).ActualHeight;
+                                File.AppendAllLines(Path.Combine(snapshotDir, "plays.txt"), [$"{name}|{top:0},{bottom:0},{high:0}|{string.Join(" ;; ", Infrastructure.CutText.Find(card))}"]);
+                                if (bottom > high)
+                                {
+                                    card.BringIntoView();
+                                    await Task.Delay(200);
+                                    Services.Snapshot.Render(window, Path.Combine(plays, name + "+seen.png"));
+                                }
+                            }
+                        }
                         // "--snapshot-tab=<n>": tab of the opened recording.
                         if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))
                         {

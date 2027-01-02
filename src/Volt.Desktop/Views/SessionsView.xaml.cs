@@ -10,7 +10,15 @@ public partial class SessionsView : UserControl
     {
         InitializeComponent();
         SizeChanged += (_, e) => { (DataContext as SessionsViewModel)?.UpdateLayout(e.NewSize.Width); Arrange(e.NewSize.Width < 820); };
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is SessionsViewModel old) old.ChartWanted -= ShowChart;
+            if (e.NewValue is SessionsViewModel vm) vm.ChartWanted += ShowChart;
+        };
     }
+
+    /// <summary>It stands below the answer, in a small window out of sight.</summary>
+    private void ShowChart() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => FrameChartCard.BringIntoView());
 
     private bool _stacked;
 

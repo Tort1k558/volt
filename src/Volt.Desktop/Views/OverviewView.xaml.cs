@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Windows.Automation;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Volt.Desktop.ViewModels;
@@ -27,9 +25,6 @@ public partial class OverviewView : UserControl
         if (_trouble is not null) _trouble.PropertyChanged += OnTrouble;
     }
 
-    /// <summary>What has just been asked for must not open below the edge.</summary>
-    private void OnMore(object sender, System.Windows.RoutedEventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => AnswerCard.BringIntoView());
-
     /// <summary>In a small window the answer appears below the edge, and a screen reader would not know that there is one.</summary>
     private void OnTrouble(object? sender, PropertyChangedEventArgs e)
     {
@@ -38,8 +33,7 @@ public partial class OverviewView : UserControl
         {
             if (!trouble.HasAnswer) return;
             AnswerCard.BringIntoView();
-            (UIElementAutomationPeer.FromElement(AnswerTitle) ?? UIElementAutomationPeer.CreatePeerForElement(AnswerTitle))?.RaiseNotificationEvent(
-                AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, trouble.Answer.Spoken, "answer");
+            AnswerCard.Tell(trouble.Answer.Spoken);
         });
     }
 }
