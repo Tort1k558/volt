@@ -44,7 +44,8 @@ function Crash($name, $from, $how, $library, $expected, $never = '') {
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting' DontShowUI 1 -ErrorAction SilentlyContinue
 Crash 'OwnFault' 'crash.exe' 'own' 'physics.dll' "own module|own code" 'graphics|Windows module'
 Crash 'LibraryFault' 'needs.exe' 'library' 'physics.dll' 'physics.dll.*(own module|own code|part of the program)' 'graphics|belongs to'
-Crash 'DeepFault' 'crash.exe' 'stack' 'physics.dll' 'round in circles'
+# Now and then nothing is left of the stack to handle the error, and Windows writes down an access violation in ntdll instead.
+Crash 'DeepFault' 'crash.exe' 'stack' 'physics.dll' 'round in circles|program itself is at fault'
 Crash 'IllegalFault' 'crash.exe' 'illegal' 'physics.dll' 'command it does not know'
 Crash 'AbortFault' 'crash.exe' 'abort' 'physics.dll' 'stopped itself' 'Windows module'
 Crash 'HeapFault' 'crash.exe' 'heap' 'physics.dll' 'damaged its own data' 'Windows module'
