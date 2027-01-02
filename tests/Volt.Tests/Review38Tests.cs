@@ -68,6 +68,29 @@ public class Review38Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.StartsWith(Smooth, Of(With(Example("smooth-nolimits"), ms)).Title);
     }
 
+    [Fact]
+    public void A_recording_that_is_too_short_offers_no_Task_Manager()
+    {
+        var o = With(Example("smooth-cpuElsewhere"), [.. Enumerable.Repeat(15d, 3_000)]);
+        var a = Of(o);
+        Assert.Equal(Loc.T("play.short.step"), a.Step);
+        Assert.DoesNotContain(a.Actions, x => x.Title == Loc.T("trouble.heat.taskmgr"));
+    }
+
+    [Fact]
+    public void Jumps_are_counted_quickly_and_only_where_they_are()
+    {
+        double[] ms = [.. Enumerable.Repeat(5d, 1_000_000), .. Enumerable.Repeat(33d, 1_000_000)];
+        var clock = Stopwatch.StartNew();
+        var (twice, hitches) = FrameStats.Jumps(ms);
+        output.WriteLine($"REVIEW jumps in two million frames: {clock.Elapsed.TotalMilliseconds:0} ms");
+        Assert.InRange(twice, 0, 60);
+        Assert.InRange(hitches, 0, 60);
+        ms[500] = 36;
+        Assert.Equal((twice + 1, hitches + 1), FrameStats.Jumps(ms));
+        Assert.Equal((0, 0), FrameStats.Jumps([5, 100]));
+    }
+
     // ---- the PC is slow ----
     /// <summary>Whoever opens programs by hand starts them all from the Explorer, and every scheduled task comes from a service.</summary>
     [Theory]
@@ -80,8 +103,28 @@ public class Review38Tests(Xunit.Abstractions.ITestOutputHelper output)
         var by = new BusyProgram(starter, 30, 2, 0, 4321);
         var s = new SlowState(98, 1, 5, "C:", 8L << 30, 16L << 30, 3.5, 3.6, [new("compiler.exe", 20, 1.6, 1 << 20, 99)]) { Short = 60, Starter = by };
         var card = new TroubleViewModel(null!);
-        card.ShowSlow(s, new SlowVerdict("short", by), "");
+        var v = SlowReport.Judge(s);
+        Assert.Equal(("short", null), (v.Key, v.Program));
+        card.ShowSlow(s, v, "");
         Assert.Equal(Loc.T("trouble.slow.short.unknown"), card.Title);
+        Assert.Equal("make.exe", SlowReport.Judge(s with { Starter = by with { Name = "make.exe" } }).Program?.Name);
+    }
+
+    /// <summary>Plain calculating for a quarter of a second, and it ran with the priority that was meant for the short looks.</summary>
+    [Fact]
+    public void The_clock_is_not_measured_with_high_priority()
+    {
+        ThreadPriority? then = null;
+        BusyWatch.Look(TimeSpan.FromSeconds(0.5), default, () => then = Thread.CurrentThread.Priority);
+        Assert.Equal(ThreadPriority.Normal, then);
+        Assert.Equal(ThreadPriority.Normal, Thread.CurrentThread.Priority);
+    }
+
+    [Fact]
+    public void A_number_that_was_given_again_is_no_parent()
+    {
+        Assert.Equal(7, BusyWatch.ParentOf(7, created: 200, parentCreated: 100));
+        Assert.Equal(0, BusyWatch.ParentOf(7, created: 200, parentCreated: 300));
     }
 
     [Fact]
