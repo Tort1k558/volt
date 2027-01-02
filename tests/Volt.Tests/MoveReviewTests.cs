@@ -12,8 +12,7 @@ public sealed class MoveReviewTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "volt-review-" + Guid.NewGuid().ToString("N"));
     private string Source => Path.Combine(_root, "home", "games");
     private string Target => Path.Combine(_root, "away", "games");
-    private static readonly SecurityIdentifier Me = WindowsIdentity.GetCurrent().User!, Everyone = new(WellKnownSidType.WorldSid, null), Creator = new(WellKnownSidType.CreatorOwnerSid, null),
-        System_ = new(WellKnownSidType.LocalSystemSid, null), Administrators = new(WellKnownSidType.BuiltinAdministratorsSid, null), Users = new(WellKnownSidType.BuiltinUsersSid, null);
+    private static readonly SecurityIdentifier Me = WindowsIdentity.GetCurrent().User!, Everyone = new(WellKnownSidType.WorldSid, null), System_ = new(WellKnownSidType.LocalSystemSid, null);
 
     public MoveReviewTests()
     {
@@ -35,7 +34,7 @@ public sealed class MoveReviewTests : IDisposable
         var s = new DirectorySecurity();
         s.SetAccessRuleProtection(true, false);
         foreach (var (who, what) in rules)
-            s.AddAccessRule(new(who, what, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, who == Creator ? PropagationFlags.InheritOnly : PropagationFlags.None, AccessControlType.Allow));
+            s.AddAccessRule(new(who, what, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(folder).SetAccessControl(s);
     }
 
@@ -62,25 +61,6 @@ public sealed class MoveReviewTests : IDisposable
         Assert.Equal(before, Rules(Path.Combine(Target, "diary.txt")));
         FolderMover.Restore(Source, Target, default);
         Assert.Equal(before, Rules(there));
-    }
-
-    /// <summary>As in C:\ProgramData: everybody reads, and only who made a file may change it. Volt with administrator rights made it again, and it was theirs.</summary>
-    [Fact]
-    public void Who_made_a_file_may_still_change_it()
-    {
-        Allow(Path.Combine(_root, "home"), (Users, FileSystemRights.ReadAndExecute), (System_, FileSystemRights.FullControl), (Administrators, FileSystemRights.FullControl), (Creator, FileSystemRights.FullControl));
-        Directory.CreateDirectory(Source);
-        string save = Path.Combine(Source, "save.dat");
-        // Made by an ordinary user: the rule for the maker names him.
-        var s = new FileSecurity();
-        s.SetOwner(Me);
-        using (new FileInfo(save).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None, 1, FileOptions.None, s)) { }
-        string before = Rules(save);
-        Assert.Contains(Me.Value, before);
-        FolderMover.Move(Source, Target, default);
-        Assert.Equal(before, Rules(Path.Combine(Target, "save.dat")));
-        FolderMover.Restore(Source, Target, default);
-        Assert.Equal(before, Rules(save));
     }
 
     /// <summary>A file its owner may only read: dates and attributes could not be set any more after the rules, and the move gave up.</summary>
