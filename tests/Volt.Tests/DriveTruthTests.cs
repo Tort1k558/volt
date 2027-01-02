@@ -58,6 +58,13 @@ public class DriveTruthTests
     public void Hours_that_cannot_be_hours_are_not_shown(long? told, string model, string media, long? hours) => Assert.Equal(hours, DiskDetails.HoursOf(told, model, media));
 
     [Theory]
+    [InlineData("None", "")]
+    [InlineData("Default string", "")]
+    [InlineData(" AM4 ", "AM4")]
+    [InlineData("KF432C16BB/8", "KF432C16BB/8")]
+    public void What_the_maker_left_empty_is_no_answer(string told, string shown) => Assert.Equal(shown, PcMaker.Told(told));
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-46)]
     [InlineData(127)]

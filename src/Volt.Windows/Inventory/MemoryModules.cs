@@ -31,11 +31,11 @@ public static class MemoryModules
             {
                 using (o)
                 {
-                    string part = (o["PartNumber"]?.ToString() ?? "").Trim();
+                    string part = PcMaker.Told(o["PartNumber"]?.ToString() ?? "");
                     int configured = Convert.ToInt32(o["ConfiguredClockSpeed"] ?? o["Speed"] ?? 0, CultureInfo.InvariantCulture);
                     int type = Convert.ToInt32(o["SMBIOSMemoryType"] ?? 0, CultureInfo.InvariantCulture);
                     var (rated, source) = RatedSpeed(part);
-                    list.Add(new MemoryModule((o["DeviceLocator"]?.ToString() ?? "").Trim(), (o["Manufacturer"]?.ToString() ?? "").Trim(), part,
+                    list.Add(new MemoryModule((o["DeviceLocator"]?.ToString() ?? "").Trim(), PcMaker.Told(o["Manufacturer"]?.ToString() ?? ""), part,
                         Convert.ToInt64(o["Capacity"] ?? 0L, CultureInfo.InvariantCulture), configured, rated, source, type switch { 26 => 4, 34 => 5, 24 => 3, _ => 0 }));
                 }
             }
