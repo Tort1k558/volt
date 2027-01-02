@@ -610,7 +610,7 @@
   "clean.cat.winupdate": "Downloaded Windows updates",
   "clean.cat.winupdate.desc": "Downloaded packages older than 3 days. If Windows needs one again, it downloads it again",
   "clean.cat.recyclebin": "Recycle Bin",
-  "clean.cat.recyclebin.desc": "Off by default: deleted files cannot be restored afterwards",
+  "clean.cat.recyclebin.desc": "Of all drives together. Off by default: deleted files cannot be restored afterwards",
   "nav.health": "All checks",
   "health.recheck": "Check again",
   "health.summary.ok": "No problems found ({0} checks passed).",
