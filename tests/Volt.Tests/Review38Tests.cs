@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Volt.Core.Analysis;
 using Volt.Core.Model;
 using Volt.Core.Sampling;
+using Volt.Core.Testing;
 using Volt.Desktop.Infrastructure;
 using Volt.Desktop.ViewModels;
 using Volt.Storage;
