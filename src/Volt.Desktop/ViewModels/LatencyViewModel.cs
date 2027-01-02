@@ -192,8 +192,12 @@ public sealed class LatencyViewModel : PageViewModel
             for (int i = 0; i < n; i++)
                 sb.AppendLine(i + "," + string.Join(",", Enumerable.Range(0, n).Select(j => double.IsNaN(_matrix[i, j]) ? "" : _matrix[i, j].ToString("0.#", inv))));
         }
-        File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(false));
-        Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+        try
+        {
+            Volt.Core.Files.WholeFile.Text(dialog.FileName, sb.ToString());
+            Main.ShowBanner(Loc.F("common.saved", dialog.FileName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Main.ShowBanner(Loc.F("common.saveFailed", ex.Message), error: true); }
     }
 
     private static double[][] FromMatrix(double[,] m) =>

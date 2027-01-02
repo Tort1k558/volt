@@ -12,6 +12,7 @@
   <a href="https://tort1k558.github.io/volt/ru/">Сайт</a> &nbsp;·&nbsp;
   <a href="docs/GUIDE.ru.md">Как сделать…?</a> &nbsp;·&nbsp;
   <a href="docs/FEATURES.ru.md">Все возможности</a> &nbsp;·&nbsp;
+  <a href="docs/CHANGES-ON-YOUR-PC.ru.md">Что он меняет на ПК</a> &nbsp;·&nbsp;
   <a href="README.md">English</a>
 </p>
 

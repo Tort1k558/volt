@@ -12,7 +12,7 @@ namespace Volt.Windows.Latency;
 /// </summary>
 public static class DiskTracer
 {
-    internal const string SessionName = "Volt_DiskUse";
+    internal static string SessionName => OwnTraces.NameOf("Volt_DiskUse");
     private const string FilePrefix = "diskuse-";
     /// <summary>There is one trace of this name. "The PC is slow" used to end the one of the page Disks and to delete its file.</summary>
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -35,8 +35,9 @@ public static class DiskTracer
             foreach (string file in Directory.GetFiles(directory, FilePrefix + "*.etl"))
             {
                 if (!int.TryParse(Path.GetFileNameWithoutExtension(file)[FilePrefix.Length..], out int pid) || pid == Environment.ProcessId || runs(pid)) continue;
-                using (var session = TraceEventSession.GetActiveSession(SessionName))
-                    if (session?.FileName is { } own && Path.GetFileName(own).Equals(Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) session.Stop(noThrow: true);
+                foreach (string name in new[] { $"Volt_DiskUse_{pid}", "Volt_DiskUse" }) // older versions had no number
+                    using (var session = TraceEventSession.GetActiveSession(name))
+                        if (session?.FileName is { } own && Path.GetFileName(own).Equals(Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) session.Stop(noThrow: true);
                 File.Delete(file);
                 ended++;
             }

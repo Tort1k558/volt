@@ -35,6 +35,8 @@ internal sealed class CrashLog : IDisposable
 
     public CrashLog(string path)
     {
+        // In a folder people have chosen, a file of theirs may have this name. The recording then goes on without this safety.
+        if (File.Exists(path) && !IsOurs(path)) throw new IOException("not ours: " + path);
         // Others may read, but not open it as their own: that tells a running recording from an abandoned one.
         _file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1);
         FilePath = path;

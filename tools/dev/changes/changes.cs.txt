@@ -1,0 +1,107 @@
+using System.Security.Cryptography;
+using Volt.Storage;
+using Volt.Windows.Cleanup;
+using Volt.Windows.Latency;
+using Volt.Windows.Optimization;
+using Volt.Windows.Space;
+
+// Calls the code of Volt that changes Windows, for changes-truth.ps1. The assembly is called "Volt.Tests" to reach what is internal.
+static void Say(string s) { Console.WriteLine(s); Console.Out.Flush(); }
+static void WaitFor(string file, int seconds = 90) { for (int i = 0; i < seconds * 10 && !File.Exists(file); i++) Thread.Sleep(100); }
+static string Page(PageFileState s) => $"automatic {s.AutomaticAllDrives}; " + string.Join(", ", s.Settings.OrderBy(x => x.Path).Select(x => $"{x.Path.ToLowerInvariant()} {x.InitialMB}-{x.MaximumMB}"));
+string what = args[0], flags = args.Length > 1 ? args[1] : "";
+try
+{
+    switch (what)
+    {
+        case "bin": Say($"all {SystemCleaner.RecycleBinSize()} C {SystemCleaner.RecycleBinSize(@"C:\")} other {SystemCleaner.RecycleBinSize(flags)}"); break;
+        case "clean-other": { var r = SystemCleaner.Clean([new CleanCategory("t", [flags])]); Say($"deleted {r.Deleted}, bin afterwards {SystemCleaner.RecycleBinSize()}"); break; }
+        case "clean-bin":
+        {
+            var c = SystemCleaner.DefaultCategories().Where(c => c.IsRecycleBin).ToList();
+            var promised = SystemCleaner.Analyze(c, true).Single();
+            var r = SystemCleaner.Clean(c);
+            Say($"promised {promised.Bytes} in {promised.Files}, freed {r.FreedBytes} in {r.Deleted}, skipped {r.Skipped}, left {SystemCleaner.RecycleBinSize()}");
+            r = SystemCleaner.Clean(c);
+            Say($"once more with nothing in it: freed {r.FreedBytes} in {r.Deleted}");
+            break;
+        }
+        case "page":
+        {
+            string backup = PageFile.Capture(), first = Page(PageFile.Read());
+            Say($"before: {first}; in use: {string.Join(", ", PageFile.Read().Usage.Select(u => u.Path))}");
+            // Everything must be as wanted, or after a refusal as it was.
+            void Try(string name, Action change, string wanted)
+            {
+                string was = Page(PageFile.Read());
+                try { change(); string now = Page(PageFile.Read()); Say($"{(now == wanted ? "RIGHT" : "WRONG")} {name}: {now}"); }
+                catch (Exception ex) { string now = Page(PageFile.Read()); Say($"{(now != was ? "WRONG, CHANGED HALF" : wanted.Length == 0 ? "RIGHT" : "WRONG")} {name} refused ({ex.Message.Trim()}), was {was}, now {now}"); }
+            }
+            const string mine = "automatic False; c:\\pagefile.sys 4096-8192";
+            Try("fixed size on C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            PageFile.Restore(backup); Try("brought back", () => { }, first);
+            PageFile.SetAutomatic(); Say("by Windows: " + Page(PageFile.Read()));
+            Try("from \"by Windows\" to a fixed size on C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            Try("too large for the drive", () => PageFile.SetSingle("C:", 4096, 900000), "");
+            Try("other drive, too large for it", () => PageFile.SetSingle("D:", 4096, 900000), "");
+            Try("a drive that does not exist", () => PageFile.SetSingle("Q:", 1024, 2048), "");
+            PageFile.SetAutomatic(); string automatic = Page(PageFile.Read());
+            Try("too large, from \"by Windows\"", () => PageFile.SetSingle("C:", 4096, 900000), "");
+            Say(Page(PageFile.Read()) == automatic ? "RIGHT still by Windows" : "WRONG no longer by Windows");
+            PageFile.Restore(backup); Try("brought back at the end", () => { }, first);
+            // The clicks of somebody who changes his mind, all before a restart.
+            const string other = "automatic False; d:\\pagefile.sys 1024-8192";
+            string undo = PageFile.Capture();
+            Try("click 1, fixed on C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            string fixedC = PageFile.Capture();
+            Try("click 2, over to D:", () => PageFile.SetSingle("D:", 1024, 8192), other);
+            Try("click 3, back to C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            Try("click 4, over to D: again", () => PageFile.SetSingle("D:", 1024, 8192), other);
+            Try("click 5, undo when it had been fixed on C:", () => PageFile.Restore(fixedC), mine);
+            Try("click 6, undo to the very first state", () => PageFile.Restore(undo), first);
+            break;
+        }
+        case "page-state": Say(Page(PageFile.Read()) + "; in use: " + string.Join(", ", PageFile.Read().Usage.Select(u => $"{u.Path} {u.AllocatedMB} MB"))); break;
+        case "page-set": File.WriteAllText(flags, PageFile.Capture()); PageFile.SetSingle("C:", 4096, 8192); Say("set: " + Page(PageFile.Read())); break;
+        case "page-back": PageFile.Restore(File.ReadAllText(flags)); Say("brought back: " + Page(PageFile.Read())); break;
+        case "hibernation":
+        {
+            var t = new HibernationTweak { Id = "t", Category = "t" };
+            Say($"possible {HibernationTweak.Supported()}, on {HibernationTweak.Enabled()}, file {HibernationTweak.HiberfilBytes() >> 20} MB");
+            if (!HibernationTweak.Supported()) break;
+            if (!HibernationTweak.Enabled()) Shell.Run("powercfg.exe", "/hibernate on");
+            string backup = t.Capture(); long size = HibernationTweak.HiberfilBytes();
+            t.Apply(); Say($"{(!HibernationTweak.Enabled() && HibernationTweak.HiberfilBytes() == 0 ? "RIGHT" : "WRONG")} off: on {HibernationTweak.Enabled()}, file {HibernationTweak.HiberfilBytes() >> 20} MB");
+            t.Restore(backup); Say($"{(HibernationTweak.Enabled() && HibernationTweak.HiberfilBytes() == size ? "RIGHT" : "WRONG")} brought back: on {HibernationTweak.Enabled()}, file {HibernationTweak.HiberfilBytes() >> 20} MB");
+            break;
+        }
+        case "explorer": Maintenance.RestartExplorer(); Say("restarted"); break;
+        case "components": { var w = System.Diagnostics.Stopwatch.StartNew(); Say($"{Maintenance.ComponentCleanup()} after {w.Elapsed.TotalMinutes:0.0} min"); break; }
+        // Two Volts at once: one does something and waits for the other.
+        case "hold-move":
+            FolderMover.BeforeSwap = () => { File.WriteAllText(flags + ".ready", ""); WaitFor(flags + ".go"); };
+            FolderMover.Move(args[2], args[3], default); Say("moved"); break;
+        case "tidy": try { Say("unfinished " + FolderMover.Unfinished(args[2], args[3]) + "; recover says " + FolderMover.Recover(args[2], args[3])); } catch (MoveException ex) { Say("refused: " + ex.Key); } break;
+        case "record":
+        {
+            using var box = new FlightRecorder(32);
+            box.Start(); File.WriteAllText(flags + ".ready", ""); WaitFor(flags + ".go");
+            try { Say(box.Save(flags + ".etl") is { } t ? $"saved {new FileInfo(t.File).Length >> 10} KB" : "LOST: nothing was recorded"); } catch (Exception ex) { Say("LOST: " + ex.Message.Trim()); }
+            break;
+        }
+        case "database":
+        {
+            using var db = VoltDatabase.OpenOrRecover(flags, out string? moved);
+            File.WriteAllText(args[2] + ".ready", ""); Say($"open, set aside: {moved ?? "nothing"}, in memory {db.InMemory}");
+            WaitFor(args[2] + ".go"); break;
+        }
+        case "fill": { var b = new byte[1 << 20]; for (int i = 0; i < int.Parse(args[2]); i++) { RandomNumberGenerator.Fill(b); File.WriteAllBytes(Path.Combine(flags, $"f{i}.bin"), b); } break; }
+#if !OLD
+        case "save": try { Volt.Core.Files.WholeFile.Write(flags, to => { var b = new byte[1 << 20]; for (int i = 0; i < 200; i++) to.Write(b); }); Say("saved"); } catch (Exception ex) { Say("not saved: " + ex.Message.Trim()); } break;
+        case "hold-once": using (var one = Volt.Core.Files.OnlyOnce.Take("graphics card")) { Say(one is null ? "refused" : "mine"); File.WriteAllText(flags + ".ready", ""); WaitFor(flags + ".go"); } break;
+#else
+        case "save": try { using var to = File.Create(flags); var b = new byte[1 << 20]; for (int i = 0; i < 200; i++) to.Write(b); Say("saved"); } catch (Exception ex) { Say("not saved: " + ex.Message.Trim()); } break;
+#endif
+    }
+}
+catch (Exception ex) { Say("FAILED " + what + ": " + ex.GetType().Name + " " + ex.Message.Trim()); Environment.ExitCode = 1; }

@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Disk space: folders moved by an older version may be open to other users of the PC. Volt says so once and closes them on a click, or leaves them as they are.
+- A page for users: [what Volt changes on your PC, and how to take it back](docs/CHANGES-ON-YOUR-PC.md).
 
 ### Changed
 - After a game Volt says in one sentence whether it was smooth, what got in the way and how sure that is, and what to do. All causes are on the tab "In detail".
@@ -16,6 +17,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - After a game: nobody is told to close the antivirus, short hitches at high FPS are noticed, and a slow game is not called almost smooth.
+- **When Windows refused a new page file size, the PC could be left without a page file after the next restart.** In all versions before. Now everything stays as it was, and a maximum larger than the free room is cut to what fits.
+- Saving a report, table or picture over an old one never costs the old one, even on a full drive.
+- Several users of one PC can have Volt open at the same time without disturbing each other. With one and the same data folder, only one Volt opens.
 
 ## [1.0.0-beta.38] — 2027-01-02
 

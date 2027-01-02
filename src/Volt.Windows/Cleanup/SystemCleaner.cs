@@ -188,7 +188,12 @@ public static class SystemCleaner
             {
                 var (bytes, files) = RecycleBinSize();
                 // SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND
-                if (SHEmptyRecycleBin(IntPtr.Zero, null, 0x7) == 0) { result.FreedBytes += bytes; result.Deleted += files; }
+                if (files > 0) SHEmptyRecycleBin(IntPtr.Zero, null, 0x7);
+                // What is really gone: something in it may be in use and stay.
+                var (stays, left) = RecycleBinSize();
+                result.FreedBytes += Math.Max(0, bytes - stays);
+                result.Deleted += Math.Max(0, files - left);
+                result.Skipped += Math.Min(files, left);
                 continue;
             }
             // Asked before the list is made: when a root itself is exchanged for a link afterwards, its real place would be the wrong one.

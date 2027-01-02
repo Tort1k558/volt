@@ -513,28 +513,37 @@ public sealed class OptimizationViewModel : PageViewModel
         string drive = PageFileDrive;
         var (initial, maximum) = PageFileMode switch { 1 => _recommended, 2 => (CustomInitial, CustomMaximum), _ => (0, 0) };
         if (PageFileMode == 2 && (maximum < initial || initial < 0)) { Status = Loc.T("opt.pf.invalid"); return; }
-        string what = PageFileMode == 0 ? Loc.T("opt.pf.auto") : Loc.F("opt.pf.fixed", drive, $"{initial} {Volt.Core.Localization.ValueFormatter.Unit("MB", Loc.Instance.Localizer.Culture)}", $"{maximum} {Volt.Core.Localization.ValueFormatter.Unit("MB", Loc.Instance.Localizer.Culture)}");
+        string tight = "";
         if (PageFileMode != 0 && _pageFile is { } present)
         {
             int room;
             try { room = PageFile.RoomMB(present, drive, new DriveInfo(drive + "\\").TotalFreeSpace); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { Status = Loc.F("opt.failed", ex.Message); return; }
             string gb = (room / 1024.0).ToString("0.#", Loc.Instance.Localizer.Culture) + " " + Volt.Core.Localization.ValueFormatter.Unit("GB", Loc.Instance.Localizer.Culture);
-            if (initial > room) { Status = Loc.F("opt.pf.noRoom", drive, gb); return; }
-            if (maximum > room) what += "\n\n" + Loc.F("opt.pf.tight", drive, gb);
+            if (PageFile.Fit(initial, maximum, room) is not { } fits) { Status = Loc.F("opt.pf.noRoom", drive, gb); return; }
+            if (fits.MaximumMB < maximum) tight = "\n\n" + Loc.F("opt.pf.tight", drive, gb);
+            maximum = fits.MaximumMB;
         }
+        string what = (PageFileMode == 0 ? Loc.T("opt.pf.auto") : Loc.F("opt.pf.fixed", drive, $"{initial} {Volt.Core.Localization.ValueFormatter.Unit("MB", Loc.Instance.Localizer.Culture)}", $"{maximum} {Volt.Core.Localization.ValueFormatter.Unit("MB", Loc.Instance.Localizer.Culture)}")) + tight;
         if (MessageBox.Show(Loc.F("opt.pf.confirm", what), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         Busy = true;
         try
         {
             await Task.Run(() =>
             {
+                bool first = Journal.Find("pagefile") is null;
                 Journal.Record("pagefile", PageFile.Capture());
-                if (PageFileMode == 0) PageFile.SetAutomatic();
-                else PageFile.SetSingle(drive, initial, maximum);
+                try
+                {
+                    if (PageFileMode == 0) PageFile.SetAutomatic();
+                    else PageFile.SetSingle(drive, initial, maximum);
+                }
+                // Nothing was changed, so there is nothing to undo either.
+                catch (PageFileRefusedException ex) when (ex.Unchanged && first) { Journal.Remove("pagefile"); throw; }
             });
             Status = Loc.T("opt.pf.done");
         }
+        catch (PageFileRefusedException ex) { Status = Refused(ex); }
         catch (Exception ex)
         {
             Status = Loc.F("opt.failed", ex.Message);
@@ -545,6 +554,8 @@ public sealed class OptimizationViewModel : PageViewModel
         }
         await LoadPageFileAsync();
     }
+
+    internal static string Refused(PageFileRefusedException ex) => Loc.F(ex.Unchanged ? "opt.pf.refused" : "opt.pf.refusedHalf", ex.Message.TrimEnd('.'));
 
     private async Task UndoPageFileAsync()
     {
@@ -557,6 +568,7 @@ public sealed class OptimizationViewModel : PageViewModel
             Journal.Remove("pagefile");
             Status = Loc.T("opt.pf.undone");
         }
+        catch (PageFileRefusedException ex) { Status = Refused(ex); }
         catch (Exception ex)
         {
             Status = Loc.F("opt.failed", ex.Message);

@@ -20,7 +20,7 @@ public sealed record RawTrace(string File, Dictionary<int, ThreadOwner> Threads,
 /// </summary>
 public sealed class FlightRecorder : IDisposable
 {
-    public const string SessionName = "Volt_BlackBox";
+    public static string SessionName { get; } = OwnTraces.NameOf("Volt_BlackBox");
     private static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9");
     private static readonly Guid D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
     private readonly int _bufferMb;

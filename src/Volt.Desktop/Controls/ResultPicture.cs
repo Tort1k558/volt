@@ -58,8 +58,10 @@ public static class ResultPicture
     {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(Render(content)));
-        using var stream = File.Create(path);
-        encoder.Save(stream);
+        // PNG needs a stream it can go back in, and this way nothing is written before the picture is whole.
+        using var picture = new MemoryStream();
+        encoder.Save(picture);
+        Volt.Core.Files.WholeFile.Write(path, to => picture.WriteTo(to));
     }
 
     /// <summary>False when another program holds the clipboard.</summary>

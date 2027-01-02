@@ -285,7 +285,7 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             string html = await PcReport.BuildAsync(this);
-            await System.IO.File.WriteAllTextAsync(fileName, html, new System.Text.UTF8Encoding(false));
+            await Task.Run(() => Volt.Core.Files.WholeFile.Text(fileName, html));
             ShowBanner(Loc.F("common.saved", fileName));
             if (Environment.GetEnvironmentVariable("VOLT_SAVE_PATH") is null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(fileName) { UseShellExecute = true });
         }

@@ -405,6 +405,7 @@ public sealed class SpaceViewModel : PageViewModel
                 if (!moved) { Services.Settings.MovedFolders.Remove(m); Services.Settings.Save(); }
                 if (!FolderMover.Unfinished(m.Source, m.Target)) text = Loc.F(moved ? "space.interrupted.moved" : "space.interrupted.back", m.Source, m.Target);
             }
+            catch (MoveException ex) when (ex.Key == "elsewhere") { /* nothing was cut off: it goes on at this moment */ }
             catch (MoveException ex) when (ex.Key == "leftover") { text = Loc.F("space.interrupted.ask", m.Source, ex.Detail); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { text = Loc.F("space.interrupted.later", m.Source, ex.Message); }
         return text;
