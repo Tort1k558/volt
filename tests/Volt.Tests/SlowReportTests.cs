@@ -154,6 +154,18 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static void Remove(TempDir dir) { for (int i = 0; i < 20 && Directory.Exists(dir.Path); i++) { if (i > 0) Thread.Sleep(100); dir.Dispose(); } }
 
+    /// <summary>Measured with tools/dev/slow-test.ps1: 17 GB asked for on a PC with 16. "The drive is busy", with nobody to blame, was the answer.</summary>
+    [Fact]
+    public void A_drive_that_is_busy_with_the_page_file_means_missing_memory()
+    {
+        var s = State(disk: 100, programs: [P("pager.exe", 1) with { Memory = 143 << 20, Asked = 17L << 30 }, P("a.exe", 1)]);
+        DiskUser[] users = [new("System", 0.51, @"C:\pagefile.sys", 1), new("pager", 0.34, @"C:\pagefile.sys", 1), new("Runner", 0.09, @"C:\pagefile.sys", 1)];
+        Assert.Equal(("paging", "pager.exe", 17L << 30), SlowReport.Judge(s with { DriveUsers = users }) is var v ? (v.Key, v.Program?.Name, v.Program?.Memory) : default);
+        Assert.Equal("disk", SlowReport.Judge(s with { DriveUsers = [new("reader", 0.8, @"C:\big.bin", 1), new("System", 0.2, @"C:\pagefile.sys", 1)] }).Key);
+        Assert.Equal("dying", SlowReport.Judge(s with { DriveUsers = users, DriveErrors = 5 }).Key); // files first
+        Assert.Equal("disk", SlowReport.Judge(s with { DriveUsers = users, Programs = [P("a.exe", 1)] }).Key); // nobody is large
+    }
+
     /// <summary>"Close cl.exe" cannot be followed: it is gone, and the next one is there.</summary>
     [Fact]
     public void Who_starts_short_programs_is_named_and_not_they()

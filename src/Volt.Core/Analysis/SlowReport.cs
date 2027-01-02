@@ -37,7 +37,7 @@ public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, stri
     public BusyProgram? Starter { get; init; }
 }
 
-/// <param name="Key">stuck, memory, hoard, dying, dyingAlike, disk, short, cpu, many, drivers, thread, plan, full or fine.</param>
+/// <param name="Key">stuck, memory, paging, hoard, dying, dyingAlike, disk, short, cpu, many, drivers, thread, plan, full or fine.</param>
 public sealed record SlowVerdict(string Key, BusyProgram? Program = null);
 
 /// <summary>
@@ -60,6 +60,9 @@ public static class SlowReport
         {
             // Whoever looks for a program now loses the time in which the files can still be copied.
             if (s.DriveErrors >= 2) return new(s.ErrorsOfAlike ? "dyingAlike" : "dying");
+            // The drive is busy with memory that did not fit. Some of it may look free, because Windows has just moved it out.
+            if (s.DriveUsers.Where(u => WaitChain.PageFile(u.Folder)).Sum(u => u.Share) >= 0.5 && s.Programs.Where(p => !IsPart(p)).MaxBy(p => p.Asked) is { Asked: >= 1L << 30 } hungry)
+                return new("paging", hungry with { Memory = hungry.Asked });
             if (s.DriveUsers is [var seen, ..])
                 return new("disk", seen.Share >= 0.5 && seen.Name.Length > 0 && seen.Name != "System" ? Seen(s, seen) : null);
             // Named only when most of it is his: what passes through the memory of Windows is counted as well.

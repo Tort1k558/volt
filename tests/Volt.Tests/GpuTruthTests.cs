@@ -64,6 +64,7 @@ public class GpuTruthTests(Xunit.Abstractions.ITestOutputHelper output)
         { "frame limiter", "waits", "Other" },
         { "frame limiter, and the card clocks down until it is busy", "room", "Other" },
         { "only the desktop, with a window opened now and then", "idle", "Other" },
+        { "a film on the second monitor, nothing else", "waits|idle", "Other" },
         { "one peak of power while a game waits for the processor", "waits", "CpuThread" },
         { "a game on the card, with a hot minute", "heat", "Gpu" },
     };
@@ -80,6 +81,7 @@ public class GpuTruthTests(Xunit.Abstractions.ITestOutputHelper output)
         "frame limiter" => Look(_ => new(45, 58, 90, 1900, 25, 32), 16.7, 16.4, 6, varies: 0.01),
         "frame limiter, and the card clocks down until it is busy" => Look(i => i < 30 ? new(99, 70, 200, 1900, 45, 60) : new(97, 52, 70, 900, 25, 32), 16.7, 16.4, 15.5, varies: 0.01),
         "only the desktop, with a window opened now and then" => Look(i => i % 60 == 0 ? new(95, 45, 90, 1800, 12, 20) : new(3, 42, 20, 300, 6, 5), 16.7, 2, 1),
+        "a film on the second monitor, nothing else" => Look(i => new(32 + i % 4, 48, 45, 900, 8, 12), 41.7, 3, 4, varies: 0.01),
         "one peak of power while a game waits for the processor" => Look(i => i == 300 ? new(99, 62, 219, 1900, 38, 97) : new(55, 62, 110, 1900, 38, 97), 11, 10.8, 6),
         _ => Look(i => i is > 300 and < 360 ? new(99, 89.5, 180, 1500, 45, 60) : new(99, 78, 190, 1800, 45, 60), 12, 6, 11.8),
     };

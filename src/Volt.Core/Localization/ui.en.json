@@ -3910,8 +3910,9 @@
   "trouble.slow.short.unknown.step": "An installer, an update or a scheduled task does that, and it ends by itself. If it still goes on after an hour, restart the PC.",
   "trouble.fig.short": "for short programs",
   "gpu.state.waits": "It was waiting more than working",
-  "gpu.state.waits.text": "In the last half hour it was seldom fully busy. In a game that means a frame limit or V-Sync, or a processor that is slower than the card. The card itself is fine; under \"Games\" each recording names the reason.",
+  "gpu.state.waits.text": "Lately it was seldom fully busy. In a game that means a frame limit or V-Sync, or a processor that is slower than the card. The card itself shows no limit; under \"Games\" each recording names the reason.",
   "oc.limiter.CpuElsewhere": "Processor taken by another program",
   "oc.weak.limit.cpuElsewhere.title": "Another program was taking the processor",
-  "oc.weak.limit.cpuElsewhere.detail": "It was full, but much of it did not go to the game. Close other programs before playing. Lower graphics settings will hardly help."
+  "oc.weak.limit.cpuElsewhere.detail": "It was full, but much of it did not go to the game. Close other programs before playing. Lower graphics settings will hardly help.",
+  "trouble.slow.paging": "Programs need more memory than the PC has"
 }

@@ -188,7 +188,7 @@ public sealed class TroubleViewModel : ObservableObject
             "disk" => new Answer(Loc.F("trouble.slow.disk", s.Disk), disk.Length > 0 ? Loc.F("trouble.slow.disk." + disk, name) : Loc.T("trouble.slow.disk.step")) { More = MoreOf("trouble.slow.disk") },
             "dying" or "dyingAlike" => Told("trouble.slow." + v.Key, s.Disk),
             "plan" => Told("trouble.slow.plan", s.PlanPercent),
-            "memory" => new Answer(Loc.T("trouble.slow.memory"), Loc.F("trouble.slow.memory.step", name)) { More = MoreOf("trouble.slow.memory") },
+            "memory" or "paging" => new Answer(Loc.T("trouble.slow." + v.Key), Loc.F("trouble.slow.memory.step", name)) { More = MoreOf("trouble.slow.memory") },
             "hoard" => new Answer(Loc.T("trouble.slow.hoard"), Loc.T("trouble.slow.hoard.step")) { More = MoreOf("trouble.slow.hoard", Size(s.Programs.Sum(x => x.Memory)), Size(s.AllMemory - s.FreeMemory)) },
             "full" => Told("trouble.slow.full", Size(s.ShortOfSpace)),
             "short" when program is null || OfWindows(program) => Told("trouble.slow.short.unknown"),
@@ -200,7 +200,7 @@ public sealed class TroubleViewModel : ObservableObject
 
         AnswerFigure[] own = v.Key switch
         {
-            "memory" when program is not null => [new(Size(program.Memory), name, true)],
+            "memory" or "paging" when program is not null => [new(Size(program.Memory), name, true)],
             "cpu" => [new(Share(program!.Cpu), name, true)],
             "many" => [.. s.Programs.Take(3).Select(x => new AnswerFigure(Share(x.Cpu), NameOf(x), true))],
             "short" => [new(Share(s.Short), Loc.T("trouble.fig.short"), true)],
@@ -225,7 +225,7 @@ public sealed class TroubleViewModel : ObservableObject
             "full" => [new(Loc.T("nav.space"), new(OpenSpace), true), Again()],
             "plan" => [Open("trouble.slow.plan.action", "powercfg.cpl", true), Again()],
             "stuck" or "hoard" => [Go("nav.health", m => m.Health, main: true), Again()],
-            "memory" or "many" => [TaskManager, Again()],
+            "memory" or "paging" or "many" => [TaskManager, Again()],
             "cpu" or "thread" when !OfWindows(program) => [TaskManager, Again()],
             "short" when program is not null && !OfWindows(program) => [TaskManager, Again()],
             _ => [Again(main: true)],

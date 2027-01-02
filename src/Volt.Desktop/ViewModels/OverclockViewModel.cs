@@ -196,7 +196,7 @@ public sealed class OverclockViewModel : PageViewModel
         NoTuning = _gpu is null;
         TakeCurrent();
         GpuStatus = "";
-        ShowCards(kind == "amd" ? [new("AMD Radeon RX 6700 XT") { Temperature = 52, Hottest = 74, Power = 31, MostPower = 186, MostLoad = 99 }]
+        ShowCards(kind == "amd" ? [new("AMD Radeon RX 6700 XT") { Temperature = 52, Hottest = 74, Power = 31, MostPower = 186, MostLoad = 99, Course = new(1500, 200, 0, 0) }]
             : [new("Intel(R) Iris(R) Xe Graphics") { Temperature = 48, Hottest = 61, Power = 4, MostPower = 11, MostLoad = 34 }, new("NVIDIA GeForce RTX 3070") { Temperature = 71, Hottest = 80, Limit = 93, Power = 138, MostPower = 219, PowerLimit = 220, FactoryPower = 220, MostLoad = 99 }]);
         ShowHelp(kind == "amd" ? "AMD Radeon RX 6700 XT" : "NVIDIA GeForce RTX 3070", Cards.Count);
         RaiseAll();
