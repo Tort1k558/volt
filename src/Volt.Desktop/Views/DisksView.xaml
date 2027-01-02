@@ -50,6 +50,11 @@
                             <DataTemplate><TextBlock Text="{Binding StringFormat=⚠ {0}}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"/></DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding Unread}" Focusable="False" Margin="0,0,0,8" Visibility="{Binding HasUnread, Converter={StaticResource Visible}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" Style="{StaticResource Muted}" TextWrapping="Wrap"/></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <TextBlock Text="{Binding NoDetails}" Style="{StaticResource Muted}" Visibility="{Binding NoDetails, Converter={StaticResource Visible}}"/>
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12,8" Visibility="{Binding CanSelfTest, Converter={StaticResource Visible}}">
                         <StackPanel>

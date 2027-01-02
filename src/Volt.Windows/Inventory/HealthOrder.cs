@@ -18,7 +18,7 @@ public static class HealthOrder
         "readonly.", "usb.flapping", "print.", "power.saver", "boot.slow", "ram.slow", "ram.sameChannel", "pcie.narrow", "shutdown.", "boot.firmware",
         "display.lowRefresh", "wake.", "battery.sleep", "battery.worn", "link.slow", "link.sata", "usb.slow", "display.chroma", "gpu.lost.",
         // not checked
-        "access.admin", "log.unread", "disk.silent", "late", "failed", "temp.", "disk.none", "disk.unknown", "disk.noCounters", "boot.needsAdmin", "awake.needsAdmin", "ram.unknown", "ram.channels",
+        "access.admin", "log.unread", "disk.silent", "late", "failed", "temp.", "disk.none", "disk.unsure", "disk.unknown", "disk.noCounters", "boot.needsAdmin", "awake.needsAdmin", "ram.unknown", "ram.channels",
         // worth knowing, and all right
         "reboot.pending", "disk.settled", "disk.space", "ram.single", "rebar.", "ram.", "gpudriver.", "pcie.", "link.", "awake.", "hags.", "gamemode.", "power.", "battery.held",
         "uptime.", "crash.", "disk.", "devices.", "display.", "pagefile.", "boot.", "reboot.", "usb.last",
