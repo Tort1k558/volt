@@ -204,4 +204,16 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/unknown-device-driver/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/unknown-device-driver/"/>
   </url>
+  <url>
+    <loc>https://tort1k558.github.io/volt/memory-full-no-program/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/memory-full-no-program/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/memory-full-no-program/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/memory-full-no-program/"/>
+  </url>
+  <url>
+    <loc>https://tort1k558.github.io/volt/ru/memory-full-no-program/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/memory-full-no-program/"/>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/memory-full-no-program/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/memory-full-no-program/"/>
+  </url>
 </urlset>
