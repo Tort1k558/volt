@@ -4,7 +4,9 @@
 using Microsoft.Win32;
 using Volt.Windows.Optimization;
 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") { Console.WriteLine("refused: this changes Windows"); return 2; }
-var journal = new OptimizationJournal(args[1]); var all = TweakCatalog.Create(); int wrong = 0;
+var journal = new OptimizationJournal(args[1]); // The parts of a switch for several settings are noted one by one; older versions know no parts.
+static IEnumerable<Tweak> Flat(Tweak t) => t.GetType().GetProperty("Parts")?.GetValue(t) as IEnumerable<Tweak> ?? [t];
+var all = TweakCatalog.Create().SelectMany(Flat).ToList(); int wrong = 0;
 void Say(string id, string text, bool bad = false) { if (bad) wrong++; Console.WriteLine($"{(bad ? "WRONG" : "     ")} {id,-20} {text}"); }
 bool Do(Tweak t)
 {
@@ -45,11 +47,12 @@ else if (args[0] == "policy")
         static bool Has(RegistryKey root, string path) { using var k = root.OpenSubKey(path); return k is not null; }
         static void Away(RegistryKey root, string path, bool had) { if (!had) root.DeleteSubKey(path, false); }
         bool hadPolicy = Has(Registry.LocalMachine, P + key); var hadUser = user.Select(u => Has(Registry.CurrentUser, u.Key)).ToList();
+        var own = user.Select(u => { using var k = Registry.CurrentUser.OpenSubKey(u.Key); return k?.GetValue(u.Name); }).ToList(); // what the user had comes back
         foreach (var u in user) { using var k = Registry.CurrentUser.CreateSubKey(u.Key); k.SetValue(u.Name, u.Value); }
         using (var k = Registry.LocalMachine.CreateSubKey(P + key)) k.SetValue(name, value);
         var now = all.First(t => t.Id == id).Read(); Say(id, $"policy {name}={value}, {why}: shown as {now}, truth {truth}", bad: now != truth);
         using (var k = Registry.LocalMachine.CreateSubKey(P + key)) k.DeleteValue(name);
-        foreach (var u in user) { using var k = Registry.CurrentUser.CreateSubKey(u.Key); k.DeleteValue(u.Name); }
+        for (int i = 0; i < user.Length; i++) { using var k = Registry.CurrentUser.CreateSubKey(user[i].Key); if (own[i] is { } o) k.SetValue(user[i].Name, o); else k.DeleteValue(user[i].Name); }
         Away(Registry.LocalMachine, P + key, hadPolicy); for (int i = 0; i < user.Length; i++) Away(Registry.CurrentUser, user[i].Key, hadUser[i]);
     }
     Fixed("adid", "AdvertisingInfo", "DisabledByGroupPolicy", 1, TweakState.Applied, "apps get no advertising ID", (C + "AdvertisingInfo", "Enabled", 1));

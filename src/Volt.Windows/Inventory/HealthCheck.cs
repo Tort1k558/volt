@@ -46,7 +46,7 @@ public static partial class HealthCheck
         var steps = new List<Step>();
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
         void Try(string name, string area, Action<List<HealthItem>> a) => steps.Add(new(name, area, a));
-        Try("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.HasBattery()));
+        Try("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.IsLaptop()));
         Try("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)));
         Try("graphics", "graphics", items => Graphics(items));
         Try("power", "power", items => Power(snapshot, items));
@@ -124,6 +124,8 @@ public static partial class HealthCheck
                 var connected = disks is null ? DiskErrors.Connected(seen, DiskErrors.Present()) : DiskErrors.Now(disks);
                 if (retries.Count >= DiskErrors.ManyRetries) Retried(items, DiskErrors.Retried(retries, seen, connected), disks);
                 Logged(items, DiskErrors.OfConnected(errors, seen, connected), disks);
+                // Silence would look like "no errors". A drive that was pulled out logs them as well, so it is no warning either.
+                if (DiskErrors.Unassigned(errors, seen) is >= 2 and var unknown) items.Add(new("storage", "disk.logged.unknown", HealthLevel.NotChecked, unknown.ToString(CultureInfo.InvariantCulture)));
             }),
         ];
     }
@@ -207,7 +209,7 @@ public static partial class HealthCheck
 
     /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
     public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DisplayInfo> displays) => AskAll([
-        new("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.HasBattery())),
+        new("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.IsLaptop())),
         new("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read))),
         new("cards", "graphics", items => items.AddRange(snapshot.Gpus.Zip(CardNames(snapshot.Gpus)).Where(g => g.First.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Second)))),
         new("display", "graphics", items => DisplayRefresh(displays, items, snapshot.Conditions.OnAcPower == false)),
@@ -367,7 +369,7 @@ public static partial class HealthCheck
     {
         // Once may have been a loss of power or a cable.
         foreach (var e in errors.Where(e => e.Count >= 2))
-            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(e.LastUtc)) { Subject = SubjectOf(e.Number) });
+            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(e.LastUtc), PlacesOf(e, disks)) { Subject = SubjectOf(e.Number) });
     }
 
     /// <summary>Equal drives are told apart by their letters, or by their number when they have none.</summary>
@@ -375,6 +377,13 @@ public static partial class HealthCheck
         : all.Count(o => o.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)) < 2 ? d.Model
         : $"{d.Model} ({(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : $"#{d.DiskNumber}")})";
     private static string SubjectOf(int disk) => disk < 0 ? "" : $"disk:{disk}";
+    /// <summary>All the equal drives it may be, each with what people know it by: "C: (1 TB), D: E: (1 TB)". "" when one of them is certain or nobody can be asked.</summary>
+    private static string PlacesOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => !f.Unsure || disks is null ? "" : string.Join(", ", Suspects(f, disks).Select(d => $"{(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : "#" + d.DiskNumber.ToString(CultureInfo.InvariantCulture))} ({ArgText.Size(d.SizeBytes)})"));
+    private static List<DiskDetail> Suspects(DiskFault f, IReadOnlyList<DiskDetail> disks)
+    {
+        var all = disks.Where(d => d.Model.Trim().Equals(f.Model, StringComparison.OrdinalIgnoreCase)).ToList();
+        return f.Size > 0 && all.Where(d => d.SizeBytes == f.Size).ToList() is { Count: > 0 } equal ? equal : all;
+    }
     private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => disks is null && f is { Unsure: false, Alike: > 1, Model.Length: > 0 } ? $"{f.Model} (#{f.Number})" : f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
 
     internal static void Space(List<HealthItem> items, string system, long freeBytes, long totalBytes)
@@ -522,7 +531,7 @@ public static partial class HealthCheck
 
     internal static void Retried(List<HealthItem> items, IEnumerable<DiskFault> drives, IReadOnlyList<DiskDetail>? disks = null)
     {
-        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(d.LastUtc)) { Subject = SubjectOf(d.Number) });
+        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(d.LastUtc), PlacesOf(d, disks)) { Subject = SubjectOf(d.Number) });
     }
 
     /// <summary>

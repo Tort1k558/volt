@@ -272,6 +272,29 @@ public static class ExtendedInventory
 
     public static bool HasBattery() => InventoryService.HasBattery();
 
+    private static readonly Lazy<bool> Laptop = new(() => IsLaptop(Cases(), HasBattery()));
+    /// <summary>A PC that is carried around. The case does not change while Windows runs, so it is asked once.</summary>
+    public static bool IsLaptop() => Laptop.Value;
+
+    /// <summary>
+    /// The kind of case the maker has written into the BIOS comes first: an uninterruptible power supply looks like a battery, and a desktop was
+    /// taken for a laptop. Not reliable where the maker left "other" or "unknown" (then the battery decides), where a laptop calls itself a
+    /// desktop, and in small PCs built from laptop boards that call themselves a notebook.
+    /// </summary>
+    internal static bool IsLaptop(IReadOnlyCollection<int> cases, bool battery) =>
+        cases.Any(c => c is 8 or 9 or 10 or 14 or 30 or 31 or 32) || battery && !cases.Any(c => c is 3 or 4 or 5 or 6 or 7 or 13 or 15 or 16 or 17 or 23 or 24 or 35 or 36);
+
+    private static int[] Cases()
+    {
+        try
+        {
+            using var search = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT ChassisTypes FROM Win32_SystemEnclosure");
+            using var all = search.Get();
+            return [.. all.Cast<ManagementBaseObject>().SelectMany(o => o["ChassisTypes"] as ushort[] ?? []).Select(c => c & 0x7F)];
+        }
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return []; }
+    }
+
     /// <summary>
     /// Plugged in and neither charging nor full: the maker's program or Windows stops there to spare the battery. People take it for a
     /// fault (superuser.com/questions/276578). Null when it is not so; with two batteries one always waits for the other.
