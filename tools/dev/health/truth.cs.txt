@@ -67,6 +67,7 @@ foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
 #else
                     DiskDetails.HoursOf(hours);
 #endif
+                if (volt is not null && Math.Abs(volt.Value - truth) > 1) Add($"wrong hours of {model.Split(' ')[0][..Math.Min(4, model.Split(' ')[0].Length)]}: {(truth == 0 ? "truth 0" : $"factor {Math.Round((double)volt.Value / truth)}")}");
                 Add($"hours {kind}: {(volt is null ? "not told" : Math.Abs(volt.Value - truth) <= 1 ? (truth > 200_000 ? "impossible and told" : "right") : "WRONG")}", volt is not null && Math.Abs(volt.Value - truth) > 1 ? $"{model}: {truth} h, Volt {volt}" : null);
             }
         }
@@ -74,6 +75,7 @@ foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
         string state = lost ? "fails by its own word" : said == "FAILED" ? "only hot" : clean ? "sound" : "has lost data";
         Add($"verdict {kind}, {state}: {answer}", state == "sound" && answer != "healthy" || state.StartsWith("fails") && answer != "failing" || state == "has lost data" && answer is "healthy" or "failing" ? $"{model}: {string.Join("; ", v.Reasons.Select(r => r.Key + " " + string.Join(" ", r.Args)))} |{why}" : null);
         if (state == "sound" && answer != "healthy") foreach (var r in v.Reasons) Add($"why wrong {kind} {answer}: {r.Key} {(r.Key is "counter" ? r.Args[0] : r.Key == "failing" ? r.Args[1] : "")}");
+        if (state == "has lost data" && answer == "healthy") foreach (Match m in Regex.Matches(why, @" (\d+ \S+) \d[^;]*;")) if (!m.Groups[1].Value.StartsWith("hours")) Add($"missed {kind}: {m.Groups[1].Value}", model);
         if (d.Temperature is <= 0) Add($"temperature {kind}: shown as {d.Temperature} °C");
         if (kind == "NVMe" && d.PowerOnHours > 200_000) Add("hours NVMe: impossible and told", $"{model} {d.PowerOnHours}");
     });
