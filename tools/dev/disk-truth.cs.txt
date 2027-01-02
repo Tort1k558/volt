@@ -50,7 +50,8 @@ if (args[1] == "cases")
         long byFile = Directory.GetFiles(temp).Sum(f => { uint low = GetCompressedFileSize(f, out uint high); return (long)high << 32 | low; });
         if (name == "compact-os" && byFile > 40L * MB) { Console.WriteLine("NOT MADE compact-os: Windows did not compress anything on this drive"); return; }
         var promised = SystemCleaner.Analyze([category], true)[0]; var result = SystemCleaner.Clean([category]);
-        long real = before - Settled(); if (packed) real = byFile; // NTFS gives the room of compressed files back only when the drive is attached anew var gone = files.Except(All(root)).ToList();
+        // NTFS gives the room of compressed files back only when the drive is attached anew; there the sizes of the files are the truth.
+        long real = before - Settled(); if (packed) real = byFile; var gone = files.Except(All(root)).ToList();
         var bad = gone.Where(f => !f.StartsWith(temp + "\\", StringComparison.Ordinal) || keep.Contains(f)).ToList();
         bool Near(long x) => Math.Abs(x - real) <= Math.Max(3 * MB / 2, Math.Abs(real) / 30);
         string verdict = bad.Count > 0 ? "DELETED TOO MUCH" : !Near(result.FreedBytes) ? "WRONG" : !Near(promised.Bytes) ? "PROMISED WRONG" : "RIGHT";
