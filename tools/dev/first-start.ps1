@@ -70,8 +70,10 @@ Say '=== the first start, answered with no'
 Clean; $w = $words.ru; $id = Limited '--lang=ru --theme=light'; $h = Wait-Main $id; Start-Sleep 8
 Check ([T]::Level($id) -like 'elevated=0*level=2000') "runs with ordinary rights [$([T]::Level($id))]"; Check (-not (Get-Process consent -ErrorAction SilentlyContinue)) 'Windows does not ask before there is a window'
 Check ((Has $h $w.'admin.ask') -and -not (Has $h $w.'update.ask')) 'asks about the rights, one question at a time'; Photo $h 600 700 'first-ru-light-600'; Photo $h 1280 800 'first-ru-light-1280'
-Click $h $w.'update.ask.no'; Start-Sleep 2; Check (-not (Has $h $w.'admin.ask') -and (Has $h $w.'update.ask')) 'after "no" follows the question about updates'; Check ((Stored) -like 'AskAdmin=False AlwaysAdmin=False*') "stored: $(Stored)"; Photo $h 1280 800 'after-no-ru-light-1280'
-Click $h $w.'update.ask.no'; Start-Sleep 2; Check (-not (Has $h $w.'update.ask')) 'then nothing is asked'; Shut $id | Out-Null
+Click $h $w.'update.ask.no'; Start-Sleep 2; Check (-not (Has $h $w.'admin.ask') -and -not (Has $h $w.'update.ask')) 'after "no" nothing more is asked on the first day'; Check ((Stored) -like 'AskAdmin=False AlwaysAdmin=False*') "stored: $(Stored)"; Photo $h 1280 800 'after-no-ru-light-1280'
+Shut $id | Out-Null
+$j = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json; $j.FirstUsedUtc = (Get-Date).ToUniversalTime().AddDays(-2).ToString('o'); [IO.File]::WriteAllText("$data\settings.json", ($j | ConvertTo-Json -Depth 8)); $id = Limited '--lang=ru --theme=light'; $h = Wait-Main $id; Start-Sleep 8
+Check ((Has $h $w.'update.ask') -and -not (Has $h $w.'admin.ask')) 'two days later: the question about updates'; Photo $h 1280 800 'later-ru-light-1280'; Click $h $w.'update.ask.no'; Start-Sleep 2; Check (-not (Has $h $w.'update.ask')) 'then nothing is asked'; Shut $id | Out-Null
 $id = Limited '--lang=ru --theme=light'; $h = Wait-Main $id; Start-Sleep 8; Check (($h -ne [IntPtr]::Zero) -and -not (Has $h $w.'admin.ask') -and -not (Has $h $w.'update.ask') -and -not (Has $h $w.'admin.declined') -and -not (Get-Process consent -ErrorAction SilentlyContinue)) 'the second start asks nothing'; Shut $id | Out-Null
 
 Say '=== closed without an answer, then yes'

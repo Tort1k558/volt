@@ -426,7 +426,7 @@ public sealed class TroubleViewModel : ObservableObject
             return (Last: last, Wrong: last.Session is { } s ? db.LoadWrongCard(s.Id) : null);
         }), x =>
         {
-            if (x.Last.Session is not { } s) { ShowNoGame(_main.Services.Settings.AutoRecordGames); return; }
+            if (x.Last.Session is not { } s) { ShowNoGame(_main.Services.Settings.AutoRecordGames, _main.Services.SeesFrames); return; }
             string name = s.App.Length > 0 ? s.App : s.Name;
             if (x.Wrong is { } wrong) ShowWrongCard(s.Id, name, wrong.Used, wrong.Idle);
             else ShowGame(s.Id, name, s.StartedUtc, x.Last.Stats!.Value.AverageFps, x.Last.Stats!.Value.Stutters);
@@ -435,7 +435,14 @@ public sealed class TroubleViewModel : ObservableObject
 
     private TroubleAction OpenRecording(long id, bool main) => new(Loc.T("trouble.game.open"), new(() => { _main.Sessions.SelectSession(id); _main.Navigate(_main.Sessions); }), main);
 
-    internal void ShowNoGame(bool auto) => Show(auto
+    /// <param name="frames">Volt can see the frames of games. Without, ten minutes of playing would be for nothing.</param>
+    internal void ShowNoGame(bool auto, bool frames = true) => Show(!frames
+        ? new(Loc.T("trouble.game.none"), Loc.T("trouble.game.rights.step")) { Actions = [new(Loc.T("overview.restartAdmin"), new(() =>
+            {
+                // Still asked on this page: then this is the answer to it.
+                if (_main.Overview.AskAdmin) _main.Overview.AdminCommand.Execute("yes"); else _main.Overview.RestartElevatedCommand.Execute(null);
+            }), true)] }
+        : auto
         ? Told("trouble.game.none") with { Actions = [new(Loc.T("picker.button"), new(() => { _main.Navigate(_main.Sessions); _main.Sessions.Picker.Open(); }), false)] }
         : new(Loc.T("trouble.game.none"), Loc.T("trouble.game.off.step")) { More = MoreOf("trouble.game.none"), Actions = [new(Loc.T("trouble.game.enable"), new(() => { _main.Settings.AutoRecordGames = true; _ = GameAsync(); }), true)] });
 

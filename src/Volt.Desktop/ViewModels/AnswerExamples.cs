@@ -149,6 +149,7 @@ internal static class AnswerExamples
 
         // ---- games
         yield return ("game-none", t => t.ShowNoGame(auto: true));
+        yield return ("game-rights", t => t.ShowNoGame(auto: true, frames: false));
         yield return ("game-off", t => t.ShowNoGame(auto: false));
         yield return ("game-card", t => t.ShowWrongCard(1, "Example Racing 2027", "Example Graphics 770", "Example GeForce RTX 5070"));
         yield return ("game-found", t => t.ShowGame(1, "Example Racing 2027", at.AddHours(-3), 118, 27));

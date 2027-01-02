@@ -107,7 +107,9 @@ public sealed class OverviewViewModel : PageViewModel
     public string AccessMore => MoreOf(_rights.Length > 0, HealthRow.Words(_left));
     internal static string MoreOf(bool named, string others) => others.Length == 0 ? "." : named ? $", {others}." : ". " + Loc.F("home.notChecked", others);
     /// <summary>The same without anything that could be turned on.</summary>
-    public string UncheckedAlone => AccessLimited ? "" : Unchecked;
+    public string UncheckedAlone => OffersAccess ? "" : AccessLimited && _rights.Length > 0 ? Loc.F("home.notChecked", HealthRow.Words(_rights.Concat(_left))) : Unchecked;
+    /// <summary>Not while the card above asks the same.</summary>
+    public bool OffersAccess => AccessLimited && !AskAdmin;
     public string AccessStepText => _rights.Length > 0 && Step == "driver" ? Loc.T("home.unread.how") : AccessAction;
     /// <param name="limited">The button about rights and driver is there.</param>
     internal static (string[] Rights, string[] Others) Split(IEnumerable<Volt.Windows.Inventory.HealthItem> items, bool limited)
@@ -120,7 +122,7 @@ public sealed class OverviewViewModel : PageViewModel
     public string StatusGlyph => StatusKind switch { "fine" or "partly" => "\uE73E", "attention" => "\uE7BA", "checking" => "\uE895", _ => "\uE9CE" };
     public string StatusBrush => StatusKind switch { "fine" or "partly" => "OkBrush", "attention" => "WarningBrush", _ => "MutedTextBrush" };
     public string StatusBack => StatusKind switch { "fine" or "partly" => "OkBgBrush", "attention" => "WarnBgBrush", _ => "NeutralBgBrush" };
-    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(Unchecked), nameof(UncheckedAlone), nameof(AccessText), nameof(AccessMore), nameof(AccessStepText), nameof(AllChecksText), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
+    private void RaiseStatus() { foreach (string p in new[] { nameof(HasAttention), nameof(Unchecked), nameof(UncheckedAlone), nameof(OffersAccess), nameof(AccessText), nameof(AccessMore), nameof(AccessStepText), nameof(AllChecksText), nameof(StatusTitle), nameof(StatusGlyph), nameof(StatusBrush), nameof(StatusBack) }) Raise(p); }
     private RelayCommand? _openHealth;
     public RelayCommand OpenHealthCommand => _openHealth ??= new RelayCommand(() => Main.Navigate(Main.Health));
 
@@ -471,6 +473,7 @@ public sealed class OverviewViewModel : PageViewModel
     internal void AdminAnswered()
     {
         Raise(nameof(AskAdmin));
+        RaiseStatus();
         Main.Update.RaiseAsk();
     }
 

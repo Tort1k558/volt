@@ -389,8 +389,11 @@ public sealed class MainViewModel : ObservableObject
     public BackgroundRecording Background { get; }
     public TrayService? Tray { get; set; }
     public bool BackgroundRunning => Background.Running;
+    public bool CanSaveLast => Background.Running && Background.ElapsedMs >= 60_000;
+    /// <summary>Until then both buttons would save the same.</summary>
+    public bool CanSaveMore => Background.Running && Background.ElapsedMs >= 360_000;
     public string BackgroundText => Background.Running
-        ? Loc.F("background.on", Math.Min(Services.Settings.BackgroundMinutes, (int)(Background.ElapsedMs / 60_000)), Services.Settings.BackgroundMinutes)
+        ? Loc.F("background.on", Services.Settings.BackgroundMinutes)
         : Loc.T(_noRoom ? "background.noRoom" : "background.off");
     private readonly Volt.Core.Sampling.KeepAwake _awake = new("Volt: a check or a search is running");
     /// <summary>Work people start and leave alone. A recording does not count: it may end with the sleep.</summary>
@@ -662,7 +665,7 @@ public sealed class MainViewModel : ObservableObject
             if (SensorsReady) await LookForRoomAsync(force: true);
             _started = true;
             if (_damage.Found) TellDamage();
-            Raise(nameof(BackgroundRunning));
+            Raise(nameof(BackgroundRunning)); Raise(nameof(CanSaveLast)); Raise(nameof(CanSaveMore));
             System.Windows.Input.CommandManager.InvalidateRequerySuggested();
         }
         catch (Exception)
@@ -675,7 +678,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (IsRecording) Raise(nameof(RecordingTime));
         Raise(nameof(BackgroundText));
-        Raise(nameof(BackgroundRunning));
+        Raise(nameof(BackgroundRunning)); Raise(nameof(CanSaveLast)); Raise(nameof(CanSaveMore));
         Tray?.Tick();
         if (++_ticks % 60 == 0) _ = LookForRoomAsync();
         _awake.Active = LongWork;

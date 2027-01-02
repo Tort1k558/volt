@@ -101,6 +101,14 @@ public sealed class AppServices : IDisposable
         _awaySince = double.NaN;
     }
 
+    /// <summary>Windows shows the frames of games to administrators and to the group "Performance Log Users" only.</summary>
+    public bool SeesFrames => Elevated || InLogUsers.Value;
+    private static readonly Lazy<bool> InLogUsers = new(() =>
+    {
+        try { using var me = System.Security.Principal.WindowsIdentity.GetCurrent(); return new System.Security.Principal.WindowsPrincipal(me).IsInRole(new System.Security.Principal.SecurityIdentifier("S-1-5-32-559")); }
+        catch (Exception) { return false; }
+    });
+
     public static string AppVersion { get; } =
         typeof(AppServices).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.1.0";
 

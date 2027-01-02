@@ -89,6 +89,10 @@ public sealed class AppSettings
     /// Volt explains nothing, so Volt starts without and asks on its first page. Settings from before 1.0.0-beta.31 do not have it.
     /// </summary>
     public bool AskAdmin { get; set; }
+    /// <summary>When Volt was started for the first time; null in settings from before 1.0.0-beta.41.</summary>
+    public DateTime? FirstUsedUtc { get; set; }
+    /// <summary>Whoever has just come with a problem is not asked about later versions.</summary>
+    internal static bool KnowsVolt(DateTime? firstUsedUtc, DateTime nowUtc) => firstUsedUtc is not { } first || nowUtc - first > TimeSpan.FromHours(20) || first - nowUtc > TimeSpan.FromHours(20);
     /// <summary>Whether a start without the rights asks Windows for them.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool WantsAdmin => AlwaysAdmin && !AskAdmin;
     /// <summary>Per-game overrides, keyed by executable name (case-insensitive).</summary>
@@ -169,7 +173,7 @@ public sealed class AppSettings
 
     internal static AppSettings Load(string path)
     {
-        if (!File.Exists(path) && !File.Exists(path + ".bak")) return new AppSettings { AskAdmin = true };
+        if (!File.Exists(path) && !File.Exists(path + ".bak")) return new AppSettings { AskAdmin = true, FirstUsedUtc = DateTime.UtcNow };
         if (Read(path, out bool damaged) is { } settings)
         {
             // The first start after an update from a version that made no copy.
