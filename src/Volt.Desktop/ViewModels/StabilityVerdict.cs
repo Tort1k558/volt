@@ -42,9 +42,9 @@ internal sealed record StabilityVerdict(string Kind, string Title, string Text, 
             if (p.OneCore && e.Cores.Checked < e.Cores.All) (kind, title, advice) = ("warn", Loc.F("stab.v.someCores", e.Cores.Checked, e.Cores.All), Loc.T("stab.v.someCores.advice"));
             else if (p.Memory && e.Memory.Covered == 0) (kind, title, advice) = ("warn", Loc.T("stab.v.noRam"), Loc.T("stab.v.memory.advice"));
             else if (p.Gpu && !p.Jumps && e.Vram.Checked == 0) (kind, title, advice) = ("warn", Loc.T("stab.v.noVram"), Loc.T("stab.v.noVram.advice"));
-            // One of the two is enough: whoever repeats it does both right.
-            else if (e.Battery) advice = Loc.T("stab.v.battery") + " " + advice;
-            else if (host && e.Share < 0.75) advice = Loc.F("stab.v.busy", Math.Round(e.Share * 100)) + " " + advice;
+            // "Repeat it" and "a good sign" do not go together.
+            else if (e.Battery) advice = Loc.T("stab.v.battery");
+            else if (host && e.Share < 0.75) advice = Loc.F("stab.v.busy", Math.Round(e.Share * 100));
         }
 
         // What "no errors" is about: never left out, and never more than two short sentences.

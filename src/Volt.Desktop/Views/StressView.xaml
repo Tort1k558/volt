@@ -103,11 +103,6 @@
                     <Border x:Name="VBadge" DockPanel.Dock="Left" Width="64" Height="64" CornerRadius="32" Margin="0,0,20,0" VerticalAlignment="Top" Background="{Binding VerdictBackground, Converter={StaticResource ResourceBrush}}">
                         <TextBlock x:Name="VIcon" Text="{Binding VerdictGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="26" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{Binding VerdictBrush, Converter={StaticResource ResourceBrush}}"/>
                     </Border>
-                    <StackPanel DockPanel.Dock="Right" VerticalAlignment="Top">
-                        <Button Content="{i:T stab.openSession}" Command="{Binding OpenResultCommand}" Margin="0,0,0,8"
-                                Visibility="{Binding HasResultSession, Converter={StaticResource Visible}}"/>
-                        <Button Content="{i:T stab.again}" Command="{Binding NewRunCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="160" Margin="0,0,0,8"/>
-                    </StackPanel>
                     <StackPanel>
                         <TextBlock Text="{Binding VerdictTitle}" TextWrapping="Wrap" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
                         <TextBlock Text="{Binding VerdictText}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,10"/>
@@ -117,6 +112,11 @@
                                 <TextBlock Text="{Binding VerdictAdvice}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </DockPanel>
                         </Border>
+                        <!-- Below the text: beside it they took a third of a narrow window. -->
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Content="{i:T stab.again}" Command="{Binding NewRunCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="160" Margin="0,0,8,4"/>
+                            <Button Content="{i:T stab.openSession}" Command="{Binding OpenResultCommand}" Margin="0,0,0,4" Visibility="{Binding HasResultSession, Converter={StaticResource Visible}}"/>
+                        </WrapPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>

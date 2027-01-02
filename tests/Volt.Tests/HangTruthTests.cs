@@ -145,6 +145,7 @@ public class HangTruthTests(ITestOutputHelper output)
             Assert.DoesNotMatch(@"\{\d|stab\.|gpustress\.|  ", v.Title + v.Text + v.Advice);
         }
         Assert.Contains("32", all["ok"].Text); // of how much
+        Assert.Equal(Loc.T("stab.v.battery"), all["ok-battery"].Advice); // not "a good sign" as well
         Assert.Contains("12", all["ok"].Text);
         Assert.NotEqual(all["ok"].Text, all["ok-blind"].Text);
         Assert.Contains(Loc.T("stab.comp.gpu").ToLower(Loc.Instance.Localizer.Culture), all["ok-blind-both"].Text);
