@@ -3,6 +3,25 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0-beta.37] — 2027-01-02
+
+### Fixed
+- **Cleanup could delete the wrong file.** An old temporary file whose name ends in a dot or a space ("report.") led to the deletion of the one beside it ("report"). This concerned all versions before; names are taken literally now. Moving a folder with such names is refused.
+- Cleanup: the Recycle Bin always looked empty. It is counted again, and sizes are what really becomes free.
+- Folder map: folders whose names end in a dot or a space are measured rightly.
+- Cleanup: when a folder is exchanged for a link while it is being cleaned, nothing behind the link is deleted.
+
+### Tested
+- Cleanup on a server with files made for it, the same cases on beta.36 and on this version: names with a dot or a space at the end, several names for one file, files with holes, compressed files, links and junctions, a second drive mounted in a folder, the Recycle Bin.
+- All files of the server's drive C: except WinSxS, 1.13 million, listed before and after Cleanup with its preset: every planted personal file was still there. In one of three runs one file outside the named folders was gone, a log of the server's own agent.
+- An independent review of this change alone; what it found is repaired.
+- Known: files in use or protected are still part of what is promised, and hidden streams are not.
+- Not tested: OneDrive, Docker and WSL disks, a browser that is running.
+
+### По-русски
+- **«Очистка» могла удалить не тот файл.** Если во временной папке лежал старый файл с точкой или пробелом в конце имени («report.»), вместо него удалялся соседний («report»). Такие имена редки, но ошибка была во всех прежних версиях. Теперь имена берутся буквально. Папки с такими именами Volt не переносит.
+- **Корзина** всегда казалась пустой, теперь она снова учитывается. Размеры показывают, сколько места действительно освободится.
+
 ## [1.0.0-beta.36] — 2027-01-02
 
 ### Added

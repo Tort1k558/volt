@@ -22,7 +22,7 @@ internal static unsafe class FolderReader
     /// <exception cref="IOException">Another error of Windows.</exception>
     public static List<FolderEntry> Read(string path)
     {
-        string full = path.Length < 248 ? path : @"\\?\" + path;
+        string full = RawPath.Of(path);
         using var handle = CreateFile(full, 1, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
         if (handle.IsInvalid) throw Error(Marshal.GetLastWin32Error(), path);
         var list = new List<FolderEntry>();
@@ -34,7 +34,7 @@ internal static unsafe class FolderReader
                 {
                     int error = Marshal.GetLastWin32Error();
                     if (error == 18) return list; // no more files
-                    if (kind == 11 && error is 1 or 50 or 87 or 124) return Plain(path); // the file system does not know this question
+                    if (kind == 11 && error is 1 or 50 or 87 or 124) return Plain(full); // the file system does not know this question
                     throw Error(error, path);
                 }
                 for (int at = 0; ;)

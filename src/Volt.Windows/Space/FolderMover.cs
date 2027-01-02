@@ -261,6 +261,8 @@ public static class FolderMover
     private static string Normalize(string path)
     {
         if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)) throw new MoveException("path", path);
+        // "Games." would become "Games", and another folder than the one that was chosen would be moved.
+        if (path.Split('\\', '/').Any(p => p is not ("." or "..") && Inventory.RawPath.IsOdd(p))) throw new MoveException("names", path);
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 
@@ -327,6 +329,8 @@ public static class FolderMover
             {
                 // Links inside would be copied as contents or break; encrypted files would silently lose their protection.
                 if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Encrypted)) != 0) throw new MoveException("links", info.FullName);
+                // Opened by its name, "report." is the file "report": it would be copied twice and the other one be lost.
+                if (Inventory.RawPath.IsOdd(info.Name)) throw new MoveException("names", info.FullName);
                 // Only the name is here, the content lies on a server: 0x1000 offline, 0x40000 and 0x400000 fetched when opened.
                 if (((int)info.Attributes & 0x441000) != 0) throw new MoveException("cloud", info.FullName);
                 bool isFolder = info is DirectoryInfo;
@@ -469,7 +473,7 @@ public static class FolderMover
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { all = false; }
         }
-        Visit(root);
+        Visit(Inventory.RawPath.Of(root)); // literally: ".. " inside would be the folder above
         return all;
     }
 
