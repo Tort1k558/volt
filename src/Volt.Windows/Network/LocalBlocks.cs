@@ -24,8 +24,8 @@ public static class LocalBlocks
         catch (Exception ex) when (ex is System.Management.ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return ""; }
     }
 
-    /// <summary>Windows calls the cards of VPNs, virtual machines and Bluetooth physical as well. Those hang on no bus a device can be plugged into.</summary>
-    internal static bool IsCard(string? id) => id is not null && new[] { @"PCI\", @"USB\", @"SD\", @"PCMCIA\", @"ACPI\", @"VMBUS\" }.Any(b => id.StartsWith(b, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Windows calls the cards of VPNs, virtual machines and Bluetooth physical as well. Those hang on no bus: Windows has made them up. Named are they and not the buses, of which servers have some of their own.</summary>
+    internal static bool IsCard(string? id) => id is { Length: > 0 } && !new[] { @"ROOT\", @"SWD\", "BTH", "{" }.Any(b => id.StartsWith(b, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Windows gives itself such an address (169.254…) when no router has answered.</summary>
     internal static bool SelfMade(IPAddress a) => a.GetAddressBytes() is [169, 254, _, _];

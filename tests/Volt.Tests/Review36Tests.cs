@@ -93,6 +93,7 @@ public class Review36Tests
     [InlineData(@"PCI\VEN_10EC&DEV_8168&SUBSYS_86771043&REV_15\4&1", true)]
     [InlineData(@"USB\VID_0BDA&PID_8153\000001", true)]
     [InlineData(@"VMBUS\{F8615163-DF3E-46C5-913F-F2D2F965ED0E}", true)]
+    [InlineData(@"MANA_BUS\VEN_1414&ROLE_004C\6&13FE4004", true)] // seen on a server
     [InlineData(@"ROOT\NET\0000", false)] // TAP-Windows, VirtualBox Host-Only
     [InlineData(@"SWD\WINTUN\{1}", false)]
     [InlineData(@"{5D624F94-8850-40C3-A3FA-A4FD2080BAF3}\VWIFIMP_WFD\5&1", false)] // Wi-Fi Direct
