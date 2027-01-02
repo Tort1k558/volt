@@ -4110,5 +4110,5 @@
   "crash.a.update.any": "Update the drivers: chipset and network first, then the graphics card.",
   "crash.go.copied": "After that you can go on using the PC. Save your work often.",
   "crash.a.planned.step": "If you did not start this program yourself, look for it among the installed ones and in its settings.",
-  "space.error.case": "Two names in it differ only in upper and lower case. In an ordinary folder they would be mixed, so nothing was moved:"
+  "chart.stutter": "stutter"
 }

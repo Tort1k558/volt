@@ -719,7 +719,7 @@ public sealed class SessionsViewModel : PageViewModel
             Charts.Add(new SessionChart(this, n, choice ?? MetricChoices.ElementAtOrDefault(n)));
         }
 
-        Bands = data.Events.Select(e => new ChartBand(e.StartMs, e.EndMs, EventText.Title(e, loc), e.EndMs <= e.StartMs, e.Severity == Severity.Critical)).ToList();
+        Bands = data.Events.Select(e => new ChartBand(e.StartMs, e.EndMs, e.RuleId == "frame-stutter" ? Loc.T("chart.stutter") : EventText.Title(e, loc), e.EndMs <= e.StartMs, e.Severity == Severity.Critical, e.Kind == EventKind.Marker)).ToList();
         ResetZoom();
         Runs = opened.Runs;
         foreach (string p in new[] { nameof(Runs), nameof(HasRuns), nameof(SeveralRuns) }) Raise(p);

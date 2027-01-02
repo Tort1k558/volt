@@ -54,6 +54,15 @@ internal static class PlayExamples
         yield return ("noframes-unknown", Nothing(null));
     }
 
+    /// <summary>A recording with so many stutters marked on its charts, and a test run in the middle.</summary>
+    internal static SessionsViewModel.Opened Marked(int count)
+    {
+        var made = Play(10, 141, Same(StutterCause.Gpu, count));
+        made.Data!.Events.AddRange(made.Stutters.Stutters.Select((s, i) => new SessionEvent { Kind = EventKind.Rule, RuleId = "frame-stutter", RuleVersion = 1, Severity = Severity.Warning, StartMs = (long)s.OffsetMs, EndMs = (long)s.OffsetMs + (i % 9 == 4 ? 700 : 0) }));
+        made.Data.Events.Add(MeasuredRuns.Marker(1, Volt.Desktop.Infrastructure.Loc.F("testrun.name", 1), 120_000, 210_000));
+        return made;
+    }
+
     private static List<(StutterCause Cause, string Program)> Same(StutterCause cause, int count, string program = "") => [.. Enumerable.Repeat((cause, program), count)];
 
     private static List<VoltDatabase.FreezeRow> Traced(string key, string culprit, int count, int others, bool drivers = false) =>
