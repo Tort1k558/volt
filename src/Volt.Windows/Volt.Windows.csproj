@@ -7,6 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Volt.Tests" />
     <InternalsVisibleTo Include="volt-cli" />
+    <InternalsVisibleTo Include="Volt" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Volt.Core\Volt.Core.csproj" />
