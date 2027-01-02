@@ -53,6 +53,7 @@ public static class HealthOrder
         // "Too small" covers "switched off": the way out is the same.
         if (Has("memory.shortSmall")) items.RemoveAll(i => i.Key == "pagefile.off");
         // What depends on the log of Windows is named there already. All else that failed is one line, not one for each.
+        if (Has("log.unread")) items.RemoveAll(i => i.Key == "boot.needsAdmin");
         var failed = items.Where(i => i.Key == "failed").ToList();
         var names = failed.SelectMany(UncheckedOf).Distinct().Where(n => !Has("log.unread") || !HealthCheck.OfLog.Contains(n)).ToArray();
         items.RemoveAll(failed.Contains);

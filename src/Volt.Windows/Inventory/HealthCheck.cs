@@ -246,6 +246,9 @@ public static partial class HealthCheck
                     l.State switch { LinkState.Full => HealthLevel.Ok, LinkState.MuchSlower => HealthLevel.Warning, _ => HealthLevel.Info }, d.Model, l.Now, l.Can) { Subject = $"disk:{d.DiskNumber}" });
     }
 
+    internal static bool InVirtualMachine(BoardInfo b) => b.Product is "Virtual Machine" or "VirtualBox" or "440BX Desktop Reference Platform" || b.Manufacturer.Equals("QEMU", StringComparison.OrdinalIgnoreCase)
+        || b.Product.StartsWith("Standard PC (", StringComparison.Ordinal);
+
     private static int BlueScreens()
     {
         try { return Crashes.CrashAnalyzer.Read(CrashDays).Count; } catch (Exception) { return 0; /* the memory is judged without them */ }
@@ -259,6 +262,8 @@ public static partial class HealthCheck
     /// <param name="laptop">Its BIOS has no profiles to switch on, apart from a few made for games.</param>
     internal static void Memory(ConfigSnapshot s, List<HealthItem> items, int blueScreens = 0, bool laptop = false)
     {
+        // "Modules differ: 1 GB + 15 GB", "channels not known": a virtual machine has no modules, the host makes them up.
+        if (InVirtualMachine(s.Board)) return;
         var modules = s.RamModules;
         if (modules.Count == 0) { items.Add(new("memory", "ram.unknown", HealthLevel.NotChecked)); return; }
         int configured = modules.Where(m => m.ConfiguredSpeed > 0).Select(m => m.ConfiguredSpeed).DefaultIfEmpty(0).Min();
@@ -435,7 +440,14 @@ public static partial class HealthCheck
         ? new("memory", "pagefile.off", HealthLevel.Warning) : new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok);
 
     /// <summary>A nameless device that some program once made and whose driver does not run: a leftover, nothing is missing.</summary>
-    public static bool IsLeftover(DriverEntry d) => d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
+    public static bool IsLeftover(DriverEntry d) => OfVirtualMachine(d) || d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
+
+    /// <summary>
+    /// Every virtual machine of Hyper-V and Azure has them: a channel of the host this Windows has no use for, and the service for machines
+    /// inside the machine. A fresh and healthy one got a warning on Home for them.
+    /// </summary>
+    private static bool OfVirtualMachine(DriverEntry d) => d.InstanceId.StartsWith(@"VMBUS\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode == 28
+        || d.InstanceId.StartsWith(@"ROOT\VMBUS\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode == 37;
 
     private static string Names(IEnumerable<DriverEntry> devices)
     {
@@ -483,7 +495,7 @@ public static partial class HealthCheck
         }
     }
     /// <summary>The checks that live on the log of the system.</summary>
-    internal static readonly string[] OfLog = ["crash", "shortage", "disklog", "update", "wake"];
+    internal static readonly string[] OfLog = ["crash", "shortage", "disklog", "update", "wake", "boot"];
 
     private const int RepeatedDays = 3;
 

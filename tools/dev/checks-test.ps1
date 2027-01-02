@@ -17,7 +17,7 @@ foreach ($v in $Volt) {
 }
 $tool = $askers[-1][1]; $own = 'HKCU:\Software\Microsoft\GameBar'; $sm = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'; $wu = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
 $plan = [regex]::Match("$(powercfg /getactivescheme)", '[0-9a-f-]{36}').Value
-function Note($source, $id, $text) { powershell.exe -NoProfile -Command "[Diagnostics.EventLog]::WriteEvent('$source', (New-Object Diagnostics.EventInstance($id, 0, 'Error')), '$text')" }
+function Note($source, $id, $text) { powershell.exe -NoProfile -Command "[Diagnostics.EventLog]::WriteEvent('$source', (New-Object Diagnostics.EventInstance($id, 0, 'Error')), '$text')"; if (-not (Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = $source; Id = $id } -MaxEvents 1 -ErrorAction SilentlyContinue)) { throw "the event $source $id did not get into the log: NOT MADE" } }
 "$((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version), $rid"
 # ---- what is made, how it is undone, what has to be said, what must not be said ----
 $all = [ordered]@{
@@ -34,8 +34,8 @@ $all = [ordered]@{
     'blue'        = { Note 'Microsoft-Windows-WER-SystemErrorReporting' 1001 '0x0000003b (0x00000000c0000005, 0xfffff80a10372773, 0xffff980bba516ae0, 0x0000000000000000)' }, { }, 'crash\.blue', 'No blue screens'
     # The one below deletes what the two above have written.
     'log-young'   = { wevtutil cl System; Start-Sleep 2 }, { }, 'No blue screens or sudden shutdowns since', 'No blue screens or sudden shutdowns lately'
-    'log-off'     = { Set-Service EventLog -StartupType Disabled; 1..4 | ForEach-Object { if ((Get-Service EventLog).Status -ne 'Stopped') { Stop-Service EventLog -Force -ErrorAction SilentlyContinue; Start-Sleep 8 } }; "   event log: $((Get-Service EventLog).Status)" }, { Set-Service EventLog -StartupType Automatic; Start-Service EventLog }, '^NotChecked .*crashes', 'No blue screens'
-    'wmi-off'     = { Set-Service winmgmt -StartupType Disabled; Stop-Service winmgmt -Force; Start-Sleep 3; "   WMI: $((Get-Service winmgmt).Status)" }, { Set-Service winmgmt -StartupType Automatic; Start-Service winmgmt }, '^NotChecked .*devices', 'No device problems|^HOME No problems found'
+    'log-off'     = { Set-Service EventLog -StartupType Disabled; 1..3 | ForEach-Object { if ((Get-Service EventLog).Status -ne 'Stopped') { net.exe stop EventLog /y 2>&1 | Out-Null; Start-Sleep 8 } }; "   event log: $((Get-Service EventLog).Status)" }, { Set-Service EventLog -StartupType Automatic; Start-Service EventLog }, '^NotChecked .*crashes', 'No blue screens'
+    'wmi-off'     = { Set-Service winmgmt -StartupType Disabled; Stop-Service winmgmt -Force; Start-Sleep 3; "   WMI: $((Get-Service winmgmt).Status)" }, { Set-Service winmgmt -StartupType Automatic; Start-Service winmgmt }, '^HOME .*not checked: .*devices', 'No device problems|^HOME No problems found'
 }
 $wrong = @{}; $sum = @()
 foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {

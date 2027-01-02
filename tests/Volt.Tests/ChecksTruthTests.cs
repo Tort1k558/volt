@@ -58,6 +58,24 @@ public class ChecksTruthTests
         Assert.Contains("60", new HealthRow(battery[0]).Title);
     }
 
+    /// <summary>The two devices every server of GitHub reports, word for word.</summary>
+    [Fact]
+    public void A_healthy_virtual_machine_gets_no_warning()
+    {
+        static DriverEntry Of(string name, int code, string id) => new(name, "", "", "", "", true, code) { InstanceId = id };
+        var items = new List<HealthItem>();
+        HealthCheck.Devices(items, [Of(@"VMBUS\{C376C1C3-D276-48D2-90A9-C04748072C60}", 28, @"VMBUS\{C376C1C3-D276-48D2-90A9-C04748072C60}\{C4E5E7D1-D748-4AFC-979D-683167910A55}"), Of("Microsoft Hyper-V Virtual Machine Bus Provider", 37, @"ROOT\VMBUS\0000")]);
+        Assert.Equal("devices.ok", Assert.Single(items).Key);
+        // A real fault in the same machine is still told.
+        HealthCheck.Devices(items, [Of("Microsoft Hyper-V Network Adapter", 10, @"VMBUS\{F8615163-DF3E-46C5-913F-F2D2F965ED0E}\1")]);
+        Assert.Equal("devices.problems", items[1].Key);
+
+        items.Clear();
+        HealthCheck.Memory(new ConfigSnapshot { Board = new() { Manufacturer = "Microsoft Corporation", Product = "Virtual Machine" }, RamModules = [new() { Slot = "M0001", CapacityBytes = 1L << 30 }, new() { Slot = "M0002", CapacityBytes = 15L << 30 }] }, items);
+        Assert.Empty(items);
+        Assert.False(HealthCheck.InVirtualMachine(new() { Manufacturer = "ASUSTeK COMPUTER INC.", Product = "TUF GAMING B550-PLUS" }));
+    }
+
     /// <summary>Windows 11 on a server, started once in its life: "Slow Windows start".</summary>
     [Theory]
     [InlineData(1, HealthLevel.Info)]
@@ -79,6 +97,7 @@ public class ChecksTruthTests
             var items = new List<HealthItem>();
             Assert.False(HealthCheck.Logged(items, () => throw why));
             // As the other checks of the same log end: each for itself.
+            items.Add(new("system", "boot.needsAdmin", HealthLevel.NotChecked));
             items.AddRange(new[] { "shortage", "disklog", "update", "wake" }.Select(n => new HealthItem("system", "failed", HealthLevel.NotChecked, HealthCheck.Named(n))));
             var all = HealthOrder.Finish(items, elevated: true);
             var one = Assert.Single(all);
