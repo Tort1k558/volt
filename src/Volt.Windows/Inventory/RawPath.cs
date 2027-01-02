@@ -12,7 +12,8 @@ internal static class RawPath
     {
         if (path.StartsWith(Prefix, StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)) return path;
         // Behind the prefix nothing is worked out any more, so that has to happen before.
-        if (!Path.IsPathFullyQualified(path) || path.Contains('/') || path.Contains(@"\.\", StringComparison.Ordinal) || path.Contains(@"\..", StringComparison.Ordinal)) path = Path.GetFullPath(path);
+        // Only for whole parts "." and "..": a folder may be called "..." or "..cache", and working it out would lose dots again.
+        if (!Path.IsPathFullyQualified(path) || path.Contains('/') || path.Split('\\').Any(p => p is "." or "..")) path = Path.GetFullPath(path);
         return path.StartsWith(@"\\", StringComparison.Ordinal) ? Network + path[2..] : Prefix + path;
     }
 

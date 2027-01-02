@@ -191,13 +191,14 @@ public static class SystemCleaner
                 if (SHEmptyRecycleBin(IntPtr.Zero, null, 0x7) == 0) { result.FreedBytes += bytes; result.Deleted += files; }
                 continue;
             }
+            // Asked before the list is made: when a root itself is exchanged for a link afterwards, its real place would be the wrong one.
+            var real = c.Roots.Select(SafeDelete.RealPath).OfType<string>().ToList();
             var folders = c.Recursive ? c.Roots.SelectMany(root => OldFolders(root, c.MinAgeHours)).ToList() : [];
             List<FileInfo> targets;
             try { targets = EnumerateTargets(c, cancellation).ToList(); }
             catch (OperationCanceledException) { break; } // nothing of this category has been touched yet
             var units = targets.GroupBy(f => c.MinAgeHours > 0 && TopFolder(c.Roots, f.FullName) is { Length: > 0 } top ? top : f.FullName, StringComparer.OrdinalIgnoreCase);
             listed?.Invoke();
-            var real = c.Roots.Select(SafeDelete.RealPath).OfType<string>().ToList();
             var emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var unit in units)
             {
@@ -215,7 +216,7 @@ public static class SystemCleaner
             }
             // A folder that was empty before takes no room, and a program may count on finding it. "Low" belongs to programs with
             // few rights; made anew by anybody else it would lack the permission they need.
-            RemoveEmpty(folders.Where(d => TopPath(c.Roots, Path.Combine(d, "x")) is { Length: > 0 } top && emptied.Contains(top) && !Path.GetFileName(top).Equals("Low", StringComparison.OrdinalIgnoreCase)));
+            RemoveEmpty(folders.Where(d => TopPath(c.Roots, Path.Combine(d, "x")) is { Length: > 0 } top && emptied.Contains(top) && !Path.GetFileName(top).Equals("Low", StringComparison.OrdinalIgnoreCase)), real);
         }
         result.Stopped = cancellation.IsCancellationRequested;
         return result;
@@ -365,10 +366,12 @@ public static class SystemCleaner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    private static void RemoveEmpty(IEnumerable<string> folders)
+    /// <param name="real">As for files: a folder on the way may have become a link to another place.</param>
+    private static void RemoveEmpty(IEnumerable<string> folders, IReadOnlyList<string> real)
     {
         foreach (string dir in folders.OrderByDescending(d => d.Length))
         {
+            if (SafeDelete.RealPath(dir) is not { } at || !real.Any(r => at.StartsWith(r + '\\', StringComparison.OrdinalIgnoreCase))) continue;
             try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
