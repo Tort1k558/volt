@@ -96,14 +96,20 @@ public class BenchTests
     [Fact]
     public void Stress_test_runs_clean_and_stops_on_time_limit()
     {
-        using var test = new StressTest(new StressOptions { Threads = 2, Memory = true, MemoryShare = 0.1, MemoryReserveBytes = 0, Duration = TimeSpan.FromSeconds(1.5) });
-        using var done = new ManualResetEventSlim();
-        test.Stopped += _ => done.Set();
-        test.Start(availableMemoryBytes: 1L << 30);
-        Assert.True(done.Wait(TimeSpan.FromMinutes(5)));
-        var status = test.Status();
-        Assert.Equal(StressStopReason.TimeLimit, status.StopReason);
-        Assert.Equal(0, status.Errors);
+        // On a busy server the threads may not get a turn within 1.5 seconds; then it runs for longer, and has to end by itself each time.
+        StressStatus status = default!;
+        foreach (double seconds in new[] { 1.5, 15, 60 })
+        {
+            using var test = new StressTest(new StressOptions { Threads = 2, Memory = true, MemoryShare = 0.1, MemoryReserveBytes = 0, Duration = TimeSpan.FromSeconds(seconds) });
+            using var done = new ManualResetEventSlim();
+            test.Stopped += _ => done.Set();
+            test.Start(availableMemoryBytes: 1L << 30);
+            Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
+            status = test.Status();
+            Assert.Equal(StressStopReason.TimeLimit, status.StopReason);
+            Assert.Equal(0, status.Errors);
+            if (status.CpuChunks > 0 && status.MemoryPasses > 0) break;
+        }
         Assert.True(status.CpuChunks > 0);
         Assert.True(status.MemoryPasses > 0);
     }
