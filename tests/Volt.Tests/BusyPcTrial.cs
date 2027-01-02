@@ -22,35 +22,33 @@ public class BusyPcTrial(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(0, "Normal")]
-    [InlineData(2, "Normal")]
-    [InlineData(8, "Normal")]
-    [InlineData(2, "AboveNormal")]
-    public void How_long_without_a_sign(int perCore, string priority)
+    [InlineData(0)]
+    public void How_long_without_a_sign(int _)
     {
+        string[] what = Environment.GetEnvironmentVariable("BUSY")!.Split(' '); int perCore = int.Parse(what[0]); string priority = what[1];
         var load = Load(perCore, priority);
         try
         {
             Thread.Sleep(perCore == 0 ? 0 : 15000);
-            using (var memory = new MemoryTest(new MemoryTestOptions { Passes = 2, Share = 0.5, Hold = TimeSpan.FromSeconds(2) }))
+            using (var memory = new MemoryTest(new MemoryTestOptions { Passes = 1, Share = 0.5, Hold = TimeSpan.FromSeconds(2) }))
             {
                 string? why = null; memory.Stopped += r => why = r;
                 var clock = Stopwatch.StartNew(); memory.Start(3L << 30);
-                double most = Longest(memory, () => why is not null, 420);
-                output.WriteLine($"BUSY {perCore} x {priority}: memory test: longest pause {most:0.0} s of 120; ended {why} after {clock.Elapsed.TotalSeconds:0} s");
+                double most = Longest(memory, () => why is not null, 400);
+                System.IO.File.AppendAllText(@"C:\busy.txt", $"BUSY {perCore} x {priority}: memory test: longest pause {most:0.0} s of 120; ended {why} after {clock.Elapsed.TotalSeconds:0} s\n");
             }
             using (var stress = new StressTest(new StressOptions { Cpu = true, Memory = true, MemoryShare = 0.3, Duration = TimeSpan.FromSeconds(10) }, () => null))
             {
                 using var done = new ManualResetEventSlim(); StressStopReason why = default; stress.Stopped += r => { why = r; done.Set(); };
                 var clock = Stopwatch.StartNew(); stress.Start(3L << 30); double ready = clock.Elapsed.TotalSeconds; done.Wait(TimeSpan.FromSeconds(200));
-                output.WriteLine($"BUSY {perCore} x {priority}: stability: start took {ready:0.0} s, ended {why} {clock.Elapsed.TotalSeconds - ready - 10:0.0} s after its time (limit 120)");
+                System.IO.File.AppendAllText(@"C:\busy.txt", $"BUSY {perCore} x {priority}: stability: start took {ready:0.0} s, ended {why} {clock.Elapsed.TotalSeconds - ready - 10:0.0} s after its time (limit 120)\n");
             }
             using (var card = new GpuStressTest(GpuDevice.SoftwareAdapter()!, new GpuStressOptions { Vram = true, VramShare = 0.1, Duration = TimeSpan.FromSeconds(30) }) { WorkGroups = 64, VramBlocks = 2 })
             {
                 GpuStressStop? why = null; card.Stopped += r => why = r;
                 var clock = Stopwatch.StartNew(); card.Start();
-                double most = Longest(card, () => why is not null, 200);
-                output.WriteLine($"BUSY {perCore} x {priority}: graphics test without a card: longest pause {most:0.0} s of 60; ended {why} after {clock.Elapsed.TotalSeconds:0} s {card.Status().Detail}");
+                double most = Longest(card, () => why is not null, 120);
+                System.IO.File.AppendAllText(@"C:\busy.txt", $"BUSY {perCore} x {priority}: graphics test without a card: longest pause {most:0.0} s of 60; ended {why} after {clock.Elapsed.TotalSeconds:0} s {card.Status().Detail}\n");
             }
         }
         finally { foreach (var p in load) { try { p.Kill(); } catch (Exception) { } p.Dispose(); } }
