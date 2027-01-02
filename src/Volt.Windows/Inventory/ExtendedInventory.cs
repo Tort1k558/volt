@@ -84,7 +84,7 @@ public static class ExtendedInventory
                     cpu.Identifier = item["Caption"]?.ToString()?.Trim() ?? "";
                     cpu.Cores += Convert.ToInt32(item["NumberOfCores"] ?? 0, CultureInfo.InvariantCulture);
                     cpu.BaseMhz = Convert.ToInt32(item["MaxClockSpeed"] ?? 0, CultureInfo.InvariantCulture);
-                    cpu.Socket = item["SocketDesignation"]?.ToString()?.Trim() ?? "";
+                    cpu.Socket = PcMaker.Told(item["SocketDesignation"]?.ToString() ?? "");
                     cpu.Virtualization |= item["VirtualizationFirmwareEnabled"] is true;
                 }
             }

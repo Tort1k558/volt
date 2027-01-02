@@ -3,7 +3,8 @@ using System.Management;
 
 namespace Volt.Windows.Inventory;
 
-public sealed record SmartAttribute(int Id, string Name, int Value, int Worst, int Threshold, long Raw)
+/// <param name="Prefail">At its limit it announces a failure. Without this mark the limit only says "as old as planned": starts, hours, unloads.</param>
+public sealed record SmartAttribute(int Id, string Name, int Value, int Worst, int Threshold, long Raw, bool Prefail = true)
 {
     /// <summary>Normalised value at or below the vendor threshold means the drive itself considers the attribute failed.</summary>
     public bool Failing => Threshold > 0 && Value > 0 && Value <= Threshold;
@@ -23,6 +24,8 @@ public sealed class DiskDetail
     public int? TemperatureMax { get; set; }
     public int? WearPercent { get; set; }
     public long? PowerOnHours { get; set; }
+    /// <summary>The same number as the drive tells it, in whatever unit. Good only for telling whether it is still the same drive.</summary>
+    public long? CounterHours { get; set; }
     public long? StartStopCycles { get; set; }
     public long? ReadErrorsUncorrected { get; set; }
     public long? WriteErrorsUncorrected { get; set; }
@@ -97,7 +100,7 @@ public static class DiskDetails
                         using (r)
                         {
                             d.ReliabilityAvailable = true;
-                            d.Temperature = Int(r["Temperature"]) is > 0 and var degrees ? degrees : null; // 0 = not known
+                            d.Temperature = PlausibleHeat(Int(r["Temperature"]));
                             d.TemperatureMax = PlausibleLimit(Int(r["TemperatureMax"]));
                             d.WearPercent = WearOf(d.MediaType, Int(r["Wear"]));
                             d.PowerOnHours = Long(r["PowerOnHours"]);
@@ -120,7 +123,7 @@ public static class DiskDetails
                 {
                     d.PowerOnHours = n.PowerOnHours;
                     d.WearPercent = n.PercentageUsed;
-                    d.Temperature ??= n.TemperatureC;
+                    d.Temperature ??= PlausibleHeat(n.TemperatureC);
                 }
 
                 try { d.Link = DriveLinks.Read(d, ids.GetValueOrDefault(d.DiskNumber)); } catch (Exception) { /* then it stays unknown */ }
@@ -129,6 +132,7 @@ public static class DiskDetails
             }
         });
         AttachSmart(list, tables.GetAwaiter().GetResult(), ids);
+        foreach (var d in list) (d.CounterHours, d.PowerOnHours) = (d.PowerOnHours, HoursOf(d.PowerOnHours, d.Model, d.MediaType));
         AttachVolumes(list);
         lock (Told) Remember(list, d => ids.GetValueOrDefault(d.DiskNumber), DateTime.UtcNow, Told);
         DriveMemory.Note(list);
@@ -166,6 +170,7 @@ public static class DiskDetails
                 {
                     d.WearPercent ??= old.WearPercent;
                     d.PowerOnHours ??= old.PowerOnHours;
+                    d.CounterHours ??= old.CounterHours;
                     (d.Trend, d.ToldAt) = (old.Trend, last.At);
                     // With what it did tell this time: when that is missing as well at the next look, the newer and worse word counts.
                     told[id] = (d, last.At);
@@ -233,6 +238,17 @@ public static class DiskDetails
         return result;
     }
 
+    /// <summary>0 and below is "not known", and so are 127 and 255, the largest numbers of a byte. A drive at 0 degrees was shown as such.</summary>
+    internal static int? PlausibleHeat(int? celsius) => celsius is > 0 and < 127 ? celsius : null;
+
+    /// <summary>
+    /// Hours, when they can be hours. Old hard disks of some makers count minutes, half minutes or seconds here, and some SSDs begin at a
+    /// number far beyond their age; "run for 5900 years" is worse than "not known". SATA and NVMe are not 23 years old.
+    /// </summary>
+    internal static long? HoursOf(long? told, string model, string mediaType) =>
+        told is not (>= 0 and <= 200_000) || mediaType != "SSD" && OtherUnits.IsMatch(model) ? null : told;
+    private static readonly System.Text.RegularExpressions.Regex OtherUnits = new(@"^(TOSHIBA )?MK\d|^MAXTOR \d|^SAMSUNG S[PV]\d|^(HITACHI[ _])?DK2", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     /// <summary>Parses the 512-byte ATA SMART data block: 30 entries of 12 bytes starting at offset 2.</summary>
     internal static List<SmartAttribute> ParseSmart(byte[] data, byte[]? thresholds)
     {
@@ -252,7 +268,7 @@ public static class DiskDetails
                     int to = 2 + j * 12;
                     if (to + 2 <= thresholds.Length && thresholds[to] == id) { threshold = thresholds[to + 1]; break; }
                 }
-            list.Add(new SmartAttribute(id, AttributeName(id), data[o + 3], data[o + 4], threshold, raw));
+            list.Add(new SmartAttribute(id, AttributeName(id), data[o + 3], data[o + 4], threshold, raw, (data[o + 1] & 1) != 0));
         }
         return list;
     }

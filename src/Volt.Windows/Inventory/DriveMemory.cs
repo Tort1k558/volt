@@ -69,7 +69,7 @@ public static class DriveMemory
         foreach (var d in disks)
         {
             if (d.ToldAt is not null) continue; // numbers of an earlier look
-            if (!d.CountersRead || d.PowerOnHours is not { } hours || d.Model.Length == 0) continue;
+            if (!d.CountersRead || (d.PowerOnHours ?? d.CounterHours) is not { } hours || d.Model.Length == 0) continue;
             // Two equal drives could be mixed up, and then one would be accused of what the other has done.
             if (disks.Count(o => o.Model == d.Model && o.SizeBytes == d.SizeBytes) > 1) continue;
             var counts = Counts(d);
@@ -104,7 +104,9 @@ public static class DriveMemory
     internal static Dictionary<string, long> Counts(DiskDetail d)
     {
         var counts = new Dictionary<string, long>();
-        foreach (var a in d.Smart.Where(a => a.Id is 5 or 187 or 196 or 198 or 199 || a.Id == 197 && !DiskVerdict.CountsCorrections(d))) counts[a.Name] = a.Raw;
+        foreach (var a in d.Smart.Where(a => a.Id is 5 or 187 or 196 or 198 or 199 || a.Id == 197 && !DiskVerdict.CountsCorrections(d))) counts[a.Name] = a.Id == 199 ? a.Raw : DiskVerdict.Errors(d, a);
+        // Only once there are some: a counter that is new in the notes would make Volt wait another month before it calls old errors settled.
+        foreach (var a in d.Smart.Where(a => a.Id == 184 && DiskVerdict.Errors(d, a) > 0)) counts[a.Name] = a.Raw;
         if (d.Nvme is { } n) counts[Media] = n.MediaErrors;
         if (d.ReadErrorsUncorrected is { } r) counts[Reads] = r;
         return counts;

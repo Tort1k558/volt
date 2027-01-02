@@ -236,6 +236,10 @@ public sealed class DisksViewModel : PageViewModel
         Disks.Add(new DiskCard(Old("Example HDD, getting worse", 24, new([new("Reallocated Sectors Count", 8, 24, DateTime.UtcNow.AddDays(-12))], false, DateTime.UtcNow.AddDays(-1))), elevated: true));
         Disks.Add(new DiskCard(Old("Example HDD, old scars", 8, new([], true, DateTime.UtcNow.AddDays(-97))), elevated: true));
         Disks.Add(new DiskCard(new DiskDetail { Model = "Example SSD 1TB", Interface = "NVMe", MediaType = "SSD", SizeBytes = 1000204886016, Health = "healthy", Temperature = 47, WearPercent = 93, PowerOnHours = 21000, ReliabilityAvailable = true }, elevated: true));
+        // Two sound drives that were called failing and damaged: 100 is both what is left and the limit, and two numbers stand in one counter.
+        Disks.Add(new DiskCard(new DiskDetail { Model = "Example NVMe, new", Interface = "NVMe", MediaType = "SSD", SizeBytes = 240057409536, Health = "healthy", Temperature = 36, WearPercent = 1, PowerOnHours = 900, ReliabilityAvailable = true, Nvme = new(0, 36, 100, 100, 1, 2.1, 3.4, 310, 900, 12, 0, 0, 0, 0) }, elevated: true));
+        Disks.Add(new DiskCard(new DiskDetail { Model = "Example HDD, packed numbers", Interface = "SATA", MediaType = "HDD", SizeBytes = 100030242816, Health = "healthy", Temperature = 34, PowerOnHours = 11733, PredictFailure = false, ReliabilityAvailable = true,
+            Smart = [new(5, DiskDetails.AttributeName(5), 100, 100, 24, 0x7D000000000), new(196, DiskDetails.AttributeName(196), 100, 100, 0, 0x1A2A0000), new(197, DiskDetails.AttributeName(197), 100, 100, 0, 0)] }, elevated: true));
         if (int.TryParse(only, out int number)) foreach (var other in Disks.Where((_, i) => i != number).ToList()) Disks.Remove(other);
     }
     public RelayCommand RefreshCommand { get; }

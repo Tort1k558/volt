@@ -499,7 +499,8 @@ public sealed class LhmSource : ISensorSource
     /// </summary>
     internal static bool IsPlausible(MetricKind kind, double value, bool driverBound) => kind switch
     {
-        MetricKind.Temperature => value is > 0 and < 150,
+        // 127 is the largest number of a signed byte and the answer of a chip with nothing connected.
+        MetricKind.Temperature => value is > 0 and < 150 and not 127,
         MetricKind.Frequency or MetricKind.Voltage => driverBound ? value > 0 : value >= 0,
         MetricKind.Load or MetricKind.Level => value is >= 0 and <= 100.5,
         MetricKind.Power or MetricKind.FanSpeed or MetricKind.Data => value >= 0,
