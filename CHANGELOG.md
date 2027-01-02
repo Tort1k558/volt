@@ -3,7 +3,10 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.36] — 2027-01-02
+
+### Added
+- The website explains what to do when ping works but the browser does not, when the router gives no address, and when a DLL is missing.
 
 ### Changed
 - "Internet trouble" also recognises a wrong date, a switched-off network card, a missing or hand-entered address, a dead VPN, and sites or programs blocked on this PC; it blames the provider less readily.
@@ -16,6 +19,22 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - Answers on Home: a dead VPN or a company proxy is not blamed on the router, and nobody is told to close parts of Windows because of heat.
 - Crashes: a driver named by Windows always stands before vague suspects, and every step into the BIOS reminds of the BitLocker key.
+- When Windows does not tell the name of a program, drive or device, Volt says so in a proper sentence.
+
+### Tested
+- Answers against a known truth, on servers. Internet: 27 cases, one of them a real VPN that blocks everything beside itself; beta.35 was not right in 14 of the first 25. Programs that crash or do not start: 7 of 19 were wrong before. Slow start: 25 starts of a real Windows 11 in a virtual machine with known causes. The new version was right in these trials, but it was improved with the same cases, so this is no measure for others.
+- Blue screens and sudden ends only with codes and parameters as Microsoft documents them: 9 of 20 answers were wrong before, none now. Four attempts to get real ones in a virtual machine failed.
+- All 138 examples of answers on Home drawn in two languages and two window sizes; none is cut.
+- Two independent reviews before the release; what they could show is repaired. Known: a line with IPv6 only is called "not connected", and with an address entered by hand the router may be blamed when the provider is down.
+- Not tested: Wi-Fi, other VPN programs, laptops, real heat, a real hard disk, real faulty hardware.
+
+### По-русски
+- **Проблемы с интернетом:** Volt намного вернее называет причину. Узнаёт неверную дату, отключённую сетевую карту, отсутствующий или введённый вручную адрес, неработающий VPN, сайты и программы, заблокированные на самом ПК, и реже винит провайдера и роутер.
+- **Сбои:** видны программы, которые не запустились, и чего им не хватает. Один синий экран, который ни на кого не указывает, больше не даёт главного подозреваемого, а названный в дампе драйвер стоит первым.
+- **Долго включается:** Volt узнаёт много мелких программ, которые замедляют вместе, и медленный диск. Время у программы больше не завышается.
+- **Греется или шумит:** называет, кто греет: программу, даже зависшую на одном ядре, того, кто занял видеокарту, остановившийся вентилятор или план питания.
+- **Ответы на Главной** вдвое короче: причина, один шаг с кнопкой и измеренные значения, остальное под «Подробнее».
+- На [сайте](https://tort1k558.github.io/volt/ru/) объяснено, что делать, если ping проходит, а браузер не работает, если роутер не выдал адрес и если не хватает DLL.
 
 ## [1.0.0-beta.35] — 2027-01-02
 
