@@ -33,7 +33,7 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 **Games simply close?** Look for "Windows ran out of memory" on Crashes: the modules may be fine while the page file is too small.
 
-Most often the first step is the **Memory test**: restart the PC, open nothing else, start Volt as administrator and choose so many passes that it runs for at least half an hour, better overnight. The line "About … can be tested now" tells how much of the memory it will reach. A single error settles the matter. When there are none and the crashes go on, use MemTest86+ from a USB stick: it also reaches the part Windows occupies.
+Most often the first step is the **Memory test**: restart the PC, open nothing else, start Volt as administrator and choose so many passes that it runs for at least half an hour, better overnight. The line "About … can be tested now" tells how much of the memory it will reach. A single error settles the matter. A test that was stopped or hangs is no pass. When there are none and the crashes go on, use MemTest86+ from a USB stick: it also reaches the part Windows occupies.
 
 ## 4. Check a PC after building, buying or overclocking
 
