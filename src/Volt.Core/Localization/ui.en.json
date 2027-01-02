@@ -3903,5 +3903,6 @@
   "health.disk.retried.alike.title.noname": "One of several equal drives does not always answer: Windows had to ask again {1} times",
   "health.gpudriver.none.detail.noname": "Windows uses a driver of its own, which only shows a picture. Games and video run on the processor and stutter.",
   "health.readonly.none.title.noname": "The drive is not write-protected",
-  "space.error.names": "The name of a file or folder in it ends with a dot or a space. Programs confuse it with another one, so nothing was moved:"
+  "space.error.names": "The name of a file or folder in it ends with a dot or a space. Programs confuse it with another one, so nothing was moved:",
+  "space.error.case": "Two names in it differ only in upper and lower case. In an ordinary folder they would be mixed, so nothing was moved:"
 }
