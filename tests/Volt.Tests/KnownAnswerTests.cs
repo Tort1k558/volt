@@ -94,15 +94,19 @@ public class KnownAnswerTests(ITestOutputHelper output)
         Assert.Contains("11.0", levels);
     }
 
-    /// <summary>What it costs: how long the card waits for the processor. The size is that of a real check.</summary>
+    /// <summary>
+    /// What it costs: how long the card waits for the processor. WARP needs too long for the size of a real check, so an eighth is measured;
+    /// copying and comparing grow with the size. The way over PCI Express is not in it.
+    /// </summary>
     [Fact]
     public void The_card_hardly_waits_for_the_known_answers()
     {
-        using var test = Test(seconds: 1, groups: 4096, every: 0);
-        var (s, _, seconds) = Run(test);
-        double wait = test.Waited.TotalMilliseconds / Math.Max(1, s.KnownChecks);
-        output.WriteLine($"TRUTH cost | {wait:0.0} ms of waiting for each question, one in 2 s = {wait / 20:0.00} % | {seconds:0.0} s");
-        Assert.True(wait < 200, $"{wait}");
+        using var test = Test(seconds: 3, groups: 512, every: 0);
+        var (s, answer, seconds) = Run(test);
+        double wait = test.Waited.TotalMilliseconds / Math.Max(1, s.KnownChecks) * 8;
+        output.WriteLine($"TRUTH cost | {answer}, {s.KnownChecks} questions, {wait:0.00} ms of waiting for each at full size, one in 2 s = {wait / 20:0.00} % | {seconds:0.0} s");
+        Assert.Equal("ok", answer);
+        Assert.InRange(wait, 0.001, 200);
     }
 
     [Theory]
