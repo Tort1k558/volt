@@ -155,6 +155,15 @@ public sealed class WholeMoveTests : IDisposable
         Assert.Equal(inherited, !new DirectoryInfo(Source).GetAccessControl().AreAccessRulesProtected);
     }
 
+    /// <summary>What is shown to people names a folder as they know it.</summary>
+    [Fact]
+    public void Messages_have_ordinary_paths()
+    {
+        File.WriteAllText(Raw(Path.Combine(Source, "a.")), "x");
+        var ex = Assert.Throws<MoveException>(() => FolderMover.Move(Source, Target, default));
+        Assert.Equal(("names", Path.Combine(Source, "a.")), (ex.Key, ex.Detail));
+    }
+
     /// <summary>A copy of a phone lay in the profile, where nobody else could read it. A new drive lets every user read everything.</summary>
     [Fact]
     public void Others_cannot_read_it_in_its_new_place()

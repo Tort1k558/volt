@@ -330,14 +330,16 @@ public static class FolderMover
             foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
             {
                 // Links inside would be copied as contents or break; encrypted files would silently lose their protection.
-                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Encrypted)) != 0) throw new MoveException("links", info.FullName);
+                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Encrypted)) != 0) throw new MoveException("links", Inventory.RawPath.Plain(info.FullName));
                 // Opened by its name, "report." is the file "report": it would be copied twice and the other one be lost.
-                if (Inventory.RawPath.IsOdd(info.Name)) throw new MoveException("names", info.FullName);
+                if (Inventory.RawPath.IsOdd(info.Name)) throw new MoveException("names", Inventory.RawPath.Plain(info.FullName));
                 // Made by Linux programs: an ordinary folder would mix "Data" and "data".
-                if (!names.Add(info.Name)) throw new MoveException("case", info.FullName);
+                if (!names.Add(info.Name)) throw new MoveException("case", Inventory.RawPath.Plain(info.FullName));
                 // Only the name is here, the content lies on a server: 0x1000 offline, 0x40000 and 0x400000 fetched when opened.
-                if (((int)info.Attributes & 0x441000) != 0) throw new MoveException("cloud", info.FullName);
+                if (((int)info.Attributes & 0x441000) != 0) throw new MoveException("cloud", Inventory.RawPath.Plain(info.FullName));
                 bool isFolder = info is DirectoryInfo;
+                // The list of a folder may hold an old size and date: for a file with two names Windows renews only the one it was opened by.
+                if (!isFolder) info.Refresh();
                 list.Add(new(Path.GetRelativePath(root, info.FullName), info is FileInfo f ? f.Length : 0, info.LastWriteTimeUtc, info.Attributes, isFolder, info.CreationTimeUtc));
                 if (isFolder) Visit(info.FullName);
             }
@@ -451,7 +453,7 @@ public static class FolderMover
         {
             if (Directory.Exists(partial)) DeleteTree(partial);
             if (ex is IOException lost and not MoveException)
-                foreach (string side in new[] { to, from }) if (Lost(lost, side)) throw new MoveException("gone", Path.GetPathRoot(side)!);
+                foreach (string side in new[] { to, from }) if (Lost(lost, side)) throw new MoveException("gone", Path.GetPathRoot(Inventory.RawPath.Plain(side))!);
             throw;
         }
     }
