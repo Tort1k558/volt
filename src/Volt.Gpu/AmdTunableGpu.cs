@@ -25,7 +25,9 @@ public sealed class AmdTunableGpu(AmdTuning tuning, GpuAdapterInfo adapter, Func
     public TuneRun Steady(TimeSpan warmUp, TimeSpan measure, CancellationToken token) => Load(warmUp, measure, bursts: false, token);
     public TuneRun Bursts(TimeSpan duration, CancellationToken token) => Load(TimeSpan.Zero, duration, bursts: true, token);
 
-    private TuneRun Load(TimeSpan warmUp, TimeSpan measure, bool bursts, CancellationToken token)
+    private TuneRun Load(TimeSpan warmUp, TimeSpan measure, bool bursts, CancellationToken token) => Load(adapter, sensors, warmUp, measure, bursts, token);
+
+    internal static TuneRun Load(GpuAdapterInfo adapter, Func<GpuReading> sensors, TimeSpan warmUp, TimeSpan measure, bool bursts, CancellationToken token)
     {
         using var ended = new ManualResetEventSlim();
         // Read by the load thread itself: a stuck sensor must not keep an overheating card under load.

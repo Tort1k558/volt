@@ -1,0 +1,33 @@
+name: diag
+on:
+  push:
+    branches: [diag-review40]
+permissions:
+  contents: read
+jobs:
+  old:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/Volt.Tests -c Release --filter "FullyQualifiedName~Review40Tests" --logger "console;verbosity=normal"
+  busy:
+    name: busy ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: powershell
+        run: |
+          dotnet test tests/Volt.Tests -c Release --filter "FullyQualifiedName~BusyPcTrial" --logger "console;verbosity=detailed" 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^BUSY|error|^Failed' } | Select-Object -Unique | ForEach-Object { "RUN $_" }
+          exit 0

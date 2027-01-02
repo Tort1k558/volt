@@ -181,7 +181,7 @@ public static partial class DiskErrors
     public static int Unassigned(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen) => errors.Count(e => ByHardware(e.Id) && Which(seen, e.Number, e.TimeUtc) is null);
 
     /// <summary>Errors of the drive with this number: how many, and whether they may also belong to its equal.</summary>
-    public static (int Count, bool Unsure) OfDrive(IReadOnlyList<DiskFault> faults, int number, string model)
+    public static (int Count, bool Unsure) OfDrive(IReadOnlyList<DiskFault> faults, int number, string model, long size = 0)
     {
         int own = faults.Where(f => !f.Unsure && f.Number == number).Sum(f => f.Count);
         // What is known for certain comes first.
