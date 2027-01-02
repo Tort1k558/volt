@@ -3,11 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0-beta.39] — 2027-01-02
 
 ### Added
 - Disk space: folders moved by an older version may be open to other users of the PC. Volt says so once and closes them on a click, or leaves them as they are.
-- A page for users: [what Volt changes on your PC, and how to take it back](docs/CHANGES-ON-YOUR-PC.md).
+- A page for users: [what Volt changes on your PC, and how to take it back](https://github.com/Tort1k558/volt/blob/main/docs/CHANGES-ON-YOUR-PC.md).
 
 ### Changed
 - After a game Volt says in one sentence whether it was smooth, what got in the way and how sure that is, and what to do. All causes are on the tab "In detail".
@@ -21,6 +21,25 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **When Windows refused a new page file size, the PC could be left without a page file after the next restart.** In all versions before. Now everything stays as it was, and a maximum larger than the free room is cut to what fits.
 - Saving a report, table or picture over an old one never costs the old one, even on a full drive.
 - Several users of one PC can have Volt open at the same time without disturbing each other. With one and the same data folder, only one Volt opens.
+- On the charts of a recording the labels of events no longer run into each other; point at a marker to see what it is.
+
+### Tested
+- The page file changed back and forth and undone on four servers, and with real restarts of Windows 11 in a virtual machine; refusals of Windows included.
+- "The PC is slow" in 18 cases with known causes on servers, and a driver that holds the processor. The graphics card page only with made-up courses.
+- The result after a game and the answer after a crash with 47 and 78 made-up cases, each drawn in two languages and four sizes.
+- Every place where Volt deletes, moves, overwrites or changes something was listed and tried on servers as far as possible; the list is the new page for users.
+- Two independent reviews; what they could show is repaired. Known: "it helped" after a crash also counts days on which the PC was off, and one dump that names a driver makes it the main suspect, although it may be only the victim.
+- Not tested: real games, a real graphics card, real crashes, a page file on a real second drive, two people switching between accounts at one screen.
+
+### По-русски
+- **Файл подкачки:** если Windows не принимала новый размер, ПК после перезагрузки мог остаться вообще без него. Так было во всех прежних версиях. Теперь в этом случае ничего не меняется.
+- **После игры** Volt одной фразой говорит, было ли плавно, кто или что мешало и насколько это точно, и что делать. Все причины на вкладке «Разбор».
+- **После сбоя** Volt говорит, что это было, насколько ясна причина, что делать дальше и можно ли пользоваться ПК. Подозреваемый относится к последнему сбою, а не ко всему году.
+- **«ПК тормозит»** отвечает и при полностью занятом процессоре, называет, кто всё время запускает короткие программы, и отличает нехватку памяти от медленного диска.
+- **Видеокарта:** оценка по последним 30 минутам, а не по отдельным пикам.
+- **Перенесённые папки:** если папки, перенесённые прежней версией, открыты другим пользователям ПК, Volt скажет об этом один раз и закроет их по кнопке.
+- **Сохранение отчёта или таблицы** поверх старого файла больше не губит его, даже если диск полон.
+- **Новая страница:** [что Volt меняет на вашем ПК и как это вернуть](https://github.com/Tort1k558/volt/blob/main/docs/CHANGES-ON-YOUR-PC.ru.md).
 
 ## [1.0.0-beta.38] — 2027-01-02
 
