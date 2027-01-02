@@ -19,6 +19,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Windows settings: four settings that brought nothing or cost protection are offered no longer (no UAC confirmation, SmartScreen off, high performance plan, transparency). What you have applied stays in the list until you undo it. Diagnostic data and its service are one switch.
+- If a drive gives a number that cannot be right, Volt says that its state is not certain instead of "healthy". Used-up SSDs are recognised more often, and many false alarms from packed counters are gone.
 
 ## [1.0.0-beta.39] — 2027-01-02
 

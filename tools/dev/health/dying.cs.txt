@@ -1,0 +1,88 @@
+using System.Text.RegularExpressions;
+using Volt.Windows.Inventory;
+
+// The other question than truth.cs.txt: which drives with the clearest signs of dying does Volt call healthy? The signs are taken from places Volt
+// does not look at: a self-test that ended with a failure, read errors in the drive's own log, limits that smartctl calls broken.
+// First argument: the reports of github.com/linuxhw/SMART. Second: a file for "number of the report|level|reasons", to compare two versions;
+// third: such a file of an older version. Prints sums and models, never a serial number.
+string root = args[0]; var before = args.Length > 2 ? File.ReadLines(args[2]).Select(l => l.Split('|')).ToDictionary(p => p[0], p => (Level: p[1], Why: p[2])) : [];
+var row = new Regex(@"^\s*(\d{1,3}) (\S+)\s+([POSRCK-]{6}|0x[0-9a-f]{4})\s+(\d{3}|---)\s+(\d{3}|---)\s+(\d{3}|---)\s+(?:(?:Pre-fail|Old_age)\s+\S+\s+)?(\S+)\s+(.+?)\s*$");
+var sums = new SortedDictionary<string, int>(StringComparer.Ordinal); var samples = new Dictionary<string, List<string>>(); var lines = new List<string>(); object gate = new();
+void Add(string key, string? sample = null, int most = 5) { lock (gate) { sums[key] = sums.GetValueOrDefault(key) + 1; if (sample is null) return; if (!samples.TryGetValue(key, out var l)) samples[key] = l = []; if (l.Count < most && !l.Contains(sample)) l.Add(sample); } }
+string Of(string text, string name) => Regex.Match(text, "^" + Regex.Escape(name) + @":\s*(.+?)\s*$", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : "";
+ulong Number(string s) => ulong.TryParse(Regex.Replace(Regex.Match(s, @"^[\d.,' \u202f\u00a0]+").Value, @"\D", ""), out ulong v) ? v : 0;
+string Family(string model) => Regex.Match(model, @"^[A-Za-z]+([ _-][A-Za-z]+)?").Value is { Length: > 0 } f ? f : model[..Math.Min(4, model.Length)];
+
+foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
+    Parallel.ForEach(Directory.EnumerateFiles(Path.Combine(root, kind), "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".md", StringComparison.Ordinal)), file =>
+    {
+        string text = File.ReadAllText(file), said = Regex.Match(text, @"test result: (\w+)").Groups[1].Value;
+        if (said is not ("PASSED" or "FAILED")) return;
+        string model = Of(text, kind == "NVMe" ? "Model Number" : "Device Model");
+        var size = Regex.Match(text, @"Capacity:\s+([\d.,' \u202f\u00a0]+)\s"); long bytes = size.Success ? (long)Number(size.Groups[1].Value) : 0;
+        var d = new DiskDetail { Model = model, MediaType = kind == "HDD" ? "HDD" : "SSD", Interface = kind == "NVMe" ? "NVMe" : "SATA", Health = "healthy", SizeBytes = bytes };
+        var signs = new List<string>(); var numbers = new List<string>();
+        if (kind == "NVMe")
+        {
+            var log = new byte[512];
+            log[0] = Convert.ToByte(Of(text, "Critical Warning") is { Length: > 2 } w ? w[2..] : "0", 16);
+            (log[3], log[4], log[5]) = ((byte)Number(Of(text, "Available Spare")), (byte)Number(Of(text, "Available Spare Threshold")), (byte)Number(Of(text, "Percentage Used")));
+            BitConverter.GetBytes(Number(Of(text, "Power On Hours"))).CopyTo(log, 128); BitConverter.GetBytes(Number(Of(text, "Media and Data Integrity Errors"))).CopyTo(log, 160);
+            d.Nvme = NvmeHealth.Parse(log); if (d.Nvme is { } n) d.WearPercent = n.PercentageUsed;
+            if (log[3] < 100 && log[4] >= 90) Add($"NVMe with a limit of {log[4]} and {(log[3] < log[4] ? "fewer" : "as many")} spare blocks, warning bit {log[0] & 1}", $"{model} {log[3]}", 8);
+            if (log[3] == 0 && log[4] == 0) Add("NVMe without any spare and without a limit", model);
+            if (log[3] < 50 && log[3] > log[4]) signs.Add("NVMe has lost half of its spare");
+            if (log[3] <= log[4] && log[4] is > 0 and < 100) signs.Add("NVMe spare at its limit");
+            numbers.Add($"spare {log[3]} of {log[4]}, used {log[5]}, warning 0x{log[0]:X}");
+        }
+        else
+        {
+            byte[] data = new byte[512], limits = new byte[512]; int at = 2;
+            foreach (string line in text.Split('\n'))
+            {
+                if (at > 350 || row.Match(line) is not { Success: true } m) continue;
+                int id = int.Parse(m.Groups[1].Value); string name = m.Groups[2].Value, flags = m.Groups[3].Value, raw = m.Groups[8].Value, when = m.Groups[7].Value;
+                int Value(int g) => int.TryParse(m.Groups[g].Value, out int x) ? x : 0;
+                ulong b = Number(raw);
+                if (Regex.Match(raw, @"^(\d+) \((\d+) (\d+)\)$") is { Success: true } two) b = ulong.Parse(two.Groups[1].Value) | ulong.Parse(two.Groups[3].Value) << 16 | ulong.Parse(two.Groups[2].Value) << 32;
+                else if (Regex.Match(raw, @"^(\d+) \((\d+) (\d+) (\d+)\)$") is { Success: true } three) b = ulong.Parse(three.Groups[1].Value) | ulong.Parse(three.Groups[4].Value) << 24 | ulong.Parse(three.Groups[3].Value) << 32 | ulong.Parse(three.Groups[2].Value) << 40;
+                bool pre = flags[0] == 'P' || flags.StartsWith("0x") && (Convert.ToInt32(flags, 16) & 1) != 0;
+                data[at] = (byte)id; data[at + 1] = (byte)(pre ? 1 : 0); data[at + 3] = (byte)Value(4); data[at + 4] = (byte)Value(5); BitConverter.GetBytes(b)[..6].CopyTo(data, at + 5);
+                limits[at] = (byte)id; limits[at + 1] = (byte)Value(6); at += 12;
+                if (when.Contains("NOW") && id is not (190 or 194)) signs.Add($"limit broken now, {(pre ? "prefail" : "old age")}: {id} {name}");
+                if (when.Contains("ast") && pre && id is not (190 or 194)) signs.Add("limit broken once, prefail");
+                if (id is 5 or 184 or 187 or 196 or 197 or 198)
+                {
+                    if (b > 0) numbers.Add($"{id}={raw} [{Value(4)}/{Value(5)}/{Value(6)}]");
+                    bool over = id is 197 or 198 && bytes > 0 && b > (ulong)bytes / 512;
+                    if (over || b > 0xFFFF) Add($"odd {kind} {id} {(over ? "more than sectors" : b > uint.MaxValue ? "three words" : "two words")}, low word {((b & 0xFFFF) == 0 ? "0" : "used")}, {Family(model)}, value {(Value(4) >= 100 ? "full" : "lowered")}", $"{model} 0x{b:X} = {raw} [{Value(4)}/{Value(5)}/{Value(6)}]", 3);
+                }
+            }
+            if (at == 2) return;
+            d.Smart = DiskDetails.ParseSmart(data, limits); d.PredictFailure = said == "FAILED";
+            if (kind == "SSD" && Regex.Match(text, @"(\d+)\s+(?:N--|---|ND-|-D-|\S{3})?\s*Percentage Used Endurance Indicator") is { Success: true } life) d.WearPercent = int.Parse(life.Groups[1].Value);
+            if (Regex.IsMatch(text, @"Completed: (read|electrical|servo/seek|unknown|handling damage\?*) failure")) signs.Add("self-test ended with a failure" + (Regex.IsMatch(text, @"# ?1 [^\n]*Completed: (read|electrical|servo/seek|unknown)") ? ", the last one" : ", an earlier one"));
+            if (Regex.Match(text, @"(?:ATA|Device) Error Count: (\d+)") is { Success: true } e && Regex.IsMatch(text, "Error: UNC")) signs.Add($"read errors in its own log, {(int.Parse(e.Groups[1].Value) >= 100 ? "100 and more" : int.Parse(e.Groups[1].Value) >= 10 ? "10 to 99" : "fewer than 10")}");
+        }
+        if (kind == "HDD")
+        {
+            // Is "reported uncorrectable" (187) packed as well? Then drives with an empty low word must look like drives that have none at all.
+            bool bad = signs.Any(s => s.Contains("self-test") || s.Contains("read errors"));
+            foreach (var a in d.Smart.Where(a => a.Id == 187)) Add($"ask HDD 187 {(a.Raw == 0 ? "is 0" : a.Raw <= 0xFFFF ? "small" : (a.Raw & 0xFFFF) == 0 ? "packed, low word 0" : "packed, low word used")}, rating {(a.Value >= 100 ? "full" : "lowered")}: {(bad ? "read errors or failed tests in its own log" : "nothing in its own log")}");
+        }
+        else if (kind == "SSD")
+        {
+            string used = Regex.Match(text, @"(\d+)\s+(?:N--|---|ND-|-D-|\S{3})?\s*Percentage Used Endurance Indicator").Groups[1].Value;
+            foreach (var a in d.Smart.Where(a => a.Threshold > 0 && a.Value == 0)) Add($"ask SSD {a.Id} rated 0 of {a.Threshold}, {(d.Smart.Any(b => b.Value > 0) ? "others are rated" : "nothing is rated")}", $"{model} raw {a.Raw}, worst {a.Worst}, prefail {a.Prefail}, used by its statistics '{used}'", 8);
+            foreach (var a in d.Smart.Where(a => a.Failing && !a.Prefail)) Add($"ask SSD {a.Id} at a limit without the mark", $"{model} [{a.Value}/{a.Worst}/{a.Threshold}] raw {a.Raw}, used by its statistics '{used}'", 8);
+        }
+        if (said == "FAILED") signs.Add("says itself that it fails" + (d.Nvme?.CriticalWarning == 2 ? " (only hot)" : ""));
+        var v = DiskVerdict.Of(d); string level = v.Level switch { HealthLevel.Problem => "failing", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "not certain" };
+        string why = string.Join("; ", v.Reasons.Select(r => r.Key + " " + string.Join(" ", r.Args))).Replace('|', '/'), told = $"{model}: {string.Join(", ", numbers.Take(7))}";
+        foreach (string s in signs.Distinct()) Add($"sign {kind}, {s}: {level}", level is "healthy" or "not certain" ? told : null);
+        string key = Path.GetRelativePath(root, file); lock (gate) lines.Add($"{key}|{level}|{why}");
+        if (before.TryGetValue(key, out var old) && old.Level != level)
+            Add($"CHANGED {kind} {old.Level} -> {level}{(signs.Count > 0 ? " WITH A SIGN" : "")}: {Regex.Replace(level == "healthy" || level == "not certain" || old.Level == "failing" ? old.Why : why, @" \d{2,}|(?<=Count|Sectors|Errors|Event) \d+", "").Split("; ")[0]}", $"{told}{(signs.Count > 0 ? " !! " + string.Join(", ", signs.Distinct()) : "")}", 6);
+    });
+if (args.Length > 1) File.WriteAllLines(args[1], lines);
+foreach (var (k, n) in sums) { Console.WriteLine($"{n,7} {k}"); if (samples.TryGetValue(k, out var l)) foreach (string s in l) Console.WriteLine("          e.g. " + s); }

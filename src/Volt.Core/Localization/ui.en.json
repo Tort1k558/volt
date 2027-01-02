@@ -4157,5 +4157,11 @@
   "stab.v.wrongMath.advice": "All in the same way, which looks more like the driver than the card. Reinstall the graphics driver and repeat. Only if it stays, the card is in question.",
   "stab.v.unproved": "The graphics card may calculate wrongly",
   "stab.v.unproved.advice": "Reset the tuning of the graphics card, reinstall its driver and repeat. This check is new and not yet proved on many cards: do not replace the card because of it alone. Please report it: Settings, \"Report a problem\".",
-  "stab.v.summary.unproved": "{0} · {1} · differences in the new check: {2}"
+  "stab.v.summary.unproved": "{0} · {1} · differences in the new check: {2}",
+  "disk.health.unsure": "Not certain",
+  "disk.act.unsure": "Nothing speaks against the drive, but not everything could be read. Keep a backup, as for every drive.",
+  "disk.problem.unreadable": "{0}: the drive gives a number here that cannot be a count, so this is not known.",
+  "health.disk.unsure.title": "{0}: state not certain, one of its counters cannot be read",
+  "health.disk.unsure.advice": "There is no sign of a fault and no need to replace the drive. Keep a backup of what matters.",
+  "fit.disk.unsure": "State not certain: a counter cannot be read"
 }
