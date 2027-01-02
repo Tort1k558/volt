@@ -334,7 +334,7 @@
                                         </Expander>
                                         <DataTemplate.Triggers>
                                             <!-- The colour on the left says the same; the words need the room. -->
-                                            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}}" Value="True">
+                                            <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=900}" Value="True">
                                                 <Setter TargetName="Level" Property="Visibility" Value="Collapsed"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Kind}" Value="warn">
