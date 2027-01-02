@@ -88,6 +88,10 @@ foreach ($lang in 'ru', 'en') {
     Rename-Item "$work\out-$lang\overview.png" 'home.png' -ErrorAction SilentlyContinue
     Shot $lang 'overview' '--snapshot-sleep', '--snapshot-sensors', '--snapshot-wait=4000'
     Rename-Item "$work\out-$lang\overview.png" 'sleep.png' -ErrorAction SilentlyContinue
+    foreach ($answer in @('net-noAddress', 'internet'), @('heat-program', 'heat')) {
+        Shot $lang 'overview' "--snapshot-answer=$($answer[0])", '--snapshot-sensors', '--snapshot-wait=4000'
+        Rename-Item "$work\out-$lang\overview.png" "$($answer[1]).png" -ErrorAction SilentlyContinue
+    }
     Rename-Item "$work\out-$lang\home.png" 'overview.png' -ErrorAction SilentlyContinue
     Shot $lang 'dpc,disks' '--snapshot-example', '--snapshot-drive=1', '--snapshot-wait=2000'
     # Only now: the start page would show it as one more drive.
