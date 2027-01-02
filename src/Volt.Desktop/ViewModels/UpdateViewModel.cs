@@ -82,7 +82,7 @@ public sealed class UpdateViewModel : ObservableObject
     public bool CanRevert { get { try { return UpdateFiles.CanRollBack(Updater.AppFolder); } catch (Exception) { return false; } } }
 
     /// <summary>Looking for updates by itself is a connection to the internet, so the user decides; asked once.</summary>
-    public bool Ask => S.CheckUpdates is null && !Available && !_main.Overview.AskAdmin; // one question at a time
+    public bool Ask => S.CheckUpdates is null && !Available && !_main.Overview.AskAdmin && Services.AppSettings.KnowsVolt(S.FirstUsedUtc, DateTime.UtcNow); // one question at a time
     public bool Auto
     {
         get => S.CheckUpdates == true;

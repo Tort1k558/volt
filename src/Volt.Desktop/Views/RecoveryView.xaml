@@ -50,6 +50,7 @@
                     <c:Pill Text="{Binding ChanceTitle}" Kind="{Binding ChanceKind}" HorizontalAlignment="Left"/>
                     <TextBlock Text="{Binding ChanceText}" Style="{StaticResource Body}" Margin="0,8,0,0" MaxWidth="820" HorizontalAlignment="Left"/>
                 </StackPanel>
+                <TextBlock Text="{i:T rec.rights}" Style="{StaticResource Body}" Margin="0,12,0,0" MaxWidth="820" HorizontalAlignment="Left" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>
                 <WrapPanel Margin="0,16,0,0">
                     <Button Content="{i:T rec.start}" Command="{Binding StartCommand}" Style="{DynamicResource AccentButtonStyle}" MinWidth="160" Margin="0,0,10,0" Visibility="{Binding Elevated, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T overview.restartAdmin}" Command="{Binding RestartAdminCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,10,0" Visibility="{Binding NeedsAdmin, Converter={StaticResource Visible}}"/>

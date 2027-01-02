@@ -9,7 +9,28 @@
             <TextBlock Text="{Binding CollectionState}" Style="{StaticResource Muted}" Margin="0,0,12,12" Visibility="{Binding CollectionState, Converter={StaticResource Visible}}"/>
 
             <ContentControl Content="{Binding Main.Update}" Focusable="False" Visibility="{Binding Main.Update.Available, Converter={StaticResource Visible}}"/>
-            <!-- Asked once, at the first start -->
+            <!-- The user names the problem, Volt leads to the answer -->
+            <Border Style="{StaticResource Card}" Padding="18,14" DataContext="{Binding Main.Trouble}">
+                <StackPanel>
+                    <TextBlock Text="{i:T trouble.title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"/>
+                    <ItemsControl ItemsSource="{Binding Choices}" Focusable="False" Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Padding="12,10" Margin="0,0,8,8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <v:AnswerView x:Name="AnswerCard" Margin="0,4,0,0" Visibility="{Binding HasAnswer, Converter={StaticResource Visible}}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Asked once, and below the question about the problem: that is what somebody came for. -->
             <Border Style="{StaticResource Card}" Padding="16,10" Visibility="{Binding AskAdmin, Converter={StaticResource Visible}}">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -35,27 +56,6 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
-            <!-- The user names the problem, Volt leads to the answer -->
-            <Border Style="{StaticResource Card}" Padding="18,14" DataContext="{Binding Main.Trouble}">
-                <StackPanel>
-                    <TextBlock Text="{i:T trouble.title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"/>
-                    <ItemsControl ItemsSource="{Binding Choices}" Focusable="False" Margin="0,0,-8,0">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" Padding="12,10" Margin="0,0,8,8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding Title}" ToolTip="{Binding Title}">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Line0Brush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <v:AnswerView x:Name="AnswerCard" Margin="0,4,0,0" Visibility="{Binding HasAnswer, Converter={StaticResource Visible}}"/>
-                </StackPanel>
-            </Border>
-
             <!-- PC status: problems as chips; limited sensor access is one of them, not a separate banner -->
             <Border Style="{StaticResource Card}" Padding="16,12">
                 <DockPanel>
@@ -77,7 +77,7 @@
                             </ItemsControl>
                             <Button VerticalAlignment="Bottom" Content="{Binding AllChecksText}" Command="{Binding OpenHealthCommand}" Style="{StaticResource Chip}"/>
                         </WrapPanel>
-                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding AccessLimited, Converter={StaticResource Visible}}"><Run Text="{Binding AccessText, Mode=OneWay}"/><Run Text=" ("/><Hyperlink Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="{Binding AccessStepText}"><Run Text="{Binding AccessStepText, Mode=OneWay}"/></Hyperlink><Run Text=")"/><Run Text="{Binding AccessMore, Mode=OneWay}"/></TextBlock>
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding OffersAccess, Converter={StaticResource Visible}}"><Run Text="{Binding AccessText, Mode=OneWay}"/><Run Text=" ("/><Hyperlink Command="{Binding AccessCommand}" ToolTip="{Binding AccessHint}" Foreground="{DynamicResource AccentBrush}" AutomationProperties.Name="{Binding AccessStepText}"><Run Text="{Binding AccessStepText, Mode=OneWay}"/></Hyperlink><Run Text=")"/><Run Text="{Binding AccessMore, Mode=OneWay}"/></TextBlock>
                         <TextBlock Text="{Binding UncheckedAlone}" Style="{StaticResource Muted}" Margin="0,2,0,0" Visibility="{Binding UncheckedAlone, Converter={StaticResource Visible}}"/>
                     </StackPanel>
                 </DockPanel>
@@ -187,9 +187,9 @@
                 <WrapPanel>
                     <TextBlock Text="{Binding Main.BackgroundText}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,4"/>
                     <Button Content="{i:T background.save5}" Command="{Binding Main.SaveLastCommand}" CommandParameter="5" Style="{StaticResource Chip}" Padding="10,2" Margin="0,0,6,4"
-                            Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
+                            Visibility="{Binding Main.CanSaveLast, Converter={StaticResource Visible}}"/>
                     <Button Content="{i:T background.save30}" Command="{Binding Main.SaveLastCommand}" CommandParameter="30" Style="{StaticResource Chip}" Padding="10,2" Margin="0,0,0,4"
-                            Visibility="{Binding Main.BackgroundRunning, Converter={StaticResource Visible}}"/>
+                            Visibility="{Binding Main.CanSaveMore, Converter={StaticResource Visible}}"/>
                 </WrapPanel>
             </Border>
         </StackPanel>

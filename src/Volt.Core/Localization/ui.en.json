@@ -684,7 +684,7 @@
   "health.temp.unavailable.detail": "They need administrator rights and the PawnIO driver.",
   "health.pcie.internal.title": "{0}: slot link cannot be read",
   "health.pcie.internal.detail": "The card reports {1} on its internal PCIe switch; Windows does not expose the link to the slot. The \"Transfer to GPU\" benchmark shows it in practice: about 13 GB/s ≈ PCIe 3.0 x16, about 25 GB/s ≈ PCIe 4.0 x16, about 6 GB/s ≈ x8 or PCIe 2.0.",
-  "background.on": "Background recording: last {0} of {1} min kept",
+  "background.on": "So that you can look back after a stutter or crash, Volt keeps its measurements of the last {0} min, on this PC only.",
   "background.off": "Background recording is off",
   "background.crashName": "Before the crash, {0:g}",
   "background.recovered": "The minutes before it were kept as a recording in Games.",
@@ -1781,7 +1781,7 @@
   "update.error.replace": "The files could not be replaced, the present version stays: {0}",
   "update.auto": "Look for new versions once a day",
   "update.ask": "Tell you when a new version comes out?",
-  "update.ask.text": "Once a day Volt will ask GitHub for the list of releases. Nothing about your PC is sent.",
+  "update.ask.text": "Yes: once a day Volt asks github.com, where it is published, and sends nothing about your PC.\nNo: it never looks by itself. You can look at any time in Settings.",
   "update.ask.yes": "Yes",
   "update.ask.no": "No",
   "update.revert": "Previous version",
@@ -3175,8 +3175,8 @@
   "tray.silenced.week": "{0}: Volt will tell you again in a week. Your data may be at risk until then.",
   "settings.silenced.until": "{0}: until {1}",
   "alert.disk.critical": "{0}: Windows calls this drive broken. Back up what matters on it now, then click for details.",
-  "admin.ask": "Start Volt with administrator rights?",
-  "admin.ask.text": "FPS in games, the search for causes of stutters and some details of drives need them. Windows asks once. Everything else works without.",
+  "admin.ask": "Give Volt administrator rights?",
+  "admin.ask.text": "Yes: FPS and stutters in games, errors of drives and the search for deleted files work too. Windows asks once and calls the publisher unknown, because Volt is not signed yet.\nNo: everything else works.",
   "admin.ask.yes": "Yes, restart",
   "admin.declined.never": "Do not ask again",
   "app.startFailed.newer": "The recordings and history were written by a newer version of Volt, and this one is too old to read them. Nothing has been changed. Please use the newest version from github.com/Tort1k558/volt.",
@@ -4157,5 +4157,7 @@
   "stab.v.wrongMath.advice": "All in the same way, which looks more like the driver than the card. Reinstall the graphics driver and repeat. Only if it stays, the card is in question.",
   "stab.v.unproved": "The graphics card may calculate wrongly",
   "stab.v.unproved.advice": "Reset the tuning of the graphics card, reinstall its driver and repeat. This check is new and not yet proved on many cards: do not replace the card because of it alone. Please report it: Settings, \"Report a problem\".",
-  "stab.v.summary.unproved": "{0} · {1} · differences in the new check: {2}"
+  "stab.v.summary.unproved": "{0} · {1} · differences in the new check: {2}",
+  "trouble.game.rights.step": "Windows shows the frames of games to administrators only. Restart Volt with these rights, then play for ten minutes.",
+  "rec.rights": "To find deleted files Volt has to read the drive directly, and Windows allows that to administrators only."
 }

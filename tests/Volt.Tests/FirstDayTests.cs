@@ -25,6 +25,53 @@ public class FirstDayTests
         Assert.Equal((false, false), (AppSettings.Load(file).AskAdmin, AppSettings.Load(file).WantsAdmin));
     }
 
+    /// <summary>Two questions in a row stood before the problem somebody came with.</summary>
+    [Fact]
+    public void Updates_are_asked_about_on_a_later_day()
+    {
+        using var dir = new TempDir();
+        string file = Path.Combine(dir.Path, "settings.json");
+        var now = DateTime.UtcNow;
+        var first = AppSettings.Load(file);
+        Assert.False(AppSettings.KnowsVolt(first.FirstUsedUtc, now));
+        first.Save(file);
+        Assert.Equal(first.FirstUsedUtc, AppSettings.Load(file).FirstUsedUtc); // the restart with more rights is no second day
+        Assert.True(AppSettings.KnowsVolt(first.FirstUsedUtc, now.AddDays(1)));
+        Assert.True(AppSettings.KnowsVolt(null, now)); // settings of older versions
+        Assert.True(AppSettings.KnowsVolt(now.AddYears(1), now)); // the clock was wrong then
+    }
+
+    [Theory]
+    [InlineData("en", "Yes:", "No:")]
+    [InlineData("ru", "Да:", "Нет:")]
+    public void Every_question_says_what_yes_gives_and_what_works_after_no(string language, string yes, string no)
+    {
+        var t = Volt.Core.Localization.Localizer.Load(language);
+        foreach (string key in new[] { "admin.ask.text", "update.ask.text" }) Assert.Equal([yes, no], t[key].Split('\n').Select(l => l.Split(' ')[0]));
+    }
+
+    /// <summary>"Play for ten minutes, it records by itself" was said to people whose recording would have had no frames.</summary>
+    [Fact]
+    public void Nobody_is_sent_to_play_for_nothing()
+    {
+        var trouble = new TroubleViewModel(null!);
+        trouble.ShowNoGame(auto: true, frames: false);
+        Assert.Equal(Volt.Desktop.Infrastructure.Loc.T("trouble.game.rights.step"), trouble.Answer.Step);
+        Assert.Equal(Volt.Desktop.Infrastructure.Loc.T("overview.restartAdmin"), trouble.Answer.Main!.Title);
+        trouble.ShowNoGame(auto: true, frames: true);
+        Assert.Equal(Volt.Desktop.Infrastructure.Loc.T("trouble.game.none.step"), trouble.Answer.Step);
+    }
+
+    [Fact]
+    public void The_problem_stands_before_every_question()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Volt.slnx"))) dir = dir.Parent;
+        string home = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Volt.Desktop", "Views", "OverviewView.xaml"));
+        int problem = home.IndexOf("trouble.title", StringComparison.Ordinal);
+        Assert.True(problem > 0 && problem < home.IndexOf("admin.ask}", StringComparison.Ordinal) && problem < home.IndexOf("update.ask}", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Nothing_changes_for_those_who_have_volt_already()
     {
