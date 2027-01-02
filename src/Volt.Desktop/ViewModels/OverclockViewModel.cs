@@ -77,7 +77,14 @@ public sealed class OverclockViewModel : PageViewModel
         ShowCards(hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => GpuFacts.Of(d, hub.Metrics, live, Services.Limits.Cards.TryGetValue(d.Key, out double l) ? l : null, _watts.GetValueOrDefault(d.Key)) with { Course = _courses.GetValueOrDefault(d.Key) }).ToList());
     }
 
-    public override void OnTick() => ReadCards();
+    public override void OnTick()
+    {
+        ReadCards();
+        // Whoever leaves this page open, plays and comes back does not open it anew; the last half hour is another one then.
+        if (!_example && Main.SensorsReady && DateTime.UtcNow - _lookedBack > TimeSpan.FromMinutes(1)) _ = LookBackAsync();
+    }
+
+    private DateTime _lookedBack = DateTime.UtcNow;
 
     /// <summary>The driver of NVIDIA tells how much power a card may take. Asking would wake a card that sleeps, so that one is left alone.</summary>
     private async Task AskPowerAsync()
@@ -99,6 +106,7 @@ public sealed class OverclockViewModel : PageViewModel
     /// <summary>What the cards did in the last half hour, from the recording that runs in the background.</summary>
     private async Task LookBackAsync()
     {
+        _lookedBack = DateTime.UtcNow;
         var watts = _watts;
         var cards = Services.Hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => (d.Key, Heat: Services.Limits.Cards.TryGetValue(d.Key, out double l) ? l : (double?)null)).ToList();
         _courses = await Task.Run(() =>

@@ -18,7 +18,8 @@ public static class ProcessorPace
         double best = 0;
         var clock = Stopwatch.StartNew();
         ulong x = 1;
-        while (clock.ElapsedMilliseconds < 250)
+        // On a full processor the quarter of a second may be over after one step that was set aside in the middle, and the clock would look stuck.
+        for (int steps = 0; clock.ElapsedMilliseconds < 250 || steps < 20; steps++)
         {
             long from = Stopwatch.GetTimestamp();
             x = Chain(x);

@@ -28,6 +28,8 @@ internal static class PlayAnswer
     /// <summary>Less than this says nothing about a game.</summary>
     public const double ShortSeconds = 60;
     public const double SlowFps = 28;
+    /// <summary>More than one short hitch in so many seconds is felt; a convention as well.</summary>
+    public const double HitchSeconds = 10;
 
     private static System.Globalization.CultureInfo Culture => Loc.Instance.Localizer.Culture;
     private static string N(double v) => double.IsFinite(v) ? v.ToString("0", Culture) : "—";
@@ -57,7 +59,9 @@ internal static class PlayAnswer
         int total = why.Total;
         // Without stutters there are no causes, but the tab still tells what limited the frame rate.
         var details = Button("details", total > 0 ? "play.open.details" : "play.tab", false);
-        string manner = Loc.T(total * AlmostMinutes <= s.DurationSeconds / 60 ? "play.almost" : "play.rough");
+        bool slow = s.AverageFps < SlowFps;
+        // Few stutters make no game smooth that runs at 20 FPS.
+        string manner = Loc.T(!slow && total * AlmostMinutes <= s.DurationSeconds / 60 ? "play.almost" : "play.rough");
         bool generated = o.Bunch > 1;
         var more = new List<string>();
         var cautions = new List<string> { soFar };
@@ -83,13 +87,20 @@ internal static class PlayAnswer
         }
         else if (total == 0)
         {
-            string limit = why.HasMeasuredLimit ? Loc.T("play.faster." + why.LimitKey) : "";
+            bool brief = s.DurationSeconds < ShortSeconds;
+            // Whoever took the processor may be a part of Windows, and the antivirus is not to be closed.
+            (string Step, (string, string)? Button)? taken = why.HasMeasuredLimit && why.Taker is { Length: > 0 } taker
+                ? FreezeReport.PartOfWindows(taker) is { } part ? ForPart(part) : (Loc.F($"play.faster.{why.LimitKey}.named", FreezeReport.Friendly(taker)), Programs) : null;
+            string limit = taken?.Step ?? (why.HasMeasuredLimit ? Loc.T("play.faster." + why.LimitKey) : "");
             // Generated frames come in bunches, and the slowest of them say nothing about the picture.
-            bool slow = s.AverageFps < SlowFps, uneven = !generated && s.Low1Fps < s.AverageFps / 2 && s.P99Ms > 16;
-            title = s.DurationSeconds < ShortSeconds ? Loc.F("play.short", length) : slow ? Loc.F("play.slow", N(s.AverageFps)) : uneven ? Loc.F("play.uneven", N(s.Low1Fps)) : Loc.F("play.smooth", length);
-            step = s.DurationSeconds < ShortSeconds ? Loc.T("play.short.step")
+            var (jumps, hitches) = generated ? (0, 0) : FrameStats.Jumps(o.FrameMs);
+            bool low = !generated && s.Low1Fps < s.AverageFps / 2 && s.P99Ms > 16, uneven = low && jumps * 100 >= o.FrameMs.Length, hitching = !uneven && hitches > s.DurationSeconds / HitchSeconds;
+            title = brief ? Loc.F("play.short", length) : slow ? Loc.F("play.slow", N(s.AverageFps)) : uneven ? Loc.F("play.uneven", N(s.Low1Fps)) : hitching ? Loc.F("play.hitches", hitches.ToString("N0", Culture)) : Loc.F("play.smooth", length);
+            step = brief ? Loc.T("play.short.step")
+                : hitching && !slow ? Loc.T("play.hitches.step")
                 : slow || uneven ? (limit.Length > 0 ? limit : Loc.T("play.faster.unknown")) : why.HasMeasuredLimit && why.LimitKey is ("elsewhere" or "cpuElsewhere" or "ram" or "vram") ? limit : Loc.T("play.smooth.step") + (limit.Length > 0 ? " " + limit : "");
-            if (why.HasMeasuredLimit && why.LimitKey is "elsewhere" or "cpuElsewhere") main = ("programs", "trouble.heat.taskmgr");
+            if (!brief && why.HasMeasuredLimit && why.LimitKey is "elsewhere" or "cpuElsewhere" && (slow || !hitching)) main = taken is { } t ? t.Button : Programs;
+            if (!brief && !slow && !uneven && low) cautions.Add(Loc.F("play.parts", N(s.Low1Fps)));
         }
         else if (why.Main is { } cause)
         {
@@ -110,6 +121,11 @@ internal static class PlayAnswer
             lacking &= key != "play.unseen"; // its step says the same
         }
 
+        if (total > 0 && slow)
+        {
+            cautions.Add(Loc.F("play.slow.too", N(s.AverageFps)));
+            if (why.HasMeasuredLimit && why.Taker.Length == 0) more.Add(Loc.T("play.faster." + why.LimitKey));
+        }
         if (lacking) cautions.Add(Loc.T("stut.oldRecording"));
         if (generated) { cautions.Add(Loc.F("play.generated", N(s.AverageFps / o.Bunch), N(s.AverageFps))); more.Add(Loc.F("frames.bunches", o.Bunch, N(s.AverageFps / o.Bunch), N(s.AverageFps))); }
         more.Add(why.Hints);
