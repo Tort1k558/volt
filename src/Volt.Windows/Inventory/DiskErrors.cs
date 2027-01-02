@@ -128,7 +128,7 @@ public static partial class DiskErrors
     /// </summary>
     internal static List<DiskNow> Connected(IReadOnlyList<DiskSeen> seen, IReadOnlyList<string> present) =>
         seen.GroupBy(s => s.Number).Select(g => g.MaxBy(s => s.TimeUtc)).GroupBy(s => s.Model, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(g => g.OrderByDescending(s => s.TimeUtc).Take(present.Count(p => DiskDetails.Matches(p, g.Key)))).Select(s => new DiskNow(s.Number, s.Model)).ToList();
+            .SelectMany(g => g.OrderByDescending(s => s.TimeUtc).Take(present.Count(p => DiskDetails.Matches(p, g.Key)))).Select(s => new DiskNow(s.Number, s.Model, s.Size)).ToList();
 
     /// <summary>The names of the drives Windows has started, from the registry.</summary>
     internal static List<string> Present()
@@ -146,21 +146,32 @@ public static partial class DiskErrors
         if (alike.Count == 0) return null;
         if (alike.Count == 1) return alike[0];
         var same = then.Id == default ? [] : alike.Where(d => Which(seen, d.Number, DateTime.MaxValue) is { } s && s.Id == then.Id && d.Is(s)).ToList();
-        return same.Count == 1 ? same[0] : new(-1, alike[0].Model, then.Size);
+        return same.Count == 1 ? same[0] : new(-1, alike[0].Model, alike.Exists(d => d.Size == then.Size) ? then.Size : 0);
     }
 
     /// <summary>Of one model there are several sizes ("Virtual Disk", "Samsung SSD 870"), and the log knows the size. Without an equal one all of the model stay.</summary>
-    private static List<DiskNow> Alike(DiskSeen then, IReadOnlyList<DiskNow> connected)
+    private static List<DiskNow> Alike(DiskSeen then, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected)
     {
-        var all = connected.Where(d => d.Is(then)).ToList();
+        var all = connected.Where(d => d.Is(then) && !Another(d, then, seen)).ToList();
         return then.Size > 0 && all.Where(d => d.Size == 0 || d.Size == then.Size).ToList() is { Count: > 0 } equal ? equal : all;
+    }
+
+    /// <summary>
+    /// Windows has noted the connected drive itself, with its whole name and its own size. Then an entry whose name only ends alike, or with
+    /// another size, was a drive that is gone: an old one in a case for USB, or the smaller stick of the same maker.
+    /// </summary>
+    private static bool Another(DiskNow d, DiskSeen then, IReadOnlyList<DiskSeen> seen)
+    {
+        bool Named(DiskSeen s) => d.Model.Trim().Equals(s.Model, StringComparison.OrdinalIgnoreCase);
+        return !Named(then) && seen.Any(s => Named(s) && (d.Size == 0 || s.Size == 0 || s.Size == d.Size))
+            || d.Size > 0 && then.Size > 0 && d.Size != then.Size && seen.Any(s => s.Size == d.Size && d.Is(s));
     }
 
     private static List<DiskFault> ByDrive(IEnumerable<DiskError> errors, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected, Func<DiskSeen, bool> counts)
     {
         var found = new List<(DateTime At, DiskNow Drive, int Alike)>();
         foreach (var e in errors)
-            if (Which(seen, e.Number, e.TimeUtc) is { } then && !Virtual(then.Bus) && counts(then) && Alike(then, connected) is var alike && Owner(then, seen, alike) is { } owner)
+            if (Which(seen, e.Number, e.TimeUtc) is { } then && !Virtual(then.Bus) && counts(then) && Alike(then, seen, connected) is var alike && Owner(then, seen, alike) is { } owner)
                 found.Add((e.TimeUtc, owner, alike.Count));
         return found.GroupBy(x => (Model: x.Drive.Model.ToUpperInvariant(), x.Drive.Number, Size: x.Drive.Number < 0 ? x.Drive.Size : 0))
             .Select(g => new DiskFault(g.First().Drive.Model.Trim(), g.Count(), g.Max(x => x.At), g.Key.Number, g.First().Alike, g.Key.Size)).OrderByDescending(f => f.Count).ToList();
@@ -177,15 +188,15 @@ public static partial class DiskErrors
     public static List<DiskFault> OfConnected(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected) =>
         ByDrive(errors.Where(e => ByHardware(e.Id)), seen, connected, _ => true);
 
-    /// <summary>Errors of hardware of which nobody can tell the drive: the log that knows it is closed without administrator rights, or has forgotten it.</summary>
-    public static int Unassigned(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen) => errors.Count(e => ByHardware(e.Id) && Which(seen, e.Number, e.TimeUtc) is null);
+    /// <summary>Errors of hardware of which nobody can tell the drive: the log that knows it is closed without administrator rights, has forgotten it, or has no name for it.</summary>
+    public static int Unassigned(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen) => errors.Count(e => ByHardware(e.Id) && (Which(seen, e.Number, e.TimeUtc) is not { } then || then.Model.Length == 0 && !Virtual(then.Bus)));
 
     /// <summary>Errors of the drive with this number: how many, and whether they may also belong to its equal.</summary>
-    public static (int Count, bool Unsure) OfDrive(IReadOnlyList<DiskFault> faults, int number, string model)
+    public static (int Count, bool Unsure) OfDrive(IReadOnlyList<DiskFault> faults, int number, string model, long size = 0)
     {
         int own = faults.Where(f => !f.Unsure && f.Number == number).Sum(f => f.Count);
         // What is known for certain comes first.
-        return own >= 2 ? (own, false) : faults.Where(f => f.Unsure && f.Model.Equals(model.Trim(), StringComparison.OrdinalIgnoreCase)).Sum(f => f.Count) is > 0 and var shared ? (own + shared, true) : (own, false);
+        return own >= 2 ? (own, false) : faults.Where(f => f.Unsure && f.Model.Equals(model.Trim(), StringComparison.OrdinalIgnoreCase) && (size == 0 || f.Size == 0 || f.Size == size)).Sum(f => f.Count) is > 0 and var shared ? (own + shared, true) : (own, false);
     }
 
     /// <summary>The name in a message about one moment: the number it had then is added when the PC has known several of this model.</summary>

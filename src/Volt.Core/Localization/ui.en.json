@@ -4114,9 +4114,9 @@
   "crash.a.update.older": "Update the driver {0}: the dump of an earlier crash names it.",
   "chart.stutter": "stutter",
   "health.ram.limited.title": "Memory runs at {0} MT/s, its modules could do {1}",
-  "health.ram.limited.detail": "Here the processor and the board set the speed. That is usual in laptops and with ordinary modules, and nothing is broken.",
-  "fit.ram.limited": "Runs at {0} MT/s, as fast as processor and board allow",
-  "oc.mem.limited": "could do {0} MT/s; here the processor and the board set the speed",
+  "health.ram.limited.detail": "Mostly the processor and the board set this speed. That is usual in laptops and with ordinary modules, and nothing is broken.",
+  "fit.ram.limited": "Runs at {0} MT/s, mostly processor and board allow no more",
+  "oc.mem.limited": "could do {0} MT/s; mostly the processor and the board set the speed",
   "health.display.saving.title": "{0} runs at {1} Hz on battery and can do {2} Hz",
   "health.display.saving.detail": "Many laptops lower the refresh rate on battery so that it lasts longer.",
   "fit.display.saving": "Runs at {1} Hz on battery, can do {2} Hz",
@@ -4126,7 +4126,7 @@
   "health.summary.partly": "Nothing wrong in what was checked ({0} checks passed).",
   "stress.stop.Hung": "Stopped: a part of the test no longer answered.",
   "stab.v.hung": "A part of the check no longer answered",
-  "stab.v.hung.advice": "This is no pass. Restart Volt, close other programs and repeat. If it happens again, undo overclocking and undervolting first.",
+  "stab.v.hung.advice": "This is no pass. Restart Volt, close other programs and repeat. If it happens again, undo overclocking and undervolting in the BIOS first.",
   "stab.v.noRam": "No errors, but the memory was not checked",
   "mem.badge.unfinished": "Not finished",
   "mem.answer.unfinished.user": "The test was stopped and is no pass",
@@ -4140,7 +4140,7 @@
   "stab.v.of": "{0} {1} of {2}",
   "stab.v.blind": "Temperature unknown, so without its limit: {0}.",
   "mem.answer.unfinished.hung": "A part of the test no longer answered, so it is no pass",
-  "mem.answer.unfinished.hung.text": "Restart Volt and repeat it: until then a part of the memory stays taken. If it happens again, undo overclocking and undervolting first.",
+  "mem.answer.unfinished.hung.text": "Restart Volt and repeat it: until then a part of the memory stays taken. If it happens again, undo overclocking and undervolting in the BIOS first.",
   "crash.a.everyDay": "The log of Windows does not reach back to this step, so days on which the PC was off count too.",
   "opt.badge.retired": "no longer offered",
   "opt.diagnostics.title": "Send as little diagnostic data as possible",
@@ -4151,5 +4151,6 @@
   "health.disk.logged.unknown.title": "Windows logged errors of a drive, and which one is not known: {0} in 90 days",
   "health.disk.logged.unknown.detail": "A drive that was pulled out while something was written leaves such entries too.",
   "health.disk.logged.unknown.advice": "Started as administrator, Volt can mostly name the drive. Until then keep a copy of what matters.",
-  "opt.state.off": "Not in effect"
+  "opt.state.off": "Not in effect",
+  "health.ram.limited.advice": "In a desktop PC look whether the memory speed in the BIOS is on \"Auto\": a lower fixed value there would be the reason."
 }

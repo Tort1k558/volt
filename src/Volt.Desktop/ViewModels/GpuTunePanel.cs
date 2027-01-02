@@ -135,6 +135,7 @@ public sealed class GpuTunePanel : ObservableObject
     {
         if (!CanStart) return;
         Error = "";
+        if (Volt.Core.Sampling.LostWorkers.Any) { Error = Loc.T("test.held"); return; }
         string name = AmdTuning.Shared?.GpuName ?? "";
         // Tuning, load and sensors must belong to the same card; with several cards that is not a given.
         var adapter = (await Task.Run(GpuDevice.Enumerate)).FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
