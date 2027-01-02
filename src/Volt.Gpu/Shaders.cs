@@ -49,6 +49,36 @@ internal static class Shaders
         }
         """;
 
+    /// <summary>Whole numbers only: see <see cref="KnownAnswers.Integers"/>, which has to do exactly the same.</summary>
+    public const string Known = """
+        RWStructuredBuffer<uint> Out : register(u0);
+        cbuffer P : register(b0) { uint Rounds; uint Seed; uint Pad0; uint Pad1; };
+        [numthreads(256, 1, 1)]
+        void main(uint3 id : SV_DispatchThreadID)
+        {
+            uint a = (id.x & 4095u) * 2654435761u + Seed, b = a ^ 0x9E3779B9u, c = ~a, d = b + 0x7F4A7C15u;
+            [loop] for (uint i = 0; i < Rounds; i++)
+            {
+                a += b * 0x2545F491u;
+                d ^= a; d = d << 13 | d >> 19;
+                /*damage*/
+                c += d * 0x9E3779B1u;
+                b ^= c; b = b << 7 | b >> 25;
+                a ^= c & d;
+                d -= a | b;
+            }
+            Out[id.x] = a ^ (b << 5 | b >> 27) ^ (c << 11 | c >> 21) ^ (d << 17 | d >> 15);
+        }
+        """;
+    /// <summary>Wrong everywhere, and wrong in one unit of 32 only, each from the first time on.</summary>
+    public static readonly string KnownDamaged = Known.Replace("/*damage*/", "if (i == 100) a ^= 1;", StringComparison.Ordinal), KnownUnit = Known.Replace("/*damage*/", "if (i == 100 && (id.x >> 8) % 32 == 5) a ^= 1;", StringComparison.Ordinal);
+
+    /// <summary>The load once more, but every 4096 threads calculate the same as the 4096 before.</summary>
+    public static readonly string Twins = Chaos.Replace("(id.x & 0xFFFF)", "(id.x & 0xFFF)", StringComparison.Ordinal).Replace(" + (id.x >> 16) * 1e-3f", "", StringComparison.Ordinal);
+    /// <summary>One unit of 32 is wrong in the same way every time: a card that is only compared with its own first pass hides it.</summary>
+    private const string OneUnit = "if (i == 1000 && (id.x >> 8) % 32 == 5) x.y = asfloat(asuint(x.y) ^ 1);";
+    public static readonly string ChaosUnit = Chaos.Replace("/*damage*/", OneUnit, StringComparison.Ordinal), TwinsUnit = Twins.Replace("/*damage*/", OneUnit, StringComparison.Ordinal);
+
     /// <summary>The lowest bit of one value flips once in the middle of the work, to prove that the test notices it.</summary>
     public static readonly string ChaosDamaged = Chaos.Replace("/*damage*/", "if (i == 1000 && id.x == 77) x.y = asfloat(asuint(x.y) ^ 1);", StringComparison.Ordinal);
 

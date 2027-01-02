@@ -25,12 +25,15 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
     public string Title => Loc.T($"stab.profile.{Id}");
     public string Description => Loc.T($"stab.profile.{Id}.desc");
     public string DurationText => Duration.TotalMinutes >= 60 ? Loc.F("stress.hours", (int)Duration.TotalHours) : Loc.F("stress.minutes", (int)Duration.TotalMinutes);
-    public (string Kind, string Key) Evaluate(StressStopReason cpu, long cpuErrors, GpuStressStop gpu, long gpuErrors)
+    public (string Kind, string Key) Evaluate(StressStopReason cpu, long cpuErrors, GpuStressStop gpu, long gpuErrors, long gpuUnproved = 0)
     {
         bool host = Cpu || Memory;
         if (Gpu && gpu == GpuStressStop.DeviceLost) return ("bad", "driver");
         if (host && cpuErrors > 0) return ("bad", "cpuErrors");
+        if (Gpu && gpu == GpuStressStop.WrongMath) return ("bad", "wrongMath");
         if (Gpu && gpuErrors > 0) return ("bad", "gpuErrors");
+        // Only the new comparisons have seen it: a warning, never a pass.
+        if (Gpu && gpuUnproved > 0) return ("warn", "unproved");
         if ((host && cpu == StressStopReason.Temperature) || (Gpu && gpu == GpuStressStop.Temperature)) return ("warn", "hot");
         if ((host && cpu == StressStopReason.SensorLost) || (Gpu && gpu == GpuStressStop.SensorLost)) return ("warn", "sensor");
         if (host && cpu == StressStopReason.OutOfMemory) return ("warn", "memory");
@@ -304,7 +307,7 @@ public sealed partial class StressViewModel
         Show(StabilityVerdict.Of(new(p, _runClock.Elapsed)
         {
             Cpu = _lastCpuReason, CpuErrors = p.Cpu || p.Memory ? _lastCpuErrors : 0, MemoryErrors = _lastMemoryErrors, FailedCores = _lastFailedCores, Cores = _lastCores, Share = _lastShare, Memory = _lastMemory, CpuTemperature = _lastTemperatureSeen,
-            Gpu = p.Gpu ? Gpu.LastReason : GpuStressStop.None, GpuErrors = p.Gpu ? Gpu.LastErrors : 0, Vram = Gpu.LastVram, GpuTemperature = Gpu.LastTemperatureSeen,
+            Gpu = p.Gpu ? Gpu.LastReason : GpuStressStop.None, GpuErrors = p.Gpu ? Gpu.LastErrors : 0, GpuUnproved = p.Gpu ? Gpu.LastUnproved : 0, Vram = Gpu.LastVram, GpuTemperature = Gpu.LastTemperatureSeen,
             Battery = _startedOnBattery || Volt.Windows.Inventory.InventoryService.OnBattery(),
         }));
     }
