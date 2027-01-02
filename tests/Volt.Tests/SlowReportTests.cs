@@ -166,6 +166,24 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal("disk", SlowReport.Judge(s with { DriveUsers = users, Programs = [P("a.exe", 1)] }).Key); // nobody is large
     }
 
+    [Fact]
+    public void A_drive_that_did_not_tell_in_time_is_no_idle_one()
+    {
+        var s = State(cpu: 98, disk: double.NaN, programs: [P("backup.exe", 90)]);
+        Assert.Equal("cpu", SlowReport.Judge(s).Key);
+        var trouble = new Volt.Desktop.ViewModels.TroubleViewModel(null!);
+        trouble.ShowSlow(s, SlowReport.Judge(s), "");
+        Assert.Contains(trouble.Answer.Figures, f => f.Value == "—" && f.Name == Volt.Desktop.Infrastructure.Loc.T("trouble.fig.drive"));
+        Assert.DoesNotContain(trouble.Answer.Figures, f => f.Value.Contains("NaN"));
+    }
+
+    [Fact]
+    public void The_share_of_the_processor_is_what_was_not_idle()
+    {
+        Assert.Equal((75d, 5d), BusyWatch.Share((100, 1000, 10), (350, 2000, 60)));
+        Assert.Equal((0d, 0d), BusyWatch.Share((1, 1, 1), (1, 1, 1))); // no time has passed
+    }
+
     /// <summary>"Close cl.exe" cannot be followed: it is gone, and the next one is there.</summary>
     [Fact]
     public void Who_starts_short_programs_is_named_and_not_they()

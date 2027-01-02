@@ -209,7 +209,7 @@ public sealed class TroubleViewModel : ObservableObject
             _ when disk == "by" => [new(Size((long)program!.Moved) + Loc.T("unit.perSecond"), name)],
             _ => [],
         };
-        AnswerFigure[] all = [new(Share(s.Cpu), Loc.T("trouble.fig.cpu"), s.Cpu >= 70), new(Share(s.DiskBusy), Loc.T("trouble.fig.drive"), s.DiskBusy >= 90), new(Size(s.FreeMemory), Loc.T("trouble.fig.free"), v.Key is "memory" or "hoard")];
+        AnswerFigure[] all = [new(Share(s.Cpu), Loc.T("trouble.fig.cpu"), s.Cpu >= 70), new(double.IsNaN(s.DiskBusy) ? "—" : Share(s.DiskBusy), Loc.T("trouble.fig.drive"), s.DiskBusy >= 90), new(Size(s.FreeMemory), Loc.T("trouble.fig.free"), v.Key is "memory" or "hoard")];
 
         // Work of the system itself is mostly that of a driver, and there is a page that names it.
         bool system = v is { Key: "cpu" or "thread", Program.Name: "System" };

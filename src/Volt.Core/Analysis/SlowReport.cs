@@ -16,6 +16,7 @@ public sealed record BusyProgram(string Name, double Cpu, double Cores, long Mem
 
 /// <summary>What the PC did during some seconds.</summary>
 /// <param name="Drivers">Percent of the processor spent in interrupts and what they leave behind.</param>
+/// <param name="DiskBusy">NaN when Windows did not tell in time.</param>
 public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, string Disk, long FreeMemory, long AllMemory, double GHz, double RatedGHz, IReadOnlyList<BusyProgram> Programs)
 {
     /// <summary>Room left on the drive with Windows, when that is too little; 0 otherwise.</summary>
