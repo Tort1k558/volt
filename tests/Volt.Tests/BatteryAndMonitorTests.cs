@@ -29,7 +29,7 @@ public class BatteryAndMonitorTests
         Assert.Equal(wear, double.IsFinite(b.WearPercent) ? (int)Math.Round(b.WearPercent) : null);
         var items = new List<HealthItem>();
         HealthCheck.Battery(items, [b], null);
-        Assert.Equal(wear >= 40, items.Exists(i => i.Rule == "battery.worn"));
+        Assert.Equal(wear >= 40, items.Exists(i => i.Key == "battery.worn"));
         Assert.DoesNotContain("NaN", string.Join(" ", BatterySection.Of([b], null, null).Rows.Select(r => r.Value)));
         Assert.DoesNotContain("4,294", string.Join(" ", BatterySection.Of([b], null, null).Rows.Select(r => r.Value)));
     }
