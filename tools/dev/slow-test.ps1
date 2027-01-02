@@ -5,7 +5,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This makes the PC slow on purpose a
 $work = 'C:\t\volt-slow'; New-Item -ItemType Directory $work -Force | Out-Null; $script:bad = 0
 $packages = (Get-Content "$PSScriptRoot\..\..\Directory.Packages.props") -join "`n"
 function Package($name) { $v = [regex]::Match($packages, "Include=`"$([regex]::Escape($name))`" Version=`"([^`"]+)`"").Groups[1].Value; "<PackageReference Include=`"$name`" Version=`"$v`"/>" }
-"<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup><ItemGroup><Reference Include=`"Volt.Windows`"><HintPath>$Library\Volt.Windows.dll</HintPath></Reference><Reference Include=`"Volt.Core`"><HintPath>$Library\Volt.Core.dll</HintPath></Reference>$(Package 'System.Management')$(Package 'System.Diagnostics.EventLog')$(Package 'Microsoft.Diagnostics.Tracing.TraceEvent')</ItemGroup></Project>" | Set-Content "$work\s.csproj" -Encoding utf8
+"<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks><DefaultItemExcludes>`$(DefaultItemExcludes);service\**;servicebin\**</DefaultItemExcludes></PropertyGroup><ItemGroup><Reference Include=`"Volt.Windows`"><HintPath>$Library\Volt.Windows.dll</HintPath></Reference><Reference Include=`"Volt.Core`"><HintPath>$Library\Volt.Core.dll</HintPath></Reference>$(Package 'System.Management')$(Package 'System.Diagnostics.EventLog')$(Package 'Microsoft.Diagnostics.Tracing.TraceEvent')</ItemGroup></Project>" | Set-Content "$work\s.csproj" -Encoding utf8
 Copy-Item "$PSScriptRoot\slow.cs.txt" "$work\Program.cs"
 $b = dotnet build "$work\s.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -Unique -First 8 | ForEach-Object Line; exit 1 }
 $bin = (Get-ChildItem "$work\bin" -Recurse -Filter s.exe | Select-Object -First 1).DirectoryName
@@ -23,6 +23,21 @@ Start-Sleep 20
 Look 'nothing at all' 'fine'
 
 $e = Named 'hog'; Start-Process $e -ArgumentList 'spin', $cores, 40 -WindowStyle Hidden; Start-Sleep 3; Look 'one program on all processors' 'cpu hog.exe'; End 'hog'
+$e = Named 'swarm'; Start-Process $e -ArgumentList 'spin', ($cores * 4), 40 -WindowStyle Hidden; Start-Sleep 3; Look 'one program with four times as many threads as processors' 'cpu swarm.exe'; End 'swarm'
+$e = Named 'builder'; $piece = Named 'piece'; Start-Process $e -ArgumentList 'launch', $piece, 250, 40, ($cores * 2) -WindowStyle Hidden; Start-Sleep 4; Look 'a program starts one short program after the other' 'short builder.exe'; End 'builder'; End 'piece'
+# A service, which runs under the account of Windows and in no window of anybody.
+New-Item -ItemType Directory "$work\service" -Force | Out-Null; Copy-Item "$PSScriptRoot\slow-service.cs.txt" "$work\service\Program.cs"
+'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><AssemblyName>hogservice</AssemblyName></PropertyGroup></Project>' | Set-Content "$work\service\service.csproj"
+dotnet build "$work\service\service.csproj" -c Release -v q --nologo -o "$work\servicebin" 2>&1 | Select-String ' error ' | Select-Object -First 3 | ForEach-Object Line
+New-Service volthog -BinaryPathName "`"$work\servicebin\hogservice.exe`"" -StartupType Manual | Out-Null; $s = Start-Process sc.exe -ArgumentList 'start', 'volthog' -PassThru -WindowStyle Hidden; Start-Sleep 4
+function Worked { $q = Get-Process hogservice -ErrorAction SilentlyContinue; if ($q) { $q.CPU } else { -1 } }; $w = Worked; Start-Sleep 2; $more = (Worked) - $w; "   the service: $([Math]::Round($w, 1)) s of processor time, $([Math]::Round($more, 1)) s more in two seconds"
+if ($more -gt 1) { Look 'a service takes the processor' 'cpu hogservice.exe' } else { "NOT MADE a service takes the processor: $((sc.exe query volthog) -join ' ') $((Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-1) } -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message -replace '\s+', ' ' }) -join ' / ')" }
+End 'hogservice'; sc.exe delete volthog | Out-Null
+$e = Named 'online'; Start-Process $e -ArgumentList 'wait', 40 -WindowStyle Hidden; Start-Sleep 3; Look 'a program waits for the network' 'fine'; End 'online'
+# Without a driver of our own: as much traffic as this server gives. What is right depends on how much its drivers really need, so it is shown and not judged.
+$load = 1..4 | ForEach-Object { Start-Process cmd.exe "/c for /l %i in (1,1,200) do curl.exe -s -m 60 -o NUL https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-win-x64.zip" -PassThru -WindowStyle Hidden }; Start-Sleep 5
+"shown much network traffic:"; & "$bin\s.exe" look 2>&1 | Select-Object -First 3; $load | ForEach-Object { taskkill.exe /f /t /pid $_.Id 2>$null | Out-Null }; Start-Sleep 3
+
 $e = Named 'single'; Start-Process $e -ArgumentList 'spin', 1, 40 -WindowStyle Hidden; Start-Sleep 3; Look 'one thread at full speed' 'thread single.exe'; End 'single'
 
 # A browser: 60 processes of one name. Together they take about one processor, but none of them hangs.
@@ -43,10 +58,13 @@ $e = Named 'leaky'; Start-Process $e -ArgumentList 'leak', 300, 60000, 150 -Wind
 Look 'a leak fills the memory' 'memory leaky.exe'
 $e = Named 'worker'; Start-Process $e -ArgumentList 'leak', 200, 3000, 60 -WindowStyle Hidden; Start-Sleep 25
 Look 'a leak, and another program needs memory' 'memory leaky.exe'; End 'worker'; End 'leaky'
+Start-Sleep 20; $e = Named 'pager'; Start-Process $e -ArgumentList 'churn', ([int]($all * 1.05)), 90 -WindowStyle Hidden; Start-Sleep 60; Look 'a program needs more memory than there is, all the time' '(memory|paging) pager.exe'; End 'pager'; Start-Sleep 20
 
 # The drive: a program that only reads.
 $file = "$work\big.bin"; $f = [IO.File]::Create($file); $part = New-Object byte[] (4MB); (New-Object Random 1).NextBytes($part); 1..1000 | ForEach-Object { $f.Write($part, 0, $part.Length) }; $f.Close()
 $e = Named 'reader'; Start-Process $e -ArgumentList 'read', $file, 40 -WindowStyle Hidden; Start-Sleep 4; Look 'a program reads all the time' 'disk reader.exe'; End 'reader'
+$small = "$work\small"; New-Item -ItemType Directory $small -Force | Out-Null; $part = New-Object byte[] 8192; foreach ($i in 1..12000) { [IO.File]::WriteAllBytes("$small\$i.dat", $part) }
+$e = Named 'indexer'; Start-Process $e -ArgumentList 'files', $small, 40 -WindowStyle Hidden; Start-Sleep 4; Look 'a program reads many small files' '(disk|cpu) indexer.exe'; End 'indexer'
 
 # What is no program: a limit in the power plan, and a drive without room.
 $plan = (powercfg.exe /getactivescheme) -replace '.*: ([0-9a-f-]{36}).*', '$1'

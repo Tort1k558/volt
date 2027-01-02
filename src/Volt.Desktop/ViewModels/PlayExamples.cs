@@ -15,6 +15,7 @@ internal static class PlayExamples
         yield return ("smooth-cap", Play(25, 60, [], limit: Limiter.Other));
         yield return ("smooth-nolimits", Play(25, 90, [], limit: null));
         yield return ("smooth-elsewhere", Play(25, 64, [], limit: Limiter.GpuElsewhere, users: [new("python.exe", 71, 9100)]));
+        yield return ("smooth-cpuElsewhere", Play(25, 64, [], limit: Limiter.CpuElsewhere));
         yield return ("slow", Play(18, 24, [], limit: Limiter.Cpu));
         yield return ("uneven", Play(18, 140, [], limit: Limiter.Gpu, uneven: true));
         yield return ("short", Play(0.7, 110, [], limit: null));

@@ -88,8 +88,8 @@ internal static class PlayAnswer
             bool slow = s.AverageFps < SlowFps, uneven = !generated && s.Low1Fps < s.AverageFps / 2 && s.P99Ms > 16;
             title = s.DurationSeconds < ShortSeconds ? Loc.F("play.short", length) : slow ? Loc.F("play.slow", N(s.AverageFps)) : uneven ? Loc.F("play.uneven", N(s.Low1Fps)) : Loc.F("play.smooth", length);
             step = s.DurationSeconds < ShortSeconds ? Loc.T("play.short.step")
-                : slow || uneven ? (limit.Length > 0 ? limit : Loc.T("play.faster.unknown")) : why.HasMeasuredLimit && why.LimitKey is ("elsewhere" or "ram" or "vram") ? limit : Loc.T("play.smooth.step") + (limit.Length > 0 ? " " + limit : "");
-            if (why.HasMeasuredLimit && why.LimitKey == "elsewhere") main = ("programs", "trouble.heat.taskmgr");
+                : slow || uneven ? (limit.Length > 0 ? limit : Loc.T("play.faster.unknown")) : why.HasMeasuredLimit && why.LimitKey is ("elsewhere" or "cpuElsewhere" or "ram" or "vram") ? limit : Loc.T("play.smooth.step") + (limit.Length > 0 ? " " + limit : "");
+            if (why.HasMeasuredLimit && why.LimitKey is "elsewhere" or "cpuElsewhere") main = ("programs", "trouble.heat.taskmgr");
         }
         else if (why.Main is { } cause)
         {

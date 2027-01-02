@@ -16,7 +16,12 @@ public static class FrameCap
     public static bool Held(IReadOnlyList<FrameTiming> frames, IReadOnlyList<ActivitySample> activity)
     {
         var threads = activity.Select(a => a.GameThread).Where(double.IsFinite).Order().ToArray();
-        if (threads.Length >= 10 && threads[threads.Length / 2] < BusyThread) return true;
+        return threads.Length >= 10 && threads[threads.Length / 2] < BusyThread || Steady(frames);
+    }
+
+    /// <summary>Whether nearly all frames took the same time, as with V-Sync or a limit.</summary>
+    public static bool Steady(IReadOnlyList<FrameTiming> frames)
+    {
         var times = FrameStats.Ascending(frames, f => f.FrameMs, f => f > 0);
         if (times.Length < 100) return false;
         double median = times[times.Length / 2];

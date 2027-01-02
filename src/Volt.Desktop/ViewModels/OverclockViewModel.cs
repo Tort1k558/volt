@@ -1,3 +1,4 @@
+using Volt.Core.Analysis;
 using Volt.Core.Model;
 using Volt.Desktop.Infrastructure;
 using Volt.Desktop.Services;
@@ -73,7 +74,7 @@ public sealed class OverclockViewModel : PageViewModel
         if (_example || !Main.SensorsReady) return;
         var hub = Services.Hub;
         var live = hub.Live.Snapshot();
-        ShowCards(hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => GpuFacts.Of(d, hub.Metrics, live, Services.Limits.Cards.TryGetValue(d.Key, out double l) ? l : null, _watts.GetValueOrDefault(d.Key))).ToList());
+        ShowCards(hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => GpuFacts.Of(d, hub.Metrics, live, Services.Limits.Cards.TryGetValue(d.Key, out double l) ? l : null, _watts.GetValueOrDefault(d.Key)) with { Course = _courses.GetValueOrDefault(d.Key) }).ToList());
     }
 
     public override void OnTick() => ReadCards();
@@ -85,11 +86,26 @@ public sealed class OverclockViewModel : PageViewModel
         await Services.LimitsAsync();
         ReadCards();
         var awake = Services.Hub.Devices.Where(d => d.Kind == DeviceKind.Gpu && d.Name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (awake.Count == 0 || Cards.Any(c => c.Facts.Asleep)) return;
+        if (awake.Count == 0 || Cards.Any(c => c.Facts.Asleep)) { await LookBackAsync(); return; }
         var told = await Task.Run(() => { try { return NvidiaTelemetry.Read(); } catch (Exception) { return []; } });
         static Dictionary<string, double> By(IEnumerable<DeviceInfo> cards, IEnumerable<(string, uint?)> values) => TemperatureLimits.Match(cards, values.Where(v => v.Item2 > 0).Select(v => (v.Item1, v.Item2!.Value / 1000.0)));
         var (limit, factory) = (By(awake, told.Select(t => (t.Name, t.LimitMilliwatts))), By(awake, told.Select(t => (t.Name, t.DefaultMilliwatts))));
         _watts = awake.ToDictionary(d => d.Key, d => (limit.TryGetValue(d.Key, out double a) ? a : (double?)null, factory.TryGetValue(d.Key, out double b) ? b : (double?)null));
+        await LookBackAsync();
+    }
+
+    private Dictionary<string, GpuCourse?> _courses = [];
+
+    /// <summary>What the cards did in the last half hour, from the recording that runs in the background.</summary>
+    private async Task LookBackAsync()
+    {
+        var watts = _watts;
+        var cards = Services.Hub.Devices.Where(d => d.Kind == DeviceKind.Gpu).Select(d => (d.Key, Heat: Services.Limits.Cards.TryGetValue(d.Key, out double l) ? l : (double?)null)).ToList();
+        _courses = await Task.Run(() =>
+        {
+            try { return Main.Background.Current() is { } data ? cards.ToDictionary(c => c.Key, c => GpuCourse.Of(data, c.Key, c.Heat, watts.GetValueOrDefault(c.Key).Limit)) : []; }
+            catch (Exception) { return []; } // then the highest values have to do
+        });
         ReadCards();
     }
 
@@ -180,7 +196,7 @@ public sealed class OverclockViewModel : PageViewModel
         NoTuning = _gpu is null;
         TakeCurrent();
         GpuStatus = "";
-        ShowCards(kind == "amd" ? [new("AMD Radeon RX 6700 XT") { Temperature = 52, Hottest = 74, Power = 31, MostPower = 186, MostLoad = 99 }]
+        ShowCards(kind == "amd" ? [new("AMD Radeon RX 6700 XT") { Temperature = 52, Hottest = 74, Power = 31, MostPower = 186, MostLoad = 99, Course = new(1500, 200, 0, 0) }]
             : [new("Intel(R) Iris(R) Xe Graphics") { Temperature = 48, Hottest = 61, Power = 4, MostPower = 11, MostLoad = 34 }, new("NVIDIA GeForce RTX 3070") { Temperature = 71, Hottest = 80, Limit = 93, Power = 138, MostPower = 219, PowerLimit = 220, FactoryPower = 220, MostLoad = 99 }]);
         ShowHelp(kind == "amd" ? "AMD Radeon RX 6700 XT" : "NVIDIA GeForce RTX 3070", Cards.Count);
         RaiseAll();
