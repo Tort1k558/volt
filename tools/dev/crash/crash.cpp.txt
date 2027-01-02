@@ -9,7 +9,10 @@
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "delayimp.lib")
 #ifdef PHYSICS
-// A library of the program. Built three times: sound, one that refuses to start, and one for the wrong kind of processor.
+// A library of the program. Built four times: sound, one that refuses to start, an older one, and one for the wrong kind of processor.
+#ifdef OLD
+#define simulate simulate_once // an older library that lacks the function
+#endif
 extern "C" __declspec(dllexport) int simulate(int* world) { return *world = 1; }
 BOOL WINAPI DllMain(HINSTANCE, DWORD why, LPVOID)
 {

@@ -22,6 +22,8 @@ cl /nologo /EHsc /Od /MD /DPHYSICS /LD /Tp crash.cpp /Fe:physics.dll || exit 1
 cl /nologo /EHsc /Od /MD /Tp crash.cpp physics.lib /Fe:needs.exe || exit 1
 cl /nologo /EHsc /Od /MD /Tp crash.cpp physics.lib /Fe:crash.exe /link /DELAYLOAD:physics.dll || exit 1
 mkdir refuses & cl /nologo /EHsc /Od /MD /DPHYSICS /DREFUSES /LD /Tp crash.cpp /Fe:refuses\physics.dll || exit 1
+mkdir old & cl /nologo /EHsc /Od /MD /DPHYSICS /DOLD /LD /Tp crash.cpp /Fe:old\physics.dll || exit 1
+mkdir broken & echo This is no library. > broken\physics.dll
 call "$vs\VC\Auxiliary\Build\vcvarsall.bat" x86 >nul
 mkdir x86 & cl /nologo /EHsc /Od /MD /DPHYSICS /LD /Tp crash.cpp /Fe:x86\physics.dll || exit 1
 "@ | Set-Content build.cmd -Encoding ascii
@@ -53,6 +55,8 @@ Crash 'DelayedGone' 'crash.exe' 'delayed' '' 'not found'
 Crash 'LibraryGone' 'needs.exe' '' '' '(library|DLL).*(not found|missing)|(not found|missing).*(library|DLL)'
 Crash 'LibraryRefuses' 'needs.exe' '' 'refuses\physics.dll' 'librar|DLL'
 Crash 'LibraryWrongBits' 'needs.exe' '' 'x86\physics.dll' 'librar|DLL|32'
+Crash 'LibraryOld' 'needs.exe' '' 'old\physics.dll' 'another version'
+Crash 'LibraryBroken' 'needs.exe' '' 'broken\physics.dll' 'damaged' 'another version'
 Crash 'NetError' 'net' 'error' '' 'InvalidOperationException'
 Crash 'NetFile' 'net' 'file' '' 'missing or damaged'
 Crash 'NetDeep' 'net' 'stack' '' 'round in circles'
