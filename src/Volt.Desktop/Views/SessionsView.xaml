@@ -280,6 +280,7 @@
                                 </StackPanel>
                             </Border>
                             <WrapPanel Margin="0,0,0,8">
+                                <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="{i:T frames.low1.hint}"><Run Text="{i:T frames.low1}"/><Run Text=": "/><Run Text="{Binding FpsLow1, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                                 <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}" ToolTip="{i:T frames.low01.hint}"><Run Text="{i:T frames.low01}"/><Run Text=": "/><Run Text="{Binding FpsLow01, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                                 <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}"><Run Text="{i:T frames.median}"/><Run Text=": "/><Run Text="{Binding FrameMedian, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
                                 <TextBlock Margin="0,0,24,0" Foreground="{DynamicResource MutedTextBrush}"><Run Text="{i:T frames.p99}"/><Run Text=": "/><Run Text="{Binding FrameP99, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/></TextBlock>
