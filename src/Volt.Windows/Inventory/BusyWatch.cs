@@ -200,7 +200,7 @@ public static unsafe class BusyWatch
         {
             if (DiskErrors.Read(30) is not { Count: > 0 } errors || DiskErrors.Seen() is not { Count: > 0 } seen || !int.TryParse(instance.Split(' ')[0], out int number)) return (0, false);
             var disks = DiskErrors.Now(DiskDetails.Read());
-            return disks.Exists(d => d.Number == number) ? DiskErrors.OfDrive(DiskErrors.OfConnected(errors, seen, disks), number, disks.Find(d => d.Number == number).Model) : (0, false);
+            return disks.Exists(d => d.Number == number) && disks.Find(d => d.Number == number) is var own ? DiskErrors.OfDrive(DiskErrors.OfConnected(errors, seen, disks), number, own.Model, own.Size) : (0, false);
         }
         catch (Exception) { return (0, false); }
     }

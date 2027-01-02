@@ -71,9 +71,10 @@ public static class TweakNotes
         foreach (var p in t.Parts)
         {
             if (t.Parts.Count > 1 && p.Read() != TweakState.NotApplied) continue;
+            bool first = journal.Find(p.Id) is null;
             journal.Record(p.Id, p.Capture());
             try { p.Apply(); }
-            catch (TamperProtectionException) { journal.Remove(p.Id); throw; } // nothing was changed
+            catch (TamperProtectionException) { if (first) journal.Remove(p.Id); throw; } // nothing was changed now, but an earlier note is still the way back
         }
     }
 

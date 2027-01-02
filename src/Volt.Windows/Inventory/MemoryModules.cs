@@ -68,10 +68,10 @@ public static class MemoryModules
     {
         string p = part.Trim().ToUpperInvariant();
         Match m;
-        // Crucial: CT8G4DFRA266, CT16G4DFD832A, CT16G4DFRA32A, CT32G5C... (DDR5: CT16G48C40U5 = 4800)
+        // Crucial: CT8G4DFRA266, CT16G4DFD832A, CT16G4DFRA32A (DDR5: CT16G48C40U5 = 4800)
         if ((m = Regex.Match(p, @"^CT\d+G4[A-Z]+?(\d{2,3})")).Success) return (Three(m.Groups[1].Value), "crucial");
-        if ((m = Regex.Match(p, @"^CT\d+G5\d?C?(\d{2})")).Success && int.TryParse(m.Groups[1].Value, out int c5)) return (c5 * 100, "crucial-ddr5");
-        if ((m = Regex.Match(p, @"^CT\d+G48C(\d{2})")).Success) return (4800, "crucial-ddr5");
+        // The number behind the C is the latency: CT16G56C46U5 is made for 5600.
+        if ((m = Regex.Match(p, @"^CT\d+G(48|52|56|60|64)C\d{2}")).Success) return (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 100, "crucial-ddr5");
         // Micron: MTA8ATF1G64AZ-2G6E1, -3G2, -2G4
         if ((m = Regex.Match(p, @"^MTA.*-(\d)G(\d)")).Success) return (MicronSpeed(m.Groups[1].Value + m.Groups[2].Value), "micron");
         // Samsung: M378A1K43DB2-CVF (2933), -CTD (2666), -CWE (3200), -CRC (2400), M323R... DDR5 -CQK (4800), -CRC
