@@ -65,6 +65,13 @@ public static class CrashAnalyzer
         catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>Ends with an error when this log cannot be read. All readers of crashes answer "none" then, which is no answer for a check.</summary>
+    public static void MustRead(string log)
+    {
+        using var reader = new EventLogReader(new EventLogQuery(log, PathType.LogName));
+        using var e = reader.ReadEvent();
+    }
+
     public static bool HasDumps()
     {
         try { return Directory.Exists(MinidumpFolder) && Directory.EnumerateFiles(MinidumpFolder, "*.dmp").Any(); }

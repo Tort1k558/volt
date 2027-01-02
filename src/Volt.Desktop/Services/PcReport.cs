@@ -56,6 +56,8 @@ public static class PcReport
         // The heat of processor and graphics card is told below with its course over the last minutes, and not a second time as a finding.
         List<HealthItem> more = main.SensorsReady ? services.Findings.HotDrives() : [];
         HealthItem[] unread = services.KernelDriverAvailable ? [] : [new("temperature", AppServices.Arm ? "temp.arm" : "temp.unavailable", HealthLevel.NotChecked)];
+        // As on Home: temperatures nobody could look at yet are not good ones.
+        if (!main.SensorsReady) more.Add(new("temperature", "failed", HealthLevel.NotChecked, HealthCheck.Named("heat")));
         var items = await Task.Run(() => HealthCheck.Run(snapshot, extra: unread.Concat(more)));
         var rows = items.Select(i => new HealthRow(i)).ToList();
 
@@ -79,8 +81,7 @@ public static class PcReport
         content.Pc.Add(new(Loc.T("report.pc.heat"), double.IsNaN(heat.Cpu) && double.IsNaN(heat.Gpu) ? Loc.T(AppServices.AccessKey("trouble.heat.partly.cpu", AppServices.Arm)) : TroubleViewModel.Measured(heat), []));
         int stops = await Task.Run(() => StopHistory.Read().Stops.Count(s => s.Kind != "wake"));
         var from = list.Count + stops == 0 ? await Task.Run(CrashAnalyzer.LogBegins) : null;
-        content.Pc.Add(new(Loc.T("nav.crashes"), list.Count + stops > 0 ? Loc.F("report.pc.crashes", list.Count, stops)
-            : from is { } since && since > DateTime.UtcNow.AddDays(-360) ? Loc.F("report.pc.noCrashes", since.ToLocalTime().ToString("d", culture)) : Loc.T("crash.none"), []));
+        content.Pc.Add(new(Loc.T("nav.crashes"), CrashLine(list.Count, stops, from), []));
 
         content.Lately.AddRange(Recent(configuration.FirstOrDefault(s => s.Key == "history"), DateTime.Now));
 
@@ -163,6 +164,11 @@ public static class PcReport
         // The name of a recording is what the user has typed; the program tells enough.
         string Game(long id) => services.Database.FramesApp(id) is { Length: > 0 } app ? app : "—";
     }
+
+    /// <param name="from">Where the log of Windows begins; null when it cannot be read, and then nobody knows.</param>
+    internal static string CrashLine(int blueScreens, int stops, DateTime? from) => blueScreens + stops > 0 ? Loc.F("report.pc.crashes", blueScreens, stops)
+        : from is not { } since ? Loc.T("crash.a.unread")
+        : since > DateTime.UtcNow.AddDays(-360) ? Loc.F("report.pc.noCrashes", since.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture)) : Loc.T("crash.none");
 
     /// <summary>One line for each part, with what a helper would ask for next: the BIOS of the board, the driver of the card.</summary>
     internal static IEnumerable<ReportContent.Part> Parts(InfoSection? summary, List<HealthItem> findings, ConfigSnapshot snapshot)
