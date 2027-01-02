@@ -243,7 +243,7 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
             var mine = w.Programs.First(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase));
             output.WriteLine($"SLOW cpu {s.Cpu:0}, drivers {s.Drivers:0.0}, disk {s.Disk} {s.DiskBusy:0}, free {s.FreeMemory >> 20} MB of {s.AllMemory >> 20}, {s.GHz:0.00} of {s.RatedGHz:0.00} GHz; the program {mine.Cpu:0.0} %, {mine.Cores:0.00} cores, really {real:0.00}, {mine.Memory >> 20} MB; {SlowReport.Judge(s).Key}");
             Assert.InRange(mine.Cores, real * 0.6, real * 1.5 + 0.1);
-            Assert.True(mine.Cores > 0.05, $"{mine.Cores}");
+            Assert.True(real > 0 && mine.Cores > 0, $"{mine.Cores} of {real}"); // on a full server it may really get no more than 0.03 of a core
             Assert.True(mine.Memory > 5 << 20);
             Assert.InRange(s.Cpu, 1, 100);
         }
