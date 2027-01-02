@@ -24,6 +24,7 @@ internal static class PlayExamples
 
         // ---- one program, driver or part of Windows, traced by the black box
         yield return ("culprit-program", Play(14, 97, Same(StutterCause.Game, 7), freezes: Traced("other", "example-backup.exe", 6, 1)));
+        yield return ("culprit-part", Play(30, 97, [.. Same(StutterCause.Loading, 37), .. Same(StutterCause.Wait, 20)], freezes: Traced("other", "example-backup.exe", 6, 2)));
         yield return ("culprit-disk", Play(14, 97, Same(StutterCause.Loading, 9), freezes: Traced("diskBusy", "example-cloud.exe", 5, 2)));
         yield return ("culprit-driver", Play(14, 97, Same(StutterCause.Game, 9), freezes: Traced("driver", "example.sys", 4, 1)));
         foreach (string part in new[] { "MsMpEng.exe", "System", "dwm.exe", "SearchIndexer.exe", "TiWorker.exe", "vmmemWSL" })

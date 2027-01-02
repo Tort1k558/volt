@@ -73,7 +73,10 @@ internal static class PlayAnswer
         }
         else if (why.CulpritOf is { } culprit)
         {
-            title = Loc.F("play.culprit", manner, FreezeReport.Friendly(culprit.Culprit), why.TracedCount, why.Examined);
+            // The black box takes apart a few stutters. What it has found for these need not hold for all the others.
+            bool most = why.Examined * 2 >= total;
+            title = Loc.F(most ? "play.culprit" : "play.culprit.likely", manner, FreezeReport.Friendly(culprit.Culprit), why.TracedCount, why.Examined, total);
+            if (!most && why.Main is { } rest) more.Add(Loc.F("play.rest", Loc.T("stut.cause." + rest.Cause), rest.Count, total));
             (step, main) = ForCulprit(culprit);
             more.Add(why.Proof);
             more.Add(FreezeReport.AdviceFor(culprit));

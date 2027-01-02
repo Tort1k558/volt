@@ -62,6 +62,9 @@ public class PlayAnswerTests
         foreach (var cause in Enum.GetValues<StutterCause>().Where(c => c != StutterCause.Unknown))
             Assert.True(all["cause-" + cause].Title.Contains(likely) == cause is not (StutterCause.Gpu or StutterCause.Wait or StutterCause.Driver), $"{cause}: {all["cause-" + cause].Title}");
         Assert.DoesNotContain(likely, all["cause-game-nodriver"].Title); // followed, and no driver was there
+        // Eight of 57 examined: what was found for them is no proof for the rest.
+        Assert.Contains(l == "ru" ? "Вероятный" : "Most likely", all["culprit-part"].Title);
+        Assert.DoesNotContain(l == "ru" ? "Вероятный" : "Most likely", all["culprit-program"].Title);
         foreach (string name in all.Keys.Where(n => n.StartsWith("culprit-", StringComparison.Ordinal))) Assert.Matches(@"\d.+\d", all[name].Title); // so many of so many, never just a name
         Assert.NotEmpty(all["old"].Caution);
         Assert.Empty(all["unseen"].Caution);
@@ -92,7 +95,7 @@ public class PlayAnswerTests
             if (name is "culprit-program" or "culprit-disk" or "cause-background-named" or "cause-paging-named") Assert.Equal("programs", main);
             if (name is "culprit-MsMpEng" or "cause-background-windows") Assert.Equal("defender", main);
             if (name is "culprit-System" or "culprit-driver" or "cause-Driver") Assert.Equal("drivers", main);
-            if (name.StartsWith("culprit-", StringComparison.Ordinal) && name is not ("culprit-program" or "culprit-disk")) Assert.NotEqual("programs", main);
+            if (name.StartsWith("culprit-", StringComparison.Ordinal) && name is not ("culprit-program" or "culprit-disk" or "culprit-part")) Assert.NotEqual("programs", main);
             if (name == "card") Assert.Equal("graphics", main);
             if (name == "noframes-admin") Assert.Equal("admin", main);
         }

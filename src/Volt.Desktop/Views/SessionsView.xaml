@@ -116,10 +116,10 @@
                         <Button Content="{i:T common.save}" Command="{Binding SaveMetaCommand}" Margin="0,0,6,4" Visibility="{Binding Edited, Converter={StaticResource Visible}}"/>
                         <Button Content="{i:T games.compare}" Command="{Binding ComparePreviousCommand}" Margin="0,0,6,4" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
                         <Button Content="{i:T picture.copy}" Command="{Binding CopyPictureCommand}" ToolTip="{i:T picture.hint}" Margin="0,0,6,4" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
-                        <Button Content="{i:T games.history}" Command="{Binding GameHistoryCommand}" Margin="0,0,6,4" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
                         <Button Content="&#xE712;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Click="OnMore" Padding="10,6" Margin="0,0,0,4" ToolTip="{i:T sessions.more}" AutomationProperties.Name="{i:T sessions.more}">
                             <Button.ContextMenu>
                                 <ContextMenu>
+                                    <MenuItem Header="{i:T games.history}" Command="{Binding GameHistoryCommand}" Visibility="{Binding HasFrames, Converter={StaticResource Visible}}"/>
                                     <MenuItem Header="{i:T sessions.exportHtml}" Command="{Binding ExportHtmlCommand}"/>
                                     <MenuItem Header="{i:T sessions.exportJson}" Command="{Binding ExportJsonCommand}"/>
                                     <MenuItem Header="{i:T sessions.exportCsv}" Command="{Binding ExportCsvCommand}"/>

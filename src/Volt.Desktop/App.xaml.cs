@@ -443,6 +443,10 @@ if (!reportOnly)
                         if (p == "sessions" && e.Args.Contains("--snapshot-delete"))
                         {
                             await Task.Delay(3000);
+                            // With two recordings there is no filter, unless one is set: its box belongs to what is checked.
+                            _main.Sessions.OnlyWithEvents = true;
+                            if (_main.Sessions.Selected is { } shown) _main.Sessions.SelectSession(shown.Id);
+                            await Task.Delay(2000);
                             var recordings = Parts<System.Windows.Controls.ListBox>(window).First(x => x.Name == "List");
                             var boxes = Parts<System.Windows.Controls.TextBox>(window).Where(x => x.IsVisible).ToList();
                             int asked = 0;
