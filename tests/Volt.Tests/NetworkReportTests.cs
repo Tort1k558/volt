@@ -39,7 +39,7 @@ public class NetworkReportTests
         Assert.Equal("noInternet", Key(Fine with { Outside = Silent, NameMs = double.NaN }));
         Assert.Equal("noRouter", Key(Fine with { Router = Silent, Outside = Silent, NameMs = double.NaN }));
         Assert.Equal("unknown", Key(Fine with { Outside = Silent })); // pings are swallowed, but names are answered
-        Assert.Equal("noInternet", Key(Fine with { Outside = Silent, Tunnel = "VPN", NameMs = 1 })); // the tunnel itself answers names
+        Assert.Equal("tunnelBlocks", Key(Fine with { Outside = Silent, Tunnel = "VPN", NameMs = 1 })); // the tunnel itself answers names, and may be what blocks everything beside it
     }
 
     [Fact]
