@@ -3,6 +3,13 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Cleanup could delete the wrong file.** An old temporary file whose name ends in a dot or a space ("report.") led to the deletion of the one beside it ("report"). This concerned all versions before; names are taken literally now. Moving a folder with such names is refused.
+- Cleanup: the Recycle Bin always looked empty. It is counted again, and sizes are what really becomes free.
+- Folder map: folders whose names end in a dot or a space are measured rightly.
+
 ## [1.0.0-beta.36] — 2027-01-02
 
 ### Added
