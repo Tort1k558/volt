@@ -1,18 +1,15 @@
 # Does Volt name the right suspect after a crash? Programs crash in known ways, Windows writes down what it always writes down, and the
-# words of Volt are compared with the truth. Blue screens are made up from the codes and parameters Microsoft documents and are marked so;
-# real ones come from crash-vm.sh.
+# words of Volt are compared with the truth. Blue screens are made up from the codes and parameters Microsoft documents and are marked so:
+# none of them is real.
 # Makes programs crash and uses up the memory of the PC for a minute, so it runs on the servers of GitHub only. About five minutes.
 # RIGHT, WRONG, or SILENT: Volt says nothing although something has happened.
-# -Report: only build the program that asks Volt, into this folder, for the virtual machine.
-param([string]$Report = '')
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This makes programs crash on purpose and runs on the servers of GitHub only.' }
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path; $work = 'C:\t\volt-crash'; New-Item -ItemType Directory "$work\report", "$work\net", "$work\bin" -Force | Out-Null
 Copy-Item "$PSScriptRoot\crash\report.cs.txt" "$work\report\Program.cs"; Copy-Item "$PSScriptRoot\crash\net.cs.txt" "$work\net\Program.cs"; Copy-Item "$PSScriptRoot\crash\crash.cpp.txt" "$work\bin\crash.cpp"
 "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><UseWPF>true</UseWPF><RuntimeIdentifier>win-x64</RuntimeIdentifier><SelfContained>true</SelfContained><ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained></PropertyGroup><ItemGroup><ProjectReference Include=`"$repo\src\Volt.Desktop\Volt.Desktop.csproj`"/></ItemGroup></Project>" | Set-Content "$work\report\report.csproj" -Encoding utf8
 function Check($out) { if ($LASTEXITCODE) { $out | Select-String ' error ' | Select-Object -Unique -First 10 | ForEach-Object Line; exit 1 } }
-$say = if ($Report) { $Report } else { "$work\say" }
+$say = "$work\say"
 Check (dotnet publish "$work\report\report.csproj" -c Release -o $say -v q --nologo 2>&1)
-if ($Report) { exit 0 }
 
 '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>' | Set-Content "$work\net\net.csproj" -Encoding utf8
 Check (dotnet build "$work\net\net.csproj" -c Release -o "$work\netout" -v q --nologo 2>&1)

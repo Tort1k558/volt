@@ -1,7 +1,6 @@
 // What Volt says about crashes whose cause is known. Used by crash-truth.ps1.
 //   report programs <file: name;what has to be in the answer;what must not, one line each>    asks Windows for what has really happened
 //   report screens                                                                       stop codes as Microsoft documents them
-//   report pc                                                                            everything Volt says about the PC it runs on
 using System.Diagnostics.Eventing.Reader; using System.IO; using System.Reflection; using System.Text.RegularExpressions;
 using Volt.Desktop.Infrastructure; using Volt.Desktop.ViewModels; using Volt.Windows.Crashes; using Volt.Windows.Inventory;
 Loc.Instance.SetLanguage("en");
@@ -91,12 +90,4 @@ if (args[0] == "screens")
     Stop("Kernel-Power 41 twice with the button held", "not known.*Freezes", "power supply", S(1, "button"), S(4, "button"));
 }
 
-if (args[0] == "pc")
-{
-    foreach (var c in CrashAnalyzer.Read(30)) Console.WriteLine($"   SCREEN {c.TimeUtc:u} {c.Code} {CrashAnalyzer.Name(c.BugCheck)} ({string.Join(", ", c.Parameters.Select(p => $"0x{p:X}"))}) from {c.Source}, driver {c.ProbableDriver ?? "-"}, stack [{string.Join(", ", c.StackDrivers)}], hardware {(c.Hardware is { } h ? h.Kind.Length > 0 ? h.Kind : "not named" : "-")} | {(CrashAnalyzer.HintKey(c) is { } key ? Loc.T(key) : "no hint")}");
-    var history = StopHistory.Read(30);
-    foreach (var s in history.Stops) Console.WriteLine($"   STOP {s.TimeUtc:u} {s.Kind} {s.Clue} dark {s.Dark?.TotalSeconds:0} s");
-    Console.WriteLine($"   PLAN {Said(CrashInvestigator.Build(CrashAnalyzer.Read(30), new CrashFacts { Dumps = CrashInvestigator.DumpCount() }))}");
-    Console.WriteLine($"   PLAN {Said(StopPlan.Build(history.Stops, [], 0, DateTime.UtcNow))}");
-}
 Console.WriteLine($"{wrong} wrong");
