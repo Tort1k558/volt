@@ -7,7 +7,7 @@ Start on Home: **"What happened?"** leads from the problem to the right page. Vo
 ## 1. A game is slow or stutters
 
 1. Leave Volt open or in the tray and simply play for 10–15 minutes. It notices the game and records it by itself. If it does not: start the game, return with Alt+Tab and choose it under **Games → Game not noticed?**. There, or with "…" at a recording, you also say what is no game.
-2. Open **Games**. The **Summary** begins with the answer: average FPS, 1 % low, how many stutters there were and why. Stutters that could be examined are named together with their culprit.
+2. Open **Games**. The **Summary** says in one sentence whether it was smooth and what got in the way, and what to do about it. **In detail** shows every cause, the worst moments and what limited the frame rate.
 3. **Game history…** tells whether the game has become lastingly better or worse, and what changed on the PC at that time. It needs at least 7 recordings longer than 3 minutes; bad news also appears on Home.
 4. Before playing, close what calculates on the graphics card: AI programs, video exports. If such a program holds much video memory, Volt says so when the game starts.
 
