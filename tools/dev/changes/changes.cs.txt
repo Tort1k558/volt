@@ -43,7 +43,7 @@ try
         }
         case "hibernation":
         {
-            var t = new HibernationTweak();
+            var t = new HibernationTweak { Id = "t", Category = "t" };
             Say($"possible {HibernationTweak.Supported()}, on {HibernationTweak.Enabled()}, file {HibernationTweak.HiberfilBytes() >> 20} MB");
             if (!HibernationTweak.Supported()) break;
             if (!HibernationTweak.Enabled()) Shell.Run("powercfg.exe", "/hibernate on");
