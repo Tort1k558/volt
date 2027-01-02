@@ -163,7 +163,7 @@ public class HardwareErrorTests
 
     // ---- stop codes without a word of explanation until now ----
     [Theory]
-    [InlineData(0x19u, "memory")]
+    [InlineData(0x19u, "driver")]
     [InlineData(0x1C7u, "memory")]
     [InlineData(0x01u, "driver")]
     [InlineData(0x18u, "driver")]

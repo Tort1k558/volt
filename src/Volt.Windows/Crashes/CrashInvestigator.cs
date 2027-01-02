@@ -58,7 +58,9 @@ public static class CrashInvestigator
     /// <summary>Windows found its own lists and blocks overwritten. Microsoft names drivers as the usual cause, faulty memory comes second.</summary>
     private static readonly HashSet<uint> Overwritten = [0x19, 0xC5, 0x139, 0x13A];
     /// <summary>The entry of a page table with exactly one wrong bit: a program or driver writes whole numbers, a faulty module loses bits.</summary>
-    private static bool OneBit(CrashInfo c) => c.BugCheck == 0x1A && c.Parameters is [0x41792, _, var low, var high, ..] && System.Numerics.BitOperations.PopCount(low) + System.Numerics.BitOperations.PopCount(high) == 1;
+    private static bool OneBit(CrashInfo c) => c.BugCheck == 0x1A && (c.Parameters is [0x41792, _, var low, var high, ..] && System.Numerics.BitOperations.PopCount(low) + System.Numerics.BitOperations.PopCount(high) == 1
+        // Microsoft: "probably a hardware error, especially if parameters 3 and 4 differ by only one bit".
+        || c.Parameters is [0x403, _, var one, var other, ..] && System.Numerics.BitOperations.PopCount(one ^ other) == 1);
     private static readonly HashSet<uint> DriverFaults = [0x01, 0x0A, 0x18, 0x1E, 0x44, 0xBE, 0xC1, 0xCE, 0xDE, 0xFC, 0x3B, 0x3D, 0x7E, 0x7F, 0xC2, 0xC4, 0xC9, 0xD1, 0x10D, 0x133, 0x1A8];
     /// <summary>The hardware itself reported the error, or a processor stopped; what ran at that moment is a bystander.</summary>
     private static readonly HashSet<uint> Hardware = [0x124, 0x101, 0x9C, 0x80];
@@ -120,7 +122,7 @@ public static class CrashInvestigator
             var faults = crashes.Where(c => (DriverFaults.Contains(c.BugCheck) || c.BugCheck == 0x50) && c.ProbableDriver is null).ToList();
             var overwritten = crashes.Where(c => Overwritten.Contains(c.BugCheck) && c.ProbableDriver is null && !CrashAnalyzer.FromMonitorQuery(c)).ToList();
             var sameSpot = faults.Select(FaultAddress).Where(a => a != 0).GroupBy(a => a & 0xFFF).Where(g => g.Count() > 1).MaxBy(g => g.Count());
-            int score = namedCrashes * (scattered ? 1 : 4) + faults.Count + overwritten.Sum(c => c.BugCheck is 0xC5 or 0x139 ? 2 : 1) + (sameSpot is null ? 0 : 2);
+            int score = namedCrashes * (scattered ? 1 : 4) + faults.Count + overwritten.Count * 2 + (sameSpot is null ? 0 : 2);
             var evidence = named.Take(3).Select(g => new CrashEvidence("named", g.Key, g.Count())).ToList();
             if (faults.Count > 0) evidence.Add(new("faults", faults.Count));
             if (overwritten.Count > 0) evidence.Add(new("overwritten", overwritten.Count));
@@ -197,7 +199,8 @@ public static class CrashInvestigator
         }
         {
             // What nobody has reported by name starts with the processor too, but that is said.
-            int hardware = crashes.Count(c => Hardware.Contains(c.BugCheck) && c.Hardware is null or { Kind: "cpu" }), nameless = Reported(""), inside = Reported("cache", "core"), way = Reported("bus");
+            // An NMI (0x80) may come from any part; Microsoft calls its cause difficult to determine.
+            int hardware = crashes.Count(c => Hardware.Contains(c.BugCheck) && c.BugCheck != 0x80 && c.Hardware is null or { Kind: "cpu" }), nameless = Reported("") + Count(0x80), inside = Reported("cache", "core"), way = Reported("bus");
             var evidence = new List<CrashEvidence>();
             if (inside > 0) evidence.Add(new("cpuInside", inside));
             if (way > 0) evidence.Add(new("cpuBus", way));
@@ -218,7 +221,8 @@ public static class CrashInvestigator
             Add("usb", usb * 4, [new("usb", usb)], [new("usb.unplug", "", true), new("power.drivers", "nav.drivers", true)]);
             Add("windows", system * 4, [new("windows", system)], [new("win.repair", "", true)]);
         }
-        return suspects.OrderByDescending(s => s.Score).Select(s => s.Id == "gpu" && facts.GraphicsHangs.Count > 0 ? s with { TimesUtc = [.. crashes.Select(c => c.TimeUtc), .. facts.GraphicsHangs] } : s).ToList();
+        // A driver that a dump has named stood behind memory that no crash had accused, because the modules are of two kinds.
+        return suspects.OrderBy(s => s.Weak || s.Id == "process").ThenByDescending(s => s.Score).Select(s => s.Id == "gpu" && facts.GraphicsHangs.Count > 0 ? s with { TimesUtc = [.. crashes.Select(c => c.TimeUtc), .. facts.GraphicsHangs] } : s).ToList();
     }
 
     /// <summary>

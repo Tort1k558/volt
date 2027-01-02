@@ -15,6 +15,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Answers on Home: a dead VPN or a company proxy is not blamed on the router, and nobody is told to close parts of Windows because of heat.
+- Crashes: a driver named by Windows always stands before vague suspects, and every step into the BIOS reminds of the BitLocker key.
 
 ## [1.0.0-beta.35] — 2027-01-02
 

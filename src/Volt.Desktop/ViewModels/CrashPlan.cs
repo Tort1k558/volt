@@ -12,6 +12,8 @@ namespace Volt.Desktop.ViewModels;
 internal static class BiosNote
 {
     public static string Text => DriveEncryption.AsksForKey ? " " + Loc.T("bios.bitlocker") : "";
+    /// <summary>Every step that sends people into the BIOS or renews it.</summary>
+    internal static readonly HashSet<string> Steps = ["mem.rated", "mem.defaults", "cpu.defaults", "disk.mode", "pcie.speed", "pcie.driver", "stop.defaults", "stop.drivers"];
 }
 
 /// <summary>One step of the plan with the user's mark and, for changes, what happened to the crashes since.</summary>
@@ -20,7 +22,7 @@ public sealed class CrashStepRow(int number, CrashStep step, DateTime? doneUtc, 
     public int Number => number;
     public CrashStep Step => step;
     public string Title => Loc.T($"inv.step.{step.Id}");
-    public string Why => Loc.T($"inv.step.{step.Id}.why") + (step.Id is "mem.rated" or "mem.defaults" or "cpu.defaults" ? BiosNote.Text : "");
+    public string Why => Loc.T($"inv.step.{step.Id}.why") + (BiosNote.Steps.Contains(step.Id) ? BiosNote.Text : "");
     public bool Done
     {
         get => doneUtc is not null;

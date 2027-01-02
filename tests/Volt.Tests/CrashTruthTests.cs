@@ -27,7 +27,7 @@ public class CrashTruthTests
     {
         const string text = "Description: A .NET application failed.\nApplication: NoRuntime.exe\nPath: C:\\Program Files\\Trial\\NoRuntime.exe\nMessage: You must install or update .NET to run this application.\n\nApp: C:\\Program Files\\Trial\\NoRuntime.exe\nArchitecture: x64\nFramework: 'Microsoft.WindowsDesktop.App', version '8.0.0' (x64)\n.NET location: C:\\Program Files\\dotnet\\";
         var c = AppCrashes.NoRuntime(text, Day)!;
-        Assert.Equal(("NoRuntime.exe", ".NET Desktop Runtime 8.0", "start.net"), (c.App, c.Needs, AppCrashes.KindOf(c)));
+        Assert.Equal(("NoRuntime.exe", ".NET Desktop Runtime 8.0 (x64)", "start.net"), (c.App, c.Needs, AppCrashes.KindOf(c)));
         Assert.Null(AppCrashes.NoRuntime("Application: a.exe\nsomething else", Day));
         var g = Assert.Single(AppCrashes.Group([c, c]));
         Assert.Contains(".NET Desktop Runtime 8.0", CrashesViewModel.MeaningOf(g));
