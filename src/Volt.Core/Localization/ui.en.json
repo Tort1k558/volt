@@ -585,7 +585,7 @@
   "clean.clean": "Clean selected",
   "clean.analyzing": "Analysing…",
   "clean.cleaning": "Cleaning…",
-  "clean.done": "Freed {0}: {1} files deleted, {2} in use were skipped.",
+  "clean.done": "Freed {0}: {1} files deleted, {2} in use or protected were left out.",
   "clean.failed": "Cleanup failed: {0}",
   "clean.files": "{0} files",
   "clean.confirm": "Delete these files?\n\n{0}\n\nFiles in use are skipped.",
@@ -2432,7 +2432,7 @@
   "alert.diskError.hard.unknown": "A drive reported a hardware error. Back up what matters; \"All checks\" as administrator names the drive.",
   "alert.diskError": "{0}: Windows could not read or write at once. If this repeats, check the cable and the drive.",
   "clean.progress": "{0} of {1} files",
-  "clean.stopped": "Stopped. Freed {0}: {1} files deleted, {2} in use left out. The rest is untouched.",
+  "clean.stopped": "Stopped. Freed {0}: {1} files deleted, {2} in use or protected left out. The rest is untouched.",
   "account.stranger": "Volt runs as \"{0}\", not as you: Windows settings, startup programs, cleanup and recordings here are not yours. To see your own, open Volt without administrator rights.",
   "crash.noLog": "The event log of Windows cannot be read: its service is switched off, or access is denied. So nothing can be said here about blue screens, sudden ends and program crashes.",
   "db.noWrite": "Volt cannot write to its folder {0}, so recordings and history are not available and nothing is saved. Check the rights to this folder, or move Volt to another place and start it again; nothing has been lost.",
@@ -3902,5 +3902,6 @@
   "health.disk.logged.alike.title.noname": "One of several equal drives: Windows logged hardware errors",
   "health.disk.retried.alike.title.noname": "One of several equal drives does not always answer: Windows had to ask again {1} times",
   "health.gpudriver.none.detail.noname": "Windows uses a driver of its own, which only shows a picture. Games and video run on the processor and stutter.",
-  "health.readonly.none.title.noname": "The drive is not write-protected"
+  "health.readonly.none.title.noname": "The drive is not write-protected",
+  "space.error.names": "The name of a file or folder in it ends with a dot or a space. Programs confuse it with another one, so nothing was moved:"
 }

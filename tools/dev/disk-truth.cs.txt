@@ -39,7 +39,7 @@ void Write(string path, byte[] data) { Directory.CreateDirectory(Path.GetDirecto
 if (args[1] == "cases")
 {
     // make: fills the temporary folder (first) and, if it likes, a place beside it (second); returns what has to be there afterwards.
-    void Case(string name, Func<string, string, IEnumerable<string>> make, Func<IDisposable?>? during = null, Func<string, IEnumerable<string>>? fresh = null)
+    void Case(string name, Func<string, string, IEnumerable<string>> make, Func<IDisposable?>? during = null, Func<string, IEnumerable<string>>? fresh = null, bool packed = false)
     {
         string home = root + name, temp = home + @"\Temp", beside = home + @"\mine"; Directory.CreateDirectory(temp); Directory.CreateDirectory(beside);
         var keep = make(temp, beside).ToList(); Age(temp);
@@ -47,8 +47,10 @@ if (args[1] == "cases")
         using var busy = during?.Invoke();
         var category = new CleanCategory("usertemp", [temp], MinAgeHours: 24);
         long before = Settled(); var files = All(root);
+        long byFile = Directory.GetFiles(temp).Sum(f => { uint low = GetCompressedFileSize(f, out uint high); return (long)high << 32 | low; });
+        if (name == "compact-os" && byFile > 40L * MB) { Console.WriteLine("NOT MADE compact-os: Windows did not compress anything on this drive"); return; }
         var promised = SystemCleaner.Analyze([category], true)[0]; var result = SystemCleaner.Clean([category]);
-        long real = before - Settled(); var gone = files.Except(All(root)).ToList();
+        long real = before - Settled(); if (packed) real = byFile; // NTFS gives the room of compressed files back only when the drive is attached anew var gone = files.Except(All(root)).ToList();
         var bad = gone.Where(f => !f.StartsWith(temp + "\\", StringComparison.Ordinal) || keep.Contains(f)).ToList();
         bool Near(long x) => Math.Abs(x - real) <= Math.Max(3 * MB / 2, Math.Abs(real) / 30);
         string verdict = bad.Count > 0 ? "DELETED TOO MUCH" : !Near(result.FreedBytes) ? "WRONG" : !Near(promised.Bytes) ? "PROMISED WRONG" : "RIGHT";
@@ -60,8 +62,8 @@ if (args[1] == "cases")
     Case("linked-outside", (t, m) => { Write(m + @"\movie.bin", Noise(40 * MB)); CreateHardLink(t + @"\again.bin", m + @"\movie.bin", 0); return Nothing(); });
     Case("linked-inside", (t, m) => { Write(t + @"\one.bin", Noise(40 * MB)); CreateHardLink(t + @"\two.bin", t + @"\one.bin", 0); return Nothing(); });
     Case("holes", (t, m) => { string f = t + @"\disk.img"; File.WriteAllBytes(f, []); Tool("fsutil", $"sparse setflag {f}"); using var s = File.OpenWrite(f); s.SetLength(900L * MB); for (int i = 0; i < 10; i++) { s.Position = i * 80L * MB; s.Write(Noise(MB)); } return Nothing(); });
-    Case("compressed", (t, m) => { Tool("compact", $"/c {t}"); for (int i = 0; i < 5; i++) File.WriteAllBytes($@"{t}\{i}.log", Text(12 * MB)); return Nothing(); });
-    Case("compact-os", (t, m) => { for (int i = 0; i < 4; i++) File.WriteAllBytes($@"{t}\{i}.dll", Text(12 * MB)); Tool("compact", $@"/c /exe:lzx {t}\*.dll"); return Nothing(); });
+    Case("compressed", (t, m) => { Tool("compact", $"/c {t}"); for (int i = 0; i < 5; i++) File.WriteAllBytes($@"{t}\{i}.log", Text(12 * MB)); return Nothing(); }, packed: true);
+    Case("compact-os", (t, m) => { for (int i = 0; i < 4; i++) File.WriteAllBytes($@"{t}\{i}.dll", Text(12 * MB)); Tool("compact", $@"/c /exe:lzx {t}\*.dll"); return Nothing(); }, packed: true);
     Case("streams", (t, m) => { for (int i = 0; i < 3; i++) { File.WriteAllText($@"{t}\{i}.txt", "small"); File.WriteAllBytes($@"{t}\{i}.txt:hidden", Noise(10 * MB)); } return Nothing(); });
     Case("links", (t, m) => { Write(m + @"\photo.bin", Noise(6 * MB)); Tool("cmd", $@"/c mklink /J {t}\junction {m}"); File.CreateSymbolicLink(t + @"\link.bin", m + @"\photo.bin"); Write(t + @"\own\a.bin", Noise(4 * MB)); Tool("cmd", $@"/c mklink /J {t}\own\circle {t}"); return Nothing(); });
     // A name that ends in a dot is a different file, and most programs cannot even make one.
@@ -98,8 +100,9 @@ if (args[1] == "cases")
     long Bin() => ((SpaceFinding?)typeof(Volt.Desktop.ViewModels.SpaceViewModel).GetMethod("EasyPart", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [true]))?.Reclaimable ?? 0;
     long binBefore = Bin(); Write(root + "trash.bin", Noise(200 * MB));
     var op = new SHFILEOPSTRUCT { wFunc = 3, pFrom = root + "trash.bin\0\0", fFlags = 0x40 | 0x10 | 0x4 | 0x400 }; int said = SHFileOperation(ref op);
-    long more = Bin() - binBefore; if (more > MB) wrong++;
-    Console.WriteLine($"{(more > MB ? "WRONG" : "RIGHT")} helper: 200 MB in the Recycle Bin of {root} (shell {said}) are offered as {M(more)} MB on the system drive");
+    bool inBin = All(root + "$Recycle.Bin").Any(f => new FileInfo(f).Length == 200L * MB); long more = Bin() - binBefore; if (!inBin) { Console.WriteLine($"NOT MADE helper: the file did not get into the Recycle Bin (shell {said})"); } else {
+    if (more > MB) wrong++;
+    Console.WriteLine($"{(more > MB ? "WRONG" : "RIGHT")} helper: 200 MB in the Recycle Bin of {root} (shell {said}) are offered as {M(more)} MB on the system drive"); }
 }
 
 if (args[1] == "pc")
@@ -124,6 +127,7 @@ if (args[1] == "pc")
 }
 Console.WriteLine($"{wrong} wrong"); return 0;
 [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr p, uint c, uint f, IntPtr t);
+[DllImport("kernel32.dll", EntryPoint = "GetCompressedFileSizeW", CharSet = CharSet.Unicode)] static extern uint GetCompressedFileSize(string f, out uint high);
 [DllImport("kernel32.dll")] static extern bool FlushFileBuffers(Microsoft.Win32.SafeHandles.SafeFileHandle h);
 [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode)] static extern bool CreateHardLink(string n, string e, IntPtr p);
 [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
