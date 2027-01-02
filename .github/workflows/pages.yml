@@ -76,7 +76,7 @@ jobs:
             "FIT found files $size`: $built texts built, $hidden names cut"; if ($built -lt 30 -or $built -gt 300 -or $hidden) { $wrong++; "FIT WRONG: the list of found files at $size" }
           }
           # Filled pages: an empty one says nothing about the room for what it is opened for.
-          foreach ($size in '1280x800', '900x640', '600x700') { foreach ($tab in 0, 1, 2) {
+          foreach ($size in '1280x800', '900x640', '600x700') { foreach ($tab in 0, 1, 2, 3) {
             Remove-Item C:\v\data -Recurse -Force -ErrorAction SilentlyContinue; $o = "C:\shots\games$tab-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=sessions', '--demo', "--snapshot-tab=$tab", '--snapshot-fit', "--size=$size", '--snapshot-wait=5000', '--lang=ru' -PassThru; if (-not $p.WaitForExit(120000)) { $p.Kill() }
             $cut = @(Get-Content "$o\fit.txt" -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match ': clipped: |: cut \d+ to (\d{1,2}|1[0-4]\d): ' }); "FIT games tab $tab $size`: $($cut.Count) cut"; if (-not (Test-Path "$o\fit.txt") -or $cut) { $wrong++; $cut | Select-Object -First 4 | ForEach-Object { "FIT WRONG $_".Substring(0, [Math]::Min(170, "FIT WRONG $_".Length)) } }
           } }
@@ -122,6 +122,11 @@ jobs:
           foreach ($size in '1280x800', '600x700') { foreach ($lang in 'ru', 'en') {
             $o = "C:\shots\answers-$lang-$size"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=overview', '--snapshot-answers', "--size=$size", '--snapshot-wait=2000', "--lang=$lang" -PassThru; if (-not $p.WaitForExit(240000)) { $p.Kill() }
             $all = @(Get-Content "$o\answers.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $cut = @($all | Where-Object { $_ -notmatch '\|$' }); "FIT answers $lang $size`: $($all.Count) drawn, $($cut.Count) cut"; if ($all.Count -lt 120 -or $cut) { $wrong++; $cut | Select-Object -First 8 | ForEach-Object { "FIT WRONG $_" } }
+          } }
+          # And every kind of result a recording of a game can have.
+          foreach ($r in @('1280x800', 100), @('1044x788', 100), @('600x700', 100), @('1360x1080', 225)) { foreach ($lang in 'ru', 'en') {
+            Remove-Item C:\v\data -Recurse -Force -ErrorAction SilentlyContinue; $o = "C:\shots\plays-$lang-$($r[0])"; $p = Start-Process C:\v\Volt.exe -ArgumentList "--snapshot=$o", '--snapshot-pages=sessions', '--demo', '--snapshot-plays', "--snapshot-text=$($r[1])", "--size=$($r[0])", '--snapshot-wait=3000', "--lang=$lang" -PassThru; if (-not $p.WaitForExit(240000)) { $p.Kill() }
+            $all = @(Get-Content "$o\plays.txt" -Encoding UTF8 -ErrorAction SilentlyContinue); $cut = @($all | Where-Object { $_ -notmatch '\|$' }); "FIT plays $lang $($r[0]): $($all.Count) drawn, $($cut.Count) cut"; if ($all.Count -lt 40 -or $cut) { $wrong++; $cut | Select-Object -First 8 | ForEach-Object { "FIT WRONG $_" } }
           } }
           "$wrong wrong"; exit [Math]::Min($wrong, 1)
       - uses: actions/upload-artifact@v4

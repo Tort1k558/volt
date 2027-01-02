@@ -29,10 +29,13 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     private static string Who(FreezeFinding f) => f.Blames ? f.Culprit.ToLowerInvariant() : f.Key == "disk" ? "disk" : f.Key;
     private readonly List<IGrouping<string, FreezeFinding>> _caught = freezes.Select(f => f.Finding).GroupBy(Who).OrderByDescending(g => g.Count()).ToList();
     /// <summary>One program is behind at least half of the examined stutters, and not just once.</summary>
+    internal FreezeFinding? CulpritOf => Culprit;
+    internal int TracedCount => _caught.Count == 0 ? 0 : _caught[0].Count();
+    internal int Examined => freezes.Count;
     private FreezeFinding? Culprit => _caught.Count > 0 && _caught[0].First().Blames && _caught[0].Count() >= 2 && _caught[0].Count() * 2 >= freezes.Count ? _caught[0].First() : null;
     public bool HasCaught => freezes.Count > 0;
     /// <summary>The other program met most often: from the exact examination, otherwise from the averages when it clearly leads.</summary>
-    private string Disturber
+    internal string Disturber
     {
         get
         {
@@ -43,13 +46,14 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
         }
     }
     /// <summary>The program that took the memory in most of the examined cases.</summary>
-    private string Hungry => freezes.Select(f => f.Finding).Where(f => f.Key == "paging" && f.Culprit.Length > 0).GroupBy(f => f.Culprit, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "";
+    internal string Hungry => freezes.Select(f => f.Finding).Where(f => f.Key == "paging" && f.Culprit.Length > 0).GroupBy(f => f.Culprit, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "";
     public string CaughtTitle => Loc.F("stut.caught", freezes.Count);
     public List<CaughtRow> Caught => _caught.Select(g => new CaughtRow($"{g.Count()} ×", FreezeReport.Verdict(g.OrderByDescending(f => f.MainMs).First()), g.First().Blames ? "warn" : "none")).ToList();
 
     // ---- What limited the frame rate for the rest of the time ----
     public bool HasLimits => limits.Seconds >= 20 || wrongCard is not null;
-    private string LimitKey => limits.Main switch
+    internal bool HasMeasuredLimit => limits.Seconds >= 20;
+    internal string LimitKey => limits.Main switch
     {
         Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", Limiter.GpuElsewhere => "elsewhere", Limiter.CpuElsewhere => "cpuElsewhere", _ => "other",
     };
@@ -69,12 +73,20 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
         })).ToList();
 
     private static System.Globalization.CultureInfo Culture => Loc.Instance.Localizer.Culture;
-    private int Total => report.Stutters.Count;
+    internal int Total => report.Stutters.Count;
     /// <summary>A cause leads when it explains at least 40 % of the stutters; three stutters say too little.</summary>
     private bool Leads(StutterCauseShare c) => c.Cause != StutterCause.Unknown && Total >= 4 && c.Count >= Total * 0.4;
     // A named cause comes before "the game was waiting", but one that explains a single stutter must not hide that the other seven are alike.
-    private StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause != StutterCause.Wait && Leads(c)) ?? report.Causes.FirstOrDefault(Leads);
+    internal StutterCauseShare? Main => report.Causes.FirstOrDefault(c => c.Cause != StutterCause.Wait && Leads(c)) ?? report.Causes.FirstOrDefault(Leads);
     private bool Clear => Main is not null;
+    /// <summary>
+    /// Measured in the long frames themselves or followed by the black box. What merely went on around them at the same time is likely, no more,
+    /// and a delay inside the game can also be a driver as long as nobody has looked.
+    /// </summary>
+    internal bool Sure => Main is { } m && (report.Stutters.Count(s => s.Cause == m.Cause && s.Exact is not null) * 2 >= m.Count && (m.Cause != StutterCause.Game || DriversRuledOut)
+        || double.IsNaN(m.NormalShare) && m.Cause != StutterCause.Game);
+    internal int Unseen => report.Stutters.Count(s => s.Cause == StutterCause.Unknown);
+    internal bool Old => !report.HasActivity || !report.HasCpuTimes;
 
     public bool HasStutters => Total > 0;
     public string Title => Culprit is { } c ? Loc.F("stut.culprit", FreezeReport.Friendly(c.Culprit), _caught[0].Count(), freezes.Count)
@@ -88,18 +100,18 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
         : Clear && Main!.Cause == StutterCause.Paging && Hungry is { Length: > 0 } hungry ? FreezeReport.PagingAdvice(hungry) : Clear && Main!.Cause == StutterCause.Game && !DriversRuledOut ? Loc.T("stut.advice.Game") + " " + Loc.T("stut.advice.Game.driver")
         : Clear ? Loc.T("stut.advice." + Main!.Cause) : Total == 0 ? "" : Loc.T("stut.advice.mixed");
     /// <summary>In most of the stutters called the game's own, drivers were recorded and were not in the way. The averages cannot see them at all.</summary>
-    private bool DriversRuledOut => report.Stutters.Where(s => s.Cause == StutterCause.Game).ToList() is { Count: > 0 } own && own.Count(s => s.Exact is { Drivers: true }) * 2 >= own.Count;
+    internal bool DriversRuledOut => report.Stutters.Where(s => s.Cause == StutterCause.Game).ToList() is { Count: > 0 } own && own.Count(s => s.Exact is { Drivers: true }) * 2 >= own.Count;
     public bool HasAdvice => Advice.Length > 0;
 
-    public string Notes
+    public string Notes => string.Join("\n", new[] { Hints, Total > 0 && Old ? Loc.T("stut.oldRecording") : "" }.Where(n => n.Length > 0));
+    /// <summary>What the stutters have in common, besides the cause.</summary>
+    internal string Hints
     {
         get
         {
             var notes = new List<string>();
             if (Total > 0 && double.IsFinite(report.PeriodSeconds)) notes.Add(Loc.F("stut.period", report.PeriodSeconds.ToString("0", Culture)));
             if (Total > 0 && report.VideoMemoryAlwaysFull) notes.Add(Loc.T("stut.vramAlways"));
-            // Older recordings do not contain these measurements; the reader must know what could not be checked.
-            if (Total > 0 && (!report.HasActivity || !report.HasCpuTimes)) notes.Add(Loc.T("stut.oldRecording"));
             return string.Join("\n", notes);
         }
     }
