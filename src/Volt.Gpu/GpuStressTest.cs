@@ -170,7 +170,7 @@ public sealed class GpuStressTest : IDisposable
             using var curUav = gpu.Uav(current);
             using var errUav = gpu.Uav(errors);
 
-            long? onCard = gpu.OnCard();
+            long? inPc = gpu.InPc();
             var blocks = new List<(ID3D11Buffer Buffer, ID3D11UnorderedAccessView View)>();
             if (_options.Vram)
             {
@@ -346,7 +346,7 @@ public sealed class GpuStressTest : IDisposable
                         Beat();
                         Guard();
                     }
-                    if (!gpu.Info.Integrated) _vramOnCard = Math.Min(_vramOnCard, KnownAnswers.OnCard(_vramBytes, onCard, gpu.OnCard()));
+                    if (!gpu.Info.Integrated) _vramOnCard = Math.Min(_vramOnCard, KnownAnswers.OnCard(_vramBytes, inPc, gpu.InPc()));
                     if (Damage == "alias" && blocks.Count > 1) ctx.CopyResource(blocks[0].Buffer, blocks[1].Buffer);
                     for (int k = 0; k < blocks.Count && !_cts.IsCancellationRequested; k++)
                     {

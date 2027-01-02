@@ -106,9 +106,24 @@ public class KnownAnswerTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData(8, 1, 9, 8)]
-    [InlineData(8, 1, 6, 5)] // three of them lie in the memory of the PC
-    [InlineData(8, 5, 1, 0)]
-    [InlineData(8, 1, null, 8)] // Windows does not tell
-    public void Only_what_lay_on_the_card_counts(long tested, long before, int? after, long counts) => Assert.Equal(counts, KnownAnswers.OnCard(tested, before, after));
+    [InlineData(8, 1.0, 1.0, 8)]
+    [InlineData(8, 1.0, 1.01, 8)] // the ways back to the processor
+    [InlineData(8, 1.0, 4.0, 5)] // three of them lie in the memory of the PC
+    [InlineData(8, 0.0, 9.0, 0)]
+    [InlineData(8, 1.0, null, 8)] // Windows does not tell
+    public void Only_what_clearly_lay_in_the_PC_does_not_count(long tested, double before, double? after, long counts)
+    {
+        static long GB(double d) => (long)(d * (1L << 30));
+        Assert.Equal(counts << 30, KnownAnswers.OnCard(tested << 30, GB(before), after is { } a ? GB(a) : null));
+    }
+
+    /// <summary>The gap that was there: compared only with its own first pass, the same card passes.</summary>
+    [Fact]
+    public void Without_the_questions_such_a_card_passes()
+    {
+        using var test = new GpuStressTest(GpuDevice.SoftwareAdapter()!, new GpuStressOptions { Vram = false, Known = false, Duration = TimeSpan.FromSeconds(1) }) { Damage = "unit", WorkGroups = 64 };
+        var (s, answer, seconds) = Run(test);
+        output.WriteLine($"TRUTH before: one unit of 32 wrong in fractions | {answer}, {s.ComputePasses} passes | {seconds:0.0} s");
+        Assert.Equal(("ok", 0L), (answer, s.KnownChecks));
+    }
 }

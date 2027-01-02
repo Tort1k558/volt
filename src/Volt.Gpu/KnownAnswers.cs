@@ -64,7 +64,10 @@ internal static class KnownAnswers
 
     /// <summary>
     /// How much of the tested memory lay on the card itself. Windows moves what has no room into the memory of the PC, and there it says
-    /// nothing about the card. Null = Windows does not tell; then all of it is believed.
+    /// nothing about the card. Only what Windows clearly counts there is left out; when it does not tell, all of it is believed.
     /// </summary>
-    public static long OnCard(long tested, long? before, long? after) => before is { } b && after is { } a ? Math.Clamp(a - b, 0, tested) : tested;
+    /// <param name="before">What Volt had in the memory of the PC for the card before the blocks were made, and after they were filled.</param>
+    public static long OnCard(long tested, long? before, long? after) => before is { } b && after is { } a && a - b >= Little ? Math.Max(0, tested - (a - b)) : tested;
+    /// <summary>The ways back to the processor lie there as well.</summary>
+    private const long Little = 64L << 20;
 }

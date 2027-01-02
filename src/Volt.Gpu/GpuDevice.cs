@@ -93,10 +93,10 @@ public sealed class GpuDevice : IDisposable
         return Info.DedicatedBytes;
     }
 
-    /// <summary>What Volt has on the card itself at this moment; null when Windows does not tell.</summary>
-    public long? OnCard()
+    /// <summary>What Volt has in the memory of the PC for this card at this moment; null when Windows does not tell.</summary>
+    public long? InPc()
     {
-        try { using var a3 = _adapter.QueryInterfaceOrNull<IDXGIAdapter3>(); return a3 is null ? null : (long)a3.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local).CurrentUsage; }
+        try { using var a3 = _adapter.QueryInterfaceOrNull<IDXGIAdapter3>(); return a3 is null ? null : (long)a3.QueryVideoMemoryInfo(0, MemorySegmentGroup.NonLocal).CurrentUsage; }
         catch (SharpGenException) { return null; }
     }
 
