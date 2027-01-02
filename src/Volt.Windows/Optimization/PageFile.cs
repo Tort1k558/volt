@@ -97,42 +97,53 @@ public static class PageFile
         SetAll([new($"{drive.TrimEnd('\\').ToUpperInvariant()}\\pagefile.sys", initialMB, maximumMB)]);
     }
 
-    /// <summary>Exactly these page files; an empty list means none.</summary>
+    /// <summary>
+    /// Exactly these page files; an empty list means none. New ones are made before old ones go, and when Windows refuses in the middle the
+    /// former ones come back: otherwise the PC could start without any page file.
+    /// </summary>
     private static void SetAll(IReadOnlyList<PageFileEntry> wanted)
+    {
+        var before = Read();
+        try { Put(wanted); }
+        catch
+        {
+            try { if (before.AutomaticAllDrives) SetAutomaticFlag(true); else Put(before.Settings); } catch (ManagementException) { /* the first error says more */ }
+            throw;
+        }
+    }
+
+    private static void Put(IReadOnlyList<PageFileEntry> wanted)
     {
         SetAutomaticFlag(false);
         var scope = Scope();
-        var missing = wanted.ToList();
-        using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM Win32_PageFileSetting")))
-        using (var c = s.Get())
+        List<ManagementObject> All()
         {
-            foreach (ManagementObject o in c)
+            using var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM Win32_PageFileSetting"));
+            using var c = s.Get();
+            return [.. c.Cast<ManagementObject>()];
+        }
+        bool Is(ManagementObject o, PageFileEntry w) => string.Equals(o["Name"]?.ToString(), w.Path, StringComparison.OrdinalIgnoreCase);
+        var present = All();
+        try
+        {
+            foreach (var w in wanted)
             {
-                using (o)
+                if (present.Find(o => Is(o, w)) is { } same)
                 {
-                    if (missing.Find(w => string.Equals(o["Name"]?.ToString(), w.Path, StringComparison.OrdinalIgnoreCase)) is { } same)
-                    {
-                        o["InitialSize"] = (uint)same.InitialMB;
-                        o["MaximumSize"] = (uint)same.MaximumMB;
-                        o.Put();
-                        missing.Remove(same);
-                    }
-                    else
-                    {
-                        o.Delete();
-                    }
+                    (same["InitialSize"], same["MaximumSize"]) = ((uint)w.InitialMB, (uint)w.MaximumMB);
+                    same.Put();
+                    continue;
                 }
+                using var cls = new ManagementClass(scope, new ManagementPath("Win32_PageFileSetting"), null);
+                using var instance = cls.CreateInstance();
+                instance["Name"] = w.Path;
+                instance["InitialSize"] = (uint)w.InitialMB;
+                instance["MaximumSize"] = (uint)w.MaximumMB;
+                instance.Put(new PutOptions { Type = PutType.CreateOnly });
             }
+            foreach (var o in present.Where(o => !wanted.Any(w => Is(o, w)))) o.Delete();
         }
-        foreach (var w in missing)
-        {
-            using var cls = new ManagementClass(scope, new ManagementPath("Win32_PageFileSetting"), null);
-            using var instance = cls.CreateInstance();
-            instance["Name"] = w.Path;
-            instance["InitialSize"] = (uint)w.InitialMB;
-            instance["MaximumSize"] = (uint)w.MaximumMB;
-            instance.Put(new PutOptions { Type = PutType.CreateOnly });
-        }
+        finally { foreach (var o in present) o.Dispose(); }
     }
 
     public static void Restore(string backup)

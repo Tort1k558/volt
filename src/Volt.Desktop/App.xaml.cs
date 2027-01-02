@@ -62,6 +62,7 @@ public partial class App : Application
     private static void Mark(string step) => Marks.Add($"{(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds,6:0} ms  {step}");
 
     private System.Threading.Mutex? _instance;
+    private Volt.Core.Files.OnlyOnce? _folder;
     private bool _elevationDeclined;
     private System.Threading.EventWaitHandle? _showSignal;
 
@@ -190,6 +191,17 @@ if (!reportOnly)
             if (!first)
             {
                 _showSignal.Set();
+                Shutdown(0);
+                return;
+            }
+            // Another user of this PC may have a Volt with the same folder open. Each would write its settings over those of the other and take
+            // the other's run for one that had crashed. After a restart the one before may need a moment to end.
+            for (int i = 0; i < 20 && (_folder = Volt.Core.Files.OnlyOnce.Take("data " + settings.EffectiveDataDirectory)) is null; i++) System.Threading.Thread.Sleep(250);
+            if (_folder is null)
+            {
+                Loc.Instance.SetLanguage(string.IsNullOrEmpty(settings.Language) ? Localizer.DetectLanguage() : settings.Language);
+                // Started with Windows, a question on the screen at every sign-in would be worse than no Volt.
+                if (!e.Args.Contains("--minimized")) MessageBox.Show(Loc.F("app.otherUser", settings.EffectiveDataDirectory), "Volt", MessageBoxButton.OK, MessageBoxImage.Information);
                 Shutdown(0);
                 return;
             }

@@ -215,7 +215,7 @@ public sealed class CompareViewModel : PageViewModel
         if (SaveDialog.Ask("HTML|*.html", $"volt-compare-{DateTime.Now:yyyy-MM-dd}.html") is not { } path) return;
         try
         {
-            System.IO.File.WriteAllText(path, BuildHtml(), new System.Text.UTF8Encoding(false));
+            Volt.Core.Files.WholeFile.Text(path, BuildHtml());
             Main.ShowBanner(Loc.F("common.saved", path));
         }
         catch (Exception ex) { Main.ShowBanner(Loc.F("common.saveFailed", ex.Message), error: true); }

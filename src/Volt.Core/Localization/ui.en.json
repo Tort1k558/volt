@@ -4008,5 +4008,8 @@
   "play.slow.too": "It was also slow: {0} FPS on average.",
   "play.parts": "In parts it ran at only about {0} FPS: a menu, a film or a heavy scene.",
   "play.hitches": "No long stutters, but short hitches: {0}",
-  "play.hitches.step": "Play the same place again. If they are gone, it was shader compilation; otherwise try a frame cap a little below your usual FPS."
+  "play.hitches.step": "Play the same place again. If they are gone, it was shader compilation; otherwise try a frame cap a little below your usual FPS.",
+  "space.error.elsewhere": "Another Volt is moving this folder at this moment, perhaps for another user of this PC. Try again when it has finished:",
+  "tune.elsewhere": "Another Volt is changing the graphics card at this moment, perhaps for another user of this PC. Try again later.",
+  "app.otherUser": "Volt is already open for another user of this PC and uses the same data folder:\n{0}\n\nClose it there first. Both at once would write over each other's settings."
 }
