@@ -110,9 +110,23 @@ public sealed partial class CrashesViewModel
     private IReadOnlyList<SuddenStop> _stops = [];
     private List<Volt.Core.Analysis.LastMoments> _moments = [];
     private int _cutTests;
-    /// <summary>Blue screens first, then what went off or froze without one.</summary>
+    /// <summary>Blue screens first, then what went off or froze without one. All of them: the one of the last crash may be the weakest.</summary>
     internal static List<CrashSuspect> Everything(IReadOnlyList<CrashInfo> crashes, CrashFacts facts, IReadOnlyList<SuddenStop> stops, IReadOnlyList<Volt.Core.Analysis.LastMoments> moments, int cutTests, DateTime nowUtc) =>
-        [.. CrashInvestigator.Build(crashes, facts).Take(3), .. StopPlan.Build(stops, moments, cutTests, nowUtc).Take(2)];
+        [.. CrashInvestigator.Build(crashes, facts), .. StopPlan.Build(stops, moments, cutTests, nowUtc)];
+
+    /// <summary>
+    /// As the page and the report show them: the suspect of the last crash first, then the strongest others. Main is false when nothing
+    /// known belongs to the last crash; then nobody is called the main suspect.
+    /// </summary>
+    internal static (List<CrashSuspect> All, bool Main) Ordered(CrashCase c)
+    {
+        var all = Everything(c.Crashes, c.Facts, c.Stops, c.Moments, c.CutTests, c.Now);
+        var end = CrashAnswer.LastEnd(c, all);
+        var focus = CrashAnswer.Focus(c, end, all);
+        var others = all.Where(s => s != focus).ToList();
+        List<CrashSuspect> shown = [.. others.Where(s => !CrashAnswer.OfStops.Contains(s.Id)).Take(3), .. others.Where(s => CrashAnswer.OfStops.Contains(s.Id)).Take(2)];
+        return (focus is null ? shown : [focus, .. shown], focus is not null || end is null);
+    }
 
     private (CrashFacts Facts, int CutTests) ReadFacts(StopHistory history)
     {
@@ -145,7 +159,8 @@ public sealed partial class CrashesViewModel
         var history = StopHistory.Read();
         if (crashes.Count + history.Stops.Count + history.Hangs.Count == 0) return [];
         var (facts, cut) = ReadFacts(history);
-        return Everything(crashes, facts, history.Stops, [], cut, DateTime.UtcNow).Select((s, i) => new CrashSuspectCard(s, i == 0, s.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList(), [])).ToList();
+        var (all, main) = Ordered(new() { Crashes = crashes, Facts = facts, Stops = history.Stops, CutTests = cut });
+        return all.Select((s, i) => new CrashSuspectCard(s, main && i == 0, s.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList(), [])).ToList();
     }
 
     private string ReadInnocent()
@@ -165,8 +180,7 @@ public sealed partial class CrashesViewModel
         var made = _case with { Marks = _made ? _case.Marks : Services.Settings.CrashSteps, Now = _made ? _case.Now : DateTime.UtcNow };
         var (now, marks) = (made.Now, made.Marks);
         // The suspect of the last crash stands first, as in the answer above.
-        var all = Everything(made.Crashes, made.Facts, made.Stops, made.Moments, made.CutTests, now);
-        if (CrashAnswer.Focus(made, CrashAnswer.LastEnd(made, all), all) is { } focus) all = [focus, .. all.Where(x => x != focus)];
+        var (all, main) = Ordered(made);
         Suspects.Clear();
         int number = 1;
         var used = new HashSet<string>();
@@ -180,7 +194,7 @@ public sealed partial class CrashesViewModel
                 steps.Add(new CrashStepRow(number++, step, done, outcome, this));
             }
             var evidence = suspect.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList();
-            Suspects.Add(new CrashSuspectCard(suspect, Suspects.Count == 0, evidence, steps));
+            Suspects.Add(new CrashSuspectCard(suspect, main && Suspects.Count == 0, evidence, steps));
         }
         QuietText = _crashes.Count == 0 ? "" : Loc.F("inv.quiet", Math.Max(0, (int)(now - _crashes.Max(c => c.TimeUtc)).TotalDays));
         Result = new(CrashAnswer.Of(made, Services.Elevated && !_made, Go, step => Mark(step, true)));

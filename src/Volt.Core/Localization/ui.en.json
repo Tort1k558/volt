@@ -4106,9 +4106,9 @@
   "crash.go.heat": "No games or heavy work until that is done: it can switch off again.",
   "crash.go.battery": "You can go on with the charger connected. Save your work often.",
   "crash.go.series": "It went down several times in a row. Do only what cannot wait, and copy what matters first.",
-  "crash.a.update": "Update the driver {0}: the dump names it.",
+  "crash.a.update": "Update the driver {0}: a dump names it.",
   "crash.a.update.any": "Update the drivers: chipset and network first, then the graphics card.",
   "crash.go.copied": "After that you can go on using the PC. Save your work often.",
   "crash.a.planned.step": "If you did not start this program yourself, look for it among the installed ones and in its settings.",
-  "space.error.case": "Two names in it differ only in upper and lower case. In an ordinary folder they would be mixed, so nothing was moved:"
+  "space.error.open": "Some of it is still open to others, because it belongs to another user or to the administrators. Restart Volt as administrator and click again:"
 }

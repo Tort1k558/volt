@@ -14,7 +14,7 @@ internal static class CrashAnswer
     /// <summary>So fresh that a later crash of a single program does not push it aside.</summary>
     private const int FreshDays = 7;
     /// <summary>Suspects for ends without a blue screen.</summary>
-    private static readonly HashSet<string> OfStops = ["heat", "battery", "off", "freeze"];
+    internal static readonly HashSet<string> OfStops = ["heat", "battery", "off", "freeze"];
     /// <summary>For these the log knows no culprit, and none is claimed.</summary>
     internal static bool Open(CrashSuspect s) => s.Id is "off" or "freeze" or "process";
 
@@ -44,13 +44,18 @@ internal static class CrashAnswer
 
     /// <summary>
     /// A driver that crashed today must not be explained with the graphics card of last month. Two things outweigh a single crash, because
-    /// they only show in all of them together: a different driver every time, and errors that a test has found.
+    /// they only show in all of them together: a different driver every time, and errors that a test has found. Null when nothing that is
+    /// known belongs to this crash: then older ones do not explain it either.
     /// </summary>
     private static CrashSuspect? OfBlue(CrashCase c, List<CrashSuspect> suspects)
     {
         if (suspects.Count == 0 || suspects[0].Evidence.Any(e => e.Key is "scattered" or "testErrors")) return suspects.FirstOrDefault();
-        var alone = CrashInvestigator.Build([c.Crashes.MaxBy(x => x.TimeUtc)!], c.Facts with { GraphicsHangs = [], HangStops = 0 }).Select(s => s.Id).ToHashSet();
-        return suspects.FirstOrDefault(s => alone.Contains(s.Id)) ?? suspects[0];
+        var latest = c.Crashes.MaxBy(x => x.TimeUtc)!;
+        var alone = CrashInvestigator.Build([latest], c.Facts with { GraphicsHangs = [], HangStops = 0 }).Select(s => s.Id).ToHashSet();
+        if (suspects.FirstOrDefault(s => alone.Contains(s.Id)) is { } own) return own;
+        // Some codes speak only together with others: "a process has ended" beside a drive that did not answer.
+        var before = CrashInvestigator.Build([.. c.Crashes.Where(x => x != latest)], c.Facts).ToDictionary(s => s.Id, s => s.Score);
+        return suspects.FirstOrDefault(s => s.Score > before.GetValueOrDefault(s.Id));
     }
 
     private static string When(DateTime utc) => utc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture);
@@ -61,16 +66,17 @@ internal static class CrashAnswer
     /// <summary>"In the tray is enough." says nothing without the sentence after it.</summary>
     private static string Beginning(string text) => Regex.Split(text, @"(?<=[.!?])\s") is [{ Length: < 40 } one, var two, ..] ? one + " " + two : FirstSentence(text);
 
-    /// <summary>The driver by its name, if a dump has named one.</summary>
-    private static string NameOf(CrashSuspect s) => s.Id == "driver" && s.Evidence.FirstOrDefault(e => e.Key == "named") is { Args: [string driver, ..] } ? Loc.F("crash.a.driver", CrashRow.Named(driver)) : Small(Loc.T("inv.suspect." + s.Id));
+    /// <summary>The driver by its name, if the dump of this crash has named one; that of an older crash may be another.</summary>
+    private static string NameOf(CrashSuspect s, CrashInfo? latest) => s.Id == "driver" && latest?.ProbableDriver is { } driver ? Loc.F("crash.a.driver", CrashRow.Named(driver)) : Small(Loc.T("inv.suspect." + s.Id));
 
     /// <param name="go">Opens what a button leads to: plan, programs, stops, admin, report, apps, pagefile, or a page by its key.</param>
     /// <param name="mark">Ticks a step of the plan.</param>
     public static Answer Of(CrashCase c, bool elevated, Action<string> go, Action<CrashStep> mark)
     {
         TroubleAction Button(string target, string text, bool main) => new(Loc.T(text), new(() => go(target)), main);
-        var suspects = CrashesViewModel.Everything(c.Crashes, c.Facts, c.Stops, c.Moments, c.CutTests, c.Now);
-        var end = LastEnd(c, suspects);
+        var everything = CrashesViewModel.Everything(c.Crashes, c.Facts, c.Stops, c.Moments, c.CutTests, c.Now);
+        var suspects = CrashesViewModel.Ordered(c).All;
+        var end = LastEnd(c, everything);
         bool recent = end is not null && end.Utc > c.Now.AddDays(-Days), fresh = end is not null && end.Utc > c.Now.AddDays(-FreshDays);
         var app = c.Apps.MaxBy(a => a.LastUtc);
         DateTime? programs = new[] { app?.LastUtc, c.Shortage?.LastUtc }.Where(t => t > c.Now.AddDays(-Days)).Max();
@@ -85,7 +91,7 @@ internal static class CrashAnswer
         string planned = c.Planned is { } p && p.TimeUtc > c.Now.AddDays(-Days) ? Loc.F(p.Update ? "crash.planned.update" : "crash.planned", When(p.TimeUtc), FreezeReport.Friendly(p.By)) + "." : "";
 
         Answer a;
-        if (recent && (fresh || programs is not { } t || end!.Utc >= t)) a = OfEnd(c, end!, suspects, elevated, go, mark);
+        if (recent && (fresh || programs is not { } t || end!.Utc >= t)) a = OfEnd(c, end!, Focus(c, end, everything), suspects, elevated, go, mark);
         else if (c.Planned is { } asked && asked.TimeUtc > c.Now.AddDays(-2) && !(programs > asked.TimeUtc))
             a = new(planned.TrimEnd('.'), Loc.T(asked.Update ? "crash.planned.update.text" : "crash.a.planned.step")) { GoOn = Loc.T("crash.go.yes"), GoOnFine = true, More = asked.Update ? [] : [Loc.T("crash.planned.text")] };
         else if (programs is not null) a = OfProgram(c, app, go);
@@ -101,15 +107,21 @@ internal static class CrashAnswer
         bool told = planned.Length == 0 || a.Title == planned.TrimEnd('.');
         var more = a.More.Where(m => m.Length > 0).Distinct().ToList();
         if (!told) more.Add(planned);
+        // Whatever has crashed: with a drive that reports errors nobody hears "go on" without a word about the files.
+        if (a.GoOnFine && a.GoOn != Loc.T("crash.go.copied") && c.Facts.SystemDriveErrors is { Count: >= 2 } drive && drive.LastUtc > c.Now.AddDays(-Days))
+        {
+            a = a with { GoOn = Loc.T("crash.go.disk"), GoOnFine = false };
+            string line = CrashEvidenceLine.Of(new("driveErrors", drive.Model, drive.Count, drive.LastUtc), Loc.Instance.Localizer.Culture).Text;
+            if (!more.Contains(line)) more.Insert(0, line);
+        }
         // Whoever reads of the BIOS only here has to know of the key here.
         if (BiosNote.Text.Length > 0 && a.Caution.Length == 0 && more.Any(m => m.Contains("BIOS")) && !more.Any(m => m.Contains(BiosNote.Text.Trim()))) more.Add(BiosNote.Text.Trim());
         return a with { Figures = figures, More = more };
     }
 
-    private static Answer OfEnd(CrashCase c, End end, IReadOnlyList<CrashSuspect> suspects, bool elevated, Action<string> go, Action<CrashStep> mark)
+    private static Answer OfEnd(CrashCase c, End end, CrashSuspect? focus, IReadOnlyList<CrashSuspect> suspects, bool elevated, Action<string> go, Action<CrashStep> mark)
     {
         TroubleAction Button(string target, string text, bool main) => new(Loc.T(text), new(() => go(target)), main);
-        var focus = Focus(c, end, suspects);
         var latest = end.Kind == "blue" ? c.Crashes.MaxBy(x => x.TimeUtc) : null;
         string what = end.Kind switch { "blue" => Loc.F("crash.a.blue", When(end.Utc)), "hang" => Loc.F("crash.a.hang", When(end.Utc)), _ => Loc.T("stop." + end.Kind) + ", " + When(end.Utc) };
         string hint = latest is not null ? CrashAnalyzer.HintKey(latest) is { } key ? Loc.T(key) : "" : end.Kind == "hang" ? "" : Loc.T($"stop.{end.Kind}.advice");
@@ -123,14 +135,19 @@ internal static class CrashAnswer
         var admin = Button("admin", "overview.restartAdmin", true);
         if (focus is null)
         {
-            return new(Loc.F("crash.a.open", what), Loc.T(dump ? "crash.a.admin" : latest is not null ? "crash.a.unknown.step" : "crash.a.once." + end.Kind))
+            string once = "crash.a.once." + end.Kind;
+            // Older blue screens do not explain this one, but they are worth a look.
+            string older = latest is not null && suspects.Count > 0 ? Loc.F("crash.a.others", string.Join(", ", suspects.Select(s => Small(Loc.T("inv.suspect." + s.Id))))) : "";
+            return new(Loc.F("crash.a.open", what), Loc.T(dump ? "crash.a.admin" : latest is not null ? "crash.a.unknown.step" : Loc.Instance.Localizer.Has(once) ? once : $"stop.{end.Kind}.advice"))
             {
-                GoOn = goes, GoOnFine = good, More = [hint, end.Clue == "hardware" ? Loc.F("inv.ev.offHardware", 1) : ""], Actions = dump ? [admin] : end.Kind is "button" ? [Button("nav.memory", "nav.memory", true)] : end.Kind == "wake" ? [Button("nav.optimization", "nav.optimization", true)] : [],
+                GoOn = goes, GoOnFine = good, More = [hint, end.Clue == "hardware" ? Loc.F("inv.ev.offHardware", 1) : "", older], Actions = dump ? older.Length > 0 ? [admin, plan] : [admin] : older.Length > 0 ? [plan] : end.Kind is "button" ? [Button("nav.memory", "nav.memory", true)] : end.Kind == "wake" ? [Button("nav.optimization", "nav.optimization", true)] : [],
             };
         }
 
+        // One crash without a name beside older ones with one: what the older ones prove does not hold for this one.
+        bool borrowed = named && latest?.ProbableDriver is null && !focus.Evidence.Any(e => e.Key is "faults" or "overwritten" && e.Args is [int and >= 2, ..]);
         string title = Open(focus) ? Loc.F("crash.a.open", what) : focus.Id == "heat" ? what
-            : Loc.F(focus.Weak ? "crash.a.first" : "crash.a.main", what, NameOf(focus));
+            : Loc.F(focus.Weak || borrowed ? "crash.a.first" : "crash.a.main", what, NameOf(focus, latest));
 
         // ---- the next step: one change at a time, and then time to see what it did
         var done = focus.Steps.Where(s => c.Marks.ContainsKey(s.Id)).ToList();
@@ -154,7 +171,7 @@ internal static class CrashAnswer
         {
             string why = Loc.T($"inv.step.{next.Id}.why");
             step = Name(next) + ". " + Beginning(why);
-            if (next.Id == "drv.update") step = named ? Loc.F("crash.a.update", focus.Evidence.First(e => e.Key == "named").Args[0]) : Loc.T("crash.a.update.any");
+            if (next.Id == "drv.update") step = named ? Loc.F("crash.a.update", latest?.ProbableDriver ?? focus.Evidence.First(e => e.Key == "named").Args[0]) : Loc.T("crash.a.update.any");
             if (next.Id == "disk.copy") (good, goes) = (true, Loc.T("crash.go.copied"));
             if (BiosNote.Steps.Contains(next.Id)) caution = BiosNote.Text.Trim();
             more.Add(why);
@@ -177,7 +194,7 @@ internal static class CrashAnswer
     {
         string key = c.Series.Any(s => s.Count >= 3 && s.LastUtc > c.Now.AddDays(-2)) ? "series"
             : focus is { Id: "storage", Weak: false } || c.Facts.SystemDriveErrors is { Count: >= 2 } ? "disk"
-            : focus is { Id: "memory", Weak: false } ? "memory" : focus?.Id is "heat" or "battery" ? focus.Id : "careful";
+            : focus is { Id: "memory", Weak: false } || c.Facts.TestErrors > 0 ? "memory" : focus?.Id is "heat" or "battery" ? focus.Id : "careful";
         return (key is "careful" or "battery", Loc.T("crash.go." + key));
     }
 
