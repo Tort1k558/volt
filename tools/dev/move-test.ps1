@@ -70,7 +70,7 @@ foreach ($one in $paired) { foreach ($two in $paired) { foreach ($way in 'move',
     "KILL $way by $one, cleaned up by ${two}: $(($seen.GetEnumerator() | ForEach-Object { "$($_.Value) x $($_.Key)" }) -join '; '); files lost in $lost"
 } } }
 # ---- who may do what afterwards ----
-$name = 'volttrial'; $pass = 'Tr1al-' + [Guid]::NewGuid().ToString('N').Substring(0, 12); net user $name $pass /add | Out-Null
+$name = 'volttrial'; $pass = 'Tr1al-' + [Guid]::NewGuid().ToString('N').Substring(0, 12); New-LocalUser $name -Password (ConvertTo-SecureString $pass -AsPlainText -Force) | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member $name -ErrorAction SilentlyContinue
 function Who($p) { ((icacls $p) -join ' ' -replace [regex]::Escape($p), '' -replace '\(I\)', '' -replace 'Successfully.*', '' -replace '\s+', ' ').Trim() }
 function As($tool, $arguments) { $env:VOLT_AS = "${name}:$pass"; $o = "$(& $tool @arguments)"; $env:VOLT_AS = ''; $o }
 foreach ($n in $tools.Keys) {
