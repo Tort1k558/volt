@@ -134,7 +134,13 @@ public class StabilityEngineTests
     {
         int cores = CoreMap.Read().Count;
         if (cores < 2) return;
-        var s = Run(_ => { }, new StressOptions { OneCoreAtATime = true, Memory = false, CoreTime = TimeSpan.FromMinutes(1), Duration = TimeSpan.FromSeconds(2) });
+        // On a busy server the first core may not have got its turn after two seconds; then it gets more, but never enough for the second one.
+        StressStatus s = default!;
+        foreach (int seconds in new[] { 2, 10, 50 })
+        {
+            s = Run(_ => { }, new StressOptions { OneCoreAtATime = true, Memory = false, CoreTime = TimeSpan.FromMinutes(1), Duration = TimeSpan.FromSeconds(seconds) });
+            if (s.CoresChecked > 0) break;
+        }
         Assert.Equal((1, cores), (s.CoresChecked, s.Cores));
         Assert.InRange(s.Share, 0.01, 1);
     }

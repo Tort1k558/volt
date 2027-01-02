@@ -19,7 +19,7 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     /// <summary>A device Windows has no name for is known by its code only, for example PCI\\VEN_1022&amp;DEV_1639.</summary>
     private static bool IsCode(string name) => name.Contains('\\');
     private string[] Codes => Item.Key == "devices.problems" && Item.Args.Length > 1 ? $"{Item.Args[1]}".Split(", ").Where(IsCode).ToArray() : [];
-    public string Title => Codes.Length == 0 ? Loc.F($"health.{Item.Key}.title", Args)
+    public string Title => Codes.Length == 0 ? Say(Item, $"health.{Item.Key}.title")
         : Loc.F($"health.{Item.Key}.title", Item.Args[0], string.Join(", ", $"{Item.Args[1]}".Split(", ").Select(n => IsCode(n) ? Loc.T("health.devices.unknown") : n).Distinct()));
     public string Detail => Codes.Length > 0 ? Loc.F("health.devices.unknown.detail", string.Join(", ", Codes)) : Item.Reasons.Count > 0 ? string.Join("\n", Item.Reasons.Select(DiskCard.Explain)) : Text("detail");
     public string Advice => (Text("advice")) + (Item.Key is "ram.slow" or "ram.aboveCrashes" or "rebar.off" ? BiosNote.Text : "");
@@ -28,7 +28,26 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     /// <summary>Pill colour: ok, info, warn, bad, none.</summary>
     public string Kind => Item.Level switch { HealthLevel.Ok => "ok", HealthLevel.Info => "info", HealthLevel.Warning => "warn", HealthLevel.Problem => "bad", _ => "none" };
     /// <summary>"check:boot,awake" in words.</summary>
-    private string[] Args => ArgText.Show(Item.Args.Length == 0 || HealthCheck.NamesIn(Item.Args[0]).Length == 0 ? Item.Args : [Words(HealthCheck.NamesIn(Item.Args[0])), .. Item.Args[1..]], Loc.Instance.Localizer.Culture);
+    private static string[] ArgsOf(HealthItem i) => ArgText.Show(i.Args.Length == 0 || HealthCheck.NamesIn(i.Args[0]).Length == 0 ? i.Args : [Words(HealthCheck.NamesIn(i.Args[0])), .. i.Args[1..]], Loc.Instance.Localizer.Culture);
+
+    /// <summary>What the first argument of a finding names, as in "noname.&lt;kind&gt;"; null when it is no name.</summary>
+    internal static string? NamelessOf(string key) => key switch
+    {
+        "disk.lowSpace" or "disk.space" or "disk.healthy" or "disk.none" or "print.disabled" or "print.stopped" => null,
+        "usb.slow" or "usb.size" => "drive", "crash.program" => "program", "ram.above" or "ram.aboveCrashes" => "module", "temp.gpuHigh" => "card", "temp.diskHigh" or "temp.diskLimit" => "drive",
+        _ => key.Split('.')[0] switch { "disk" or "link" or "readonly" => "drive", "usb" => "device", "print" => "printer", "display" => "monitor", "pcie" or "gpudriver" or "rebar" => "card", "update" => "update", _ => null },
+    };
+
+    /// <summary>A text about a finding. A part Windows has no name for is called "a drive without a name", unless the text has a sentence for that.</summary>
+    internal static string Say(HealthItem i, string key)
+    {
+        string[] args = ArgsOf(i);
+        var l = Loc.Instance.Localizer;
+        if (args.Length > 0 && string.IsNullOrWhiteSpace(args[0]) && NamelessOf(i.Key) is { } kind && !l.Has(key + ".noname")) args = [Loc.T("noname." + kind), .. args[1..]];
+        // These words are written for the middle of a sentence.
+        if (args.Length > 0 && l.Get(key).StartsWith("{0}", StringComparison.Ordinal) && NamelessOf(i.Key) is { } word && args[0].StartsWith(Loc.T("noname." + word), StringComparison.Ordinal)) args = [char.ToUpper(args[0][0], l.Culture) + args[0][1..], .. args[1..]];
+        return Loc.F(key, args);
+    }
     internal static string Words(IEnumerable<string> checks) => string.Join(", ", checks.Distinct().Select(c => Loc.T("health.check." + c)));
     /// <summary>Findings that may have the same cause: whoever sees a slow processor should know of the heat next to it.</summary>
     public string Related => Item.Related.Count == 0 ? "" : Loc.F("health.related", string.Join("; ", Item.Related.Select(r => new HealthRow(r).Title)));
@@ -44,7 +63,7 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     private string Text(string part)
     {
         string key = $"health.{Item.Key}.{part}";
-        return Loc.Instance.Localizer.Has(key) ? Loc.F(key, Args) : "";
+        return Loc.Instance.Localizer.Has(key) ? Say(Item, key) : "";
     }
 }
 
@@ -129,7 +148,7 @@ public sealed class HealthViewModel : PageViewModel
         new("storage", "disk.logged", HealthLevel.Warning, "Example HDD 2TB", "3", ArgText.Day(DateTime.UtcNow.AddDays(-4))), new("storage", "usb.slow", HealthLevel.Warning, "Example Portable SSD"),
         new("devices", "print.address", HealthLevel.Warning, "Office", "2", ArgText.Moment(DateTime.UtcNow.AddHours(-20)), "192.168.1.20"), new("crashes", "crash.blue", HealthLevel.Problem, "3"),
         new("power", "cpu.slow", HealthLevel.Problem, ArgText.Number(1.2), ArgText.Number(3.8)), new("temperature", "temp.cpuLimit", HealthLevel.Warning, "95"), new("system", "reboot.pending", HealthLevel.Info, "update"),
-        new("system", "boot.slow", HealthLevel.Warning, "48", "95", "—"), new("system", "update.store", HealthLevel.Warning, "2026-12 Cumulative Update (KB5072002)", "4", "0x80073712", ArgText.Day(DateTime.UtcNow.AddDays(-2))),
+        new("system", "boot.slow", HealthLevel.Warning, "48", "95", ""), new("system", "update.store", HealthLevel.Warning, "2026-12 Cumulative Update (KB5072002)", "4", "0x80073712", ArgText.Day(DateTime.UtcNow.AddDays(-2))),
         new("storage", "disk.noCounters", HealthLevel.NotChecked, "Example SSD"), new("power", "awake.needsAdmin", HealthLevel.NotChecked),
     ], elevated);
 

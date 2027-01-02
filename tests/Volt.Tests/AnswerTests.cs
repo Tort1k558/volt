@@ -7,6 +7,7 @@ using Volt.Desktop.ViewModels;
 namespace Volt.Tests;
 
 /// <summary>Every answer to "What happened?" has one form: the cause, one step, and nothing uncertain that looks certain.</summary>
+[Collection(LanguageCollection.Name)]
 public class AnswerTests
 {
     private static IEnumerable<(string Name, Answer Answer)> All()

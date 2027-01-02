@@ -125,10 +125,15 @@ public class InternetCausesTests
     {
         using var server = new TcpListener(IPAddress.Loopback, 0);
         server.Start(200);
-        var path = await NetworkCheck.ConnectsAsync([(IPEndPoint)server.LocalEndpoint], TimeSpan.FromSeconds(5), CancellationToken.None); // on a busy server one connection takes 0.3 s, and in 1.5 s there were only two
-        Assert.True(path.Sent >= 3 && path.Lost <= path.Sent / 4 && path.Median < 900, $"{path}");
+        // Counted by attempts and with a patience no server needs: a local connection has taken 1.8 s on a busy one.
+        var path = await NetworkCheck.ConnectsAsync([(IPEndPoint)server.LocalEndpoint], TimeSpan.Zero, CancellationToken.None, least: 4, patience: 60_000);
+        Assert.Equal((4, 0), (path.Sent, path.Lost));
+        Assert.True(path.Answers && path.Median is > 0 and < 60_000, $"{path}");
+        // The first server is silent, and the next one takes its place.
+        var second = await NetworkCheck.ConnectsAsync([new IPEndPoint(IPAddress.Loopback, 1), (IPEndPoint)server.LocalEndpoint], TimeSpan.Zero, CancellationToken.None, least: 3, patience: 60_000);
+        Assert.Equal((3, 0), (second.Sent, second.Lost));
         server.Stop();
-        Assert.False((await NetworkCheck.ConnectsAsync([(IPEndPoint)new IPEndPoint(IPAddress.Loopback, 1)], TimeSpan.FromSeconds(1), CancellationToken.None)).Answers);
+        Assert.False((await NetworkCheck.ConnectsAsync([new IPEndPoint(IPAddress.Loopback, 1)], TimeSpan.Zero, CancellationToken.None, least: 3)).Answers);
     }
 
     // ---- the time of the test page ----

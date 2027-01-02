@@ -72,7 +72,7 @@
 <div class="scroll"><table>
   <thead><tr><th scope="col">What you notice</th><th scope="col">What it means</th></tr></thead>
   <tbody>
-    <tr><th scope="row">Only one website does not open</th><td>The fault is most likely there, not in your PC.</td></tr>
+    <tr><th scope="row">Only one website does not open</th><td>The fault is most likely there, not in your PC. But a list on your PC can lead sites elsewhere as well: the <a href="https://support.microsoft.com/en-us/topic/how-to-reset-the-hosts-file-back-to-the-default-c2a43f9d-e176-c6f3-e4ef-3500277a6dae">hosts file</a>, which some ad blockers and programs write to.</td></tr>
     <tr><th scope="row">Other devices at home fail too</th><td>Restart the router. If that does not help, call the provider.</td></tr>
     <tr><th scope="row">The address of no page is found</th><td>The server that looks up names of sites (DNS) is dead or missing. Restart the router. If that does not help, open the properties of your connection in the network settings, edit “DNS server assignment” and choose “Automatic (DHCP)”. If it stands there already, choose “Manual” and enter <code>1.1.1.1</code> and <code>8.8.8.8</code>.</td></tr>
     <tr><th scope="row">You are in a hotel, a cafe or a train</th><td>The network wants a sign-in first. Open <code>http://www.msftconnecttest.com/connecttest.txt</code>: if anything but “Microsoft Connect Test” appears, somebody on the way has answered. Follow that page. If it does not appear, switch the VPN off for that time.</td></tr>
@@ -81,10 +81,27 @@
     <tr><th scope="row">The proxy is on again after a restart</th><td>A program sets it anew. Look for a VPN or proxy program that starts with Windows.</td></tr>
   </tbody>
 </table></div>
+<h2>Ping works, but the browser does not?</h2>
+<p>That is no contradiction. A ping to a number such as <code>ping 1.1.1.1</code> needs no proxy, no name server and no certificate; a page needs them all. So also try <code>ping example.com</code>. Does only the number answer? Then names are not found (DNS). Do both answer? Then look at the proxy, the date and the VPN.</p>
+<h2>Connected, but no internet at all</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">What you find</th><th scope="col">What to do</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><code>ipconfig</code> shows an address that begins with 169.254</th><td>The router has given this PC none, so <a href="https://learn.microsoft.com/en-us/windows-server/troubleshoot/how-to-use-automatic-tcpip-addressing-without-a-dh">Windows made one up</a>. Switch the router off for half a minute and on again. If other devices work, restart this PC and try another cable or port.</td></tr>
+    <tr><th scope="row">It began with a new router or provider</th><td>Perhaps an address was once entered by hand. In the properties of your connection set <a href="https://support.microsoft.com/en-us/windows/essential-network-settings-and-tasks-in-windows-f21a9bbc-c582-55cd-35e0-73431160a1b9">“IP assignment”</a> to “Automatic (DHCP)”. At work ask first.</td></tr>
+    <tr><th scope="row">Every site is called insecure</th><td>Look at the date. A certificate is <a href="https://www.rfc-editor.org/rfc/rfc5280#section-6.1.3">valid only between two dates</a>, and with a wrong clock all of them look expired. Settings, Time &amp; language, Date &amp; time: “Sync now”. Wrong again after every switching off? Then the small battery on the motherboard is probably empty.</td></tr>
+    <tr><th scope="row">Nothing works since the VPN dropped</th><td>Many VPN programs have a <a href="https://protonvpn.com/support/what-is-kill-switch">kill switch</a>: it blocks everything until the VPN is connected again. Open the VPN program and connect, or switch this function off there.</td></tr>
+    <tr><th scope="row">The network card is missing in the taskbar</th><td>Press Win+R and enter <code>ncpa.cpl</code>. Is the connection grey? Right-click it and choose “Enable”.</td></tr>
+    <tr><th scope="row">Only one program stays offline</th><td>A rule of the firewall may block it: Windows Defender Firewall with Advanced Security, Outbound Rules.</td></tr>
+  </tbody>
+</table></div>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Twelve seconds with Volt</h2>
-<p>Choose “Internet trouble” on the Home page. Volt tells whether the router answers, whether there is internet behind it, and which of the things above it is: a dead proxy, a dead or missing name server, a sign-in page, a VPN that lets nothing through, or IPv6 that leads nowhere. A button opens the settings that matter. You decide what to change.</p>
-<p class="caption">For this Volt sends small packets to public servers of Cloudflare, Google and Yandex. It also looks up a name and opens <code>www.msftconnecttest.com</code>, the test page of Microsoft that Windows itself uses. Nothing about your PC is sent. While a VPN is on, Volt does not check IPv6 and cannot say which name server is dead. It does not check proxies that are set by a script.</p>
+<p>Choose “Internet trouble” on the Home page. Volt tells whether the router answers, whether there is internet behind it, and which of the things above it is: a dead proxy, a dead or missing name server, a sign-in page, a VPN that lets nothing through, or IPv6 that leads nowhere. It also recognises a wrong date, a network card that is switched off, a missing or hand-entered address, and sites or programs blocked on this PC.</p>
+<p>You get the cause, one step and a button to the right settings. The rest is behind “More”, and you decide what to change.</p>
+<a class="shot p-internet" href="../img/internet-en.png" title="Open the whole picture"><img src="../img/internet-en.png" width="1384" height="861" alt="Answer of Volt with made-up data: the router has given this PC no address, with one step and the details" loading="lazy"></a>
+<p class="caption">A made-up example.</p>
+<p class="caption">For this Volt sends small packets to public servers of Cloudflare, Google and Yandex. It also looks up a few made-up names and opens <code>www.msftconnecttest.com</code>, the test page of Microsoft that Windows itself uses, also through your proxy when one is set. Nothing about your PC is sent. While a VPN is on, Volt does not check IPv6 and cannot say which name server is dead. It cannot name a dead proxy that is set by a script.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
 <p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
 </section>

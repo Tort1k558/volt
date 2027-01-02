@@ -62,6 +62,7 @@
 <p class="lead">Do not replace parts on a guess. Go step by step, change one thing at a time and see whether the crashes stop.</p>
 <div class="note"><b>Before you change anything in the BIOS,</b> save your BitLocker recovery key: <a href="https://aka.ms/myrecoverykey">aka.ms/myrecoverykey</a>. Many PCs are encrypted without their owners knowing. Windows may ask for the key after a change, and without it your data are out of reach.</div>
 <h2>After a blue screen</h2>
+<p><b>Was it the only one?</b> One crash is no pattern. Save your work more often, keep the crash dump and wait: only when it happens again is it worth going through the steps.</p>
 <ol class="steps">
   <li><b>Test the memory</b>For at least half an hour, better overnight. A single error settles the matter. Finding none does not prove that the memory is sound. MemTest86+ from a USB stick also reaches the part of memory that Windows occupies.</li>
   <li><b>Run the memory at its rated speed</b>Turn off XMP, EXPO or DOCP in the BIOS. If the crashes stop, the memory was the cause.</li>
@@ -87,9 +88,20 @@
     <tr><th scope="row">Only the game closes</th><td>Windows may have run out of memory. Let Windows manage the size of the page file.</td></tr>
   </tbody>
 </table></div>
+<h2 id="dll">A program does not start: a DLL is missing</h2>
+<p>That is no blue screen and no broken PC. <b>Never download a single DLL file</b> from a website: nobody vouches for what is in it, and it often is the wrong version. Install the whole package it belongs to.</p>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">What is missing</th><th scope="col">What to install</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><code>VCRUNTIME140.dll</code>, <code>MSVCP140.dll</code></th><td>Parts of Visual C++. Install the <a href="https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist">Microsoft Visual C++ Redistributable</a>, both x64 and x86: 32-bit programs need the second.</td></tr>
+    <tr><th scope="row"><code>d3dx9_43.dll</code>, <code>XINPUT1_3.dll</code></th><td>Parts of older DirectX that some older games need. Install the <a href="https://www.microsoft.com/en-us/download/details.aspx?id=35">DirectX End-User Runtime</a>.</td></tr>
+    <tr><th scope="row">“You must install .NET”</th><td>Take exactly the version it names from <a href="https://dotnet.microsoft.com/download/dotnet">dotnet.microsoft.com</a>. Another one does not replace it.</td></tr>
+    <tr><th scope="row">Another DLL</th><td>Mostly it belongs to the program itself: reinstall it. In Steam: Properties, Installed Files, “Verify integrity of game files”.</td></tr>
+  </tbody>
+</table></div>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">What Volt adds</h2>
-<p>The Crashes page reads the log and the dumps of Windows, names the main suspect and gives you the plan. If Volt was running, you also see temperatures, load, memory and power from the last minutes before the crash.</p>
+<p>The Crashes page reads the log and the dumps of Windows, names the main suspect and gives you the plan. After a single blue screen that names nobody, there is no main suspect, only what to check first. Programs that did not start are listed with the library or .NET version they lack. If Volt was running, you also see temperatures, load, memory and power from the last minutes before the crash.</p>
 <a class="shot p-crashes" href="../img/crashes-en.png" title="Open the whole picture"><img src="../img/crashes-en.png" width="1384" height="861" alt="Crashes page: the graphics card is the main suspect, with evidence and three steps" loading="lazy"></a>
 <p class="caption">The suspects are leads, not proof. The plan is there to test them.</p>
 <p><b>The memory test</b> also lets the data rest for some seconds before it reads them again. That finds cells that lose their contents. Volt remembers the speed and the slots of every test. If one had errors and the next has none, it says what has changed: the speed, or the number of modules.</p>

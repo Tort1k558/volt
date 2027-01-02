@@ -176,13 +176,18 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             // The first one has ended: from here on there is one after the other.
             for (int i = 0; i < 600; i++) { lock (spent) if (spent.Count > 0) break; await Task.Delay(100); }
-            var begin = DateTime.Now;
-            var s = BusyWatch.Look(TimeSpan.FromSeconds(6));
-            var end = begin.AddSeconds(6);
-            double cores = s.Programs.Where(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase)).Sum(p => p.Cores);
-            // Compared with what they have really used: on a slow server the programs themselves get less done.
-            double real;
-            lock (spent) real = spent.Where(x => x.From >= begin && x.To <= end).Sum(x => x.Seconds) / 6;
+            double cores = 0, real = 0;
+            // On a busy server none may begin and end within six seconds, and then there is nothing to be seen: it looks for longer.
+            foreach (int seconds in new[] { 6, 20, 60 })
+            {
+                var begin = DateTime.Now;
+                var s = BusyWatch.Look(TimeSpan.FromSeconds(seconds));
+                var end = begin.AddSeconds(seconds);
+                cores = s.Programs.Where(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase)).Sum(p => p.Cores);
+                // Compared with what they have really used: on a slow server the programs themselves get less done.
+                lock (spent) real = spent.Where(x => x.From >= begin && x.To <= end).Sum(x => x.Seconds) / seconds;
+                if (real > 0) break;
+            }
             output.WriteLine($"SLOW short ones: {cores:0.00} cores, those that began and ended in this time used {real:0.00}");
             Assert.True(cores >= real * 0.5, $"{cores} of {real}"); // looking at both ends only sees none of these
             Assert.True(cores > 0, "not one of them was seen");

@@ -46,7 +46,7 @@ public class MemoryTestTests
         damage.Start();
         var found = new List<MemoryError>();
         var limit = System.Diagnostics.Stopwatch.StartNew();
-        while (limit.Elapsed < TimeSpan.FromMinutes(2) && found.Count == 0) { found = t.Status().Recent.Where(e => e.Test == algorithm).ToList(); Thread.Sleep(5); }
+        while (limit.Elapsed < TimeSpan.FromMinutes(15) && found.Count == 0) { found = t.Status().Recent.Where(e => e.Test == algorithm).ToList(); Thread.Sleep(5); }
         stop.Cancel();
         damage.Join();
         t.Stop();

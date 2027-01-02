@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Volt.Core.Localization;
 
 /// <summary>Flat key/value strings loaded from embedded JSON. English is the fallback for a missing key.</summary>
-public sealed class Localizer
+public sealed partial class Localizer
 {
     public static IReadOnlyList<string> Languages { get; } = ["en", "ru"];
 
@@ -32,9 +33,26 @@ public sealed class Localizer
 
     public string Format(string key, params object?[] args)
     {
-        try { return string.Format(Culture, Get(key), args); }
-        catch (FormatException) { return Get(key); }
+        string text = args.Any(Missing) ? Nameless(key, args) : Get(key);
+        try { return string.Format(Culture, text, args); }
+        catch (FormatException) { return text; }
     }
+
+    private static bool Missing(object? arg) => arg is string s && string.IsNullOrWhiteSpace(s);
+
+    /// <summary>
+    /// Windows does not always tell the name of a program, a device or a drive. Where a text asks for one that is missing, the sentence under
+    /// key + ".noname" is taken; a text that only ends with ": name" ends before it.
+    /// </summary>
+    private string Nameless(string key, object?[] args)
+    {
+        string text = Get(key);
+        if (!Enumerable.Range(0, args.Length).Any(i => Missing(args[i]) && text.Contains("{" + i + "}", StringComparison.Ordinal))) return text;
+        return Has(key + ".noname") ? Get(key + ".noname") : NameAtTheEnd().Replace(text, m => Missing(args[int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)]) ? "" : m.Value);
+    }
+
+    [GeneratedRegex(@"\s*:\s*\{([0-9])\}$")]
+    private static partial Regex NameAtTheEnd();
 
     /// <summary>Picks the default language from the OS UI culture.</summary>
     public static string DetectLanguage() =>
