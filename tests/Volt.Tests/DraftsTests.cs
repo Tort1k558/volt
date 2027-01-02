@@ -106,6 +106,23 @@ public sealed class DraftsTests : IDisposable
         Assert.Equal("Notepad.txt", Drafts.TitleOf(new("", "???", true)));
     }
 
+    /// <summary>The beginning of a document looks like the whole one, and somebody would delete the original because of it.</summary>
+    [Fact]
+    public void A_copy_that_breaks_off_leaves_no_stump()
+    {
+        Put(@"Roaming\Notepad++\backup\long.txt@2026-12-15_131721", new byte[1 << 20]);
+        string target = System.IO.Path.Combine(_root, "Target");
+        System.IO.Directory.CreateDirectory(target);
+        var found = Drafts.Find(Roaming, Local);
+        using (var other = new System.IO.FileStream(found[0].Path, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.ReadWrite))
+        {
+            other.Lock(600_000, 1000); // cannot be read from here on
+            Assert.Equal(0, Drafts.Save(found, target));
+        }
+        Assert.Empty(System.IO.Directory.GetFiles(target));
+        Assert.Equal(1, Drafts.Save(found, target));
+    }
+
     [Fact]
     public void They_are_saved_side_by_side_and_the_originals_stay()
     {

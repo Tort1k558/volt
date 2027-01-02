@@ -13,7 +13,7 @@ public sealed class WholeMoveTests : IDisposable
     private readonly string _home = Path.Combine(Path.GetTempPath(), "volt-whole-" + Guid.NewGuid().ToString("N"));
     private string Source => Path.Combine(_home, "private", "backup");
     /// <summary>On the servers a real second drive, elsewhere another folder.</summary>
-    private readonly string _away = VirtualDrive.Here && Directory.Exists(@"D:\") ? @"D:\volt-whole-" + Guid.NewGuid().ToString("N") : Path.Combine(Path.GetTempPath(), "volt-whole-away-" + Guid.NewGuid().ToString("N"));
+    private readonly string _away = Environment.GetEnvironmentVariable("VOLT_TEST_DRIVE") is { Length: > 0 } other ? other + "volt-whole-" + Guid.NewGuid().ToString("N") : VirtualDrive.Here && Directory.Exists(@"D:\") ? @"D:\volt-whole-" + Guid.NewGuid().ToString("N") : Path.Combine(Path.GetTempPath(), "volt-whole-away-" + Guid.NewGuid().ToString("N"));
     private string Target => Path.Combine(_away, "VoltMoved", "backup");
     private static string Raw(string path) => @"\\?\" + path;
     private static readonly SecurityIdentifier Me = WindowsIdentity.GetCurrent().User!, Everyone = new(WellKnownSidType.WorldSid, null), Guests = new(WellKnownSidType.BuiltinGuestsSid, null);
@@ -175,6 +175,39 @@ public sealed class WholeMoveTests : IDisposable
             FileSystemSecurity s = Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();
             Assert.DoesNotContain(s.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>(), r => r.IdentityReference == Everyone);
         }
+    }
+
+    /// <summary>As versions up to beta.37 left it: content and link are there, the permissions are those of the new drive.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_folder_moved_earlier_can_be_closed_again(bool home)
+    {
+        string file = Path.Combine(Target, "sub", "message.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "private");
+        Directory.Delete(Source);
+        FolderMover.CreateJunction(Source, Target);
+        static bool Open(string path) => new FileInfo(path).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(r => r.IdentityReference == Everyone);
+        Volt.Desktop.Services.MovedFolder moved = new() { Source = Source, Target = Target };
+        Assert.True(Open(file));
+        Assert.Equal([moved], Volt.Desktop.ViewModels.SpaceViewModel.OpenOnes([moved, new() { Source = Source, Target = Target, AccessKnown = true }]));
+        string source = home ? Source : @"C:\no such folder\backup";
+        FileExtras.CloseToOthers(source, Target);
+        Assert.False(Open(file));
+        Assert.False(FileExtras.OpenToOthers(source, Target));
+        Assert.Equal("private", File.ReadAllText(file)); // and its owner still can
+        File.WriteAllText(Path.Combine(Target, "new.txt"), "x");
+        Assert.False(Open(Path.Combine(Target, "new.txt")));
+    }
+
+    /// <summary>A folder that everybody could read before needs no warning.</summary>
+    [Fact]
+    public void What_was_open_at_home_is_no_finding()
+    {
+        Only(Path.Combine(_home, "private"), Me, new(WellKnownSidType.BuiltinAdministratorsSid, null), Everyone);
+        Directory.CreateDirectory(Target);
+        Assert.False(FileExtras.OpenToOthers(Source, Target));
     }
 
     [Fact]

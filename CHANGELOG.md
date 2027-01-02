@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Disk space: folders moved by an older version may be open to other users of the PC. Volt says so once and closes them on a click, or leaves them as they are.
+
 ### Changed
 - After a game Volt says in one sentence whether it was smooth, what got in the way and how sure that is, and what to do. All causes are on the tab "In detail".
 - "The PC is slow" also answers when the processor is completely full, names who keeps starting short programs, and tells missing memory from a slow drive.
