@@ -30,7 +30,8 @@ public sealed class ChartSeries
 }
 
 /// <param name="Point">An instant (marker) rather than an interval.</param>
-public sealed record ChartBand(double From, double To, string Label, bool Point, bool Critical = false);
+/// <param name="Note">Set by the user, a test run for example: nothing to be warned of.</param>
+public sealed record ChartBand(double From, double To, string Label, bool Point, bool Critical = false, bool Note = false);
 
 public enum AxisLabels { Elapsed, Relative }
 
@@ -182,21 +183,23 @@ public sealed class ChartView : FrameworkElement
             dc.DrawText(label, new Point(px, Top + plotH + 3));
         }
 
+        var (marks, legend) = Bands is { Count: > 0 } shown ? ChartMarks.Arrange(shown, From, To, XToPixel, text => Text(text, band, 10).Width, Left, Left + plotW) : ([], []);
+        // What the symbols mean, beside the title and as far as there is room.
+        double end = Left + plotW, begin = Left + Text(title, fg, 12, bold).Width + 16;
+        foreach (var (text, bad) in legend)
+        {
+            var label = Text(text, bad ? critical : band);
+            if (end - label.Width < begin) break;
+            dc.DrawText(label, new Point(end - label.Width, 4));
+            end -= label.Width + 14;
+        }
+
         dc.PushClip(new RectangleGeometry(new Rect(Left, Top - 2, plotW, plotH + 4)));
 
         // Event bands: hatched interval with a border and a short label, or a dashed line for an instant.
         if (Bands is { Count: > 0 } bands)
         {
             var hatch = HatchBrush(band);
-            // Close events: only the first label is written out, the others keep their symbol, so texts never overlap.
-            double free = double.NegativeInfinity;
-            void Label(string symbol, string text, Brush brush, double x)
-            {
-                var full = Text(symbol + " " + text, brush, 10);
-                if (x < free) { full = Text(symbol, brush, 10); if (x + full.Width > free) free = x + full.Width; dc.DrawText(full, new Point(x, Top + 11)); return; }
-                dc.DrawText(full, new Point(x, Top));
-                free = x + full.Width + 6;
-            }
             foreach (var b in bands)
             {
                 if (b.To < From || b.From > To) continue;
@@ -206,7 +209,6 @@ public sealed class ChartView : FrameworkElement
                     var pen = new Pen(brush, 1.5) { DashStyle = DashStyles.Dash };
                     double x = XToPixel(b.From);
                     dc.DrawLine(pen, new Point(x, Top), new Point(x, Top + plotH));
-                    Label("▼", b.Label, brush, x + 3);
                 }
                 else
                 {
@@ -214,8 +216,14 @@ public sealed class ChartView : FrameworkElement
                     var rect = new Rect(x1, Top, x2 - x1, plotH);
                     dc.DrawRectangle(bandFill, null, rect);
                     dc.DrawRectangle(hatch, new Pen(brush, 1), rect);
-                    Label("⚠", b.Label, brush, x1 + 3);
                 }
+            }
+            foreach (var m in marks)
+            {
+                var label = Text(m.Text, m.Critical ? critical : band, 10);
+                // A word stands on the hatching of a test run.
+                if (m.Text.Length > 1) dc.DrawRectangle(surface, null, new Rect(m.X - 1, Top + 1, m.Width + 2, label.Height));
+                dc.DrawText(label, new Point(m.X, Top));
             }
         }
 
@@ -267,15 +275,19 @@ public sealed class ChartView : FrameworkElement
             double x = Math.Round(XToPixel(CursorX)) + 0.5;
             var cursorPen = new Pen(fg, 1) { DashStyle = DashStyles.Dot };
             dc.DrawLine(cursorPen, new Point(x, Top), new Point(x, Top + plotH));
-            string valueText = ValueAt(CursorX, culture);
+            string valueText = ValueAt(CursorX, culture), what = EventAt(CursorX);
             string time = ValueFormatter.Duration((long)CursorX);
-            var label = Text($"{time}  {valueText}", fg, 11, bold);
-            double lx = x + 6 + label.Width > Left + plotW ? x - 6 - label.Width : x + 6;
+            var label = Text($"{time}  {valueText}" + (what.Length > 0 ? "  " + what : ""), fg, 11, bold);
+            (label.MaxTextWidth, label.MaxLineCount, label.Trimming) = (Math.Max(40, plotW - 12), 1, TextTrimming.CharacterEllipsis);
+            double lx = Math.Max(Left + 4, x + 6 + label.Width > Left + plotW ? x - 6 - label.Width : x + 6);
             var box = new Rect(lx - 3, Top + 16, label.Width + 6, label.Height + 2);
             dc.DrawRectangle(surface, new Pen(grid, 1), box);
             dc.DrawText(label, new Point(lx, Top + 17));
         }
     }
+
+    /// <summary>The event somebody points at, within five pixels.</summary>
+    private string EventAt(double x) => Bands is { Count: > 0 } bands ? ChartMarks.At(bands, x, 5 * Math.Max(1, To - From) / PlotWidth) : "";
 
     private string ValueAt(double x, CultureInfo culture)
     {
@@ -352,7 +364,7 @@ public sealed class ChartView : FrameworkElement
     }
 
     /// <summary>Time and value under the cursor, for screen readers.</summary>
-    private string Spoken => double.IsNaN(CursorX) ? "" : $"{ValueFormatter.Duration((long)CursorX)}  {ValueAt(CursorX, Infrastructure.Loc.Instance.Localizer.Culture)}";
+    private string Spoken => double.IsNaN(CursorX) ? "" : $"{ValueFormatter.Duration((long)CursorX)}  {ValueAt(CursorX, Infrastructure.Loc.Instance.Localizer.Culture)}  {EventAt(CursorX)}".Trim();
     protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new PicturePeer(this, () => Infrastructure.Loc.T("chart.nodata"), () => Spoken);
 
     protected override void OnKeyDown(KeyEventArgs e)
