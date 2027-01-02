@@ -73,6 +73,7 @@
 <p class="caption">These are the limits Volt works with. The maker of your part may state others.</p>
 <h2>How to cool the PC down</h2>
 <ol class="steps">
+  <li><b>See who is working</b>Open the Task Manager with Ctrl+Shift+Esc and sort by processor. One program that hangs on a single core looks harmless there: with 16 threads that is about 6 %, yet it is enough to warm a laptop and turn up its fan.</li>
   <li><b>Remove the dust</b>With the PC switched off: from the coolers, the fans and the openings of the case.</li>
   <li><b>See whether everything turns</b>All fans, and the pump if you have water cooling. Many graphics cards let their fans rest on purpose until about 60 °C.</li>
   <li><b>Check how the cooler sits</b>It must be tight. That matters most when the processor is hot even without work.</li>
@@ -83,7 +84,9 @@
 <p>Make the graphics card cooler, and its fans turn more slowly. A slightly lower power limit or voltage does that, and so does a frame-rate cap: that of your monitor is enough. After lowering the voltage, test whether the card still works without errors.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Measure it with Volt</h2>
-<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load and for your processor.</p>
+<p>Play for a while with Volt running, then choose “Hot or noisy” on the Home page. Volt looks at the last minutes and says whether the temperatures were normal for that load and for your processor. It also names who makes the heat: a program, even one that hangs on a single core, the program that uses the graphics card, a fan that has stopped, or a power plan that never lets the clock go down. Parts of Windows are named too, but you are not told to end them.</p>
+<a class="shot p-heat" href="../img/heat-en.png" title="Open the whole picture"><img src="../img/heat-en.png" width="1384" height="861" alt="Answer of Volt with made-up data: a program keeps the processor working, with temperatures and one step" loading="lazy"></a>
+<p class="caption">A made-up example.</p>
 <p><b>In the tray Volt warns</b> when the processor or an NVIDIA card has been at its own limit for a minute. It says so at most once a day, because many laptops and fast processors are built to work there.</p>
 <p><b>Home tells of heat</b> that lasted for at least a minute of the last five. The line goes away by itself when the part has cooled down.</p>
 <p><b>It also warns when a fan has stopped in the heat.</b> Many fans rest on purpose, so Volt would rather stay silent than give a false alarm: the fan must have turned for five minutes before, then stand still for three minutes at 75 °C or more, and hotter than it has ever rested by itself. When all fans of the board show zero at once, Volt takes the sensor for silent and says nothing.</p>

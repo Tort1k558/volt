@@ -490,10 +490,10 @@ if (!reportOnly)
                             });
                         }
                         // "--snapshot-answer=heat-core": one of them on the whole page, for the website.
-                        if (p == "overview" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-answer=", StringComparison.Ordinal))?[18..] is { } wanted)
+                        if (p == "overview" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-answer=", StringComparison.Ordinal))?[18..] is { } oneAnswer)
                         {
                             await Task.Delay(1500);
-                            ViewModels.AnswerExamples.All().First(a => a.Name == wanted).Show(_main.Trouble);
+                            ViewModels.AnswerExamples.All().First(a => a.Name == oneAnswer).Show(_main.Trouble);
                         }
                         // "--snapshot-answers": every answer to "What happened?" as a picture of its own, and what is cut in it.
                         if (p == "overview" && e.Args.Contains("--snapshot-answers"))
