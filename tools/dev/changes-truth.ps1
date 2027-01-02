@@ -32,7 +32,7 @@ Remove-Item V:\big.bin
 '---- hibernation'; & $exe hibernation
 
 '---- two users at once'
-$pw = 'Vt!' + [Guid]::NewGuid().ToString('N').Substring(0, 12); net user volttwo $pw /add | Out-Null; net localgroup Administrators volttwo /add | Out-Null; net user voltthree $pw /add | Out-Null
+$pw = 'Vt!' + [Guid]::NewGuid().ToString('N').Substring(0, 9); net user volttwo $pw /add | Out-Null; net localgroup Administrators volttwo /add | Out-Null; net user voltthree $pw /add | Out-Null
 # Runs as another user in session 0; the answer comes in a file.
 function Other($user, $name, [string[]]$a) {
     $cmd = "$work\f\$name.cmd"; "@echo off`r`n`"$exe`" $($a -join ' ') > `"$work\f\$name.txt`" 2>&1`r`necho done > `"$work\f\$name.done`"" | Set-Content $cmd -Encoding ascii

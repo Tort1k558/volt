@@ -30,7 +30,8 @@ try
         {
             string backup = PageFile.Capture(), first = Page(PageFile.Read());
             Say("before: " + first);
-            PageFile.SetSingle("C:", 4096, 8192); Say("one of 4 to 8 GB: " + Page(PageFile.Read()));
+            try { PageFile.SetSingle("C:", 4096, 8192); } catch (Exception ex) { string now = Page(PageFile.Read()); Say($"{(now == first ? "REFUSED, nothing changed" : "WRONG, REFUSED IN THE MIDDLE")} ({ex.Message.Trim()}), now: {now}"); PageFile.Restore(backup); Say("restored: " + Page(PageFile.Read())); break; }
+            Say("one of 4 to 8 GB: " + Page(PageFile.Read()));
             PageFile.SetAutomatic(); Say("by Windows: " + Page(PageFile.Read()));
             PageFile.Restore(backup); string back = Page(PageFile.Read());
             Say($"{(back == first ? "RIGHT" : "WRONG")} brought back: {back}");
