@@ -124,12 +124,20 @@ public static class DemoData
     }
 
     /// <summary>The calm run with the two values only the start page shows, to be replayed as the sensors of a made-up PC.</summary>
-    public static SessionData Sensors()
+    /// <param name="memoryFull">Half a gigabyte is free, as in the made-up answers about full memory: the page must not contradict itself.</param>
+    public static SessionData Sensors(bool memoryFull = false)
     {
         var data = Create(hot: false);
         Series Of(MetricRole role) => data.Series.First(s => s.Metric.Role == role);
         Series Derived(MetricInfo metric, Series from, Func<double, double> value) => new() { Metric = metric, T = from.T, V = from.V.Select(value).ToArray(), S = from.S };
         double total = Of(MetricRole.RamTotal).V[0];
+        if (memoryFull)
+        {
+            double commit = Of(MetricRole.CommitLimit).V[0] * 0.93;
+            Array.Fill(Of(MetricRole.RamAvailable).V, 512);
+            Array.Fill(Of(MetricRole.CommitUsed).V, commit);
+            Array.Fill(Of(MetricRole.CommitPercent).V, 93);
+        }
         return new SessionData
         {
             Info = data.Info,

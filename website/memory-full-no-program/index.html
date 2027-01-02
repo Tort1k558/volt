@@ -64,7 +64,7 @@
 <ol class="steps">
   <li><b>Open the Task Manager</b>Ctrl+Shift+Esc, “Performance”, “Memory”.</li>
   <li><b>Look at “Available” first</b>This memory <a href="https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information">can be used again at once</a>, and “Cached” belongs largely to it. If some gigabytes are available, all is well: Windows only keeps files there that may be needed again.</li>
-  <li><b>Little available? Look at “Non-paged pool”</b>That is memory of Windows and its drivers that <a href="https://learn.microsoft.com/en-us/windows/win32/memory/memory-pools">always stays in the RAM</a>. Some hundred megabytes are usual. Several gigabytes hint at a driver that does not give memory back.</li>
+  <li><b>Little available? Look at “Non-paged pool”</b>That is memory of Windows and its drivers that <a href="https://learn.microsoft.com/en-us/windows/win32/memory/memory-pools">always stays in the RAM</a>. Usually it is small beside the rest. Several gigabytes hint at a driver that does not give memory back.</li>
   <li><b>Look in the list for “vmmem” or “VmmemWSL”</b>That is a virtual machine: Linux under Windows (WSL), and often Docker.</li>
 </ol>
 <h2>What it is, and what helps</h2>
@@ -82,7 +82,7 @@
 <p>Every driver marks its memory with a few letters. <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/using-poolmon-to-find-a-kernel-mode-memory-leak">PoolMon</a> from Microsoft lists these marks by size; it comes with the tools for driver developers. Without it, watching helps: a leak <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/determining-whether-a-leak-exists">grows steadily</a> and often takes hours to show.</p>
 <p><b>Restart, do not shut down.</b> With Fast Startup, shutting down <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-client/setup-upgrade-and-drivers/updates-not-install-with-fast-startup">saves Windows and its drivers to the drive</a> and brings them back the next time. “Restart” really begins anew.</p>
 <h2>What does not help</h2>
-<p>“RAM cleaners” mostly empty the cache. That memory was available anyway, and Windows has to read the files again.</p>
+<p>“RAM cleaners” usually just empty the cache. That memory was available anyway, and Windows has to read the files again.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">What Volt adds</h2>
 <p>While the memory is full, choose “The PC is slow” on the Home page. Volt adds up what the programs really hold. If that is far less than what is in use, it says “The memory is full, but not with programs” instead of telling you to close the largest one.</p>
