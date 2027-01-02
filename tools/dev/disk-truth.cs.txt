@@ -1,0 +1,130 @@
+// Does "Cleanup" free what it promises, and does it delete only what it says? Run by disk-truth.ps1.
+//   <root of the virtual drive, label volttruth> cases     awkward files, each kind in a temporary folder of its own
+//   <root of the virtual drive> pc                         the real places of this PC, with a list of all files before and after
+using System.Diagnostics; using System.IO; using System.Reflection; using System.Runtime.InteropServices; using System.Security.AccessControl; using System.Security.Principal;
+using Volt.Windows.Cleanup; using Volt.Windows.Inventory; using Volt.Windows.Space;
+string root = args[0]; var drive = new DriveInfo(root);
+if (drive.VolumeLabel != "volttruth") { Console.WriteLine("refused: not the test drive"); return 2; }
+const int MB = 1 << 20; var random = new Random(5); int wrong = 0;
+byte[] Noise(int n) { var b = new byte[n]; random.NextBytes(b); return b; }
+byte[] Text(int n) { var b = new byte[n]; for (int i = 0; i < n; i++) b[i] = (byte)("line of a log, nothing special here "[i % 35] + (i / 4000 % 3)); return b; }
+string M(long b) => (b / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+// With this prefix Windows takes a name as it is, also one that ends in a dot.
+string Raw(string p) => p.StartsWith(@"\\?\") ? p : @"\\?\" + p;
+void Tool(string exe, string a) { using var p = Process.Start(new ProcessStartInfo(exe, a) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!; string said = p.StandardOutput.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) Console.WriteLine($"   {exe} {a}: exit {p.ExitCode}: {said.ReplaceLineEndings(" ").Trim()}"); }
+long InUse() { using (var h = CreateFile($@"\\.\{root[0]}:", 0xC0000000, 3, 0, 3, 0, 0)) FlushFileBuffers(h); return drive.TotalSize - drive.TotalFreeSpace; }
+long Settled() { long last = InUse(); for (int same = 0, i = 0; same < 3 && i < 40; i++) { Thread.Sleep(1000); long now = InUse(); same = Math.Abs(now - last) < 65536 ? same + 1 : 0; last = now; } return last; }
+HashSet<string> All(string from, Func<string, bool>? skip = null)
+{
+    var found = new HashSet<string>(StringComparer.Ordinal); var open = new Stack<string>([Raw(from)]);
+    while (open.TryPop(out var d))
+        try
+        {
+            foreach (var e in new DirectoryInfo(d).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true }))
+            {
+                string path = d.TrimEnd('\\') + "\\" + e.Name;
+                if (e is DirectoryInfo) { if ((e.Attributes & FileAttributes.ReparsePoint) == 0 && skip?.Invoke(path) != true) open.Push(path); } else found.Add(path[4..]);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    return found;
+}
+void Age(string dir)
+{
+    var old = DateTime.UtcNow.AddDays(-5);
+    foreach (string f in All(dir)) try { File.SetCreationTimeUtc(Raw(f), old); File.SetLastWriteTimeUtc(Raw(f), old); } catch (Exception) { }
+}
+void Write(string path, byte[] data) { Directory.CreateDirectory(Path.GetDirectoryName(Raw(path))!); File.WriteAllBytes(Raw(path), data); }
+
+if (args[1] == "cases")
+{
+    // make: fills the temporary folder (first) and, if it likes, a place beside it (second); returns what has to be there afterwards.
+    void Case(string name, Func<string, string, IEnumerable<string>> make, Func<IDisposable?>? during = null, Func<string, IEnumerable<string>>? fresh = null)
+    {
+        string home = root + name, temp = home + @"\Temp", beside = home + @"\mine"; Directory.CreateDirectory(temp); Directory.CreateDirectory(beside);
+        var keep = make(temp, beside).ToList(); Age(temp);
+        if (fresh is not null) keep.AddRange(fresh(temp));
+        using var busy = during?.Invoke();
+        var category = new CleanCategory("usertemp", [temp], MinAgeHours: 24);
+        long before = Settled(); var files = All(root);
+        var promised = SystemCleaner.Analyze([category], true)[0]; var result = SystemCleaner.Clean([category]);
+        long real = before - Settled(); var gone = files.Except(All(root)).ToList();
+        var bad = gone.Where(f => !f.StartsWith(temp + "\\", StringComparison.Ordinal) || keep.Contains(f)).ToList();
+        bool Near(long x) => Math.Abs(x - real) <= Math.Max(3 * MB / 2, Math.Abs(real) / 30);
+        string verdict = bad.Count > 0 ? "DELETED TOO MUCH" : !Near(result.FreedBytes) ? "WRONG" : !Near(promised.Bytes) ? "PROMISED WRONG" : "RIGHT";
+        if (verdict != "RIGHT") wrong++;
+        Console.WriteLine($"{verdict} {name}: promised {M(promised.Bytes)}, says freed {M(result.FreedBytes)}, really {M(real)} MB; gone {gone.Count}, left out {result.Skipped}{(bad.Count > 0 ? "; must not be gone: " + string.Join(" | ", bad.Take(4)) : "")}");
+    }
+    IEnumerable<string> Nothing() => [];
+    Case("plain", (t, m) => { for (int i = 0; i < 6; i++) Write($@"{t}\a{i}\x.bin", Noise(5 * MB)); return Nothing(); });
+    Case("linked-outside", (t, m) => { Write(m + @"\movie.bin", Noise(40 * MB)); CreateHardLink(t + @"\again.bin", m + @"\movie.bin", 0); return Nothing(); });
+    Case("linked-inside", (t, m) => { Write(t + @"\one.bin", Noise(40 * MB)); CreateHardLink(t + @"\two.bin", t + @"\one.bin", 0); return Nothing(); });
+    Case("holes", (t, m) => { string f = t + @"\disk.img"; File.WriteAllBytes(f, []); Tool("fsutil", $"sparse setflag {f}"); using var s = File.OpenWrite(f); s.SetLength(900L * MB); for (int i = 0; i < 10; i++) { s.Position = i * 80L * MB; s.Write(Noise(MB)); } return Nothing(); });
+    Case("compressed", (t, m) => { Tool("compact", $"/c {t}"); for (int i = 0; i < 5; i++) File.WriteAllBytes($@"{t}\{i}.log", Text(12 * MB)); return Nothing(); });
+    Case("compact-os", (t, m) => { for (int i = 0; i < 4; i++) File.WriteAllBytes($@"{t}\{i}.dll", Text(12 * MB)); Tool("compact", $@"/c /exe:lzx {t}\*.dll"); return Nothing(); });
+    Case("streams", (t, m) => { for (int i = 0; i < 3; i++) { File.WriteAllText($@"{t}\{i}.txt", "small"); File.WriteAllBytes($@"{t}\{i}.txt:hidden", Noise(10 * MB)); } return Nothing(); });
+    Case("links", (t, m) => { Write(m + @"\photo.bin", Noise(6 * MB)); Tool("cmd", $@"/c mklink /J {t}\junction {m}"); File.CreateSymbolicLink(t + @"\link.bin", m + @"\photo.bin"); Write(t + @"\own\a.bin", Noise(4 * MB)); Tool("cmd", $@"/c mklink /J {t}\own\circle {t}"); return Nothing(); });
+    // A name that ends in a dot is a different file, and most programs cannot even make one.
+    Case("dot-file", (t, m) => { Write(t + @"\report.", Noise(5 * MB)); return Nothing(); }, fresh: t => { Write(t + @"\report", Noise(3 * MB)); return [t + @"\report"]; });
+    Case("dot-folder", (t, m) => { Write(t + @"\work.\a.bin", Noise(5 * MB)); return Nothing(); }, fresh: t => { Write(t + @"\work\a.bin", Noise(3 * MB)); return [t + @"\work\a.bin"]; });
+    Case("space-file", (t, m) => { Write(t + @"\list ", Noise(5 * MB)); return Nothing(); }, fresh: t => { Write(t + @"\list", Noise(3 * MB)); return [t + @"\list"]; });
+    Case("odd-names", (t, m) => { foreach (string n in new[] { "aux", "nul.txt", "Ünïcödé 日本語 🎮.bin", "a%TEMP%b.bin", "[x]{y}'&^.bin", "half\uD83D.bin", "-rf .bin" }) Write(t + "\\" + n, Noise(2 * MB)); return Nothing(); });
+    Case("long-path", (t, m) => { string p = t; for (int i = 0; i < 15; i++) p += @"\a folder with quite a long name"; Write(p + @"\bottom.bin", Noise(9 * MB)); return Nothing(); });
+    FileStream? held = null;
+    Case("open-file", (t, m) => { Write(t + @"\db\data.bin", Noise(8 * MB)); Write(t + @"\db\more.bin", Noise(4 * MB)); Write(t + @"\loose.bin", Noise(4 * MB)); return [t + @"\db\data.bin", t + @"\db\more.bin"]; },
+        () => held = new FileStream(root + @"open-file\Temp\db\data.bin", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+    Case("growing", (t, m) => { Write(t + @"\old.bin", Noise(4 * MB)); return Nothing(); }, () => { var s = new FileStream(root + @"growing\Temp\now.log", FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete); s.Write(Noise(2 * MB)); return s; }, t => [t + @"\now.log"]);
+    Case("denied", (t, m) =>
+    {
+        Write(t + @"\locked\a.bin", Noise(5 * MB)); Write(t + @"\free.bin", Noise(4 * MB));
+        var d = new DirectoryInfo(t + @"\locked"); var s = d.GetAccessControl(); var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+        s.AddAccessRule(new(everyone, FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles, InheritanceFlags.ObjectInherit | InheritanceFlags.ContainerInherit, PropagationFlags.None, AccessControlType.Deny)); d.SetAccessControl(s);
+        return [t + @"\locked\a.bin"];
+    });
+    Case("marked", (t, m) => { Write(t + @"\ro.bin", Noise(3 * MB)); Write(t + @"\hid.bin", Noise(3 * MB)); Write(t + @"\sys.bin", Noise(3 * MB)); File.SetAttributes(t + @"\ro.bin", FileAttributes.ReadOnly); File.SetAttributes(t + @"\hid.bin", FileAttributes.Hidden); File.SetAttributes(t + @"\sys.bin", FileAttributes.System | FileAttributes.Hidden); return [t + @"\sys.bin"]; });
+    if (args.Length > 2)
+        // Another drive stands in a folder of the temporary folder (disk-truth.ps1 has put it there).
+        Case("mounted", (t, m) => { Write(t + @"\volume\other.bin", Noise(5 * MB)); Write(t + @"\own.bin", Noise(4 * MB)); return [t + @"\volume\other.bin"]; });
+    if (args.Length > 2) { bool there = File.Exists(root + @"mounted\Temp\volume\other.bin"); if (!there) wrong++; Console.WriteLine($"{(there ? "RIGHT" : "DELETED TOO MUCH")} mounted: the file on the other drive is {(there ? "still there" : "gone")}"); }
+    Tool("powershell", $"-NoProfile -Command \"$r = ([wmiclass]'Win32_ShadowCopy').Create('{root.Replace("\\", "\\\\")}', 'ClientAccessible'); if ($r.ReturnValue) {{ exit 9 }}\"");
+    Case("shadow-copy", (t, m) => { Write(t + @"\a.bin", Noise(30 * MB)); return Nothing(); });
+
+    // The map: a folder whose name ends in a dot must be seen for what it is.
+    Directory.CreateDirectory(root + "map"); Write(root + @"map\data.\big.bin", Noise(20 * MB)); Write(root + @"map\data\small.bin", Noise(5 * MB));
+    var walk = DiskUsage.Scan(root + "map", default); bool sum = Math.Abs(walk.Totals.Bytes - 25 * MB) < MB; if (!sum) wrong++;
+    Console.WriteLine($"{(sum ? "RIGHT" : "WRONG")} map, folder with a dot: 25 MB are there, the map says {M(walk.Totals.Bytes)}: {string.Join(", ", walk.Root.Children.Select(c => $"'{c.Name}' {M(c.Bytes)}"))}");
+
+    // The helper speaks about the system drive. What lies in the Recycle Bin of another one is no help there.
+    long Bin() => ((SpaceFinding?)typeof(Volt.Desktop.ViewModels.SpaceViewModel).GetMethod("EasyPart", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [true]))?.Reclaimable ?? 0;
+    long binBefore = Bin(); Write(root + "trash.bin", Noise(200 * MB));
+    var op = new SHFILEOPSTRUCT { wFunc = 3, pFrom = root + "trash.bin\0\0", fFlags = 0x40 | 0x10 | 0x4 | 0x400 }; int said = SHFileOperation(ref op);
+    long more = Bin() - binBefore; if (more > MB) wrong++;
+    Console.WriteLine($"{(more > MB ? "WRONG" : "RIGHT")} helper: 200 MB in the Recycle Bin of {root} (shell {said}) are offered as {M(more)} MB on the system drive");
+}
+
+if (args[1] == "pc")
+{
+    string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), chrome = local + @"\Google\Chrome\User Data\Default";
+    string[] mine = [profile + @"\Documents\letter.docx", profile + @"\Downloads\setup.exe", profile + @"\Desktop\notes.txt", chrome + @"\Cookies", chrome + @"\History", chrome + @"\Login Data", chrome + @"\Network\Cookies", chrome + @"\Bookmarks",
+        local + @"\Mozilla\Firefox\Profiles\x.default\places.sqlite", local + @"\D3DSCache\a\b.lock", local + @"\CrashDumps\game.dmp", local + @"\Microsoft\Windows\Explorer\iconcache_16.db"];
+    string[] rubbish = [Path.GetTempPath() + @"voltold\a.tmp", chrome + @"\Cache\Cache_Data\f_000001", chrome + @"\Code Cache\js\x_0", local + @"\Mozilla\Firefox\Profiles\x.default\cache2\entries\AA"];
+    foreach (string f in mine.Concat(rubbish)) if (!File.Exists(f)) Write(f, Noise(MB));
+    foreach (string f in mine.Concat(rubbish)) { File.SetCreationTimeUtc(f, DateTime.UtcNow.AddDays(-40)); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-40)); }
+    var chosen = SystemCleaner.DefaultCategories().Where(c => c.DefaultOn).ToList(); string[] roots = [.. chosen.SelectMany(c => c.Roots).Select(r => Path.TrimEndingDirectorySeparator(r) + "\\")];
+    bool Skip(string p) => p.EndsWith(@"\WinSxS", StringComparison.OrdinalIgnoreCase);
+    var first = All(@"C:\", Skip); Thread.Sleep(20000); var before = All(@"C:\", Skip);
+    var system = new DriveInfo("C"); long free = system.TotalFreeSpace; var promised = SystemCleaner.Analyze(chosen, true); var result = SystemCleaner.Clean(chosen); Thread.Sleep(8000); long real = system.TotalFreeSpace - free;
+    var gone = before.Except(All(@"C:\", Skip)).ToList(); var outside = gone.Where(f => !roots.Any(r => f.StartsWith(r, StringComparison.OrdinalIgnoreCase))).ToList();
+    Console.WriteLine($"   {before.Count} files on C:; within 20 s before, without Volt, {first.Except(before).Count()} had gone by themselves");
+    Console.WriteLine($"   promised {M(promised.Where(p => p.Blocked is null).Sum(p => p.Bytes))} MB in {promised.Sum(p => p.Files)} files, says freed {M(result.FreedBytes)} MB in {result.Deleted}, drive C: has {M(real)} MB more; gone {gone.Count}");
+    Console.WriteLine($"   gone outside the named folders: {outside.Count}{string.Concat(outside.Take(12).Select(f => "\n      " + f.Replace(Environment.UserName, "USER")))}");
+    var lost = mine.Where(f => !File.Exists(f)).ToList(); var left = rubbish.Where(File.Exists).ToList(); if (lost.Count > 0) wrong++; if (left.Count > 0) wrong++;
+    Console.WriteLine($"{(lost.Count == 0 ? "RIGHT" : "DELETED TOO MUCH")} pc: {mine.Length} personal files, gone {lost.Count} {string.Join(" | ", lost.Select(Path.GetFileName))}");
+    Console.WriteLine($"{(left.Count == 0 ? "RIGHT" : "WRONG")} pc: {rubbish.Length} pieces of rubbish, left {left.Count} {string.Join(" | ", left.Select(Path.GetFileName))}");
+}
+Console.WriteLine($"{wrong} wrong"); return 0;
+[DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr p, uint c, uint f, IntPtr t);
+[DllImport("kernel32.dll")] static extern bool FlushFileBuffers(Microsoft.Win32.SafeHandles.SafeFileHandle h);
+[DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode)] static extern bool CreateHardLink(string n, string e, IntPtr p);
+[DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SHFILEOPSTRUCT { public IntPtr hwnd; public uint wFunc; [MarshalAs(UnmanagedType.LPWStr)] public string pFrom; [MarshalAs(UnmanagedType.LPWStr)] public string? pTo; public ushort fFlags; public int fAnyOperationsAborted; public IntPtr hNameMappings; [MarshalAs(UnmanagedType.LPWStr)] public string? lpszProgressTitle; }
