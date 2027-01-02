@@ -169,7 +169,8 @@ public sealed partial class CrashesViewModel : PageViewModel
     }
 
     /// <summary>Made-up last moments for design checks.</summary>
-    public void ShowExample(bool stops = false)
+    /// <param name="once">One blue screen whose code names nobody.</param>
+    public void ShowExample(bool stops = false, bool once = false)
     {
         CrashRecording Make(double temp) => new(0, new(DateTime.UtcNow.AddHours(-2), temp, 41, 68, 84, 97, 71, 78));
         if (_all.Count == 0)
@@ -183,13 +184,25 @@ public sealed partial class CrashesViewModel : PageViewModel
             ShowHardware([new(new("pcie", true, null, 2, now.AddDays(-15), []), ["Intel(R) Arc(TM) B580 Graphics"]), new(new("pcie", false, null, HardwareErrors.Most, now, []), ["Qualcomm QCA9377 802.11ac Wireless Network Adapter"], again: true), new(new("cache", false, null, 14, now, [4]), [])]);
             foreach (var g in _crashes.Where(c => c.ProbableDriver is not null).GroupBy(c => c.ProbableDriver!)) TopDrivers.Add(new DriverCount(g.Key, g.Count()));
             AppCrashRows.Clear();
-            foreach (var g in new AppCrashGroup[] { new("ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7, now, "gpu"), new("OtherGame.exe", "RTSSHooks64.dll", 4, now, "stranger", By: "RivaTuner Statistics Server (MSI Afterburner)"), new("ExampleTool.exe", "KERNELBASE.dll", 3, now, "net.missing", Net: "System.IO.FileNotFoundException"), new("ExampleAi.exe", "example.dll", 2, now, "instruction") })
-                AppCrashRows.Add(new(Loc.F("appcrash.row", g.App, g.Module, g.Count), Loc.F("appcrash.last", "29.12.2026 18:04") + " · " + MeaningOf(g), g.ModuleKind == "gpu"));
+            foreach (var g in new AppCrashGroup[] { new("ExampleGame-Win64-Shipping.exe", "nvwgf2umx.dll", 7, now, "gpu"), new("OtherGame.exe", "RTSSHooks64.dll", 4, now, "stranger", By: "RivaTuner Statistics Server (MSI Afterburner)"), new("ExampleTool.exe", "KERNELBASE.dll", 3, now, "net.missing", Net: "System.IO.FileNotFoundException"), new("ExampleAi.exe", "example.dll", 2, now, "instruction"), new("OldGame.exe", "", 2, now, "start.vc") { Needs = "VCRUNTIME140_1.dll" } })
+                AppCrashRows.Add(new(RowOf(g, g.App), Loc.F("appcrash.last", "29.12.2026 18:04") + " · " + MeaningOf(g), g.ModuleKind == "gpu"));
             ShowUnrelated(["a", "b", "c", "d"]);
             (YearCount, AppCrashCount, AppCrashSummary) = (_all.Count, 7, Loc.F("appcrash.summary", 7, 1));
             foreach (string p in new[] { nameof(HasTopDrivers), nameof(YearCount), nameof(AppCrashCount) }) Raise(p);
             (_facts, _) = ReadFacts(new([], []));
             BuildPlan();
+        }
+        if (once)
+        {
+            _crashes = [new() { TimeUtc = DateTime.UtcNow.AddHours(-3), BugCheck = 0xC5, Parameters = [8, 2, 0, 0xFFFFF80512345111] }];
+            (_facts, _all) = (new() { Dumps = 0 }, [.. _crashes.Select(c => new CrashRow(c))]);
+            TopDrivers.Clear();
+            ShowHardware([]);
+            BuildPlan();
+            FilterRows();
+            YearCount = 1;
+            foreach (string p in new[] { nameof(YearCount), nameof(HasTopDrivers) }) Raise(p);
+            return;
         }
         if (stops)
         {
@@ -238,7 +251,9 @@ public sealed partial class CrashesViewModel : PageViewModel
     public sealed record AppCrashRow(string Title, string Detail, bool IsGpu) : SpokenRecord;
     /// <summary>What a crash of a program means, and what to do.</summary>
     internal static string MeaningOf(AppCrashGroup g) => g.ModuleKind == "instruction" && System.Runtime.Intrinsics.X86.X86Base.IsSupported && !System.Runtime.Intrinsics.X86.Avx2.IsSupported ? Loc.T("appcrash.kind.instruction.old")
-        : Loc.F("appcrash.kind." + g.ModuleKind, g.By, g.Net[(g.Net.LastIndexOf('.') + 1)..]);
+        : Loc.F("appcrash.kind." + g.ModuleKind, g.By, g.Net[(g.Net.LastIndexOf('.') + 1)..], g.Needs);
+    /// <param name="name">With the folder on the page, without it in a report.</param>
+    internal static string RowOf(AppCrashGroup g, string name) => g.NotStarted ? Loc.F("appcrash.row.start", name, g.Count) : Loc.F("appcrash.row", name, g.Module.Length > 0 && g.Module != "unknown" ? g.Module : "?", g.Count);
     /// <summary>Four or more programs that have nothing in common.</summary>
     public string UnrelatedText { get; private set; } = "";
     private void ShowUnrelated(IReadOnlyList<string> programs)
@@ -286,14 +301,14 @@ public sealed partial class CrashesViewModel : PageViewModel
             (var appGroups, var unrelated, _appsSince) = await Task.Run(() =>
             {
                 var all = AppCrashes.Read(30);
-                return (AppCrashes.Group(all), AppCrashes.Unrelated(all), AppCrashes.Since(30));
+                return (AppCrashes.Group(all.Concat(AppCrashes.Starts(30))), AppCrashes.Unrelated(all), AppCrashes.Since(30));
             });
             _mostly = AppCrashes.Mostly(appGroups);
             foreach (string p in new[] { nameof(AppCrashTitle), nameof(AppCrashStat) }) Raise(p);
             AppCrashRows.Clear();
             var culture = Loc.Instance.Localizer.Culture;
             foreach (var g in appGroups.Take(10))
-                AppCrashRows.Add(new AppCrashRow(Loc.F("appcrash.row", g.Shown, g.Module.Length > 0 ? g.Module : "?", g.Count),
+                AppCrashRows.Add(new AppCrashRow(RowOf(g, g.Shown),
                     Loc.F("appcrash.last", g.LastUtc.ToLocalTime().ToString("g", culture)) + " · " + MeaningOf(g), g.ModuleKind == "gpu"));
             ShowUnrelated(unrelated);
             ShowHardware(await Task.Run(ReadHardware));
