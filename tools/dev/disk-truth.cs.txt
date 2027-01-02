@@ -104,6 +104,41 @@ if (args[1] == "cases")
     bool inBin = All(root + "$Recycle.Bin").Any(f => new FileInfo(f).Length == 200L * MB); long more = Bin() - binBefore; if (!inBin) { Console.WriteLine($"NOT MADE helper: the file did not get into the Recycle Bin (shell {said})"); } else {
     if (more > MB) wrong++;
     Console.WriteLine($"{(more > MB ? "WRONG" : "RIGHT")} helper: 200 MB in the Recycle Bin of {root} (shell {said}) are offered as {M(more)} MB on the system drive"); }
+
+    // The Recycle Bin itself: what Cleanup promises and frees, and that it leaves the one of another user alone.
+    string other = root + @"$Recycle.Bin\S-1-5-21-1-2-3-1001\$RABCDEF.bin"; Write(other, Noise(7 * MB));
+    var bin = SystemCleaner.DefaultCategories().Single(c => c.IsRecycleBin); long full = Settled();
+    var offered = SystemCleaner.Analyze([bin], true)[0]; var emptied = SystemCleaner.Clean([bin]); long got = full - Settled(); bool kept = File.Exists(other);
+    bool fine = kept && Math.Abs(offered.Bytes - got) < 2 * MB && Math.Abs(emptied.FreedBytes - got) < 2 * MB; if (!fine) wrong++;
+    Console.WriteLine($"{(fine ? "RIGHT" : kept ? "WRONG" : "DELETED TOO MUCH")} recycle-bin: promised {M(offered.Bytes)}, says freed {M(emptied.FreedBytes)}, really {M(got)} MB; the file of another user is {(kept ? "still there" : "gone")}");
+
+    // A file that is only online: Windows itself makes it, as OneDrive does.
+    string cloud = root + "cloud"; Directory.CreateDirectory(cloud); int made = Cloud(cloud, "film.mkv", 500L * MB);
+    if (made != 0 || !File.Exists(cloud + @"\film.mkv")) Console.WriteLine($"NOT MADE online-only: 0x{made:X8}");
+    else
+    {
+        var folders = DiskUsage.Scan(cloud, default); long inTable = DiskUsage.ScanFast(root, default).Root.Children.FirstOrDefault(c => c.Name == "cloud")?.Bytes ?? 0; bool none = folders.Totals.Bytes < MB && inTable < MB; if (!none) wrong++;
+        Console.WriteLine($"{(none ? "RIGHT" : "WRONG")} online-only: a film of 500 MB takes nothing here; the map says {M(folders.Totals.Bytes)} MB (folders), {M(inTable)} MB (table)");
+    }
+    long used = Settled(); var table = DiskUsage.ScanFast(root, default); var whole = DiskUsage.Scan(root, default); bool same = Math.Abs(table.Totals.Bytes - used) < Math.Max(12 * MB, used / 50); if (!same) wrong++;
+    Console.WriteLine($"{(same ? "RIGHT" : "WRONG")} map of the whole drive, another one mounted in it: Windows says {M(used)} MB, the map {M(table.Totals.Bytes)} ({(table.FromTable ? "table" : "folders")}), folder by folder {M(whole.Totals.Bytes)}");
+    var page = new DirectoryInfo(@"C:\").EnumerateFiles("pagefile.sys", new EnumerationOptions { AttributesToSkip = 0 }).FirstOrDefault(); var finding = SpaceAdvisor.Find(default).FirstOrDefault(f => f.Kind == "pagefile");
+    if (page is null || page.Length < SpaceAdvisor.Minimum) Console.WriteLine("NOT MADE page file: none of that size here"); else { bool ok = finding?.Bytes == page.Length; if (!ok) wrong++; Console.WriteLine($"{(ok ? "RIGHT" : "WRONG")} page file: {M(page.Length)} MB, the helper says {M(finding?.Bytes ?? 0)}"); }
+}
+
+// A folder that Windows keeps in step with a cloud, and a file in it whose contents are not here. Nothing is installed for it.
+static unsafe int Cloud(string folder, string name, long length)
+{
+    fixed (char* provider = "Trial", version = "1", file = name)
+    {
+        long* registration = stackalloc long[9]; new Span<long>(registration, 9).Clear();
+        *(uint*)registration = 72; registration[1] = (long)provider; registration[2] = (long)version; *(Guid*)((byte*)registration + 52) = new Guid("5f9a2f2b-8f0e-4b57-9d4e-3b1f6a2c7d10");
+        uint* policies = stackalloc uint[6] { 24, 2, 3, 0, 0, 0 };
+        int result = CfRegisterSyncRoot(folder, registration, policies, 0); if (result != 0) return result;
+        byte id = 1; long now = DateTime.UtcNow.ToFileTimeUtc(); long* info = stackalloc long[11]; new Span<long>(info, 11).Clear();
+        info[0] = (long)file; info[1] = info[2] = info[3] = info[4] = now; *(uint*)(info + 5) = 0x80; info[6] = length; info[7] = (long)&id; *(uint*)(info + 8) = 1; *((uint*)(info + 8) + 1) = 2;
+        return CfCreatePlaceholders(folder, info, 1, 0, out _);
+    }
 }
 
 if (args[1] == "pc")
@@ -131,5 +166,7 @@ Console.WriteLine($"{wrong} wrong"); return 0;
 [DllImport("kernel32.dll", EntryPoint = "GetCompressedFileSizeW", CharSet = CharSet.Unicode)] static extern uint GetCompressedFileSize(string f, out uint high);
 [DllImport("kernel32.dll")] static extern bool FlushFileBuffers(Microsoft.Win32.SafeHandles.SafeFileHandle h);
 [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode)] static extern bool CreateHardLink(string n, string e, IntPtr p);
+[DllImport("cldapi.dll", CharSet = CharSet.Unicode)] static extern unsafe int CfRegisterSyncRoot(string path, void* registration, void* policies, uint flags);
+[DllImport("cldapi.dll", CharSet = CharSet.Unicode)] static extern unsafe int CfCreatePlaceholders(string path, void* placeholders, uint count, uint flags, out uint done);
 [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SHFILEOPSTRUCT { public IntPtr hwnd; public uint wFunc; [MarshalAs(UnmanagedType.LPWStr)] public string pFrom; [MarshalAs(UnmanagedType.LPWStr)] public string? pTo; public ushort fFlags; public int fAnyOperationsAborted; public IntPtr hNameMappings; [MarshalAs(UnmanagedType.LPWStr)] public string? lpszProgressTitle; }
