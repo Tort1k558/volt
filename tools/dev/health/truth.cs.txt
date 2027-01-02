@@ -9,7 +9,7 @@ using Volt.Windows.Inventory;
 string root = args[0];
 var row = new Regex(@"^\s*(\d{1,3}) (\S+)\s+([POSRCK-]{6}|0x[0-9a-f]{4})\s+(\d{3}|---)\s+(\d{3}|---)\s+(\d{3}|---)\s+(?:(?:Pre-fail|Old_age)\s+\S+\s+)?(\S+)\s+(.+?)\s*$");
 // The names under which the counters mean what Volt takes them for.
-var real = new HashSet<string>("Reallocated_Sector_Ct Reallocate_NAND_Blk_Cnt Retired_Block_Count Runtime_Bad_Block New_Bad_Blk_Cnt Later_Bad_Block Reported_Uncorrect Uncorrectable_Error_Cnt Uncorrectable_ECC_Ct Reallocated_Event_Count Current_Pending_Sector Total_Pending_Sectors Pending_Sector_Count Offline_Uncorrectable Total_Offl_Uncorrectabl Uncorrectable_Sector_Ct Uncor_Read_Error_Ct End-to-End_Error End-to-End_Error_Count".Split(' '));
+var real = new HashSet<string>("Reallocated_Sector_Ct Reallocate_NAND_Blk_Cnt Retired_Block_Count New_Bad_Blk_Cnt Later_Bad_Block Reported_Uncorrect Uncorrectable_Error_Cnt Uncorrectable_ECC_Ct Reallocated_Event_Count Current_Pending_Sector Total_Pending_Sectors Pending_Sector_Count Offline_Uncorrectable Total_Offl_Uncorrectabl Uncorrectable_Sector_Ct Uncor_Read_Error_Ct End-to-End_Error End-to-End_Error_Count".Split(' '));
 var sums = new SortedDictionary<string, int>(StringComparer.Ordinal); var samples = new SortedDictionary<string, List<string>>(StringComparer.Ordinal); object gate = new();
 void Add(string key, string? sample = null) { lock (gate) { sums[key] = sums.GetValueOrDefault(key) + 1; if (sample is null) return; if (!samples.TryGetValue(key, out var l)) samples[key] = l = []; if (l.Count < 6 && !l.Contains(sample)) l.Add(sample); } }
 string Of(string text, string name) => Regex.Match(text, "^" + Regex.Escape(name) + @":\s*(.+?)\s*$", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : "";
@@ -33,7 +33,14 @@ foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
             BitConverter.GetBytes(Number(Of(text, "Power On Hours"))).CopyTo(log, 128); BitConverter.GetBytes(Number(Of(text, "Media and Data Integrity Errors"))).CopyTo(log, 160);
             d.Nvme = NvmeHealth.Parse(log);
             // As DiskDetails.Read does it.
-            if (d.Nvme is { } n) { d.PowerOnHours = n.PowerOnHours; d.WearPercent = n.PercentageUsed; d.Temperature = n.TemperatureC; }
+            if (d.Nvme is { } n) { 
+                d.WearPercent = n.PercentageUsed;
+#if OLD
+                d.PowerOnHours = n.PowerOnHours; d.Temperature = n.TemperatureC;
+#else
+                d.PowerOnHours = DiskDetails.HoursOf(n.PowerOnHours, model, "SSD"); d.Temperature = DiskDetails.PlausibleHeat(n.TemperatureC);
+#endif
+            }
             clean = BitConverter.ToUInt64(log, 160) == 0 && log[5] < 90; lost = (log[0] & ~2) != 0; why = $"warning 0x{log[0]:X2}, spare {log[3]} of {log[4]}, used {log[5]}";
         }
         else
@@ -65,7 +72,7 @@ foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
 #if OLD
                     hours.Raw & 0xFFFFFFFF;
 #else
-                    DiskDetails.HoursOf(hours);
+                    DiskDetails.HoursOf(hours.Raw & 0xFFFFFFFF, model, d.MediaType);
 #endif
                 if (volt is not null && Math.Abs(volt.Value - truth) > 1) Add($"wrong hours of {model.Split(' ')[0][..Math.Min(4, model.Split(' ')[0].Length)]}: {(truth == 0 ? "truth 0" : $"factor {Math.Round((double)volt.Value / truth)}")}");
                 Add($"hours {kind}: {(volt is null ? "not told" : Math.Abs(volt.Value - truth) <= 1 ? (truth > 200_000 ? "impossible and told" : "right") : "WRONG")}", volt is not null && Math.Abs(volt.Value - truth) > 1 ? $"{model}: {truth} h, Volt {volt}" : null);
