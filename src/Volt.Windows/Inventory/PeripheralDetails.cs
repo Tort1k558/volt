@@ -28,9 +28,8 @@ public sealed partial class HardwareDetails
         Query("SELECT InstanceName, MaxHorizontalImageSize, MaxVerticalImageSize FROM WmiMonitorBasicDisplayParams WHERE Active=TRUE", o =>
         {
             string id = Text(o, "InstanceName");
-            double w = Number(o, "MaxHorizontalImageSize"), h = Number(o, "MaxVerticalImageSize");
-            if (w <= 0 || h <= 0) return;
-            double diagonal = Math.Sqrt(w * w + h * h) / 2.54;
+            if (SizeOf((int)Number(o, "MaxHorizontalImageSize"), (int)Number(o, "MaxVerticalImageSize")) is not (var w, var h)) return;
+            double diagonal = Math.Sqrt((double)w * w + (double)h * h) / 2.54;
             string detail = $"{w} × {h} cm · ≈ {diagonal:F1} {T("inches")}";
             if (modes.TryGetValue(id, out var mode) && mode.Width > 0 && mode.Height > 0)
                 detail += $" · ≈ {Math.Sqrt(Math.Pow(mode.Width, 2) + Math.Pow(mode.Height, 2)) / diagonal:F0} PPI ({mode.Width} × {mode.Height})";

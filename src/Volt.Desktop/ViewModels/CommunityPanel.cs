@@ -55,7 +55,7 @@ public sealed class CommunityPanel : ObservableObject
         var result = new OnlineService.CommunityResult
         {
             Cpu = snap?.Cpu.Name ?? "",
-            Gpu = snap?.Gpus.FirstOrDefault()?.Name ?? "",
+            Gpu = snap?.LargestGpu()?.Name ?? "",
             Memory = snap is null ? "" : $"{snap.RamTotalBytes >> 30} GB, {snap.RamModules.Select(m => m.ConfiguredSpeed).DefaultIfEmpty(0).Max()} MT/s",
             Method = r.MethodVersion,
             Submitted = r.StartedUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),

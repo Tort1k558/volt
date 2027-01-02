@@ -255,8 +255,14 @@ public static class ExtendedInventory
 
     public sealed record BatteryInfo(string Name, long DesignedMWh, long FullChargeMWh, int? Cycles, int? ChargePercent)
     {
-        /// <summary>Lost capacity compared with the design capacity, 0..100.</summary>
-        public double WearPercent => DesignedMWh > 0 && FullChargeMWh > 0 ? Math.Max(0, 100.0 * (1 - (double)FullChargeMWh / DesignedMWh)) : double.NaN;
+        /// <summary>The numbers are in a unit of its own (an uninterruptible power supply), not in mWh. Their ratio is right all the same.</summary>
+        public bool Relative { get; init; }
+        /// <summary>
+        /// Lost capacity compared with the design capacity, 0..100; NaN when the battery does not tell it. A new one may hold some more than
+        /// planned, but not half as much again. And after a hundred charges none holds exactly what was planned: it only repeats the plan.
+        /// </summary>
+        public double WearPercent => DesignedMWh <= 0 || FullChargeMWh <= 0 || FullChargeMWh > DesignedMWh * 1.5 || Cycles >= 100 && FullChargeMWh == DesignedMWh ? double.NaN
+            : Math.Max(0, 100.0 * (1 - (double)FullChargeMWh / DesignedMWh));
     }
 
     /// <param name="Watts">What flows into the battery; negative when it drains.</param>
@@ -335,30 +341,57 @@ public static class ExtendedInventory
         return all.Count == 0 || all.Any(b => !Known(b.In) || !Known(b.Out)) ? null : new(all.Any(b => b.Plugged), all.Sum(b => b.In - b.Out) / 1000.0);
     }
 
+    /// <summary>What one battery tells of itself. The instance is only used to put the answers together and goes nowhere else.</summary>
+    internal sealed record BatteryRaw(string Instance, string Name, long Designed, long Capabilities);
+
     public static List<BatteryInfo> ReadBatteries()
     {
         var list = new List<BatteryInfo>();
         Try(() =>
         {
-            var designed = new List<long>(); var full = new List<long>(); var cycles = new List<int?>();
-            using (var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT DesignedCapacity FROM BatteryStaticData"))
-            using (var c = s.Get()) foreach (ManagementBaseObject o in c) using (o) designed.Add(Convert.ToInt64(o["DesignedCapacity"] ?? 0L, CultureInfo.InvariantCulture));
-            using (var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity"))
-            using (var c = s.Get()) foreach (ManagementBaseObject o in c) using (o) full.Add(Convert.ToInt64(o["FullChargedCapacity"] ?? 0L, CultureInfo.InvariantCulture));
-            try
+            static List<T> Ask<T>(string scope, string query, Func<ManagementBaseObject, T> read)
             {
-                using var s = new ManagementObjectSearcher(@"\\.\root\wmi", "SELECT CycleCount FROM BatteryCycleCount");
-                using var c = s.Get();
-                foreach (ManagementBaseObject o in c) using (o) cycles.Add(Convert.ToInt32(o["CycleCount"] ?? 0, CultureInfo.InvariantCulture));
+                var all = new List<T>();
+                try
+                {
+                    using var s = new ManagementObjectSearcher(scope, query);
+                    using var c = s.Get();
+                    foreach (ManagementBaseObject o in c) using (o) all.Add(read(o));
+                }
+                catch (ManagementException) { /* not every battery answers every question */ }
+                return all;
             }
-            catch (ManagementException) { }
-            var names = new List<(string, int?)>();
-            using (var s = new ManagementObjectSearcher(@"\\.\root\cimv2", "SELECT Name, EstimatedChargeRemaining FROM Win32_Battery"))
-            using (var c = s.Get()) foreach (ManagementBaseObject o in c) using (o) names.Add(((o["Name"]?.ToString() ?? "Battery").Trim(), o["EstimatedChargeRemaining"] is null ? null : Convert.ToInt32(o["EstimatedChargeRemaining"], CultureInfo.InvariantCulture)));
-            for (int i = 0; i < names.Count; i++)
-                list.Add(new BatteryInfo(names[i].Item1, designed.ElementAtOrDefault(i), full.ElementAtOrDefault(i), cycles.ElementAtOrDefault(i) is > 0 and var cc ? cc : null, names[i].Item2));
+            const string wmi = @"\\.\root\wmi";
+            static long Number(object? v) => v is null ? 0 : Convert.ToInt64(v, CultureInfo.InvariantCulture);
+            Dictionary<string, long> By(string query, string field)
+            {
+                var d = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (id, v) in Ask(wmi, query, o => (o["InstanceName"]?.ToString() ?? "", Number(o[field])))) d[id] = v;
+                return d;
+            }
+            list = BatteriesOf(Ask(wmi, "SELECT InstanceName, DeviceName, DesignedCapacity, Capabilities FROM BatteryStaticData", o => new BatteryRaw(o["InstanceName"]?.ToString() ?? "", (o["DeviceName"]?.ToString() ?? "").Trim(), Number(o["DesignedCapacity"]), Number(o["Capabilities"]))),
+                By("SELECT InstanceName, FullChargedCapacity FROM BatteryFullChargedCapacity", "FullChargedCapacity"), By("SELECT InstanceName, CycleCount FROM BatteryCycleCount", "CycleCount"), By("SELECT InstanceName, RemainingCapacity FROM BatteryStatus", "RemainingCapacity"),
+                Ask(@"\\.\root\cimv2", "SELECT Name, EstimatedChargeRemaining FROM Win32_Battery", o => ((o["Name"]?.ToString() ?? "").Trim(), o["EstimatedChargeRemaining"] is { } p ? Convert.ToInt32(p, CultureInfo.InvariantCulture) : (int?)null)));
         });
         return list;
+    }
+
+    /// <summary>
+    /// Puts the answers together by the battery they belong to. They came by their order before, and when one of two batteries did not know
+    /// its cycles or capacity, it got those of the other.
+    /// </summary>
+    internal static List<BatteryInfo> BatteriesOf(IReadOnlyList<BatteryRaw> told, IReadOnlyDictionary<string, long> full, IReadOnlyDictionary<string, long> cycles, IReadOnlyDictionary<string, long> left, IReadOnlyList<(string Name, int? Charge)> windows)
+    {
+        // "Not known" is 0xFFFFFFFF; as a number it made every battery 100 % worn. No laptop may hold more than 1000 Wh.
+        static long Known(long mWh) => mWh is > 0 and < 1_000_000 ? mWh : 0;
+        if (told.Count == 0) return [.. windows.Select(w => new BatteryInfo(w.Name.Length > 0 ? w.Name : "Battery", 0, 0, null, w.Charge))];
+        return [.. told.Select(b =>
+        {
+            long now = Known(full.GetValueOrDefault(b.Instance)), rest = Known(left.GetValueOrDefault(b.Instance));
+            int? charge = told.Count == 1 && windows.Count == 1 ? windows[0].Charge : now > 0 && rest > 0 && rest <= now * 1.1 ? (int)Math.Min(100, Math.Round(100.0 * rest / now)) : null;
+            string name = b.Name.Length > 0 ? b.Name : told.Count == 1 && windows.Count == 1 && windows[0].Name.Length > 0 ? windows[0].Name : "Battery";
+            return new BatteryInfo(name, Known(b.Designed), now, cycles.GetValueOrDefault(b.Instance) is > 0 and < 20_000 and var n ? (int)n : null, charge) { Relative = (b.Capabilities & 0x40000000) != 0 };
+        })];
     }
 
     // ---- devices ------------------------------------------------------------------------------------------------
