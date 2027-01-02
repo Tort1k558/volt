@@ -11,6 +11,7 @@ namespace Volt.Tests;
 /// What limits a graphics card, for causes that are known. ALL COURSES ARE MADE UP: the servers have no graphics card. They go through the
 /// same rules as real ones, both for the page of the card and for a recorded game.
 /// </summary>
+[Collection(LanguageCollection.Name)]
 public class GpuTruthTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     /// <param name="Load">Of the card, in percent.</param>
