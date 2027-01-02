@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Disk space: folders moved by an older version may be open to other users of the PC. Volt says so once and closes them on a click, or leaves them as they are.
+
 ### Changed
 - After a game Volt says in one sentence whether it was smooth, what got in the way and how sure that is, and what to do. All causes are on the tab "In detail".
 - "The PC is slow" also answers when the processor is completely full, names who keeps starting short programs, and tells missing memory from a slow drive.
@@ -13,6 +16,26 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - After a game: nobody is told to close the antivirus, short hitches at high FPS are noticed, and a slow game is not called almost smooth.
+
+## [1.0.0-beta.38] — 2027-01-02
+
+Repairs only. All three faults were found in an audit of every place where Volt deletes, moves or overwrites something.
+
+### Fixed
+- **File recovery, "copy of a drive": a copy could be called complete and be empty or partly empty.** This happened when an earlier copy had been deleted or moved away and its small note (".img.map") had stayed in the folder. If you made a copy in such a folder, do not rely on it: make it again. Other copies are not affected. In all versions since 24 December.
+- **Disk space, moving folders: permissions were lost.** No content was lost, but a moved folder could be read by every user of the PC, also copies of phones. Permissions, creation dates, further streams, compression, holes and hard links inside the folder are kept now, and owners as far as Windows allows it. Moving many small files takes longer than before. Folders that have been moved already keep the permissions they have; the next version will offer to correct them.
+- In a folder you had chosen for Volt's data, files of your own named like those of Volt ("recording-….log", a folder "blackbox") could be deleted at the start.
+- Saving recovered files no longer deletes a file another program has put in the same place at that moment. A document that was saved only in part on a full drive does not stay as if it were whole.
+
+### Tested
+- Folders moved between two drives on a server and every file compared before and after: content, dates, attributes, permissions, streams. Volt ended by force again and again, and the drive pulled out at seven stages: no file was lost.
+- An independent review of these repairs alone, with a trial of its own; what it found is repaired.
+- Not tested: ReFS, real copies of phones, a copy of a really failing drive.
+
+### По-русски
+- **«Восстановление», копия диска: Volt мог назвать полной копию, в которой пусто или только часть данных.** Так бывало, если прежнюю копию удалили или перенесли, а маленький файл «.img.map» остался в папке. Если вы снимали копию в такую папку, не полагайтесь на неё и снимите заново. Остальные копии не пострадали. Ошибка была во всех версиях с 24 декабря.
+- **«Место на диске», перенос папок: терялись права доступа.** Сами файлы не пострадали, но перенесённую папку могли читать все пользователи ПК, в том числе копии телефонов. Теперь сохраняются права, даты создания, дополнительные потоки, сжатие и жёсткие ссылки внутри папки, а владельцы — насколько позволяет Windows. Много мелких файлов переносится дольше, чем раньше. У папок, которые уже перенесены, права останутся прежними; исправить их предложит следующая версия.
+- В папке, которую вы сами выбрали для данных Volt, при запуске могли удалиться ваши файлы, названные как файлы Volt.
 
 ## [1.0.0-beta.37] — 2027-01-02
 

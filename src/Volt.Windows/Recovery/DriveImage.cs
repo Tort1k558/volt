@@ -86,8 +86,13 @@ public static class DriveImage
         var (mark, earlier) = Marks(first);
         // An unfinished copy of this very drive goes on; anything else is left alone.
         string stem = path[..^4];
-        for (int i = 2; File.Exists(path) && !(ReadMap(path) is { Complete: false } m && m.Length == length && (m.Mark == mark || m.Mark == earlier)); i++) path = $"{stem} ({i}).img";
-        var map = ReadMap(path);
+        for (int i = 2; File.Exists(path) && !(ReadMap(path) is { Complete: false } m && m.Length == length && (m.Mark == mark || m.Mark == earlier) && (m.Done == 0 || new FileInfo(path).Length == length)); i++) path = $"{stem} ({i}).img";
+        // The note of a copy that somebody has deleted or moved away stays behind. Believed, it made a file full of zeros that was
+        // called complete: what the note says had been copied was never copied again.
+        var map = File.Exists(path) ? ReadMap(path) : null;
+        // It has to be gone before the new file is there: that has its full length at once, and when Volt is ended by force before the first
+        // note of its own, the next start would find the two together and believe them.
+        if (map is null) File.Delete(path + MapSuffix);
         long done = map?.Done ?? 0;
         var todo = map?.Todo.Select(x => (From: x[0], To: x[1])).ToList() ?? [];
         source.Assume(map?.Dead.Select(x => (x[0], x[1])) ?? []);

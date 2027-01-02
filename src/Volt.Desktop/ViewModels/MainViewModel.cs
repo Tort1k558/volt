@@ -592,6 +592,7 @@ public sealed class MainViewModel : ObservableObject
             // The PC went down while a driver was being installed: the user's block of Windows Update comes back.
             if (Services.Elevated) try { if (await Task.Run(Volt.Windows.Drivers.DriverUpdater.RecoverBlock)) ShowBanner(Loc.T("drvupd.blockBack")); } catch (Exception) { /* the next start tries again */ }
             if (await Task.Run(Space.FinishInterruptedMoves) is { } folder) ShowBanner(folder);
+            else if (await Task.Run(Space.OpenToTell) > 0) ShowBanner(Loc.T("space.open.banner"), false, Loc.T("space.open.look"), () => { Space.Tab = 0; Navigate(Space); }, Space);
             // The rolling recording of the previous run survived only if the app or Windows stopped unexpectedly.
             var end = RunLog?.Unfinished is { } alive ? await Task.Run(() => Volt.Desktop.Services.RunLog.Judge(alive)) : null;
             if (end is not null) RunLog!.Note(end);

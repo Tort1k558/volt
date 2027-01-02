@@ -43,7 +43,7 @@ public static class FolderMover
     /// <summary>Seconds to wait for a folder in use, where a test holds it on purpose and waiting proves nothing. Null = as long as always.</summary>
     [ThreadStatic] internal static double? Patience;
 
-    private sealed record Item(string Relative, long Length, DateTime WriteUtc, FileAttributes Attributes, bool Folder);
+    private sealed record Item(string Relative, long Length, DateTime WriteUtc, FileAttributes Attributes, bool Folder, DateTime MadeUtc);
 
     public static MoveResult Move(string source, string target, CancellationToken token, IProgress<MoveProgress>? progress = null)
     {
@@ -118,8 +118,9 @@ public static class FolderMover
     /// <summary>For the message: did it end because a drive is no longer there?</summary>
     private static bool Lost(IOException ex, string path)
     {
-        if ((ex.HResult & 0xFFFF) is 21 or 433 or 1006 or 1167 && ex.Message.Contains("'" + Path.GetPathRoot(path), StringComparison.OrdinalIgnoreCase)) return true;
-        try { return !new DriveInfo(Path.GetPathRoot(path)!).IsReady; } catch (ArgumentException) { return false; }
+        string root = Path.GetPathRoot(Inventory.RawPath.Plain(path))!;
+        if ((ex.HResult & 0xFFFF) is 21 or 433 or 1006 or 1167 && ex.Message.Contains(root, StringComparison.OrdinalIgnoreCase)) return true;
+        try { return !new DriveInfo(root).IsReady; } catch (ArgumentException) { return false; }
     }
 
     /// <summary>Brings a moved folder back: the junction is replaced by the real files and the copy on the other drive is removed.</summary>
@@ -322,19 +323,25 @@ public static class FolderMover
     private static List<Item> Snapshot(string root)
     {
         var list = new List<Item>();
+        root = Inventory.RawPath.Of(root); // "nul" in it is a file, and names may be longer than 260 characters
         var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false, RecurseSubdirectories = false };
         void Visit(string folder)
         {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
             {
                 // Links inside would be copied as contents or break; encrypted files would silently lose their protection.
-                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Encrypted)) != 0) throw new MoveException("links", info.FullName);
+                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Encrypted)) != 0) throw new MoveException("links", Inventory.RawPath.Plain(info.FullName));
                 // Opened by its name, "report." is the file "report": it would be copied twice and the other one be lost.
-                if (Inventory.RawPath.IsOdd(info.Name)) throw new MoveException("names", info.FullName);
+                if (Inventory.RawPath.IsOdd(info.Name)) throw new MoveException("names", Inventory.RawPath.Plain(info.FullName));
+                // Made by Linux programs: an ordinary folder would mix "Data" and "data".
+                if (!names.Add(info.Name)) throw new MoveException("case", Inventory.RawPath.Plain(info.FullName));
                 // Only the name is here, the content lies on a server: 0x1000 offline, 0x40000 and 0x400000 fetched when opened.
-                if (((int)info.Attributes & 0x441000) != 0) throw new MoveException("cloud", info.FullName);
+                if (((int)info.Attributes & 0x441000) != 0) throw new MoveException("cloud", Inventory.RawPath.Plain(info.FullName));
                 bool isFolder = info is DirectoryInfo;
-                list.Add(new(Path.GetRelativePath(root, info.FullName), info is FileInfo f ? f.Length : 0, info.LastWriteTimeUtc, info.Attributes, isFolder));
+                // The list of a folder may hold an old size and date: for a file with two names Windows renews only the one it was opened by.
+                if (!isFolder) info.Refresh();
+                list.Add(new(Path.GetRelativePath(root, info.FullName), info is FileInfo f ? f.Length : 0, info.LastWriteTimeUtc, info.Attributes, isFolder, info.CreationTimeUtc));
                 if (isFolder) Visit(info.FullName);
             }
         }
@@ -345,13 +352,22 @@ public static class FolderMover
 
     private static void CopyVerified(string from, string to, List<Item> items, CancellationToken token, IProgress<MoveProgress>? progress)
     {
+        (from, to) = (Inventory.RawPath.Of(from), Inventory.RawPath.Of(to));
         string partial = to + PartialSuffix;
         if (Directory.Exists(partial)) DeleteTree(partial); // our own unfinished copy
         long total = items.Sum(i => i.Length), done = 0;
         try
         {
             Directory.CreateDirectory(partial);
+            var root = new DirectoryInfo(from);
+            var (made, written, form) = (root.CreationTimeUtc, root.LastWriteTimeUtc, root.Attributes);
+            // Before the first file is in it: nobody else may read it, not even for a moment.
+            FileExtras.RootAccess(from, partial);
+            FileExtras.TakeForm(partial, form);
+            FileExtras.CopyStreams(from, partial, token);
+            const FileAttributes kept = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive | FileAttributes.NotContentIndexed | FileAttributes.Temporary;
             var hashes = new byte[items.Count][];
+            var first = new Dictionary<(uint, uint, uint), int>();
             var buffer = new byte[1 << 20];
             var clock = System.Diagnostics.Stopwatch.StartNew();
             void Report(string phase, bool force = false)
@@ -360,56 +376,88 @@ public static class FolderMover
                 progress?.Report(new(phase, done, total));
                 clock.Restart();
             }
-            foreach (var folder in items.Where(i => i.Folder)) Directory.CreateDirectory(Path.Combine(partial, folder.Relative));
+            foreach (var folder in items.Where(i => i.Folder))
+            {
+                string path = Path.Combine(partial, folder.Relative);
+                Directory.CreateDirectory(path);
+                FileExtras.OwnAccess(Path.Combine(from, folder.Relative), path, folder: true);
+                FileExtras.TakeForm(path, folder.Attributes);
+                FileExtras.CopyStreams(Path.Combine(from, folder.Relative), path, token);
+            }
             for (int i = 0; i < items.Count; i++)
             {
                 if (items[i].Folder) continue;
                 string destination = Path.Combine(partial, items[i].Relative);
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 using (var input = new FileStream(Path.Combine(from, items[i].Relative), FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan))
-                using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1))
+                using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite, 1))
                 {
+                    FileExtras.TakeForm(destination, items[i].Attributes);
+                    bool holes = (items[i].Attributes & FileAttributes.SparseFile) != 0;
                     if (items[i].Length > 0) output.SetLength(items[i].Length);
                     int read;
+                    long got = 0;
                     while ((read = input.Read(buffer)) > 0)
                     {
                         token.ThrowIfCancellationRequested();
                         hash.AppendData(buffer, 0, read);
-                        output.Write(buffer, 0, read);
+                        // The disk of a virtual machine is mostly holes. Skipped, they stay holes; reading back checks them like everything else.
+                        if (holes && !buffer.AsSpan(0, read).ContainsAnyExcept((byte)0)) output.Position += read; else output.Write(buffer, 0, read);
+                        got += read;
                         done += read;
                         Report("copy");
                     }
+                    if (got != items[i].Length) throw new MoveException("changed", items[i].Relative);
                     output.Flush(flushToDisk: true);
                 }
                 hashes[i] = hash.GetHashAndReset();
+                // One file with two names stays one: changed under one name, the other shows it too. Only when the contents agree as well.
+                if (Cleanup.SafeDelete.NamesOf(Path.Combine(from, items[i].Relative)) is { Names: > 1 } file)
+                {
+                    if (first.TryGetValue(file.Id, out int same) && hashes[same].AsSpan().SequenceEqual(hashes[i]) && FileExtras.SameFile(Path.Combine(partial, items[same].Relative), destination)) continue;
+                    first.TryAdd(file.Id, i);
+                }
+                FileExtras.CopyStreams(Path.Combine(from, items[i].Relative), destination, token);
+                File.SetCreationTimeUtc(destination, items[i].MadeUtc);
                 File.SetLastWriteTimeUtc(destination, items[i].WriteUtc);
+                File.SetAttributes(destination, (items[i].Attributes & kept) is var own && own == 0 ? FileAttributes.Normal : own);
+                // Last: a file that may only be read would take neither dates nor attributes any more.
+                FileExtras.OwnAccess(Path.Combine(from, items[i].Relative), destination, folder: false);
             }
             Report("copy", force: true);
             done = 0;
+            Report("verify", force: true); // at once, also where everything is read back within the first fifth of a second
             for (int i = 0; i < items.Count; i++)
             {
                 if (items[i].Folder) continue;
                 byte[] found = HashOnDrive(Path.Combine(partial, items[i].Relative), n => { token.ThrowIfCancellationRequested(); done += n; Report("verify"); });
                 if (!found.AsSpan().SequenceEqual(hashes[i])) throw new MoveException("mismatch", items[i].Relative);
             }
-            // Attributes last: a read-only or hidden file could not be written above.
-            const FileAttributes kept = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Archive;
+            // Folders last: every file made in them has changed their date.
             foreach (var item in items.AsEnumerable().Reverse())
             {
                 string path = Path.Combine(partial, item.Relative);
-                if (item.Folder) Directory.SetLastWriteTimeUtc(path, item.WriteUtc);
-                if ((item.Attributes & kept) != 0) File.SetAttributes(path, (item.Folder ? FileAttributes.Directory : 0) | (item.Attributes & kept));
+                if (item.Folder)
+                {
+                    Directory.SetCreationTimeUtc(path, item.MadeUtc);
+                    Directory.SetLastWriteTimeUtc(path, item.WriteUtc);
+                }
+                // "Archive" is set by writing, so a file without any of them has to be told as well.
+                if ((item.Attributes & kept) != (File.GetAttributes(path) & kept)) File.SetAttributes(path, (item.Attributes & kept) is var a && a == 0 ? FileAttributes.Normal : a);
             }
+            if ((form & kept) != 0) File.SetAttributes(partial, form & kept);
             token.ThrowIfCancellationRequested();
             // When the drive it came from is gone, this is the last copy: it gets its name and stays.
             if (!Unchanged(from, items) && There(from, items)) throw new MoveException("changed");
             Rename(partial, to, 60);
+            try { Directory.SetCreationTimeUtc(to, made); Directory.SetLastWriteTimeUtc(to, written); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a date is no reason to begin again */ }
         }
         catch (Exception ex)
         {
             if (Directory.Exists(partial)) DeleteTree(partial);
             if (ex is IOException lost and not MoveException)
-                foreach (string side in new[] { to, from }) if (Lost(lost, side)) throw new MoveException("gone", Path.GetPathRoot(side)!);
+                foreach (string side in new[] { to, from }) if (Lost(lost, side)) throw new MoveException("gone", Path.GetPathRoot(Inventory.RawPath.Plain(side))!);
             throw;
         }
     }

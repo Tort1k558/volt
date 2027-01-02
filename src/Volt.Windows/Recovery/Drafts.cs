@@ -98,6 +98,8 @@ public static class Drafts
     {
         int done = 0;
         foreach (var d in drafts)
+        {
+            string? begun = null;
             try
             {
                 string target = Path.Combine(folder, d.Name);
@@ -107,13 +109,19 @@ public static class Drafts
                     // Notepad ends its lines with a single sign, which other programs may show as one long line.
                     string? text = d.Tab ? NotepadTab.Read(from)?.Text.Replace("\r\n", "\r").Replace('\n', '\r').Replace("\r", "\r\n") ?? throw new IOException("The tab has just been closed.") : null;
                     using var to = new FileStream(target, FileMode.CreateNew, FileAccess.Write);
+                    begun = target;
                     if (text is null) from.CopyTo(to);
                     else { using var writer = new StreamWriter(to, new System.Text.UTF8Encoding(true)); writer.Write(text); }
                 }
                 File.SetLastWriteTimeUtc(target, d.ChangedUtc);
                 done++;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the others may still work */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The others may still work. The beginning of a text on a full drive looks like the whole one.
+                if (begun is not null) try { File.Delete(begun); } catch (Exception no) when (no is IOException or UnauthorizedAccessException) { }
+            }
+        }
         return done;
     }
 
