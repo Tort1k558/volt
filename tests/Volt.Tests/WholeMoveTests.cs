@@ -12,7 +12,9 @@ public sealed class WholeMoveTests : IDisposable
 {
     private readonly string _home = Path.Combine(Path.GetTempPath(), "volt-whole-" + Guid.NewGuid().ToString("N"));
     private string Source => Path.Combine(_home, "private", "backup");
-    private string Target => Path.Combine(_home, "open", "VoltMoved", "backup");
+    /// <summary>On the servers a real second drive, elsewhere another folder.</summary>
+    private readonly string _away = VirtualDrive.Here && Directory.Exists(@"D:\") ? @"D:\volt-whole-" + Guid.NewGuid().ToString("N") : Path.Combine(Path.GetTempPath(), "volt-whole-away-" + Guid.NewGuid().ToString("N"));
+    private string Target => Path.Combine(_away, "VoltMoved", "backup");
     private static string Raw(string path) => @"\\?\" + path;
     private static readonly SecurityIdentifier Me = WindowsIdentity.GetCurrent().User!, Everyone = new(WellKnownSidType.WorldSid, null), Guests = new(WellKnownSidType.BuiltinGuestsSid, null);
 
@@ -23,15 +25,18 @@ public sealed class WholeMoveTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
         // As in a profile: only the owner, Windows and administrators. The other drive lets everybody read, as new drives do.
         Only(Path.Combine(_home, "private"), Me, new(WellKnownSidType.LocalSystemSid, null), new(WellKnownSidType.BuiltinAdministratorsSid, null));
-        Only(Path.Combine(_home, "open"), Me, new(WellKnownSidType.BuiltinAdministratorsSid, null), Everyone);
+        Only(_away, Me, new(WellKnownSidType.BuiltinAdministratorsSid, null), Everyone);
         Directory.CreateDirectory(Source);
     }
 
     public void Dispose()
     {
         if (FolderMover.IsLink(Source)) Directory.Delete(Source);
-        foreach (var f in new DirectoryInfo(Raw(_home)).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)) f.Attributes &= ~FileAttributes.ReadOnly;
-        Directory.Delete(Raw(_home), true);
+        foreach (string root in new[] { _home, _away })
+        {
+            foreach (var f in new DirectoryInfo(Raw(root)).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)) f.Attributes &= ~FileAttributes.ReadOnly;
+            Directory.Delete(Raw(root), true);
+        }
     }
 
     private static void Only(string folder, params SecurityIdentifier[] who)
@@ -81,13 +86,18 @@ public sealed class WholeMoveTests : IDisposable
         string holes = Make("holes.vhdx", []);
         Assert.True(Control(holes, 0x000900C4, null));
         using (var f = new FileStream(holes, FileMode.Open)) { f.SetLength(64 << 20); f.Position = 32 << 20; f.Write(Bytes(100_000, 5)); }
+        string one = Make("one.bin", Bytes(9000, 8));
+        Assert.True(CreateHardLinkW(Path.Combine(Source, "sub", "two.bin"), one, 0));
+        var mine = new FileSecurity();
+        mine.SetOwner(Me);
+        new FileInfo(Make("mine.txt", "x"u8.ToArray())).SetAccessControl(mine);
         // Somebody else may see exactly one file, and one is closed to guests.
         string shared = Make(@"sub\shared.txt", "for all"u8.ToArray());
         var s = new FileInfo(shared).GetAccessControl();
         s.AddAccessRule(new(Everyone, FileSystemRights.Read, AccessControlType.Allow));
         s.AddAccessRule(new(Guests, FileSystemRights.Read, AccessControlType.Deny));
         new FileInfo(shared).SetAccessControl(s);
-        foreach (var f in new DirectoryInfo(Raw(Source)).EnumerateFiles("*", SearchOption.AllDirectories)) Date(f.FullName[4..], 1 + f.Name.Length % 20);
+        foreach (var f in new DirectoryInfo(Raw(Source)).EnumerateFiles("*", SearchOption.AllDirectories)) Date(f.FullName[4..], f.Name is "one.bin" or "two.bin" ? 8 : 1 + f.Name.Length % 20);
         File.SetAttributes(read, FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.NotContentIndexed);
         foreach (var d in new DirectoryInfo(Raw(Source)).EnumerateDirectories("*", SearchOption.AllDirectories).OrderByDescending(d => d.FullName.Length)) Date(d.FullName[4..], 5, folder: true);
         Date(Source, 9, folder: true);
@@ -104,7 +114,7 @@ public sealed class WholeMoveTests : IDisposable
             FileSystemSecurity s = i is FileInfo g ? g.GetAccessControl() : ((DirectoryInfo)i).GetAccessControl();
             string access = string.Join(",", s.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Select(r => $"{r.IdentityReference.Value}:{r.AccessControlType}:{(int)r.FileSystemRights:X}").Order().Distinct());
             string streams = string.Join(",", Streams(i.FullName).Order().Select(n => n + "=" + Hash(i.FullName + n[..^6])));
-            all[Path.GetRelativePath(Raw(root), i.FullName)] = $"{content} | made {i.CreationTimeUtc:O} written {i.LastWriteTimeUtc:O} | {i.Attributes & ~FileAttributes.Directory} | {access} | {streams}";
+            all[Path.GetRelativePath(Raw(root), i.FullName)] = $"{content} | made {i.CreationTimeUtc:O} written {i.LastWriteTimeUtc:O} | {i.Attributes & ~FileAttributes.Directory} | {s.GetOwner(typeof(SecurityIdentifier))} {access} | {streams}";
         }
         return all;
     }
@@ -135,6 +145,10 @@ public sealed class WholeMoveTests : IDisposable
         bool inherited = !new DirectoryInfo(Source).GetAccessControl().AreAccessRulesProtected;
         Assert.Null(FolderMover.Move(Source, Target, default).Leftover);
         Same(before, Look(Target));
+        File.WriteAllText(Path.Combine(Target, "one.bin"), "changed");
+        Assert.Equal("changed", File.ReadAllText(Path.Combine(Source, "sub", "two.bin"))); // still one file, also through the link
+        File.WriteAllBytes(Path.Combine(Target, "one.bin"), Bytes(9000, 8));
+        Date(Path.Combine(Target, "one.bin"), 8);
         Assert.Null(FolderMover.Restore(Source, Target, default).Leftover);
         Same(before, Look(Source));
         // It takes its permissions from the folder around it again, as it did before.
@@ -180,6 +194,7 @@ public sealed class WholeMoveTests : IDisposable
     private struct StreamData { public long Size; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 296)] public string Name; }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr FindFirstStreamW(string file, int level, out StreamData data, uint flags);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool FindNextStreamW(IntPtr find, out StreamData data);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CreateHardLinkW(string name, string existing, IntPtr security);
     [DllImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool FindClose(IntPtr find);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, byte[] data, int size);

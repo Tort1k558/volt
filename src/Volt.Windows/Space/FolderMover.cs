@@ -361,7 +361,9 @@ public static class FolderMover
             // Before the first file is in it: nobody else may read it, not even for a moment.
             FileExtras.RootAccess(from, partial);
             FileExtras.TakeForm(partial, form);
+            FileExtras.CopyStreams(from, partial, token);
             var hashes = new byte[items.Count][];
+            var first = new Dictionary<(uint, uint, uint), int>();
             var buffer = new byte[1 << 20];
             var clock = System.Diagnostics.Stopwatch.StartNew();
             void Report(string phase, bool force = false)
@@ -376,6 +378,7 @@ public static class FolderMover
                 Directory.CreateDirectory(path);
                 FileExtras.OwnAccess(Path.Combine(from, folder.Relative), path, folder: true);
                 FileExtras.TakeForm(path, folder.Attributes);
+                FileExtras.CopyStreams(Path.Combine(from, folder.Relative), path, token);
             }
             for (int i = 0; i < items.Count; i++)
             {
@@ -404,6 +407,12 @@ public static class FolderMover
                     output.Flush(flushToDisk: true);
                 }
                 hashes[i] = hash.GetHashAndReset();
+                // One file with two names stays one: changed under one name, the other shows it too. Only when the contents agree as well.
+                if (Cleanup.SafeDelete.NamesOf(Path.Combine(from, items[i].Relative)) is { Names: > 1 } file)
+                {
+                    if (first.TryGetValue(file.Id, out int same) && hashes[same].AsSpan().SequenceEqual(hashes[i]) && FileExtras.SameFile(Path.Combine(partial, items[same].Relative), destination)) continue;
+                    first.TryAdd(file.Id, i);
+                }
                 FileExtras.CopyStreams(Path.Combine(from, items[i].Relative), destination, token);
                 FileExtras.OwnAccess(Path.Combine(from, items[i].Relative), destination, folder: false);
                 File.SetCreationTimeUtc(destination, items[i].MadeUtc);
@@ -424,14 +433,12 @@ public static class FolderMover
                 string path = Path.Combine(partial, item.Relative);
                 if (item.Folder)
                 {
-                    FileExtras.CopyStreams(Path.Combine(from, item.Relative), path, token);
                     Directory.SetCreationTimeUtc(path, item.MadeUtc);
                     Directory.SetLastWriteTimeUtc(path, item.WriteUtc);
                 }
                 // "Archive" is set by writing, so a file without any of them has to be told as well.
                 if ((item.Attributes & kept) != (File.GetAttributes(path) & kept)) File.SetAttributes(path, (item.Attributes & kept) is var a && a == 0 ? FileAttributes.Normal : a);
             }
-            FileExtras.CopyStreams(from, partial, token);
             if ((form & kept) != 0) File.SetAttributes(partial, form & kept);
             token.ThrowIfCancellationRequested();
             // When the drive it came from is gone, this is the last copy: it gets its name and stays.

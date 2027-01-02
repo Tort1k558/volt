@@ -71,6 +71,28 @@ internal static class FileExtras
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* it only takes more room then */ }
     }
 
+    /// <summary>Puts a second name of <paramref name="file"/> in the place of an equal copy. False when that is not possible; the copy is there then as before.</summary>
+    public static bool SameFile(string file, string copy)
+    {
+        string name = copy + ".volt-link";
+        if (!CreateHardLinkW(name, file, IntPtr.Zero)) return false;
+        File.Move(name, copy, overwrite: true);
+        return true;
+    }
+
+    /// <summary>A file made with administrator rights belongs to the administrators. Giving it to others than oneself needs a right Volt may not have.</summary>
+    private static void Owner(string from, string to, bool folder)
+    {
+        static FileSystemSecurity Ask(string path, bool folder) => folder ? new DirectoryInfo(path).GetAccessControl(AccessControlSections.Owner) : new FileInfo(path).GetAccessControl(AccessControlSections.Owner);
+        if (Ask(from, folder).GetOwner(typeof(SecurityIdentifier)) is not { } owner || owner.Equals(Ask(to, folder).GetOwner(typeof(SecurityIdentifier)))) return;
+        try
+        {
+            if (folder) { var s = new DirectorySecurity(); s.SetOwner(owner); new DirectoryInfo(to).SetAccessControl(s); }
+            else { var s = new FileSecurity(); s.SetOwner(owner); new FileInfo(to).SetAccessControl(s); }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or IOException) { /* who may read and write it is what counts, and that is kept */ }
+    }
+
     private static FileSystemSecurity Security(string path, bool folder) => folder
         ? new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access) : new FileInfo(path).GetAccessControl(AccessControlSections.Access);
 
@@ -91,6 +113,7 @@ internal static class FileExtras
     /// </summary>
     public static void RootAccess(string from, string to)
     {
+        Owner(from, to, true);
         var wanted = Security(from, true);
         if (Rules(wanted).SequenceEqual(Rules(Security(to, true)))) return;
         wanted.SetAccessRuleProtection(isProtected: true, preserveInheritance: true);
@@ -100,6 +123,7 @@ internal static class FileExtras
     /// <summary>What has been set for this file itself. Everything else comes from the folder around it, here as there.</summary>
     public static void OwnAccess(string from, string to, bool folder)
     {
+        Owner(from, to, folder);
         var s = Security(from, folder);
         if (s.AreAccessRulesProtected || s.GetAccessRules(true, false, typeof(SecurityIdentifier)).Count > 0) Put(to, folder, s.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
     }
@@ -114,6 +138,9 @@ internal static class FileExtras
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool FindClose(IntPtr find);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string name, string existing, IntPtr security);
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)]
