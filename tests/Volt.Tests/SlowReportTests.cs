@@ -154,6 +154,52 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static void Remove(TempDir dir) { for (int i = 0; i < 20 && Directory.Exists(dir.Path); i++) { if (i > 0) Thread.Sleep(100); dir.Dispose(); } }
 
+    /// <summary>Measured with tools/dev/slow-test.ps1: 17 GB asked for on a PC with 16. "The drive is busy", with nobody to blame, was the answer.</summary>
+    [Fact]
+    public void A_drive_that_is_busy_with_the_page_file_means_missing_memory()
+    {
+        var s = State(disk: 100, programs: [P("pager.exe", 1) with { Memory = 143 << 20, Asked = 17L << 30 }, P("a.exe", 1)]);
+        DiskUser[] users = [new("System", 0.51, @"C:\pagefile.sys", 1), new("pager", 0.34, @"C:\pagefile.sys", 1), new("Runner", 0.09, @"C:\pagefile.sys", 1)];
+        Assert.Equal(("paging", "pager.exe", 17L << 30), SlowReport.Judge(s with { DriveUsers = users }) is var v ? (v.Key, v.Program?.Name, v.Program?.Memory) : default);
+        Assert.Equal("disk", SlowReport.Judge(s with { DriveUsers = [new("reader", 0.8, @"C:\big.bin", 1), new("System", 0.2, @"C:\pagefile.sys", 1)] }).Key);
+        Assert.Equal("dying", SlowReport.Judge(s with { DriveUsers = users, DriveErrors = 5 }).Key); // files first
+        Assert.Equal("disk", SlowReport.Judge(s with { DriveUsers = users, Programs = [P("a.exe", 1)] }).Key); // nobody is large
+    }
+
+    [Fact]
+    public void A_drive_that_did_not_tell_in_time_is_no_idle_one()
+    {
+        var s = State(cpu: 98, disk: double.NaN, programs: [P("backup.exe", 90)]);
+        Assert.Equal("cpu", SlowReport.Judge(s).Key);
+        var trouble = new Volt.Desktop.ViewModels.TroubleViewModel(null!);
+        trouble.ShowSlow(s, SlowReport.Judge(s), "");
+        Assert.Contains(trouble.Answer.Figures, f => f.Value == "—" && f.Name == Volt.Desktop.Infrastructure.Loc.T("trouble.fig.drive"));
+        Assert.DoesNotContain(trouble.Answer.Figures, f => f.Value.Contains("NaN"));
+    }
+
+    [Fact]
+    public void The_share_of_the_processor_is_what_was_not_idle()
+    {
+        Assert.Equal((75d, 5d), BusyWatch.Share((100, 1000, 10), (350, 2000, 60)));
+        Assert.Equal((0d, 0d), BusyWatch.Share((1, 1, 1), (1, 1, 1))); // no time has passed
+    }
+
+    /// <summary>"Close cl.exe" cannot be followed: it is gone, and the next one is there.</summary>
+    [Fact]
+    public void Who_starts_short_programs_is_named_and_not_they()
+    {
+        var full = State(cpu: 98, programs: [P("cl.exe", 80), P("msbuild.exe", 2)]);
+        Assert.Equal(("cpu", "cl.exe"), SlowReport.Judge(full) is var c ? (c.Key, c.Program?.Name) : default);
+        Assert.Equal(("short", "msbuild.exe"), SlowReport.Judge(full with { Short = 78, Starter = P("msbuild.exe", 70) }) is var s ? (s.Key, s.Program?.Name) : default);
+        Assert.Equal(("short", null), SlowReport.Judge(full with { Short = 78 }) is var n ? (n.Key, n.Program?.Name) : default);
+        Assert.Equal("cpu", SlowReport.Judge(full with { Short = 15, Starter = P("msbuild.exe", 15) }).Key); // a few beside a real one
+        Assert.NotEqual("short", SlowReport.Judge(State(cpu: 30) with { Short = 25 }).Key); // that holds nobody up
+        // 7 was started by 5, that one by 4, and 4 was there before.
+        Assert.Equal(4, BusyWatch.Starter(7, new Dictionary<int, int> { [7] = 5, [5] = 4 }));
+        Assert.Equal(1, BusyWatch.Starter(1, new Dictionary<int, int> { [2] = 1 }));
+        Assert.InRange(BusyWatch.Starter(3, new Dictionary<int, int> { [3] = 4, [4] = 3 }), 3, 4); // numbers are used again
+    }
+
     /// <summary>A compiler starts one program after the other, and each lives for a second or two.</summary>
     [Fact]
     public async Task Programs_that_live_shortly_are_counted()
@@ -180,9 +226,10 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
             // On a busy server none may begin and end within six seconds, and then there is nothing to be seen: it looks for longer.
             foreach (int seconds in new[] { 6, 20, 60 })
             {
-                var begin = DateTime.Now;
-                var s = BusyWatch.Look(TimeSpan.FromSeconds(seconds));
-                var end = begin.AddSeconds(seconds);
+                // Only the watching itself. Look also asks the counters, the clock and the drive, and on a full server that took seconds in which
+                // programs began that could not be seen: they were missed by this test and not by Volt.
+                DateTime begin = default, end = default;
+                var s = BusyWatch.Watch(TimeSpan.FromSeconds(seconds), default, () => { if (begin == default) begin = DateTime.Now; else end = DateTime.Now; });
                 cores = s.Programs.Where(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase)).Sum(p => p.Cores);
                 // Compared with what they have really used: on a slow server the programs themselves get less done.
                 lock (spent) real = spent.Where(x => x.From >= begin && x.To <= end).Sum(x => x.Seconds) / seconds;
@@ -205,15 +252,16 @@ public class SlowReportTests(Xunit.Abstractions.ITestOutputHelper output)
         try
         {
             for (int i = 0; i < 300 && busy.TotalProcessorTime.TotalSeconds < 1; i++) { Thread.Sleep(100); busy.Refresh(); } // it works, and does not start any more
-            var (before, clock) = (busy.TotalProcessorTime, System.Diagnostics.Stopwatch.StartNew());
-            var s = BusyWatch.Look(TimeSpan.FromSeconds(3));
-            busy.Refresh();
-            // What it has really got: beside other work that is less than a core.
-            double real = (busy.TotalProcessorTime - before) / clock.Elapsed;
-            var mine = s.Programs.First(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase));
+            // What it has really got, in exactly the same seconds: beside other work that is less than a core, and the next moment it may be more.
+            TimeSpan before = default, after = default;
+            var clock = new System.Diagnostics.Stopwatch();
+            var w = BusyWatch.Watch(TimeSpan.FromSeconds(3), default, () => { busy.Refresh(); if (clock.IsRunning) { clock.Stop(); after = busy.TotalProcessorTime; } else { before = busy.TotalProcessorTime; clock.Start(); } });
+            double real = (after - before) / clock.Elapsed;
+            var s = BusyWatch.Look(TimeSpan.FromSeconds(1));
+            var mine = w.Programs.First(p => p.Name.Equals(Path.GetFileName(program), StringComparison.OrdinalIgnoreCase));
             output.WriteLine($"SLOW cpu {s.Cpu:0}, drivers {s.Drivers:0.0}, disk {s.Disk} {s.DiskBusy:0}, free {s.FreeMemory >> 20} MB of {s.AllMemory >> 20}, {s.GHz:0.00} of {s.RatedGHz:0.00} GHz; the program {mine.Cpu:0.0} %, {mine.Cores:0.00} cores, really {real:0.00}, {mine.Memory >> 20} MB; {SlowReport.Judge(s).Key}");
             Assert.InRange(mine.Cores, real * 0.6, real * 1.5 + 0.1);
-            Assert.True(mine.Cores > 0.05, $"{mine.Cores}");
+            Assert.True(real > 0 && mine.Cores > 0, $"{mine.Cores} of {real}"); // on a full server it may really get no more than 0.03 of a core
             Assert.True(mine.Memory > 5 << 20);
             Assert.InRange(s.Cpu, 1, 100);
         }

@@ -7,14 +7,65 @@ using Volt.Windows.Inventory;
 switch (args[0])
 {
     case "look":
+        var asked = Stopwatch.StartNew();
         var s = BusyWatch.Look(TimeSpan.FromSeconds(6));
+        double took = asked.Elapsed.TotalSeconds, since = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
         var v = SlowReport.Judge(s);
         Console.WriteLine($"ANSWER {v.Key} {v.Program?.Name ?? (v.Key == "disk" ? string.Join(", ", s.DriveUsers.Take(3).Select(u => $"{u.Name} {u.Share * 100:0} %")) : "")}".TrimEnd());
         Console.WriteLine($"   cpu {s.Cpu:0} drivers {s.Drivers:0.0} disk {s.Disk} {s.DiskBusy:0} free {s.FreeMemory >> 20} of {s.AllMemory >> 20} MB, {s.GHz:0.00} of {s.RatedGHz:0.00} GHz");
         Console.WriteLine("   most processor: " + string.Join(", ", s.Programs.Take(4).Select(p => $"{p.Name} {p.Cpu:0.0} % ({p.Cores:0.00} cores)")));
         Console.WriteLine("   most memory: " + string.Join(", ", s.Programs.OrderByDescending(p => p.Memory).Take(4).Select(p => $"{p.Name} {p.Memory >> 20} MB ({p.Asked >> 20} asked for)")));
         Console.WriteLine("   most moved: " + string.Join(", ", s.Programs.OrderByDescending(p => p.Moved).Take(3).Select(p => $"{p.Name} {p.Moved / 1e6:0.0} MB/s")) + $"; trace {string.Join(", ", s.DriveUsers.Take(3).Select(u => $"{u.Name} {u.Share * 100:0} % {u.Folder}"))}; plan {s.PlanPercent} %, short of space {s.ShortOfSpace >> 20} MB, drive errors {s.DriveErrors}");
+        Console.WriteLine($"   answered after {took:0.0} s, {since:0.0} s after the start of this program");
+        Console.WriteLine($"   short programs {s.GetType().GetProperty("Short")?.GetValue(s):0.0} %, started by {(s.GetType().GetProperty("Starter")?.GetValue(s) as BusyProgram)?.Name}; all programs together {s.Programs.Sum(p => p.Cpu):0.0} %");
         break;
+    case "launch": // starts one short program after the other, so many side by side, as a build does
+    {
+        var clock = Stopwatch.StartNew();
+        var all = Enumerable.Range(0, int.Parse(args[4])).Select(_ => new Thread(() =>
+        {
+            while (clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[3]))) { using var p = Process.Start(new ProcessStartInfo(args[1], "blink " + args[2]) { CreateNoWindow = true, UseShellExecute = false })!; p.WaitForExit(); }
+        })).ToList();
+        all.ForEach(t => t.Start());
+        all.ForEach(t => t.Join());
+        break;
+    }
+    case "blink":
+        for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < int.Parse(args[1]);) { }
+        break;
+    case "wait": // for a server that never answers
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[1]));)
+            try { using var c = new System.Net.Sockets.TcpClient(); c.ConnectAsync("192.0.2.1", 80).Wait(5000); } catch (Exception) { }
+        break;
+    case "files": // many small files, each read past the memory of Windows
+    {
+        const FileOptions direct = (FileOptions)0x20000000;
+        var names = Directory.GetFiles(args[1]);
+        unsafe
+        {
+            var all = Enumerable.Range(0, 8).Select(n => new Thread(() =>
+            {
+                byte* memory = (byte*)NativeMemory.AlignedAlloc(65536, 4096);
+                var random = new Random(n);
+                for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[2]));) { using var f = File.OpenHandle(names[random.Next(names.Length)], FileMode.Open, FileAccess.Read, FileShare.ReadWrite, direct); RandomAccess.Read(f, new Span<byte>(memory, 65536), 0); }
+            })).ToList();
+            all.ForEach(t => t.Start());
+            all.ForEach(t => t.Join());
+        }
+        break;
+    }
+    case "churn": // needs more memory than there is, all the time
+    {
+        long size = long.Parse(args[1]) << 20;
+        unsafe
+        {
+            byte* all = (byte*)NativeMemory.Alloc((nuint)size);
+            var random = new Random(3);
+            for (long at = 0; at < size; at += 4096) *(long*)(all + at) = random.NextInt64();
+            for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(int.Parse(args[2]));) all[random.NextInt64(size / 4096) * 4096]++;
+        }
+        break;
+    }
     case "leak": // takes memory in steps, touches it once and then forgets it, as a leak does; keeps what may be left free
     {
         long keep = long.Parse(args[1]) << 20, limit = long.Parse(args[2]) << 20, taken = 0;

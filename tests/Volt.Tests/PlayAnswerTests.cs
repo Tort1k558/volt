@@ -110,7 +110,7 @@ public class PlayAnswerTests
             var t = Localizer.Load(l);
             foreach (var cause in Enum.GetValues<StutterCause>().Where(c => c != StutterCause.Unknown)) Assert.True(t.ContainsKey("play.cause." + cause) && (cause == StutterCause.Driver || t.ContainsKey("play.step." + cause)), $"{l} {cause}");
             foreach (string part in new[] { "defender", "system", "dwm", "search", "update", "wsl" }) Assert.True(t.ContainsKey("play.part." + part), part);
-            foreach (string limit in new[] { "gpu", "cpu", "vram", "ram", "elsewhere", "other", "unknown" }) Assert.True(t.ContainsKey("play.faster." + limit), limit);
+            foreach (string limit in new[] { "gpu", "cpu", "vram", "ram", "elsewhere", "cpuElsewhere", "other", "unknown" }) Assert.True(t.ContainsKey("play.faster." + limit), limit);
         }
     }
 }

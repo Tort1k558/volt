@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - After a game Volt says in one sentence whether it was smooth, what got in the way and how sure that is, and what to do. All causes are on the tab "In detail".
+- "The PC is slow" also answers when the processor is completely full, names who keeps starting short programs, and tells missing memory from a slow drive.
+- Graphics card: judged by the last half hour instead of single peaks. A recording names another program that took the processor from the game.
 
 ## [1.0.0-beta.37] — 2027-01-02
 

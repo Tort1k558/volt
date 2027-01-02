@@ -23,6 +23,7 @@ internal static class AnswerExamples
         var busy = calm with { DiskBusy = 99 };
         yield return Slow("stuck", calm with { GHz = 0.8, RatedGHz = 3.6 }, new("stuck"));
         yield return Slow("memory", calm with { FreeMemory = GB / 2 }, new("memory", P("browser.exe", 9, memory: 14 * GB)));
+        yield return Slow("paging", busy with { FreeMemory = 3 * GB }, new("paging", P("browser.exe", 9, memory: 21 * GB)));
         yield return Slow("hoard", calm with { FreeMemory = GB / 2 }, new("hoard"));
         yield return Slow("dying", busy, new("dying"));
         yield return Slow("dyingAlike", busy, new("dyingAlike"));
@@ -38,6 +39,8 @@ internal static class AnswerExamples
         foreach (string known in new[] { "MsMpEng", "CompatTelRunner", "TiWorker", "SearchIndexer", "WmiPrvSE", "System", "MoUsoCoreWorker", "TrustedInstaller", "DismHost", "MRT", "mscorsvw", "vmmemWSL" })
             yield return Slow("cpu-" + known, calm with { Cpu = 88 }, new("cpu", P(known == "System" ? known : known + ".exe", 74, 11)));
         yield return Slow("many", calm with { Cpu = 91, Programs = [P("example-game.exe", 31), P("browser.exe", 24), P("video-converter.exe", 20)] }, new("many"));
+        yield return Slow("short", calm with { Cpu = 97, Short = 81 }, new("short", P("example-builder.exe", 70)));
+        yield return Slow("short-unknown", calm with { Cpu = 97, Short = 81 }, new("short"));
         yield return Slow("thread", calm, new("thread", P("example.exe", 6, 1)), path);
         yield return Slow("plan", calm with { PlanPercent = 50 }, new("plan"));
         yield return Slow("full", calm with { ShortOfSpace = 3 * GB }, new("full"));
