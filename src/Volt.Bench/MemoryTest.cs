@@ -139,7 +139,7 @@ public sealed class MemoryTest : IDisposable
     /// <param name="mostBytes">Never more than this, whatever the share says.</param>
     public void Start(long availableBytes, long mostBytes = long.MaxValue)
     {
-        long target = Target(availableBytes, mostBytes, _options.Share);
+        long target = Target(availableBytes, mostBytes, _options.Share) & ~0xFFFFL; // whole pages: the last bytes of an uneven block were never looked at
         // Raise the working set so VirtualLock may keep the blocks in RAM (needs the "lock pages" quota, works elevated).
         SetProcessWorkingSetSizeEx(GetCurrentProcess(), (nuint)(target + (512L << 20)), (nuint)(target + (1024L << 20)), 0);
         for (long done = 0; done + (16L << 20) <= target;)
@@ -191,10 +191,12 @@ public sealed class MemoryTest : IDisposable
             Finish("done");
         }
         catch (OperationCanceledException) { }
+        // Whatever it was: a test that broke off has not passed.
+        catch (Exception) { Finish("failed"); }
         finally
         {
             _clock.Stop();
-            Stopped?.Invoke(_stop ?? "done");
+            Stopped?.Invoke(_stop ?? "failed");
         }
     }
 

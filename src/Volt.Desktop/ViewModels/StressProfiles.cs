@@ -34,6 +34,7 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
         if ((host && cpu == StressStopReason.Temperature) || (Gpu && gpu == GpuStressStop.Temperature)) return ("warn", "hot");
         if ((host && cpu == StressStopReason.SensorLost) || (Gpu && gpu == GpuStressStop.SensorLost)) return ("warn", "sensor");
         if (host && cpu == StressStopReason.OutOfMemory) return ("warn", "memory");
+        if (host && cpu == StressStopReason.Hung) return ("warn", "hung");
         if ((host && cpu is StressStopReason.Error or StressStopReason.None)
             || (Gpu && gpu is GpuStressStop.Error or GpuStressStop.None or GpuStressStop.Failed)) return ("warn", "partial");
         if ((host && cpu == StressStopReason.User) || (Gpu && gpu == GpuStressStop.User)) return ("info", "stopped");
@@ -79,6 +80,10 @@ public sealed partial class StressViewModel
     private IReadOnlyList<int> _lastFailedCores = [];
     private (int Checked, int All) _lastCores;
     private double _lastShare = 1;
+    private (long Covered, long Total) _lastMemory;
+    private bool _lastTemperatureSeen = true;
+    /// <summary>How much of the memory "no errors" is about.</summary>
+    internal static string MemoryText(long covered, long total) => total <= 0 ? "" : " " + Loc.F("stab.v.ram", ValueFormatter.Bytes(covered, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(total, Loc.Instance.Localizer.Culture));
     private bool _startedOnBattery;
 
     // ---- what was running when the PC went down ----
@@ -106,18 +111,18 @@ public sealed partial class StressViewModel
     }
 
     /// <summary>After a restart in the middle of a check: which check, and which core was being tested. Null when nothing happened.</summary>
-    /// <param name="voltCrashed">Not the PC but Volt itself went down; an unstable processor does that as well.</param>
-    public string? Interrupted(bool voltCrashed = false)
+    /// <param name="end">How the run of Volt before ended. Also when not the PC but Volt itself went down: an unstable processor does that as well.</param>
+    public string? Interrupted(Volt.Desktop.Services.RunEnd? end)
     {
         try
         {
             if (!System.IO.File.Exists(MarkerFile)) return null;
             string text = System.IO.File.ReadAllText(MarkerFile);
             Unmark();
-            if (ParseMarker(text, DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } m)
-                return voltCrashed && text.Split('|') is [var profile, ..] && Loc.Instance.Localizer.Has("stab.profile." + profile) ? Loc.F("stab.crashed", Loc.T("stab.profile." + profile)) : null;
+            if (!Volt.Desktop.Services.RunEnd.PcWentDown(end) || ParseMarker(text, DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)) is not { } m)
+                return end is { Kind: "crashed" } && text.Split('|') is [var profile, ..] && Loc.Instance.Localizer.Has("stab.profile." + profile) ? Loc.F("stab.crashed", Loc.T("stab.profile." + profile)) : null;
             KeepCut(m.Profile, text);
-            return Loc.F("stab.interrupted", Loc.T("stab.profile." + m.Profile)) + " " + (m.Core >= 0 ? Loc.F("stab.interrupted.core", m.Core) : Loc.T(m.Profile == "jumps" ? "stab.interrupted.jumps" : "stab.interrupted.text"));
+            return BiosNote.With(Loc.F("stab.interrupted", Loc.T("stab.profile." + m.Profile)) + " " + (m.Core >= 0 ? Loc.F("stab.interrupted.core", m.Core) : Loc.T(m.Profile == "jumps" ? "stab.interrupted.jumps" : "stab.interrupted.text")));
         }
         catch (Exception) { return null; }
     }
@@ -218,7 +223,7 @@ public sealed partial class StressViewModel
         _lastCpuReason = StressStopReason.None;
         _hasVerdict = false;
         _profileActive = true;
-        _lastFailedCores = []; _lastCores = default; _lastShare = 1;
+        _lastFailedCores = []; _lastCores = default; _lastShare = 1; _lastMemory = default; _lastTemperatureSeen = true;
         _startedOnBattery = Volt.Windows.Inventory.InventoryService.OnBattery();
         Mark(p.Id, -1);
         ErrorLines.Clear();
@@ -331,6 +336,13 @@ public sealed partial class StressViewModel
             else if (all > 0) VerdictText += " " + Loc.F("stab.v.vram", ValueFormatter.Bytes(seen, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(all, Loc.Instance.Localizer.Culture));
         }
         if (VerdictKind == "ok" && (_startedOnBattery || Volt.Windows.Inventory.InventoryService.OnBattery())) VerdictAdvice = Loc.T("stab.v.battery") + " " + VerdictAdvice;
+        if (p.Memory && cpuErrors == 0)
+        {
+            if (VerdictKind == "ok" && _lastMemory.Covered == 0) (VerdictKind, VerdictTitle, VerdictAdvice) = ("warn", Loc.T("stab.v.noRam"), Loc.T("stab.v.memory.advice"));
+            else VerdictText += MemoryText(_lastMemory.Covered, _lastMemory.Total);
+        }
+        if (VerdictKind == "ok" && (p.Cpu || p.Memory) && !_lastTemperatureSeen) VerdictText += " " + Loc.T("stab.v.noTemperature");
+        VerdictAdvice = BiosNote.With(VerdictAdvice);
         VerdictOk = VerdictKind == "ok";
         Raise(nameof(VerdictGlyph));
         Raise(nameof(VerdictBrush));

@@ -596,7 +596,7 @@ public sealed class MainViewModel : ObservableObject
             // The rolling recording of the previous run survived only if the app or Windows stopped unexpectedly.
             var end = RunLog?.Unfinished is { } alive ? await Task.Run(() => Volt.Desktop.Services.RunLog.Judge(alive)) : null;
             if (end is not null) RunLog!.Note(end);
-            var memory = await Task.Run(Memory.TakeOver);
+            var memory = await Task.Run(() => Memory.TakeOver(end));
             // Only when the PC itself went down, or nobody knows, are these the minutes before a crash of the PC.
             string name = Loc.T(end is null or { Kind: "pc" or "unknown" } ? "background.crashName" : "background.stopName");
             var kept = await Task.Run(() => BackgroundRecording.RecoverAfterCrash(Services, name));
@@ -610,7 +610,7 @@ public sealed class MainViewModel : ObservableObject
             }
             if (memory is not null) ShowBanner(memory, error: true);
             if (Services.Settings.Damage is { Length: > 0 } damage) ShowBanner(Loc.T("settings.damaged." + damage), error: damage == "lost");
-            if (Stress.Interrupted(end is { Kind: "crashed" }) is { } interrupted) ShowBanner(interrupted, error: true);
+            if (Stress.Interrupted(end) is { } interrupted) ShowBanner(interrupted, error: true);
         }
         catch (Exception ex)
         {
