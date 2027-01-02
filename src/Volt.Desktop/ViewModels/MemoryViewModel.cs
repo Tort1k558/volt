@@ -73,7 +73,12 @@ public sealed class MemoryViewModel : PageViewModel
     public bool MemIdle => !MemRunning;
 
     // ---- answer ----
-    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0, long total = 0, int speed = 0, string[]? slots = null, long installed = 0, string[]? parts = null);
+    private sealed record Saved(long errors, long bytesTested, double minutes = 0, long memory = 0, long locked = -1, bool interrupted = false, int pass = 0, int passes = 0, long released = 0, long total = 0, int speed = 0, string[]? slots = null, long installed = 0, string[]? parts = null)
+    {
+        /// <summary>"user" or "failed": not to the end. Never stored; it stands in the card so that an older "passed" does not.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public string Unfinished { get; init; } = "";
+    }
+    private (DateTime At, Saved Run)? _unfinished;
 
     // ---- how much of the memory ----
     /// <summary>Below this "no errors" says little: the bad place may lie in the part that was in use.</summary>
@@ -91,10 +96,10 @@ public sealed class MemoryViewModel : PageViewModel
     }
     private (DateTime At, Saved Run)? _last;
     public bool HasAnswer => _last is not null && !MemRunning;
-    public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted ? "warn" : "ok";
-    public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : l.Run.interrupted ? "mem.badge.cut" : "mem.badge.ok");
-    public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T(Partly(l.Run.memory, l.Run.total) ? "mem.answer.ok.part" : "mem.answer.ok");
-    public string AnswerText => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short");
+    public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted || r.Unfinished.Length > 0 ? "warn" : "ok";
+    public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : l.Run.Unfinished.Length > 0 ? "mem.badge.unfinished" : l.Run.interrupted ? "mem.badge.cut" : "mem.badge.ok");
+    public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.Unfinished.Length > 0 ? Loc.T("mem.answer.unfinished." + l.Run.Unfinished) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T(Partly(l.Run.memory, l.Run.total) ? "mem.answer.ok.part" : "mem.answer.ok");
+    public string AnswerText => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.Unfinished.Length > 0 ? Loc.T("mem.answer.unfinished.text") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short");
     /// <summary>When and how much, in small letters: nobody has to read it to know what to do.</summary>
     public string AnswerDetail => _last is not { } l ? "" : Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
         + (l.Run.errors > 0 ? "" : Covered(l.Run.memory, l.Run.total))
@@ -132,6 +137,7 @@ public sealed class MemoryViewModel : PageViewModel
         {
             var runs = Services.Database.ListRuns(MemoryRunKind).OrderByDescending(r => r.StartedUtc).Take(30).ToList();
             _last = runs is [var run, ..] && System.Text.Json.JsonSerializer.Deserialize<Saved>(run.Json) is { } s ? (run.StartedUtc, s) : null;
+            if (_unfinished is { } broken && !(_last?.At > broken.At)) _last = broken;
             _trials = [];
             foreach (var r in runs)
                 try { if (TrialOf(r.StartedUtc, r.Json) is { } old) _trials.Add(old); }
@@ -142,6 +148,8 @@ public sealed class MemoryViewModel : PageViewModel
     }
     private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(AnswerDetail), nameof(Steps), nameof(HasErrors), nameof(Conclusion), nameof(Trials), nameof(HasTrials) }) Raise(p); }
 
+    /// <summary>A made-up test that was stopped, for design checks.</summary>
+    public void ShowStopped() { _last = (DateTime.UtcNow, new(0, 61L << 30, 4) { Unfinished = "user" }); _trials = []; RaiseAnswer(); }
     /// <summary>A made-up failure for design checks.</summary>
     public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); _trials = [new(DateTime.UtcNow.AddHours(-3), 14, 32, 3600, ["DIMM_A2", "DIMM_B2"], 32L << 30), new(DateTime.UtcNow, 0, 9, 0, [], 0, Cut: true)]; RaiseAnswer(); }
     /// <param name="cured">The same modules, slower and without errors.</param>
@@ -225,16 +233,17 @@ public sealed class MemoryViewModel : PageViewModel
     }
 
     /// <summary>At the start of Volt: files a test that the PC did not survive. Returns what to tell the user.</summary>
-    public string? TakeOver()
+    /// <param name="end">How the run of Volt before ended.</param>
+    public string? TakeOver(RunEnd? end)
     {
         if (Services.Database.InMemory) return null; // it could not be filed; the next start will do it
-        if (_note.Take(DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64), keep: true) is not { } cut) return null;
+        if (_note.Take(RunEnd.PcWentDown(end) ? DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64) : DateTime.MinValue, keep: true) is not { } cut) return null;
         var e = cut.Entry;
         string text = e.Errors > 0 ? Loc.F("mem.answer.bad", e.Errors.ToString("N0", Culture)) : Loc.F("mem.answer.cut", e.Pass, e.Passes);
         try { Services.Database.SaveRunDurable(MemoryRunKind, e.StartedUtc, text, System.Text.Json.JsonSerializer.Serialize(new { format = "volt-memtest", schema = 1, errors = e.Errors, bytesTested = e.Tested, minutes = e.Minutes, memory = e.Memory, interrupted = cut.PcWentDown, pass = e.Pass, passes = e.Passes, total = MemoryTest.Total() })); }
         catch (Exception) { /* history is optional */ }
         _note.Clear(); // only now: the PC may go down again at any moment
-        return text + ". " + Loc.T(e.Errors > 0 ? "mem.answer.bad.text" : "mem.answer.cut.text");
+        return BiosNote.With(text + ". " + Loc.T(e.Errors > 0 ? "mem.answer.bad.text" : "mem.answer.cut.text"));
     }
 
     public const string MemoryRunKind = "memtest";
@@ -244,6 +253,7 @@ public sealed class MemoryViewModel : PageViewModel
     {
         if (!Confirm.Ask(Loc.T("oc.mem.confirm"))) return;
         MemErrors.Clear();
+        _unfinished = null;
         try
         {
             var (free, promise) = MemoryTest.FreeNow();
@@ -293,8 +303,10 @@ public sealed class MemoryViewModel : PageViewModel
         _note.Clear();
         MemProgress = 0;
         RunDetail = "";
-        // With a result the answer card says it; otherwise the line tells why there is none.
-        if (s.Errors > 0 || reason == "done") { MemStatus = ""; LoadLast(); }
+        // The card says it, also that there is no result: an older one would look like that of this test.
+        if (s.Errors == 0 && reason != "done") _unfinished = (_memStartedUtc, new(0, s.TestedBytes, s.Elapsed.TotalMinutes) { Unfinished = reason == "user" ? "user" : "failed" });
+        MemStatus = "";
+        LoadLast();
         Raise(nameof(MemProgress));
         Raise(nameof(MemRunning));
         RaiseAnswer();

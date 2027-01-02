@@ -24,6 +24,8 @@ public sealed record CrashCase
     public IReadOnlyList<string> Unrelated { get; init; } = [];
     public ShortageReport? Shortage { get; init; }
     public PlannedRestart? Planned { get; init; }
+    /// <summary>Days since a moment on which the PC ran (see <see cref="RunDays"/>).</summary>
+    public Func<DateTime, int?>? RanSince { get; init; }
     /// <summary>Steps of the plan that were done, by their id.</summary>
     public IReadOnlyDictionary<string, DateTime> Marks { get; init; } = new Dictionary<string, DateTime>();
 }

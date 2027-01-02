@@ -154,7 +154,7 @@ internal static class CrashAnswer
         // ---- the next step: one change at a time, and then time to see what it did
         var done = focus.Steps.Where(s => c.Marks.ContainsKey(s.Id)).ToList();
         var change = done.Where(s => s.Change).MaxBy(s => c.Marks[s.Id]);
-        var outcome = change is null ? null : CrashInvestigator.Judge(focus.TimesUtc ?? c.Crashes.Select(x => x.TimeUtc), c.Marks[change.Id], c.Now);
+        var outcome = change is null ? null : CrashInvestigator.Judge(focus.TimesUtc ?? c.Crashes.Select(x => x.TimeUtc), c.Marks[change.Id], c.Now, c.RanSince);
         var next = focus.Steps.FirstOrDefault(s => !c.Marks.ContainsKey(s.Id));
         string Name(CrashStep s) => Loc.T("inv.step." + s.Id);
         string step, caution = "";

@@ -191,10 +191,12 @@ public sealed class MemoryTest : IDisposable
             Finish("done");
         }
         catch (OperationCanceledException) { }
+        // Whatever it was: a test that broke off has not passed.
+        catch (Exception) { Finish("failed"); }
         finally
         {
             _clock.Stop();
-            Stopped?.Invoke(_stop ?? "done");
+            Stopped?.Invoke(_stop ?? "failed");
         }
     }
 

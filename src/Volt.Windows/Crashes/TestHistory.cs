@@ -40,7 +40,12 @@ public sealed record TestHistory(long MemoryErrors, long CpuErrors, DateTime? La
                     down.Add(run.StartedUtc);
                     if (errors == 0) return;
                 }
-                if (errors == 0) { if (covered && seconds >= MinPassSeconds && (pass is null || run.StartedUtc > pass)) pass = run.StartedUtc; }
+                // Stopped by somebody, by heat or by a silent sensor: what would have come later nobody knows.
+                bool ended = !r.TryGetProperty("stopReason", out var why) || why.ValueKind != JsonValueKind.String || why.GetString() == "TimeLimit";
+                // "Thorough" is a big word for a test of a small part. Older tests did not note how much it was.
+                var (tested, total) = memoryTest ? (Number("memory"), Number("total")) : (Number("memoryCovered"), Number("memoryTotal"));
+                bool most = total <= 0 || tested >= total * 0.6;
+                if (errors == 0) { if (covered && ended && most && seconds >= MinPassSeconds && (pass is null || run.StartedUtc > pass)) pass = run.StartedUtc; }
                 else if (!covered || OnlyProcessor(r)) cpu += errors;
                 else ram += errors;
             }

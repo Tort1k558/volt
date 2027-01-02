@@ -4119,5 +4119,15 @@
   "crash.go.driveErrors": "The drive Windows runs from reports errors: first copy your important files to another drive.",
   "crash.a.none.drive": "No crash, but check the health of the drive.",
   "crash.a.update.older": "Update the driver {0}: the dump of an earlier crash names it.",
-  "chart.stutter": "stutter"
+  "chart.stutter": "stutter",
+  "stress.stop.Hung": "Stopped: a part of the test no longer answered.",
+  "stab.v.hung": "A part of the check no longer answered",
+  "stab.v.hung.advice": "Volt waited two minutes for it, so this is no pass. Restart Volt, close other programs and repeat. If it happens again, undo overclocking and undervolting first.",
+  "stab.v.ram": "Memory checked: {0} of {1}.",
+  "stab.v.noRam": "No errors, but the memory was not checked",
+  "stab.v.noTemperature": "The temperature of the processor was unknown, so its limit could not work.",
+  "mem.badge.unfinished": "Not finished",
+  "mem.answer.unfinished.user": "The test was stopped and is no pass",
+  "mem.answer.unfinished.failed": "The test broke off by itself and is no pass",
+  "mem.answer.unfinished.text": "No errors until then, but rare ones often show late. Let it run to the end."
 }
