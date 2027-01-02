@@ -227,13 +227,17 @@ public sealed class SpaceViewModel : PageViewModel
         }
     }
 
-    /// <summary>What "Cleanup" would delete as it is preset, and what lies in the Recycle Bin: the first step for everybody in a hurry.</summary>
+    /// <summary>
+    /// What "Cleanup" would delete as it is preset, and what lies in the Recycle Bin: the first step for everybody in a hurry. Only of the
+    /// system drive, which this page is about: a full Recycle Bin on D: gives C: nothing back.
+    /// </summary>
     private static SpaceFinding? EasyPart(bool elevated)
     {
         try
         {
-            var all = Volt.Windows.Cleanup.SystemCleaner.Analyze(Volt.Windows.Cleanup.SystemCleaner.DefaultCategories().Where(c => c.DefaultOn || c.IsRecycleBin), elevated);
-            long easy = all.Where(e => e.Category.DefaultOn && e.Blocked is null).Sum(e => e.Bytes), bin = all.Where(e => e.Category.IsRecycleBin).Sum(e => e.Bytes);
+            string system = Path.GetPathRoot(Environment.SystemDirectory)!;
+            var all = Volt.Windows.Cleanup.SystemCleaner.Analyze(Volt.Windows.Cleanup.SystemCleaner.OnDrive(Volt.Windows.Cleanup.SystemCleaner.DefaultCategories().Where(c => c.DefaultOn), system), elevated);
+            long easy = all.Where(e => e.Blocked is null).Sum(e => e.Bytes), bin = Volt.Windows.Cleanup.SystemCleaner.RecycleBinSize(system).Bytes;
             return Math.Max(easy, bin) >= 100L << 20 ? new("cleanup", "", "", easy, bin >= 50L << 20 ? bin : null) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Volt.Windows.Inventory;
 
 namespace Volt.Windows.Cleanup;
 
@@ -101,6 +102,9 @@ public static class SystemCleaner
         ];
     }
 
+    /// <summary>The same categories with the folders of one drive only.</summary>
+    public static IEnumerable<CleanCategory> OnDrive(IEnumerable<CleanCategory> categories, string drive) => categories.Select(c => c with { Roots = [.. c.Roots.Where(r => r.StartsWith(drive, StringComparison.OrdinalIgnoreCase))] });
+
     /// <summary>
     /// The temporary folder, or null when the variable points to a place that also holds other things, such as a whole
     /// drive or the user's profile: there "old files" are not rubbish.
@@ -141,12 +145,14 @@ public static class SystemCleaner
             else
             {
                 var byFolder = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                var names = new OtherNames();
                 foreach (var f in EnumerateTargets(c, cancellation))
                 {
-                    e.Bytes += f.Length;
+                    long size = names.Freed(f);
+                    e.Bytes += size;
                     e.Files++;
                     string group = c.Roots.Count > 1 ? AppOf(f.FullName) : TopFolder(c.Roots, f.FullName);
-                    byFolder[group] = byFolder.GetValueOrDefault(group) + f.Length;
+                    byFolder[group] = byFolder.GetValueOrDefault(group) + size;
                 }
                 e.Largest = byFolder.OrderByDescending(kv => kv.Value).Take(5).Select(kv => (kv.Key, kv.Value)).ToList();
                 if (c.NeedsAdmin && !elevated) e.Blocked = "admin";
@@ -185,13 +191,14 @@ public static class SystemCleaner
                 if (SHEmptyRecycleBin(IntPtr.Zero, null, 0x7) == 0) { result.FreedBytes += bytes; result.Deleted += files; }
                 continue;
             }
+            // Asked before the list is made: when a root itself is exchanged for a link afterwards, its real place would be the wrong one.
+            var real = c.Roots.Select(SafeDelete.RealPath).OfType<string>().ToList();
             var folders = c.Recursive ? c.Roots.SelectMany(root => OldFolders(root, c.MinAgeHours)).ToList() : [];
             List<FileInfo> targets;
             try { targets = EnumerateTargets(c, cancellation).ToList(); }
             catch (OperationCanceledException) { break; } // nothing of this category has been touched yet
             var units = targets.GroupBy(f => c.MinAgeHours > 0 && TopFolder(c.Roots, f.FullName) is { Length: > 0 } top ? top : f.FullName, StringComparer.OrdinalIgnoreCase);
             listed?.Invoke();
-            var real = c.Roots.Select(SafeDelete.RealPath).OfType<string>().ToList();
             var emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var unit in units)
             {
@@ -202,16 +209,35 @@ public static class SystemCleaner
                 {
                     if (cancellation.IsCancellationRequested) break;
                     Tell();
-                    if (SafeDelete.File(f.FullName, real)) { result.FreedBytes += f.Length; result.Deleted++; emptied.Add(TopPath(c.Roots, f.FullName)); }
+                    long size = OnDrive(f);
+                    if (SafeDelete.File(f.FullName, real, out bool last)) { if (last) result.FreedBytes += size; result.Deleted++; emptied.Add(TopPath(c.Roots, f.FullName)); }
                     else result.Skipped++;
                 }
             }
             // A folder that was empty before takes no room, and a program may count on finding it. "Low" belongs to programs with
             // few rights; made anew by anybody else it would lack the permission they need.
-            RemoveEmpty(folders.Where(d => TopPath(c.Roots, Path.Combine(d, "x")) is { Length: > 0 } top && emptied.Contains(top) && !Path.GetFileName(top).Equals("Low", StringComparison.OrdinalIgnoreCase)));
+            RemoveEmpty(folders.Where(d => TopPath(c.Roots, Path.Combine(d, "x")) is { Length: > 0 } top && emptied.Contains(top) && !Path.GetFileName(top).Equals("Low", StringComparison.OrdinalIgnoreCase)), real);
         }
         result.Stopped = cancellation.IsCancellationRequested;
         return result;
+    }
+
+    /// <summary>What a file takes: one with holes or a compressed one takes less than its length.</summary>
+    private static long OnDrive(FileInfo f) => (f.Attributes & (FileAttributes.SparseFile | FileAttributes.Compressed)) != 0 ? FolderReader.OnDrive(f.FullName) ?? f.Length : f.Length;
+
+    /// <summary>
+    /// A file can have several names (hard links), and its room becomes free with the last of them only. Large files are asked; for the
+    /// many small ones it would take long and change little.
+    /// </summary>
+    private sealed class OtherNames
+    {
+        private readonly Dictionary<(uint, uint, uint), uint> _left = [];
+        public long Freed(FileInfo f)
+        {
+            long size = OnDrive(f);
+            if (size < DiskUsage.MiB || SafeDelete.NamesOf(f.FullName) is not { Names: > 1 } file) return size;
+            return (_left[file.Id] = _left.GetValueOrDefault(file.Id, file.Names) - 1) == 0 ? size : 0;
+        }
     }
 
     /// <summary>Full path of the first folder below its root that contains the file; "" for files directly in the root.</summary>
@@ -225,9 +251,10 @@ public static class SystemCleaner
     /// <summary>First folder below the category root that contains the file; files directly in the root form one group ("").</summary>
     internal static string TopFolder(IEnumerable<string> roots, string file)
     {
+        file = RawPath.Plain(file);
         foreach (string root in roots)
         {
-            string r = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+            string r = Path.TrimEndingDirectorySeparator(RawPath.Plain(root)) + Path.DirectorySeparatorChar;
             if (!file.StartsWith(r, StringComparison.OrdinalIgnoreCase)) continue;
             string rest = file[r.Length..];
             int slash = rest.IndexOf(Path.DirectorySeparatorChar);
@@ -242,13 +269,17 @@ public static class SystemCleaner
     /// </summary>
     internal static string AppOf(string file)
     {
+        file = RawPath.Plain(file);
         string local = Path.TrimEndingDirectorySeparator(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)) + Path.DirectorySeparatorChar;
         if (!file.StartsWith(local, StringComparison.OrdinalIgnoreCase)) return Path.GetPathRoot(file) ?? "";
         var parts = file[local.Length..].Split(Path.DirectorySeparatorChar);
         return parts.Length > 2 ? $"{parts[0]}{Path.DirectorySeparatorChar}{parts[1]}" : parts[0];
     }
 
-    /// <summary>Files of a category. Links and junctions are never followed, so cleaning cannot escape the root.</summary>
+    /// <summary>
+    /// Files of a category. Links and junctions are never followed, so cleaning cannot escape the root. The paths are literal (see
+    /// <see cref="RawPath"/>): without that, an old "report." led to the deletion of a new "report".
+    /// </summary>
     internal static IEnumerable<FileInfo> EnumerateTargets(CleanCategory c, CancellationToken cancellation)
     {
         var now = DateTime.UtcNow;
@@ -261,7 +292,7 @@ public static class SystemCleaner
         foreach (string root in c.Roots)
         {
             if (!Directory.Exists(root)) continue;
-            var rootInfo = new DirectoryInfo(root);
+            var rootInfo = new DirectoryInfo(RawPath.Of(root));
             if ((rootInfo.Attributes & FileAttributes.ReparsePoint) != 0) continue;
             var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var files = Walk(rootInfo, c, options, held);
@@ -331,14 +362,16 @@ public static class SystemCleaner
         if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return [];
         var now = DateTime.UtcNow;
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        try { return new DirectoryInfo(root).EnumerateDirectories("*", options).Where(d => (now - d.CreationTimeUtc).TotalHours >= hours).Select(d => d.FullName).ToList(); }
+        try { return new DirectoryInfo(RawPath.Of(root)).EnumerateDirectories("*", options).Where(d => (now - d.CreationTimeUtc).TotalHours >= hours).Select(d => d.FullName).ToList(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    private static void RemoveEmpty(IEnumerable<string> folders)
+    /// <param name="real">As for files: a folder on the way may have become a link to another place.</param>
+    private static void RemoveEmpty(IEnumerable<string> folders, IReadOnlyList<string> real)
     {
         foreach (string dir in folders.OrderByDescending(d => d.Length))
         {
+            if (SafeDelete.RealPath(dir) is not { } at || !real.Any(r => at.StartsWith(r + '\\', StringComparison.OrdinalIgnoreCase))) continue;
             try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
@@ -357,8 +390,9 @@ public static class SystemCleaner
         return found.Length > 0;
     }
 
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    private struct SHQUERYRBINFO
+    /// <summary>Packed tightly only in 32-bit Windows. With the wrong size Windows refuses to answer, and every Recycle Bin seemed empty.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct SHQUERYRBINFO
     {
         public int cbSize;
         public long i64Size;
@@ -371,9 +405,10 @@ public static class SystemCleaner
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? rootPath, uint flags);
 
-    private static (long Bytes, int Items) RecycleBinSize()
+    /// <param name="drive">"C:\\", or null for all drives together.</param>
+    public static (long Bytes, int Items) RecycleBinSize(string? drive = null)
     {
         var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
-        return SHQueryRecycleBin(null, ref info) == 0 ? (info.i64Size, (int)Math.Min(int.MaxValue, info.i64NumItems)) : (0, 0);
+        return SHQueryRecycleBin(drive, ref info) == 0 ? (info.i64Size, (int)Math.Min(int.MaxValue, info.i64NumItems)) : (0, 0);
     }
 }
