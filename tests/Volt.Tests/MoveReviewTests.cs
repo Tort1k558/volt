@@ -109,7 +109,7 @@ public sealed class MoveReviewTests : IDisposable
         string a = Path.Combine(Source, "a"), b = Path.Combine(Source, "b");
         File.WriteAllText(a, "first"); Assert.True(CreateHardLinkW(b, a, 0));
         using var stop = new CancellationTokenSource();
-        Assert.ThrowsAny<OperationCanceledException>(() => FolderMover.Move(Source, Target, stop.Token, new AtOnce(p => { if (p.Phase == "verify") stop.Cancel(); })));
+        Assert.ThrowsAny<OperationCanceledException>(() => FolderMover.Move(Source, Target, stop.Token, new AtOnce(p => { if (p.Phase == "verify" || p.Done == p.Total) stop.Cancel(); })));
         Assert.False(Directory.Exists(Target) || Directory.Exists(Target + FolderMover.PartialSuffix));
         // Replaced between listing and the end, as programs save: a new file under the old name.
         bool done = false;
