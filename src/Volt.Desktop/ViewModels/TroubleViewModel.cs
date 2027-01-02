@@ -260,7 +260,7 @@ public sealed class TroubleViewModel : ObservableObject
 
         List<string> more = [.. MoreOf(words)];
         if (first == "wake") more.Insert(0, Loc.F("trouble.sleep.waker", s.WakerName));
-        if (found.Count > 1) more.Insert(0, Loc.F("trouble.sleep.also", string.Join("\n", found.Skip(1).Select(k => "• " + TitleOf(k) + (k == "wake" ? $" ({s.WakerName})" : "")))));
+        if (found.Count > 1) more.Insert(0, Loc.F("trouble.sleep.also", string.Join("\n", found.Skip(1).Select(k => "• " + TitleOf(k) + (k == "wake" && s.WakerName.Length > 0 ? $" ({s.WakerName})" : "")))));
         if (s.LastWakeUtc is { } woke) more.Add(s.LastWakeBy.Length > 0 ? Loc.F("trouble.sleep.last", When(woke), s.LastWakeBy) : Loc.F("trouble.sleep.last.unknown", When(woke)));
         // "Nothing found" is only half true as long as something was not looked at.
         if (unseen && first != "fine") more.Add(Loc.T("trouble.sleep.needsAdmin"));
@@ -334,7 +334,6 @@ public sealed class TroubleViewModel : ObservableObject
     internal void ShowSound(SoundVerdict v)
     {
         string program = v.Program.Length > 0 ? FreezeReport.Friendly(v.Program + ".exe") : "";
-        if (program.Length == 0 && v.Key == "exclusive") program = Loc.T("trouble.nosound.someone");
         TroubleAction Again(bool main) => new(Loc.T("trouble.nosound.again"), new(() => _ = SoundAsync()), main);
         // The mixer holds the output of every program, the sound page the default one and its volume.
         TroubleAction? main = v.Key switch
@@ -347,7 +346,8 @@ public sealed class TroubleViewModel : ObservableObject
             "exclusive" => Open("trouble.nosound.classic", "mmsys.cpl", true),
             _ => Open("trouble.nosound.settings", "ms-settings:sound", true),
         };
-        var a = Told("trouble.nosound." + v.Key, program, v.Output, v.Default);
+        // Windows does not always tell who holds an output. That is another sentence and another step.
+        var a = Told("trouble.nosound." + (v.Key == "exclusive" && program.Length == 0 ? "exclusiveSomeone" : v.Key), program, v.Output, v.Default);
         if (v.SwitchedOff.Length > 0) a = a with { More = [.. a.More, Loc.F("trouble.nosound.also", v.SwitchedOff)] };
         TroubleAction[] crackles = v.Key is "silent" or "arrives" ? [Go("trouble.sound.crackles", m => m.DriverDelay)] : [];
         Show(a with { Actions = [.. main is null ? [Again(true)] : new[] { main, Again(false) }, .. crackles, Microphone] });

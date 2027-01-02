@@ -80,20 +80,27 @@ public static class NetworkCheck
     }
 
     /// <summary>Time to be accepted by the first of these servers that answers, five times a second. Nothing is sent. An attempt that needs more than a second had to be repeated by Windows: a packet was lost.</summary>
-    internal static async Task<NetworkPath> ConnectsAsync(IReadOnlyList<IPEndPoint> servers, TimeSpan duration, CancellationToken token)
+    /// <param name="least">So many attempts are made even when the time is over.</param>
+    /// <param name="patience">Milliseconds after which an attempt counts as lost.</param>
+    internal static async Task<NetworkPath> ConnectsAsync(IReadOnlyList<IPEndPoint> servers, TimeSpan duration, CancellationToken token, int least = 1, int patience = 1000)
     {
         foreach (var server in servers)
         {
             var answers = new List<double>();
             int sent = 0;
-            for (var clock = Stopwatch.StartNew(); clock.Elapsed < duration; await Task.Delay(200, token))
+            for (var clock = Stopwatch.StartNew(); clock.Elapsed < duration || sent < least; await Task.Delay(200, token))
             {
                 sent++;
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-                limit.CancelAfter(1000);
+                limit.CancelAfter(patience);
                 using var s = new Socket(server.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
                 long start = Stopwatch.GetTimestamp();
-                try { await s.ConnectAsync(server, limit.Token); answers.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds); }
+                try
+                {
+                    await s.ConnectAsync(server, limit.Token);
+                    // A busy PC may notice the end of the patience too late.
+                    if (Stopwatch.GetElapsedTime(start).TotalMilliseconds is var ms && ms <= patience) answers.Add(ms);
+                }
                 catch (Exception ex) when (ex is SocketException || ex is OperationCanceledException && !token.IsCancellationRequested) { /* lost */ }
                 if (sent == 2 && answers.Count == 0) break; // this one is not reached; the next
             }

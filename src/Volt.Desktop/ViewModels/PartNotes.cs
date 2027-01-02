@@ -29,7 +29,7 @@ internal static class PartNotes
     /// <summary>The two most important lines. A part nothing is known about gets none: silence must not look like "fine".</summary>
     public static List<PartNote> For(string part, IEnumerable<HealthItem> items) => part.Length == 0 ? [] : items
         .Where(i => PartOf(i) == part && Loc.Instance.Localizer.Has("fit." + i.Key)).OrderBy(Order).Take(2)
-        .Select(i => new PartNote(i.Level, Loc.F("fit." + i.Key, Volt.Core.Localization.ArgText.Show(i.Args, Loc.Instance.Localizer.Culture)), TipOf(i))).ToList();
+        .Select(i => new PartNote(i.Level, HealthRow.Say(i, "fit." + i.Key), TipOf(i))).ToList();
 
     private static string? TipOf(HealthItem i)
     {

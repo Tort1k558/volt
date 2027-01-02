@@ -37,7 +37,10 @@ public sealed class FreezeReport
     }
 
     // Parts of Windows that work for other drivers are not the ones to update.
-    public static string Verdict(FreezeFinding f) => Loc.F("frz.title." + f.Key + (f.Detail.Length == 0 && (f.Key is "disk" or "diskOther") ? ".noFile" : f.Key != "driver" ? "" : f.Culprit.Length == 0 ? ".unknown" : DriverDelays.IsCarrier(f.Culprit) ? ".through" : ""), Friendly(f.Program), Friendly(f.Culprit), f.Key == "queue" ? Friendly(f.Culprit) : FileName(f.Detail));
+    public static string Verdict(FreezeFinding f) => Loc.F("frz.title." + f.Key + (f.Detail.Length == 0 && (f.Key is "disk" or "diskOther") ? ".noFile" : f.Key != "driver" ? "" : f.Culprit.Length == 0 ? ".unknown" : DriverDelays.IsCarrier(f.Culprit) ? ".through" : ""),
+        f.Program.Length == 0 ? Loc.T("frz.aProgram") : Friendly(f.Program), Who(f), f.Key == "queue" ? Who(f) : FileName(f.Detail));
+    /// <summary>"" when nobody is known: then the text has a sentence without a name.</summary>
+    private static string Who(FreezeFinding f) => f.Culprit.Length == 0 ? "" : Friendly(f.Culprit);
 
     /// <summary>
     /// What a person can do about it. "Close this program" is no help for a part of Windows: some of them cannot be closed, and the
@@ -48,9 +51,10 @@ public sealed class FreezeReport
         "paging" => PagingAdvice(f.Culprit),
         "driver" when f.Culprit.Length == 0 => Loc.T("frz.advice.driver.unknown"),
         "driver" => Loc.T("dpc.advice." + DriverDelays.KindOf(f.Culprit)),
+        "other" or "diskOther" or "queue" when f.Culprit.Length == 0 => Loc.T("frz.advice.someone"),
         "self" when !f.Drivers => Loc.T("frz.advice.self.unsure"),
         _ when f.Blames && PartOfWindows(f.Culprit) is { } part => Loc.T("frz.advice.part." + part),
-        "diskBusy" => Loc.F("frz.advice.diskBusy", Friendly(f.Culprit)),
+        "diskBusy" => Loc.F("frz.advice.diskBusy", Who(f)),
         _ => Loc.T("frz.advice." + (f.Key == "diskOther" ? "other" : f.Key)),
     };
 
