@@ -60,6 +60,7 @@ foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
             }
             if (at == 2) return;
             d.Smart = DiskDetails.ParseSmart(data, limits); d.PredictFailure = said == "FAILED";
+            if (kind == "SSD" && Regex.Match(text, @"(\d+)\s+(?:N--|---|ND-|-D-|\S{3})?\s*Percentage Used Endurance Indicator") is { Success: true } life) d.WearPercent = int.Parse(life.Groups[1].Value);
             if (Regex.IsMatch(text, @"Completed: (read|electrical|servo/seek|unknown|handling damage\?*) failure")) signs.Add("self-test ended with a failure" + (Regex.IsMatch(text, @"# ?1 [^\n]*Completed: (read|electrical|servo/seek|unknown)") ? ", the last one" : ", an earlier one"));
             if (Regex.Match(text, @"(?:ATA|Device) Error Count: (\d+)") is { Success: true } e && Regex.IsMatch(text, "Error: UNC")) signs.Add($"read errors in its own log, {(int.Parse(e.Groups[1].Value) >= 100 ? "100 and more" : int.Parse(e.Groups[1].Value) >= 10 ? "10 to 99" : "fewer than 10")}");
         }

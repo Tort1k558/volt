@@ -4151,5 +4151,11 @@
   "health.disk.logged.unknown.title": "Windows logged errors of a drive, and which one is not known: {0} in 90 days",
   "health.disk.logged.unknown.detail": "A drive that was pulled out while something was written leaves such entries too.",
   "health.disk.logged.unknown.advice": "Started as administrator, Volt can mostly name the drive. Until then keep a copy of what matters.",
-  "opt.state.off": "Not in effect"
+  "opt.state.off": "Not in effect",
+  "disk.health.unsure": "Not certain",
+  "disk.act.unsure": "Nothing speaks against the drive, but not everything could be read. Keep a backup, as for every drive.",
+  "disk.problem.unreadable": "{0}: the drive gives a number here that cannot be a count, so this is not known.",
+  "health.disk.unsure.title": "{0}: state not certain, one of its counters cannot be read",
+  "health.disk.unsure.advice": "There is no sign of a fault and no need to replace the drive. Keep a backup of what matters.",
+  "fit.disk.unsure": "State not certain: a counter cannot be read"
 }

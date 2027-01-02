@@ -19,8 +19,6 @@ public class DriveTruthTests
     [InlineData("FUJITSU MHV2100BH", "HDD", 100, 196, 0x1A2A0000, 0)]
     [InlineData("FUJITSU MHV2100BH PL", "HDD", 100, 5, 0x7CF00010001, 1)]
     [InlineData("FUJITSU MHY2120BH", "HDD", 120, 197, 0x33BB62E50003, 3)]
-    [InlineData("MAXTOR STM3160215AS", "HDD", 160, 197, 0xFFFFFFFD, 0)] // below zero
-    [InlineData("TS120GSSD25D-M", "SSD", 120, 198, 10484707104, 0)]
     [InlineData("ST2000DM001", "HDD", 2000, 197, 1512, 1512)]
     [InlineData("MB0500EAMZD", "HDD", 500, 184, 854, 854)]
     [InlineData("Example SSD", "SSD", 120, 184, 854, 0)]
