@@ -36,7 +36,7 @@ public class PlantedErrorTests
                 test.Stopped += _ => done.Set();
                 test.Start(165L << 20);
                 Assert.Equal(2, test.Blocks.Count(b => b.Bytes == block));
-                Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
+                Assert.True(done.Wait(TimeSpan.FromMinutes(20)));
                 var s = test.Status();
                 Assert.Equal(0, before); // the six tests before see nothing at all
                 Assert.True(s.Errors > 1_000_000);

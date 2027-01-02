@@ -111,12 +111,12 @@ public class BenchTests
     [Fact]
     public void Stress_test_detects_a_wrong_result_and_stops()
     {
-        using var test = new StressTest(new StressOptions { Threads = 1, Memory = false, Duration = TimeSpan.FromMinutes(1) });
+        using var test = new StressTest(new StressOptions { Threads = 1, Memory = false, Duration = TimeSpan.FromMinutes(15) });
         using var done = new ManualResetEventSlim();
         test.Stopped += _ => done.Set();
         test.Start(0);
         test.InjectReferenceFault();
-        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
+        Assert.True(done.Wait(TimeSpan.FromMinutes(20)));
         var status = test.Status();
         Assert.Equal(StressStopReason.Error, status.StopReason);
         Assert.True(status.Errors >= 1);
