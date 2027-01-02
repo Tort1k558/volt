@@ -49,6 +49,16 @@ try
             Try("too large, from \"by Windows\"", () => PageFile.SetSingle("C:", 4096, 900000), "");
             Say(Page(PageFile.Read()) == automatic ? "RIGHT still by Windows" : "WRONG no longer by Windows");
             PageFile.Restore(backup); Try("brought back at the end", () => { }, first);
+            // The clicks of somebody who changes his mind, all before a restart.
+            const string other = "automatic False; d:\\pagefile.sys 1024-8192";
+            string undo = PageFile.Capture();
+            Try("click 1, fixed on C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            string fixedC = PageFile.Capture();
+            Try("click 2, over to D:", () => PageFile.SetSingle("D:", 1024, 8192), other);
+            Try("click 3, back to C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            Try("click 4, over to D: again", () => PageFile.SetSingle("D:", 1024, 8192), other);
+            Try("click 5, undo when it had been fixed on C:", () => PageFile.Restore(fixedC), mine);
+            Try("click 6, undo to the very first state", () => PageFile.Restore(undo), first);
             break;
         }
         case "page-state": Say(Page(PageFile.Read()) + "; in use: " + string.Join(", ", PageFile.Read().Usage.Select(u => $"{u.Path} {u.AllocatedMB} MB"))); break;

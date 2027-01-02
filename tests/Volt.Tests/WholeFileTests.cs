@@ -94,4 +94,25 @@ public class WholeFileTests
         new CrashLog(path).Dispose();
         new CrashLog(path).Dispose(); // the own one may be used again
     }
+
+    // ---- page file ----
+    [Theory]
+    [InlineData(4096, 8192, 20000, 4096, 8192)]
+    [InlineData(4096, 8192, 6000, 4096, 6000)] // Windows refused the whole when only the maximum did not fit
+    [InlineData(4096, 8192, 4000, null, null)]
+    public void A_page_file_gets_what_fits(int initial, int maximum, int room, int? a, int? b) => Assert.Equal(a is null ? null : (a.Value, b!.Value), Volt.Windows.Optimization.PageFile.Fit(initial, maximum, room));
+
+    [Fact]
+    public void After_a_refusal_it_is_said_whether_anything_has_changed()
+    {
+        Volt.Windows.Optimization.PageFileState S(bool automatic, params Volt.Windows.Optimization.PageFileEntry[] e) { var s = new Volt.Windows.Optimization.PageFileState { AutomaticAllDrives = automatic }; s.Settings.AddRange(e); return s; }
+        Volt.Windows.Optimization.PageFileEntry c = new(@"C:\pagefile.sys", 4096, 8192), d = new(@"D:\pagefile.sys", 0, 0);
+        Assert.True(Volt.Windows.Optimization.PageFile.Same(S(false, c, d), S(false, d, c with { Path = @"c:\pagefile.sys" })));
+        Assert.False(Volt.Windows.Optimization.PageFile.Same(S(false, c), S(false)));
+        Assert.False(Volt.Windows.Optimization.PageFile.Same(S(true), S(false, c)));
+        string same = Volt.Desktop.ViewModels.OptimizationViewModel.Refused(new(true, new Exception("no."))), half = Volt.Desktop.ViewModels.OptimizationViewModel.Refused(new(false, new Exception("no.")));
+        Assert.Contains("(no)", same);
+        Assert.NotEqual(same, half);
+        Assert.Contains("Nothing has been changed", Volt.Core.Localization.Localizer.Load("en")["opt.pf.refused"]);
+    }
 }

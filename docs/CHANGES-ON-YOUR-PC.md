@@ -16,7 +16,7 @@ Measuring, recording and checking change nothing in Windows. Volt writes its own
 | **Saving recovered files** or unsaved documents. Volt makes new files and writes over none. | You choose the folder | Delete the new files |
 | **Copy of a failing drive** into a file. The drive itself is only read. | You choose the folder | Delete the file |
 | **Exports** (report, table, picture). When you replace a file, the old one stays until the new one is complete. | The window of Windows asks | No |
-| **Real size of a USB stick**: writes test files to a drive that is empty, and deletes them. | Yes | Nothing stays |
+| **Real size of a USB stick**: writes test files to a stick that is empty, and deletes them. A stick with files on it is only read. | You press the button | Nothing stays |
 | **Drive speed**: writes one test file and deletes it. After a power cut it may stay; Volt deletes it the next time. | You press Start | Nothing stays |
 | **Compacting a WSL or Docker disk**: gives free room inside back to Windows. Linux is shut down for it. | Yes | Not needed, no data is deleted |
 | **Docker build cache**: is cleared by Docker itself. | Yes | No. Docker builds it again |

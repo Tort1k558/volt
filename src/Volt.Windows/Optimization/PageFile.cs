@@ -12,6 +12,12 @@ public sealed record PageFileEntry(string Path, int InitialMB, int MaximumMB)
 
 public sealed record PageFileUsage(string Path, int AllocatedMB, int CurrentMB, int PeakMB);
 
+/// <param name="unchanged">Everything is as it was before; otherwise somebody has to look before the next start.</param>
+public sealed class PageFileRefusedException(bool unchanged, Exception why) : Exception(why.Message.Trim(), why)
+{
+    public bool Unchanged { get; } = unchanged;
+}
+
 public sealed class PageFileState
 {
     public bool AutomaticAllDrives { get; set; }
@@ -105,12 +111,24 @@ public static class PageFile
     {
         var before = Read();
         try { Put(wanted); }
-        catch
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
         {
-            try { if (before.AutomaticAllDrives) SetAutomaticFlag(true); else Put(before.Settings); } catch (ManagementException) { /* the first error says more */ }
-            throw;
+            bool same = false;
+            try
+            {
+                if (before.AutomaticAllDrives) SetAutomaticFlag(true); else Put(before.Settings);
+                same = Same(before, Read());
+            }
+            catch (Exception no) when (no is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { /* the first error says more */ }
+            throw new PageFileRefusedException(same, ex);
         }
     }
+
+    internal static bool Same(PageFileState a, PageFileState b) => a.AutomaticAllDrives == b.AutomaticAllDrives
+        && (a.AutomaticAllDrives || a.Settings.Select(s => s with { Path = s.Path.ToUpperInvariant() }).ToHashSet().SetEquals(b.Settings.Select(s => s with { Path = s.Path.ToUpperInvariant() })));
+
+    /// <summary>What fits: a maximum beyond the room is refused by Windows as a whole. Null when not even the beginning fits.</summary>
+    public static (int InitialMB, int MaximumMB)? Fit(int initialMB, int maximumMB, int roomMB) => initialMB > roomMB ? null : (initialMB, Math.Min(maximumMB, roomMB));
 
     private static void Put(IReadOnlyList<PageFileEntry> wanted)
     {
