@@ -1,0 +1,21 @@
+using System.Text.Json;
+using Volt.Bench;
+using Volt.Core.Localization;
+using Volt.Windows.Inventory;
+
+// What Volt would show, for pc-truth.ps1. No serial numbers: these objects hold none.
+var plain = new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
+void Say(string what, Func<object?> read) { try { Console.WriteLine($"{what} {JsonSerializer.Serialize(read(), plain)}"); } catch (Exception ex) { Console.WriteLine($"{what} FAILED {ex.GetType().Name} {ex.Message}"); } }
+if (args[0] == "show")
+{
+    var s = InventoryService.Capture(false);
+    Say("os", () => s.Os); Say("cpu", () => s.Cpu); Say("cpu details", ExtendedInventory.ReadCpu); Say("ram", () => new { s.RamTotalBytes, s.RamModules });
+    Say("modules", () => MemoryModules.Read().Select(m => new { m.Slot, m.PartNumber, m.CapacityBytes, m.ConfiguredMts, m.RatedMts, m.BelowRating, m.AboveRating }));
+    Say("gpus", () => s.Gpus); Say("displays", Displays.Read); Say("battery", () => new { has = InventoryService.HasBattery(), list = ExtendedInventory.ReadBatteries() });
+    foreach (var d in DiskDetails.Read().OrderBy(d => d.DiskNumber))
+        Say($"disk {d.DiskNumber}", () => new { d.Model, d.Interface, d.MediaType, d.SizeBytes, d.Volumes, d.Health, d.Temperature, d.TemperatureMax, d.WearPercent, d.PowerOnHours, d.CountersRead, smart = d.Smart.Count, d.Nvme, verdict = DiskVerdict.Of(d).Level.ToString(), reasons = DiskVerdict.Of(d).Reasons.Select(r => r.Key + " " + string.Join(" ", r.Args)) });
+    Say("facts", () => HardwareDetails.Read(new Localizer("en")).Facts.Select(f => $"{f.Section}: {f.Label} = {f.Value}"));
+}
+else
+    foreach (var l in DiskSpeed.Run(args[1], new DiskSpeedOptions { FileBytes = 1L << 30, Runs = 1, RunTime = TimeSpan.FromSeconds(5) }).Lines)
+        Console.WriteLine(FormattableString.Invariant($"{l.Pattern.Id}|{l.Read!.MBps:0.0}|{l.Read.LatencyUs:0}|{l.Write!.MBps:0.0}|{l.Write.LatencyUs:0}"));

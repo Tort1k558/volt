@@ -131,9 +131,9 @@ public static class InventoryService
                 modules.Add(new RamModule
                 {
                     Slot = Text(item, "DeviceLocator"),
-                    Bank = Text(item, "BankLabel"),
-                    Manufacturer = Text(item, "Manufacturer"),
-                    PartNumber = Text(item, "PartNumber"),
+                    Bank = PcMaker.Told(Text(item, "BankLabel")),
+                    Manufacturer = PcMaker.Told(Text(item, "Manufacturer")),
+                    PartNumber = PcMaker.Told(Text(item, "PartNumber")),
                     CapacityBytes = Number(item, "Capacity"),
                     ConfiguredSpeed = (int)(configured > 0 ? configured : Number(item, "Speed")),
                 });
