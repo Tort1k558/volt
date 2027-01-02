@@ -3993,5 +3993,14 @@
   "play.culprit.likely": "{0}. Most likely culprit: {1} ({2} of {3} examined stutters, {4} in all)",
   "play.rest": "By the measurements around all stutters: {0}, {1} of {2}.",
   "play.faster.cpuElsewhere": "Another program kept the processor busy: close it before playing and the game gets more FPS.",
-  "space.error.case": "Two names in it differ only in upper and lower case. In an ordinary folder they would be mixed, so nothing was moved:"
+  "space.error.case": "Two names in it differ only in upper and lower case. In an ordinary folder they would be mixed, so nothing was moved:",
+  "space.open.banner": "Folders that an older version of Volt moved may be readable for other users of this PC.",
+  "space.open.look": "Look",
+  "space.open.title": "Others can read moved folders",
+  "space.open.pill": "Privacy",
+  "space.open.text": "An older version of Volt did not take the permissions along. Every user of this PC can open these folders:\n{0}\nIf nobody else uses this PC, it does not matter.",
+  "space.open.close": "Only for me again",
+  "space.open.leave": "Leave as it is",
+  "space.open.confirm": "Give these folders the permissions of their old place again?\n\nThe files stay where they are and are not changed. With many files it can take a minute.",
+  "space.open.done": "Done. Other users can no longer open these folders."
 }

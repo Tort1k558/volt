@@ -140,6 +140,55 @@ public sealed class SpaceViewModel : PageViewModel
     public string CachesSummary => Loc.F("space.caches", ValueFormatter.Bytes(Caches.Sum(c => c.Finding.Bytes), Loc.Instance.Localizer.Culture), string.Join(", ", Caches.Select(c => c.Finding.Name)));
     public ObservableCollection<MovedRow> Moved { get; } = [];
     public bool HasMoved => Moved.Count > 0;
+
+    // ---- folders moved by older versions, which did not take their permissions along ----
+    private List<MovedFolder> _open = [];
+    public bool HasOpen => _open.Count > 0;
+    public string OpenText => HasOpen ? Loc.F("space.open.text", string.Join("\n", _open.Select(m => "• " + m.Target))) : "";
+    public RelayCommand CloseOpenCommand => new(() => _ = CloseOpenAsync(), () => !Busy);
+    public RelayCommand LeaveOpenCommand => new(() => Decided(_open), () => !Busy);
+
+    internal static List<MovedFolder> OpenOnes(IEnumerable<MovedFolder> moved) => [.. moved.Where(m => !m.AccessKnown && FolderMover.IsLink(m.Source) && FileExtras.OpenToOthers(m.Source, m.Target))];
+
+    /// <summary>At the start, once: how many there are. Only looks; what happens is decided on the page.</summary>
+    public int OpenToTell()
+    {
+        if (Services.Settings.MovedAccessTold || Services.Settings.MovedFolders.Count == 0) return 0;
+        int open = OpenOnes(Services.Settings.MovedFolders.ToList()).Count;
+        if (open > 0) { Services.Settings.MovedAccessTold = true; Services.Settings.Save(); }
+        return open;
+    }
+
+    private void Decided(IEnumerable<MovedFolder> which)
+    {
+        foreach (var m in which.ToList()) m.AccessKnown = true;
+        Services.Settings.Save();
+        ShowOpen([.. _open.Where(m => !m.AccessKnown)]);
+    }
+
+    private void ShowOpen(List<MovedFolder> open)
+    {
+        _open = open;
+        foreach (string p in new[] { nameof(HasOpen), nameof(OpenText) }) Raise(p);
+    }
+
+    private Task CloseOpenAsync()
+    {
+        var which = _open.ToList();
+        return RunAsync(Loc.T("space.open.confirm"), _ =>
+        {
+            foreach (var m in which)
+            {
+                FileExtras.CloseToOthers(m.Source, m.Target);
+                m.AccessKnown = true;
+                Services.Settings.Save();
+            }
+            return Loc.T("space.open.done");
+        });
+    }
+
+    /// <summary>A moved copy of a phone that others can read, for design checks.</summary>
+    public void ShowOpenExample() => ShowOpen([new() { Source = @"C:\Users\Example\Apple\MobileSync\Backup", Target = @"D:\VoltMoved\iPhone-Backup" }]);
     public RelayCommand RefreshCommand { get; }
     public RelayCommand CancelCommand { get; }
     public RelayCommand ActCommand { get; }
@@ -185,7 +234,7 @@ public sealed class SpaceViewModel : PageViewModel
         {
             var pending = Services.Settings.MovedFolders.ToList();
             bool elevated = Elevated;
-            var (findings, drives, page, moved) = await Task.Run(() =>
+            var (findings, drives, page, moved, open) = await Task.Run(() =>
             {
                 // A move interrupted by a power loss is finished or undone before anything else is offered.
                 var alive = new List<MovedFolder>();
@@ -203,7 +252,7 @@ public sealed class SpaceViewModel : PageViewModel
                 catch (Exception) { }
                 var large = SpaceAdvisor.Find(default);
                 if (EasyPart(elevated) is { } easy) large.Add(easy);
-                return (large, ReadDrives(), peak, alive);
+                return (large, ReadDrives(), peak, alive, OpenOnes(alive));
             });
             if (moved.Count != pending.Count) { Services.Settings.MovedFolders = moved; Services.Settings.Save(); }
             Drives = drives;
@@ -216,6 +265,7 @@ public sealed class SpaceViewModel : PageViewModel
             foreach (var a in findings.Select(f => new SpaceAdvice(f, this)).OrderBy(a => a.Rank).ThenByDescending(a => a.Finding.Bytes)) (a.Finding.Kind == "cache" ? Caches : Advice).Add(a);
             Moved.Clear();
             foreach (var m in moved) Moved.Add(new MovedRow(m));
+            ShowOpen(open);
             _loaded = true;
             Status = keepStatus ?? "";
         }
@@ -318,7 +368,7 @@ public sealed class SpaceViewModel : PageViewModel
         if (advice.Target is not { } drive) return;
         string source = advice.Finding.Path, target = FreeName(Path.Combine(drive.Root, "VoltMoved", advice.Finding.Name + "-" + Path.GetFileName(source)));
         string question = Loc.F("space.confirm.move", advice.Title, advice.Size, target) + (drive.Rotational && advice.Finding.Kind == "models" ? "\n\n" + Loc.T("space.confirm.hdd") : "");
-        var record = new MovedFolder { Source = source, Target = target };
+        var record = new MovedFolder { Source = source, Target = target, AccessKnown = true };
         await RunAsync(question, token =>
         {
             // Recorded first: after a power loss Volt knows what to finish or undo.

@@ -134,6 +134,8 @@ public sealed class AppSettings
 
     /// <summary>Folders the disk space helper moved to another drive (a junction stays at the old place).</summary>
     public List<MovedFolder> MovedFolders { get; set; } = [];
+    /// <summary>Said at a start that older moved folders may be open to others; once is enough, the page goes on showing it.</summary>
+    public bool MovedAccessTold { get; set; }
     /// <summary>Steps of the blue screen plan the user marked as done, with the time (UTC).</summary>
     public Dictionary<string, DateTime> CrashSteps { get; set; } = [];
 
@@ -258,6 +260,8 @@ public sealed class SilencedAlert
 
 public sealed class MovedFolder
 {
+    /// <summary>Who may read it was kept, or has been decided since. Up to 1.0.0-beta.37 a moved folder took the permissions of its new drive.</summary>
+    public bool AccessKnown { get; set; }
     public string Source { get; set; } = "";
     public string Target { get; set; } = "";
 }

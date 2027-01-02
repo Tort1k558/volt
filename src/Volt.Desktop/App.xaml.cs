@@ -328,6 +328,8 @@ if (!reportOnly)
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(e.Args.Contains("--snapshot-stops"), e.Args.Contains("--snapshot-once")); }
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
                         if (p == "overview" && e.Args.Contains("--snapshot-net")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("net", "")); await Task.Delay(20_000); }
+                        // "--snapshot-open": a folder moved by an older version that others can read.
+                        if (p == "space" && e.Args.Contains("--snapshot-open")) { await Task.Delay(500); while (_main.Space.Busy) await Task.Delay(200); _main.Space.ShowOpenExample(); }
                         if (p == "space" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-held=")) is { } held) await (held.EndsWith("=eject", StringComparison.Ordinal) ? _main.Space.Holders.AskEjectAsync() : _main.Space.Holders.AskAsync(held["--snapshot-held=".Length..]));
                     if (e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-find=")) is { } find) { _main.Search.Open(); _main.Search.Query = find["--snapshot-find=".Length..]; await Task.Delay(1500); }
                     if (p == "overview" && e.Args.Contains("--snapshot-slow")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("slow", "")); await Task.Delay(9000); }

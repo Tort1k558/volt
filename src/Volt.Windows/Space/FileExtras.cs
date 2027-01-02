@@ -11,12 +11,12 @@ namespace Volt.Windows.Space;
 /// has holes. A copy made by reading and writing loses all of it, and after a move nobody has the original any more. All paths are literal
 /// (see <see cref="Inventory.RawPath"/>).
 /// </summary>
-internal static class FileExtras
+public static class FileExtras
 {
     private const int Chunk = 1 << 20;
 
     /// <summary>Names as Windows gives them, ":name:$DATA"; without the content itself.</summary>
-    public static List<(string Name, long Length)> Streams(string path)
+    internal static List<(string Name, long Length)> Streams(string path)
     {
         var list = new List<(string, long)>();
         IntPtr find = FindFirstStreamW(path, 0, out var d, 0);
@@ -32,7 +32,7 @@ internal static class FileExtras
     }
 
     /// <summary>Copies all further streams and reads them back from the copy.</summary>
-    public static void CopyStreams(string from, string to, CancellationToken token)
+    internal static void CopyStreams(string from, string to, CancellationToken token)
     {
         var buffer = new byte[Chunk];
         foreach (var (name, _) in Streams(from))
@@ -59,7 +59,7 @@ internal static class FileExtras
     }
 
     /// <summary>A compressed file or one with holes would suddenly need its full length. To be called while the copy is empty.</summary>
-    public static void TakeForm(string path, FileAttributes of)
+    internal static void TakeForm(string path, FileAttributes of)
     {
         if ((of & (FileAttributes.Compressed | FileAttributes.SparseFile)) == 0) return;
         try
@@ -72,7 +72,7 @@ internal static class FileExtras
     }
 
     /// <summary>Puts a second name of <paramref name="file"/> in the place of an equal copy. False when that is not possible; the copy is there then as before.</summary>
-    public static bool SameFile(string file, string copy)
+    internal static bool SameFile(string file, string copy)
     {
         string name = copy + ".volt-link";
         if (!CreateHardLinkW(name, file, IntPtr.Zero)) return false;
@@ -111,7 +111,7 @@ internal static class FileExtras
     /// drive lets every user read. So what held there is written down here. Back home it takes them from the folder around it again when
     /// that means the same.
     /// </summary>
-    public static void RootAccess(string from, string to)
+    internal static void RootAccess(string from, string to)
     {
         Owner(from, to, true);
         var wanted = Security(from, true);
@@ -120,8 +120,51 @@ internal static class FileExtras
         Put(to, true, wanted.GetSecurityDescriptorSddlForm(AccessControlSections.Access));
     }
 
+    /// <summary>Everybody, every user of this PC, everybody who is signed in, and guests.</summary>
+    private static readonly SecurityIdentifier[] Others = [new(WellKnownSidType.WorldSid, null), new(WellKnownSidType.BuiltinUsersSid, null), new(WellKnownSidType.AuthenticatedUserSid, null), new(WellKnownSidType.BuiltinGuestsSid, null), new(WellKnownSidType.InteractiveSid, null)];
+
+    private static bool Reads(FileSystemAccessRule r) => r.AccessControlType == AccessControlType.Allow && (r.FileSystemRights & FileSystemRights.ReadData) != 0 && Others.Contains(r.IdentityReference);
+
+    /// <summary>What a folder passes on to new folders in it; empty when it is no longer there.</summary>
+    private static List<FileSystemAccessRule> PassedOn(string? folder)
+    {
+        if (folder is null || !Directory.Exists(folder)) return [];
+        return [.. Security(folder, true).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Where(r => (r.InheritanceFlags & InheritanceFlags.ContainerInherit) != 0)];
+    }
+
+    /// <summary>Whether others may read the moved folder although they could not where it came from. False also when nobody can tell.</summary>
+    public static bool OpenToOthers(string source, string target)
+    {
+        try
+        {
+            if (!Directory.Exists(target)) return false;
+            return Security(target, true).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(Reads) && !PassedOn(Path.GetDirectoryName(source)).Any(Reads);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>
+    /// Gives the moved folder the permissions it would have in its old place; where that is not known, only its owner, Windows and the
+    /// administrators. Windows passes them on to everything inside; what was set for single files stays.
+    /// </summary>
+    public static void CloseToOthers(string source, string target)
+    {
+        var rules = PassedOn(Path.GetDirectoryName(source));
+        var now = new DirectorySecurity();
+        now.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        const InheritanceFlags all = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        if (rules.Count == 0)
+        {
+            var owner = new DirectoryInfo(target).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+            foreach (var who in new[] { owner, WindowsIdentity.GetCurrent().User, new(WellKnownSidType.LocalSystemSid, null), new(WellKnownSidType.BuiltinAdministratorsSid, null) }.OfType<SecurityIdentifier>().Distinct())
+                now.AddAccessRule(new(who, FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
+        }
+        foreach (var r in rules) now.AddAccessRule(new(r.IdentityReference, r.FileSystemRights, r.InheritanceFlags, r.PropagationFlags & PropagationFlags.InheritOnly, r.AccessControlType));
+        new DirectoryInfo(target).SetAccessControl(now);
+    }
+
     /// <summary>What has been set for this file itself. Everything else comes from the folder around it, here as there.</summary>
-    public static void OwnAccess(string from, string to, bool folder)
+    internal static void OwnAccess(string from, string to, bool folder)
     {
         Owner(from, to, folder);
         var s = Security(from, folder);
