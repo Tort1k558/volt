@@ -126,20 +126,21 @@ public static class PageFile
         var present = All();
         try
         {
-            foreach (var w in wanted)
+            // First only the name: where Windows uses a page file at this moment, it refuses a new entry that has sizes already.
+            foreach (var w in wanted.Where(w => !present.Exists(o => Is(o, w))))
             {
-                if (present.Find(o => Is(o, w)) is { } same)
-                {
-                    (same["InitialSize"], same["MaximumSize"]) = ((uint)w.InitialMB, (uint)w.MaximumMB);
-                    same.Put();
-                    continue;
-                }
                 using var cls = new ManagementClass(scope, new ManagementPath("Win32_PageFileSetting"), null);
                 using var instance = cls.CreateInstance();
                 instance["Name"] = w.Path;
-                instance["InitialSize"] = (uint)w.InitialMB;
-                instance["MaximumSize"] = (uint)w.MaximumMB;
                 instance.Put(new PutOptions { Type = PutType.CreateOnly });
+            }
+            present.ForEach(o => o.Dispose());
+            present = All();
+            foreach (var w in wanted)
+            {
+                var entry = present.Find(o => Is(o, w)) ?? throw new ManagementException(w.Path);
+                (entry["InitialSize"], entry["MaximumSize"]) = ((uint)w.InitialMB, (uint)w.MaximumMB);
+                entry.Put();
             }
             foreach (var o in present.Where(o => !wanted.Any(w => Is(o, w)))) o.Delete();
         }

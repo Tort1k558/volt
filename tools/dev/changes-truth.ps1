@@ -2,7 +2,7 @@
 # to a full drive, and two users with a Volt at the same moment (the second one in session 0, by a scheduled task).
 # It CHANGES the PC it runs on, so it runs on the servers of GitHub only. About five minutes; with -Components half an hour more.
 # RIGHT or WRONG. -Old: the code of an older version, which lacks some of the calls.
-param([switch]$Components, [switch]$Old, [string]$Repo = (Resolve-Path "$PSScriptRoot\..\..").Path)
+param([switch]$Components, [switch]$PageFile, [switch]$Old, [string]$Repo = (Resolve-Path "$PSScriptRoot\..\..").Path)
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This changes Windows and runs on the servers of GitHub only.' }
 $work = 'C:\volt-changes'; New-Item -ItemType Directory "$work\p", "$work\f" -Force | Out-Null; icacls $work /grant '*S-1-1-0:(OI)(CI)F' | Out-Null
 Copy-Item "$PSScriptRoot\changes\changes.cs.txt" "$work\p\Program.cs"
@@ -10,6 +10,7 @@ Copy-Item "$PSScriptRoot\changes\changes.cs.txt" "$work\p\Program.cs"
 $b = dotnet publish "$work\p\c.csproj" -c Release -o "$work\out" -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String 'error' | Select-Object -Unique -First 10 | ForEach-Object Line; exit 1 }; $exe = "$work\out\Volt.Tests.exe"
 function Judge($ok, $text) { "$(if ($ok) { 'RIGHT' } else { 'WRONG' }) $text" }
 if ($Components) { '---- component cleanup'; & $exe components; exit 0 }
+if ($PageFile) { & $exe page; exit 0 }
 
 '---- Recycle Bin with real contents on two drives'
 "create vdisk file=`"$work\d.vhdx`" maximum=3000 type=expandable", "select vdisk file=`"$work\d.vhdx`"", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick label=bin', 'assign letter=V' | Set-Content "$work\dp.txt" -Encoding ascii; $null = diskpart /s "$work\dp.txt"

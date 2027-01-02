@@ -29,17 +29,26 @@ try
         case "page":
         {
             string backup = PageFile.Capture(), first = Page(PageFile.Read());
-            Say("before: " + first);
-            try { PageFile.SetSingle("C:", 4096, 8192); } catch (Exception ex) { string now = Page(PageFile.Read()); Say($"{(now == first ? "REFUSED, nothing changed" : "WRONG, REFUSED IN THE MIDDLE")} ({ex.Message.Trim()}), now: {now}"); PageFile.Restore(backup); Say("restored: " + Page(PageFile.Read())); break; }
-            Say("one of 4 to 8 GB: " + Page(PageFile.Read()));
+            Say($"before: {first}; in use: {string.Join(", ", PageFile.Read().Usage.Select(u => u.Path))}");
+            // Everything must be as wanted, or after a refusal as it was.
+            void Try(string name, Action change, string wanted)
+            {
+                string was = Page(PageFile.Read());
+                try { change(); string now = Page(PageFile.Read()); Say($"{(now == wanted ? "RIGHT" : "WRONG")} {name}: {now}"); }
+                catch (Exception ex) { string now = Page(PageFile.Read()); Say($"{(now != was ? "WRONG, CHANGED HALF" : wanted.Length == 0 ? "RIGHT" : "WRONG")} {name} refused ({ex.Message.Trim()}), was {was}, now {now}"); }
+            }
+            const string mine = "automatic False; c:\\pagefile.sys 4096-8192";
+            Try("fixed size on C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            PageFile.Restore(backup); Try("brought back", () => { }, first);
             PageFile.SetAutomatic(); Say("by Windows: " + Page(PageFile.Read()));
-            PageFile.Restore(backup); string back = Page(PageFile.Read());
-            Say($"{(back == first ? "RIGHT" : "WRONG")} brought back: {back}");
-            PageFile.SetSingle("C:", 4096, 8192); string mine = Page(PageFile.Read());
-            // A drive that does not exist.
-            try { PageFile.SetSingle("Q:", 1024, 2048); Say("Windows took Q: without a word: " + Page(PageFile.Read())); }
-            catch (Exception ex) { string now = Page(PageFile.Read()); Say($"{(now == mine ? "RIGHT" : "WRONG")} refused ({ex.Message.Trim()}), now: {now}"); }
-            PageFile.Restore(backup); Say($"{(Page(PageFile.Read()) == first ? "RIGHT" : "WRONG")} brought back at the end");
+            Try("from \"by Windows\" to a fixed size on C:", () => PageFile.SetSingle("C:", 4096, 8192), mine);
+            Try("too large for the drive", () => PageFile.SetSingle("C:", 4096, 900000), "");
+            Try("other drive, too large for it", () => PageFile.SetSingle("D:", 4096, 900000), "");
+            Try("a drive that does not exist", () => PageFile.SetSingle("Q:", 1024, 2048), "");
+            PageFile.SetAutomatic(); string automatic = Page(PageFile.Read());
+            Try("too large, from \"by Windows\"", () => PageFile.SetSingle("C:", 4096, 900000), "");
+            Say(Page(PageFile.Read()) == automatic ? "RIGHT still by Windows" : "WRONG no longer by Windows");
+            PageFile.Restore(backup); Try("brought back at the end", () => { }, first);
             break;
         }
         case "hibernation":
