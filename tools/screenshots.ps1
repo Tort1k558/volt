@@ -92,7 +92,7 @@ foreach ($lang in 'ru', 'en') {
     Rename-Item "$work\out-$lang\overview.png" 'home.png' -ErrorAction SilentlyContinue
     Shot $lang 'overview' '--snapshot-sleep', '--snapshot-sensors', '--snapshot-wait=4000'
     Rename-Item "$work\out-$lang\overview.png" 'sleep.png' -ErrorAction SilentlyContinue
-    foreach ($answer in @('net-noAddress', 'internet'), @('heat-program', 'heat')) {
+    foreach ($answer in @('net-noAddress', 'internet'), @('heat-program', 'heat'), @('slow-hoard', 'hoard')) {
         Shot $lang 'overview' "--snapshot-answer=$($answer[0])", '--snapshot-sensors', '--snapshot-wait=4000'
         Rename-Item "$work\out-$lang\overview.png" "$($answer[1]).png" -ErrorAction SilentlyContinue
     }

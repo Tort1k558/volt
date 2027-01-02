@@ -151,7 +151,7 @@ public sealed class AppServices : IDisposable
         return (db, broken);
     }
 
-    public static AppServices Create(AppSettings settings, bool example = false)
+    public static AppServices Create(AppSettings settings, bool example = false, bool memoryFull = false)
     {
         var (db, broken) = OpenDatabase(settings);
         BrokenDatabase = broken;
@@ -163,7 +163,7 @@ public sealed class AppServices : IDisposable
         var capture = new Volt.Windows.Frames.PresentMonCapture();
         var frames = new Volt.Windows.Frames.FrameSource(capture) { Ordinary = GameRules.IsOrdinary };
         var network = new NetworkSource(() => settings.PingHost);
-        var hub = new SensorHub(example ? [new Volt.Core.Testing.TraceSource(Volt.Core.Testing.DemoData.Sensors())] : [new WindowsNativeSource(), lhm, new StorageHealthSource(), frames, network], settings.PeriodMs);
+        var hub = new SensorHub(example ? [new Volt.Core.Testing.TraceSource(Volt.Core.Testing.DemoData.Sensors(memoryFull))] : [new WindowsNativeSource(), lhm, new StorageHealthSource(), frames, network], settings.PeriodMs);
         var services = new AppServices(settings, db, hub, lhm, capture, frames) { Example = example };
         frames.TargetReplaced += qpcMs => _ = Task.Run(() =>
         {

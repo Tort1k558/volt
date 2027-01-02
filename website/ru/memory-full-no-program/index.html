@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Память занята, а программы ни при чём: что её держит? | Volt</title>
+  <meta name="description" content="Диспетчер задач показывает 90 % занятой памяти, а программы в сумме занимают намного меньше? Как узнать, драйвер это, Linux и Docker или всё в порядке.">
+  <link rel="canonical" href="https://tort1k558.github.io/volt/ru/memory-full-no-program/">
+  <link rel="alternate" hreflang="en" href="https://tort1k558.github.io/volt/memory-full-no-program/">
+  <link rel="alternate" hreflang="ru" href="https://tort1k558.github.io/volt/ru/memory-full-no-program/">
+  <link rel="alternate" hreflang="x-default" href="https://tort1k558.github.io/volt/memory-full-no-program/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Volt">
+  <meta property="og:title" content="Память занята, а программы ни при чём: что её держит? | Volt">
+  <meta property="og:description" content="Диспетчер задач показывает 90 % занятой памяти, а программы в сумме занимают намного меньше? Как узнать, драйвер это, Linux и Docker или всё в порядке.">
+  <meta property="og:url" content="https://tort1k558.github.io/volt/ru/memory-full-no-program/">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image" content="https://tort1k558.github.io/volt/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f3f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="../../assets/site.css">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Volt",
+      "item": "https://tort1k558.github.io/volt/ru/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Память заполнена, но не программами",
+      "item": "https://tort1k558.github.io/volt/ru/memory-full-no-program/"
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="Volt: на главную"><img src="../../assets/icon.png" width="34" height="34" alt="">Volt</a>
+    <a href="../#problems">Проблемы</a>
+    <a class="wide" href="../#faq">Вопросы</a>
+    <a class="wide" href="https://github.com/Tort1k558/volt">GitHub</a>
+    <a href="../../memory-full-no-program/" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="main">
+<article class="narrow article">
+<p class="crumb"><a href="../#problems">Все проблемы</a></p>
+<h1>Память заполнена, но не программами</h1>
+<p class="lead">Список программ показывает не всё, что занимает память. Куда делось остальное и нужно ли вообще что-то делать, подскажут два числа в «Диспетчере задач».</p>
+<h2>Посмотрите на нужные числа</h2>
+<ol class="steps">
+  <li><b>Откройте «Диспетчер задач»</b>Ctrl+Shift+Esc, «Производительность», «Память».</li>
+  <li><b>Сначала посмотрите на «Доступно»</b>Эту память <a href="https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-performance_information">можно сразу занять снова</a>, и «Кэшировано» по большей части входит в неё. Если доступно несколько гигабайт, всё в порядке: Windows просто держит там файлы, которые могут понадобиться ещё раз.</li>
+  <li><b>Доступно мало? Посмотрите на «Невыгружаемый пул»</b>Это память самой Windows и драйверов, которая <a href="https://learn.microsoft.com/en-us/windows/win32/memory/memory-pools">всегда остаётся в ОЗУ</a>. Обычно она невелика рядом с остальным. Несколько гигабайт намекают на драйвер, который не возвращает память.</li>
+  <li><b>Поищите в списке «vmmem» или «VmmemWSL»</b>Это виртуальная машина: Linux внутри Windows (WSL) и часто Docker.</li>
+</ol>
+<h2>Что это и что поможет</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Что видно</th><th scope="col">Что делать</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Невыгружаемый пул большой и растёт</th><td><a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/finding-a-memory-leak">Скорее всего, память теряет драйвер</a>. Перезагрузите ПК и посмотрите снова через несколько часов. Опять растёт? Обновите драйверы и удалите недавно установленные программы. В <a href="https://superuser.com/questions/949244/windows-10-high-memory-usage-unknown-reason">одном известном случае</a> виновата была программа сетевой карты.</td></tr>
+    <tr><th scope="row">«VmmemWSL» занимает много</th><td>Linux может занять <a href="https://learn.microsoft.com/en-us/windows/wsl/wsl-config">половину памяти</a>, если не задать меньше. Сохраните в нём работу и введите <code>wsl --shutdown</code>: это <a href="https://learn.microsoft.com/en-us/windows/wsl/basic-commands">сразу завершит все системы Linux</a>, и Docker тоже. Уменьшить предел можно в «WSL Settings» в меню «Пуск».</td></tr>
+    <tr><th scope="row">«Выделено» почти дошло до предела</th><td>Программам обещана почти вся память, какая есть, вместе с файлом подкачки. Когда предел достигнут, <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/introduction-to-the-page-file">программы могут зависать и падать</a>. Закройте самые крупные и доверьте файл подкачки Windows.</td></tr>
+    <tr><th scope="row">«Зарезервировано аппаратно» много</th><td>Сам «Диспетчер задач» объясняет: это память для BIOS и некоторых драйверов устройств. Свою долю здесь часто берёт графика внутри процессора. Если это гигабайты, проверьте, плотно ли вставлены все планки и сколько отводит графике BIOS.</td></tr>
+    <tr><th scope="row">Ничего из этого</th><td><a href="https://learn.microsoft.com/en-us/sysinternals/downloads/rammap">RAMMap</a> от Microsoft покажет, на что уходит каждая часть памяти, в том числе на драйверы и файлы.</td></tr>
+  </tbody>
+</table></div>
+<h2>Какой это драйвер?</h2>
+<p>Каждый драйвер помечает свою память несколькими буквами. <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/using-poolmon-to-find-a-kernel-mode-memory-leak">PoolMon</a> от Microsoft показывает эти метки по размеру; он входит в набор для разработчиков драйверов. Без него помогает наблюдение: утечка <a href="https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/determining-whether-a-leak-exists">растёт постоянно</a>, и часто её видно только через несколько часов.</p>
+<p><b>Перезагружайте, а не выключайте.</b> При быстром запуске выключение <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-client/setup-upgrade-and-drivers/updates-not-install-with-fast-startup">сохраняет Windows и драйверы на диск</a>, и в следующий раз они возвращаются как были. По-настоящему заново всё начинает только «Перезагрузка».</p>
+<h2>Что не помогает</h2>
+<p>«Очистители ОЗУ» обычно просто выбрасывают кэш. Эта память и так была доступна, а файлы Windows придётся читать заново.</p>
+<section class="volt" aria-labelledby="volt">
+<h2 id="volt">Чем поможет Volt</h2>
+<p>Пока память заполнена, выберите на Главной «ПК тормозит». Volt сложит, сколько программы занимают на самом деле. Если это намного меньше занятого, он скажет «Память кончилась, но заняли её не программы», а не посоветует закрыть самую крупную.</p>
+<p><b>«Все проверки»</b> предупредят, если необычно много держат драйверы, и сами прочитают метки: если одна выделяется, Volt назовёт драйвер, который с ней работает, когда это можно определить. Инструменты разработчика для этого не нужны.</p>
+<a class="shot p-hoard" href="../../img/hoard-ru.png" title="Открыть картинку целиком"><img src="../../img/hoard-ru.png" width="1384" height="861" alt="Ответ Volt с придуманными данными: память кончилась, но заняли её не программы, и следующий шаг" loading="lazy"></a>
+<p class="caption">Это придуманный пример. О драйверах Volt предупреждает, только если в невыгружаемом пуле больше 2,5 ГБ, а на ПК с большой памятью — больше её десятой части: меньшее с виртуальными машинами бывает часто. Названный драйвер — сильная подсказка, а не доказательство.</p>
+<div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../../assets/icons.svg#download"/></svg>Скачать Volt</a></div>
+<p class="small">Бесплатно, открытый код, Windows&nbsp;11. Это бета, поэтому сначала прочитайте, <a href="../#before">что важно знать</a>.</p>
+</section>
+<h2>Другие проблемы</h2>
+<ul class="links">
+  <li><a href="../slow-pc/">ПК тормозит</a></li>
+  <li><a href="../disk-full/">Кончилось место</a></li>
+  <li><a href="../game-stutters/">Игра дёргается</a></li>
+  <li><a href="../blue-screen/">Синий экран, ПК гаснет</a></li>
+  <li><a href="../#problems">Все проблемы</a></li>
+</ul>
+</article>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/GUIDE.ru.md">Руководство</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/docs/FEATURES.ru.md">Все возможности</a>
+    <a href="https://github.com/Tort1k558/volt">Исходный код</a>
+    <a href="https://github.com/Tort1k558/volt/issues/new?template=bug_report.yml">Сообщить об ошибке</a>
+    <a href="https://github.com/Tort1k558/volt/blob/main/LICENSE">Лицензия MPL-2.0</a>
+    <p>Volt не связан с Microsoft, производителями железа и другими программами диагностики. На этом сайте нет ни cookies, ни трекеров.</p>
+  </div>
+</footer>
+</body>
+</html>

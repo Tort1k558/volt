@@ -64,7 +64,7 @@
 <ol class="steps">
   <li><b>Open the Task Manager while it is slow</b>Press Ctrl+Shift+Esc and sort by processor, then by memory, then by disk.</li>
   <li><b>Is one program at the top?</b>Close it and see whether that helps. If it keeps coming back, update it or turn it off at startup.</li>
-  <li><b>Is the memory nearly full?</b>Then Windows moves data to the drive and back, and everything waits. Close the largest programs.</li>
+  <li><b>Is the memory nearly full?</b>Then Windows moves data to the drive and back, and everything waits. Close the largest programs. Do the programs add up to far less than what is in use? Then see <a href="../memory-full-no-program/">Memory is full, but no program uses it</a>.</li>
   <li><b>Is only one program or website slow?</b>Then the cause is there or in your internet connection, not in the PC.</li>
 </ol>
 <h2>What the busy processes mean</h2>
@@ -87,6 +87,8 @@
 <p>Windows on a hard disk? Then the drive is mostly the reason, and an SSD helps more than anything else.</p>
 <h2>What does not help</h2>
 <p>Registry cleaners and “RAM cleaners” do not make Windows faster, and turning off the page file makes programs crash.</p>
+<p><b>The “High performance” power plan</b> leaves the highest clock of the processor as it is; what it adds is heat and power use at rest. <b>Without transparency</b> Windows only looks different. We could show no gain from either.</p>
+<p><b>Leave SmartScreen and the question for administrator rights (UAC) on.</b> Without them you have less protection, and nothing gets faster. Volt offered all four once and no longer does. If you have applied one with Volt, it stays in the list under “Windows settings” until you undo it there.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Ask Volt while it is slow</h2>
 <p>Choose “The PC is slow” on the Home page. In six to ten seconds Volt names the cause: a program, the memory, the drive, drivers or a processor that is stuck. When the drive is busy and one program is behind it, Volt names that program, the antivirus included. As administrator it follows the requests to the drive itself and can name the folder too. If the drive has reported errors, it tells you to copy your files first.</p>
@@ -101,6 +103,7 @@
 </section>
 <h2>More problems</h2>
 <ul class="links">
+  <li><a href="../memory-full-no-program/">Memory is full</a></li>
   <li><a href="../disk-full/">Disk is full</a></li>
   <li><a href="../overheating/">Hot or noisy</a></li>
   <li><a href="../copying-is-slow/">Copying is slow</a></li>

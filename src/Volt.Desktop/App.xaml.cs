@@ -224,7 +224,7 @@ if (!reportOnly)
         try
         {
             // "--snapshot-sensors": the sensors of a made-up PC.
-            _services = AppServices.Create(settings, snapshotDir is not null && e.Args.Contains("--snapshot-sensors"));
+            _services = AppServices.Create(settings, snapshotDir is not null && e.Args.Contains("--snapshot-sensors"), e.Args.Contains("--snapshot-answer=slow-hoard"));
         }
         catch (Exception ex)
         {

@@ -76,6 +76,7 @@
     <tr><th scope="row">187: reported uncorrectable errors</th><td>Data the drive could not read correctly. Backblaze, which runs tens of thousands of hard disks, wrote in 2014 that it plans the replacement as soon as this is above zero.</td></tr>
     <tr><th scope="row">197: pending sectors</th><td>Places the drive cannot read at the moment. The number can go down again. On SSDs of Crucial and Micron it jumps to 1 and back, and Volt does not count that as a fault.</td></tr>
     <tr><th scope="row">198: offline uncorrectable</th><td>Unreadable places found by the drive’s own check. It often goes together with 197.</td></tr>
+    <tr><th scope="row">184: End-to-End errors, hard disks</th><td>Data changed on their way through the drive itself. Here, too, zero is good. Many SSDs count something else under this number.</td></tr>
     <tr><th scope="row">199: CRC errors</th><td>Errors on the way between drive and PC. Usually the SATA cable or its plug is behind it, not the drive. The number never goes down, so only new errors count.</td></tr>
     <tr><th scope="row">NVMe: media errors</th><td>Data the SSD could not restore. Here, too, zero is good.</td></tr>
     <tr><th scope="row">NVMe: available spare</th><td>When it falls to the threshold the drive itself names, the SSD is running out of spare blocks. Replace it.</td></tr>
@@ -86,6 +87,10 @@
   <thead><tr><th scope="col">What you see</th><th scope="col">Why it is no alarm</th></tr></thead>
   <tbody>
     <tr><th scope="row">Enormous numbers at 1, 7 and 195</th><td>Some makers, Seagate for example, count every reading there and not only errors. Such a number cannot be read like the ones above.</td></tr>
+    <tr><th scope="row">Billions of “reallocated sectors”</th><td>The raw value has room for several numbers, and some makers pack more than one into it. A Fujitsu disk without a fault showed 8,589,934,592,000. How a raw value is to be read is <a href="https://manpages.debian.org/unstable/smartmontools/smartctl.8.en.html">not laid down in the standard</a>; smartctl knows it for many models.</td></tr>
+    <tr><th scope="row">A value is at its limit, but its type is “Old_age”</th><td>Then the drive has done as many starts or hours as planned. Only the type “Pre-fail” <a href="https://manpages.debian.org/unstable/smartmontools/smartctl.8.en.html">announces a failure</a>. Real errors count whatever the type.</td></tr>
+    <tr><th scope="row">NVMe: spare 100 %, limit 100 %</th><td>Some new SSDs name 100 % as their limit, and programs then call them failing. Look at “Critical Warning”: if it is 0x00, the drive itself reports nothing.</td></tr>
+    <tr><th scope="row">Hundreds of years of operation</th><td>Some old disks count <a href="https://manpages.debian.org/unstable/smartmontools/smartctl.8.en.html">minutes</a> or seconds there instead of hours.</td></tr>
     <tr><th scope="row">An SSD with 100 % used</th><td>The writing the maker has planned for is used up. That is not a defect, but keep a backup and plan a new one.</td></tr>
     <tr><th scope="row">Many unsafe shutdowns</th><td>So often the power went away without a warning, for example by the power button. Usually harmless. If the number grows quickly, check the power supply and the connection of the drive.</td></tr>
   </tbody>
@@ -95,17 +100,28 @@
 <p>So write the values down with the date and look again in a week. If one of the first four has grown on a hard disk, replace it. On an SSD, make sure of your backup and look at the spare blocks and the wear as well. If they have stood still for months, the drive may go on working, with a backup.</p>
 <h2>All values are fine?</h2>
 <p>Then still keep a backup. At Backblaze 23 % of the failed disks had shown no warning in the five values the company watches; in Google’s older study it was more than a third, over all values. “Passed” only means that the drive has not found a fault.</p>
+<h2 id="volt-said-failing">Did Volt call your drive failing?</h2>
+<p><b>Update to 1.0.0-beta.40 or newer and look again</b> before you buy a new drive. Versions up to beta.39 misread some of the values above, and a few sound drives were called failing or damaged.</p>
+<ol class="steps">
+  <li><b>Keep the copy of your files</b>You need it in any case.</li>
+  <li><b>Start the new version as administrator</b>Open “My PC”, “Disks”.</li>
+  <li><b>It still says failing or getting worse?</b>Then take it as seriously as before and replace the drive.</li>
+  <li><b>Now it says there is nothing to do?</b>Then the old message is no reason to replace it. If the drive clicks, disappears or reads very slowly, trust that and not the message.</li>
+</ol>
+<p>We let both versions judge <a href="https://github.com/linuxhw/SMART">285,000 recorded reports of real drives</a>. Of about 247,000 without a recorded fault, beta.39 called 342 failing and warned about 563 more. With beta.40 it is 3 and 102. It is not perfect the other way round either: of about 36,500 drives with recorded errors, 112 are called healthy.</p>
 <h2>Sources</h2>
 <ul class="links">
   <li><a href="https://www.backblaze.com/blog/what-smart-stats-indicate-hard-drive-failures/">Backblaze: what the values say</a></li>
   <li><a href="https://www.backblaze.com/blog/hard-drive-smart-stats/">Backblaze: value 187</a></li>
   <li><a href="https://static.googleusercontent.com/media/research.google.com/en//archive/disk_failures.pdf">Google: failures of hard disks</a></li>
   <li><a href="https://www.crucial.com/support/articles-faq-ssd/ssds-and-smart-data">Crucial: values of SSDs</a></li>
+  <li><a href="https://manpages.debian.org/unstable/smartmontools/smartctl.8.en.html">smartctl: how to read the values</a></li>
+  <li><a href="https://github.com/linuxhw/SMART">Recorded drives: linuxhw/SMART</a></li>
   <li><a href="https://nvmexpress.org/wp-content/uploads/NVM-Express-1_4-2019.06.10-Ratified.pdf">NVMe standard</a></li>
   <li><a href="https://www.seagate.com/support/kb/how-to-use-seatools-for-windows-202435en/">Seagate: SeaTools</a></li>
   <li><a href="https://learn.microsoft.com/en-us/powershell/module/storage/get-storagereliabilitycounter">Microsoft: the command</a></li>
 </ul>
-<p class="caption">The studies are about hard disks in data centres. For SSDs there are fewer figures, and makers number their values differently.</p>
+<p class="caption">The studies are about hard disks in data centres. For SSDs there are fewer figures, and makers number their values differently. The recorded drives come from the project linuxhw/SMART, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, mostly from PCs with Linux; we counted and judged them ourselves.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">Volt writes the numbers down for you</h2>
 <p>Start Volt as administrator and open “My PC”, “Disks”. One sentence says whether to act: copy everything today, plan a new drive, change the cable, or do nothing. Volt remembers the error counters and tells whether they have grown. It keeps no serial numbers. If a drive suddenly no longer tells its counters, Volt says so and keeps the last ones in mind: Windows may only have been busy, but drives do this before they fail as well.</p>
