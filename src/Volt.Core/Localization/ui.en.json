@@ -4129,5 +4129,6 @@
   "fit.display.saving": "Runs at {1} Hz on battery, can do {2} Hz",
   "health.crash.noneSince.title": "No blue screens or sudden shutdowns since {0}; the log of Windows does not reach back further",
   "health.log.unread.title": "The event log of Windows cannot be read, so this was not checked: {0}",
-  "health.log.unread.advice": "Start the service \"Windows Event Log\" and set it to \"Automatic\". If it runs, start Volt as administrator."
+  "health.log.unread.advice": "Start the service \"Windows Event Log\" and set it to \"Automatic\". If it runs, start Volt as administrator.",
+  "health.summary.partly": "Nothing wrong in what was checked ({0} checks passed)."
 }

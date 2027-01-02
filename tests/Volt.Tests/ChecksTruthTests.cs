@@ -110,6 +110,17 @@ public class ChecksTruthTests
     }
 
     [Fact]
+    public void The_headline_says_the_same_as_Home()
+    {
+        string found = Loc.T("home.fine"), partly = Loc.T("home.partly");
+        Assert.StartsWith(found, HealthViewModel.SummaryOf(5, 0, 7, 0));
+        Assert.StartsWith(partly, HealthViewModel.SummaryOf(5, 0, 7, 3));
+        Assert.DoesNotContain(found, HealthViewModel.SummaryOf(5, 0, 7, 3));
+        Assert.Equal(Loc.F("health.summary.issues", 2, 7), HealthViewModel.SummaryOf(5, 2, 7, 0));
+        Assert.Equal(Loc.T("health.noData"), HealthViewModel.SummaryOf(0, 0, 0, 4));
+    }
+
+    [Fact]
     public void Several_failed_checks_are_one_line()
     {
         var all = HealthOrder.Finish([new("devices", "failed", HealthLevel.NotChecked, HealthCheck.Named("devices")), new("system", "log.unread", HealthLevel.NotChecked, HealthCheck.Named(HealthCheck.OfLog)),
