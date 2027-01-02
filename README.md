@@ -45,7 +45,7 @@ The links lead to short guides that also help without Volt.
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/crashes-en.png"><img src="docs/screenshots/crashes-en.png" alt="Blue screens"></a><br><b>Blue screens</b><br>The suspect, the evidence and what to check first.</td>
+    <td width="50%"><a href="docs/screenshots/crashes-en.png"><img src="docs/screenshots/crashes-en.png" alt="Blue screens"></a><br><b>Blue screens</b><br>What the last crash was, what to do next, and whether you can go on using the PC.</td>
     <td width="50%"><a href="docs/screenshots/stutters-en.png"><img src="docs/screenshots/stutters-en.png" alt="Stutters in games"></a><br><b>Stutters in games</b><br>One sentence after the game: was it smooth, what got in the way, what to do.</td>
   </tr>
   <tr>

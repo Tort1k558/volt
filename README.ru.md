@@ -45,7 +45,7 @@
 
 <table>
   <tr>
-    <td width="50%"><a href="docs/screenshots/crashes-ru.png"><img src="docs/screenshots/crashes-ru.png" alt="Синие экраны"></a><br><b>Синие экраны</b><br>Подозреваемый, доводы и что проверить первым.</td>
+    <td width="50%"><a href="docs/screenshots/crashes-ru.png"><img src="docs/screenshots/crashes-ru.png" alt="Синие экраны"></a><br><b>Синие экраны</b><br>Что это был за сбой, что делать дальше и можно ли пользоваться ПК.</td>
     <td width="50%"><a href="docs/screenshots/stutters-ru.png"><img src="docs/screenshots/stutters-ru.png" alt="Рывки в играх"></a><br><b>Рывки в играх</b><br>Одна фраза после игры: было ли плавно, что мешало и что делать.</td>
   </tr>
   <tr>

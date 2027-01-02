@@ -596,6 +596,13 @@ if (!reportOnly)
                                 }
                             }
                         }
+                        // "--snapshot-crash=off-load": one of them, for the website.
+                        if (p == "crashes" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-crash=", StringComparison.Ordinal))?[17..] is { } oneCrash)
+                        {
+                            await Task.Delay(1500);
+                            for (int i = 0; i < 120 && _main.Crashes.Busy; i++) await Task.Delay(500);
+                            _main.Crashes.Put(ViewModels.CrashExamples.All().First(c => c.Name == oneCrash).Case);
+                        }
                         // "--snapshot-crashes": the page with every kind of answer, for made-up PCs.
                         if (p == "crashes" && e.Args.Contains("--snapshot-crashes"))
                         {
