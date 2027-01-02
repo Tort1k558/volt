@@ -489,6 +489,31 @@ if (!reportOnly)
                                 _ => calm with { Hosts = ["www.example.com", "store.example.net"], Blocked = ["example-launcher"] },
                             });
                         }
+                        // "--snapshot-answers": every answer to "What happened?" as a picture of its own, and what is cut in it.
+                        if (p == "overview" && e.Args.Contains("--snapshot-answers"))
+                        {
+                            await Task.Delay(1500);
+                            string answers = Directory.CreateDirectory(Path.Combine(snapshotDir, "answers")).FullName;
+                            foreach (var (name, show) in ViewModels.AnswerExamples.All())
+                            {
+                                show(_main.Trouble);
+                                await Task.Delay(120);
+                                DependencyObject at = Parts<System.Windows.Controls.TextBlock>(window).First(x => x.IsVisible && x.Text == _main.Trouble.Title);
+                                while (at is not System.Windows.Controls.Border { CornerRadius.TopLeft: 10 }) at = System.Windows.Media.VisualTreeHelper.GetParent(at);
+                                var card = (System.Windows.Controls.Border)at;
+                                card.BringIntoView();
+                                await Task.Delay(120);
+                                var place = card.TransformToAncestor(window).TransformBounds(new Rect(card.RenderSize));
+                                Services.Snapshot.Render(window, Path.Combine(answers, name + ".png"));
+                                if (_main.Trouble.Answer.HasMore)
+                                {
+                                    _main.Trouble.MoreOpen = true;
+                                    await Task.Delay(120);
+                                    Services.Snapshot.Render(window, Path.Combine(answers, name + "+more.png"));
+                                }
+                                File.AppendAllLines(Path.Combine(snapshotDir, "answers.txt"), [$"{name}|{place.X:0},{place.Y:0},{place.Width:0},{place.Height:0}|{string.Join(" ;; ", Infrastructure.CutText.Find(card))}"]);
+                            }
+                        }
                         // "--snapshot-trouble": the answer to "a game stutters" while there is no recording.
                         if (p == "overview" && e.Args.Contains("--snapshot-trouble")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("game", "")); await Task.Delay(1500); }
                         // "--snapshot-many": sixty recordings of four games.

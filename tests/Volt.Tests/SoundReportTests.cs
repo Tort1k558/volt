@@ -118,6 +118,6 @@ public class SoundReportTests
     public void Every_answer_has_its_words(string key)
     {
         Assert.NotEqual("trouble.nosound." + key, Loc.T("trouble.nosound." + key));
-        Assert.NotEqual("trouble.nosound." + key + ".text", Loc.T("trouble.nosound." + key + ".text"));
+        Assert.NotEqual("trouble.nosound." + key + ".step", Loc.T("trouble.nosound." + key + ".step"));
     }
 }

@@ -67,7 +67,7 @@ public class BrokenWayTests
     public void Every_answer_has_its_words(string key)
     {
         Assert.NotEqual("trouble.net." + key, Loc.T("trouble.net." + key));
-        Assert.NotEqual("trouble.net." + key + ".text", Loc.T("trouble.net." + key + ".text"));
+        Assert.NotEqual("trouble.net." + key + ".step", Loc.T("trouble.net." + key + ".step"));
     }
 
     [Theory]

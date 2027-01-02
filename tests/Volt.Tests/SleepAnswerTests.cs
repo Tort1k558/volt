@@ -26,7 +26,7 @@ public class SleepAnswerTests
                 DriveEncryption.Assumed = locked;
                 page.ShowSleep(s);
                 Assert.Equal(answer is "died" or "blind" ? Loc.F("trouble.sleep." + answer, 2) : Loc.T("trouble.sleep." + answer), page.Title);
-                Assert.StartsWith(Loc.T($"trouble.sleep.{answer}.text"), page.Text);
+                Assert.StartsWith(Loc.T($"trouble.sleep.{answer}.step"), page.Text);
                 Assert.Equal(told && locked, page.Text.Contains(Loc.T("bios.bitlocker"), StringComparison.Ordinal));
             }
         }

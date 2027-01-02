@@ -97,7 +97,7 @@ public class MicrophoneReportTests
     public void Every_answer_has_its_words(string key)
     {
         Assert.NotEqual("trouble.mic." + key, Loc.T("trouble.mic." + key));
-        Assert.NotEqual("trouble.mic." + key + ".text", Loc.T("trouble.mic." + key + ".text"));
+        Assert.NotEqual("trouble.mic." + key + ".step", Loc.T("trouble.mic." + key + ".step"));
     }
 
     [Theory]

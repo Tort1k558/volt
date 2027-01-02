@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - "Internet trouble" also recognises a wrong date, a switched-off network card, a missing or hand-entered address, a dead VPN, and sites or programs blocked on this PC; it blames the provider less readily.
 - Slow start: Volt recognises many small programs that add up, and a slow drive. The time shown for a program is no longer more than it can have cost.
 - "Hot or noisy" names who makes the heat: a program, even one that hangs on a single core, the graphics card's user, a stopped fan or the power plan.
+- The answers under "What happened?" are shorter: the cause, one step with its button and the measured values; the rest is behind "More".
 
 ## [1.0.0-beta.35] — 2027-01-02
 
