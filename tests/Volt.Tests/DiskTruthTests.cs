@@ -73,6 +73,10 @@ public sealed class DiskTruthTests : IDisposable
         Assert.True(File.Exists(Raw(file)));
     }
 
+    /// <summary>Windows compares the size and does not answer when it is another one; the Recycle Bin then seemed empty.</summary>
+    [Fact]
+    public void Windows_is_asked_about_the_recycle_bin_in_its_own_form() => Assert.Equal(24, Marshal.SizeOf<SystemCleaner.SHQUERYRBINFO>());
+
     /// <summary>The helper is about the system drive, and the temporary folder may lie on another one.</summary>
     [Fact]
     public void Only_what_lies_on_the_drive_helps_the_drive() =>

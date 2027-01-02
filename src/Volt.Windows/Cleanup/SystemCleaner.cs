@@ -387,8 +387,9 @@ public static class SystemCleaner
         return found.Length > 0;
     }
 
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    private struct SHQUERYRBINFO
+    /// <summary>Packed tightly only in 32-bit Windows. With the wrong size Windows refuses to answer, and every Recycle Bin seemed empty.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct SHQUERYRBINFO
     {
         public int cbSize;
         public long i64Size;
