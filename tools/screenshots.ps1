@@ -75,6 +75,10 @@ foreach ($lang in 'ru', 'en') {
     Shot $lang 'settings' '--demo', '--snapshot-wait=500'   # loads the two sample recordings in this language
     Shot $lang 'overview,stress,overlay,compare' '--snapshot-sensors'
     Shot $lang 'crashes,system' '--snapshot-example', '--snapshot-sensors', '--snapshot-wait=4000'
+    Rename-Item "$work\out-$lang\crashes.png" 'bluescreen.png' -ErrorAction SilentlyContinue
+    Shot $lang 'crashes' '--snapshot-crash=off-load', '--snapshot-wait=2000'
+    Rename-Item "$work\out-$lang\crashes.png" 'poweroff.png' -ErrorAction SilentlyContinue
+    Rename-Item "$work\out-$lang\bluescreen.png" 'crashes.png' -ErrorAction SilentlyContinue
     Shot $lang 'sessions' '--snapshot-tab=0'
     Rename-Item "$work\out-$lang\sessions.png" 'stutters.png' -ErrorAction SilentlyContinue
     Shot $lang 'diskspeed' '--snapshot-stick', '--snapshot-wait=1500'

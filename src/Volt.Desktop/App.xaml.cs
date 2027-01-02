@@ -608,6 +608,13 @@ if (!reportOnly)
                                 }
                             }
                         }
+                        // "--snapshot-crash=off-load": one of them, for the website.
+                        if (p == "crashes" && e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-crash=", StringComparison.Ordinal))?[17..] is { } oneCrash)
+                        {
+                            await Task.Delay(1500);
+                            for (int i = 0; i < 120 && _main.Crashes.Busy; i++) await Task.Delay(500);
+                            _main.Crashes.Put(ViewModels.CrashExamples.All().First(c => c.Name == oneCrash).Case);
+                        }
                         // "--snapshot-crashes": the page with every kind of answer, for made-up PCs.
                         if (p == "crashes" && e.Args.Contains("--snapshot-crashes"))
                         {
@@ -635,6 +642,27 @@ if (!reportOnly)
                                     _main.Crashes.PlanOpen = false;
                                 }
                             }
+                        }
+                        // "--snapshot-marks": the charts of a recording with 1, 5, 26 and 200 markers. Needs "--demo", so that there is a list.
+                        if (p == "sessions" && e.Args.Contains("--snapshot-marks"))
+                        {
+                            await Task.Delay(2500);
+                            foreach (int count in new[] { 1, 5, 26, 200 })
+                                foreach (bool charts in new[] { false, true })
+                                {
+                                    _main.Sessions.Put(ViewModels.PlayExamples.Marked(count));
+                                    if (charts) _main.Sessions.DetailTab = ViewModels.SessionsViewModel.ChartsTab;
+                                    await Task.Delay(500);
+                                    var chart = Parts<Controls.ChartView>(window).First(x => x.IsVisible && x.ActualWidth > 0);
+                                    chart.BringIntoView();
+                                    await Task.Delay(300);
+                                    Services.Snapshot.Render(window, Path.Combine(snapshotDir, $"marks-{count}{(charts ? "-charts" : "")}.png"));
+                                    if (count != 26 || charts) continue;
+                                    chart.CursorX = _main.Sessions.Bands[8].From; // as if somebody pointed at it
+                                    await Task.Delay(200);
+                                    Services.Snapshot.Render(window, Path.Combine(snapshotDir, "marks-26-pointed.png"));
+                                    chart.CursorX = double.NaN;
+                                }
                         }
                         // "--snapshot-tab=<n>": tab of the opened recording.
                         if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))

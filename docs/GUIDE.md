@@ -71,7 +71,7 @@ On an SSD deleted files are usually erased within seconds, and nobody can bring 
 
 **The drive disappeared while files were being saved?** Connect it and press "Save" again: what was not finished is still on the list.
 
-**Windows wants to format the drive or calls it RAW?** Do not agree. Choose the drive in File recovery: Volt tries to read it by itself. If the drive clicks, disappears or reads very slowly, every minute may be its last: take the most important data to a professional at once. If you go on by yourself, press "Copy the drive first…": the drive is read once, and you can search in the copy as often as you like. If it disappears in the middle, choose the same folder later and the copy goes on. It needs as much room on another drive as this one is large.
+**Windows wants to format the drive or calls it RAW?** Do not agree. Choose the drive in File recovery: Volt tries to read it by itself. If the drive clicks, disappears or reads very slowly, every minute may be its last: take the most important data to a professional at once. If you go on by yourself, press "Copy the drive first…": the drive is read once, and you can search in the copy as often as you like. If it disappears in the middle, choose the same folder later and the copy goes on. It needs as much room on another drive as this one is large. Use beta.38 or newer: before, a copy made into a folder from which an earlier copy had been removed could be empty and still be called complete. Make such a copy again.
 
 ## 7. No space left, slow start
 
