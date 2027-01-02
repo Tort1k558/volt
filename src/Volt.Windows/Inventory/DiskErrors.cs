@@ -23,8 +23,9 @@ public readonly record struct DiskNow(int Number, string Model, long Size = 0)
 }
 
 /// <summary>What a drive has reported.</summary>
+/// <param name="Size">Of the drive in the log, when it is not certain which one it was; 0 = not noted.</param>
 /// <param name="Number">Its present number; -1 when it cannot be told which of <paramref name="Alike"/> equal drives it was.</param>
-public readonly record struct DiskFault(string Model, int Count, DateTime LastUtc, int Number = -1, int Alike = 1)
+public readonly record struct DiskFault(string Model, int Count, DateTime LastUtc, int Number = -1, int Alike = 1, long Size = 0)
 {
     public bool Unsure => Alike > 1 && Number < 0;
 }
@@ -145,17 +146,24 @@ public static partial class DiskErrors
         if (alike.Count == 0) return null;
         if (alike.Count == 1) return alike[0];
         var same = then.Id == default ? [] : alike.Where(d => Which(seen, d.Number, DateTime.MaxValue) is { } s && s.Id == then.Id && d.Is(s)).ToList();
-        return same.Count == 1 ? same[0] : new(-1, alike[0].Model);
+        return same.Count == 1 ? same[0] : new(-1, alike[0].Model, then.Size);
+    }
+
+    /// <summary>Of one model there are several sizes ("Virtual Disk", "Samsung SSD 870"), and the log knows the size. Without an equal one all of the model stay.</summary>
+    private static List<DiskNow> Alike(DiskSeen then, IReadOnlyList<DiskNow> connected)
+    {
+        var all = connected.Where(d => d.Is(then)).ToList();
+        return then.Size > 0 && all.Where(d => d.Size == 0 || d.Size == then.Size).ToList() is { Count: > 0 } equal ? equal : all;
     }
 
     private static List<DiskFault> ByDrive(IEnumerable<DiskError> errors, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected, Func<DiskSeen, bool> counts)
     {
         var found = new List<(DateTime At, DiskNow Drive, int Alike)>();
         foreach (var e in errors)
-            if (Which(seen, e.Number, e.TimeUtc) is { } then && !Virtual(then.Bus) && counts(then) && connected.Where(d => d.Is(then)).ToList() is var alike && Owner(then, seen, alike) is { } owner)
+            if (Which(seen, e.Number, e.TimeUtc) is { } then && !Virtual(then.Bus) && counts(then) && Alike(then, connected) is var alike && Owner(then, seen, alike) is { } owner)
                 found.Add((e.TimeUtc, owner, alike.Count));
-        return found.GroupBy(x => (Model: x.Drive.Model.ToUpperInvariant(), x.Drive.Number))
-            .Select(g => new DiskFault(g.First().Drive.Model.Trim(), g.Count(), g.Max(x => x.At), g.Key.Number, g.First().Alike)).OrderByDescending(f => f.Count).ToList();
+        return found.GroupBy(x => (Model: x.Drive.Model.ToUpperInvariant(), x.Drive.Number, Size: x.Drive.Number < 0 ? x.Drive.Size : 0))
+            .Select(g => new DiskFault(g.First().Drive.Model.Trim(), g.Count(), g.Max(x => x.At), g.Key.Number, g.First().Alike, g.Key.Size)).OrderByDescending(f => f.Count).ToList();
     }
 
     /// <summary>

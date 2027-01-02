@@ -378,8 +378,12 @@ public static partial class HealthCheck
         : $"{d.Model} ({(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : $"#{d.DiskNumber}")})";
     private static string SubjectOf(int disk) => disk < 0 ? "" : $"disk:{disk}";
     /// <summary>All the equal drives it may be, each with what people know it by: "C: (1 TB), D: E: (1 TB)". "" when one of them is certain or nobody can be asked.</summary>
-    private static string PlacesOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => !f.Unsure || disks is null ? "" : string.Join(", ", disks.Where(d => d.Model.Trim().Equals(f.Model, StringComparison.OrdinalIgnoreCase))
-        .Select(d => $"{(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : "#" + d.DiskNumber.ToString(CultureInfo.InvariantCulture))} ({ArgText.Size(d.SizeBytes)})"));
+    private static string PlacesOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => !f.Unsure || disks is null ? "" : string.Join(", ", Equals(f, disks).Select(d => $"{(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : "#" + d.DiskNumber.ToString(CultureInfo.InvariantCulture))} ({ArgText.Size(d.SizeBytes)})"));
+    private static List<DiskDetail> Equals(DiskFault f, IReadOnlyList<DiskDetail> disks)
+    {
+        var all = disks.Where(d => d.Model.Trim().Equals(f.Model, StringComparison.OrdinalIgnoreCase)).ToList();
+        return f.Size > 0 && all.Where(d => d.SizeBytes == f.Size).ToList() is { Count: > 0 } equal ? equal : all;
+    }
     private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => disks is null && f is { Unsure: false, Alike: > 1, Model.Length: > 0 } ? $"{f.Model} (#{f.Number})" : f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
 
     internal static void Space(List<HealthItem> items, string system, long freeBytes, long totalBytes)

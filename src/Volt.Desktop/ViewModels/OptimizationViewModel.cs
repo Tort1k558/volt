@@ -55,7 +55,7 @@ public sealed class TweakRow : ObservableObject
     public string StateText => State switch
     {
         TweakState.Applied => Loc.T("opt.state.applied"),
-        TweakState.NotApplied => Loc.T("opt.state.notApplied"),
+        TweakState.NotApplied => Loc.T(Tweak.Retired ? "opt.state.off" : "opt.state.notApplied"), // "available" would contradict "no longer offered"
         TweakState.NotApplicable => Loc.T("opt.state.notApplicable"),
         _ => Loc.T("opt.state.unknown"),
     };

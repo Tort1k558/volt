@@ -71,6 +71,7 @@ public sealed class SlimSettingsTests : IDisposable
         {
             row.Publish((state, null), keepSelection: false);
             Assert.False(row.Settled, "it would be hidden in the list, above all without administrator rights");
+            Assert.NotEqual(Loc.T("opt.state.notApplied"), row.StateShort);
             Assert.False(row.CanSelect); // it is not offered once more
             Assert.Equal(!row.Tweak.NeedsAdmin || page.Elevated, row.CanUndo);
         }
@@ -215,6 +216,19 @@ public sealed class SlimSettingsTests : IDisposable
         Assert.False(new HealthRow(items[0]).Title.TrimEnd().EndsWith(':'));
     }
 
+    /// <summary>A server had drives of 300 MB and its own of 256 GB under one name.</summary>
+    [Fact]
+    public void A_drive_of_another_size_is_not_suspected()
+    {
+        List<DiskDetail> disks = [new() { Model = "X", DiskNumber = 0, SizeBytes = 4 * Tb, Volumes = ["C:"] }, new() { Model = "X", DiskNumber = 1, SizeBytes = Tb, Volumes = ["D:"] }, new() { Model = "X", DiskNumber = 2, SizeBytes = Tb, Volumes = ["E:"] }];
+        List<DiskSeen> seen = [.. disks.Select(d => new DiskSeen(Day, d.DiskNumber, "X", 11, default, d.SizeBytes))];
+        string Title(int number) { var l = new List<HealthItem>(); HealthCheck.Logged(l, DiskErrors.OfConnected([new(Day.AddDays(1), 7, number), new(Day.AddDays(2), 7, number)], seen, DiskErrors.Now(disks)), disks); return new HealthRow(Assert.Single(l)).Title; }
+        Assert.DoesNotContain("C:", Title(1));
+        Assert.Contains("D:", Title(1));
+        Assert.Contains("E:", Title(1));
+        Assert.DoesNotContain("D:", Title(0)); // the only one of its size is certain, although the log knows no identity
+    }
+
     [Fact]
     public void Errors_of_nobody_known_are_told_without_a_warning()
     {
@@ -263,5 +277,6 @@ public class EqualDrivesTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.StartsWith("disk.logged.alike:", unsure);
         Assert.Contains(a.Letter, unsure);
         Assert.Contains(b.Letter, unsure);
+        Assert.DoesNotContain("C:", unsure); // the drive of the server has the same name and another size
     }
 }
