@@ -146,7 +146,7 @@ details p { padding-bottom: 1.25rem; color: var(--muted); }
 .article .lead { margin-top: 1.125rem; font-size: 1.1875rem; color: var(--muted); }
 .article h2 { margin-top: 3.25rem; font-size: 1.5625rem; }
 .article h2 + p, .article p + p { margin-top: .75rem; }
-.article .scroll + p { margin-top: 1rem; }
+.article .scroll + p, .article .steps + p { margin-top: 1rem; }
 .article .panel { margin-block: 1.25rem; }
 .article .panel ul { margin-top: 0; }
 .note { margin-top: 1.75rem; padding: 1rem 1.25rem; border: 1px solid var(--warn-line); border-radius: 12px; background: var(--warn-bg); }
