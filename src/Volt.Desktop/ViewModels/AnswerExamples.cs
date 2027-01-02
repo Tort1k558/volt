@@ -38,6 +38,8 @@ internal static class AnswerExamples
         foreach (string known in new[] { "MsMpEng", "CompatTelRunner", "TiWorker", "SearchIndexer", "WmiPrvSE", "System", "MoUsoCoreWorker", "TrustedInstaller", "DismHost", "MRT", "mscorsvw", "vmmemWSL" })
             yield return Slow("cpu-" + known, calm with { Cpu = 88 }, new("cpu", P(known == "System" ? known : known + ".exe", 74, 11)));
         yield return Slow("many", calm with { Cpu = 91, Programs = [P("example-game.exe", 31), P("browser.exe", 24), P("video-converter.exe", 20)] }, new("many"));
+        yield return Slow("short", calm with { Cpu = 97, Short = 81 }, new("short", P("example-builder.exe", 70)));
+        yield return Slow("short-unknown", calm with { Cpu = 97, Short = 81 }, new("short"));
         yield return Slow("thread", calm, new("thread", P("example.exe", 6, 1)), path);
         yield return Slow("plan", calm with { PlanPercent = 50 }, new("plan"));
         yield return Slow("full", calm with { ShortOfSpace = 3 * GB }, new("full"));

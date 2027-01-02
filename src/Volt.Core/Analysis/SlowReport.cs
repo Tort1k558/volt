@@ -31,9 +31,13 @@ public sealed record SlowState(double Cpu, double Drivers, double DiskBusy, stri
     public IReadOnlyList<DiskUser> DriveUsers { get; init; } = [];
     /// <summary>The most the power plan lets the processor do, in percent.</summary>
     public int PlanPercent { get; init; } = 100;
+    /// <summary>Percent of the processor that went to programs which began and ended within these seconds.</summary>
+    public double Short { get; init; }
+    /// <summary>Who started most of them; null when nobody stands out.</summary>
+    public BusyProgram? Starter { get; init; }
 }
 
-/// <param name="Key">stuck, memory, hoard, dying, dyingAlike, disk, cpu, many, drivers, thread, plan, full or fine.</param>
+/// <param name="Key">stuck, memory, hoard, dying, dyingAlike, disk, short, cpu, many, drivers, thread, plan, full or fine.</param>
 public sealed record SlowVerdict(string Key, BusyProgram? Program = null);
 
 /// <summary>
@@ -63,6 +67,8 @@ public static class SlowReport
             return new("disk", mover is not null && mover.Moved >= 1 << 20 && mover.Moved >= s.Programs.Sum(p => p.Moved) * 0.5 ? mover : null);
         }
         if (s.Drivers >= 10) return new("drivers");
+        // They are gone before anybody could close them; only who starts them can be stopped.
+        if (s.Cpu >= 70 && s.Short >= s.Cpu * 0.4) return new("short", s.Starter);
         if (s.Cpu >= 70) return top is not null && top.Cpu >= s.Cpu * 0.4 ? new("cpu", top) : new("many", top);
         // A program that waits for one thread is slow by itself, however much of the processor is free.
         // One that works on several cores is not stuck, but it must not hide another one that is.

@@ -23,6 +23,14 @@ Start-Sleep 20
 Look 'nothing at all' 'fine'
 
 $e = Named 'hog'; Start-Process $e -ArgumentList 'spin', $cores, 40 -WindowStyle Hidden; Start-Sleep 3; Look 'one program on all processors' 'cpu hog.exe'; End 'hog'
+$e = Named 'swarm'; Start-Process $e -ArgumentList 'spin', ($cores * 4), 40 -WindowStyle Hidden; Start-Sleep 3; Look 'one program with four times as many threads as processors' 'cpu swarm.exe'; End 'swarm'
+$e = Named 'builder'; $piece = Named 'piece'; Start-Process $e -ArgumentList 'launch', $piece, 250, 40, ($cores * 2) -WindowStyle Hidden; Start-Sleep 4; Look 'a program starts one short program after the other' 'short builder.exe'; End 'builder'; End 'piece'
+$e = Named 'hogservice'; sc.exe create volthog binPath= "$e spin $cores 28" start= demand | Out-Null; $s = Start-Process sc.exe -ArgumentList 'start volthog' -PassThru -WindowStyle Hidden; Start-Sleep 4; Look 'a service takes the processor' 'cpu hogservice.exe'; End 'hogservice'; sc.exe delete volthog | Out-Null
+$e = Named 'online'; Start-Process $e -ArgumentList 'wait', 40 -WindowStyle Hidden; Start-Sleep 3; Look 'a program waits for the network' 'fine'; End 'online'
+# Without a driver of our own: as much traffic as this server gives. What is right depends on how much its drivers really need, so it is shown and not judged.
+$load = 1..4 | ForEach-Object { Start-Process cmd.exe "/c for /l %i in (1,1,200) do curl.exe -s -m 60 -o NUL https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.100/dotnet-sdk-10.0.100-win-x64.zip" -PassThru -WindowStyle Hidden }; Start-Sleep 5
+"shown much network traffic:"; & "$bin\s.exe" look 2>&1 | Select-Object -First 3; $load | ForEach-Object { taskkill.exe /f /t /pid $_.Id 2>$null | Out-Null }; Start-Sleep 3
+
 $e = Named 'single'; Start-Process $e -ArgumentList 'spin', 1, 40 -WindowStyle Hidden; Start-Sleep 3; Look 'one thread at full speed' 'thread single.exe'; End 'single'
 
 # A browser: 60 processes of one name. Together they take about one processor, but none of them hangs.
@@ -43,10 +51,13 @@ $e = Named 'leaky'; Start-Process $e -ArgumentList 'leak', 300, 60000, 150 -Wind
 Look 'a leak fills the memory' 'memory leaky.exe'
 $e = Named 'worker'; Start-Process $e -ArgumentList 'leak', 200, 3000, 60 -WindowStyle Hidden; Start-Sleep 25
 Look 'a leak, and another program needs memory' 'memory leaky.exe'; End 'worker'; End 'leaky'
+Start-Sleep 20; $e = Named 'pager'; Start-Process $e -ArgumentList 'churn', ([int]($all * 1.05)), 90 -WindowStyle Hidden; Start-Sleep 60; Look 'a program needs more memory than there is, all the time' 'memory pager.exe'; End 'pager'; Start-Sleep 20
 
 # The drive: a program that only reads.
 $file = "$work\big.bin"; $f = [IO.File]::Create($file); $part = New-Object byte[] (4MB); (New-Object Random 1).NextBytes($part); 1..1000 | ForEach-Object { $f.Write($part, 0, $part.Length) }; $f.Close()
 $e = Named 'reader'; Start-Process $e -ArgumentList 'read', $file, 40 -WindowStyle Hidden; Start-Sleep 4; Look 'a program reads all the time' 'disk reader.exe'; End 'reader'
+$small = "$work\small"; New-Item -ItemType Directory $small -Force | Out-Null; $part = New-Object byte[] 8192; foreach ($i in 1..12000) { [IO.File]::WriteAllBytes("$small\$i.dat", $part) }
+$e = Named 'indexer'; Start-Process $e -ArgumentList 'files', $small, 40 -WindowStyle Hidden; Start-Sleep 4; Look 'a program reads many small files' '(disk|cpu) indexer.exe'; End 'indexer'
 
 # What is no program: a limit in the power plan, and a drive without room.
 $plan = (powercfg.exe /getactivescheme) -replace '.*: ([0-9a-f-]{36}).*', '$1'

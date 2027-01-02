@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Volt.Core.Analysis;
 using Volt.Core.Model;
 using Volt.Core.Sampling;
 using Volt.Desktop.Infrastructure;
@@ -18,9 +19,12 @@ public sealed record GpuFacts(string Name)
     public double? PowerLimit { get; init; }
     public double? FactoryPower { get; init; }
     public double? MostLoad { get; init; }
+    /// <summary>The last half hour second by second; null when it was not recorded. Then the highest values since the start have to do.</summary>
+    public GpuCourse? Course { get; init; }
 
-    /// <summary>What stops the card: asleep, silent, heat, power, idle, room or partly (it has worked, but does not tell its limits).</summary>
+    /// <summary>What stops the card: asleep, silent, heat, power, idle, waits (something else holds it back), room or partly (it has worked, but does not tell its limits).</summary>
     public string Verdict => Asleep ? "asleep" : Temperature is null && Power is null && MostLoad is null ? "silent"
+        : Course is { } c ? c.Verdict is not "full" and var known ? known : Limit is not null && PowerLimit is not null ? "room" : "partly"
         : Hottest >= Limit - 2 ? "heat" : MostLoad is not >= 50 ? "idle"
         : MostPower >= PowerLimit * 0.95 ? "power" : Limit is not null && PowerLimit is not null ? "room" : "partly";
 
@@ -59,7 +63,7 @@ public sealed class GpuCardStatus : ObservableObject
     public string Name => _facts.Name;
     public string Title => Loc.T("gpu.state." + _facts.Verdict);
     public string Text => Loc.F($"gpu.state.{_facts.Verdict}.text", N(_facts.Limit, "°C"), N(_facts.PowerLimit, "W")) + (_facts.PowerLowered ? " " + Loc.F("gpu.state.lowered", N(_facts.PowerLimit, "W"), N(_facts.FactoryPower, "W")) : "");
-    public string Kind => _facts.Verdict switch { "heat" => "warn", "power" or "room" or "partly" => "ok", _ => "none" };
+    public string Kind => _facts.Verdict switch { "heat" => "warn", "power" or "room" or "partly" or "waits" => "ok", _ => "none" };
     public bool HasFigures => !_facts.Asleep && (_facts.Temperature ?? _facts.Power) is not null;
     public string Heat => N(_facts.Temperature, "°C");
     public string HeatMore => More(_facts.Hottest, _facts.Limit, "°C");

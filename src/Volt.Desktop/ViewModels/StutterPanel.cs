@@ -51,10 +51,12 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     public bool HasLimits => limits.Seconds >= 20 || wrongCard is not null;
     private string LimitKey => limits.Main switch
     {
-        Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", Limiter.GpuElsewhere => "elsewhere", _ => "other",
+        Limiter.Gpu => "gpu", Limiter.Cpu or Limiter.CpuThread => "cpu", Limiter.VideoMemory => "vram", Limiter.SystemMemory => "ram", Limiter.GpuElsewhere => "elsewhere", Limiter.CpuElsewhere => "cpuElsewhere", _ => "other",
     };
     public string LimitTitle => wrongCard is not null ? Loc.T("limits.card.title") : Loc.T($"oc.weak.limit.{LimitKey}.title");
-    public string LimitAdvice => wrongCard is { } w ? Loc.F("limits.card.text", w.Used, w.Idle) : Loc.T($"oc.weak.limit.{LimitKey}.detail");
+    public string LimitAdvice => wrongCard is { } w ? Loc.F("limits.card.text", w.Used, w.Idle)
+        : limits is { Main: Limiter.CpuElsewhere, Program: { Length: > 0 } taker } ? FreezeReport.PartOfWindows(taker) is { } part ? Loc.T("frz.advice.part." + part) : Loc.F("stut.advice.Background.named", FreezeReport.Friendly(taker))
+        : Loc.T($"oc.weak.limit.{LimitKey}.detail");
     /// <summary>Other programs with a noticeable share of the graphics card or its memory.</summary>
     public string GpuUsersText { get; } = string.Join(", ", (gpuUsers ?? []).Where(u => u.Matters).Take(3).Select(u =>
         Loc.F("limits.gpuUser", FreezeReport.Friendly(u.Name.Contains('.') || u.Name is "System" or "vmmem" or "vmmemWSL" ? u.Name : u.Name + ".exe"), u.Load.ToString("0", Loc.Instance.Localizer.Culture), (u.MemoryMB / 1024).ToString("0.0", Loc.Instance.Localizer.Culture)))) is { Length: > 0 } list
@@ -62,7 +64,7 @@ public sealed class StutterPanel(StutterReport averages, IReadOnlyList<SessionEv
     public List<ShareSegment> LimitSegments { get; } = limits.Shares.Where(kv => kv.Value >= 0.01).OrderByDescending(kv => kv.Value)
         .Select(kv => new ShareSegment($"{Loc.T("oc.limiter." + kv.Key)} — {kv.Value * 100:0} %", kv.Value, kv.Key switch
         {
-            Limiter.Gpu => "Line1Brush", Limiter.Cpu => "Line0Brush", Limiter.CpuThread => "Line3Brush", Limiter.GpuElsewhere => "WarningBrush",
+            Limiter.Gpu => "Line1Brush", Limiter.Cpu => "Line0Brush", Limiter.CpuThread => "Line3Brush", Limiter.GpuElsewhere or Limiter.CpuElsewhere => "WarningBrush",
             Limiter.VideoMemory => "WarningBrush", Limiter.SystemMemory => "CriticalBrush", _ => "MutedTextBrush",
         })).ToList();
 

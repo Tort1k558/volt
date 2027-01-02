@@ -191,6 +191,7 @@ public sealed class TroubleViewModel : ObservableObject
             "memory" => new Answer(Loc.T("trouble.slow.memory"), Loc.F("trouble.slow.memory.step", name)) { More = MoreOf("trouble.slow.memory") },
             "hoard" => new Answer(Loc.T("trouble.slow.hoard"), Loc.T("trouble.slow.hoard.step")) { More = MoreOf("trouble.slow.hoard", Size(s.Programs.Sum(x => x.Memory)), Size(s.AllMemory - s.FreeMemory)) },
             "full" => Told("trouble.slow.full", Size(s.ShortOfSpace)),
+            "short" when program is null || OfWindows(program) => Told("trouble.slow.short.unknown"),
             _ => Told("trouble.slow." + v.Key, name),
         };
         if (v.Key is "cpu" or "thread" || disk == "traced") a = Program(a, program, about);
@@ -202,6 +203,7 @@ public sealed class TroubleViewModel : ObservableObject
             "memory" when program is not null => [new(Size(program.Memory), name, true)],
             "cpu" => [new(Share(program!.Cpu), name, true)],
             "many" => [.. s.Programs.Take(3).Select(x => new AnswerFigure(Share(x.Cpu), NameOf(x), true))],
+            "short" => [new(Share(s.Short), Loc.T("trouble.fig.short"), true)],
             "drivers" => [new(Share(s.Drivers), Loc.T("trouble.fig.devices"), true)],
             _ when disk is "traced" or "shared" => [.. s.DriveUsers.Take(disk == "traced" ? 1 : 3).Select(u => new AnswerFigure(Share(u.Share * 100), Loc.F("trouble.fig.ofDrive", disk == "traced" ? name : FreezeReport.Friendly(u.Name + (u.Name is "System" or "Registry" ? "" : ".exe"))), true))],
             _ when disk == "by" => [new(Size((long)program!.Moved) + Loc.T("unit.perSecond"), name)],
@@ -225,6 +227,7 @@ public sealed class TroubleViewModel : ObservableObject
             "stuck" or "hoard" => [Go("nav.health", m => m.Health, main: true), Again()],
             "memory" or "many" => [TaskManager, Again()],
             "cpu" or "thread" when !OfWindows(program) => [TaskManager, Again()],
+            "short" when program is not null && !OfWindows(program) => [TaskManager, Again()],
             _ => [Again(main: true)],
         };
         Show(a with { Figures = [.. own, .. all], Actions = actions });

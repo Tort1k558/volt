@@ -7,41 +7,14 @@ namespace Volt.Windows.Inventory;
 /// <summary>Watches for some seconds who uses the processor and the memory and how busy the drives are. Needs no administrator rights.</summary>
 public static unsafe class BusyWatch
 {
-    private readonly record struct Counters(string Name, long Cpu, long Memory, long Asked, long Moved);
+    private readonly record struct Counters(string Name, long Cpu, long Memory, long Asked, long Moved, int Parent);
 
     public static SlowState Look(TimeSpan time, CancellationToken token = default)
     {
         using var query = new PdhQuery();
         IntPtr cpu = query.Add(@"\Processor(_Total)\% Processor Time"), dpc = query.Add(@"\Processor(_Total)\% DPC Time"), interrupt = query.Add(@"\Processor(_Total)\% Interrupt Time"), idle = query.Add(@"\PhysicalDisk(*)\% Idle Time");
-        query.Collect();
-        var last = Processes();
-        // Compilers and installers start hundreds of programs that live for a second or two; looking only at both ends would miss them.
-        var used = new Dictionary<(int Pid, string Name), (long Cpu, long Memory, long Asked, long Moved)>();
-        long begin = System.Diagnostics.Stopwatch.GetTimestamp();
-        while (System.Diagnostics.Stopwatch.GetElapsedTime(begin) is var gone && gone < time)
-        {
-            token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(Math.Clamp((time - gone).TotalMilliseconds, 1, 500)));
-            token.ThrowIfCancellationRequested();
-            var now = Processes();
-            foreach (var (pid, p) in now)
-            {
-                var before = last.TryGetValue(pid, out var old) && old.Name == p.Name ? old : default;
-                var sum = used.GetValueOrDefault((pid, p.Name));
-                used[(pid, p.Name)] = (sum.Cpu + Math.Max(0, p.Cpu - before.Cpu), p.Memory, p.Asked, sum.Moved + Math.Max(0, p.Moved - before.Moved));
-            }
-            // What has ended uses no memory any more, but its work counts.
-            foreach (var key in used.Keys.Where(k => !now.ContainsKey(k.Pid)).ToList()) used[key] = (used[key].Cpu, 0, 0, used[key].Moved);
-            last = now;
-        }
-        double ticks = System.Diagnostics.Stopwatch.GetElapsedTime(begin).Ticks;
-        query.Collect();
-        var programs = used.Where(p => p.Key.Pid != Environment.ProcessId)
-            .Select(p => (p.Key.Pid, Name: Family(p.Key.Name), p.Value.Memory, Used: p.Value.Cpu, p.Value.Asked, p.Value.Moved))
-            // The services of Windows share one program, and only the single process tells which of them it is.
-            .GroupBy(p => p.Name.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) ? $"{p.Name}|{p.Pid}" : p.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new BusyProgram(g.First().Name, g.Sum(p => p.Used) / ticks / Environment.ProcessorCount * 100, g.Sum(p => p.Used) / ticks, g.Sum(p => p.Memory), g.MaxBy(p => p.Used).Pid)
-                { OneCore = g.Max(p => p.Used) / ticks, Asked = g.Sum(p => p.Asked), Moved = g.Sum(p => p.Moved) / ticks * TimeSpan.TicksPerSecond })
-            .OrderByDescending(p => p.Cpu).ToList();
+        var w = Watch(time, token, () => query.Collect());
+        var programs = w.Programs;
         (string Instance, double Busy) disk = ("", 0);
         foreach (var (instance, free) in PdhQuery.ReadArray(idle))
             if (instance != "_Total" && Math.Clamp(100 - free, 0, 100) is var busy && busy > disk.Busy) disk = (instance, busy);
@@ -51,9 +24,87 @@ public static unsafe class BusyWatch
         try { rated = ProcessorPace.RatedGHz(); } catch (System.Management.ManagementException) { /* then the clock cannot be judged */ }
         (int errors, bool alike) = disk.Busy >= 80 ? Errors(disk.Instance) : (0, false);
         var users = disk.Busy >= 80 && errors < 2 ? DriveUsers(disk.Instance, token) : [];
-        return new(Math.Clamp(PdhQuery.Read(cpu) ?? programs.Sum(p => p.Cpu), 0, 100), (PdhQuery.Read(dpc) ?? 0) + (PdhQuery.Read(interrupt) ?? 0), disk.Busy, Letters(disk.Instance),
+        double busyAll = Math.Clamp(PdhQuery.Read(cpu) ?? programs.Sum(p => p.Cpu), 0, 100), drivers = (PdhQuery.Read(dpc) ?? 0) + (PdhQuery.Read(interrupt) ?? 0);
+        // Some live for a few hundredths of a second and stand in no list at all. Where others like them were seen, the rest is theirs.
+        double unseen = w.Short > 0 ? Math.Max(0, busyAll - drivers - w.Own - programs.Sum(p => p.Cpu)) : 0;
+        return new(busyAll, drivers, disk.Busy, Letters(disk.Instance),
             (long)memory.FreePhysical, (long)memory.AllPhysical, InventoryService.OnBattery() ? 0 : ProcessorPace.MeasureGHz(), rated, programs)
-            { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, ErrorsOfAlike = alike, DriveUsers = users, PlanPercent = PlanPercent() };
+            { ShortOfSpace = ShortOfSpace(), DriveErrors = errors, ErrorsOfAlike = alike, DriveUsers = users, PlanPercent = PlanPercent(), Short = w.Short + unseen, Starter = w.Starter };
+    }
+
+    /// <param name="Seconds">How long was really watched.</param>
+    /// <param name="Own">Percent of the processor that Volt itself took.</param>
+    /// <param name="Short">Percent that went to programs which began and ended while it was watched.</param>
+    /// <param name="Starter">Who started most of those.</param>
+    internal sealed record Watched(List<BusyProgram> Programs, double Seconds, double Own, double Short, BusyProgram? Starter);
+
+    /// <summary>
+    /// Watches the programs alone. On a processor that is full, which is when people ask, Windows sets a thread aside for a second and more:
+    /// then short programs came and went unseen, and the time by which everything is divided ran on after the last look. So it looks with
+    /// high priority (it needs next to nothing), five times a second, and the time is taken together with the values.
+    /// </summary>
+    /// <param name="edge">Called at the very beginning and the very end.</param>
+    internal static Watched Watch(TimeSpan time, CancellationToken token, Action? edge = null)
+    {
+        var usual = Thread.CurrentThread.Priority;
+        Thread.CurrentThread.Priority = ThreadPriority.Highest;
+        try
+        {
+            edge?.Invoke();
+            var (last, begin) = Stamped();
+            // Compilers and installers start hundreds of programs that live for a second or two; looking only at both ends would miss them.
+            var used = new Dictionary<(int Pid, string Name), (long Cpu, long Memory, long Asked, long Moved)>();
+            var born = new Dictionary<int, int>(); // process and who started it
+            var names = last.ToDictionary(p => p.Key, p => p.Value.Name);
+            long end = begin;
+            while (System.Diagnostics.Stopwatch.GetElapsedTime(begin, end) is var gone && gone < time)
+            {
+                token.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(Math.Clamp((time - gone).TotalMilliseconds, 1, 200)));
+                token.ThrowIfCancellationRequested();
+                (var now, end) = Stamped();
+                foreach (var (pid, p) in now)
+                {
+                    bool known = last.TryGetValue(pid, out var old) && old.Name == p.Name;
+                    if (!known) { born[pid] = p.Parent; names[pid] = p.Name; }
+                    var before = known ? old : default;
+                    var sum = used.GetValueOrDefault((pid, p.Name));
+                    used[(pid, p.Name)] = (sum.Cpu + Math.Max(0, p.Cpu - before.Cpu), p.Memory, p.Asked, sum.Moved + Math.Max(0, p.Moved - before.Moved));
+                }
+                // What has ended uses no memory any more, but its work counts.
+                foreach (var key in used.Keys.Where(k => !now.ContainsKey(k.Pid)).ToList()) used[key] = (used[key].Cpu, 0, 0, used[key].Moved);
+                last = now;
+            }
+            edge?.Invoke();
+            double ticks = System.Diagnostics.Stopwatch.GetElapsedTime(begin, end).Ticks, whole = ticks * Environment.ProcessorCount / 100;
+            var programs = used.Where(p => p.Key.Pid != Environment.ProcessId)
+                .Select(p => (p.Key.Pid, Name: Family(p.Key.Name), p.Value.Memory, Used: p.Value.Cpu, p.Value.Asked, p.Value.Moved))
+                // The services of Windows share one program, and only the single process tells which of them it is.
+                .GroupBy(p => p.Name.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) ? $"{p.Name}|{p.Pid}" : p.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new BusyProgram(g.First().Name, g.Sum(p => p.Used) / whole, g.Sum(p => p.Used) / ticks, g.Sum(p => p.Memory), g.MaxBy(p => p.Used).Pid)
+                    { OneCore = g.Max(p => p.Used) / ticks, Asked = g.Sum(p => p.Asked), Moved = g.Sum(p => p.Moved) / ticks * TimeSpan.TicksPerSecond })
+                .OrderByDescending(p => p.Cpu).ToList();
+            var brief = used.Where(p => born.ContainsKey(p.Key.Pid) && !last.ContainsKey(p.Key.Pid)).Select(p => (By: Starter(p.Key.Pid, born), p.Value.Cpu)).ToList();
+            double spent = brief.Sum(p => p.Cpu);
+            var first = brief.GroupBy(p => p.By).Select(g => (Pid: g.Key, Cpu: g.Sum(p => p.Cpu))).DefaultIfEmpty().MaxBy(g => g.Cpu);
+            return new(programs, ticks / TimeSpan.TicksPerSecond, used.Where(p => p.Key.Pid == Environment.ProcessId).Sum(p => p.Value.Cpu) / whole, spent / whole,
+                spent > 0 && first.Cpu >= spent / 2 && names.GetValueOrDefault(first.Pid) is { Length: > 0 } name ? new(name, first.Cpu / whole, first.Cpu / ticks, 0, first.Pid) : null);
+        }
+        finally { Thread.CurrentThread.Priority = usual; }
+    }
+
+    /// <summary>The list and the moment it is from: in the middle between before and after.</summary>
+    private static (Dictionary<int, Counters> All, long At) Stamped()
+    {
+        long before = System.Diagnostics.Stopwatch.GetTimestamp();
+        var all = Processes();
+        return (all, before + (System.Diagnostics.Stopwatch.GetTimestamp() - before) / 2);
+    }
+
+    /// <summary>A build starts a shell, the shell a compiler: named is the first one that was there before all of them.</summary>
+    internal static int Starter(int pid, IReadOnlyDictionary<int, int> born)
+    {
+        for (int i = 0; i < 20 && born.TryGetValue(pid, out int parent); i++) pid = parent;
+        return pid;
     }
 
     /// <summary>The search of Windows works in three programs, and none of them alone looks like much.</summary>
@@ -136,7 +187,7 @@ public static unsafe class BusyWatch
                 for (byte* p = buffer; ; p += *(uint*)p)
                 {
                     int pid = (int)*(long*)(p + 80);
-                    if (pid != 0) found[pid] = new(new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2), *(long*)(p + 40) + *(long*)(p + 48), *(long*)(p + 8), *(long*)(p + 200), *(long*)(p + 232) + *(long*)(p + 240)); // 0 is the idle process
+                    if (pid != 0) found[pid] = new(new string(*(char**)(p + 64), 0, *(ushort*)(p + 56) / 2), *(long*)(p + 40) + *(long*)(p + 48), *(long*)(p + 8), *(long*)(p + 200), *(long*)(p + 232) + *(long*)(p + 240), (int)*(long*)(p + 88)); // 0 is the idle process
                     if (*(uint*)p == 0) return found;
                 }
             }
