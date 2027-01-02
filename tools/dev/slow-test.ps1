@@ -26,8 +26,8 @@ $e = Named 'hog'; Start-Process $e -ArgumentList 'spin', $cores, 40 -WindowStyle
 $e = Named 'swarm'; Start-Process $e -ArgumentList 'spin', ($cores * 4), 40 -WindowStyle Hidden; Start-Sleep 3; Look 'one program with four times as many threads as processors' 'cpu swarm.exe'; End 'swarm'
 $e = Named 'builder'; $piece = Named 'piece'; Start-Process $e -ArgumentList 'launch', $piece, 250, 40, ($cores * 2) -WindowStyle Hidden; Start-Sleep 4; Look 'a program starts one short program after the other' 'short builder.exe'; End 'builder'; End 'piece'
 # A program that is a service must answer Windows in time; this one never does, and until then it runs as one. A small program of its own:
-# the one above does not get going as a service.
-New-Item -ItemType Directory "$work\service" -Force | Out-Null; 'for (int i = 1; i < Environment.ProcessorCount; i++) new Thread(() => { while (true) { } }) { IsBackground = true }.Start(); var c = System.Diagnostics.Stopwatch.StartNew(); while (c.Elapsed.TotalSeconds < 28) { }' | Set-Content "$work\service\Program.cs"
+# ninety seconds, because on a full processor it takes long until somebody has asked and looked.
+New-Item -ItemType Directory "$work\service" -Force | Out-Null; 'for (int i = 1; i < Environment.ProcessorCount; i++) new Thread(() => { while (true) { } }) { IsBackground = true }.Start(); var c = System.Diagnostics.Stopwatch.StartNew(); while (c.Elapsed.TotalSeconds < 90) { }' | Set-Content "$work\service\Program.cs"
 '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><AssemblyName>hogservice</AssemblyName></PropertyGroup></Project>' | Set-Content "$work\service\service.csproj"
 dotnet build "$work\service\service.csproj" -c Release -v q --nologo -o "$work\servicebin" 2>&1 | Select-String ' error ' | Select-Object -First 3 | ForEach-Object Line
 New-Service volthog -BinaryPathName "`"$work\servicebin\hogservice.exe`"" -StartupType Manual | Out-Null; $s = Start-Process sc.exe -ArgumentList 'start', 'volthog' -PassThru -WindowStyle Hidden; Start-Sleep 4

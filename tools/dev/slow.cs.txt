@@ -7,13 +7,16 @@ using Volt.Windows.Inventory;
 switch (args[0])
 {
     case "look":
+        var asked = Stopwatch.StartNew();
         var s = BusyWatch.Look(TimeSpan.FromSeconds(6));
+        double took = asked.Elapsed.TotalSeconds, since = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
         var v = SlowReport.Judge(s);
         Console.WriteLine($"ANSWER {v.Key} {v.Program?.Name ?? (v.Key == "disk" ? string.Join(", ", s.DriveUsers.Take(3).Select(u => $"{u.Name} {u.Share * 100:0} %")) : "")}".TrimEnd());
         Console.WriteLine($"   cpu {s.Cpu:0} drivers {s.Drivers:0.0} disk {s.Disk} {s.DiskBusy:0} free {s.FreeMemory >> 20} of {s.AllMemory >> 20} MB, {s.GHz:0.00} of {s.RatedGHz:0.00} GHz");
         Console.WriteLine("   most processor: " + string.Join(", ", s.Programs.Take(4).Select(p => $"{p.Name} {p.Cpu:0.0} % ({p.Cores:0.00} cores)")));
         Console.WriteLine("   most memory: " + string.Join(", ", s.Programs.OrderByDescending(p => p.Memory).Take(4).Select(p => $"{p.Name} {p.Memory >> 20} MB ({p.Asked >> 20} asked for)")));
         Console.WriteLine("   most moved: " + string.Join(", ", s.Programs.OrderByDescending(p => p.Moved).Take(3).Select(p => $"{p.Name} {p.Moved / 1e6:0.0} MB/s")) + $"; trace {string.Join(", ", s.DriveUsers.Take(3).Select(u => $"{u.Name} {u.Share * 100:0} % {u.Folder}"))}; plan {s.PlanPercent} %, short of space {s.ShortOfSpace >> 20} MB, drive errors {s.DriveErrors}");
+        Console.WriteLine($"   answered after {took:0.0} s, {since:0.0} s after the start of this program");
         Console.WriteLine($"   short programs {s.GetType().GetProperty("Short")?.GetValue(s):0.0} %, started by {(s.GetType().GetProperty("Starter")?.GetValue(s) as BusyProgram)?.Name}; all programs together {s.Programs.Sum(p => p.Cpu):0.0} %");
         break;
     case "launch": // starts one short program after the other, so many side by side, as a build does
