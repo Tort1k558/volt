@@ -19,7 +19,7 @@ public static class ChartMarks
         var seen = bands.Where(b => b.To >= from && b.From <= to).OrderBy(b => b.From).ToList();
         var groups = seen.GroupBy(b => b.Label).ToList();
         // One kind of event has one symbol, although two stutters in a row last a moment and one does not.
-        var symbols = groups.ToDictionary(g => g.Key, g => g.Any(b => b.Point || b.Note) ? "▼" : "⚠");
+        var symbols = groups.ToDictionary(g => g.Key, g => g.Any(b => b.Note) ? "\u25C6" : g.Any(b => b.Point) ? "\u25BC" : "\u26A0"); // what the user has marked is no stutter
         var often = groups.Where(g => g.Count() > 1).OrderByDescending(g => g.Count()).ToList();
         var marks = new List<ChartMark>();
         bool Free(double x, double w) => x >= left && x + w <= right && marks.All(m => x >= m.X + m.Width + 1 || x + w + 1 <= m.X);

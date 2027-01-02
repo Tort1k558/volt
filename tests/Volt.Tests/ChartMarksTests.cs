@@ -33,6 +33,8 @@ public class ChartMarksTests
                 // No line of another event runs through a word.
                 foreach (var m in marks.Where(m => m.Text.Length > 1))
                     Assert.DoesNotContain(bands.Where(b => !m.Text.EndsWith(b.Label, StringComparison.Ordinal)).SelectMany(b => new[] { Pixel(b.From), Pixel(b.To) }), x => x > m.X && x < m.X + m.Width);
+                // A test run must not look like one more of them.
+                Assert.True(marks.Count(m => m.Text[0] == '\u25BC') <= count);
                 // What is there again and again is explained once, and not on the chart.
                 if (count > 1) { Assert.Equal("▼ " + word, Assert.Single(legend).Text); Assert.DoesNotContain(marks, m => m.Text.Contains(word)); }
                 else Assert.Empty(legend);
