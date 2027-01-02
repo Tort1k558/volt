@@ -1,0 +1,23 @@
+// What "All checks" and Home say about this PC, word for word. Used by checks-test.ps1; works with older versions as well.
+// ask                     one line for each finding: LEVEL key | title | advice, and what Home would say
+// ask crash | awake <s>   ends with an access violation, or keeps the PC awake, as some other program would
+using System.Runtime.InteropServices; using Volt.Desktop.ViewModels; using Volt.Windows.Inventory;
+[DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+if (args.Length > 0 && args[0] == "crash") { Marshal.WriteByte((IntPtr)8, 1); return; }
+if (args.Length > 0 && args[0] == "awake") { SetThreadExecutionState(0x80000003); Thread.Sleep(int.Parse(args[1]) * 1000); return; }
+var thread = new Thread(() =>
+{
+    try
+    {
+        Volt.Desktop.Infrastructure.Loc.Instance.SetLanguage("en");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var items = HealthCheck.Run(InventoryService.Capture(false));
+        foreach (var i in items) { var r = new HealthRow(i); Console.WriteLine($"{i.Level} {i.Key} | {r.Title} | {r.Advice}"); }
+        bool bad = items.Any(i => i.Level is HealthLevel.Warning or HealthLevel.Problem), open = items.Any(i => i.Level == HealthLevel.NotChecked);
+        Console.WriteLine($"HOME {(bad ? "Needs attention" : open ? "Nothing wrong in what was checked" : "No problems found")}; not checked: {string.Join(", ", items.SelectMany(HealthOrder.UncheckedOf))}; {clock.Elapsed.TotalSeconds:0} s");
+        foreach (var d in DriverInventory.Read().Where(d => d.HasProblem)) Console.WriteLine($"DEVICE {d.Device} code {d.ProblemCode} {d.InstanceId} [{string.Join(", ", d.Ids.Take(3))}]");
+    }
+    catch (Exception e) { Console.WriteLine($"BROKEN {e.GetBaseException()}"); }
+    Environment.Exit(0);
+});
+thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();

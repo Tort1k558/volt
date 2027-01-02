@@ -20,6 +20,9 @@ public sealed record MemoryModule(string Slot, string Manufacturer, string PartN
 /// </summary>
 public static class MemoryModules
 {
+    /// <summary>Ordinary modules without an XMP or EXPO profile, by part number: those of Crucial's plain line, Kingston ValueRAM and the makers of the chips.</summary>
+    public static bool Plain(string part) => RatedSpeed(part).Rule is "crucial" or "crucial-ddr5" or "micron" or "samsung" or "hynix" || part.Trim().StartsWith("KVR", StringComparison.OrdinalIgnoreCase);
+
     public static List<MemoryModule> Read()
     {
         var list = new List<MemoryModule>();

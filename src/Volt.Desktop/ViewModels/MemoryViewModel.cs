@@ -173,14 +173,17 @@ public sealed class MemoryViewModel : PageViewModel
     private void ShowModules(IReadOnlyList<MemoryModule> modules)
     {
         Modules.Clear();
+        bool laptop = Volt.Windows.Inventory.ExtendedInventory.HasBattery();
         foreach (var m in modules)
         {
+            bool limited = m.BelowRating && (laptop || MemoryModules.Plain(m.PartNumber)); // the same rule as in "All checks"
             string note = m.RatedMts is null ? Loc.T("oc.mem.unknownRating")
                 : m.AboveRating ? Loc.F("oc.mem.above", m.RatedMts)
+                : limited ? Loc.F("oc.mem.limited", m.RatedMts)
                 : m.BelowRating ? Loc.F("oc.mem.below", m.RatedMts)
                 : Loc.F("oc.mem.atRating", m.RatedMts);
             Modules.Add(new ModuleRow(m.Slot, $"{m.Manufacturer} {m.PartNumber} · {ValueFormatter.Bytes(m.CapacityBytes, Culture)}" + (m.DdrGeneration > 0 ? $" DDR{m.DdrGeneration}" : ""),
-                SpeedText(m.ConfiguredMts), note, m.AboveRating || m.BelowRating, m.AboveRating));
+                SpeedText(m.ConfiguredMts), note, m.AboveRating || m.BelowRating && !limited, m.AboveRating));
         }
         ModulesUnread = Modules.Count == 0;
         Raise(nameof(ModulesUnread));
