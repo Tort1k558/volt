@@ -14,6 +14,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - "The PC is slow" also answers when the processor is completely full, names who keeps starting short programs, and tells missing memory from a slow drive.
 - Graphics card: judged by the last half hour instead of single peaks. A recording names another program that took the processor from the game.
 - After a crash Volt says what it was, how sure the cause is, what to do next and whether you can go on using the PC. The suspect now fits the last crash and not the whole year.
+- Crashes: a Windows drive that reports errors is always mentioned, and the PC report names the same main suspect as the page.
 
 ### Fixed
 - After a game: nobody is told to close the antivirus, short hitches at high FPS are noticed, and a slow game is not called almost smooth.

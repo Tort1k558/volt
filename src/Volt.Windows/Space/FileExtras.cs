@@ -123,7 +123,28 @@ public static class FileExtras
     /// <summary>Everybody, every user of this PC, everybody who is signed in, and guests.</summary>
     private static readonly SecurityIdentifier[] Others = [new(WellKnownSidType.WorldSid, null), new(WellKnownSidType.BuiltinUsersSid, null), new(WellKnownSidType.AuthenticatedUserSid, null), new(WellKnownSidType.BuiltinGuestsSid, null), new(WellKnownSidType.InteractiveSid, null)];
 
-    private static bool Reads(FileSystemAccessRule r) => r.AccessControlType == AccessControlType.Allow && (r.FileSystemRights & FileSystemRights.ReadData) != 0 && Others.Contains(r.IdentityReference);
+    private static bool Reads(FileSystemAccessRule r) => r.AccessControlType == AccessControlType.Allow && (Plain(r.FileSystemRights) & FileSystemRights.ReadData) != 0 && Others.Contains(r.IdentityReference);
+
+    /// <summary>"Everything" and "reading" in the short form in which Windows keeps what is meant for things to come. .NET does not accept it back.</summary>
+    private static FileSystemRights Plain(FileSystemRights r)
+    {
+        uint raw = (uint)r, plain = raw & (uint)FileSystemRights.FullControl;
+        if ((raw & 0x10000000) != 0) plain |= (uint)FileSystemRights.FullControl;
+        if ((raw & 0x80000000) != 0) plain |= (uint)FileSystemRights.Read;
+        if ((raw & 0x40000000) != 0) plain |= (uint)FileSystemRights.Write;
+        if ((raw & 0x20000000) != 0) plain |= (uint)FileSystemRights.ReadAndExecute;
+        return (FileSystemRights)plain;
+    }
+
+    /// <summary>The first thing inside that others may read because of a folder around it; null when there is none, or none among so many.</summary>
+    private static string? OpenInside(string folder, int most)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var item in new DirectoryInfo(Inventory.RawPath.Of(folder)).EnumerateFileSystemInfos("*", options).Take(most))
+            try { if (Security(item.FullName, item is DirectoryInfo).GetAccessRules(false, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(Reads)) return Inventory.RawPath.Plain(item.FullName); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { /* gone, or closed even to us */ }
+        return null;
+    }
 
     /// <summary>What a folder passes on to new folders in it; empty when it is no longer there.</summary>
     private static List<FileSystemAccessRule> PassedOn(string? folder)
@@ -138,29 +159,45 @@ public static class FileExtras
         try
         {
             if (!Directory.Exists(target)) return false;
-            return Security(target, true).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(Reads) && !PassedOn(Path.GetDirectoryName(source)).Any(Reads);
+            return Security(target, true).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Any(Reads) is var open && !PassedOn(Path.GetDirectoryName(source)).Any(Reads)
+                // Closing may have broken off half-way: the folder itself is closed then, and what lies in it is not.
+                && (open || OpenInside(target, 20_000) is not null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 
     /// <summary>
     /// Gives the moved folder the permissions it would have in its old place; where that is not known, only its owner, Windows and the
-    /// administrators. Windows passes them on to everything inside; what was set for single files stays.
+    /// administrators. Windows passes them on to everything inside; what was set for single files stays, and so does what somebody was
+    /// given by name: a service that reads the models, or a second person.
     /// </summary>
+    /// <exception cref="MoveException">Something is still open: it belongs to somebody else, mostly to the administrators.</exception>
     public static void CloseToOthers(string source, string target)
     {
         var rules = PassedOn(Path.GetDirectoryName(source));
+        var byName = Security(target, true).GetAccessRules(true, false, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Where(r => !Others.Contains(r.IdentityReference)).ToList();
+        var owner = new DirectoryInfo(target).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
         var now = new DirectorySecurity();
         now.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         const InheritanceFlags all = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         if (rules.Count == 0)
         {
-            var owner = new DirectoryInfo(target).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
             foreach (var who in new[] { owner, WindowsIdentity.GetCurrent().User, new(WellKnownSidType.LocalSystemSid, null), new(WellKnownSidType.BuiltinAdministratorsSid, null) }.OfType<SecurityIdentifier>().Distinct())
                 now.AddAccessRule(new(who, FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
         }
-        foreach (var r in rules) now.AddAccessRule(new(r.IdentityReference, r.FileSystemRights, r.InheritanceFlags, r.PropagationFlags & PropagationFlags.InheritOnly, r.AccessControlType));
-        new DirectoryInfo(target).SetAccessControl(now);
+        foreach (var r in rules)
+        {
+            // "Only for what lies in it" means this folder: it lay in there. Only "whoever makes something" stays a rule for things to come.
+            bool maker = r.IdentityReference is SecurityIdentifier id && (id.IsWellKnown(WellKnownSidType.CreatorOwnerSid) || id.IsWellKnown(WellKnownSidType.CreatorGroupSid));
+            bool once = (r.PropagationFlags & PropagationFlags.NoPropagateInherit) != 0;
+            if (!(maker && once)) now.AddAccessRule(new(r.IdentityReference, Plain(r.FileSystemRights), once ? InheritanceFlags.None : r.InheritanceFlags, maker ? PropagationFlags.InheritOnly : PropagationFlags.None, r.AccessControlType));
+            if (maker && owner is not null && r.IdentityReference.Equals(new SecurityIdentifier(WellKnownSidType.CreatorOwnerSid, null))) now.AddAccessRule(new(owner, Plain(r.FileSystemRights), InheritanceFlags.None, PropagationFlags.None, r.AccessControlType));
+        }
+        foreach (var r in byName) now.AddAccessRule(new(r.IdentityReference, Plain(r.FileSystemRights), r.InheritanceFlags, r.PropagationFlags, r.AccessControlType));
+        try { new DirectoryInfo(target).SetAccessControl(now); }
+        catch (UnauthorizedAccessException) { throw new MoveException("open", target); }
+        // Windows leaves out in silence what it may not change.
+        if (OpenInside(target, int.MaxValue) is { } left) throw new MoveException("open", left);
     }
 
     /// <summary>

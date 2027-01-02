@@ -148,7 +148,7 @@ public sealed class SpaceViewModel : PageViewModel
     public RelayCommand CloseOpenCommand => new(() => _ = CloseOpenAsync(), () => !Busy);
     public RelayCommand LeaveOpenCommand => new(() => Decided(_open), () => !Busy);
 
-    internal static List<MovedFolder> OpenOnes(IEnumerable<MovedFolder> moved) => [.. moved.Where(m => !m.AccessKnown && FolderMover.IsLink(m.Source) && FileExtras.OpenToOthers(m.Source, m.Target))];
+    internal static List<MovedFolder> OpenOnes(IEnumerable<MovedFolder> moved) => [.. moved.Where(m => !m.AccessKnown && FolderMover.LeadsTo(m.Source, m.Target) && FileExtras.OpenToOthers(m.Source, m.Target))];
 
     /// <summary>At the start, once: how many there are. Only looks; what happens is decided on the page.</summary>
     public int OpenToTell()
