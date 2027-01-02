@@ -14,6 +14,8 @@ public static partial class ArgText
 
     /// <param name="digits">Most digits behind the point; one is always shown.</param>
     public static string Number(double value, int digits = 1) => Of("n" + digits.ToString(CultureInfo.InvariantCulture), value.ToString("R", CultureInfo.InvariantCulture));
+    /// <summary>A text by its key, for what has no name of its own.</summary>
+    public static string Word(string key) => Of("w", key);
     public static string Size(long bytes) => Of("size", bytes.ToString(CultureInfo.InvariantCulture));
     public static string Day(DateTime utc) => At("d", utc);
     /// <summary>Day and time.</summary>
@@ -29,6 +31,7 @@ public static partial class ArgText
     {
         "n" => double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture).ToString("0.0" + new string('#', Math.Max(0, m.Groups[2].Value[0] - '1')), culture),
         "size" => ValueFormatter.Bytes(long.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), culture),
+        "w" => Localizer.Load(culture.TwoLetterISOLanguageName == "ru" ? "ru" : "en").GetValueOrDefault(m.Groups[3].Value, m.Groups[3].Value),
         var format => DateTime.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToLocalTime().ToString(format, culture),
     });
 

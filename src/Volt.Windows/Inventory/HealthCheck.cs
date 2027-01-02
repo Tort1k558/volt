@@ -357,10 +357,11 @@ public static partial class HealthCheck
     }
 
     /// <summary>Equal drives are told apart by their letters, or by their number when they have none.</summary>
-    internal static string NameOf(DiskDetail d, IReadOnlyList<DiskDetail> all) => all.Count(o => o.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)) < 2 ? d.Model
+    internal static string NameOf(DiskDetail d, IReadOnlyList<DiskDetail> all) => string.IsNullOrWhiteSpace(d.Model) ? ArgText.Word("noname.drive") + (d.Volumes.Count > 0 ? $" ({string.Join(' ', d.Volumes)})" : d.DiskNumber >= 0 ? $" (#{d.DiskNumber})" : "")
+        : all.Count(o => o.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)) < 2 ? d.Model
         : $"{d.Model} ({(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : $"#{d.DiskNumber}")})";
     private static string SubjectOf(int disk) => disk < 0 ? "" : $"disk:{disk}";
-    private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => disks is null && f is { Unsure: false, Alike: > 1 } ? $"{f.Model} (#{f.Number})" : f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
+    private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => disks is null && f is { Unsure: false, Alike: > 1, Model.Length: > 0 } ? $"{f.Model} (#{f.Number})" : f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
 
     internal static void Space(List<HealthItem> items, string system, long freeBytes, long totalBytes)
     {
@@ -384,9 +385,9 @@ public static partial class HealthCheck
         // What could not be judged is named; leaving it out would look like "fine".
         if (disks.Count == 0) items.Add(new("storage", "disk.none", HealthLevel.NotChecked));
         var unknown = disks.Where(d => DiskVerdict.Of(d).Level == HealthLevel.NotChecked).ToList();
-        if (unknown.Count > 0) items.Add(new("storage", "disk.unknown", HealthLevel.NotChecked, string.Join(", ", unknown.Select(d => d.Model))));
+        if (unknown.Count > 0) items.Add(new("storage", "disk.unknown", HealthLevel.NotChecked, string.Join(", ", unknown.Select(d => string.IsNullOrWhiteSpace(d.Model) ? NameOf(d, disks) : d.Model))));
         var mute = disks.Except(unknown).Where(d => !d.CountersRead).ToList();
-        if (mute.Count > 0) items.Add(new("storage", "disk.noCounters", HealthLevel.NotChecked, string.Join(", ", mute.Select(d => d.Model))));
+        if (mute.Count > 0) items.Add(new("storage", "disk.noCounters", HealthLevel.NotChecked, string.Join(", ", mute.Select(d => string.IsNullOrWhiteSpace(d.Model) ? NameOf(d, disks) : d.Model))));
         if (fine > 0 && fine == disks.Count) items.Add(new("storage", "disk.healthy", HealthLevel.Ok, fine.ToString(CultureInfo.InvariantCulture)));
     }
 
@@ -396,7 +397,7 @@ public static partial class HealthCheck
         if (s is not { RecentCount: >= 2 } || s.Advice == "grown") return;
         static string Gb(long b) => (b / (double)(1L << 30)).ToString("0", CultureInfo.InvariantCulture);
         items.Add(new("memory", s.Advice == "small" ? "memory.shortSmall" : "memory.short", HealthLevel.Warning, s.RecentCount.ToString(CultureInfo.InvariantCulture),
-            s.Programs.Count > 0 ? s.Programs[0].Name : "?", s.Programs.Count > 0 ? Gb(s.Programs[0].MostBytes) : "?", Gb(s.LimitBytes), Gb(s.RamBytes)));
+            s.Programs.Count > 0 ? s.Programs[0].Name : "", s.Programs.Count > 0 ? Gb(s.Programs[0].MostBytes) : "", Gb(s.LimitBytes), Gb(s.RamBytes)));
     }
 
     internal static void Hoard(List<HealthItem> items, KernelHoard? h)
@@ -580,7 +581,7 @@ public static partial class HealthCheck
         string culprits = string.Join(", ", d.Degraders.Where(x => !StartCause.OnlyWaits(x)).Take(3).Select(x => $"{x.Name} ×{x.Boots}, ≤ {x.WorstSeconds.ToString("0", CultureInfo.InvariantCulture)}"));
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
         items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
-            main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits.Length > 0 ? culprits : "—"));
+            main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits));
     }
 
     internal static void Printing(List<HealthItem> items, PrintState s)
