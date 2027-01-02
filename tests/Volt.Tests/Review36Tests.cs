@@ -72,7 +72,7 @@ public class Review36Tests
             await s.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"{status}\r\nContent-Length: {page.Length}\r\nConnection: close\r\n\r\n{page}"));
         });
         Assert.Equal(works, await SystemProxy.WorksAsync(new WebProxy("127.0.0.1", ((IPEndPoint)server.LocalEndpoint).Port), CancellationToken.None, 60));
-        await serve;
+        await serve.WaitAsync(TimeSpan.FromSeconds(90));
         Assert.StartsWith("GET http://www.msftconnecttest.com/", asked);
         Assert.DoesNotContain("Authorization", asked); // nobody's password is offered
     }
