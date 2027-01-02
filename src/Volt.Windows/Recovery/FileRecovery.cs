@@ -603,6 +603,7 @@ public sealed class FileRecovery : IDisposable
         {
             if (token.IsCancellationRequested) { stopped = "user"; break; }
             string? path = null;
+            bool made = false; // what another program has put there in this moment is not to be deleted
             long copied = 0;
             try
             {
@@ -622,6 +623,8 @@ public sealed class FileRecovery : IDisposable
                 using (var from = f.Open())
                 {
                     using (var to = Create(path))
+                    {
+                        made = true;
                         for (int n; (n = from.Read(buffer)) > 0;)
                         {
                             token.ThrowIfCancellationRequested();
@@ -630,6 +633,7 @@ public sealed class FileRecovery : IDisposable
                             copied += n;
                             progress?.Invoke((double)(passed + Math.Min(copied, f.Size)) / total, f.Name);
                         }
+                    }
                 }
                 bool holes = (f.Blocks?.BadBytes ?? 0) > unreadable;
                 // Zeros because the drive has just been pulled out are no damage: such a file has to stay on the list.
@@ -652,7 +656,7 @@ public sealed class FileRecovery : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or OperationCanceledException)
             {
                 // A stump looks like the real file and would be found years later.
-                if (path is not null) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                if (made && path is not null) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 stopped = ex is OperationCanceledException ? "user" : ex is DriveGoneException ? "source" : (ex.HResult & 0xFFFF) is 112 or 39 ? "full" : !Directory.Exists(root) ? "target" : null;
                 if (stopped is not null) break; // none of the others would fare better
                 failed++;
