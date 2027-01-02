@@ -107,7 +107,10 @@ public sealed class FifthReviewTests : IDisposable
 
     // ---- folders moved by older versions ----
     private readonly string _home = Path.Combine(Path.GetTempPath(), "volt-open-" + Guid.NewGuid().ToString("N"));
-    private string Old => Path.Combine(_home, "private"), Source => Path.Combine(Old, "backup"), Away => Path.Combine(_home, "drive"), Target => Path.Combine(Away, "backup");
+    private string Old => Path.Combine(_home, "private");
+    private string Source => Path.Combine(Old, "backup");
+    private string Away => Path.Combine(_home, "drive");
+    private string Target => Path.Combine(Away, "backup");
     private static readonly SecurityIdentifier Me = WindowsIdentity.GetCurrent().User!, Users = new(WellKnownSidType.BuiltinUsersSid, null), Service = new(WellKnownSidType.LocalServiceSid, null);
     private static void Rights(string folder, string sddl) { var s = new DirectorySecurity(); s.SetSecurityDescriptorSddlForm(sddl.Replace("ME", Me.Value), AccessControlSections.Access); new DirectoryInfo(folder).SetAccessControl(s); }
     private static List<FileSystemAccessRule> Rules(string folder) => [.. new DirectoryInfo(folder).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()];
