@@ -14,7 +14,7 @@
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                         <Condition Binding="{Binding HasSelection}" Value="True"/>
-                        <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=820}" Value="True"/>
+                        <Condition Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource IsNarrowPane}, ConverterParameter=740}" Value="True"/>
                     </MultiDataTrigger.Conditions>
                     <Setter Property="MinHeight" Value="900"/>
                 </MultiDataTrigger>
@@ -61,7 +61,7 @@
 
         <!-- Session list -->
         <DockPanel x:Name="ListPane" Grid.Row="1" Grid.Column="0" Visibility="{Binding IsEmpty, Converter={StaticResource Hidden}}">
-            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6" Visibility="{Binding WorthFiltering, Converter={StaticResource Visible}}">
                 <Grid>
                     <TextBox Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{i:T sessions.filter}"/>
                     <TextBlock Text="{i:T sessions.filter}" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}"

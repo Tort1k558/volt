@@ -7,6 +7,7 @@ using Volt.Desktop.ViewModels;
 namespace Volt.Tests;
 
 /// <summary>"Was it smooth, if not why, and what do I do?" for every kind of result a recording can have.</summary>
+[Collection(LanguageCollection.Name)]
 public class PlayAnswerTests
 {
     private static readonly string[] Targets = ["details", "events", "charts", "drivers", "programs", "graphics", "defender", "update", "admin"];
@@ -47,6 +48,9 @@ public class PlayAnswerTests
         Assert.StartsWith(Loc.T("play.almost"), all["few"].Title);
         Assert.StartsWith(Loc.T("play.almost"), all["cause-almost"].Title);
         Assert.StartsWith(Loc.T("play.rough"), all["few-often"].Title); // three in four minutes
+        Assert.DoesNotContain(Loc.T("play.smooth.step"), all["smooth-elsewhere"].Step); // there is something to do
+        Assert.DoesNotContain(all["smooth-gpu"].Actions, x => x.Title == Loc.T("play.open.details"));
+        Assert.StartsWith(Loc.T("play.rough"), all["card"].Title);
         foreach (string name in all.Keys.Where(n => n.StartsWith("noframes", StringComparison.Ordinal))) Assert.Equal(Loc.T("play.noFrames"), all[name].Title);
     });
 
@@ -60,6 +64,7 @@ public class PlayAnswerTests
         Assert.DoesNotContain(likely, all["cause-game-nodriver"].Title); // followed, and no driver was there
         foreach (string name in all.Keys.Where(n => n.StartsWith("culprit-", StringComparison.Ordinal))) Assert.Matches(@"\d.+\d", all[name].Title); // so many of so many, never just a name
         Assert.NotEmpty(all["old"].Caution);
+        Assert.Empty(all["unseen"].Caution);
         Assert.NotEmpty(all["generated"].Caution);
         Assert.Contains(Loc.T("play.notExamined"), all["cause-Gpu"].MoreText);
         Assert.Contains("27", all["cause-groups"].MoreText); // long frames, where the answer counts nine stutters

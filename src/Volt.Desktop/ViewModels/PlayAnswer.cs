@@ -6,7 +6,7 @@ using Volt.Desktop.Infrastructure;
 namespace Volt.Desktop.ViewModels;
 
 /// <summary>The answer of a recording, in the form the card of an answer shows it.</summary>
-public sealed class PlayCard(Answer answer) : ObservableObject
+public sealed class PlayResult(Answer answer) : ObservableObject
 {
     private bool _more;
     public Answer Answer => answer;
@@ -38,14 +38,13 @@ internal static class PlayAnswer
     public static Answer Of(SessionsViewModel.Opened o, StutterPanel? why, bool elevated, bool running, Action<string> go)
     {
         TroubleAction Button(string key, string text, bool main) => new(Loc.T(text), new(() => go(key)), main);
-        var details = Button("details", "play.open.details", false);
         string soFar = running ? Loc.T("play.running") : "";
         int events = o.Data?.Events.Count(e => e.Kind != EventKind.Marker) ?? 0;
 
         if (!o.Stats.HasData || why is null)
         {
             bool? had = o.Data?.Info.Snapshot?.Conditions.Elevated;
-            return new(Loc.T("play.noFrames"), Loc.T(had == false ? "play.noFrames.admin" : had == true ? "play.noFrames.noGame" : "play.noFrames.unknown"))
+            return new(Loc.T("play.noFrames"), Loc.T(had == false ? elevated ? "play.noFrames.adminNow" : "play.noFrames.admin" : had == true ? "play.noFrames.noGame" : "play.noFrames.unknown"))
             {
                 Caution = soFar,
                 Figures = [new(events.ToString(Culture), Loc.T("play.fig.events"), events > 0)],
@@ -56,16 +55,19 @@ internal static class PlayAnswer
         var s = o.Stats;
         string length = ValueFormatter.Duration((long)(s.DurationSeconds * 1000));
         int total = why.Total;
+        // Without stutters there are no causes, but the tab still tells what limited the frame rate.
+        var details = Button("details", total > 0 ? "play.open.details" : "play.tab", false);
         string manner = Loc.T(total * AlmostMinutes <= s.DurationSeconds / 60 ? "play.almost" : "play.rough");
         bool generated = o.Bunch > 1;
         var more = new List<string>();
         var cautions = new List<string> { soFar };
         string title, step;
+        bool lacking = total > 0 && why.Old;
         (string Key, string Text)? main = null;
 
         if (o.WrongCard is { } card)
         {
-            (title, step, main) = (Loc.T("limits.card.title"), Loc.T("trouble.game.card.step"), ("graphics", "trouble.game.card.settings"));
+            (title, step, main) = (total > 0 ? Loc.F("play.card", manner) : Loc.T("limits.card.title"), Loc.T("trouble.game.card.step"), ("graphics", "trouble.game.card.settings"));
             more.Add(Loc.F("trouble.game.card.more", card.Used, card.Idle));
             if (total > 0) more.Add(why.Title + ". " + why.Advice);
         }
@@ -83,7 +85,7 @@ internal static class PlayAnswer
             bool slow = s.AverageFps < SlowFps, uneven = !generated && s.Low1Fps < s.AverageFps / 2 && s.P99Ms > 16;
             title = s.DurationSeconds < ShortSeconds ? Loc.F("play.short", length) : slow ? Loc.F("play.slow", N(s.AverageFps)) : uneven ? Loc.F("play.uneven", N(s.Low1Fps)) : Loc.F("play.smooth", length);
             step = s.DurationSeconds < ShortSeconds ? Loc.T("play.short.step")
-                : slow || uneven ? (limit.Length > 0 ? limit : Loc.T("play.faster.unknown")) : Loc.T("play.smooth.step") + (limit.Length > 0 ? " " + limit : "");
+                : slow || uneven ? (limit.Length > 0 ? limit : Loc.T("play.faster.unknown")) : why.HasMeasuredLimit && why.LimitKey is ("elsewhere" or "ram" or "vram") ? limit : Loc.T("play.smooth.step") + (limit.Length > 0 ? " " + limit : "");
             if (why.HasMeasuredLimit && why.LimitKey == "elsewhere") main = ("programs", "trouble.heat.taskmgr");
         }
         else if (why.Main is { } cause)
@@ -102,9 +104,10 @@ internal static class PlayAnswer
             title = Loc.F(key, manner, total);
             step = Loc.T(key + ".step");
             if (key == "play.mixed") main = ("details", "play.open.details");
+            lacking &= key != "play.unseen"; // its step says the same
         }
 
-        if (total > 0 && why.Old) cautions.Add(Loc.T("stut.oldRecording"));
+        if (lacking) cautions.Add(Loc.T("stut.oldRecording"));
         if (generated) { cautions.Add(Loc.F("play.generated", N(s.AverageFps / o.Bunch), N(s.AverageFps))); more.Add(Loc.F("frames.bunches", o.Bunch, N(s.AverageFps / o.Bunch), N(s.AverageFps))); }
         more.Add(why.Hints);
         more.Add(why.GpuUsersText);

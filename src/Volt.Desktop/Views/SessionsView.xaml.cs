@@ -9,16 +9,19 @@ public partial class SessionsView : UserControl
     public SessionsView()
     {
         InitializeComponent();
-        SizeChanged += (_, e) => { (DataContext as SessionsViewModel)?.UpdateLayout(e.NewSize.Width); Arrange(e.NewSize.Width < 820); };
+        SizeChanged += (_, e) => { (DataContext as SessionsViewModel)?.UpdateLayout(e.NewSize.Width); Arrange(e.NewSize.Width < 740); };
         DataContextChanged += (_, e) =>
         {
-            if (e.OldValue is SessionsViewModel old) old.ChartWanted -= ShowChart;
-            if (e.NewValue is SessionsViewModel vm) vm.ChartWanted += ShowChart;
+            if (e.OldValue is SessionsViewModel old) (old.ChartWanted, old.AnswerWanted) = (null, null);
+            if (e.NewValue is SessionsViewModel vm) (vm.ChartWanted, vm.AnswerWanted) = (ShowChart, ShowAnswer);
         };
     }
 
     /// <summary>It stands below the answer, in a small window out of sight.</summary>
     private void ShowChart() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => FrameChartCard.BringIntoView());
+
+    /// <summary>Whoever comes from "see what got in the way" wants the answer and not the list above it.</summary>
+    private void ShowAnswer() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => PlayView.BringIntoView());
 
     private bool _stacked;
 
@@ -32,7 +35,7 @@ public partial class SessionsView : UserControl
         SplitColumn.Width = stacked ? new(0) : GridLength.Auto;
         (DetailColumn.Width, DetailColumn.MinWidth) = stacked ? (new(0), 0) : (rest, 240);
         (ListRow.Height, DetailRow.Height) = stacked ? (GridLength.Auto, rest) : (rest, new(0));
-        (ListPane.MaxHeight, ListPane.Margin) = stacked ? (276, new(0, 0, 0, 12)) : (double.PositiveInfinity, default(Thickness));
+        (ListPane.MaxHeight, ListPane.Margin) = stacked ? (210, new(0, 0, 0, 12)) : (double.PositiveInfinity, default(Thickness));
         Grid.SetRow(DetailPane, stacked ? 2 : 1);
         Grid.SetColumn(DetailPane, stacked ? 0 : 2);
     }

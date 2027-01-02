@@ -234,7 +234,7 @@ public sealed class SessionsViewModel : PageViewModel
     private RelayCommand? _showStutter;
     public StutterPanel? Why { get; private set; }
     /// <summary>Was it smooth, if not why, and what to do.</summary>
-    public PlayCard? Play { get; private set; }
+    public PlayResult? Play { get; private set; }
 
     /// <summary>What the buttons of the answer lead to.</summary>
     private void Go(string target)
@@ -253,7 +253,10 @@ public sealed class SessionsViewModel : PageViewModel
     }
 
     /// <summary>A moment was asked for that is seen on the chart below the answer.</summary>
-    public event Action? ChartWanted;
+    internal Action? ChartWanted { get; set; }
+    /// <summary>A recording was opened from another page.</summary>
+    internal Action? AnswerWanted { get; set; }
+    private bool _fromOutside;
     public UpgradePanel? Upgrade { get; private set; }
     public RelayCommand ShowStutterCommand => _showStutter ??= new RelayCommand(p => { if (p is StutterRow { Event: { } ev }) ShowEvent(ev); });
 
@@ -489,6 +492,8 @@ public sealed class SessionsViewModel : PageViewModel
     public RelayCommand StartRecordingCommand { get; }
 
     public bool IsEmpty => Sessions.Count == 0;
+    /// <summary>A handful of recordings is seen at a glance, and the answer needs the room more.</summary>
+    public bool WorthFiltering => Sessions.Count > 5 || Filtered;
     /// <summary>Games are recorded by themselves; only when that is switched off a recording has to be started by hand.</summary>
     public string EmptyText => Loc.T(Services.Settings.AutoRecordGames ? "sessions.empty.auto" : "sessions.empty.text");
     /// <summary>Without them Windows does not tell when a game shows a frame, so there would be no FPS and no stutters.</summary>
@@ -549,6 +554,7 @@ public sealed class SessionsViewModel : PageViewModel
 
     public void SelectSession(long id)
     {
+        _fromOutside = true;
         _pendingSelect = id;
         Reload();
     }
@@ -588,7 +594,7 @@ public sealed class SessionsViewModel : PageViewModel
             Sessions.Add(item);
             if (compare.Contains(item.Id)) item.SelectedForCompare = true;
         }
-        foreach (string p in new[] { nameof(IsEmpty), nameof(HasGameFilters), nameof(Game), nameof(Filter), nameof(OnlyWithEvents), nameof(FilterCount), nameof(DeleteShownText) }) Raise(p);
+        foreach (string p in new[] { nameof(IsEmpty), nameof(WorthFiltering), nameof(HasGameFilters), nameof(Game), nameof(Filter), nameof(OnlyWithEvents), nameof(FilterCount), nameof(DeleteShownText) }) Raise(p);
         _ = ReadStatsAsync([.. items.Where(s => s.Stats is null && apps.ContainsKey(s.Id) && s.Info.Status != SessionStatus.Recording)]);
         var target = Sessions.FirstOrDefault(s => s.Id == keep) ?? (keep is null ? Sessions.FirstOrDefault(s => !IsCurrentRecording(s.Id)) : null);
         _selected = null;
@@ -665,6 +671,8 @@ public sealed class SessionsViewModel : PageViewModel
         Raise(nameof(Why));
         Play = new(PlayAnswer.Of(opened, Why, Services.Elevated, IsCurrentRecording(data.Info.Id), Go));
         Raise(nameof(Play));
+        if (_fromOutside) AnswerWanted?.Invoke();
+        _fromOutside = false;
         Upgrade = opened.Upgrade is null ? null : new UpgradePanel(opened.Upgrade);
         Raise(nameof(Upgrade));
         Events.Clear();

@@ -3935,7 +3935,7 @@
   "play.faster.elsewhere": "Another program kept the graphics card busy: close it before playing and the game gets more FPS.",
   "play.faster.other": "Neither processor nor graphics card was at its limit: usually a frame-rate cap or V-Sync holds the FPS.",
   "play.faster.unknown": "What held the frame rate cannot be seen in this recording.",
-  "play.culprit": "{0}. Culprit: {1}, traced in {2} of {3} examined stutters",
+  "play.culprit": "{0}. Culprit: {1} ({2} of {3} examined stutters)",
   "play.cause": "{0}: {1} ({2} of {3} stutters)",
   "play.cause.likely": "{0}: most likely {1} ({2} of {3} stutters)",
   "play.mixed": "{0}: no single cause for {1} stutters",
@@ -3974,5 +3974,7 @@
   "play.step.Background.named": "Most often it was {0}: close it before playing, or let it run at another time.",
   "play.step.Game": "Play the same place again. If the stutters are gone, it was shader compilation; otherwise it is the game or a mod.",
   "play.step.Game.unsure": "Play the same place again. If the stutters are gone, it was shader compilation; otherwise it is the game, a mod or a driver.",
-  "play.step.Wait": "Close overlays and background programs. If nothing changes, try another V-Sync or frame-cap setting."
+  "play.step.Wait": "Close overlays and background programs. If nothing changes, try another V-Sync or frame-cap setting.",
+  "play.card": "{0}, and the game ran on the wrong graphics card",
+  "play.noFrames.adminNow": "Volt had no administrator rights then, and without them it sees no frames. Now it has them: play again."
 }
