@@ -206,7 +206,7 @@ public sealed class SlimSettingsTests : IDisposable
             var row = new HealthRow(i);
             Assert.EndsWith(".alike", i.Key);
             Assert.Equal((HealthLevel.Warning, ""), (i.Level, i.Subject)); // no single drive gets a mark on its card
-            foreach (string part in new[] { "WDC", "C:", "#1", "TB" }) Assert.Contains(part == "TB" && Loc.Instance.Language == "ru" ? "ТБ" : part, row.Title);
+            foreach (string part in new[] { "WDC", "C:", "#1", ValueFormatter.Bytes(Tb, Loc.Instance.Localizer.Culture) }) Assert.Contains(part, row.Title);
             Assert.DoesNotContain("X:", row.Title);
             Assert.True(row.Advice.Length > 0);
         }
