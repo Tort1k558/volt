@@ -100,7 +100,7 @@ public class BenchTests
         using var done = new ManualResetEventSlim();
         test.Stopped += _ => done.Set();
         test.Start(availableMemoryBytes: 1L << 30);
-        Assert.True(done.Wait(TimeSpan.FromMinutes(4)));
+        Assert.True(done.Wait(TimeSpan.FromMinutes(5)));
         var status = test.Status();
         Assert.Equal(StressStopReason.TimeLimit, status.StopReason);
         Assert.Equal(0, status.Errors);

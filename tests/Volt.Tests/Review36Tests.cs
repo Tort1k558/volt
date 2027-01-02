@@ -9,6 +9,7 @@ using Volt.Windows.Network;
 namespace Volt.Tests;
 
 /// <summary>Found in the review before beta.36: answers that blamed the wrong one, hid a doubt or could not be followed.</summary>
+[Collection(LanguageCollection.Name)]
 public class Review36Tests
 {
     private static NetworkPath Steady(double ms) => NetworkPath.Of(Enumerable.Repeat(ms, 80), 80);
