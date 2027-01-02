@@ -70,7 +70,7 @@
     <tr><th scope="row">AI models</th><td>They can live on another drive. On a hard disk they load more slowly.</td></tr>
     <tr><th scope="row">Caches of developer tools</th><td>They are downloaded again when needed.</td></tr>
     <tr><th scope="row">Temporary files, browser caches</th><td>Safe to delete, but they come back.</td></tr>
-    <tr><th scope="row">Recycle bin</th><td>Empty it only when you are sure. Afterwards files are hard to recover, and on an SSD mostly gone.</td></tr>
+    <tr><th scope="row">Recycle bin</th><td>Empty it only when you are sure. Afterwards files are hard to recover, and on an SSD mostly gone. Every drive has its own: what lies in the one of D: takes no space on C:.</td></tr>
   </tbody>
 </table></div>
 <h2>Better leave these alone</h2>
@@ -83,9 +83,10 @@
 <p>An SSD that is nearly full can become slow. Try to keep 10 to 15 % of it free.</p>
 <section class="volt" aria-labelledby="volt">
 <h2 id="volt">See it at a glance with Volt</h2>
-<p>Under Disk space, the Helper recognises these big things, says of each whether it may go, and offers a fitting action. The Folder map shows where the rest went, and Cleanup lists what it would delete before it does and adds up how much the ticked items free. When Volt moves a folder to another drive, it verifies every file, and you can bring the folder back.</p>
+<p>Under Disk space, the Helper recognises these big things, says of each whether it may go, and offers a fitting action. The Folder map shows where the rest went, and Cleanup lists what it would delete before it does and adds up how much the ticked items really free. The Recycle Bin is not ticked at first, and there it stands for all drives together. When Volt moves a folder to another drive, it verifies every file, keeps the permissions, and you can bring the folder back.</p>
 <a class="shot p-space" href="../img/space-en.png" title="Open the whole picture"><img src="../img/space-en.png" width="1384" height="861" alt="Folder map: a tree of folders with their sizes beside a map of coloured tiles" loading="lazy"></a>
-<p class="caption">Without administrator rights the map cannot see everything, and it says how much is missing.</p>
+<p class="caption"><b>Use version 1.0.0-beta.38 or newer.</b> Before beta.37 Cleanup could in rare cases delete the wrong temporary file: when an old one had a name ending in a dot or a space, the one beside it was deleted. Before beta.38 folders lost their permissions when they were moved: nothing in them was lost, but every user of the PC could read them. Since beta.39 Volt points out such folders and closes them on a click.</p>
+<p class="caption">Files in use are still part of the sum and stay. Without administrator rights the map cannot see everything, and it says how much is missing.</p>
 <div class="actions"><a class="button main" href="https://github.com/Tort1k558/volt/releases"><svg aria-hidden="true"><use href="../assets/icons.svg#download"/></svg>Download Volt</a></div>
 <p class="small">Free, open source, Windows&nbsp;11. A beta, so please read the <a href="../#before">notes before you download</a>.</p>
 </section>
