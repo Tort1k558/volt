@@ -47,6 +47,8 @@ if (Get-Service 'WireGuardTunnel`$volttrial' -ErrorAction SilentlyContinue) { & 
 "@ | Set-Content "$work\back.ps1" -Encoding utf8
 function Guard { schtasks /create /f /tn volt-trial /ru SYSTEM /rl HIGHEST /sc once /st (Get-Date).AddMinutes(5).ToString('HH:mm') /tr "powershell -NoProfile -ExecutionPolicy Bypass -File $work\back.ps1" | Out-Null }
 function Run($name, $arguments) { $exe = "$work\bin\$name.exe"; if ($name -ne 'net') { Copy-Item "$work\bin\net.exe" $exe -Force }; $p = Start-Process $exe -ArgumentList "$arguments seconds=$(45 * $Volt.Count + 15)" -PassThru -WindowStyle Hidden -WorkingDirectory "$work\bin" -RedirectStandardOutput "$work\$name-$(Get-Random).txt"; $null = $p.Handle; Start-Sleep 2; if ($p.HasExited) { "   the trouble was not made: $name $arguments ended with $($p.ExitCode)" | Out-Host } }
+# Through cmd: Windows PowerShell puts marks of its own before what it hands from one program to the next.
+function Key([switch]$Public) { $wg = '"C:\Program Files\WireGuard\wg.exe"'; "$(cmd.exe /d /s /c "$wg genkey$(if ($Public) { " | $wg pubkey" })")".Trim() }
 function Line($more = '') { Run 'net' "line gate=$gate $more" }
 # ---- what is made, what has to be said, what must not be said ----
 $calm = 'fine right now'
@@ -76,10 +78,10 @@ $all = [ordered]@{
     'home-upload' = { Line 'router=2,40 outside=22,40'; Run 'cloudsync' 'send 40' }, 'own traffic', ''                       # the Wi-Fi is full of it
     'firewall'   = { Line; New-NetFirewallRule -DisplayName volt-trial -Direction Outbound -Program "$env:windir\System32\curl.exe" -Action Block | Out-Null }, 'curl', ''
     'portal'     = { Line; Stop-Service W3SVC, WAS -Force -ErrorAction SilentlyContinue; Run 'net' 'portal'; Add-Content $hosts "`r`n127.0.0.2 www.msftconnecttest.com"; ipconfig /flushdns | Out-Null }, 'sign-in', $calm
-    'vpn-dead'   = { Line; "[Interface]`nPrivateKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey | & 'C:\Program Files\WireGuard\wg.exe' pubkey)`nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
+    'vpn-dead'   = { Line; "[Interface]`nPrivateKey = $(Key)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(Key -Public)`nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
                      & 'C:\Program Files\WireGuard\wireguard.exe' /installtunnelservice "$work\volttrial.conf"; Start-Sleep 8 }, 'VPN lets nothing through', $calm
     # With everything in one route WireGuard blocks whatever goes beside it, the router included.
-    'vpn-blocks' = { Line; "[Interface]`nPrivateKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey | & 'C:\Program Files\WireGuard\wg.exe' pubkey)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
+    'vpn-blocks' = { Line; "[Interface]`nPrivateKey = $(Key)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(Key -Public)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
                      & 'C:\Program Files\WireGuard\wireguard.exe' /installtunnelservice "$work\volttrial.conf"; Start-Sleep 8 }, 'while the VPN is on', 'router does not answer|behind it'
     'clock'      = { Line; Stop-Service vmictimesync, w32time -Force -ErrorAction SilentlyContinue; $script:set = [Diagnostics.Stopwatch]::StartNew(); $script:right = [DateTime]::UtcNow; Set-Date (Get-Date).AddYears(1) | Out-Null }, 'clock|date', $calm
 }
@@ -87,6 +89,7 @@ if (-not $Cases -or $Cases -match 'vpn') { Invoke-WebRequest 'https://download.w
 $wrong = @{}; $sum = @()
 foreach ($case in $(if ($Cases) { $Cases.Split(',') } else { $all.Keys })) {
     $make, $expected, $never = $all[$case]
+    if (-not $never) { $never = 'nothing of this kind' } # Windows PowerShell drops an empty argument
     "---- $case"; Guard
     try {
         & $make
