@@ -3992,5 +3992,11 @@
   "play.noFrames.adminNow": "Volt had no administrator rights then, and without them it sees no frames. Now it has them: play again.",
   "play.culprit.likely": "{0}. Most likely culprit: {1} ({2} of {3} examined stutters, {4} in all)",
   "play.rest": "By the measurements around all stutters: {0}, {1} of {2}.",
-  "play.faster.cpuElsewhere": "Another program kept the processor busy: close it before playing and the game gets more FPS."
+  "play.faster.cpuElsewhere": "Another program kept the processor busy: close it before playing and the game gets more FPS.",
+  "play.faster.cpuElsewhere.named": "{0} kept the processor busy: close it before playing and the game gets more FPS.",
+  "play.faster.elsewhere.named": "{0} kept the graphics card busy: close it before playing and the game gets more FPS.",
+  "play.slow.too": "It was also slow: {0} FPS on average.",
+  "play.parts": "In parts it ran at only about {0} FPS: a menu, a film or a heavy scene.",
+  "play.hitches": "No long stutters, but short hitches: {0}",
+  "play.hitches.step": "Play the same place again. If they are gone, it was shader compilation; otherwise try a frame cap a little below your usual FPS."
 }
