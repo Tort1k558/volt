@@ -19,6 +19,8 @@ public sealed class MemoryTestOptions
     /// load the memory: 10 GB go through all of them in eight seconds on a server.
     /// </summary>
     public TimeSpan Hold { get; init; } = TimeSpan.FromSeconds(10);
+    /// <summary>Without any progress for this long a worker hangs. A block takes a second at most, on a busy PC some more.</summary>
+    public TimeSpan HangLimit { get; init; } = TimeSpan.FromMinutes(2);
 }
 
 /// <summary>One wrong word: which algorithm, where and which bits flipped.</summary>
@@ -54,6 +56,8 @@ public sealed class MemoryTest : IDisposable
         public long Bytes => bytes;
         public bool Locked => locked;
         public volatile bool Gone;
+        /// <summary>A worker may write into it at any moment; only changed under the lock.</summary>
+        public bool Busy;
         public void Free()
         {
             if (Gone) return;
@@ -75,7 +79,58 @@ public sealed class MemoryTest : IDisposable
     private long _tested;
     private string? _stop;
 
+    private readonly ManualResetEventSlim _over = new();
+    private volatile bool _hung;
+    private bool _closing;
+    private int _ended;
+    private long _beat;
+
     public MemoryTest(MemoryTestOptions options) => _options = options;
+
+    private bool Enter(Block block)
+    {
+        lock (_giving)
+        {
+            if (_closing || block.Gone) return false;
+            return block.Busy = true;
+        }
+    }
+
+    /// <summary>A worker that comes back after the test was given up returns its memory itself; nobody else may.</summary>
+    private void Leave(Block block)
+    {
+        lock (_giving)
+        {
+            block.Busy = false;
+            if (_closing) block.Free();
+        }
+        Interlocked.Increment(ref _beat);
+    }
+
+    /// <summary>Only looks whether the work moves on. A worker that hangs would keep the test "running" for ever.</summary>
+    private void Watch()
+    {
+        long beat = -1;
+        var still = Volt.Core.Sampling.AwakeClock.StartNew();
+        while (!_over.Wait(200))
+        {
+            if (Interlocked.Read(ref _beat) is var now && now != beat) { beat = now; still.Restart(); continue; }
+            if (still.Elapsed < _options.HangLimit) continue;
+            _hung = true;
+            Volt.Core.Sampling.LostWorkers.Add(_runner!);
+            _stop = "hung";
+            _cts.Cancel();
+            End();
+            return;
+        }
+    }
+
+    private void End()
+    {
+        if (Interlocked.Exchange(ref _ended, 1) != 0) return;
+        _clock.Stop();
+        Stopped?.Invoke(_stop ?? "failed");
+    }
 
     public event Action<string>? Stopped;
 
@@ -156,6 +211,7 @@ public sealed class MemoryTest : IDisposable
         _clock.Start();
         _runner = new Thread(Run) { IsBackground = true, Name = "Volt memory test", Priority = ThreadPriority.BelowNormal };
         _runner.Start();
+        new Thread(Watch) { IsBackground = true, Name = "Volt memory test watch" }.Start();
     }
 
     public void Stop() => Finish("user");
@@ -195,8 +251,8 @@ public sealed class MemoryTest : IDisposable
         catch (Exception) { Finish("failed"); }
         finally
         {
-            _clock.Stop();
-            Stopped?.Invoke(_stop ?? "failed");
+            _over.Set();
+            End();
         }
     }
 
@@ -208,12 +264,15 @@ public sealed class MemoryTest : IDisposable
         Parallel.For(0, _blocks.Count, options, i =>
         {
             var block = _blocks[i];
-            if (!block.Gone && !GiveBack(block))
-            {
-                long offset = _blocks.Take(i).Sum(b => b.Bytes);
-                unsafe { TestBlock((ulong*)block.Ptr, block.Bytes / 8, test, pass, seed + (ulong)i, offset); }
-                Interlocked.Add(ref _tested, block.Bytes);
-            }
+            if (!block.Gone && !GiveBack(block) && Enter(block))
+                try
+                {
+                    Working?.Invoke(i);
+                    long offset = _blocks.Take(i).Sum(b => b.Bytes);
+                    unsafe { TestBlock((ulong*)block.Ptr, block.Bytes / 8, test, pass, seed + (ulong)i, offset); }
+                    Interlocked.Add(ref _tested, block.Bytes);
+                }
+                finally { Leave(block); }
             _progress = (_step + (double)Interlocked.Increment(ref _blocksDone) / _blocks.Count) / _steps;
         });
     }
@@ -234,11 +293,13 @@ public sealed class MemoryTest : IDisposable
             Parallel.For(0, _blocks.Count, options, i =>
             {
                 var block = _blocks[i];
-                if (!block.Gone && !GiveBack(block))
-                {
-                    unsafe { Scatter((ulong*)block.Ptr, block.Bytes / 8, seed + (ulong)i * 0x632BE59BD9B4E019UL, turn, null); }
-                    filled[i] = true;
-                }
+                if (!block.Gone && !GiveBack(block) && Enter(block))
+                    try
+                    {
+                        unsafe { Scatter((ulong*)block.Ptr, block.Bytes / 8, seed + (ulong)i * 0x632BE59BD9B4E019UL, turn, null); }
+                        filled[i] = true;
+                    }
+                    finally { Leave(block); }
                 Step();
             });
             Resting?.Invoke();
@@ -246,17 +307,20 @@ public sealed class MemoryTest : IDisposable
             for (var clock = Stopwatch.StartNew(); _options.Hold - clock.Elapsed is var left && left > TimeSpan.Zero;)
             {
                 if (_cts.Token.WaitHandle.WaitOne(left < Look ? left : Look)) _cts.Token.ThrowIfCancellationRequested();
+                Interlocked.Increment(ref _beat);
                 foreach (var block in _blocks) if (!block.Gone && !GiveBack(block)) break;
             }
             Parallel.For(0, _blocks.Count, options, i =>
             {
                 var block = _blocks[i];
-                if (filled[i] && !block.Gone && !GiveBack(block))
-                {
-                    long offset = _blocks.Take(i).Sum(b => b.Bytes);
-                    unsafe { Scatter((ulong*)block.Ptr, block.Bytes / 8, seed + (ulong)i * 0x632BE59BD9B4E019UL, turn, (w, expected, actual) => Note(pass, "hold", offset + w * 8, expected, actual)); }
-                    Interlocked.Add(ref _tested, block.Bytes);
-                }
+                if (filled[i] && !block.Gone && !GiveBack(block) && Enter(block))
+                    try
+                    {
+                        long offset = _blocks.Take(i).Sum(b => b.Bytes);
+                        unsafe { Scatter((ulong*)block.Ptr, block.Bytes / 8, seed + (ulong)i * 0x632BE59BD9B4E019UL, turn, (w, expected, actual) => Note(pass, "hold", offset + w * 8, expected, actual)); }
+                        Interlocked.Add(ref _tested, block.Bytes);
+                    }
+                    finally { Leave(block); }
                 Step();
             });
         }
@@ -266,6 +330,8 @@ public sealed class MemoryTest : IDisposable
 
     /// <summary>Test hooks: called when all is filled; where the memory comes from.</summary>
     internal Action? Resting { get; init; }
+    /// <summary>Called by the worker that has just taken this block.</summary>
+    internal Action<int>? Working { get; init; }
     internal Func<nuint, IntPtr> Allocate { get; init; } = size => VirtualAlloc(IntPtr.Zero, size, 0x1000 | 0x2000, 0x04); // commit|reserve, read/write
 
     /// <summary>Writes random data, or compares with it when there is somebody to tell.</summary>
@@ -404,8 +470,16 @@ public sealed class MemoryTest : IDisposable
     public void Dispose()
     {
         Finish(_stop ?? "user");
-        _runner?.Join(TimeSpan.FromSeconds(30));
-        foreach (var b in _blocks) b.Free();
+        if (!_hung) _runner?.Join(TimeSpan.FromSeconds(30));
+        bool lost = _runner is { IsAlive: true };
+        if (lost && !_hung) Volt.Core.Sampling.LostWorkers.Add(_runner!);
+        // What a worker may still write into stays; given back it would be the memory of somebody else. The rest is not kept.
+        lock (_giving)
+        {
+            _closing = true;
+            foreach (var b in _blocks) if (!b.Busy) b.Free();
+        }
+        if (lost) return; // the worker still needs the list and the token
         _blocks.Clear();
         _cts.Dispose();
     }

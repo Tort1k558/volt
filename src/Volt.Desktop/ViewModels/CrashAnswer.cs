@@ -160,6 +160,7 @@ internal static class CrashAnswer
         string step, caution = "";
         var more = new List<string>();
         List<TroubleAction> actions = [plan];
+        if (outcome is { Kind: "helped" or "waiting", EveryDay: true }) more.Add(Loc.T("crash.a.everyDay"));
         if (outcome is { Kind: "failed" }) more.Add(Loc.F("crash.a.failed", Name(change!), outcome.NewCrashes));
         if (outcome is { Kind: "helped" })
         {
