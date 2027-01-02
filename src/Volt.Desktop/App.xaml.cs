@@ -594,6 +594,33 @@ if (!reportOnly)
                                 }
                             }
                         }
+                        // "--snapshot-crashes": the page with every kind of answer, for made-up PCs.
+                        if (p == "crashes" && e.Args.Contains("--snapshot-crashes"))
+                        {
+                            await Task.Delay(1500);
+                            for (int i = 0; i < 120 && _main.Crashes.Busy; i++) await Task.Delay(500);
+                            string crashes = Directory.CreateDirectory(Path.Combine(snapshotDir, "crashes")).FullName;
+                            foreach (var (name, made) in ViewModels.CrashExamples.All())
+                            {
+                                _main.Crashes.Put(made);
+                                await Task.Delay(200);
+                                Services.Snapshot.Render(window, Path.Combine(crashes, name + ".png"));
+                                var card = Parts<Views.AnswerView>(window).First(x => x.IsVisible);
+                                double top = card.TranslatePoint(default, window).Y, high = ((FrameworkElement)window.Content).ActualHeight;
+                                File.AppendAllLines(Path.Combine(snapshotDir, "crashes.txt"), [$"{name}|{top:0},{top + card.ActualHeight:0},{high:0}|{string.Join(" ;; ", Infrastructure.CutText.Find(card))}"]);
+                                if (name is "blue-gpu" or "blue-memory" or "app-gpu")
+                                {
+                                    _main.Crashes.Result!.MoreOpen = true;
+                                    await Task.Delay(200);
+                                    Services.Snapshot.Render(window, Path.Combine(crashes, name + "+more.png"));
+                                    _main.Crashes.Result!.MoreOpen = false;
+                                    _main.Crashes.PlanOpen = true;
+                                    await Task.Delay(300);
+                                    Services.Snapshot.Render(window, Path.Combine(crashes, name + "+plan.png"));
+                                    _main.Crashes.PlanOpen = false;
+                                }
+                            }
+                        }
                         // "--snapshot-tab=<n>": tab of the opened recording.
                         if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))
                         {

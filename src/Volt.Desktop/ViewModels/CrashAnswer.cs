@@ -1,0 +1,191 @@
+using System.Text.RegularExpressions;
+using Volt.Desktop.Infrastructure;
+using Volt.Windows.Crashes;
+
+namespace Volt.Desktop.ViewModels;
+
+/// <summary>
+/// "What was it, how sure is that, what do I do next, and may I go on using the PC?" for the last thing that happened. The judges look at
+/// a whole year; whoever opens the page means the crash of just now, so the suspect has to belong to that one.
+/// </summary>
+internal static class CrashAnswer
+{
+    public const int Days = 30;
+    /// <summary>So fresh that a later crash of a single program does not push it aside.</summary>
+    private const int FreshDays = 7;
+    /// <summary>Suspects for ends without a blue screen.</summary>
+    private static readonly HashSet<string> OfStops = ["heat", "battery", "off", "freeze"];
+    /// <summary>For these the log knows no culprit, and none is claimed.</summary>
+    internal static bool Open(CrashSuspect s) => s.Id is "off" or "freeze" or "process";
+
+    /// <param name="Kind">"blue", "hang" (the graphics card, without a blue screen) or the kind of a sudden stop.</param>
+    internal sealed record End(DateTime Utc, string Kind, string Clue = "");
+
+    internal static End? LastEnd(CrashCase c, IReadOnlyList<CrashSuspect> suspects)
+    {
+        var ends = c.Crashes.Select(x => new End(x.TimeUtc, "blue")).Concat(c.Stops.Select(s => new End(s.TimeUtc, s.Kind, s.Clue)));
+        // A card that stopped once in three months is no suspect, and then it is no answer either.
+        if (suspects.Any(s => s.Id == "gpu")) ends = ends.Concat(c.Facts.GraphicsHangs.Select(t => new End(t, "hang")));
+        return ends.MaxBy(e => e.Utc);
+    }
+
+    /// <summary>The suspect that belongs to this end; null when there is none.</summary>
+    internal static CrashSuspect? Focus(End? end, IReadOnlyList<CrashSuspect> suspects) => end switch
+    {
+        null => null,
+        { Kind: "blue" } => suspects.FirstOrDefault(s => !OfStops.Contains(s.Id)),
+        { Kind: "hang" } or { Clue: "gpu" } => suspects.FirstOrDefault(s => s.Id == "gpu"),
+        { Kind: "heat" } => suspects.FirstOrDefault(s => s.Id == "heat"),
+        { Clue: "battery" } => suspects.FirstOrDefault(s => s.Id == "battery"),
+        { Kind: "power" or "restart" } => suspects.FirstOrDefault(s => s.Id == "off"),
+        { Kind: "button" or "hung" } => suspects.FirstOrDefault(s => s.Id == "freeze"),
+        _ => null,
+    };
+
+    private static string When(DateTime utc) => utc.ToLocalTime().ToString("g", Loc.Instance.Localizer.Culture);
+    private static string Day(DateTime utc) => utc.ToLocalTime().ToString("d", Loc.Instance.Localizer.Culture);
+    /// <summary>In the middle of a sentence; "USB" stays as it is.</summary>
+    private static string Small(string text) => text.Length > 1 && !char.IsUpper(text[1]) ? char.ToLower(text[0], Loc.Instance.Localizer.Culture) + text[1..] : text;
+    private static string FirstSentence(string text) => Regex.Split(text, @"(?<=[.!?])\s")[0];
+
+    /// <summary>The driver by its name, if a dump has named one.</summary>
+    private static string NameOf(CrashSuspect s) => s.Id == "driver" && s.Evidence.FirstOrDefault(e => e.Key == "named") is { Args: [string driver, ..] } ? Loc.F("crash.a.driver", CrashRow.Named(driver)) : Small(Loc.T("inv.suspect." + s.Id));
+
+    /// <param name="go">Opens what a button leads to: plan, programs, stops, admin, report, apps, pagefile, or a page by its key.</param>
+    /// <param name="mark">Ticks a step of the plan.</param>
+    public static Answer Of(CrashCase c, bool elevated, Action<string> go, Action<CrashStep> mark)
+    {
+        TroubleAction Button(string target, string text, bool main) => new(Loc.T(text), new(() => go(target)), main);
+        var suspects = CrashesViewModel.Everything(c.Crashes, c.Facts, c.Stops, c.Moments, c.CutTests, c.Now);
+        var end = LastEnd(c, suspects);
+        bool recent = end is not null && end.Utc > c.Now.AddDays(-Days), fresh = end is not null && end.Utc > c.Now.AddDays(-FreshDays);
+        var app = c.Apps.MaxBy(a => a.LastUtc);
+        DateTime? programs = new[] { app?.LastUtc, c.Shortage?.LastUtc }.Where(t => t > c.Now.AddDays(-Days)).Max();
+
+        if (!c.LogRead) return new(Loc.T("crash.a.unread"), Loc.T("crash.a.unread.step")) { More = [Loc.T("crash.noLog")] };
+        AnswerFigure[] figures =
+        [
+            new(c.Crashes.Count.ToString(Loc.Instance.Localizer.Culture), Loc.T("crash.stat.year"), c.Crashes.Count > 0),
+            new(c.Stops.Count(s => s.Kind != "wake").ToString(Loc.Instance.Localizer.Culture), Loc.T("stop.stat"), c.Stops.Any(s => s.Kind != "wake")),
+            new(c.Apps.Sum(a => a.Count).ToString(Loc.Instance.Localizer.Culture), Loc.T("crash.stat.apps"), c.Apps.Count > 0),
+        ];
+        string planned = c.Planned is { } p && p.TimeUtc > c.Now.AddDays(-Days) ? Loc.F(p.Update ? "crash.planned.update" : "crash.planned", When(p.TimeUtc), FreezeReport.Friendly(p.By)) + "." : "";
+
+        Answer a;
+        if (recent && (fresh || programs is not { } t || end!.Utc >= t)) a = OfEnd(c, end!, suspects, elevated, go, mark);
+        else if (c.Planned is { } asked && asked.TimeUtc > c.Now.AddDays(-2) && !(programs > asked.TimeUtc))
+            a = new(planned.TrimEnd('.'), FirstSentence(Loc.T(asked.Update ? "crash.planned.update.text" : "crash.planned.text"))) { GoOn = Loc.T("crash.go.yes"), GoOnFine = true, More = [Loc.T(asked.Update ? "crash.planned.update.text" : "crash.planned.text")] };
+        else if (programs is not null) a = OfProgram(c, app, go);
+        else
+        {
+            // The log may begin later than 30 days ago, and nobody can speak for the time before.
+            bool whole = !(c.LogBegins > c.Now.AddDays(-Days));
+            a = new(whole ? Loc.T("crash.a.none") : Loc.F("crash.a.none.since", Day(c.LogBegins!.Value)), end is null ? Loc.T("crash.a.none.step") : Loc.F("crash.a.none.older", Day(end.Utc)))
+            {
+                GoOn = Loc.T("crash.go.yes"), GoOnFine = true, Actions = suspects.Count > 0 ? [Button("plan", "crash.a.plan", false)] : [],
+            };
+        }
+        bool told = planned.Length == 0 || a.Title == planned.TrimEnd('.');
+        var more = a.More.Where(m => m.Length > 0).Distinct().ToList();
+        if (!told) more.Add(planned);
+        // Whoever reads of the BIOS only here has to know of the key here.
+        if (BiosNote.Text.Length > 0 && a.Caution.Length == 0 && more.Any(m => m.Contains("BIOS")) && !more.Any(m => m.Contains(BiosNote.Text.Trim()))) more.Add(BiosNote.Text.Trim());
+        return a with { Figures = figures, More = more };
+    }
+
+    private static Answer OfEnd(CrashCase c, End end, IReadOnlyList<CrashSuspect> suspects, bool elevated, Action<string> go, Action<CrashStep> mark)
+    {
+        TroubleAction Button(string target, string text, bool main) => new(Loc.T(text), new(() => go(target)), main);
+        var focus = Focus(end, suspects);
+        var latest = end.Kind == "blue" ? c.Crashes.MaxBy(x => x.TimeUtc) : null;
+        string what = end.Kind switch { "blue" => Loc.F("crash.a.blue", When(end.Utc)), "hang" => Loc.F("crash.a.hang", When(end.Utc)), _ => Loc.T("stop." + end.Kind) + ", " + When(end.Utc) };
+        string hint = latest is not null ? CrashAnalyzer.HintKey(latest) is { } key ? Loc.T(key) : "" : end.Kind == "hang" ? "" : Loc.T($"stop.{end.Kind}.advice");
+        if (latest is { BugCheck: 0xE2 }) return new(Loc.F("crash.a.manual", When(end.Utc)), Loc.T("crash.a.none.step")) { GoOn = Loc.T("crash.go.yes"), GoOnFine = true, More = [hint] };
+
+        var (good, goes) = GoOn(c, focus);
+        var plan = Button("plan", "crash.a.plan", false);
+        // A driver is only known by name from a dump. To read it costs nothing and may end the guessing.
+        bool named = focus is { Id: "driver" } && focus.Evidence.Any(e => e.Key == "named");
+        bool dump = c.NeedsAdmin && !elevated && latest is not null && (focus is null || focus.Weak || focus.Id == "process" || focus.Id == "driver" && !named);
+        var admin = Button("admin", "overview.restartAdmin", true);
+        if (focus is null)
+        {
+            return new(Loc.F("crash.a.open", what), Loc.T(dump ? "crash.a.admin" : latest is not null ? "crash.a.unknown.step" : "crash.a.once." + end.Kind))
+            {
+                GoOn = goes, GoOnFine = good, More = [hint], Actions = dump ? [admin] : end.Kind is "button" ? [Button("nav.memory", "nav.memory", true)] : end.Kind == "wake" ? [Button("nav.optimization", "nav.optimization", true)] : [],
+            };
+        }
+
+        int times = end.Kind == "blue" ? c.Crashes.Count : 1;
+        string title = Open(focus) ? Loc.F("crash.a.open", what) : focus.Id == "heat" ? what
+            : Loc.F(focus.Weak ? "crash.a.first" : times > 1 ? "crash.a.main.many" : "crash.a.main", what, NameOf(focus), times);
+
+        // ---- the next step: one change at a time, and then time to see what it did
+        var done = focus.Steps.Where(s => c.Marks.ContainsKey(s.Id)).ToList();
+        var change = done.Where(s => s.Change).MaxBy(s => c.Marks[s.Id]);
+        var outcome = change is null ? null : CrashInvestigator.Judge(focus.TimesUtc ?? c.Crashes.Select(x => x.TimeUtc), c.Marks[change.Id], c.Now);
+        var next = focus.Steps.FirstOrDefault(s => !c.Marks.ContainsKey(s.Id));
+        string Name(CrashStep s) => Loc.T("inv.step." + s.Id);
+        string step, caution = "";
+        var more = new List<string>();
+        List<TroubleAction> actions = [plan];
+        if (outcome is { Kind: "failed" }) more.Add(Loc.F("crash.a.failed", Small(Name(change!)), outcome.NewCrashes));
+        if (outcome is { Kind: "helped" })
+        {
+            title = Loc.F("crash.a.helped", outcome.QuietDays, Small(Name(change!)));
+            (step, goes, good) = (Loc.T("crash.a.helped.step"), Loc.T("crash.go.yes"), true);
+        }
+        else if (outcome is { Kind: "waiting" }) step = Loc.F("crash.a.waiting", Small(Name(change!)), outcome.QuietDays, outcome.NeededDays);
+        else if (dump) (step, actions) = (Loc.T("crash.a.admin"), [admin, plan]);
+        else if (next is null) (step, actions) = (Loc.T("crash.a.allDone"), [Button("report", "nav.health", true), plan]);
+        else
+        {
+            string why = Loc.T($"inv.step.{next.Id}.why");
+            step = Name(next) + ". " + FirstSentence(why);
+            if (BiosNote.Steps.Contains(next.Id)) caution = BiosNote.Text.Trim();
+            more.Add(why);
+            actions = [.. next.Page.Length > 0 ? [Button(next.Page, next.Page, true)] : Array.Empty<TroubleAction>(), new(Loc.T("crash.a.done"), new(() => mark(next)), false), plan];
+        }
+
+        var culture = Loc.Instance.Localizer.Culture;
+        more.InsertRange(0, focus.Evidence.Take(3).Select(e => CrashEvidenceLine.Of(e, culture).Text));
+        // The evidence for a suspect comes from all crashes; what the code of the last one means is said as well.
+        if (hint.Length > 0 && !Open(focus)) more.Add(hint);
+        if (c.NeedsAdmin && !elevated && latest is not null && !dump) more.Add(Loc.T("crash.needsAdmin"));
+        var others = suspects.Where(s => s.Id != focus.Id).ToList();
+        if (others.Count > 0) more.Add(Loc.F("crash.a.others", string.Join(", ", others.Select(s => Small(Loc.T("inv.suspect." + s.Id))))));
+        if (!Open(focus)) more.Add(Loc.T("inv.note"));
+        return new(title, step) { Caution = caution, GoOn = goes, GoOnFine = good, More = more, Also = others.Count, Actions = actions };
+    }
+
+    /// <summary>Whether the PC may be used in the meantime, and with what care.</summary>
+    private static (bool Fine, string Text) GoOn(CrashCase c, CrashSuspect? focus)
+    {
+        string key = c.Series.Any(s => s.Count >= 3 && s.LastUtc > c.Now.AddDays(-2)) ? "series"
+            : focus is { Id: "storage", Weak: false } || c.Facts.SystemDriveErrors is { Count: >= 2 } ? "disk"
+            : focus is { Id: "memory", Weak: false } ? "memory" : focus?.Id is "heat" or "battery" ? focus.Id : "careful";
+        return (key is "careful" or "battery", Loc.T("crash.go." + key));
+    }
+
+    private static Answer OfProgram(CrashCase c, AppCrashGroup? app, Action<string> go)
+    {
+        TroubleAction Button(string target, string text, bool main) => new(Loc.T(text), new(() => go(target)), main);
+        var list = Button("programs", "crash.a.programs", false);
+        if (c.Unrelated.Count > 0) return new(Loc.F("crash.a.unrelated", c.Unrelated.Count), Loc.T("crash.a.unrelated.step"))
+            { GoOn = Loc.T("crash.go.memory"), More = [Loc.F("appcrash.unrelated", c.Unrelated.Count)], Actions = [Button("nav.memory", "nav.memory", true), list] };
+        if (c.Shortage is { } s && (app is null || s.LastUtc > app.LastUtc.AddMinutes(3))) return new(Loc.F("crash.a.short", When(s.LastUtc)), Loc.T("crash.a.short." + s.Advice))
+            { GoOn = Loc.T("crash.go.yes"), GoOnFine = true, More = [Loc.T("short.what")], Actions = s.Advice == "small" ? [Button("pagefile", "short.open", true)] : [] };
+        var g = app!;
+        string kind = CrashesViewModel.KindOf(g);
+        object[] args = [g.By, g.Net[(g.Net.LastIndexOf('.') + 1)..], g.Needs];
+        var main = kind switch
+        {
+            "gpu" => Button("nav.drivers", "nav.drivers", true), "read" => Button("nav.disks", "nav.disks", true),
+            "short" or "net.memory" => Button("pagefile", "short.open", true), _ => Button("apps", "crash.a.apps", true),
+        };
+        return new(Loc.F(g.NotStarted ? "crash.a.app.start" : "crash.a.app", FreezeReport.Friendly(g.App), Loc.F("crash.app." + kind, args)), Loc.F($"crash.app.{kind}.step", args))
+        {
+            GoOn = Loc.T("crash.go.yes"), GoOnFine = true, More = [Loc.F("crash.a.app.last", When(g.LastUtc), g.Count), Loc.T("appcrash.note")], Actions = [main, list],
+        };
+    }
+}

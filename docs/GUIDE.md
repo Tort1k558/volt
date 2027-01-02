@@ -24,7 +24,7 @@ Noticed a hitch? Press **Ctrl+Alt+M** and the recording gets a marker. Time with
 
 ## 3. Blue screens, freezes, sudden shutdowns
 
-1. Open **Crashes**: the main suspect, the evidence and steps in order. Sudden stops without a blue screen are listed separately.
+1. Open **Crashes**: it says what the last crash was, how sure the cause is, what to do next and whether you can go on using the PC. "Suspects and plan" shows the evidence and all steps in order.
 2. Follow the steps, change one thing at a time and mark it as done: Volt tracks whether the crashes stopped.
    **Before you change anything in the BIOS, save your BitLocker recovery key** ([aka.ms/myrecoverykey](https://aka.ms/myrecoverykey) or "Manage BitLocker"). Many PCs are encrypted without their owners knowing; Windows may ask for the key after a change, and without it the data is out of reach. Volt warns you when the Windows drive is encrypted.
 3. **Keep Volt running.** It remembers the last minutes, so after a crash you see temperatures, load, memory and power drawn right before it.

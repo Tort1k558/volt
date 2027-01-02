@@ -20,6 +20,10 @@
                     <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource WarningBrush}" Margin="0,2,8,0"/>
                     <TextBlock x:Name="AnswerCaution" Text="{Binding Answer.Caution}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                 </DockPanel>
+                <DockPanel Margin="0,8,0,0" Visibility="{Binding Answer.GoOn, Converter={StaticResource Visible}}">
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Answer.GoOnGlyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{Binding Answer.GoOnBrush, Converter={StaticResource ResourceBrush}, FallbackValue={x:Null}}" Margin="0,2,8,0"/>
+                    <TextBlock Text="{Binding Answer.GoOn}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                </DockPanel>
                 <WrapPanel Margin="0,4,0,0">
                 <WrapPanel Margin="0,0,24,0">
                     <Button Content="{Binding Answer.Main.Title}" Command="{Binding Answer.Main.Run}" Style="{DynamicResource AccentButtonStyle}" Margin="0,6,8,0" Visibility="{Binding Answer.Main.Title, Converter={StaticResource Visible}, FallbackValue=Collapsed}"/>

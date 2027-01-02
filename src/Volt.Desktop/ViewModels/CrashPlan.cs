@@ -56,7 +56,7 @@ public sealed record CrashSuspectCard(CrashSuspect Suspect, bool Main, IReadOnly
 {
     public string Title => Loc.T($"inv.suspect.{Suspect.Id}");
     /// <summary>For these the log knows no culprit, and none is claimed.</summary>
-    private bool Open => Suspect.Id is "off" or "freeze" or "process";
+    private bool Open => CrashAnswer.Open(Suspect);
     public string Label => Loc.T(Open ? "inv.open" : Main && Suspect.Weak ? "inv.first" : Main ? "inv.main" : "inv.also");
     public string Kind => Main && !Open && !Suspect.Weak ? "bad" : "warn";
     public string Glyph => Suspect.Id switch
@@ -82,12 +82,37 @@ public sealed partial class CrashesViewModel
         if (p is CrashStepRow { HasPage: true } row && Main.FindPage(row.Step.Page) is { } page) Main.Navigate(page);
     });
 
+    // ---- the answer, and what its buttons lead to ----
+    private CrashCase _case = new();
+    private bool _made, _planOpen, _programsOpen;
+    /// <summary>What it was, how sure that is, what to do next, and whether the PC may be used.</summary>
+    public PlayResult? Result { get; private set; }
+    public bool Reading => Result is null;
+    public bool PlanOpen { get => _planOpen; set => Set(ref _planOpen, value); }
+    public bool ProgramsOpen { get => _programsOpen; set => Set(ref _programsOpen, value); }
+    public string SuspectSummary => Suspects.Count == 0 ? "" : Suspects[0].Title + (Suspects.Count > 1 ? " +" + (Suspects.Count - 1) : "");
+    /// <summary>The list that was asked for stands below the edge.</summary>
+    internal Action<string>? Wanted { get; set; }
+
+    private void Go(string target)
+    {
+        switch (target)
+        {
+            case "plan": PlanOpen = true; Wanted?.Invoke(target); return;
+            case "programs": ProgramsOpen = true; Wanted?.Invoke(target); return;
+            case "admin": RestartAdminCommand.Execute(null); return;
+            case "pagefile": OpenPageFileCommand.Execute(null); return;
+            case "apps": try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true }); } catch (Exception) { /* the page is missing in this Windows */ } return;
+            default: if (Main.FindPage(target) is { } page) Main.Navigate(page); return;
+        }
+    }
+
     private IReadOnlyList<SuddenStop> _stops = [];
     private List<Volt.Core.Analysis.LastMoments> _moments = [];
     private int _cutTests;
     /// <summary>Blue screens first, then what went off or froze without one.</summary>
-    private static List<CrashSuspect> Everything(IReadOnlyList<CrashInfo> crashes, CrashFacts facts, IReadOnlyList<SuddenStop> stops, IReadOnlyList<Volt.Core.Analysis.LastMoments> moments, int cutTests) =>
-        [.. CrashInvestigator.Build(crashes, facts).Take(3), .. StopPlan.Build(stops, moments, cutTests, DateTime.UtcNow).Take(2)];
+    internal static List<CrashSuspect> Everything(IReadOnlyList<CrashInfo> crashes, CrashFacts facts, IReadOnlyList<SuddenStop> stops, IReadOnlyList<Volt.Core.Analysis.LastMoments> moments, int cutTests, DateTime nowUtc) =>
+        [.. CrashInvestigator.Build(crashes, facts).Take(3), .. StopPlan.Build(stops, moments, cutTests, nowUtc).Take(2)];
 
     private (CrashFacts Facts, int CutTests) ReadFacts(StopHistory history)
     {
@@ -120,7 +145,7 @@ public sealed partial class CrashesViewModel
         var history = StopHistory.Read();
         if (crashes.Count + history.Stops.Count + history.Hangs.Count == 0) return [];
         var (facts, cut) = ReadFacts(history);
-        return Everything(crashes, facts, history.Stops, [], cut).Select((s, i) => new CrashSuspectCard(s, i == 0, s.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList(), [])).ToList();
+        return Everything(crashes, facts, history.Stops, [], cut, DateTime.UtcNow).Select((s, i) => new CrashSuspectCard(s, i == 0, s.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList(), [])).ToList();
     }
 
     private string ReadInnocent()
@@ -137,12 +162,15 @@ public sealed partial class CrashesViewModel
     private void BuildPlan()
     {
         var culture = Loc.Instance.Localizer.Culture;
-        var now = DateTime.UtcNow;
-        var marks = Services.Settings.CrashSteps;
+        var made = _case with { Marks = _made ? _case.Marks : Services.Settings.CrashSteps, Now = _made ? _case.Now : DateTime.UtcNow };
+        var (now, marks) = (made.Now, made.Marks);
+        // The suspect of the last crash stands first, as in the answer above.
+        var all = Everything(made.Crashes, made.Facts, made.Stops, made.Moments, made.CutTests, now);
+        if (CrashAnswer.Focus(CrashAnswer.LastEnd(made, all), all) is { } focus) all = [focus, .. all.Where(x => x != focus)];
         Suspects.Clear();
         int number = 1;
         var used = new HashSet<string>();
-        foreach (var suspect in Everything(_crashes, _facts, _stops, _moments, _cutTests))
+        foreach (var suspect in all)
         {
             var steps = new List<CrashStepRow>();
             foreach (var step in suspect.Steps.Where(s => used.Add(s.Id)))
@@ -155,7 +183,8 @@ public sealed partial class CrashesViewModel
             Suspects.Add(new CrashSuspectCard(suspect, Suspects.Count == 0, evidence, steps));
         }
         QuietText = _crashes.Count == 0 ? "" : Loc.F("inv.quiet", Math.Max(0, (int)(now - _crashes.Max(c => c.TimeUtc)).TotalDays));
-        foreach (string p in new[] { nameof(HasSuspects), nameof(QuietText), nameof(InnocentText) }) Raise(p);
+        Result = new(CrashAnswer.Of(made, Services.Elevated, Go, step => Mark(step, true)));
+        foreach (string p in new[] { nameof(HasSuspects), nameof(QuietText), nameof(InnocentText), nameof(SuspectSummary), nameof(Result), nameof(Reading) }) Raise(p);
     }
 
     public void Mark(CrashStep step, bool done)
