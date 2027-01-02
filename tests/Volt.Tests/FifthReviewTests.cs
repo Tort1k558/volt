@@ -83,7 +83,7 @@ public sealed class FifthReviewTests : IDisposable
         {
             var a = Of(c);
             Assert.Equal((Loc.T("crash.go.disk"), false), (a.GoOn, a.GoOnFine));
-            Has("Example SSD", a.MoreText);
+            Has(CrashEvidenceLine.Of(new("driveErrors", "Example SSD", 9, Now.AddDays(-1)), Loc.Instance.Localizer.Culture).Text, a.MoreText);
         }
         // Long ago is long ago.
         Assert.True(Of(new() { Now = Now, Facts = facts with { SystemDriveErrors = new("Example SSD", 9, Now.AddDays(-80)) } }).GoOnFine);

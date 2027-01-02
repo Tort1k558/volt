@@ -41,6 +41,8 @@ internal static class CrashExamples
         yield return ("blue-weak-admin", Blue(C(0.1, 0xC5)) with { NeedsAdmin = true, Facts = new() });
         yield return ("blue-unknown", Blue(C(0.1, 0x1234)));
         yield return ("blue-unknown-admin", Blue(C(0.1, 0x1234)) with { NeedsAdmin = true, Facts = new() });
+        yield return ("blue-unknown-older", Blue(C(0.1, 0x1234), C(20, 0x116, "nvlddmkm.sys"), C(21, 0x116, "nvlddmkm.sys")));
+        yield return ("blue-driver-borrowed", Blue(C(0.1, 0x133), C(100, 0xD1, "rtwlane.sys")));
         yield return ("blue-manual", Blue(C(0.1, 0xE2)));
         yield return ("blue-series", Blue(C(0.1, 0x116, "nvlddmkm.sys"), C(0.12, 0x116, "nvlddmkm.sys"), C(0.14, 0x116, "nvlddmkm.sys")) with { Series = [new(now.AddDays(-0.14), now.AddDays(-0.1), 3)] });
         yield return ("blue-everything", Blue(C(0.1, 0xD1, "rtwlane.sys"), C(3, 0x116, "nvlddmkm.sys"), C(8, 0x19), W(15, "pcie"), C(40, 0x116, "nvlddmkm.sys")) with { Stops = [S(5, "power"), S(9, "power")], Apps = [A("gpu", count: 7)], Planned = new(now.AddDays(-3), "MoUsoCoreWorker.exe", true) });
@@ -77,6 +79,7 @@ internal static class CrashExamples
 
         // ---- nothing, or nothing known
         yield return ("none", new() { Now = now });
+        yield return ("drive-errors", new() { Now = now, Facts = new() { SystemDriveErrors = new DiskFault("Example SSD", 9, now.AddDays(-1)) } });
         yield return ("none-older", Blue(C(80, 0x116, "nvlddmkm.sys"), C(90, 0x116, "nvlddmkm.sys")));
         yield return ("none-shortlog", new() { Now = now, LogBegins = now.AddDays(-6) });
         yield return ("planned-update", new() { Now = now, Planned = new(now.AddHours(-3), "MoUsoCoreWorker.exe", true) });
