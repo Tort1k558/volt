@@ -1,0 +1,30 @@
+// Used by slow-test.ps1: a service that takes the whole processor for two minutes. It reports to Windows as a proper one does; while a
+// service only says nothing, Windows lets everybody wait who asks for services or counters, and the trial would measure that.
+using System.Runtime.InteropServices;
+
+Service.Main main = (_, _) =>
+{
+    Service.Handler control = _ => { };
+    IntPtr me = Service.RegisterServiceCtrlHandlerW("volthog", control);
+    var running = new Service.Status { Type = 0x10, State = 4 };
+    Service.SetServiceStatus(me, ref running);
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var all = Enumerable.Range(0, Environment.ProcessorCount).Select(_ => new Thread(() => { while (clock.Elapsed.TotalSeconds < 120) { } })).ToList();
+    all.ForEach(t => t.Start());
+    all.ForEach(t => t.Join());
+    running.State = 1;
+    Service.SetServiceStatus(me, ref running);
+    GC.KeepAlive(control);
+};
+Service.StartServiceCtrlDispatcherW([new() { Name = "volthog", Main = main }, default]);
+
+internal static class Service
+{
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] public delegate void Main(int count, IntPtr args);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] public delegate void Handler(int what);
+    [StructLayout(LayoutKind.Sequential)] public struct Entry { [MarshalAs(UnmanagedType.LPWStr)] public string? Name; public Main? Main; }
+    [StructLayout(LayoutKind.Sequential)] public struct Status { public int Type, State, Accepted, ExitCode, SpecificCode, CheckPoint, WaitHint; }
+    [DllImport("advapi32.dll", SetLastError = true)] public static extern bool StartServiceCtrlDispatcherW([In] Entry[] table);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr RegisterServiceCtrlHandlerW(string name, Handler handler);
+    [DllImport("advapi32.dll")] public static extern bool SetServiceStatus(IntPtr service, ref Status status);
+}
