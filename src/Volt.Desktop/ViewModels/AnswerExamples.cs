@@ -47,11 +47,13 @@ internal static class AnswerExamples
 
         // ---- internet
         NetworkState line = new(true, false, Way(1.2, 0), Way(21, 0), "", double.NaN, 25, 0.2, 0.1, "");
+        // Without a connection nobody answers, and the figures must not say otherwise.
+        NetworkState cut = line with { Connected = false, Router = Silent, Outside = Silent, NameMs = double.NaN };
         (string, Action<TroubleViewModel>) Net(string name, NetworkState s) => ("net-" + name, t => t.ShowNetwork(s));
-        yield return Net("offline", line with { Connected = false });
-        yield return Net("noAddress", line with { Connected = false, NoAddress = true });
-        yield return Net("addressSet", line with { Connected = false, NoAddress = true, ByHand = true });
-        yield return Net("cardOff", line with { Connected = false, CardOff = "Example Gigabit Ethernet Controller" });
+        yield return Net("offline", cut);
+        yield return Net("noAddress", cut with { NoAddress = true });
+        yield return Net("addressSet", cut with { NoAddress = true, ByHand = true });
+        yield return Net("cardOff", cut with { CardOff = "Example Gigabit Ethernet Controller" });
         yield return Net("portal", line with { Portal = true });
         yield return Net("clock", line with { ClockOff = TimeSpan.FromDays(-3652) });
         yield return Net("clock-ahead", line with { ClockOff = TimeSpan.FromDays(31) });
