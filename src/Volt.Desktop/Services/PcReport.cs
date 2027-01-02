@@ -152,8 +152,8 @@ public static class PcReport
         if (journal.Count == 0) changes.Add(Loc.T("nav.optimization"), Loc.T("report.noChanges"));
         foreach (var e in journal)
         {
-            var row = main.Optimization.Rows.FirstOrDefault(r => r.Tweak.Id == e.Id);
-            changes.Add(e.AppliedUtc.ToLocalTime().ToString("g", culture), row?.Title ?? (e.Id == "pagefile" ? Loc.T("opt.tab.pagefile") : e.Id));
+            var row = main.Optimization.Rows.FirstOrDefault(r => r.Tweak.Parts.Any(p => p.Id == e.Id));
+            changes.Add(e.AppliedUtc.ToLocalTime().ToString("g", culture), (row?.Tweak.Parts.Count > 1 ? Loc.T("opt.half." + e.Id) : row?.Title) ?? (e.Id == "pagefile" ? Loc.T("opt.tab.pagefile") : e.Id));
         }
         content.Details.Add(changes);
         // The summary already stands at the top.

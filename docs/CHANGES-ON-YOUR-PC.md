@@ -25,7 +25,7 @@ Measuring, recording and checking change nothing in Windows. Volt writes its own
 
 | What | Does Volt ask? | Can it be taken back? |
 | --- | --- | --- |
-| **Windows settings** (registry, services, power plan, and so on) | Yes, with a list. A restore point can be made first | Yes, one by one or all. Volt notes the old values before it changes anything |
+| **Windows settings** (registry, services, and so on) | Yes, with a list. A restore point can be made first | Yes, one by one or all. Volt notes the old values before it changes anything. A setting that is offered no longer stays in the list until you have undone it |
 | **Startup programs** | No, it is a switch | Yes, the same switch. The Task Manager shows it too |
 | **Page file** | Yes | Yes, "Undo". Takes effect after a restart |
 | **Hibernation** | Yes | Yes. What was saved in the file is gone |

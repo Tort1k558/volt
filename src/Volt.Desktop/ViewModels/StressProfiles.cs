@@ -35,6 +35,7 @@ public sealed class StabilityProfile(string id, string glyph, TimeSpan duration,
         if ((host && cpu == StressStopReason.SensorLost) || (Gpu && gpu == GpuStressStop.SensorLost)) return ("warn", "sensor");
         if (host && cpu == StressStopReason.OutOfMemory) return ("warn", "memory");
         if (host && cpu == StressStopReason.Hung) return ("warn", "hung");
+        if (Gpu && gpu == GpuStressStop.Hung) return ("warn", "hungGpu");
         if ((host && cpu is StressStopReason.Error or StressStopReason.None)
             || (Gpu && gpu is GpuStressStop.Error or GpuStressStop.None or GpuStressStop.Failed)) return ("warn", "partial");
         if ((host && cpu == StressStopReason.User) || (Gpu && gpu == GpuStressStop.User)) return ("info", "stopped");
@@ -82,8 +83,6 @@ public sealed partial class StressViewModel
     private double _lastShare = 1;
     private (long Covered, long Total) _lastMemory;
     private bool _lastTemperatureSeen = true;
-    /// <summary>How much of the memory "no errors" is about.</summary>
-    internal static string MemoryText(long covered, long total) => total <= 0 ? "" : " " + Loc.F("stab.v.ram", ValueFormatter.Bytes(covered, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(total, Loc.Instance.Localizer.Culture));
     private bool _startedOnBattery;
 
     // ---- what was running when the PC went down ----
@@ -209,6 +208,7 @@ public sealed partial class StressViewModel
     {
         var p = SelectedProfile!;
         if (AnyRunning || Main.IsRecording || !Main.SensorsReady) return;
+        if (Volt.Core.Sampling.LostWorkers.Any) { Main.ShowBanner(Loc.T("test.held"), error: true); return; }
         if (p.Gpu && !Gpu.HasAdapter) { Main.ShowBanner(Loc.T("gpustress.noGpu"), error: true); return; }
         if (!Confirm.Ask(Loc.F("stab.confirm", p.Title, p.DurationText, p.Parts), MessageBoxImage.Warning)) return;
         if (AnyRunning || Main.IsRecording) return;
@@ -301,57 +301,28 @@ public sealed partial class StressViewModel
     {
         Unmark();
         var p = _runProfile!;
-        var elapsed = _runClock.Elapsed;
-        long cpuErrors = p.Cpu || p.Memory ? _lastCpuErrors : 0, gpuErrors = p.Gpu ? Gpu.LastErrors : 0;
-        var gpuReason = p.Gpu ? Gpu.LastReason : GpuStressStop.None;
-        string time = ValueFormatter.Duration((long)elapsed.TotalMilliseconds);
-        var result = p.Evaluate(_lastCpuReason, cpuErrors, gpuReason, gpuErrors);
-        if (result.Key == "cpuErrors") result.Key = PartKey(cpuErrors, _lastMemoryErrors);
-        VerdictKind = result.Kind;
-        VerdictTitle = Loc.T("stab.v." + result.Key);
-        VerdictAdvice = Loc.T("stab.v." + result.Key + ".advice" + (result.Key == "ok" ? "." + p.Id : ""));
-        VerdictText = Loc.F("stab.v.summary", p.Title, time, cpuErrors + gpuErrors);
-        if (_lastFailedCores.Count > 0)
+        Show(StabilityVerdict.Of(new(p, _runClock.Elapsed)
         {
-            VerdictTitle = Loc.F(_lastFailedCores.Count == 1 ? "stab.v.core" : "stab.v.cores", string.Join(", ", _lastFailedCores));
-            VerdictAdvice = Loc.T("stab.v.cores.advice");
-        }
-        if (VerdictKind == "ok" && p.OneCore && _lastCores.Checked < _lastCores.All)
-        {
-            VerdictKind = "warn";
-            VerdictTitle = Loc.F("stab.v.someCores", _lastCores.Checked, _lastCores.All);
-            VerdictAdvice = Loc.T("stab.v.someCores.advice");
-        }
-        else if (VerdictKind == "ok" && (p.Cpu || p.Memory) && _lastShare < 0.75) VerdictAdvice = Loc.F("stab.v.busy", Math.Round(_lastShare * 100)) + " " + VerdictAdvice;
-        if (p.Jumps) VerdictText += " " + Loc.F("stab.v.jumps", LoadJumps(elapsed));
-        else if (VerdictKind == "ok" && p.Gpu)
-        {
-            var (seen, all) = Gpu.LastVram;
-            if (seen == 0)
-            {
-                VerdictKind = "warn";
-                VerdictTitle = Loc.T("stab.v.noVram");
-                VerdictAdvice = Loc.T("stab.v.noVram.advice");
-            }
-            else if (all > 0) VerdictText += " " + Loc.F("stab.v.vram", ValueFormatter.Bytes(seen, Loc.Instance.Localizer.Culture), ValueFormatter.Bytes(all, Loc.Instance.Localizer.Culture));
-        }
-        if (VerdictKind == "ok" && (_startedOnBattery || Volt.Windows.Inventory.InventoryService.OnBattery())) VerdictAdvice = Loc.T("stab.v.battery") + " " + VerdictAdvice;
-        if (p.Memory && cpuErrors == 0)
-        {
-            if (VerdictKind == "ok" && _lastMemory.Covered == 0) (VerdictKind, VerdictTitle, VerdictAdvice) = ("warn", Loc.T("stab.v.noRam"), Loc.T("stab.v.memory.advice"));
-            else VerdictText += MemoryText(_lastMemory.Covered, _lastMemory.Total);
-        }
-        if (VerdictKind == "ok" && (p.Cpu || p.Memory) && !_lastTemperatureSeen) VerdictText += " " + Loc.T("stab.v.noTemperature");
-        VerdictAdvice = BiosNote.With(VerdictAdvice);
-        VerdictOk = VerdictKind == "ok";
-        Raise(nameof(VerdictGlyph));
-        Raise(nameof(VerdictBrush));
-        Raise(nameof(VerdictBackground));
-        _hasVerdict = true;
-
+            Cpu = _lastCpuReason, CpuErrors = p.Cpu || p.Memory ? _lastCpuErrors : 0, MemoryErrors = _lastMemoryErrors, FailedCores = _lastFailedCores, Cores = _lastCores, Share = _lastShare, Memory = _lastMemory, CpuTemperature = _lastTemperatureSeen,
+            Gpu = p.Gpu ? Gpu.LastReason : GpuStressStop.None, GpuErrors = p.Gpu ? Gpu.LastErrors : 0, Vram = Gpu.LastVram, GpuTemperature = Gpu.LastTemperatureSeen,
+            Battery = _startedOnBattery || Volt.Windows.Inventory.InventoryService.OnBattery(),
+        }));
     }
 
-    private static string LoadJumps(TimeSpan time) => Volt.Core.Sampling.LoadRhythm.JumpsIn(time).ToString("N0", Loc.Instance.Localizer.Culture);
+    private void Show(StabilityVerdict v)
+    {
+        (VerdictKind, VerdictTitle, VerdictText, VerdictAdvice, VerdictOk) = (v.Kind, v.Title, v.Text, v.Advice, v.Kind == "ok");
+        foreach (string n in new[] { nameof(VerdictGlyph), nameof(VerdictBrush), nameof(VerdictBackground) }) Raise(n);
+        _hasVerdict = true;
+    }
+
+    /// <summary>A made-up end of a check, for design checks.</summary>
+    internal void ShowExample(StabilityEnd end)
+    {
+        _runProfile = end.Profile;
+        Show(StabilityVerdict.Of(end));
+        RaisePhase();
+    }
 
     private void RefreshProfiles()
     {

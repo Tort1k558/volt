@@ -92,6 +92,6 @@ public static class HealthOrder
     /// <summary>The checks a finding says were left out, as in "health.check.&lt;name&gt;"; empty for all others.</summary>
     public static string[] UncheckedOf(HealthItem i) => i.Level != HealthLevel.NotChecked ? []
         : i.Args.Length > 0 && HealthCheck.NamesIn(i.Args[0]) is { Length: > 0 } names ? names
-        : i.Key == "ram.channels" ? ["channels"]
+        : i.Key == "ram.channels" ? ["channels"] : i.Key == "disk.logged.unknown" ? ["disklog"]
         : i.Key.Split('.')[0] switch { "temp" => ["cpuheat"], "disk" => ["drives"], "ram" => ["memory"], var other => [other] };
 }

@@ -52,6 +52,7 @@ internal static class CrashExamples
         yield return ("done-waiting", card with { Marks = Done(("gpu.reset", 0.5)) });
         yield return ("done-failed", card with { Marks = Done(("gpu.reset", 3)) });
         yield return ("done-helped", Blue(C(20, 0x116, "nvlddmkm.sys"), C(22, 0x116, "nvlddmkm.sys"), C(24, 0x116, "nvlddmkm.sys")) with { Marks = Done(("gpu.reset", 19)) });
+        yield return ("done-everyday", card with { Marks = Done(("gpu.reset", 0.5)), RanSince = _ => null });
         yield return ("done-all", card with { Marks = Done(("gpu.reset", 8), ("gpu.driver", 6), ("gpu.test", 2)) });
 
         // ---- without a blue screen

@@ -99,7 +99,7 @@ public sealed class MemoryViewModel : PageViewModel
     public string AnswerKind => _last?.Run is not { } r ? "ok" : r.errors > 0 ? "bad" : r.interrupted || r.Unfinished.Length > 0 ? "warn" : "ok";
     public string AnswerBadge => _last is not { } l ? "" : Loc.T(l.Run.errors > 0 ? "mem.badge.bad" : l.Run.Unfinished.Length > 0 ? "mem.badge.unfinished" : l.Run.interrupted ? "mem.badge.cut" : "mem.badge.ok");
     public string AnswerTitle => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.F("mem.answer.bad", l.Run.errors.ToString("N0", Culture)) : l.Run.Unfinished.Length > 0 ? Loc.T("mem.answer.unfinished." + l.Run.Unfinished) : l.Run.interrupted ? Loc.F("mem.answer.cut", l.Run.pass, l.Run.passes) : Loc.T(Partly(l.Run.memory, l.Run.total) ? "mem.answer.ok.part" : "mem.answer.ok");
-    public string AnswerText => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.Unfinished.Length > 0 ? Loc.T("mem.answer.unfinished.text") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short");
+    public string AnswerText => _last is not { } l ? "" : l.Run.errors > 0 ? Loc.T("mem.answer.bad.text") + (l.Run.interrupted ? " " + Loc.T("mem.answer.bad.cut") : "") : l.Run.Unfinished.Length > 0 ? Loc.T(l.Run.Unfinished == "hung" ? "mem.answer.unfinished.hung.text" : "mem.answer.unfinished.text") : l.Run.interrupted ? Loc.T("mem.answer.cut.text") + BiosNote.Text : l.Run.minutes >= 25 ? Loc.T("mem.answer.ok.long") : Loc.T("mem.answer.ok.short");
     /// <summary>When and how much, in small letters: nobody has to read it to know what to do.</summary>
     public string AnswerDetail => _last is not { } l ? "" : Loc.F("mem.when", l.At.ToLocalTime().ToString("g", Culture), ValueFormatter.Bytes(l.Run.bytesTested, Culture))
         + (l.Run.errors > 0 ? "" : Covered(l.Run.memory, l.Run.total))
@@ -149,7 +149,7 @@ public sealed class MemoryViewModel : PageViewModel
     private void RaiseAnswer() { foreach (string p in new[] { nameof(MemIdle), nameof(HasAnswer), nameof(AnswerKind), nameof(AnswerBadge), nameof(AnswerTitle), nameof(AnswerText), nameof(AnswerDetail), nameof(Steps), nameof(HasErrors), nameof(Conclusion), nameof(Trials), nameof(HasTrials) }) Raise(p); }
 
     /// <summary>A made-up test that was stopped, for design checks.</summary>
-    public void ShowStopped() { _last = (DateTime.UtcNow, new(0, 61L << 30, 4) { Unfinished = "user" }); _trials = []; RaiseAnswer(); }
+    public void ShowStopped(bool hung = false) { _last = (DateTime.UtcNow, new(0, 61L << 30, 4) { Unfinished = hung ? "hung" : "user" }); _trials = []; RaiseAnswer(); }
     /// <summary>A made-up failure for design checks.</summary>
     public void ShowInterrupted() { _last = (DateTime.UtcNow, new(0, 61L << 30, 24, interrupted: true, pass: 3, passes: 10)); _trials = [new(DateTime.UtcNow.AddHours(-3), 14, 32, 3600, ["DIMM_A2", "DIMM_B2"], 32L << 30), new(DateTime.UtcNow, 0, 9, 0, [], 0, Cut: true)]; RaiseAnswer(); }
     /// <param name="cured">The same modules, slower and without errors.</param>
@@ -173,7 +173,7 @@ public sealed class MemoryViewModel : PageViewModel
     {
         _loaded = true;
         LoadLast();
-        var modules = _installed = await Task.Run(MemoryModules.Read);
+        var modules = _installed = await Task.Run(() => { _ = Volt.Windows.Inventory.ExtendedInventory.IsLaptop(); return MemoryModules.Read(); }); // asks Windows the first time
         ShowModules(modules);
         RaiseAnswer();
     }
@@ -181,7 +181,7 @@ public sealed class MemoryViewModel : PageViewModel
     private void ShowModules(IReadOnlyList<MemoryModule> modules)
     {
         Modules.Clear();
-        bool laptop = Volt.Windows.Inventory.ExtendedInventory.HasBattery();
+        bool laptop = Volt.Windows.Inventory.ExtendedInventory.IsLaptop();
         foreach (var m in modules)
         {
             bool limited = m.BelowRating && (laptop || MemoryModules.Plain(m.PartNumber)); // the same rule as in "All checks"
@@ -254,6 +254,7 @@ public sealed class MemoryViewModel : PageViewModel
 
     private void StartMemTest()
     {
+        if (Volt.Core.Sampling.LostWorkers.Any) { MemStatus = Loc.T("test.held"); return; }
         if (!Confirm.Ask(Loc.T("oc.mem.confirm"))) return;
         MemErrors.Clear();
         _unfinished = null;
@@ -307,7 +308,7 @@ public sealed class MemoryViewModel : PageViewModel
         MemProgress = 0;
         RunDetail = "";
         // The card says it, also that there is no result: an older one would look like that of this test.
-        if (s.Errors == 0 && reason != "done") _unfinished = (_memStartedUtc, new(0, s.TestedBytes, s.Elapsed.TotalMinutes) { Unfinished = reason == "user" ? "user" : "failed" });
+        if (s.Errors == 0 && reason != "done") _unfinished = (_memStartedUtc, new(0, s.TestedBytes, s.Elapsed.TotalMinutes) { Unfinished = reason is "user" or "hung" ? reason : "failed" });
         MemStatus = "";
         LoadLast();
         Raise(nameof(MemProgress));
