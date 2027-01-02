@@ -231,7 +231,7 @@ public static partial class HealthCheck
         var verdict = DiskVerdict.Of(d);
         string key = verdict.Level switch
         {
-            HealthLevel.Problem => "disk.failing", HealthLevel.Warning => WordFor(verdict), HealthLevel.Ok => d.CountersRead && d.ToldAt is null ? "disk.good" : "disk.noCounters", _ => "disk.unknown",
+            HealthLevel.Problem => "disk.failing", HealthLevel.Warning => WordFor(verdict), HealthLevel.Ok => d.CountersRead && d.ToldAt is null ? "disk.good" : "disk.noCounters", _ => verdict.Unsure ? "disk.unsure" : "disk.unknown",
         };
         return new("storage", key, key == "disk.noCounters" ? HealthLevel.NotChecked : verdict.Settled ? HealthLevel.Info : verdict.Level, d.Model) { Reasons = verdict.Reasons, Subject = $"disk:{d.DiskNumber}" };
     }
@@ -402,12 +402,13 @@ public static partial class HealthCheck
             var verdict = DiskVerdict.Of(d);
             if (verdict.Level == HealthLevel.Ok) fine += d.ToldAt is null ? 1 : 0;
             else if (verdict.Level != HealthLevel.NotChecked) items.Add(new("storage", verdict.Level == HealthLevel.Problem ? "disk.failing" : WordFor(verdict), verdict.Settled ? HealthLevel.Info : verdict.Level, NameOf(d, disks)) { Reasons = verdict.Reasons, Subject = SubjectOf(d.DiskNumber) });
+            else if (verdict.Unsure) items.Add(new("storage", "disk.unsure", HealthLevel.NotChecked, NameOf(d, disks)) { Reasons = verdict.Reasons, Subject = SubjectOf(d.DiskNumber) });
             // It has told its counters before. An error while reading them is no "nothing found".
             if (d.ToldAt is { } at) items.Add(new("storage", "disk.silent", HealthLevel.NotChecked, NameOf(d, disks), ArgText.Moment(at)));
         }
         // What could not be judged is named; leaving it out would look like "fine".
         if (disks.Count == 0) items.Add(new("storage", "disk.none", HealthLevel.NotChecked));
-        var unknown = disks.Where(d => DiskVerdict.Of(d).Level == HealthLevel.NotChecked).ToList();
+        var unknown = disks.Where(d => DiskVerdict.Of(d) is { Level: HealthLevel.NotChecked, Unsure: false }).ToList();
         if (unknown.Count > 0) items.Add(new("storage", "disk.unknown", HealthLevel.NotChecked, string.Join(", ", unknown.Select(d => string.IsNullOrWhiteSpace(d.Model) ? NameOf(d, disks) : d.Model))));
         var mute = disks.Except(unknown).Where(d => !d.CountersRead).ToList();
         if (mute.Count > 0) items.Add(new("storage", "disk.noCounters", HealthLevel.NotChecked, string.Join(", ", mute.Select(d => string.IsNullOrWhiteSpace(d.Model) ? NameOf(d, disks) : d.Model))));
