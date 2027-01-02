@@ -4154,5 +4154,9 @@
   "opt.state.off": "Not in effect",
   "system.battery.wearOnly": "{0} % wear",
   "system.battery.noWear": "{0} mWh; the battery does not tell its wear",
-  "system.battery.wearUnknown": "the battery does not tell it"
+  "system.battery.wearUnknown": "the battery does not tell it",
+  "bench.again": "Some parts were slower than usual. Measuring them once more to be sure…",
+  "bench.verdict.twice": "What was slower was measured twice; the better result counts.",
+  "community.battery": "Your result was measured on battery. Plugged in, this PC is faster: measure again before you compare.",
+  "community.hindered": "Other programs or heat held your result back: measure again before you compare."
 }

@@ -50,7 +50,7 @@ public sealed class BenchmarkViewModel : PageViewModel
     {
         null => "",
         { Runs: 0 } => Loc.T("bench.verdict.first.text"),
-        { } v => Loc.F(v.Runs < 3 ? "bench.verdict.few" : "bench.verdict.text", v.Runs),
+        { } v => Loc.F(v.Runs < 3 ? "bench.verdict.few" : "bench.verdict.text", v.Runs) + (_report?.Repeated == true ? " " + Loc.T("bench.verdict.twice") : ""),
     };
     public string VerdictGlyph => _verdict?.Key switch { "slower" => "\uE74B", "faster" => "\uE74A", "mixed" => "\uE8CB", "same" => "\uE73E", _ => "\uE946" };
     public string VerdictBrush => _verdict?.Key switch { "slower" => "WarningBrush", "faster" or "same" => "OkBrush", _ => "Line0Brush" };
@@ -265,11 +265,21 @@ public sealed class BenchmarkViewModel : PageViewModel
             using var ended = new CancellationTokenSource();
             var heat = WatchHeatAsync(seen, ended.Token);
             BenchReport report;
-            try { report = await Task.Run(() => BenchRunner.Run(tests, context, progress)); }
+            try
+            {
+                report = await Task.Run(() => BenchRunner.Run(tests, context, progress));
+                report.Circumstances = seen;
+                // Compared only with what it may be compared with, and for that the PC has to be known.
+                report.Snapshot = await Task.Run(Services.SnapshotNow);
+                if (BenchCompare.Doubtful(report, _earlier) is { Count: > 0 } slower)
+                {
+                    Progress = Loc.T("bench.again");
+                    var again = await Task.Run(() => BenchRunner.Run(tests.Where(t => slower.Contains(t.Category)).ToList(), context, progress));
+                    if (!again.Cancelled) BenchCompare.TakeBetter(report, again);
+                }
+            }
             finally { ended.Cancel(); await heat; }
-            report.Circumstances = seen;
             report.AppVersion = AppServices.AppVersion;
-            report.Snapshot = await Task.Run(Services.SnapshotNow);
             Show(report);
             if (report.Results.Count > 0)
             {

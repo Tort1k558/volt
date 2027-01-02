@@ -100,6 +100,8 @@ public sealed class BenchReport
     public ConfigSnapshot? Snapshot { get; set; }
     /// <summary>Null in runs of versions that did not look yet.</summary>
     public BenchCircumstances? Circumstances { get; set; }
+    /// <summary>Parts were slower than usual and measured once more, see <see cref="BenchCompare.TakeBetter"/>.</summary>
+    public bool Repeated { get; set; }
 }
 
 public readonly record struct BenchProgress(int Index, int Count, string TestId, int Run, int Runs);

@@ -121,4 +121,38 @@ public class BenchCompareTests
         Assert.DoesNotContain("Secret", BenchmarkViewModel.ForExport(r));
         Assert.Equal("Secret.exe", r.Circumstances!.BackgroundProgram);
     }
+
+    [Fact]
+    public void A_short_disturbance_is_not_called_slower_and_a_real_one_is()
+    {
+        var run = Run(9, cpu: 0.8);
+        Assert.Equal([BenchCategory.Cpu], BenchCompare.Doubtful(run, Calm));
+        BenchCompare.TakeBetter(run, Run(9, cpu: 1.0, memory: 0.5));
+        Assert.Equal("same", BenchCompare.Of(run, Calm).Key); // the memory was fine the first time, and that stays
+        Assert.True(run.Repeated);
+
+        var slow = Run(9, cpu: 0.8);
+        BenchCompare.TakeBetter(slow, Run(9, cpu: 0.81));
+        var v = BenchCompare.Of(slow, Calm);
+        Assert.Equal("slower", v.Key);
+        Assert.Equal(-0.19, Of(v, BenchCategory.Cpu).Change, 0.01);
+    }
+
+    [Fact]
+    public void Nothing_is_measured_twice_without_need()
+    {
+        Assert.Empty(BenchCompare.Doubtful(Run(9), Calm));
+        Assert.Empty(BenchCompare.Doubtful(Run(9, cpu: 1.3), Calm));
+        Assert.Empty(BenchCompare.Doubtful(Run(0, cpu: 0.5), [])); // the first one
+        Assert.Empty(BenchCompare.Doubtful(Run(9, cpu: 0.5, with: r => r.Cancelled = true), Calm));
+    }
+
+    [Fact]
+    public void A_result_that_was_held_back_is_not_compared_with_others_without_a_word()
+    {
+        Assert.Equal("", CommunityPanel.Hindered(Run(0)));
+        Assert.Equal(Loc.T("community.battery"), CommunityPanel.Hindered(Run(0, with: r => r.Snapshot!.Conditions.OnAcPower = false)));
+        Assert.Equal(Loc.T("community.hindered"), CommunityPanel.Hindered(Run(0, with: r => r.Circumstances!.BackgroundCpu = 30)));
+        Assert.Equal(Loc.T("community.hindered"), CommunityPanel.Hindered(Run(0, with: r => r.Circumstances!.CpuMax = 89)));
+    }
 }

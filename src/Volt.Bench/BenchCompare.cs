@@ -105,6 +105,26 @@ public static class BenchCompare
         return new(key, earlier.Count, deltas, reasons);
     }
 
+    /// <summary>
+    /// The parts that look slower than usual. Something that ran for half a minute is enough for that: of 27 runs on servers where nothing had
+    /// changed five were called slower (docs/BENCHMARKS.md). So they are measured again before Volt says it.
+    /// </summary>
+    public static IReadOnlyList<BenchCategory> Doubtful(BenchReport now, IEnumerable<BenchReport> all) =>
+        now.Cancelled ? [] : [.. Of(now, all).Deltas.Where(d => d.Verdict == BenchChange.Slower).Select(d => d.Category)];
+
+    /// <summary>Of every test measured twice the faster result stays: a disturbance only makes slower, and what is really slower is so twice.</summary>
+    public static void TakeBetter(BenchReport report, BenchReport again)
+    {
+        foreach (var second in again.Results.Where(r => r.Ok && r.Median > 0))
+        {
+            int at = report.Results.FindIndex(r => r.Id == second.Id);
+            if (at >= 0 && (!report.Results[at].Ok || Speed(second) > Speed(report.Results[at]))) report.Results[at] = second;
+        }
+        report.DurationSeconds += again.DurationSeconds;
+        report.Scores = BenchScore.Compute(report.Results);
+        report.Repeated = true;
+    }
+
     private static string N(double v) => v.ToString("0", CultureInfo.InvariantCulture);
 
     /// <summary>What slows this very run down, whatever was before.</summary>

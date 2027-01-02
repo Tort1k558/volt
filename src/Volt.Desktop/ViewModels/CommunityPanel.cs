@@ -89,7 +89,7 @@ public sealed class CommunityPanel : ObservableObject
                     Overall = S(Get("overall")), CpuScore = S(Get("cpu")), MemoryScore = S(Get("memory")), GpuScore = S(Get("gpu")), IsMine = isMine,
                 });
             }
-            Status = Loc.F("community.loaded", list.Count, BenchRunner.MethodVersion) + (mine is null ? " " + Loc.T("community.runFirst") : "");
+            Status = Loc.F("community.loaded", list.Count, BenchRunner.MethodVersion) + (mine is null ? " " + Loc.T("community.runFirst") : Hindered(_owner.Report) is { Length: > 0 } why ? " " + why : "");
         }
         catch (Exception ex)
         {
@@ -102,12 +102,17 @@ public sealed class CommunityPanel : ObservableObject
         }
     }
 
+    /// <summary>The others were asked to measure a calm PC on mains power. A result that was held back does not show what this PC can do.</summary>
+    internal static string Hindered(BenchReport? r) => r?.Snapshot?.Conditions.OnAcPower == false ? Loc.T("community.battery")
+        : r?.Circumstances is { } c && (c.BackgroundCpu >= 10 || c.CpuMax >= c.CpuLimit - 2) ? Loc.T("community.hindered") : "";
+
     private void Share()
     {
         var mine = Mine();
         if (mine is null) return;
         string json = JsonSerializer.Serialize(mine, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        if (MessageBox.Show(Loc.F("community.shareConfirm", json), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+        string held = Hindered(_owner.Report);
+        if (MessageBox.Show((held.Length > 0 ? held + "\n\n" : "") + Loc.F("community.shareConfirm", json), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
         try { Clipboard.SetText(json); } catch (Exception) { /* clipboard busy */ }
         string title = Uri.EscapeDataString($"Benchmark result: {mine.Cpu} / {mine.Gpu}");
         string body = Uri.EscapeDataString("Result from Volt (method v" + mine.Method + "):\n\n```json\n" + json + "\n```\n");

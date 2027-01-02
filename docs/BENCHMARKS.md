@@ -41,6 +41,10 @@ category is the geometric mean over its tests. It counts only when it is larger 
 runs), the farthest any of the earlier runs was from their median, and half of the average spread inside this run. The reasons listed
 are circumstances measured with the run and differences to the last fair one; that they are the cause is likely, not proven.
 
+What looks slower is measured once more in the same run, and of every test the faster result stays: a disturbance can only make a test
+slower. Without that, 5 of 27 runs on three servers of GitHub were called slower although nothing had changed (`tools/dev/pc/bench.cs.txt`).
+On a calm one the overall score of seven runs in a row stayed within 1 %, in a disturbed one single categories were up to 20 % off.
+
 ## Volt Score (formula v1)
 
 ```
