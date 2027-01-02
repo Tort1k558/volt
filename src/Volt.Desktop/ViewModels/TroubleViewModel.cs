@@ -114,6 +114,8 @@ public sealed class TroubleViewModel : ObservableObject
     private async Task ChooseAsync(string key)
     {
         Forget();
+        // What was cancelled ends here: whoever comes back from the other page would find a bar that never gets done.
+        if (Answer.Measuring) Show(Answer.None);
         switch (key)
         {
             case "crash": _main.Navigate(_main.Crashes); return;
@@ -482,9 +484,14 @@ public sealed class TroubleViewModel : ObservableObject
     {
         if (cause.Key.Length == 0) { ShowHeat(h); return; }
         var c = Loc.Instance.Localizer.Culture;
-        string who = cause.Program is { } p ? NameOf(p) : cause.Card?.Name ?? cause.Fan;
+        // The desktop itself may be the greatest user of a weak card. It cannot be closed, but what makes it draw can.
+        string? part = cause.Card is { } user ? FreezeReport.PartOfWindows(user.Name + ".exe") ?? FreezeReport.PartOfWindows(user.Name) : null;
+        string who = cause.Program is { } p ? NameOf(p) : part is not null ? FreezeReport.Friendly(cause.Card!.Name + ".exe") : cause.Card?.Name ?? cause.Fan;
         var a = Told("trouble.heat.by." + cause.Key, who);
         if (cause.Key is "program" or "core") a = Program(a, cause.Program, about);
+        if (part is not null) a = a with { Step = Loc.T("frz.advice.part." + part), Caution = Loc.T("trouble.windows.keep") };
+        // Who makes the heat is one thing, that it does not get away another.
+        if (h.Verdict is "hot" or "limit" && cause.Key != "fan") a = a with { More = [.. a.More, Loc.T("trouble.heat.by.toohot") + " " + Loc.T($"trouble.heat.{h.Verdict}.step")], Also = 1 };
         AnswerFigure[] own = cause.Key switch
         {
             "program" or "core" => [new(cause.Program!.Cpu.ToString(cause.Key == "core" ? "0.#" : "0", c) + "\u00A0%", who, true)],
@@ -498,9 +505,10 @@ public sealed class TroubleViewModel : ObservableObject
             "plan" => [Open("trouble.slow.plan.action", "powercfg.cpl", true), HeatAgain(false)],
             "program" or "core" when cause.Program!.Name == "System" => [Go("nav.dpc", m => m.DriverDelay, main: true), HeatAgain(false)],
             "program" or "core" when OfWindows(cause.Program) => [HeatAgain(true)],
+            "card" when part is not null => [HeatAgain(true)],
             _ => [TaskManager, HeatAgain(false)],
         };
-        Show(a with { Figures = [.. own, .. h.Verdict == "none" ? [] : Temperatures(h)], FiguresFrom = h.Verdict == "none" ? "" : own.Length == 0 ? From(h) : h.Minutes >= 1 ? Loc.F("trouble.fig.mixed", Math.Round(h.Minutes)) : Loc.T("trouble.fig.now"), Actions = actions });
+        Show(a with { Figures = [.. own, .. Temperatures(h)], FiguresFrom = own.Length == 0 ? From(h) : h.Minutes >= 1 ? Loc.F("trouble.fig.mixed", Math.Round(h.Minutes)) : Loc.T("trouble.fig.now"), Actions = actions });
     }
 
     internal async Task<HeatReport> MeasureHeatAsync()

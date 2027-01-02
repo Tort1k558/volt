@@ -79,6 +79,8 @@ internal static class AnswerExamples
         yield return Net("far", line with { Outside = Way(620, 0) });
         yield return Net("fine", line);
         yield return Net("fine-notes", line with { Hosts = ["www.example.com", "store.example.net", "a.example", "b.example"], Blocked = ["example-launcher"] });
+        yield return Net("tunnelBlocks", new(true, false, NetworkPath.Of([], 5), NetworkPath.Of([], 5), "WireGuard", double.NaN, double.NaN, 0, 0, ""));
+        yield return Net("namesOnly", new(true, false, NetworkPath.Of(Enumerable.Repeat(1d, 80), 80), NetworkPath.Of([], 5), "", double.NaN, 30, 0, 0, "") { Page = false });
         yield return ("net-measuring", t => t.ShowMeasuring());
 
         // ---- heat
@@ -104,6 +106,7 @@ internal static class AnswerExamples
         yield return Heat("partly-cpu", warm with { Cpu = double.NaN, GpuLoad = 97, CpuLimit = double.NaN });
         yield return Heat("partly-gpu", warm with { Cpu = 70, Gpu = double.NaN, CpuLoad = 90 });
         yield return Heat("none", new(double.NaN, double.NaN, 20, 10, 0));
+        yield return Who("card-windows", new HeatReport(60, 70, 10, 40, 30), new HeatCause("card", Card: new GpuUser("dwm", 38, 400)));
         yield return ("heat-looking", t => t.ShowHeatLooking());
 
         // ---- sound and microphone

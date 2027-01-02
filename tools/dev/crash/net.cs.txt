@@ -1,0 +1,10 @@
+// .NET programs that end with an error. Built and run by crash-truth.ps1.
+static int Deeper(int x) => x < 0 ? x : Deeper(x + 1) + Deeper(x + 2);
+switch (args.Length > 0 ? args[0] : "")
+{
+    case "error": throw new InvalidOperationException("made by the trial");
+    case "file": System.Reflection.Assembly.LoadFrom("no-such-part.dll"); break;
+    case "stack": Console.WriteLine(Deeper(1)); break;
+    case "memory": { var all = new List<byte[]>(); AppContext.SetData("x", all); while (true) { var b = new byte[200 << 20]; all.Add(b); } }
+    case "failfast": Environment.FailFast("made by the trial"); break;
+}

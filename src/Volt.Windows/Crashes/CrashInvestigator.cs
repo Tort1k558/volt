@@ -39,6 +39,8 @@ public sealed record CrashSuspect(string Id, int Score, IReadOnlyList<CrashEvide
 {
     /// <summary>What a change has to stop; null = the blue screens.</summary>
     public IReadOnlyList<DateTime>? TimesUtc { get; init; }
+    /// <summary>One crash whose code names nobody: a place to begin, and no accusation.</summary>
+    public bool Weak { get; init; }
 }
 
 /// <param name="Kind">"waiting", "helped" or "failed".</param>
@@ -53,9 +55,15 @@ public static class CrashInvestigator
 {
     /// <summary>Memory contents or kernel structures were found damaged.</summary>
     private static readonly HashSet<uint> Corruption = [0x19, 0x1A, 0x4E, 0x50, 0xC5, 0x109, 0x12B, 0x139, 0x13A, 0x1C7];
+    /// <summary>Windows found its own lists and blocks overwritten. Microsoft names drivers as the usual cause, faulty memory comes second.</summary>
+    private static readonly HashSet<uint> Overwritten = [0x19, 0xC5, 0x139, 0x13A];
+    /// <summary>The entry of a page table with exactly one wrong bit: a program or driver writes whole numbers, a faulty module loses bits.</summary>
+    private static bool OneBit(CrashInfo c) => c.BugCheck == 0x1A && (c.Parameters is [0x41792, _, var low, var high, ..] && System.Numerics.BitOperations.PopCount(low) + System.Numerics.BitOperations.PopCount(high) == 1
+        // Microsoft: "probably a hardware error, especially if parameters 3 and 4 differ by only one bit".
+        || c.Parameters is [0x403, _, var one, var other, ..] && System.Numerics.BitOperations.PopCount(one ^ other) == 1);
     private static readonly HashSet<uint> DriverFaults = [0x01, 0x0A, 0x18, 0x1E, 0x44, 0xBE, 0xC1, 0xCE, 0xDE, 0xFC, 0x3B, 0x3D, 0x7E, 0x7F, 0xC2, 0xC4, 0xC9, 0xD1, 0x10D, 0x133, 0x1A8];
     /// <summary>The hardware itself reported the error, or a processor stopped; what ran at that moment is a bystander.</summary>
-    private static readonly HashSet<uint> Hardware = [0x124, 0x101, 0x9C];
+    private static readonly HashSet<uint> Hardware = [0x124, 0x101, 0x9C, 0x80];
     private static readonly HashSet<uint> GraphicsResets = [0x116, 0x117, 0x119, 0x141, 0xEA, 0x10E, 0x113];
     private static bool GraphicsDriver(string? driver) => driver is not null && Volt.Core.Analysis.DriverDelays.KindOf(driver) == "graphics";
 
@@ -68,9 +76,9 @@ public static class CrashInvestigator
         // "Hardware error" is no name for the processor: the record tells who had reported it.
         int Reported(params string[] kinds) => crashes.Count(c => c.Hardware is { } h && kinds.Contains(h.Kind));
         var suspects = new List<CrashSuspect>();
-        void Add(string id, int score, List<CrashEvidence> evidence, List<CrashStep> steps)
+        void Add(string id, int score, List<CrashEvidence> evidence, List<CrashStep> steps, bool weak = false)
         {
-            if (score > 0) suspects.Add(new(id, score, evidence, steps));
+            if (score > 0) suspects.Add(new(id, score, evidence, steps) { Weak = weak });
         }
 
         // Drivers named by dumps, without bystanders and without graphics drivers, which have their own suspect.
@@ -84,9 +92,12 @@ public static class CrashInvestigator
         {
             var damaged = crashes.Where(c => Corruption.Contains(c.BugCheck) && !CrashAnalyzer.FromMonitorQuery(c)).ToList();
             int hibernation = crashes.Count(HibernationCorruption), store = Count(0x154);
-            int score = damaged.Count * 2 + hibernation * 2 + store + Reported("memory") * 4 + (facts.TestErrors > 0 ? 6 : 0) + (scattered ? namedCrashes * 2 : 0);
+            int oneBit = damaged.Count(OneBit);
+            bool weak = damaged.Count + hibernation + store < 2 && oneBit + Reported("memory") == 0 && facts.TestErrors == 0 && !scattered;
+            int score = damaged.Sum(c => Overwritten.Contains(c.BugCheck) || c.BugCheck == 0x50 ? 1 : 2) + oneBit * 2 + hibernation * 2 + store + Reported("memory") * 4 + (facts.TestErrors > 0 ? 6 : 0) + (scattered ? namedCrashes * 2 : 0);
             var evidence = new List<CrashEvidence>();
             if (damaged.Count > 0) evidence.Add(new("corruption", damaged.Count, string.Join(", ", damaged.Select(c => CrashAnalyzer.Name(c.BugCheck)).Distinct())));
+            if (oneBit > 0) evidence.Add(new("oneBit", oneBit));
             if (Reported("memory") is > 0 and var reported) evidence.Add(new("wheaMemory", reported));
             if (scattered) evidence.Add(new("scattered", named.Count, string.Join(", ", named.Take(4).Select(g => g.Key))));
             if (hibernation > 0) evidence.Add(new("hiberChecksum", hibernation));
@@ -103,16 +114,18 @@ public static class CrashInvestigator
                 steps.Add(new(above.Count > 0 ? "mem.rated" : "mem.defaults", "", true));
                 if (facts.Memory.Count > 1) steps.Add(new("mem.single", "", true));
             }
-            Add("memory", score, evidence, steps);
+            Add("memory", score, evidence, steps, weak);
         }
 
         // Drivers named by minidumps, then faults without a dump.
         {
-            var faults = crashes.Where(c => DriverFaults.Contains(c.BugCheck) && c.ProbableDriver is null).ToList();
+            var faults = crashes.Where(c => (DriverFaults.Contains(c.BugCheck) || c.BugCheck == 0x50) && c.ProbableDriver is null).ToList();
+            var overwritten = crashes.Where(c => Overwritten.Contains(c.BugCheck) && c.ProbableDriver is null && !CrashAnalyzer.FromMonitorQuery(c)).ToList();
             var sameSpot = faults.Select(FaultAddress).Where(a => a != 0).GroupBy(a => a & 0xFFF).Where(g => g.Count() > 1).MaxBy(g => g.Count());
-            int score = namedCrashes * (scattered ? 1 : 4) + faults.Count + (sameSpot is null ? 0 : 2);
+            int score = namedCrashes * (scattered ? 1 : 4) + faults.Count + overwritten.Count * 2 + (sameSpot is null ? 0 : 2);
             var evidence = named.Take(3).Select(g => new CrashEvidence("named", g.Key, g.Count())).ToList();
             if (faults.Count > 0) evidence.Add(new("faults", faults.Count));
+            if (overwritten.Count > 0) evidence.Add(new("overwritten", overwritten.Count));
             if (sameSpot is not null) evidence.Add(new("sameSpot", sameSpot.Count(), $"{sameSpot.Key:X3}"));
             var steps = new List<CrashStep>();
             if (Count(0xC4, 0xC9) is > 0 and var verifier) { evidence.Add(new("verifier", verifier)); steps.Add(new("drv.verifier", "", true)); }
@@ -120,11 +133,14 @@ public static class CrashInvestigator
             {
                 evidence.Add(new("tools", string.Join(", ", facts.ToolDrivers)));
                 score += 2;
-                steps.Add(new("drv.tools", "", true));
             }
+            // A driver with a name of its own is updated before anybody removes tools that no dump has named.
+            bool other = named.Count > 0 && Volt.Core.Analysis.KnownDrivers.Of(named[0].Key)?.Kind != "tool" && ToolName(Path.GetFileNameWithoutExtension(named[0].Key)) is null;
+            if (other) steps.Add(new("drv.update", "nav.drivers", true));
+            if (score > 0 && facts.ToolDrivers.Count > 0) steps.Add(new("drv.tools", "", true));
             if (facts.Dumps == 0 && named.Count == 0) { evidence.Add(new("noDumps")); steps.Add(new("drv.dumps", "", false)); }
-            steps.Add(new("drv.update", "nav.drivers", true));
-            Add("driver", score, evidence, steps);
+            if (!other) steps.Add(new("drv.update", "nav.drivers", true));
+            Add("driver", score, evidence, steps, weak: namedCrashes == 0 && faults.Count + overwritten.Count < 2);
         }
 
         {
@@ -134,7 +150,11 @@ public static class CrashInvestigator
 
         // Storage: data that came back wrong or not at all.
         {
-            int page = Count(0x7A, 0x77), files = Count(0x24, 0x51), start = Count(0x7B), hibernation = crashes.Count(HibernationCorruption), process = Count(0xEF, 0xF4), store = Count(0x154);
+            int page = Count(0x7A, 0x77), files = Count(0x24, 0x51), start = Count(0x7B), hibernation = crashes.Count(HibernationCorruption), ended = Count(0xEF, 0xF4), store = Count(0x154);
+            // That a process of Windows has ended says nothing about the drive, unless something else speaks against it.
+            bool drive = page + files + start + hibernation > 0 || facts.SystemDriveErrors is { Count: >= 2 };
+            int process = drive ? ended : 0;
+            if (!drive) Add("process", ended, [new("process", ended)], [new("disk.health", "nav.disks", false), new("win.repair", "", true), new("drv.update", "nav.drivers", true)]);
             var evidence = new List<CrashEvidence>();
             if (page > 0) evidence.Add(new("inpage", page));
             if (files > 0) evidence.Add(new("files", files));
@@ -154,7 +174,7 @@ public static class CrashInvestigator
                 logged = 2;
             }
             if (hibernation > 0 && facts.HibernationEnabled) steps.Add(new("hiber.off", "nav.space", true));
-            Add("storage", page * 4 + files * 2 + start * 4 + hibernation + store + process + logged, evidence, steps);
+            Add("storage", page * 4 + files * 2 + start * 4 + hibernation + store + process + logged, evidence, steps, weak: page + files + start + logged == 0 && hibernation + store < 2);
         }
 
         {
@@ -179,7 +199,8 @@ public static class CrashInvestigator
         }
         {
             // What nobody has reported by name starts with the processor too, but that is said.
-            int hardware = crashes.Count(c => Hardware.Contains(c.BugCheck) && c.Hardware is null or { Kind: "cpu" }), nameless = Reported(""), inside = Reported("cache", "core"), way = Reported("bus");
+            // An NMI (0x80) may come from any part; Microsoft calls its cause difficult to determine.
+            int hardware = crashes.Count(c => Hardware.Contains(c.BugCheck) && c.BugCheck != 0x80 && c.Hardware is null or { Kind: "cpu" }), nameless = Reported("") + Count(0x80), inside = Reported("cache", "core"), way = Reported("bus");
             var evidence = new List<CrashEvidence>();
             if (inside > 0) evidence.Add(new("cpuInside", inside));
             if (way > 0) evidence.Add(new("cpuBus", way));
@@ -189,7 +210,7 @@ public static class CrashInvestigator
             var steps = new List<CrashStep> { new("cpu.defaults", "", true), new("cpu.test", "nav.stress", false) };
             if (way > 0) steps.Insert(1, new("mem.defaults", "", true));
             if (facts.CpuTestErrors > 0) evidence.Add(new("testErrors", facts.CpuTestErrors));
-            Add("cpu", hardware * 4 + (facts.CpuTestErrors > 0 ? 6 : 0), evidence, steps);
+            Add("cpu", hardware * 4 + (facts.CpuTestErrors > 0 ? 6 : 0), evidence, steps, weak: hardware == nameless && facts.CpuTestErrors == 0);
         }
         {
             int power = Count(0x9F, 0x14F) + crashes.Count(c => c.BugCheck == 0xA0 && !HibernationCorruption(c));
@@ -200,7 +221,8 @@ public static class CrashInvestigator
             Add("usb", usb * 4, [new("usb", usb)], [new("usb.unplug", "", true), new("power.drivers", "nav.drivers", true)]);
             Add("windows", system * 4, [new("windows", system)], [new("win.repair", "", true)]);
         }
-        return suspects.OrderByDescending(s => s.Score).Select(s => s.Id == "gpu" && facts.GraphicsHangs.Count > 0 ? s with { TimesUtc = [.. crashes.Select(c => c.TimeUtc), .. facts.GraphicsHangs] } : s).ToList();
+        // A driver that a dump has named stood behind memory that no crash had accused, because the modules are of two kinds.
+        return suspects.OrderBy(s => s.Weak || s.Id == "process").ThenByDescending(s => s.Score).Select(s => s.Id == "gpu" && facts.GraphicsHangs.Count > 0 ? s with { TimesUtc = [.. crashes.Select(c => c.TimeUtc), .. facts.GraphicsHangs] } : s).ToList();
     }
 
     /// <summary>

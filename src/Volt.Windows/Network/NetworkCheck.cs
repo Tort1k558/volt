@@ -17,6 +17,9 @@ namespace Volt.Windows.Network;
 /// </summary>
 public static class NetworkCheck
 {
+    internal const string TestPage = "http://www.msftconnecttest.com/connecttest.txt";
+    /// <summary>As bytes: a sign-in page in windows-1251 or with a made-up character set cannot be read as text, and that ended the whole measurement.</summary>
+    internal static bool Its(byte[] page) => page.AsSpan().IndexOf("Microsoft Connect Test"u8) >= 0;
     private static readonly IPAddress[] Outside = [IPAddress.Parse("1.1.1.1"), IPAddress.Parse("8.8.8.8"), IPAddress.Parse("77.88.8.8")];
 
     public static async Task<NetworkState> LookAsync(TimeSpan duration, CancellationToken token)
@@ -24,7 +27,7 @@ public static class NetworkCheck
         var none = NetworkPath.Of([], 0);
         var ways = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback).ToList();
         var chosen = DefaultWay() is { } local ? ways.FirstOrDefault(n => n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(local))) : null;
-        var real = chosen is not null && IsHardware(chosen.Id) ? chosen : ways.FirstOrDefault(n => IsHardware(n.Id) && Gateway(n) is not null) ?? chosen;
+        var real = chosen is not null && (IsHardware(chosen.Id) || IsSwitch(chosen.Description)) ? chosen : ways.FirstOrDefault(n => IsHardware(n.Id) && Gateway(n) is not null) ?? chosen;
         if (real is null || Address(real) is not { } own || LocalBlocks.SelfMade(own) && Gateway(real) is null)
         {
             // A card that is connected and still leads nowhere is another matter than a cable that is not plugged in.
@@ -42,7 +45,8 @@ public static class NetworkCheck
         var outside = Outside.Select(a => Series(own, a, duration, token)).ToArray();
         var names = NamesAsync(token);
         var proxy = SystemProxy.DeadAsync(token);
-        var portal = PageAsync("http://www.msftconnecttest.com/connecttest.txt", token);
+        var portal = PageAsync(TestPage, token);
+        var proxied = SystemProxy.WorksAsync(token);
         var hosts = Task.Run(LocalBlocks.Hosts, token);
         var blocked = Task.Run(LocalBlocks.Programs, token);
         bool direct = tunnel.Length == 0; // a tunnel may accept connections by itself
@@ -66,7 +70,7 @@ public static class NetworkCheck
         string nameServer = direct ? NameServers(real.GetIPProperties().DnsAddresses) : "";
         return new(true, real.NetworkInterfaceType == NetworkInterfaceType.Wireless80211, await router, best, tunnel, ms, nameMs,
             (after.BytesReceived - before.BytesReceived) * 8 / seconds / 1e6, (after.BytesSent - before.BytesSent) * 8 / seconds / 1e6, program) { LinkMbit = real.Speed > 0 ? real.Speed / 1e6 : 0, CardMbit = most, LinkFixed = set, DeadProxy = dead, ProxyHere = SystemProxy.IsHere(dead),
-            Portal = (await portal).Portal, Page = (await portal).Arrived, ClockOff = (await portal).ClockOff, ByHand = LocalBlocks.ByHand(real), Hosts = await hosts, Blocked = await Soon(blocked), Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
+            Portal = (await portal).Portal, Page = (await portal).Arrived, ClockOff = (await portal).ClockOff, ByHand = LocalBlocks.ByHand(real), Hosts = await hosts, Blocked = await Soon(blocked), Proxied = await proxied, Reaches = line, NameServer = nameServer, NamesElsewhere = elsewhere, DeadSix = six is not null && line && !await six };
     }
 
     /// <summary>A list of firewall rules can be endless; nobody waits for it.</summary>
@@ -144,8 +148,7 @@ public static class NetworkCheck
             using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(Math.Max(5, patience - 3)) }) { Timeout = TimeSpan.FromSeconds(patience), MaxResponseContentBufferSize = 1 << 20 };
             using var answer = await client.GetAsync(page, token);
             int status = (int)answer.StatusCode;
-            // As bytes: a sign-in page in windows-1251 or with a made-up character set cannot be read as text, and that ended the whole measurement.
-            bool its = status == 200 && (await answer.Content.ReadAsByteArrayAsync(token)).AsSpan().IndexOf("Microsoft Connect Test"u8) >= 0;
+            bool its = status == 200 && Its(await answer.Content.ReadAsByteArrayAsync(token));
             return (status is >= 300 and < 400 or 511 || status == 200 && !its, its && answer.Headers.Date is { } date ? DateTimeOffset.UtcNow - date - (answer.Headers.Age ?? TimeSpan.Zero) : null, true);
         }
         catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return (false, null, false); }
@@ -155,7 +158,7 @@ public static class NetworkCheck
     private static async Task<bool> ElsewhereAsync(CancellationToken token)
     {
         foreach (var server in Outside)
-            try { if (Answered(await Task.Run(() => AskName($"volt-{Environment.TickCount64:x}.example.com", server), token).WaitAsync(TimeSpan.FromSeconds(4), token))) return true; }
+            try { if (Answered(await Task.Run(() => AskName(MadeUp(), server), token).WaitAsync(TimeSpan.FromSeconds(4), token))) return true; }
             catch (TimeoutException) { /* the next one */ }
         return false;
     }
@@ -174,6 +177,13 @@ public static class NetworkCheck
 
     private static IPAddress? Address(NetworkInterface n) => n.GetIPProperties().UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address;
     private static IPAddress? Gateway(NetworkInterface n) => n.GetIPProperties().GatewayAddresses.FirstOrDefault(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any))?.Address;
+
+    /// <summary>With an external switch of Hyper-V, a team of cards or a bridge the real card has no address any more, and Windows goes out through one it has made itself.</summary>
+    internal static bool IsSwitch(string description) => description.StartsWith("Hyper-V Virtual Ethernet Adapter", StringComparison.OrdinalIgnoreCase) || description.StartsWith("Microsoft Network Adapter Multiplexor", StringComparison.OrdinalIgnoreCase)
+        || description.Contains("MAC Bridge", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A name nobody has asked for before. Made of chance: the time the PC has been running would tell something about it.</summary>
+    internal static string MadeUp() => $"volt-{Random.Shared.NextInt64(1L << 48):x12}.example.com";
 
     /// <summary>A real card and not one made by a VPN or a virtual machine.</summary>
     private static bool IsHardware(string id)
@@ -290,7 +300,7 @@ public static class NetworkCheck
         for (int i = 0; i < 3; i++)
         {
             long start = Stopwatch.GetTimestamp();
-            string name = $"volt-{Environment.TickCount64:x}-{i}.example.com";
+            string name = MadeUp();
             try { if (!Answered(await Task.Run(() => AskName(name), token).WaitAsync(TimeSpan.FromSeconds(4), token))) continue; }
             catch (TimeoutException) { continue; }
             double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;

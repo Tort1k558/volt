@@ -273,6 +273,7 @@ public static class CrashAnalyzer
     public static string Name(uint code) => code switch
     {
         0x01 => "APC_INDEX_MISMATCH",
+        0x80 => "NMI_HARDWARE_FAILURE",
         0x0A => "IRQL_NOT_LESS_OR_EQUAL",
         0x18 => "REFERENCE_BY_POINTER",
         0x19 => "BAD_POOL_HEADER",
@@ -354,11 +355,13 @@ public static class CrashAnalyzer
     /// <summary>Localisation key with a short, honest hint for a bug check, or null.</summary>
     public static string? HintKey(uint code) => code switch
     {
-        0x19 or 0x1A or 0x4E or 0x50 or 0xC5 or 0x139 or 0x1C7 => "crash.hint.memory",
-        0x124 or 0x9C => "crash.hint.whea",
+        0x1A or 0x4E or 0x1C7 => "crash.hint.memory",
+        // Microsoft names drivers first for these, for 0xC5 "almost certainly".
+        0x19 or 0x50 or 0xC5 or 0x139 or 0x13A => "crash.hint.overwritten",
+        0x124 or 0x9C or 0x80 => "crash.hint.whea",
         0x116 or 0x117 or 0x119 or 0x141 or 0xEA or 0x10E or 0x113 => "crash.hint.gpu",
         0x9F or 0xA0 or 0x14F => "crash.hint.power",
-        0x13A or 0x109 or 0x12B => "crash.hint.memory",
+        0x109 or 0x12B => "crash.hint.memory",
         0x7A or 0x77 or 0xF4 => "crash.hint.storage",
         0x133 or 0x101 => "crash.hint.dpc",
         0x24 or 0x51 => "crash.hint.files",
@@ -370,7 +373,8 @@ public static class CrashAnalyzer
         0x20001 => "crash.hint.hypervisor",
         0x01 or 0x18 or 0x3D or 0x44 or 0x7F or 0xBE or 0xC1 or 0xC2 or 0xCE or 0xDE or 0xFC or 0x10D or 0x1A8 => "crash.hint.driver",
         0x0A or 0xD1 or 0x3B or 0x7E or 0x1E => "crash.hint.driver",
-        0xEF or 0x154 => "crash.hint.storage",
+        0xEF => "crash.hint.process",
+        0x154 => "crash.hint.store",
         _ => null,
     };
 }
@@ -385,6 +389,12 @@ public sealed record AppCrash(DateTime TimeUtc, string App, string Module, strin
     public string Place { get; init; } = "";
     /// <summary>Somebody's own program under development, by its folder.</summary>
     public bool OwnBuild { get; init; }
+    /// <summary>It did not even start: "missing" (a library), "bits", "refused", "version" or "net"; "" for a crash.</summary>
+    public string Start { get; init; } = "";
+    /// <summary>What was missing: a library, or a version of .NET.</summary>
+    public string Needs { get; init; } = "";
+    /// <summary>Windows had no memory left to promise at that moment.</summary>
+    public bool Short { get; init; }
 }
 
 /// <summary>Program crashes grouped by program and faulting module, with the kind of module.</summary>
@@ -392,15 +402,18 @@ public sealed record AppCrashGroup(string App, string Module, int Count, DateTim
 {
     /// <summary>For the page only: the folder may bear a private name, so reports use <see cref="App"/>.</summary>
     public string Shown => Owner.Length > 0 ? $"{Owner} ({App})" : App;
+    public string Needs { get; init; } = "";
+    public bool NotStarted => ModuleKind.StartsWith("start.", StringComparison.Ordinal);
 }
 
-public static class AppCrashes
+public static partial class AppCrashes
 {
     /// <summary>Program crashes of the last <paramref name="days"/> days (no rights needed).</summary>
     public static List<AppCrash> Read(int days = 30)
     {
         var list = new List<AppCrash>();
         var net = NetErrors(days);
+        var shortages = MemoryShortages.Read(days).Select(s => s.TimeUtc).ToList();
         try
         {
             var query = new System.Diagnostics.Eventing.Reader.EventLogQuery("Application", System.Diagnostics.Eventing.Reader.PathType.LogName,
@@ -417,12 +430,94 @@ public static class AppCrashes
                     var time = e.TimeCreated?.ToUniversalTime() ?? DateTime.MinValue;
                     list.Add(new AppCrash(time, app, module, code, ProgramNames.OwnerOf(path), StrangerIn(path, module, p.Count > 11 ? p[11].Value?.ToString() ?? "" : ""),
                         Code(code) == "E0434352" ? net.Where(n => n.App.Equals(app, StringComparison.OrdinalIgnoreCase) && (n.TimeUtc - time).Duration() < TimeSpan.FromMinutes(1)).Select(n => n.Error).FirstOrDefault() ?? "" : "")
-                        { Place = p[7].Value?.ToString() ?? "", OwnBuild = Built(path) });
+                        { Place = p[7].Value?.ToString() ?? "", OwnBuild = Built(path), Short = shortages.Any(s => (s - time).Duration() < TimeSpan.FromMinutes(3)) });
                 }
             }
         }
         catch (Exception ex) when (ex is System.Diagnostics.Eventing.Reader.EventLogException or UnauthorizedAccessException) { }
         return list;
+    }
+
+    /// <summary>
+    /// Programs that did not even start because something they need is not there. Windows shows a window and notes its words in the log of
+    /// the system (event 26), where nobody looks for programs; .NET has an event of its own (no rights needed).
+    /// </summary>
+    public static List<AppCrash> Starts(int days = 30)
+    {
+        var list = new List<AppCrash>();
+        string recent = $"TimeCreated[timediff(@SystemTime) <= {days * 86_400_000L}]";
+        void From(string log, string query, Func<string, string, DateTime, AppCrash?> parse)
+        {
+            try
+            {
+                using var reader = new EventLogReader(new EventLogQuery(log, PathType.LogName, query));
+                while (reader.ReadEvent() is { } e)
+                    using (e)
+                        if (e.TimeCreated is { } time && e.Properties.Count > 0 && parse(e.Properties[0].Value?.ToString() ?? "", e.Properties.Count > 1 ? e.Properties[1].Value?.ToString() ?? "" : "", time.ToUniversalTime()) is { } c) list.Add(c);
+            }
+            catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException) { /* nothing is claimed then */ }
+        }
+        From("System", $"*[System[Provider[@Name='Application Popup'] and EventID=26 and {recent}]]", NotStarted);
+        From("Application", $"*[System[Provider[@Name='.NET Runtime'] and EventID=1023 and {recent}]]", (text, _, time) => NoRuntime(text, time));
+        return Attempts(list);
+    }
+
+    /// <summary>One start with three missing libraries shows three windows, one after the other. That is one failure and not three.</summary>
+    internal static List<AppCrash> Attempts(IEnumerable<AppCrash> windows)
+    {
+        var all = new List<AppCrash>();
+        foreach (var w in windows.OrderBy(w => w.TimeUtc))
+        {
+            int at = all.FindLastIndex(a => a.App.Equals(w.App, StringComparison.OrdinalIgnoreCase) && StartKind(a) == StartKind(w));
+            // The same library once more is the next attempt.
+            if (at >= 0 && w.Needs.Length > 0 && w.TimeUtc - all[at].TimeUtc < TimeSpan.FromMinutes(1) && !all[at].Needs.Split(", ").Contains(w.Needs, StringComparer.OrdinalIgnoreCase)) all[at] = all[at] with { TimeUtc = w.TimeUtc, Needs = all[at].Needs + ", " + w.Needs };
+            else all.Add(w);
+        }
+        return all;
+    }
+
+    /// <summary>The name of a file: after a folder it may have spaces; in a sentence Korean and Japanese words follow it without one.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:(?<=\\)[^\\/:*?""<>|\r\n]+?|(?<![\w.+\--[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]])[\w.+\--[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]]+)\.(?:dll|ocx)(?![A-Za-z0-9_])", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex LibraryName();
+
+    /// <summary>"game.exe - System Error" and "… because VCRUNTIME140.dll was not found". The words are translated, the names and codes are not.</summary>
+    internal static AppCrash? NotStarted(string title, string text, DateTime timeUtc)
+    {
+        int end = title.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        if (end <= 0) return null;
+        // Programs may write their own title, with a folder or a document in it. That is private and would stand in the report.
+        string app = title[..(end + 4)];
+        app = app[(app.LastIndexOfAny(['\\', '/']) + 1)..];
+        app = app[(app.LastIndexOf(" - ", StringComparison.Ordinal) is >= 0 and var dash ? dash + 3 : 0)..].Trim();
+        var code = System.Text.RegularExpressions.Regex.Match(text, @"0xc[0-9a-f]{7}(?![0-9a-f])", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var library = LibraryName().Match(text);
+        string start = code.Value.ToLowerInvariant() switch
+        {
+            "0xc000007b" => "bits", "0xc0000142" => "refused", "0xc0000139" => "version", "0xc0000135" => "missing",
+            // "x.dll is either not designed to run on Windows or it contains an error": the code is that of the damaged file.
+            { Length: > 0 } => library.Success ? "bits" : "",
+            // Where a function is missing the library is named with its folder, or the program itself is.
+            _ => library.Success ? text.Contains('\\') ? "version" : "missing" : text.Contains("\\" + app, StringComparison.OrdinalIgnoreCase) ? "version" : "",
+        };
+        return start.Length == 0 ? null : new(timeUtc, app, "", code.Value) { Start = start, Needs = library.Value };
+    }
+
+    /// <summary>.NET writes this in English everywhere: "Framework: 'Microsoft.WindowsDesktop.App', version '8.0.0' (x64)".</summary>
+    internal static AppCrash? NoRuntime(string text, DateTime timeUtc)
+    {
+        var app = System.Text.RegularExpressions.Regex.Match(text, @"^Application: *([^\r\n]+\.exe)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Multiline);
+        var wanted = System.Text.RegularExpressions.Regex.Match(text, @"Framework: *'([\w.]+)', version '(\d+)\.(\d+)");
+        if (!app.Success || !wanted.Success) return null;
+        string name = wanted.Groups[1].Value switch { "Microsoft.WindowsDesktop.App" => ".NET Desktop Runtime", "Microsoft.AspNetCore.App" => "ASP.NET Core Runtime", _ => ".NET Runtime" };
+        // Whoever has the one for 64 bit does not understand why a program for 32 bit still asks for it.
+        var kind = System.Text.RegularExpressions.Regex.Match(text, @"^Architecture: *(x86|x64|arm64)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Multiline);
+        return new(timeUtc, Path.GetFileName(app.Groups[1].Value.Trim()), "", "") { Start = "net", Needs = $"{name} {wanted.Groups[2].Value}.{wanted.Groups[3].Value}" + (kind.Success ? $" ({kind.Groups[1].Value})" : "") };
+    }
+
+    private static string StartKind(AppCrash c)
+    {
+        bool Is(params string[] starts) => starts.Any(s => c.Needs.StartsWith(s, StringComparison.OrdinalIgnoreCase));
+        return "start." + (c.Start != "missing" ? c.Start : Is("vcruntime", "msvcp", "msvcr", "concrt", "vcomp", "ucrtbase", "api-ms-win-crt") ? "vc" : Is("d3dx", "xinput1_", "x3daudio", "xaudio2_", "d3dcompiler_4") ? "directx" : c.Needs.Length > 0 ? "missing" : "files");
     }
 
     /// <summary>Programs that Windows closed or reported because they no longer answered, those with the most first (no rights needed).</summary>
@@ -469,9 +564,17 @@ public static class AppCrashes
         return all >= 5 && top.Count * 2 > all ? top.Name : "";
     }
 
+    /// <summary>A program that ends in the same way while there is memory does not do it for lack of memory.</summary>
+    private static IEnumerable<AppCrash> WithoutChance(IReadOnlyCollection<AppCrash> crashes)
+    {
+        static (string, string, string) Same(AppCrash c) => (c.App.ToLowerInvariant(), c.Module.ToLowerInvariant(), Code(c.Exception));
+        var always = crashes.Where(c => !c.Short && c.Start.Length == 0).Select(Same).ToHashSet();
+        return crashes.Select(c => c.Short && always.Contains(Same(c)) ? c with { Short = false } : c);
+    }
+
     public static List<AppCrashGroup> Group(IEnumerable<AppCrash> crashes) =>
-        crashes.GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant(), Owner: c.Owner.ToLowerInvariant(), Kind: KindOf(c), c.By, c.Net))
-            .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), g.Key.Kind, g.First().Owner, g.Key.By, g.Key.Net))
+        WithoutChance([.. crashes]).GroupBy(c => (App: c.App.ToLowerInvariant(), Module: c.Module.ToLowerInvariant(), Owner: c.Owner.ToLowerInvariant(), Kind: KindOf(c), c.By, c.Net, c.Needs))
+            .Select(g => new AppCrashGroup(g.First().App, g.First().Module, g.Count(), g.Max(c => c.TimeUtc), g.Key.Kind, g.First().Owner, g.Key.By, g.Key.Net) { Needs = g.Key.Needs })
             .OrderByDescending(g => g.Count).ThenByDescending(g => g.LastUtc).ToList();
 
     /// <summary>Codes of delayed loading: the library was not found, or it lacks the function.</summary>
@@ -485,7 +588,10 @@ public static class AppCrashes
     /// </summary>
     internal static string KindOf(AppCrash c)
     {
+        if (c.Start.Length > 0) return StartKind(c);
         if (LibraryMissing(c.Exception)) return "missing";
+        // Without memory a program stops itself, and .NET cannot even write down its error any more.
+        if (c.Short && c.Net.Length == 0 && Code(c.Exception) is "C0000409" or "E06D7363" or "E0434352" or "40000015" or "C0000017" or "C000012D") return "short";
         if (c.By.Length > 0) return "stranger";
         if (c.Net.Length > 0) return NetKind(c.Net);
         string module = KindOf(c.Module);
@@ -497,7 +603,7 @@ public static class AppCrashes
             "C000001D" => "instruction",
             "C0000374" => "heap",
             "C00000FD" => "stack",
-            "C0000409" or "80000003" or "40000015" or "E06D7363" => "itself",
+            "C0000409" or "80000003" or "40000015" or "E06D7363" or "80131623" => "itself",
             "C0000005" when c.Module.StartsWith("msvcp1", StringComparison.OrdinalIgnoreCase) || c.Module.StartsWith("vcruntime1", StringComparison.OrdinalIgnoreCase) => "runtime",
             _ => module,
         };
