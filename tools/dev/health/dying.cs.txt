@@ -63,6 +63,18 @@ foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
             if (Regex.IsMatch(text, @"Completed: (read|electrical|servo/seek|unknown|handling damage\?*) failure")) signs.Add("self-test ended with a failure" + (Regex.IsMatch(text, @"# ?1 [^\n]*Completed: (read|electrical|servo/seek|unknown)") ? ", the last one" : ", an earlier one"));
             if (Regex.Match(text, @"(?:ATA|Device) Error Count: (\d+)") is { Success: true } e && Regex.IsMatch(text, "Error: UNC")) signs.Add($"read errors in its own log, {(int.Parse(e.Groups[1].Value) >= 100 ? "100 and more" : int.Parse(e.Groups[1].Value) >= 10 ? "10 to 99" : "fewer than 10")}");
         }
+        if (kind == "HDD")
+        {
+            // Is "reported uncorrectable" (187) packed as well? Then drives with an empty low word must look like drives that have none at all.
+            bool bad = signs.Any(s => s.Contains("self-test") || s.Contains("read errors"));
+            foreach (var a in d.Smart.Where(a => a.Id == 187)) Add($"ask HDD 187 {(a.Raw == 0 ? "is 0" : a.Raw <= 0xFFFF ? "small" : (a.Raw & 0xFFFF) == 0 ? "packed, low word 0" : "packed, low word used")}, rating {(a.Value >= 100 ? "full" : "lowered")}: {(bad ? "read errors or failed tests in its own log" : "nothing in its own log")}");
+        }
+        else if (kind == "SSD")
+        {
+            string used = Regex.Match(text, @"(\d+)\s+(?:N--|---|ND-|-D-|\S{3})?\s*Percentage Used Endurance Indicator").Groups[1].Value;
+            foreach (var a in d.Smart.Where(a => a.Threshold > 0 && a.Value == 0)) Add($"ask SSD {a.Id} rated 0 of {a.Threshold}, {(d.Smart.Any(b => b.Value > 0) ? "others are rated" : "nothing is rated")}", $"{model} raw {a.Raw}, worst {a.Worst}, prefail {a.Prefail}, used by its statistics '{used}'", 8);
+            foreach (var a in d.Smart.Where(a => a.Failing && !a.Prefail)) Add($"ask SSD {a.Id} at a limit without the mark", $"{model} [{a.Value}/{a.Worst}/{a.Threshold}] raw {a.Raw}, used by its statistics '{used}'", 8);
+        }
         if (said == "FAILED") signs.Add("says itself that it fails" + (d.Nvme?.CriticalWarning == 2 ? " (only hot)" : ""));
         var v = DiskVerdict.Of(d); string level = v.Level switch { HealthLevel.Problem => "failing", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "not certain" };
         string why = string.Join("; ", v.Reasons.Select(r => r.Key + " " + string.Join(" ", r.Args))).Replace('|', '/'), told = $"{model}: {string.Join(", ", numbers.Take(7))}";
