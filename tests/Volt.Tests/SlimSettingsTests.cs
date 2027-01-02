@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using Volt.Core.Localization;
+using Volt.Core.Sampling;
 using Volt.Desktop.Infrastructure;
 using Volt.Desktop.Services;
 using Volt.Desktop.ViewModels;
