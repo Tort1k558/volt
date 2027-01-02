@@ -22,14 +22,25 @@ netsh interface show interface | Where-Object { $_.Trim() }
 '---- drive speed, MB/s, 1 GB file, 5 s, same requests: first Volt, then DiskSpd, in turns'
 Invoke-WebRequest 'https://github.com/microsoft/diskspd/releases/latest/download/DiskSpd.ZIP' -OutFile "$w\d.zip" -TimeoutSec 60; Expand-Archive "$w\d.zip" "$w\d" -Force; $ds = "$w\d\amd64\diskspd.exe"
 New-Item -ItemType Directory $Folder -Force | Out-Null; $all = @{}
-$lines = [ordered]@{ 'SEQ1M Q8T1' = '-b1M', '-o8', '-si'; 'SEQ1M Q1T1' = '-b1M', '-o1', '-si'; 'RND4K Q32T1' = '-b4K', '-o32', '-r4K'; 'RND4K Q1T1' = '-b4K', '-o1', '-r4K' }
+$lines = [ordered]@{ 'SEQ1M Q8T1' = '-b1M', '-o8'; 'SEQ1M Q1T1' = '-b1M', '-o1'; 'RND4K Q32T1' = '-b4K', '-o32', '-r4K'; 'RND4K Q1T1' = '-b4K', '-o1', '-r4K' }
 function Keep($key, $value) { if (-not $all[$key]) { $all[$key] = @() }; $all[$key] += [double]$value }
+# Filled with random data as the file of Volt is. A file that DiskSpd only creates ("-c") holds nothing yet, and a virtual drive answers for
+# such places without reading: that made random reading look almost three times as fast.
+function New-Filled($file) { $r = [Random]::new(5); $b = [byte[]]::new(1MB); $s = [IO.File]::Create($file); foreach ($k in 1..1024) { $r.NextBytes($b); $s.Write($b, 0, $b.Length) }; $s.Flush($true); $s.Dispose() }
+function Ask($key, $file, [string[]]$more) { foreach ($l in $lines.Keys) { foreach ($m in 'read', 'write') {
+    if ($more -and $m -eq 'write') { continue } # only reading differs
+    if ($more) { Remove-Item $file -ErrorAction SilentlyContinue }
+    [xml]$x = & $ds -t1 -d5 -W1 -C0 -Sh -L -Z1M "-w$(if ($m -eq 'read') { 0 } else { 100 })" $more $lines[$l] -Rxml $file
+    $sum = ($x.Results.TimeSpan.Thread.Target.BytesCount | ForEach-Object { [double]$_ } | Measure-Object -Sum).Sum; Keep "$l|$m|$key" ($sum / [double]$x.Results.TimeSpan.TestTimeSeconds / 1e6) } } }
+function Ask-Volt { & $exe speed $Folder | ForEach-Object { $p = $_ -split '\|'; Keep "$($p[0])|read|volt" $p[1]; Keep "$($p[0])|write|volt" $p[3] } }
 foreach ($n in 1..$Rounds) {
-    & $exe speed $Folder | ForEach-Object { $p = $_ -split '\|'; Keep "$($p[0])|read|volt" $p[1]; Keep "$($p[0])|write|volt" $p[3] }
-    foreach ($l in $lines.Keys) { foreach ($m in 'read', 'write') {
-        [xml]$x = & $ds -c1G -t1 -d5 -W1 -C0 -Sh -L -Z1M "-w$(if ($m -eq 'read') { 0 } else { 100 })" $lines[$l] -Rxml "$Folder\diskspd.dat"
-        $sum = ($x.Results.TimeSpan.Thread.Target.BytesCount | ForEach-Object { [double]$_ } | Measure-Object -Sum).Sum; Keep "$l|$m|diskspd" ($sum / [double]$x.Results.TimeSpan.TestTimeSeconds / 1e6) } } }
+    if ($n % 2) { Ask-Volt }
+    New-Filled "$Folder\filled.dat"; Ask 'diskspd' "$Folder\filled.dat"; Remove-Item "$Folder\filled.dat"
+    if (-not ($n % 2)) { Ask-Volt }
+}
+Ask 'empty' "$Folder\empty.dat" @('-c1G')
 Remove-Item $Folder -Recurse -Force
 function Mid($v) { $s = @($v | Sort-Object); ($s[[int][Math]::Floor(($s.Count - 1) / 2)] + $s[[int][Math]::Ceiling(($s.Count - 1) / 2)]) / 2 }
 foreach ($l in $lines.Keys) { foreach ($m in 'read', 'write') { $v = $all["$l|$m|volt"]; $o = $all["$l|$m|diskspd"]
     '{0,-12} {1,-5} Volt {2,7:0.0} ({3:0.0}-{4:0.0})  DiskSpd {5,7:0.0} ({6:0.0}-{7:0.0})  difference {8:+0.0;-0.0} %' -f $l, $m, (Mid $v), ($v | Measure-Object -Min).Minimum, ($v | Measure-Object -Max).Maximum, (Mid $o), ($o | Measure-Object -Min).Minimum, ($o | Measure-Object -Max).Maximum, (100 * ((Mid $v) / (Mid $o) - 1)) } }
+"random reading by DiskSpd of a file that was only created, not filled: Q32 $('{0:0.0}' -f $all['RND4K Q32T1|read|empty'][0]), Q1 $('{0:0.0}' -f $all['RND4K Q1T1|read|empty'][0]) MB/s"
