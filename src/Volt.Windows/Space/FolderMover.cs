@@ -118,8 +118,9 @@ public static class FolderMover
     /// <summary>For the message: did it end because a drive is no longer there?</summary>
     private static bool Lost(IOException ex, string path)
     {
-        if ((ex.HResult & 0xFFFF) is 21 or 433 or 1006 or 1167 && ex.Message.Contains("'" + Path.GetPathRoot(path), StringComparison.OrdinalIgnoreCase)) return true;
-        try { return !new DriveInfo(Path.GetPathRoot(path)!).IsReady; } catch (ArgumentException) { return false; }
+        string root = Path.GetPathRoot(Inventory.RawPath.Plain(path))!;
+        if ((ex.HResult & 0xFFFF) is 21 or 433 or 1006 or 1167 && ex.Message.Contains(root, StringComparison.OrdinalIgnoreCase)) return true;
+        try { return !new DriveInfo(root).IsReady; } catch (ArgumentException) { return false; }
     }
 
     /// <summary>Brings a moved folder back: the junction is replaced by the real files and the copy on the other drive is removed.</summary>
