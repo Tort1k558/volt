@@ -108,6 +108,8 @@ public sealed partial class StressViewModel : PageViewModel
             _test.Dispose();
             _test = null;
             if (ex is OutOfMemoryException) _lastCpuReason = StressStopReason.OutOfMemory;
+            // So wrong that it cannot even begin is the clearest result of all.
+            if (ex is UnstableProcessorException) (_lastCpuErrors, _lastMemoryErrors, _lastCpuReason) = (1, 0, StressStopReason.Error);
             State = ex is OutOfMemoryException ? Loc.T("stab.v.memory") : Loc.F("stress.failed", ex.Message);
             if (_profileActive) Main.ShowBanner(State, error: true);
             return;
@@ -128,13 +130,15 @@ public sealed partial class StressViewModel : PageViewModel
         _lastFailedCores = status.FailedCores;
         _lastCores = (status.CoresChecked, status.Cores);
         _lastShare = status.Share;
+        _lastMemory = (status.MemoryBytesCovered, MemoryTest.Total());
+        _lastTemperatureSeen = status.TemperatureSeen;
         State = Loc.T("stress.stop." + reason) + " " + (status.Errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", status.Errors));
         var record = new
         {
             format = "volt-stress", schema = 1, startedUtc = _startedUtc, durationSeconds = status.Elapsed.TotalSeconds,
             stopReason = reason.ToString(), errors = status.Errors, cpuChunks = status.CpuChunks, memoryPasses = status.MemoryPasses,
             memoryBytesTested = status.MemoryBytesTested, cpu = _activeOptions!.Cpu, memory = _activeOptions.Memory, memoryShare = _activeOptions.MemoryShare * 100,
-            temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, share = status.Share, appVersion = Volt.Desktop.Services.AppServices.AppVersion,
+            temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, share = status.Share, memoryCovered = status.MemoryBytesCovered, memoryTotal = MemoryTest.Total(), appVersion = Volt.Desktop.Services.AppServices.AppVersion,
         };
         try
         {
@@ -338,6 +342,7 @@ public sealed partial class StressViewModel : PageViewModel
 
     public void Shutdown()
     {
+        if (AnyRunning) Unmark(); // closed on purpose: the next start of Windows is no crash
         Gpu.Shutdown();
         _test?.Stop();
         _test?.Dispose();

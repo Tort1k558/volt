@@ -351,7 +351,7 @@ public sealed partial class CrashesViewModel : PageViewModel
             _made = false;
             _case = new()
             {
-                LogRead = LogRead, LogBegins = begins, NeedsAdmin = needsAdmin, Crashes = crashes, Stops = history.Stops, Series = history.Series, Facts = _facts, Moments = _moments, CutTests = _cutTests,
+                RanSince = await Task.Run(RunDays.Read), LogRead = LogRead, LogBegins = begins, NeedsAdmin = needsAdmin, Crashes = crashes, Stops = history.Stops, Series = history.Series, Facts = _facts, Moments = _moments, CutTests = _cutTests,
                 Apps = appGroups, Unrelated = unrelated, Shortage = _shortage, Planned = _planned,
             };
             BuildPlan();

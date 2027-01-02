@@ -239,7 +239,8 @@ public static class CrashInvestigator
     /// Did a change help? Compares the days without a blue screen since the change with the usual gap between crash days
     /// before it. Three usual gaps (7 to 120 days) must pass before Volt says "helped"; a quiet week proves nothing.
     /// </summary>
-    public static StepOutcome Judge(IEnumerable<DateTime> crashTimesUtc, DateTime changedUtc, DateTime nowUtc)
+    /// <param name="ran">Days since a moment on which the PC ran; null, or null as the answer, when nobody knows. Then every day counts.</param>
+    public static StepOutcome Judge(IEnumerable<DateTime> crashTimesUtc, DateTime changedUtc, DateTime nowUtc, Func<DateTime, int?>? ran = null)
     {
         var times = crashTimesUtc.ToList();
         int after = times.Count(t => t > changedUtc);
@@ -248,6 +249,7 @@ public static class CrashInvestigator
         int needed = (int)Math.Clamp(Math.Ceiling(gap * 3), 7, 120);
         var from = after > 0 ? times.Max() : changedUtc;
         int quiet = Math.Max(0, (int)(nowUtc - from).TotalDays);
+        if (ran?.Invoke(from) is { } used) quiet = Math.Min(quiet, used);
         return new(after > 0 ? "failed" : quiet >= needed ? "helped" : "waiting", quiet, needed, after);
     }
 

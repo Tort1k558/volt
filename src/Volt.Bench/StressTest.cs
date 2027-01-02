@@ -29,9 +29,14 @@ public sealed class StressOptions
     public bool Jumps { get; init; }
     /// <summary>Time per core before the next one; null = fitted to the duration.</summary>
     public TimeSpan? CoreTime { get; init; }
+    /// <summary>How long the end waits for a worker that no longer answers. A piece of work takes a fraction of a second, on a busy PC some seconds.</summary>
+    public TimeSpan HangLimit { get; init; } = TimeSpan.FromMinutes(2);
 }
 
-public enum StressStopReason { None = 0, User = 1, TimeLimit = 2, Error = 3, Temperature = 4, OutOfMemory = 5, SensorLost = 6 }
+/// <summary>Not one result came twice, although nothing else was running.</summary>
+public sealed class UnstableProcessorException() : InvalidOperationException("The processor gives a different result every time.");
+
+public enum StressStopReason { None = 0, User = 1, TimeLimit = 2, Error = 3, Temperature = 4, OutOfMemory = 5, SensorLost = 6, Hung = 7 }
 
 /// <param name="Core">Physical core counted from 0 as in the BIOS; -1 = unknown.</param>
 public sealed record StressError(DateTime Utc, string Worker, string Kind, string Detail, int Core = -1);
@@ -43,6 +48,10 @@ public sealed class StressStatus
     public long MemoryPasses { get; init; }
     public long MemoryBytesTested { get; init; }
     public long MemoryBytesAllocated { get; init; }
+    /// <summary>Memory that was written and read at least once.</summary>
+    public long MemoryBytesCovered { get; init; }
+    /// <summary>The temperature was known at least once; otherwise the limit had nothing to go by.</summary>
+    public bool TemperatureSeen { get; init; }
     public int Errors { get; init; }
     /// <summary>Those of them that were wrong data in memory; the others are wrong results of the processor.</summary>
     public int MemoryErrors { get; init; }
@@ -84,6 +93,9 @@ public sealed class StressTest : IDisposable
     private int _errorCount, _memoryErrors;
     private volatile StressStopReason _stopReason;
     private double? _lastTemperature;
+    private volatile bool _temperatureSeen, _hung;
+    private long _covered;
+    private bool[] _seen = [];
     private ulong[] _intReference = [];
     private ulong[] _floatReference = [];
     private ulong[] _vectorReference = [];
@@ -149,6 +161,7 @@ public sealed class StressTest : IDisposable
             if (_blocks.Count == 0) throw new OutOfMemoryException("Not enough available RAM for a memory test.");
         }
 
+        _seen = new bool[_blocks.Count];
         _processorTime = ProcessorTime();
         _clock.Start();
         var token = _cts.Token;
@@ -183,7 +196,7 @@ public sealed class StressTest : IDisposable
         _early.Add(new(DateTime.UtcNow, "CPU", kind, $"seed {seed}: {a:X16} and {b:X16} before the load started"));
         // The value that comes again is the right one.
         for (int k = 0; k < 10; k++) if (compute() is var c && (c == a || c == b)) return c;
-        throw new InvalidOperationException("The processor gives a different result every time.");
+        throw new UnstableProcessorException();
     }
 
     private static TimeSpan ProcessorTime() { using var me = Process.GetCurrentProcess(); return me.TotalProcessorTime; }
@@ -289,6 +302,7 @@ public sealed class StressTest : IDisposable
                     }
                 }
                 Interlocked.Add(ref _memoryBytes, block.Length);
+                if (!_seen[b]) { _seen[b] = true; Interlocked.Add(ref _covered, block.Length); } // one worker per block
             }
             Interlocked.Increment(ref _memoryPasses);
             pass++;
@@ -343,6 +357,7 @@ public sealed class StressTest : IDisposable
             double? t = null;
             try { t = _temperature(); } catch (Exception) { /* no sensor */ }
             _lastTemperature = t;
+            if (t is not null) _temperatureSeen = true;
             if (guard.Check(t, _clock.Elapsed) is var answer && answer != Volt.Core.Sampling.GuardAnswer.GoOn)
             {
                 RequestStop(answer == Volt.Core.Sampling.GuardAnswer.TooHot ? StressStopReason.Temperature : StressStopReason.SensorLost);
@@ -367,11 +382,14 @@ public sealed class StressTest : IDisposable
 
     private void Finish()
     {
-        foreach (var t in _threads) t.Join();
+        // A worker that never comes back would keep the test "running" for ever, and nobody would learn that something is wrong.
+        var wait = Volt.Core.Sampling.AwakeClock.StartNew();
+        foreach (var t in _threads) while (!t.Join(200)) if (wait.Elapsed >= _options.HangLimit) { _hung = true; break; }
+        if (_hung && _stopReason != StressStopReason.Error) _stopReason = StressStopReason.Hung;
         _processorUsed = ProcessorTime() - _processorTime;
         _clock.Stop();
-        foreach (var b in _blocks) b.Dispose();
-        _blocks.Clear();
+        // A worker that still holds memory would write into what belongs to somebody else by then.
+        if (!_hung) { foreach (var b in _blocks) b.Dispose(); _blocks.Clear(); }
         Stopped?.Invoke(_stopReason);
     }
 
@@ -389,6 +407,8 @@ public sealed class StressTest : IDisposable
             MemoryPasses = Interlocked.Read(ref _memoryPasses),
             MemoryBytesTested = Interlocked.Read(ref _memoryBytes),
             MemoryBytesAllocated = (long)_blocks.Count * MemoryBlockBytes,
+            MemoryBytesCovered = Interlocked.Read(ref _covered),
+            TemperatureSeen = _temperatureSeen,
             Errors = _errorCount,
             MemoryErrors = _memoryErrors,
             Running = _clock.IsRunning,
@@ -412,7 +432,7 @@ public sealed class StressTest : IDisposable
     public void Dispose()
     {
         if (_stopReason == StressStopReason.None && IsRunning) RequestStop(StressStopReason.User);
-        foreach (var t in _threads) t.Join(TimeSpan.FromSeconds(10));
-        _cts.Dispose();
+        foreach (var t in _threads) if (!_hung) t.Join(TimeSpan.FromSeconds(10));
+        if (!_threads.Any(t => t.IsAlive)) _cts.Dispose(); // whoever still hangs would fall over it and take Volt along
     }
 }

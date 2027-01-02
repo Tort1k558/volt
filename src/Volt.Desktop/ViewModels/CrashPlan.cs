@@ -13,6 +13,8 @@ internal static class BiosNote
 {
     public static string Text => DriveEncryption.AsksForKey ? " " + Loc.T("bios.bitlocker") : "";
     /// <summary>Every step that sends people into the BIOS or renews it.</summary>
+    /// <summary>A text with the note behind it, if it leads into the BIOS.</summary>
+    public static string With(string text) => text.Contains("BIOS", StringComparison.Ordinal) ? text + Text : text;
     internal static readonly HashSet<string> Steps = ["mem.rated", "mem.defaults", "cpu.defaults", "disk.mode", "pcie.speed", "pcie.driver", "stop.defaults", "stop.drivers"];
 }
 
@@ -190,7 +192,7 @@ public sealed partial class CrashesViewModel
             foreach (var step in suspect.Steps.Where(s => used.Add(s.Id)))
             {
                 DateTime? done = marks.TryGetValue(step.Id, out var at) ? at : null;
-                var outcome = step.Change && done is { } changed ? CrashInvestigator.Judge(suspect.TimesUtc ?? _crashes.Select(c => c.TimeUtc), changed, now) : null;
+                var outcome = step.Change && done is { } changed ? CrashInvestigator.Judge(suspect.TimesUtc ?? _crashes.Select(c => c.TimeUtc), changed, now, made.RanSince) : null;
                 steps.Add(new CrashStepRow(number++, step, done, outcome, this));
             }
             var evidence = suspect.Evidence.Select(e => CrashEvidenceLine.Of(e, culture)).ToList();

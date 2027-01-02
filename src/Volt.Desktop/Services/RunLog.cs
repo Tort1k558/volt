@@ -10,7 +10,14 @@ namespace Volt.Desktop.Services;
 /// something ended it from outside; "unknown": the logs of Windows say nothing.
 /// </param>
 /// <param name="Detail">For a crash the module and code.</param>
-public sealed record RunEnd(string Kind, string Detail = "");
+public sealed record RunEnd(string Kind, string Detail = "")
+{
+    /// <summary>
+    /// A note about a running test is older than the last start of Windows. That alone proves nothing: Volt may have been closed, and the
+    /// PC restarted hours later. Null = Volt had ended properly.
+    /// </summary>
+    public static bool PcWentDown(RunEnd? end) => end is { Kind: "pc" or "unknown" };
+}
 
 /// <summary>
 /// Notes when Volt started and how it ended. While it runs a marker file is touched every minute; a proper exit removes it.

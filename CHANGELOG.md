@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - "All checks" no longer warns about healthy laptops, office PCs and virtual machines. When the Windows log cannot be read, it says so instead of reporting no crashes.
+- Stability and memory test: a test that was stopped, broke off or hangs never looks like passed, and closing Volt during one is no longer taken for a crash of the PC. The verdict says how much memory was checked.
+- Memory test: the last bytes of the tested memory are checked too.
+- Crashes: "it helped" counts only days on which the PC ran, as far as the Windows log reaches back.
 
 ## [1.0.0-beta.39] — 2027-01-02
 
