@@ -34,7 +34,9 @@ public sealed class TweakRow : ObservableObject
     /// <summary>"Can be applied" is what the button next to it says already.</summary>
     public bool ShowState => Selected || !CanSelect;
     /// <summary>Nothing to do here: in place without Volt, or not possible on this PC.</summary>
-    public bool Settled => State is TweakState.Applied or TweakState.NotApplicable && !CanUndo;
+    public bool Settled => State is TweakState.Applied or TweakState.NotApplicable && !Noted;
+    /// <summary>Volt has changed it. Without administrator rights it cannot be undone, and all the more it has to be seen.</summary>
+    public bool Noted => TweakNotes.Noted(Tweak, _owner.Journal);
     public string StateKind => Selected ? "info" : State == TweakState.Applied ? "ok" : "none";
     public string StateShort => Selected ? Loc.T("opt.queued")
         : Blocked && State == TweakState.NotApplied ? Loc.T("opt.adminOnly") : StateText;
@@ -44,6 +46,7 @@ public sealed class TweakRow : ObservableObject
     public string Badges => string.Join(" · ", new[]
     {
         Tweak.Recommended ? Loc.T("opt.badge.recommended") : null,
+        Tweak.Retired ? Loc.T("opt.badge.retired") : null,
         Blocked ? Loc.T("opt.badge.admin") : null,
         Tweak.Effect == TweakEffect.Restart ? Loc.T("opt.badge.restart") : Tweak.Effect == TweakEffect.SignOut ? Loc.T("opt.badge.signout") : null,
     }.Where(s => s is not null));
@@ -59,7 +62,8 @@ public sealed class TweakRow : ObservableObject
     public string Current => _current is { Length: > 0 } c ? Loc.F("opt.current", Localize(c)) : "";
     public bool HasCurrent => Current.Length > 0;
     public bool Blocked => Tweak.NeedsAdmin && !_owner.Elevated;
-    public bool CanSelect => State == TweakState.NotApplied && !Blocked;
+    /// <summary>What is offered no longer stands here only to be undone.</summary>
+    public bool CanSelect => State == TweakState.NotApplied && !Blocked && !Tweak.Retired;
     public bool Selected
     {
         get => _selected && CanSelect;
@@ -71,12 +75,13 @@ public sealed class TweakRow : ObservableObject
         }
     }
     /// <summary>Volt changed this setting before and remembers the previous state.</summary>
-    public bool CanUndo => _owner.Journal.Find(Tweak.Id) is not null && (!Tweak.NeedsAdmin || _owner.Elevated);
+    public bool CanUndo => Noted && (!Tweak.NeedsAdmin || _owner.Elevated);
     public RelayCommand UndoCommand => new(() => _owner.Undo(this));
 
     private static string Localize(string current) => current switch
     {
         "auto" or "auto-delayed" or "manual" or "disabled" or "boot" or "system" => Loc.T("opt.start." + current),
+        _ when current.StartsWith("half:", StringComparison.Ordinal) => Loc.T("opt.half." + current[5..]),
         _ => current,
     };
 
@@ -177,7 +182,7 @@ public sealed class OptimizationViewModel : PageViewModel
     {
         Journal = new OptimizationJournal(Path.Combine(Services.DataDirectory, "optimization-journal.json"));
         // Settings that need the most care come last.
-        foreach (var t in TweakCatalog.Create().Where(t => !t.Retired || Journal.Find(t.Id) is not null).OrderBy(t => t.Category switch { "services" => 1, "security" => 2, _ => 0 })) Rows.Add(new TweakRow(t, this));
+        foreach (var t in TweakCatalog.Create().Where(t => !t.Retired || TweakNotes.Noted(t, Journal)).OrderBy(t => t.Category switch { "services" => 1, "security" => 2, _ => 0 })) Rows.Add(new TweakRow(t, this));
         RowsView = CollectionViewSource.GetDefaultView(Rows);
         RowsView.Filter = o => ShowSettled || o is TweakRow { Settled: false };
         RowsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(TweakRow.CategoryTitle)));
@@ -430,18 +435,12 @@ public sealed class OptimizationViewModel : PageViewModel
                 Status = Loc.F("opt.applying", row.Title);
                 try
                 {
-                    await Task.Run(() =>
-                    {
-                        string backup = row.Tweak.Capture();
-                        Journal.Record(row.Tweak.Id, backup);
-                        row.Tweak.Apply();
-                    });
+                    await Task.Run(() => TweakNotes.Apply(row.Tweak, Journal));
                     done++;
                 }
                 catch (Volt.Windows.Optimization.TamperProtectionException)
                 {
                     // Nothing was changed. Only the user can switch Tamper Protection off, in Windows Security.
-                    Journal.Remove(row.Tweak.Id);
                     errors.Add($"{row.Title}: {Loc.T("opt.tamper")}");
                     try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("windowsdefender://threatsettings") { UseShellExecute = true }); } catch (Exception) { }
                 }
@@ -464,10 +463,13 @@ public sealed class OptimizationViewModel : PageViewModel
 
     public void Undo(TweakRow row) => _ = UndoAsync([row]);
 
+    /// <summary>What is not offered any more goes as soon as it is undone, and not only at the next start.</summary>
+    internal void LeaveOut() { foreach (var row in Rows.Where(r => r.Tweak.Retired && !r.Noted).ToList()) Rows.Remove(row); }
+
     private async Task UndoAllAsync()
     {
         if (MessageBox.Show(Loc.F("opt.undoAllConfirm", Journal.Entries.Count), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        var rows = Rows.Where(r => Journal.Find(r.Tweak.Id) is not null).ToList();
+        var rows = Rows.Where(r => r.Noted).ToList();
         await UndoAsync(rows);
         if (Journal.Find("pagefile") is null) return;
         string settings = rows.Count > 0 ? Status + " " : "";
@@ -484,12 +486,10 @@ public sealed class OptimizationViewModel : PageViewModel
         {
             foreach (var row in rows)
             {
-                var entry = Journal.Find(row.Tweak.Id);
-                if (entry is null) continue;
+                if (!row.Noted) continue;
                 try
                 {
-                    await Task.Run(() => row.Tweak.Restore(entry.Backup));
-                    Journal.Remove(row.Tweak.Id);
+                    await Task.Run(() => TweakNotes.Undo(row.Tweak, Journal));
                     done++;
                 }
                 catch (Exception ex)
@@ -497,6 +497,7 @@ public sealed class OptimizationViewModel : PageViewModel
                     errors.Add($"{row.Title}: {ex.Message}");
                 }
             }
+            LeaveOut();
             Status = Loc.F("opt.undone", done) + (errors.Count > 0 ? " " + Loc.F("opt.errors", string.Join("; ", errors)) : "");
         }
         finally

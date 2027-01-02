@@ -39,7 +39,7 @@ if (args.Length > 1 && args[0] == "opt-selftest-admin")
     var lines = new List<string>();
     foreach (string id in args.Length > 2 ? args[2].Split(",") : new[] { "svc.retaildemo", "telemetry" })
     {
-        var t = Volt.Windows.Optimization.TweakCatalog.Create().First(x => x.Id == id);
+        var t = Volt.Windows.Optimization.TweakCatalog.Create().SelectMany(x => x.Parts).First(x => x.Id == id);
         lines.Add($"{id} before: {t.Read()} {t.CurrentText()}");
         string backup = t.Capture();
         t.Apply();

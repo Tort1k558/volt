@@ -28,13 +28,13 @@ public class UndoTests : IDisposable
         return list.Order(StringComparer.Ordinal).ToList();
     }
 
-    public static TheoryData<string> RegistryTweaks => [.. TweakCatalog.Create().OfType<RegistryTweak>().Select(t => t.Id)];
+    public static TheoryData<string> RegistryTweaks => [.. TweakCatalog.Create().SelectMany(t => t.Parts).OfType<RegistryTweak>().Select(t => t.Id)];
 
     [Theory]
     [MemberData(nameof(RegistryTweaks))]
     public void Every_registry_setting_comes_back_exactly(string id)
     {
-        var real = TweakCatalog.Create().OfType<RegistryTweak>().Single(t => t.Id == id);
+        var real = TweakCatalog.Create().SelectMany(t => t.Parts).OfType<RegistryTweak>().Single(t => t.Id == id);
         var tweak = new RegistryTweak { Id = id, Category = "test", Values = real.Values.Select(v => v with { Hive = RegistryHive.CurrentUser, Path = $@"{_root}\{v.Hive}\{v.Path}" }).ToList() };
         (string What, object? Data, RegistryValueKind Kind)[] before =
         [

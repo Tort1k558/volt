@@ -9,10 +9,18 @@ public readonly record struct DiskError(DateTime TimeUtc, int Id, int Number);
 
 /// <summary>A drive that was connected: number, model and kind of connection as Windows noted them.</summary>
 /// <param name="Id">Windows gives it to the drive itself: it stays when the number changes, and tells equal models apart.</param>
-public readonly record struct DiskSeen(DateTime TimeUtc, int Number, string Model, int Bus, Guid Id = default);
+public readonly record struct DiskSeen(DateTime TimeUtc, int Number, string Model, int Bus, Guid Id = default, long Size = 0);
 
 /// <summary>A drive that is connected now.</summary>
-public readonly record struct DiskNow(int Number, string Model);
+public readonly record struct DiskNow(int Number, string Model, long Size = 0)
+{
+    /// <summary>
+    /// Whether the log means this drive. Where the maker is told apart from the model (USB, SAS, RAID), the log has "Virtual Disk" and Windows
+    /// shows "Msft Virtual Disk": errors of such drives belonged to nobody, and Volt was silent. The size guards against names like "SSD".
+    /// </summary>
+    public bool Is(DiskSeen seen) => Model.Trim() is { Length: > 0 } own && seen.Model.Length > 0
+        && (own.Equals(seen.Model, StringComparison.OrdinalIgnoreCase) || Size > 0 && Size == seen.Size && own.EndsWith(" " + seen.Model, StringComparison.OrdinalIgnoreCase));
+}
 
 /// <summary>What a drive has reported.</summary>
 /// <param name="Number">Its present number; -1 when it cannot be told which of <paramref name="Alike"/> equal drives it was.</param>
@@ -87,7 +95,7 @@ public static partial class DiskErrors
                     var v = record.GetPropertyValues(fields);
                     // Without a size the entry tells that a drive was taken out.
                     if (v[0] is null || v[2] is null || v[3] is null || Convert.ToUInt64(v[3], CultureInfo.InvariantCulture) == 0) continue;
-                    list.Add(new(at.ToUniversalTime(), Convert.ToInt32(v[0], CultureInfo.InvariantCulture), (v[1]?.ToString() ?? "").Trim(), Convert.ToInt32(v[2], CultureInfo.InvariantCulture), v[4] is Guid id ? id : default));
+                    list.Add(new(at.ToUniversalTime(), Convert.ToInt32(v[0], CultureInfo.InvariantCulture), (v[1]?.ToString() ?? "").Trim(), Convert.ToInt32(v[2], CultureInfo.InvariantCulture), v[4] is Guid id ? id : default, (long)Math.Min(long.MaxValue, Convert.ToUInt64(v[3], CultureInfo.InvariantCulture))));
                 }
         }
         catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or FormatException or OverflowException) { /* the drives stay unknown */ }
@@ -111,7 +119,7 @@ public static partial class DiskErrors
 
     internal const int ManyRetries = 5;
 
-    public static List<DiskNow> Now(IEnumerable<DiskDetail> disks) => disks.Select(d => new DiskNow(d.DiskNumber, d.Model.Trim())).ToList();
+    public static List<DiskNow> Now(IEnumerable<DiskDetail> disks) => disks.Select(d => new DiskNow(d.DiskNumber, d.Model.Trim(), d.SizeBytes)).ToList();
 
     /// <summary>
     /// The drives that are connected, without asking one of them: those of the log whose device Windows lists as present. Of each model
@@ -136,16 +144,15 @@ public static partial class DiskErrors
     {
         if (alike.Count == 0) return null;
         if (alike.Count == 1) return alike[0];
-        var same = then.Id == default ? [] : alike.Where(d => Which(seen, d.Number, DateTime.MaxValue) is { } s && s.Id == then.Id && s.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)).ToList();
-        return same.Count == 1 ? same[0] : new(-1, then.Model);
+        var same = then.Id == default ? [] : alike.Where(d => Which(seen, d.Number, DateTime.MaxValue) is { } s && s.Id == then.Id && d.Is(s)).ToList();
+        return same.Count == 1 ? same[0] : new(-1, alike[0].Model);
     }
 
     private static List<DiskFault> ByDrive(IEnumerable<DiskError> errors, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected, Func<DiskSeen, bool> counts)
     {
-        List<DiskNow> Alike(string model) => connected.Where(d => d.Model.Length > 0 && d.Model.Trim().Equals(model, StringComparison.OrdinalIgnoreCase)).ToList();
         var found = new List<(DateTime At, DiskNow Drive, int Alike)>();
         foreach (var e in errors)
-            if (Which(seen, e.Number, e.TimeUtc) is { } then && !Virtual(then.Bus) && counts(then) && Alike(then.Model) is var alike && Owner(then, seen, alike) is { } owner)
+            if (Which(seen, e.Number, e.TimeUtc) is { } then && !Virtual(then.Bus) && counts(then) && connected.Where(d => d.Is(then)).ToList() is var alike && Owner(then, seen, alike) is { } owner)
                 found.Add((e.TimeUtc, owner, alike.Count));
         return found.GroupBy(x => (Model: x.Drive.Model.ToUpperInvariant(), x.Drive.Number))
             .Select(g => new DiskFault(g.First().Drive.Model.Trim(), g.Count(), g.Max(x => x.At), g.Key.Number, g.First().Alike)).OrderByDescending(f => f.Count).ToList();
@@ -161,6 +168,9 @@ public static partial class DiskErrors
     /// <summary>Errors reported by the hardware of drives that are connected now.</summary>
     public static List<DiskFault> OfConnected(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen, IReadOnlyList<DiskNow> connected) =>
         ByDrive(errors.Where(e => ByHardware(e.Id)), seen, connected, _ => true);
+
+    /// <summary>Errors of hardware of which nobody can tell the drive: the log that knows it is closed without administrator rights, or has forgotten it.</summary>
+    public static int Unassigned(IReadOnlyList<DiskError> errors, IReadOnlyList<DiskSeen> seen) => errors.Count(e => ByHardware(e.Id) && Which(seen, e.Number, e.TimeUtc) is null);
 
     /// <summary>Errors of the drive with this number: how many, and whether they may also belong to its equal.</summary>
     public static (int Count, bool Unsure) OfDrive(IReadOnlyList<DiskFault> faults, int number, string model)

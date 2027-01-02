@@ -33,7 +33,7 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     /// <summary>What the first argument of a finding names, as in "noname.&lt;kind&gt;"; null when it is no name.</summary>
     internal static string? NamelessOf(string key) => key switch
     {
-        "disk.lowSpace" or "disk.space" or "disk.healthy" or "disk.none" or "print.disabled" or "print.stopped" => null,
+        "disk.lowSpace" or "disk.space" or "disk.healthy" or "disk.none" or "disk.logged.unknown" or "print.disabled" or "print.stopped" => null,
         "usb.slow" or "usb.size" => "drive", "crash.program" => "program", "ram.above" or "ram.aboveCrashes" => "module", "temp.gpuHigh" => "card", "temp.diskHigh" or "temp.diskLimit" => "drive",
         _ => key.Split('.')[0] switch { "disk" or "link" or "readonly" => "drive", "usb" => "device", "print" => "printer", "display" => "monitor", "pcie" or "gpudriver" or "rebar" => "card", "update" => "update", _ => null },
     };

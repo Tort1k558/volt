@@ -31,8 +31,64 @@ public abstract class Tweak
     public abstract string Capture();
     public abstract void Apply();
     public abstract void Restore(string backup);
+    /// <summary>What is noted and undone one by one; for most settings that is the setting itself.</summary>
+    public virtual IReadOnlyList<Tweak> Parts => [this];
     /// <summary>Optional short description of the current value for the UI, e.g. "Automatic (delayed)".</summary>
     public virtual string? CurrentText() => null;
+}
+
+/// <summary>
+/// One switch for several settings that serve the same wish. Each part keeps the number and the note it had when it was a switch of its own:
+/// what an older Volt has applied is recognised and undone here, and an older one still understands what this one has noted.
+/// </summary>
+public sealed class GroupTweak(IReadOnlyList<Tweak> parts) : Tweak
+{
+    public override IReadOnlyList<Tweak> Parts => parts;
+    private List<TweakState> States() => [.. parts.Select(p => p.Read()).Where(s => s != TweakState.NotApplicable)];
+
+    public override TweakState Read() => States() is not { Count: > 0 } s ? TweakState.NotApplicable : s.Contains(TweakState.NotApplied) ? TweakState.NotApplied : s.Contains(TweakState.Unknown) ? TweakState.Unknown : TweakState.Applied;
+
+    /// <summary>"half:&lt;id&gt;" of the part that is in place while another one is not.</summary>
+    public override string? CurrentText() => Read() == TweakState.NotApplied && parts.FirstOrDefault(p => p.Read() == TweakState.Applied) is { } done ? "half:" + done.Id : null;
+
+    public override string Capture() => JsonSerializer.Serialize(parts.Select(p => p.Read() == TweakState.NotApplicable ? null : p.Capture()));
+    public override void Apply() { foreach (var p in parts.Where(p => p.Read() == TweakState.NotApplied)) p.Apply(); }
+    public override void Restore(string backup)
+    {
+        var saved = JsonSerializer.Deserialize<string?[]>(backup) ?? [];
+        for (int i = Math.Min(saved.Length, parts.Count) - 1; i >= 0; i--) if (saved[i] is { } s) parts[i].Restore(s);
+    }
+}
+
+/// <summary>Applies and undoes a setting together with its notes.</summary>
+public static class TweakNotes
+{
+    public static bool Noted(Tweak t, OptimizationJournal journal) => t.Parts.Any(p => journal.Find(p.Id) is not null);
+
+    /// <summary>Only what is not in place yet, so that a part that was there without Volt gets no note and stays when this is undone.</summary>
+    public static void Apply(Tweak t, OptimizationJournal journal)
+    {
+        foreach (var p in t.Parts)
+        {
+            if (t.Parts.Count > 1 && p.Read() != TweakState.NotApplied) continue;
+            journal.Record(p.Id, p.Capture());
+            try { p.Apply(); }
+            catch (TamperProtectionException) { journal.Remove(p.Id); throw; } // nothing was changed
+        }
+    }
+
+    /// <summary>A part that cannot be undone keeps its note and does not stop the others.</summary>
+    public static void Undo(Tweak t, OptimizationJournal journal)
+    {
+        Exception? failed = null;
+        foreach (var p in t.Parts.Reverse())
+        {
+            if (journal.Find(p.Id) is not { } entry) continue;
+            try { p.Restore(entry.Backup); journal.Remove(p.Id); }
+            catch (Exception ex) { failed ??= ex; }
+        }
+        if (failed is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);
+    }
 }
 
 /// <summary>Sets registry values; the backup stores each previous value or its absence.</summary>

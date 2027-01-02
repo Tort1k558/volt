@@ -4,7 +4,9 @@
 using Microsoft.Win32;
 using Volt.Windows.Optimization;
 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") { Console.WriteLine("refused: this changes Windows"); return 2; }
-var journal = new OptimizationJournal(args[1]); var all = TweakCatalog.Create(); int wrong = 0;
+var journal = new OptimizationJournal(args[1]); // The parts of a switch for several settings are noted one by one; older versions know no parts.
+static IEnumerable<Tweak> Flat(Tweak t) => t.GetType().GetProperty("Parts")?.GetValue(t) as IEnumerable<Tweak> ?? [t];
+var all = TweakCatalog.Create().SelectMany(Flat).ToList(); int wrong = 0;
 void Say(string id, string text, bool bad = false) { if (bad) wrong++; Console.WriteLine($"{(bad ? "WRONG" : "     ")} {id,-20} {text}"); }
 bool Do(Tweak t)
 {

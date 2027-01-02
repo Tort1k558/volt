@@ -165,7 +165,7 @@ public sealed class MemoryViewModel : PageViewModel
     {
         _loaded = true;
         LoadLast();
-        var modules = _installed = await Task.Run(MemoryModules.Read);
+        var modules = _installed = await Task.Run(() => { _ = Volt.Windows.Inventory.ExtendedInventory.IsLaptop(); return MemoryModules.Read(); }); // asks Windows the first time
         ShowModules(modules);
         RaiseAnswer();
     }
@@ -173,7 +173,7 @@ public sealed class MemoryViewModel : PageViewModel
     private void ShowModules(IReadOnlyList<MemoryModule> modules)
     {
         Modules.Clear();
-        bool laptop = Volt.Windows.Inventory.ExtendedInventory.HasBattery();
+        bool laptop = Volt.Windows.Inventory.ExtendedInventory.IsLaptop();
         foreach (var m in modules)
         {
             bool limited = m.BelowRating && (laptop || MemoryModules.Plain(m.PartNumber)); // the same rule as in "All checks"
