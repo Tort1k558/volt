@@ -143,6 +143,9 @@ public sealed class GpuTunePanel : ObservableObject
         if (!double.IsFinite(ReadSensors(device).Temperature) && !double.IsFinite(ReadSensors(device).Hotspot)) { Error = Loc.T("tune.noSensor"); return; }
         if (GpuLoad(device) > 25) { Error = Loc.T("tune.busy"); return; }
         if (!Confirm.Ask(Loc.T("tune.confirm"), MessageBoxImage.Warning) || !CanStart) return;
+        // There is one card, and somebody else may be signed in with a Volt of their own.
+        using var alone = Volt.Core.Files.OnlyOnce.Take(GpuTuneGuard.Name);
+        if (alone is null) { Error = Loc.T("tune.elsewhere"); return; }
         try { GpuTuneGuard.Arm(Marker, Environment.ProcessPath!); }
         catch (Exception ex) { Error = Loc.F("tune.noGuard", ex.Message); return; } // without the safety net nothing starts
         await RunAsync(() => new AmdTunableGpu(AmdTuning.Shared!, adapter, () => ReadSensors(device)), new TuneOptions { Quiet = Goal == 0 }, save: true);

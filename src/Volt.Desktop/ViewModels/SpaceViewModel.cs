@@ -148,7 +148,7 @@ public sealed class SpaceViewModel : PageViewModel
     public RelayCommand CloseOpenCommand => new(() => _ = CloseOpenAsync(), () => !Busy);
     public RelayCommand LeaveOpenCommand => new(() => Decided(_open), () => !Busy);
 
-    internal static List<MovedFolder> OpenOnes(IEnumerable<MovedFolder> moved) => [.. moved.Where(m => !m.AccessKnown && FolderMover.IsLink(m.Source) && FileExtras.OpenToOthers(m.Source, m.Target))];
+    internal static List<MovedFolder> OpenOnes(IEnumerable<MovedFolder> moved) => [.. moved.Where(m => !m.AccessKnown && FolderMover.LeadsTo(m.Source, m.Target) && FileExtras.OpenToOthers(m.Source, m.Target))];
 
     /// <summary>At the start, once: how many there are. Only looks; what happens is decided on the page.</summary>
     public int OpenToTell()
@@ -405,6 +405,7 @@ public sealed class SpaceViewModel : PageViewModel
                 if (!moved) { Services.Settings.MovedFolders.Remove(m); Services.Settings.Save(); }
                 if (!FolderMover.Unfinished(m.Source, m.Target)) text = Loc.F(moved ? "space.interrupted.moved" : "space.interrupted.back", m.Source, m.Target);
             }
+            catch (MoveException ex) when (ex.Key == "elsewhere") { /* nothing was cut off: it goes on at this moment */ }
             catch (MoveException ex) when (ex.Key == "leftover") { text = Loc.F("space.interrupted.ask", m.Source, ex.Detail); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { text = Loc.F("space.interrupted.later", m.Source, ex.Message); }
         return text;

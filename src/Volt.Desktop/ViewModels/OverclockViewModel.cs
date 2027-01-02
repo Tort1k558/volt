@@ -326,6 +326,8 @@ public sealed class OverclockViewModel : PageViewModel
     private async Task ApplyGpuAsync()
     {
         if (_gpu is null || !Confirm.Ask(Loc.T("oc.gpu.applyConfirm"))) return;
+        using var alone = Volt.Core.Files.OnlyOnce.Take(Volt.Gpu.GpuTuneGuard.Name);
+        if (alone is null) { GpuStatus = Loc.T("tune.elsewhere"); return; }
         _gpuBusy = true;
         bool done = false;
         try

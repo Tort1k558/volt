@@ -79,6 +79,8 @@ public sealed class AmdTunableGpu(AmdTuning tuning, GpuAdapterInfo adapter, Func
 public static class GpuTuneGuard
 {
     public const string RecoverArgument = "--gpu-recover=";
+    /// <summary>Held by the Volt that changes the card, see <see cref="Volt.Core.Files.OnlyOnce"/>.</summary>
+    public const string Name = "graphics card";
     private const string RunOnce = @"Software\Microsoft\Windows\CurrentVersion\RunOnce", Entry = "VoltGpuRecover";
 
     public static void Arm(string marker, string executable)

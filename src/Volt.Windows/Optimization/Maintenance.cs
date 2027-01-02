@@ -40,11 +40,16 @@ public static class Maintenance
 
     public static void RestartExplorer()
     {
-        foreach (var p in System.Diagnostics.Process.GetProcessesByName("explorer")) { try { p.Kill(); } catch (Exception) { } p.Dispose(); }
+        // Only the own one: with administrator rights that of everybody else who is signed in was ended too.
+        foreach (var p in Own()) { try { p.Kill(); } catch (Exception) { } p.Dispose(); }
         // Windows restarts the shell by itself; start it if it did not within a few seconds.
         Thread.Sleep(3000);
-        if (System.Diagnostics.Process.GetProcessesByName("explorer").Length == 0)
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+        if (Own().Count == 0) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+        static List<System.Diagnostics.Process> Own()
+        {
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            return [.. System.Diagnostics.Process.GetProcessesByName("explorer").Where(p => p.SessionId == me.SessionId)];
+        }
     }
 
     private static string LastLine(string output) =>

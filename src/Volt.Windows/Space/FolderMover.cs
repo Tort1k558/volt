@@ -49,6 +49,7 @@ public static class FolderMover
     {
         source = Normalize(source);
         target = Normalize(target);
+        using var alone = Alone(source, target);
         GuardSource(source);
         if (IsLink(source)) throw new MoveException("link");
         if (Directory.Exists(target) || File.Exists(target)) throw new MoveException("targetExists", target);
@@ -128,6 +129,7 @@ public static class FolderMover
     {
         source = Normalize(source);
         target = Normalize(target);
+        using var alone = Alone(source, target);
         if (!IsLink(source) || !SamePath(LinkTarget(source), target)) throw new MoveException("notMoved");
         var items = Snapshot(target);
         CheckTarget(target, source, items.Sum(i => i.Length));
@@ -161,6 +163,13 @@ public static class FolderMover
         return new(items.Sum(i => i.Length), !gone && DeleteTree(target) ? null : target, gone);
     }
 
+    /// <summary>
+    /// A copy that grows looks like one that was cut off. Another Volt, of somebody else who is signed in or with another window, cleared it
+    /// away in the middle of the move. So whoever works on a folder says so to all others.
+    /// </summary>
+    private static Volt.Core.Files.OnlyOnce Alone(string source, string target) =>
+        Volt.Core.Files.OnlyOnce.Take("move " + source, "move " + target) ?? throw new MoveException("elsewhere", source);
+
     /// <summary>Something of an unfinished move is lying around. Only looks, so it can be asked at every start.</summary>
     public static bool Unfinished(string source, string target) =>
         !Directory.Exists(source) || new[] { source + OldSuffix, source + BackSuffix, source + BackSuffix + PartialSuffix, target + PartialSuffix }.Any(Directory.Exists);
@@ -177,6 +186,7 @@ public static class FolderMover
         source = Normalize(source);
         target = Normalize(target);
         string old = source + OldSuffix, back = source + BackSuffix, partial = target + PartialSuffix;
+        using var alone = Alone(source, target);
         lock (Recovering)
         {
             if (Directory.Exists(source) && IsLink(source))
@@ -268,6 +278,13 @@ public static class FolderMover
     }
 
     private static bool SamePath(string? a, string b) => a is not null && string.Equals(Path.TrimEndingDirectorySeparator(a), b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether the link at the old place still leads to where the folder was moved.</summary>
+    public static bool LeadsTo(string source, string target)
+    {
+        try { return IsLink(source) && SamePath(LinkTarget(source), target); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     private static string? LinkTarget(string path) => new DirectoryInfo(path).LinkTarget;
 

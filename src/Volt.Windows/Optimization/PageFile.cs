@@ -12,6 +12,12 @@ public sealed record PageFileEntry(string Path, int InitialMB, int MaximumMB)
 
 public sealed record PageFileUsage(string Path, int AllocatedMB, int CurrentMB, int PeakMB);
 
+/// <param name="unchanged">Everything is as it was before; otherwise somebody has to look before the next start.</param>
+public sealed class PageFileRefusedException(bool unchanged, Exception why) : Exception(why.Message.Trim(), why)
+{
+    public bool Unchanged { get; } = unchanged;
+}
+
 public sealed class PageFileState
 {
     public bool AutomaticAllDrives { get; set; }
@@ -97,42 +103,66 @@ public static class PageFile
         SetAll([new($"{drive.TrimEnd('\\').ToUpperInvariant()}\\pagefile.sys", initialMB, maximumMB)]);
     }
 
-    /// <summary>Exactly these page files; an empty list means none.</summary>
+    /// <summary>
+    /// Exactly these page files; an empty list means none. New ones are made before old ones go, and when Windows refuses in the middle the
+    /// former ones come back: otherwise the PC could start without any page file.
+    /// </summary>
     private static void SetAll(IReadOnlyList<PageFileEntry> wanted)
+    {
+        var before = Read();
+        try { Put(wanted); }
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            bool same = false;
+            try
+            {
+                if (before.AutomaticAllDrives) SetAutomaticFlag(true); else Put(before.Settings);
+                same = Same(before, Read());
+            }
+            catch (Exception no) when (no is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { /* the first error says more */ }
+            throw new PageFileRefusedException(same, ex);
+        }
+    }
+
+    internal static bool Same(PageFileState a, PageFileState b) => a.AutomaticAllDrives == b.AutomaticAllDrives
+        && (a.AutomaticAllDrives || a.Settings.Select(s => s with { Path = s.Path.ToUpperInvariant() }).ToHashSet().SetEquals(b.Settings.Select(s => s with { Path = s.Path.ToUpperInvariant() })));
+
+    /// <summary>What fits: a maximum beyond the room is refused by Windows as a whole. Null when not even the beginning fits.</summary>
+    public static (int InitialMB, int MaximumMB)? Fit(int initialMB, int maximumMB, int roomMB) => initialMB > roomMB ? null : (initialMB, Math.Min(maximumMB, roomMB));
+
+    private static void Put(IReadOnlyList<PageFileEntry> wanted)
     {
         SetAutomaticFlag(false);
         var scope = Scope();
-        var missing = wanted.ToList();
-        using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM Win32_PageFileSetting")))
-        using (var c = s.Get())
+        List<ManagementObject> All()
         {
-            foreach (ManagementObject o in c)
+            using var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM Win32_PageFileSetting"));
+            using var c = s.Get();
+            return [.. c.Cast<ManagementObject>()];
+        }
+        bool Is(ManagementObject o, PageFileEntry w) => string.Equals(o["Name"]?.ToString(), w.Path, StringComparison.OrdinalIgnoreCase);
+        var present = All();
+        try
+        {
+            // First only the name: where Windows uses a page file at this moment, it refuses a new entry that has sizes already.
+            foreach (var w in wanted.Where(w => !present.Exists(o => Is(o, w))))
             {
-                using (o)
-                {
-                    if (missing.Find(w => string.Equals(o["Name"]?.ToString(), w.Path, StringComparison.OrdinalIgnoreCase)) is { } same)
-                    {
-                        o["InitialSize"] = (uint)same.InitialMB;
-                        o["MaximumSize"] = (uint)same.MaximumMB;
-                        o.Put();
-                        missing.Remove(same);
-                    }
-                    else
-                    {
-                        o.Delete();
-                    }
-                }
+                using var cls = new ManagementClass(scope, new ManagementPath("Win32_PageFileSetting"), null);
+                using var instance = cls.CreateInstance();
+                instance["Name"] = w.Path;
+                instance.Put(new PutOptions { Type = PutType.CreateOnly });
             }
+            present.ForEach(o => o.Dispose());
+            present = All();
+            foreach (var w in wanted)
+            {
+                var entry = present.Find(o => Is(o, w)) ?? throw new ManagementException(w.Path);
+                (entry["InitialSize"], entry["MaximumSize"]) = ((uint)w.InitialMB, (uint)w.MaximumMB);
+                entry.Put();
+            }
+            foreach (var o in present.Where(o => !wanted.Any(w => Is(o, w)))) o.Delete();
         }
-        foreach (var w in missing)
-        {
-            using var cls = new ManagementClass(scope, new ManagementPath("Win32_PageFileSetting"), null);
-            using var instance = cls.CreateInstance();
-            instance["Name"] = w.Path;
-            instance["InitialSize"] = (uint)w.InitialMB;
-            instance["MaximumSize"] = (uint)w.MaximumMB;
-            instance.Put(new PutOptions { Type = PutType.CreateOnly });
-        }
+        finally { foreach (var o in present) o.Dispose(); }
     }
 
     public static void Restore(string backup)
