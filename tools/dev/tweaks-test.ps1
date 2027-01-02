@@ -61,5 +61,6 @@ function Compare-With($before, $title) {
     "${title}: $n differences in $($now.Count) values"
 }
 & $exe one "$work\j1.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'each one undone'
+& $exe odd "$work\j3.json" 2>&1 | ForEach-Object { "$_" }; & $exe policy "$work\j4.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'odd values and policies undone'
 & $exe all "$work\j2.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'all applied (differences expected)' | Select-Object -Last 1
 & $exe undo "$work\j2.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'all undone'

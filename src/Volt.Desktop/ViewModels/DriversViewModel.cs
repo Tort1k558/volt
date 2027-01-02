@@ -149,7 +149,7 @@ public sealed class DriversViewModel : PageViewModel
     {
         _rows = entries.Select(e => new DriverRow(e)).ToList();
         Cards = entries.Where(e => e.HasProblem && !HealthCheck.IsLeftover(e)).Select(e => new DriverCard(e, _pc)).ToList();
-        var left = entries.Where(HealthCheck.IsLeftover).Select(e => e.Device.Split('\\')[^1]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var left = entries.Where(HealthCheck.IsLeftover).Select(e => e.Device.StartsWith(@"VMBUS\", StringComparison.OrdinalIgnoreCase) ? "Hyper-V" : e.Device.Split('\\')[^1]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Leftovers = left.Count == 0 ? "" : Loc.F("drivers.leftover", string.Join(", ", left));
         View = CollectionViewSource.GetDefaultView(_rows);
         View.Filter = o => o is DriverRow r && (!OnlyAttention || r.Attention) &&

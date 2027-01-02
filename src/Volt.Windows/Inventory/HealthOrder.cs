@@ -18,7 +18,7 @@ public static class HealthOrder
         "readonly.", "usb.flapping", "print.", "power.saver", "boot.slow", "ram.slow", "ram.sameChannel", "pcie.narrow", "shutdown.", "boot.firmware",
         "display.lowRefresh", "wake.", "battery.sleep", "battery.worn", "link.slow", "link.sata", "usb.slow", "display.chroma", "gpu.lost.",
         // not checked
-        "access.admin", "disk.silent", "late", "failed", "temp.", "disk.none", "disk.unknown", "disk.noCounters", "boot.needsAdmin", "awake.needsAdmin", "ram.unknown", "ram.channels",
+        "access.admin", "log.unread", "disk.silent", "late", "failed", "temp.", "disk.none", "disk.unknown", "disk.noCounters", "boot.needsAdmin", "awake.needsAdmin", "ram.unknown", "ram.channels",
         // worth knowing, and all right
         "reboot.pending", "disk.settled", "disk.space", "ram.single", "rebar.", "ram.", "gpudriver.", "pcie.", "link.", "awake.", "hags.", "gamemode.", "power.", "battery.held",
         "uptime.", "crash.", "disk.", "devices.", "display.", "pagefile.", "boot.", "reboot.", "usb.last",
@@ -52,6 +52,12 @@ public static class HealthOrder
         if (Has("update.space")) items.RemoveAll(i => i.Key == "disk.lowSpace");
         // "Too small" covers "switched off": the way out is the same.
         if (Has("memory.shortSmall")) items.RemoveAll(i => i.Key == "pagefile.off");
+        // What depends on the log of Windows is named there already. All else that failed is one line, not one for each.
+        if (Has("log.unread")) items.RemoveAll(i => i.Key == "boot.needsAdmin");
+        var failed = items.Where(i => i.Key == "failed").ToList();
+        var names = failed.SelectMany(UncheckedOf).Distinct().Where(n => !Has("log.unread") || !HealthCheck.OfLog.Contains(n)).ToArray();
+        items.RemoveAll(failed.Contains);
+        if (names.Length > 0) items.Add(failed[0] with { Args = [HealthCheck.Named(names)] });
         if (Has("reboot.pending")) items.RemoveAll(i => i.Key == "uptime.long");
 
         if (elevated) return items;

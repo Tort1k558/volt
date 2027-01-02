@@ -12,6 +12,8 @@ namespace Volt.Windows.Optimization;
 public static class TweakCatalog
 {
     private const string Cu = @"Software\Microsoft\Windows\CurrentVersion";
+    /// <summary>What a company has fixed for its PCs holds, whatever the setting of the user says.</summary>
+    private const string Policies = @"SOFTWARE\Policies\Microsoft\Windows\";
 
     public static List<Tweak> Create() =>
     [
@@ -22,7 +24,8 @@ public static class TweakCatalog
             // "Record what happened" only. AppCaptureEnabled would forbid recordings started by hand as well. Windows has it off unless
             // somebody has turned it on.
             Values = [new(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled", 0)],
-            AlreadyInEffect = () => Number(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled") is null or 0 || Number(CurrentUser, $@"{Cu}\GameDVR", "AppCaptureEnabled") == 0,
+            AlreadyInEffect = () => Number(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled") is null or 0 || Number(CurrentUser, $@"{Cu}\GameDVR", "AppCaptureEnabled") == 0
+                || Number(LocalMachine, Policies + "GameDVR", "AllowGameDVR") == 0,
         },
         new RegistryTweak
         {
@@ -61,6 +64,7 @@ public static class TweakCatalog
             Id = "faststartup", Category = "power", Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Restart, Risk = TweakRisk.Moderate,
             Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0)],
             Applicable = HibernationTweak.Enabled,
+            Refused = () => Number(LocalMachine, Policies + "System", "HiberbootEnabled") == 1, // a policy that requires Fast Startup wins
         },
 
         // ---- interface ----
@@ -107,6 +111,7 @@ public static class TweakCatalog
         {
             Id = "adid", Category = "privacy", Recommended = true, Effect = TweakEffect.Immediate,
             Values = [new(CurrentUser, $@"{Cu}\AdvertisingInfo", "Enabled", 0)],
+            AlreadyInEffect = () => Number(LocalMachine, Policies + "AdvertisingInfo", "DisabledByGroupPolicy") == 1,
         },
         new RegistryTweak
         {
