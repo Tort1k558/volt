@@ -13,6 +13,30 @@ public static class SystemProxy
     public static async Task<string> DeadAsync(CancellationToken token) =>
         Server(Configured()) is { } proxy && !await AnswersAsync(proxy.Host, proxy.Port, token) ? $"{proxy.Host}:{proxy.Port}" : "";
 
+    /// <summary>Whether pages come through the proxy or the script that is set; false when none is.</summary>
+    public static Task<bool> WorksAsync(CancellationToken token)
+    {
+        if (!WinHttpGetIEProxyConfigForCurrentUser(out var c)) return Task.FromResult(false);
+        bool set = c.Proxy != IntPtr.Zero || c.Script != IntPtr.Zero;
+        foreach (IntPtr text in new[] { c.Script, c.Proxy, c.Bypass }) if (text != IntPtr.Zero) GlobalFree(text);
+        return set ? WorksAsync(HttpClient.DefaultProxy, token) : Task.FromResult(false);
+    }
+
+    /// <summary>
+    /// Asks it for the test page of Microsoft. One that wants a password lives as well: browsers know it. Volt offers none, that would
+    /// send the name of the user.
+    /// </summary>
+    internal static async Task<bool> WorksAsync(System.Net.IWebProxy proxy, CancellationToken token, double patience = 8)
+    {
+        try
+        {
+            using var client = new HttpClient(new SocketsHttpHandler { Proxy = proxy, UseProxy = true, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(patience), MaxResponseContentBufferSize = 1 << 20 };
+            using var answer = await client.GetAsync(NetworkCheck.TestPage, token);
+            return (int)answer.StatusCode == 407 || (int)answer.StatusCode == 200 && NetworkCheck.Its(await answer.Content.ReadAsByteArrayAsync(token));
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !token.IsCancellationRequested) { return false; }
+    }
+
     /// <summary>This PC itself: then a program that runs here should answer.</summary>
     public static bool IsHere(string address) =>
         address.StartsWith("127.", StringComparison.Ordinal) || address.StartsWith("localhost:", StringComparison.OrdinalIgnoreCase) || address.StartsWith("[::1]", StringComparison.Ordinal);

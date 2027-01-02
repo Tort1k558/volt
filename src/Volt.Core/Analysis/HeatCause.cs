@@ -45,6 +45,7 @@ public sealed record HeatCause(string Key, BusyProgram? Program = null, GpuUser?
             // One core at its highest clock heats a laptop, although the Task Manager shows six percent.
             if (!tooHot && w.Programs.Where(p => p.OneCore >= 0.8).MaxBy(p => p.OneCore) is { } one) return new("core", one);
         }
-        return !tooHot && w.LeastPercent >= 100 && !(h.CpuLoad >= 60 || h.GpuLoad >= 60) ? new("plan") : new("");
+        // Some degrees and some noise are all it can cost: eighty without work are the cooler.
+        return !tooHot && h.Verdict != "warm" && w.LeastPercent >= 100 && !(h.CpuLoad >= 60 || h.GpuLoad >= 60) ? new("plan") : new("");
     }
 }

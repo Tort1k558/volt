@@ -51,12 +51,14 @@ public sealed record NetworkState(bool Connected, bool Wireless, NetworkPath Rou
     public TimeSpan? ClockOff { get; init; }
     /// <summary>Whether any page arrived from Microsoft; null = not asked. Through a tunnel it takes the same way as everything else.</summary>
     public bool? Page { get; init; }
+    /// <summary>The page came through the proxy that Windows has set. In a company that may be the only way out, and nothing else has to work.</summary>
+    public bool Proxied { get; init; }
     /// <summary>Sites the hosts file of this PC leads elsewhere, and programs the firewall of Windows keeps offline.</summary>
     public IReadOnlyList<string> Hosts { get; init; } = [];
     public IReadOnlyList<string> Blocked { get; init; } = [];
 }
 
-/// <param name="Key">offline, cardOff, noAddress, addressSet, clock, maybeBusy, somewhere, portal, dnsDead, tunnelDead, ipv6, noRouter, noInternet, proxyHere, proxyAway, homeWifi, homeCable, busy, provider, tunnel, dns, slowCable, slowSet, far, unknown or fine.</param>
+/// <param name="Key">offline, cardOff, noAddress, addressSet, clock, maybeBusy, somewhere, portal, dnsDead, tunnelDead, ipv6, noRouter, noInternet, tunnelBlocks, namesOnly, proxyHere, proxyAway, homeWifi, homeCable, busy, provider, tunnel, dns, slowCable, slowSet, far, unknown or fine.</param>
 public sealed record NetworkVerdict(string Key);
 
 /// <summary>Names the first part of the way where the delay begins: at home, own traffic, the provider or a VPN.</summary>
@@ -73,7 +75,8 @@ public static class NetworkReport
     public static NetworkVerdict Judge(NetworkState s)
     {
         if (!s.Connected) return new(s.NoAddress ? s.ByHand ? "addressSet" : "noAddress" : s.CardOff.Length > 0 ? "cardOff" : "offline");
-        if (s.Portal) return new("portal");
+        // Whoever goes around the proxy of a company is shown a page of its firewall; browsers do not see it.
+        if (s.Portal && !s.Proxied) return new("portal");
         // Before everything that is asked encrypted: with a wrong date those answers are refused on this very PC.
         if (s.ClockOff is { } off && off.Duration() >= WrongClock) return new("clock");
         // Certain only because somebody else did answer: then the line is good and one server is not.
@@ -81,9 +84,14 @@ public static class NetworkReport
         string proxy = s.DeadProxy.Length == 0 ? "" : s.ProxyHere ? "proxyHere" : "proxyAway";
         if (!s.Outside.Answers)
         {
+            if (s.Proxied) return new("unknown");
+            // Only names are answered. They are as well where a firewall on this PC or an unpaid bill stops everything else.
+            if (names && !s.Reaches && s.Page == false && s.Tunnel.Length == 0 && proxy.Length == 0) return new("namesOnly");
             // Some networks swallow pings although everything works. Names prove that only without a tunnel, which may answer them itself.
             if (double.IsFinite(s.ThroughTunnel) || s.Tunnel.Length == 0 && (names || dead || s.Reaches))
                 return new(dead ? "dnsDead" : proxy.Length > 0 ? proxy : !names && s.Tunnel.Length == 0 ? "dns" : s.DeadSix ? "ipv6" : "unknown");
+            // Many VPNs let nothing pass beside themselves, not even to the router. As long as one is on nobody can tell where it ends.
+            if (s.Tunnel.Length > 0) return new("tunnelBlocks");
             return new(s.Router.Answers ? "noInternet" : s.ByHand ? "addressSet" : "noRouter");
         }
         // The line works and no page opens: worse than any delay, and no ping shows it.
@@ -103,7 +111,7 @@ public static class NetworkReport
         // A line that is full all the time is late all the time, and evenly.
         if (much && s.Outside.Median > Far) return new("busy");
         if (s.Tunnel.Length > 0 && s.ThroughTunnel - s.Outside.Median >= TunnelCost) return new("tunnel");
-        if (!double.IsFinite(s.NameMs) || s.NameMs > SlowNames) return new("dns");
+        if ((!names || s.NameMs > SlowNames) && !s.Proxied) return new("dns"); // the proxy looks names up by itself
         if (s.DeadSix) return new("ipv6");
         // Pings are small and quick on such a cable; only downloads show it, and nobody thinks of the cable.
         if (!s.Wireless && s.LinkMbit is > 0 and <= 100 && s.CardMbit >= 1000) return new(s.LinkFixed ? "slowSet" : "slowCable");
