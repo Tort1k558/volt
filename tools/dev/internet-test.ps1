@@ -78,6 +78,9 @@ $all = [ordered]@{
     'portal'     = { Line; Stop-Service W3SVC, WAS -Force -ErrorAction SilentlyContinue; Run 'net' 'portal'; Add-Content $hosts "`r`n127.0.0.2 www.msftconnecttest.com"; ipconfig /flushdns | Out-Null }, 'sign-in', $calm
     'vpn-dead'   = { Line; "[Interface]`nPrivateKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey | & 'C:\Program Files\WireGuard\wg.exe' pubkey)`nAllowedIPs = 0.0.0.0/1, 128.0.0.0/1`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
                      & 'C:\Program Files\WireGuard\wireguard.exe' /installtunnelservice "$work\volttrial.conf"; Start-Sleep 8 }, 'VPN lets nothing through', $calm
+    # With everything in one route WireGuard blocks whatever goes beside it, the router included.
+    'vpn-blocks' = { Line; "[Interface]`nPrivateKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey)`nAddress = 10.77.0.2/32`n[Peer]`nPublicKey = $(& 'C:\Program Files\WireGuard\wg.exe' genkey | & 'C:\Program Files\WireGuard\wg.exe' pubkey)`nAllowedIPs = 0.0.0.0/0`nEndpoint = 192.0.2.7:51820" | Set-Content "$work\volttrial.conf" -Encoding ascii
+                     & 'C:\Program Files\WireGuard\wireguard.exe' /installtunnelservice "$work\volttrial.conf"; Start-Sleep 8 }, 'while the VPN is on', 'router does not answer|behind it'
     'clock'      = { Line; Stop-Service vmictimesync, w32time -Force -ErrorAction SilentlyContinue; $script:set = [Diagnostics.Stopwatch]::StartNew(); $script:right = [DateTime]::UtcNow; Set-Date (Get-Date).AddYears(1) | Out-Null }, 'clock|date', $calm
 }
 if (-not $Cases -or $Cases -match 'vpn') { Invoke-WebRequest 'https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi' -OutFile "$work\wg.msi" -TimeoutSec 120; Start-Process msiexec "/i $work\wg.msi /qn DO_NOT_LAUNCH=1" -Wait }
