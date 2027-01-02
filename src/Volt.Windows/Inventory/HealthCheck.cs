@@ -46,7 +46,7 @@ public static partial class HealthCheck
         var steps = new List<Step>();
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
         void Try(string name, string area, Action<List<HealthItem>> a) => steps.Add(new(name, area, a));
-        Try("memory", "memory", items => Memory(snapshot, items, BlueScreens()));
+        Try("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.IsLaptop()));
         Try("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)));
         Try("graphics", "graphics", items => Graphics(items));
         Try("power", "power", items => Power(snapshot, items));
@@ -55,15 +55,20 @@ public static partial class HealthCheck
         Try("usb", "devices", items => Restless(items, UsbWatch.Current?.Flapping() ?? [], UsbWatch.Current?.SinceUtc ?? DateTime.UtcNow, UsbWatch.Latest()));
         Try("usb", "storage", items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)));
         Try("pagefile", "memory", items => PageFile(items));
-        Try("shortage", "memory", items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())));
+        Try("shortage", "memory", items => { Crashes.CrashAnalyzer.MustRead("System"); Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())); });
         Try("kernel", "memory", items => Hoard(items, KernelMemory.Find()));
         Try("devices", "devices", items => Devices(items, drivers ?? DriverInventory.Read()));
         Try("print", "devices", items => Printing(items, PrintCheck.Read()));
-        Try("crash", "crashes", items => Stopped(items,
+        Try("crash", "crashes", items =>
+        {
+            if (!Logged(items, () => Crashes.CrashAnalyzer.MustRead("System"))) return;
+            Stopped(items,
             // Off by the button or while shutting down has a reason of its own; these two have none.
             Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power" or "hung" or "heat"),
             Crashes.CrashAnalyzer.Read(30).Count,
-            Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")));
+            Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu"), Crashes.CrashAnalyzer.LogBegins());
+            Crashes.CrashAnalyzer.MustRead("Application"); // last: what was found before an error stays
+        });
         Try("crash", "crashes", items => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)));
         Try("wake", "power", items => Woken(items, WakeUps.Judge(WakeUps.Read())));
         Try("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadSteadyFlow(), ExtendedInventory.HasBattery() ? BatteryReport.Read() : null));
@@ -77,7 +82,7 @@ public static partial class HealthCheck
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
         foreach (var more in ExtraChecks) Try("features", "graphics", items => items.AddRange(more()));
         Try("cards", "graphics", items => GpuDriverAge(snapshot, items));
-        Try("display", "graphics", items => DisplayRefresh(Displays.Read(), items));
+        Try("display", "graphics", items => DisplayRefresh(Displays.Read(), items, snapshot.Conditions.OnAcPower == false));
         var all = AskRound(steps);
         // Alone, because the others would slow it down. From the battery a laptop may save as much as it likes.
         if (snapshot.Conditions.OnAcPower != false) all.With(AskRound([new("pace", "power", items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()))], LastTimes));
@@ -119,6 +124,8 @@ public static partial class HealthCheck
                 var connected = disks is null ? DiskErrors.Connected(seen, DiskErrors.Present()) : DiskErrors.Now(disks);
                 if (retries.Count >= DiskErrors.ManyRetries) Retried(items, DiskErrors.Retried(retries, seen, connected), disks);
                 Logged(items, DiskErrors.OfConnected(errors, seen, connected), disks);
+                // Silence would look like "no errors". A drive that was pulled out logs them as well, so it is no warning either.
+                if (DiskErrors.Unassigned(errors, seen) is >= 2 and var unknown) items.Add(new("storage", "disk.logged.unknown", HealthLevel.NotChecked, unknown.ToString(CultureInfo.InvariantCulture)));
             }),
         ];
     }
@@ -202,10 +209,10 @@ public static partial class HealthCheck
 
     /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
     public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DisplayInfo> displays) => AskAll([
-        new("memory", "memory", items => Memory(snapshot, items, BlueScreens())),
+        new("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.IsLaptop())),
         new("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read))),
         new("cards", "graphics", items => items.AddRange(snapshot.Gpus.Zip(CardNames(snapshot.Gpus)).Where(g => g.First.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Second)))),
-        new("display", "graphics", items => DisplayRefresh(displays, items)),
+        new("display", "graphics", items => DisplayRefresh(displays, items, snapshot.Conditions.OnAcPower == false)),
         new("power", "power", items => Power(snapshot, items)),
         new("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadSteadyFlow(), ExtendedInventory.HasBattery() ? BatteryReport.Read() : null)),
     ]);
@@ -241,6 +248,9 @@ public static partial class HealthCheck
                     l.State switch { LinkState.Full => HealthLevel.Ok, LinkState.MuchSlower => HealthLevel.Warning, _ => HealthLevel.Info }, d.Model, l.Now, l.Can) { Subject = $"disk:{d.DiskNumber}" });
     }
 
+    internal static bool InVirtualMachine(BoardInfo b) => b.Product is "Virtual Machine" or "VirtualBox" or "440BX Desktop Reference Platform" || b.Manufacturer.Equals("QEMU", StringComparison.OrdinalIgnoreCase)
+        || b.Product.StartsWith("Standard PC (", StringComparison.Ordinal);
+
     private static int BlueScreens()
     {
         try { return Crashes.CrashAnalyzer.Read(CrashDays).Count; } catch (Exception) { return 0; /* the memory is judged without them */ }
@@ -251,8 +261,11 @@ public static partial class HealthCheck
     private const int CrashDays = 90;
 
     /// <param name="blueScreens">In the last 90 days. A module beyond its rating is a detail on a PC that runs well, but a lead on one that crashes.</param>
-    internal static void Memory(ConfigSnapshot s, List<HealthItem> items, int blueScreens = 0)
+    /// <param name="laptop">Its BIOS has no profiles to switch on, apart from a few made for games.</param>
+    internal static void Memory(ConfigSnapshot s, List<HealthItem> items, int blueScreens = 0, bool laptop = false)
     {
+        // "Modules differ: 1 GB + 15 GB", "channels not known": a virtual machine has no modules, the host makes them up.
+        if (InVirtualMachine(s.Board)) return;
         var modules = s.RamModules;
         if (modules.Count == 0) { items.Add(new("memory", "ram.unknown", HealthLevel.NotChecked)); return; }
         int configured = modules.Where(m => m.ConfiguredSpeed > 0).Select(m => m.ConfiguredSpeed).DefaultIfEmpty(0).Min();
@@ -268,7 +281,10 @@ public static partial class HealthCheck
         else if (configured > 0 && ratings.All(x => x.Rated.HasValue && x.Module.ConfiguredSpeed > 0))
         {
             int ratedMin = ratings.Min(x => x.Rated!.Value);
-            if (configured < ratedMin * 0.95)
+            // "Enable XMP" helps nobody whose modules have no such profile: there the processor and the board set the speed, and nothing is wrong.
+            if (configured < ratedMin * 0.95 && (laptop || modules.All(m => MemoryModules.Plain(m.PartNumber))))
+                items.Add(new("memory", "ram.limited", HealthLevel.Info, configured.ToString(CultureInfo.InvariantCulture), ratedMin.ToString(CultureInfo.InvariantCulture)));
+            else if (configured < ratedMin * 0.95)
                 items.Add(new("memory", "ram.slow", HealthLevel.Warning, configured.ToString(CultureInfo.InvariantCulture), ratedMin.ToString(CultureInfo.InvariantCulture)));
             else
                 items.Add(new("memory", "ram.speed", HealthLevel.Ok, configured.ToString(CultureInfo.InvariantCulture)));
@@ -353,7 +369,7 @@ public static partial class HealthCheck
     {
         // Once may have been a loss of power or a cable.
         foreach (var e in errors.Where(e => e.Count >= 2))
-            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(e.LastUtc)) { Subject = SubjectOf(e.Number) });
+            items.Add(new("storage", e.Unsure ? "disk.logged.alike" : "disk.logged", HealthLevel.Warning, NameOf(e, disks), e.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(e.LastUtc), PlacesOf(e, disks)) { Subject = SubjectOf(e.Number) });
     }
 
     /// <summary>Equal drives are told apart by their letters, or by their number when they have none.</summary>
@@ -361,6 +377,13 @@ public static partial class HealthCheck
         : all.Count(o => o.Model.Equals(d.Model, StringComparison.OrdinalIgnoreCase)) < 2 ? d.Model
         : $"{d.Model} ({(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : $"#{d.DiskNumber}")})";
     private static string SubjectOf(int disk) => disk < 0 ? "" : $"disk:{disk}";
+    /// <summary>All the equal drives it may be, each with what people know it by: "C: (1 TB), D: E: (1 TB)". "" when one of them is certain or nobody can be asked.</summary>
+    private static string PlacesOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => !f.Unsure || disks is null ? "" : string.Join(", ", Suspects(f, disks).Select(d => $"{(d.Volumes.Count > 0 ? string.Join(' ', d.Volumes) : "#" + d.DiskNumber.ToString(CultureInfo.InvariantCulture))} ({ArgText.Size(d.SizeBytes)})"));
+    private static List<DiskDetail> Suspects(DiskFault f, IReadOnlyList<DiskDetail> disks)
+    {
+        var all = disks.Where(d => d.Model.Trim().Equals(f.Model, StringComparison.OrdinalIgnoreCase)).ToList();
+        return f.Size > 0 && all.Where(d => d.SizeBytes == f.Size).ToList() is { Count: > 0 } equal ? equal : all;
+    }
     private static string NameOf(DiskFault f, IReadOnlyList<DiskDetail>? disks) => disks is null && f is { Unsure: false, Alike: > 1, Model.Length: > 0 } ? $"{f.Model} (#{f.Number})" : f.Unsure || disks?.FirstOrDefault(d => d.DiskNumber == f.Number) is not { } own ? f.Model : NameOf(own, disks);
 
     internal static void Space(List<HealthItem> items, string system, long freeBytes, long totalBytes)
@@ -426,7 +449,14 @@ public static partial class HealthCheck
         ? new("memory", "pagefile.off", HealthLevel.Warning) : new("memory", automatic || systemSized ? "pagefile.auto" : "pagefile.manual", HealthLevel.Ok);
 
     /// <summary>A nameless device that some program once made and whose driver does not run: a leftover, nothing is missing.</summary>
-    public static bool IsLeftover(DriverEntry d) => d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
+    public static bool IsLeftover(DriverEntry d) => OfVirtualMachine(d) || d.Device.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode is (1 or 18 or 19 or 28 or 32 or 39 or 45);
+
+    /// <summary>
+    /// Every virtual machine of Hyper-V and Azure has them: a channel of the host this Windows has no use for, and the service for machines
+    /// inside the machine. A fresh and healthy one got a warning on Home for them.
+    /// </summary>
+    private static bool OfVirtualMachine(DriverEntry d) => d.InstanceId.StartsWith(@"VMBUS\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode == 28
+        || d.InstanceId.StartsWith(@"ROOT\VMBUS\", StringComparison.OrdinalIgnoreCase) && d.ProblemCode == 37;
 
     private static string Names(IEnumerable<DriverEntry> devices)
     {
@@ -447,16 +477,34 @@ public static partial class HealthCheck
 
     /// <param name="stops">Went off without a reason in the last 7 days.</param>
     /// <param name="blueScreens">In the last 30 days.</param>
+    /// <param name="since">The log of Windows does not reach back further: after it was cleared yesterday "lately" would promise too much.</param>
     /// <param name="graphics">Programs that crashed inside the graphics driver, last 30 days.</param>
-    internal static void Stopped(List<HealthItem> items, int stops, int blueScreens, int graphics)
+    internal static void Stopped(List<HealthItem> items, int stops, int blueScreens, int graphics, DateTime? since = null)
     {
         static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
         // Once in a month may have been the mains or a driver that is replaced by now. Twice is a fault.
         if (stops > 0) items.Add(new("crashes", "crash.stops", stops > 1 ? HealthLevel.Problem : HealthLevel.Warning, N(stops)));
         if (blueScreens > 0) items.Add(new("crashes", "crash.blue", blueScreens > 1 ? HealthLevel.Problem : HealthLevel.Warning, N(blueScreens)));
         if (graphics > 0) items.Add(new("crashes", "crash.gpu", graphics > 1 ? HealthLevel.Warning : HealthLevel.Info, N(graphics)));
-        if (stops + blueScreens + graphics == 0) items.Add(new("crashes", "crash.none", HealthLevel.Ok));
+        if (stops + blueScreens + graphics == 0)
+            items.Add(since is { } begins && begins > DateTime.UtcNow.AddDays(-30) ? new("crashes", "crash.noneSince", HealthLevel.Ok, ArgText.Day(begins)) : new("crashes", "crash.none", HealthLevel.Ok));
     }
+
+    /// <summary>
+    /// With the service off or the log locked every reader of it finds nothing, and "no blue screens" stood in the list while the page
+    /// Crashes said that nobody knows. One finding says what all depends on that log.
+    /// </summary>
+    internal static bool Logged(List<HealthItem> items, Action read)
+    {
+        try { read(); return true; }
+        catch (Exception ex) when (ex is System.Diagnostics.Eventing.Reader.EventLogException or UnauthorizedAccessException)
+        {
+            items.Add(new("system", "log.unread", HealthLevel.NotChecked, Named(OfLog)));
+            return false;
+        }
+    }
+    /// <summary>The checks that live on the log of the system.</summary>
+    internal static readonly string[] OfLog = ["crash", "shortage", "disklog", "update", "wake", "boot"];
 
     private const int RepeatedDays = 3;
 
@@ -483,7 +531,7 @@ public static partial class HealthCheck
 
     internal static void Retried(List<HealthItem> items, IEnumerable<DiskFault> drives, IReadOnlyList<DiskDetail>? disks = null)
     {
-        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(d.LastUtc)) { Subject = SubjectOf(d.Number) });
+        foreach (var d in drives) items.Add(new("storage", d.Unsure ? "disk.retried.alike" : "disk.retried", HealthLevel.Warning, NameOf(d, disks), d.Count.ToString(CultureInfo.InvariantCulture), ArgText.Day(d.LastUtc), PlacesOf(d, disks)) { Subject = SubjectOf(d.Number) });
     }
 
     /// <summary>
@@ -548,7 +596,8 @@ public static partial class HealthCheck
         if (up.TotalDays >= 30) items.Add(new("system", "uptime.long", HealthLevel.Info, ((int)up.TotalDays).ToString(CultureInfo.InvariantCulture)));
     }
 
-    internal static void DisplayRefresh(IEnumerable<DisplayInfo> displays, List<HealthItem> items)
+    /// <param name="battery">The PC runs on its battery: many laptops lower the rate then, on purpose.</param>
+    internal static void DisplayRefresh(IEnumerable<DisplayInfo> displays, List<HealthItem> items, bool battery = false)
     {
         int place = -1;
         foreach (var d in displays)
@@ -558,7 +607,7 @@ public static partial class HealthCheck
             if (d.ReducedColor) items.Add(new("graphics", "display.chroma", d.Color == "YCbCr 4:2:0" ? HealthLevel.Warning : HealthLevel.Info, d.Name, d.Color) { Subject = subject });
             string current = d.Current.RefreshHz.ToString(CultureInfo.InvariantCulture), max = d.MaxRefreshAtCurrent.ToString(CultureInfo.InvariantCulture);
             if (d.BelowMaxRefresh)
-                items.Add(new("graphics", "display.lowRefresh", HealthLevel.Warning, d.Name, current, max) { Subject = subject });
+                items.Add(new("graphics", battery ? "display.saving" : "display.lowRefresh", battery ? HealthLevel.Info : HealthLevel.Warning, d.Name, current, max) { Subject = subject });
             else
                 items.Add(new("graphics", "display.ok", HealthLevel.Ok, d.Name, $"{d.Current.Width}×{d.Current.Height}", current) { Subject = subject });
         }
@@ -570,6 +619,9 @@ public static partial class HealthCheck
     /// </summary>
     public static List<Func<IEnumerable<HealthItem>>> ExtraChecks { get; } = [];
 
+    /// <summary>The first start of a fresh Windows, or one after a big update, takes minutes. Fewer than so many say nothing about the usual one.</summary>
+    private const int UsualStarts = 3;
+
     /// <summary>Median of the last five boots; the programs Windows blamed most often for slowing them.</summary>
     internal static void Boot(List<HealthItem> items, (List<BootRecord> Boots, List<BootDegrader> Degraders)? data)
     {
@@ -580,7 +632,7 @@ public static partial class HealthCheck
         double main = Median(recent.Select(b => b.MainPathSeconds)), post = Median(recent.Select(b => double.IsFinite(b.PostBootSeconds) ? b.PostBootSeconds : 0));
         string culprits = string.Join(", ", d.Degraders.Where(x => !StartCause.OnlyWaits(x)).Take(3).Select(x => $"{x.Name} ×{x.Boots}, ≤ {x.WorstSeconds.ToString("0", CultureInfo.InvariantCulture)}"));
         bool slow = main > BootPerformance.SlowMainPath || post > BootPerformance.SlowPostBoot;
-        items.Add(new("system", slow ? "boot.slow" : "boot.ok", slow ? HealthLevel.Warning : HealthLevel.Ok,
+        items.Add(new("system", slow ? "boot.slow" : "boot.ok", !slow ? HealthLevel.Ok : recent.Count < UsualStarts ? HealthLevel.Info : HealthLevel.Warning,
             main.ToString("0", CultureInfo.InvariantCulture), post.ToString("0", CultureInfo.InvariantCulture), culprits));
     }
 

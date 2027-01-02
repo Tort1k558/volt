@@ -88,7 +88,7 @@ public class HealthOrderTests
     public void Every_button_has_words_and_stands_next_to_an_advice()
     {
         int seen = 0;
-        foreach (string key in All().Where(k => k != "crash.none"))
+        foreach (string key in All().Where(k => k is not ("crash.none" or "crash.noneSince")))
         {
             var row = new HealthRow(new("x", key, HealthLevel.Warning, "1", "2", "3", "4", "5"));
             if (row.Destination is null) { Assert.Equal("", row.ActionTitle); continue; }

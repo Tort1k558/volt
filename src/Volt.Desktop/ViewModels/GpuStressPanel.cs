@@ -93,6 +93,7 @@ public sealed class GpuStressPanel : ObservableObject
     private void Start()
     {
         if (Adapter is null) return;
+        if (Volt.Core.Sampling.LostWorkers.Any) { _owner.Main.ShowBanner(Loc.T("test.held"), error: true); return; }
         if (MessageBox.Show(Loc.T("gpustress.confirm"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         StartCore(Duration, Compute, Vram);
     }
@@ -102,6 +103,7 @@ public sealed class GpuStressPanel : ObservableObject
     public GpuStressStop LastReason { get; private set; }
     /// <summary>Video memory that was checked at least once in the last run, and all the card has (0 = shares the memory of the PC).</summary>
     public (long Checked, long All) LastVram { get; private set; }
+    public bool LastTemperatureSeen { get; private set; } = true;
     public bool HasAdapter => Adapter is not null;
 
     public bool HasErrors { get; private set; }
@@ -111,6 +113,7 @@ public sealed class GpuStressPanel : ObservableObject
         LastReason = GpuStressStop.None;
         LastErrors = 0;
         LastVram = default;
+        LastTemperatureSeen = true;
         HasErrors = false;
     }
 
@@ -164,8 +167,9 @@ public sealed class GpuStressPanel : ObservableObject
         long errors = s.ComputeErrors + s.VramErrors;
         LastErrors = errors;
         LastReason = reason;
+        LastTemperatureSeen = s.TemperatureSeen;
         LastVram = (s.VramPasses > 0 ? s.VramBytes : 0, Adapter is { Integrated: false } a ? a.DedicatedBytes : 0);
-        State = Loc.T("gpustress.stop." + reason) + " " + (errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", errors))
+        State = Loc.T("gpustress.stop." + reason) + StressViewModel.Found(errors, reason == GpuStressStop.TimeLimit)
                 + (reason switch
                 {
                     GpuStressStop.Error => " " + Loc.F("gpustress.errorDetail", s.ComputeErrors, s.VramErrors),

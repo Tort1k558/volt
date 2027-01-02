@@ -1,6 +1,7 @@
 # Every setting of "Windows settings" for real: applied, undone, and Windows compared with what it was, by its own tools and not
 # by the code of Volt. CHANGES WINDOWS, so it refuses to run anywhere but on the disposable servers of GitHub.
-param([Parameter(Mandatory)][string]$Library)
+# -Older: folder of an earlier version. What it has applied and noted has to come back with this one, and the other way round.
+param([Parameter(Mandatory)][string]$Library, [string]$Older = '')
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This changes Windows and runs on the servers of GitHub only.' }
 $ErrorActionPreference = 'Continue'
 $management = (Select-String "$PSScriptRoot\..\..\Directory.Packages.props" -Pattern 'Include="System\.Management" Version="([^"]+)"').Matches[0].Groups[1].Value
@@ -61,5 +62,14 @@ function Compare-With($before, $title) {
     "${title}: $n differences in $($now.Count) values"
 }
 & $exe one "$work\j1.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'each one undone'
+& $exe odd "$work\j3.json" 2>&1 | ForEach-Object { "$_" }; & $exe policy "$work\j4.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'odd values and policies undone'
 & $exe all "$work\j2.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'all applied (differences expected)' | Select-Object -Last 1
 & $exe undo "$work\j2.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'all undone'
+if ($Older) {
+    Copy-Item $work "$work-older" -Recurse; Remove-Item "$work-older\bin", "$work-older\obj" -Recurse -Force -ErrorAction SilentlyContinue
+    (Get-Content "$work-older\t.csproj" -Raw).Replace($Library, $Older) | Set-Content "$work-older\t.csproj"
+    $b = dotnet build "$work-older\t.csproj" -c Release -v q --nologo 2>&1; if ($LASTEXITCODE) { $b | Select-String ' error ' | Select-Object -Unique -First 6 | ForEach-Object Line; exit 1 }
+    $old = (Get-ChildItem "$work-older\bin" -Recurse -Filter t.exe | Select-Object -First 1).FullName
+    & $old all "$work\j5.json" 2>&1 | ForEach-Object { "$_" }; & $exe undo "$work\j5.json" 2>&1 | ForEach-Object { "$_" }; Start-Sleep 5; Compare-With $second 'applied by the older version, undone by this one'
+    & $exe all "$work\j6.json" 2>&1 | Select-Object -Last 1; & $old undo "$work\j6.json" 2>&1 | Select-Object -Last 1; Start-Sleep 5; Compare-With $second 'applied by this version, undone by the older one'
+}

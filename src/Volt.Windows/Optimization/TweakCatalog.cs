@@ -12,6 +12,8 @@ namespace Volt.Windows.Optimization;
 public static class TweakCatalog
 {
     private const string Cu = @"Software\Microsoft\Windows\CurrentVersion";
+    /// <summary>What a company has fixed for its PCs holds, whatever the setting of the user says.</summary>
+    private const string Policies = @"SOFTWARE\Policies\Microsoft\Windows\";
 
     public static List<Tweak> Create() =>
     [
@@ -22,7 +24,8 @@ public static class TweakCatalog
             // "Record what happened" only. AppCaptureEnabled would forbid recordings started by hand as well. Windows has it off unless
             // somebody has turned it on.
             Values = [new(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled", 0)],
-            AlreadyInEffect = () => Number(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled") is null or 0 || Number(CurrentUser, $@"{Cu}\GameDVR", "AppCaptureEnabled") == 0,
+            AlreadyInEffect = () => Number(CurrentUser, $@"{Cu}\GameDVR", "HistoricalCaptureEnabled") is null or 0 || Number(CurrentUser, $@"{Cu}\GameDVR", "AppCaptureEnabled") == 0
+                || Number(LocalMachine, Policies + "GameDVR", "AllowGameDVR") == 0,
         },
         new RegistryTweak
         {
@@ -54,13 +57,15 @@ public static class TweakCatalog
         },
 
         // ---- power ----
-        new PowerPlanTweak { Id = "powerplan", Category = "power", Recommended = false, Effect = TweakEffect.Immediate },
+        // The highest clock stays the same; what it costs is heat and power at rest.
+        new PowerPlanTweak { Id = "powerplan", Category = "power", Recommended = false, Retired = true, Effect = TweakEffect.Immediate },
         new HibernationTweak { Id = "hibernate", Category = "power", Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Immediate, Risk = TweakRisk.Moderate },
         new RegistryTweak
         {
             Id = "faststartup", Category = "power", Recommended = false, NeedsAdmin = true, Effect = TweakEffect.Restart, Risk = TweakRisk.Moderate,
             Values = [new(LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0)],
             Applicable = HibernationTweak.Enabled,
+            Refused = () => Number(LocalMachine, Policies + "System", "HiberbootEnabled") == 1, // a policy that requires Fast Startup wins
         },
 
         // ---- interface ----
@@ -91,7 +96,8 @@ public static class TweakCatalog
         },
         new RegistryTweak
         {
-            Id = "transparency", Category = "interface", Recommended = false, Effect = TweakEffect.Immediate,
+            // Only the look changes; nobody could measure a gain.
+            Id = "transparency", Category = "interface", Recommended = false, Retired = true, Effect = TweakEffect.Immediate,
             Values = [new(CurrentUser, $@"{Cu}\Themes\Personalize", "EnableTransparency", 0)],
             AfterChange = NativeSettings.Broadcast,
         },
@@ -107,6 +113,7 @@ public static class TweakCatalog
         {
             Id = "adid", Category = "privacy", Recommended = true, Effect = TweakEffect.Immediate,
             Values = [new(CurrentUser, $@"{Cu}\AdvertisingInfo", "Enabled", 0)],
+            AlreadyInEffect = () => Number(LocalMachine, Policies + "AdvertisingInfo", "DisabledByGroupPolicy") == 1,
         },
         new RegistryTweak
         {
@@ -129,13 +136,15 @@ public static class TweakCatalog
                 new(CurrentUser, $@"{Cu}\Notifications\Settings\Windows.SystemToast.Suggested", "Enabled", 0),
             ],
         },
-        new RegistryTweak
+        new GroupTweak([new RegistryTweak
         {
-            Id = "telemetry", Category = "privacy", Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart,
+            Id = "telemetry", Category = "privacy", NeedsAdmin = true, Effect = TweakEffect.Restart,
             Values = [new(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1)],
             // 0 sends even less.
             AlreadyInEffect = () => LowEnough(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1),
         },
+        new ServiceTweak { Id = "svc.diagtrack", Category = "privacy", Service = "DiagTrack", DesiredStart = 4, NeedsAdmin = true, Effect = TweakEffect.Immediate }])
+        { Id = "diagnostics", Category = "privacy", Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Restart },
         new RegistryTweak
         {
             // Start search and the Snipping Tool are such apps too and stop working for many people, Settings loses the switch for single
@@ -163,18 +172,18 @@ public static class TweakCatalog
         },
         new RegistryTweak
         {
-            Id = "smartscreen", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Immediate,
+            // This and the one below took protection away and made nothing faster.
+            Id = "smartscreen", Retired = true, Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Immediate,
             Values = [new(LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\System", "EnableSmartScreen", 0)],
         },
         new RegistryTweak
         {
-            Id = "uacprompt", Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Immediate,
+            Id = "uacprompt", Retired = true, Category = "security", Risk = TweakRisk.Advanced, NeedsAdmin = true, Effect = TweakEffect.Immediate,
             // UAC itself (EnableLUA) stays on: turning it off breaks Store apps. Only the confirmation for administrators goes.
             Values = [new(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "ConsentPromptBehaviorAdmin", 0),
                 new(LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "PromptOnSecureDesktop", 0)],
         },
         new UpdatePauseTweak { Id = "wupause", Category = "security", Risk = TweakRisk.Moderate, NeedsAdmin = true, Effect = TweakEffect.Immediate },
-        new ServiceTweak { Id = "svc.diagtrack", Category = "services", Service = "DiagTrack", DesiredStart = 4, Recommended = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         // Services that do not run unless something needs them, or take one megabyte: turning them off speeds up nothing and can only break something.
         new ServiceTweak { Id = "svc.dmwappush", Category = "services", Service = "dmwappushservice", DesiredStart = 4, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Immediate },
         new ServiceTweak { Id = "svc.mapsbroker", Category = "services", Service = "MapsBroker", DesiredStart = 3, Retired = true, NeedsAdmin = true, Effect = TweakEffect.Restart },

@@ -33,7 +33,7 @@ public sealed class HealthRow(HealthItem item) : SpokenItem
     /// <summary>What the first argument of a finding names, as in "noname.&lt;kind&gt;"; null when it is no name.</summary>
     internal static string? NamelessOf(string key) => key switch
     {
-        "disk.lowSpace" or "disk.space" or "disk.healthy" or "disk.none" or "print.disabled" or "print.stopped" => null,
+        "disk.lowSpace" or "disk.space" or "disk.healthy" or "disk.none" or "disk.logged.unknown" or "print.disabled" or "print.stopped" => null,
         "usb.slow" or "usb.size" => "drive", "crash.program" => "program", "ram.above" or "ram.aboveCrashes" => "module", "temp.gpuHigh" => "card", "temp.diskHigh" or "temp.diskLimit" => "drive",
         _ => key.Split('.')[0] switch { "disk" or "link" or "readonly" => "drive", "usb" => "device", "print" => "printer", "display" => "monitor", "pcie" or "gpudriver" or "rebar" => "card", "update" => "update", _ => null },
     };
@@ -185,9 +185,12 @@ public sealed class HealthViewModel : PageViewModel
         NotCheckedCount = _items.Count(i => i.Level == HealthLevel.NotChecked);
         int checkedCount = _items.Count - NotCheckedCount;
         foreach (string p in new[] { nameof(ProblemCount), nameof(InfoCount), nameof(OkCount), nameof(NotCheckedCount), nameof(Filter), nameof(Total), nameof(CheckedText) }) Raise(p);
-        Summary = checkedCount == 0 ? Loc.T("health.noData") : bad == 0 ? Loc.F("health.summary.ok", _items.Count(i => i.Level == HealthLevel.Ok)) : Loc.F("health.summary.issues", bad, checkedCount);
-        if (checkedCount > 0 && NotCheckedCount > 0) Summary += " " + Loc.F("health.summary.unchecked", NotCheckedCount);
+        Summary = SummaryOf(OkCount, bad, checkedCount, NotCheckedCount);
     }
+
+    /// <summary>"No problems found" only when everything was looked at; otherwise the words of Home, which had others for the same PC.</summary>
+    internal static string SummaryOf(int fine, int bad, int looked, int open) => looked == 0 ? Loc.T("health.noData")
+        : (bad > 0 ? Loc.F("health.summary.issues", bad, looked) : Loc.F(open > 0 ? "health.summary.partly" : "health.summary.ok", fine)) + (open > 0 ? " " + Loc.F("health.summary.unchecked", open) : "");
 
     public override void OnLanguageChanged()
     {

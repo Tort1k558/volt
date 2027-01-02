@@ -120,7 +120,7 @@ public class PartNotesTests
     {
         // Every finding that can stand on a card. What is not all right needs a title and a detail or an advice on the page of its part.
         string[] fine = ["ram.speed", "ram.dual", "pcie.ok", "link.full", "display.ok", "disk.good"];
-        string[] other = ["ram.slow", "ram.speedUnknownRating", "ram.above", "ram.aboveCrashes", "ram.single", "ram.sameChannel", "ram.channels", "pcie.narrow", "pcie.eight", "pcie.idle", "pcie.internal",
+        string[] other = ["ram.slow", "ram.limited", "display.saving", "ram.speedUnknownRating", "ram.above", "ram.aboveCrashes", "ram.single", "ram.sameChannel", "ram.channels", "pcie.narrow", "pcie.eight", "pcie.idle", "pcie.internal",
             "gpudriver.none", "disk.failing", "disk.errors", "disk.grown", "disk.cable", "disk.settled", "disk.noCounters", "disk.unknown", "link.slow", "link.sata", "link.rest", "usb.slow", "display.lowRefresh", "display.chroma",
             "power.saver", "power.battery", "battery.weak", "battery.worn"];
         var loc = Loc.Instance.Localizer;

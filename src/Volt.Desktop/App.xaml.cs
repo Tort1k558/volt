@@ -336,7 +336,7 @@ if (!reportOnly)
                         }
                         // "--snapshot-example": a made-up freeze on its page.
                         if (p == "freeze" && e.Args.Contains("--snapshot-example")) _main.Freeze.ShowExample();
-                        if (p == "memory" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); if (e.Args.Contains("--snapshot-cut")) _main.Memory.ShowInterrupted(); else _main.Memory.ShowExample(e.Args.Contains("--snapshot-cured")); }
+                        if (p == "memory" && e.Args.Contains("--snapshot-example")) { await Task.Delay(1500); if (e.Args.Contains("--snapshot-cut")) _main.Memory.ShowInterrupted(); else if (e.Args.Contains("--snapshot-stopped")) _main.Memory.ShowStopped(e.Args.Contains("--snapshot-hung")); else _main.Memory.ShowExample(e.Args.Contains("--snapshot-cured")); }
                         if (p == "crashes" && e.Args.Contains("--snapshot-example")) { await Task.Delay(9000); _main.Crashes.ShowExample(e.Args.Contains("--snapshot-stops"), e.Args.Contains("--snapshot-once")); }
                         // "--snapshot-heat": the answer to "hot or noisy" on the start page.
                         if (p == "overview" && e.Args.Contains("--snapshot-net")) { await Task.Delay(1500); _main.Trouble.ChooseCommand.Execute(new TroubleChoice("net", "")); await Task.Delay(20_000); }
@@ -614,6 +614,18 @@ if (!reportOnly)
                             await Task.Delay(1500);
                             for (int i = 0; i < 120 && _main.Crashes.Busy; i++) await Task.Delay(500);
                             _main.Crashes.Put(ViewModels.CrashExamples.All().First(c => c.Name == oneCrash).Case);
+                        }
+                        // "--snapshot-verdicts": every end of a stability check.
+                        if (p == "stress" && e.Args.Contains("--snapshot-verdicts"))
+                        {
+                            string verdicts = Directory.CreateDirectory(Path.Combine(snapshotDir, "verdicts")).FullName;
+                            foreach (var (name, end) in ViewModels.StabilityExamples.All(_main.Stress.Profiles))
+                            {
+                                _main.Stress.ShowExample(end);
+                                await Task.Delay(200);
+                                Services.Snapshot.Render(window, Path.Combine(verdicts, name + ".png"));
+                                File.AppendAllLines(Path.Combine(snapshotDir, "verdicts.txt"), [$"{name}|{string.Join(" ;; ", Infrastructure.CutText.Find((FrameworkElement)window.Content))}"]);
+                            }
                         }
                         // "--snapshot-crashes": the page with every kind of answer, for made-up PCs.
                         if (p == "crashes" && e.Args.Contains("--snapshot-crashes"))

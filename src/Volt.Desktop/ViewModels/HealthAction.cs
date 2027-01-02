@@ -29,7 +29,7 @@ public sealed record HealthAction(string TitleKey, string Target)
         "display.lowRefresh" => new("health.open.display", "ms-settings:display-advanced"),
         "wake.timer" => new("health.open.plan", "powercfg.cpl"),
         "wake.network" or "wake.device" => Devices,
-        "update.service" or "print.disabled" or "print.stopped" => Services,
+        "log.unread" or "update.service" or "print.disabled" or "print.stopped" => Services,
         "update.other" => new("health.open.troubleshoot", "ms-settings:troubleshoot"),
         "update.newer" => null,
         "reboot.pending" => Updates,

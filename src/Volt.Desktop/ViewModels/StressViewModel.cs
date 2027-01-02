@@ -74,6 +74,9 @@ public sealed partial class StressViewModel : PageViewModel
     public double To { get => _to; set => Set(ref _to, value); }
     public double Cursor { get => _cursor; set => Set(ref _cursor, value); }
 
+    /// <summary>"No errors were found" only behind a test that went to its end.</summary>
+    internal static string Found(long errors, bool ended) => errors > 0 ? " " + Loc.F("stress.errorsFound", errors) : ended ? " " + Loc.T("stress.noErrors") : "";
+
     private void Start() => Start(confirm: true);
 
     private StressOptions? _activeOptions;
@@ -81,6 +84,7 @@ public sealed partial class StressViewModel : PageViewModel
     {
         if (confirm)
         {
+            if (LostWorkers.Any) { Main.ShowBanner(Loc.T("test.held"), error: true); return; }
             var answer = MessageBox.Show(Loc.T("stress.confirm"), "Volt", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
             if (answer != MessageBoxResult.OK) return;
             _durationOverride = null;
@@ -108,6 +112,8 @@ public sealed partial class StressViewModel : PageViewModel
             _test.Dispose();
             _test = null;
             if (ex is OutOfMemoryException) _lastCpuReason = StressStopReason.OutOfMemory;
+            // So wrong that it cannot even begin is the clearest result of all.
+            if (ex is UnstableProcessorException) (_lastCpuErrors, _lastMemoryErrors, _lastCpuReason) = (1, 0, StressStopReason.Error);
             State = ex is OutOfMemoryException ? Loc.T("stab.v.memory") : Loc.F("stress.failed", ex.Message);
             if (_profileActive) Main.ShowBanner(State, error: true);
             return;
@@ -128,13 +134,15 @@ public sealed partial class StressViewModel : PageViewModel
         _lastFailedCores = status.FailedCores;
         _lastCores = (status.CoresChecked, status.Cores);
         _lastShare = status.Share;
-        State = Loc.T("stress.stop." + reason) + " " + (status.Errors == 0 ? Loc.T("stress.noErrors") : Loc.F("stress.errorsFound", status.Errors));
+        _lastMemory = (status.MemoryBytesCovered, MemoryTest.Total());
+        _lastTemperatureSeen = status.TemperatureSeen;
+        State = Loc.T("stress.stop." + reason) + Found(status.Errors, reason == StressStopReason.TimeLimit);
         var record = new
         {
             format = "volt-stress", schema = 1, startedUtc = _startedUtc, durationSeconds = status.Elapsed.TotalSeconds,
             stopReason = reason.ToString(), errors = status.Errors, cpuChunks = status.CpuChunks, memoryPasses = status.MemoryPasses,
             memoryBytesTested = status.MemoryBytesTested, cpu = _activeOptions!.Cpu, memory = _activeOptions.Memory, memoryShare = _activeOptions.MemoryShare * 100,
-            temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, share = status.Share, appVersion = Volt.Desktop.Services.AppServices.AppVersion,
+            temperatureLimit = TemperatureLimit, recentErrors = status.RecentErrors, share = status.Share, memoryCovered = status.MemoryBytesCovered, memoryTotal = MemoryTest.Total(), appVersion = Volt.Desktop.Services.AppServices.AppVersion,
         };
         try
         {
@@ -338,6 +346,7 @@ public sealed partial class StressViewModel : PageViewModel
 
     public void Shutdown()
     {
+        if (AnyRunning) Unmark(); // closed on purpose: the next start of Windows is no crash
         Gpu.Shutdown();
         _test?.Stop();
         _test?.Dispose();

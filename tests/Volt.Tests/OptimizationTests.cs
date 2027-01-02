@@ -128,14 +128,14 @@ public class OptimizationTests
             var state = t.Read();
             Assert.True(Enum.IsDefined(state), t.Id);
         }
-        Assert.All(TweakCatalog.Create().GroupBy(t => t.Id), g => Assert.Single(g));
+        Assert.All(TweakCatalog.Create().SelectMany(t => t.Parts).GroupBy(t => t.Id), g => Assert.Single(g));
         // A setting without an effect is never recommended; whoever has applied one still finds it.
         Assert.All(TweakCatalog.Create().Where(t => t.Retired), t => Assert.False(t.Recommended));
         Assert.True(TweakCatalog.Create().Single(t => t.Id == "backgroundapps").Retired); // breaks Start search and the Snipping Tool
         // Whoever chooses a setting reads what it costs, and not only what it brings.
         foreach (string l in Volt.Core.Localization.Localizer.Languages)
             Assert.All(TweakCatalog.Create().Where(t => !t.Retired), t => Assert.True(Volt.Core.Localization.Localizer.Load(l).ContainsKey($"opt.{t.Id}.note"), t.Id));
-        Assert.Equal(["svc.diagtrack"], TweakCatalog.Create().Where(t => t.Category == "services" && !t.Retired).Select(t => t.Id));
+        Assert.DoesNotContain(TweakCatalog.Create(), t => t.Category == "services" && !t.Retired);
     }
 
     /// <summary>Nothing stopped anybody from asking for 32 GB on a drive with 10 GB free.</summary>

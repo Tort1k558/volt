@@ -1,8 +1,12 @@
 // Applies every setting of "Windows settings" for real and undoes it. Run by tweaks-test.ps1, on a disposable PC only.
-// args: one | all | undo, journal file
+// args: one | all | undo | odd | policy, journal file. odd: every value was there before, with another number and another kind.
+// policy: a company has fixed what some settings are about; does the page show what really holds?
+using Microsoft.Win32;
 using Volt.Windows.Optimization;
 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") { Console.WriteLine("refused: this changes Windows"); return 2; }
-var journal = new OptimizationJournal(args[1]); var all = TweakCatalog.Create(); int wrong = 0;
+var journal = new OptimizationJournal(args[1]); // The parts of a switch for several settings are noted one by one; older versions know no parts.
+static IEnumerable<Tweak> Flat(Tweak t) => t.GetType().GetProperty("Parts")?.GetValue(t) as IEnumerable<Tweak> ?? [t];
+var all = TweakCatalog.Create().SelectMany(Flat).ToList(); int wrong = 0;
 void Say(string id, string text, bool bad = false) { if (bad) wrong++; Console.WriteLine($"{(bad ? "WRONG" : "     ")} {id,-20} {text}"); }
 bool Do(Tweak t)
 {
@@ -23,6 +27,44 @@ void Undo(Tweak t)
     Say(t.Id, $"undone, reads as {t.Read()}" + (same ? "" : $"; WAS {backup} IS {now}"), bad: !same || t.Read() != TweakState.NotApplied);
 }
 if (args[0] == "one") foreach (var t in all) { if (Do(t)) Undo(t); }
+else if (args[0] == "odd")
+    foreach (var t in all.OfType<RegistryTweak>())
+        foreach (var kind in new[] { RegistryValueKind.DWord, RegistryValueKind.String, RegistryValueKind.ExpandString, RegistryValueKind.Binary })
+        {
+            string begin = t.Capture();
+            foreach (var v in t.Values) { using var k = RegistryKey.OpenBaseKey(v.Hive, RegistryView.Registry64).CreateSubKey(v.Path); k.SetValue(v.Name, kind switch { RegistryValueKind.DWord => 7, RegistryValueKind.Binary => new byte[] { 1, 2, 3 }, RegistryValueKind.ExpandString => "%TEMP%\\x", _ => "77" }, kind); }
+            bool made = false;
+            try { made = Do(t); if (made) { string was = journal.Find(t.Id)!.Backup; t.Restore(was); journal.Remove(t.Id); if (t.Capture() != was) Say(t.Id, $"{kind}: WAS {was} IS {t.Capture()}", bad: true); } }
+            catch (Exception e) { Say(t.Id, $"{kind}: {e.GetType().Name} {e.Message}", bad: true); }
+            t.Restore(begin); if (t.Capture() != begin) Say(t.Id, $"{kind}: not as at the beginning", bad: true); else if (made) Say(t.Id, $"{kind}: as before");
+        }
+else if (args[0] == "policy")
+{
+    const string P = @"SOFTWARE\Policies\Microsoft\Windows\", C = @"Software\Microsoft\Windows\CurrentVersion\";
+    void Fixed(string id, string key, string name, int value, TweakState truth, string why, params (string Key, string Name, int Value)[] user)
+    {
+        // Keys that only this trial needs go again.
+        static bool Has(RegistryKey root, string path) { using var k = root.OpenSubKey(path); return k is not null; }
+        static void Away(RegistryKey root, string path, bool had) { if (!had) root.DeleteSubKey(path, false); }
+        bool hadPolicy = Has(Registry.LocalMachine, P + key); var hadUser = user.Select(u => Has(Registry.CurrentUser, u.Key)).ToList();
+        var own = user.Select(u => { using var k = Registry.CurrentUser.OpenSubKey(u.Key); return k?.GetValue(u.Name); }).ToList(); // what the user had comes back
+        foreach (var u in user) { using var k = Registry.CurrentUser.CreateSubKey(u.Key); k.SetValue(u.Name, u.Value); }
+        using (var k = Registry.LocalMachine.CreateSubKey(P + key)) k.SetValue(name, value);
+        var now = all.First(t => t.Id == id).Read(); Say(id, $"policy {name}={value}, {why}: shown as {now}, truth {truth}", bad: now != truth);
+        using (var k = Registry.LocalMachine.CreateSubKey(P + key)) k.DeleteValue(name);
+        for (int i = 0; i < user.Length; i++) { using var k = Registry.CurrentUser.CreateSubKey(user[i].Key); if (own[i] is { } o) k.SetValue(user[i].Name, o); else k.DeleteValue(user[i].Name); }
+        Away(Registry.LocalMachine, P + key, hadPolicy); for (int i = 0; i < user.Length; i++) Away(Registry.CurrentUser, user[i].Key, hadUser[i]);
+    }
+    Fixed("adid", "AdvertisingInfo", "DisabledByGroupPolicy", 1, TweakState.Applied, "apps get no advertising ID", (C + "AdvertisingInfo", "Enabled", 1));
+    Fixed("gamedvr", "GameDVR", "AllowGameDVR", 0, TweakState.Applied, "nothing is recorded at all", (C + "GameDVR", "HistoricalCaptureEnabled", 1));
+    using (var k = Registry.LocalMachine.CreateSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power"))
+    {
+        object? was = k.GetValue("HiberbootEnabled"); k.SetValue("HiberbootEnabled", 0);
+        if (all.First(t => t.Id == "faststartup").Read() != TweakState.NotApplicable) Fixed("faststartup", "System", "HiberbootEnabled", 1, TweakState.NotApplied, "Fast Startup is required");
+        else Say("faststartup", "left out: this server cannot hibernate");
+        if (was is null) k.DeleteValue("HiberbootEnabled"); else k.SetValue("HiberbootEnabled", was);
+    }
+}
 else if (args[0] == "all") foreach (var t in all) { if (Do(t)) Say(t.Id, "applied"); }
 else foreach (var e in journal.Entries.ToList()) Undo(all.First(t => t.Id == e.Id)); // another process, as after a restart
 Console.WriteLine($"{args[0]}: {wrong} wrong, {journal.Entries.Count} still noted");
