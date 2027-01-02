@@ -62,12 +62,15 @@ public sealed class GpuDevice : IDisposable
         return list.OrderBy(a => a.Integrated).ThenByDescending(a => a.DedicatedBytes).ToList();
     }
 
-    public static GpuDevice Create(GpuAdapterInfo info)
+    public static GpuDevice Create(GpuAdapterInfo info) => Create(info, 0);
+
+    /// <param name="level">Only this feature level; 0 = the best of those Volt uses. For tests.</param>
+    internal static GpuDevice Create(GpuAdapterInfo info, int level)
     {
         using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
         factory.EnumAdapters1((uint)info.Index, out var adapter).CheckError();
         D3D11.D3D11CreateDevice(adapter, DriverType.Unknown, DeviceCreationFlags.None,
-            [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0], out ID3D11Device device, out ID3D11DeviceContext context).CheckError();
+            level == 0 ? [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0] : [(FeatureLevel)level], out ID3D11Device device, out ID3D11DeviceContext context).CheckError();
         return new GpuDevice(adapter, device, context, info);
     }
 
@@ -88,6 +91,13 @@ public sealed class GpuDevice : IDisposable
             // fall through
         }
         return Info.DedicatedBytes;
+    }
+
+    /// <summary>What Volt has in the memory of the PC for this card at this moment; null when Windows does not tell.</summary>
+    public long? InPc()
+    {
+        try { using var a3 = _adapter.QueryInterfaceOrNull<IDXGIAdapter3>(); return a3 is null ? null : (long)a3.QueryVideoMemoryInfo(0, MemorySegmentGroup.NonLocal).CurrentUsage; }
+        catch (SharpGenException) { return null; }
     }
 
     public ID3D11ComputeShader Shader(string name, string hlsl)
@@ -137,6 +147,14 @@ public sealed class GpuDevice : IDisposable
         unsafe { new ReadOnlySpan<uint>((void*)map.DataPointer, count).CopyTo(result); }
         Context.Unmap(staging, 0);
         return result;
+    }
+
+    /// <summary>Copies from the card into memory of the PC. Both buffers have the same size.</summary>
+    public unsafe void ReadInto(ID3D11Buffer staging, Span<uint> target)
+    {
+        var map = Context.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
+        new ReadOnlySpan<uint>((void*)map.DataPointer, target.Length).CopyTo(target);
+        Context.Unmap(staging, 0);
     }
 
     public void Dispose()
