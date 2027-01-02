@@ -46,7 +46,7 @@ public static partial class HealthCheck
         var steps = new List<Step>();
         // A check that cannot run is said so: "no problems found" must not mean "not looked at".
         void Try(string name, string area, Action<List<HealthItem>> a) => steps.Add(new(name, area, a));
-        Try("memory", "memory", items => Memory(snapshot, items, BlueScreens()));
+        Try("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.HasBattery()));
         Try("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read)));
         Try("graphics", "graphics", items => Graphics(items));
         Try("power", "power", items => Power(snapshot, items));
@@ -55,15 +55,20 @@ public static partial class HealthCheck
         Try("usb", "devices", items => Restless(items, UsbWatch.Current?.Flapping() ?? [], UsbWatch.Current?.SinceUtc ?? DateTime.UtcNow, UsbWatch.Latest()));
         Try("usb", "storage", items => SlowUsb(items, UsbLink.SlowDrives().Select(d => d.Model)));
         Try("pagefile", "memory", items => PageFile(items));
-        Try("shortage", "memory", items => Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())));
+        Try("shortage", "memory", items => { Crashes.CrashAnalyzer.MustRead("System"); Shortage(items, Crashes.MemoryShortages.Report(Crashes.MemoryShortages.Read(Crashes.MemoryShortages.RecentDays), DateTime.UtcNow, Crashes.MemoryShortages.LimitNow())); });
         Try("kernel", "memory", items => Hoard(items, KernelMemory.Find()));
         Try("devices", "devices", items => Devices(items, drivers ?? DriverInventory.Read()));
         Try("print", "devices", items => Printing(items, PrintCheck.Read()));
-        Try("crash", "crashes", items => Stopped(items,
+        Try("crash", "crashes", items =>
+        {
+            if (!Logged(items, () => Crashes.CrashAnalyzer.MustRead("System"))) return;
+            Stopped(items,
             // Off by the button or while shutting down has a reason of its own; these two have none.
             Crashes.StopHistory.Read(7).Stops.Count(s => s.Kind is "restart" or "power" or "hung" or "heat"),
             Crashes.CrashAnalyzer.Read(30).Count,
-            Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu")));
+            Crashes.AppCrashes.Read(30).Count(c => Crashes.AppCrashes.KindOf(c.Module) == "gpu"), Crashes.CrashAnalyzer.LogBegins());
+            Crashes.CrashAnalyzer.MustRead("Application"); // last: what was found before an error stays
+        });
         Try("crash", "crashes", items => Repeated(items, Crashes.AppCrashes.Read(RepeatedDays)));
         Try("wake", "power", items => Woken(items, WakeUps.Judge(WakeUps.Read())));
         Try("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadSteadyFlow(), ExtendedInventory.HasBattery() ? BatteryReport.Read() : null));
@@ -77,7 +82,7 @@ public static partial class HealthCheck
         // Checks from other assemblies (for example graphics features that need Direct3D 12).
         foreach (var more in ExtraChecks) Try("features", "graphics", items => items.AddRange(more()));
         Try("cards", "graphics", items => GpuDriverAge(snapshot, items));
-        Try("display", "graphics", items => DisplayRefresh(Displays.Read(), items));
+        Try("display", "graphics", items => DisplayRefresh(Displays.Read(), items, snapshot.Conditions.OnAcPower == false));
         var all = AskRound(steps);
         // Alone, because the others would slow it down. From the battery a laptop may save as much as it likes.
         if (snapshot.Conditions.OnAcPower != false) all.With(AskRound([new("pace", "power", items => Pace(items, ProcessorPace.MeasureGHz(), ProcessorPace.RatedGHz()))], LastTimes));
@@ -202,10 +207,10 @@ public static partial class HealthCheck
 
     /// <summary>Only what is about a single part, for the page that shows the parts: is it all right, and as fast as it can be?</summary>
     public static List<HealthItem> OfParts(ConfigSnapshot snapshot, IReadOnlyList<DisplayInfo> displays) => AskAll([
-        new("memory", "memory", items => Memory(snapshot, items, BlueScreens())),
+        new("memory", "memory", items => Memory(snapshot, items, BlueScreens(), ExtendedInventory.HasBattery())),
         new("cards", "graphics", items => items.AddRange(CardLinks(snapshot.Gpus, PciLink.Read))),
         new("cards", "graphics", items => items.AddRange(snapshot.Gpus.Zip(CardNames(snapshot.Gpus)).Where(g => g.First.BasicDriver).Select(g => new HealthItem("graphics", "gpudriver.none", HealthLevel.Problem, g.Second)))),
-        new("display", "graphics", items => DisplayRefresh(displays, items)),
+        new("display", "graphics", items => DisplayRefresh(displays, items, snapshot.Conditions.OnAcPower == false)),
         new("power", "power", items => Power(snapshot, items)),
         new("battery", "power", items => Battery(items, ExtendedInventory.ReadBatteries(), ExtendedInventory.ReadSteadyFlow(), ExtendedInventory.HasBattery() ? BatteryReport.Read() : null)),
     ]);
@@ -251,7 +256,8 @@ public static partial class HealthCheck
     private const int CrashDays = 90;
 
     /// <param name="blueScreens">In the last 90 days. A module beyond its rating is a detail on a PC that runs well, but a lead on one that crashes.</param>
-    internal static void Memory(ConfigSnapshot s, List<HealthItem> items, int blueScreens = 0)
+    /// <param name="laptop">Its BIOS has no profiles to switch on, apart from a few made for games.</param>
+    internal static void Memory(ConfigSnapshot s, List<HealthItem> items, int blueScreens = 0, bool laptop = false)
     {
         var modules = s.RamModules;
         if (modules.Count == 0) { items.Add(new("memory", "ram.unknown", HealthLevel.NotChecked)); return; }
@@ -268,7 +274,10 @@ public static partial class HealthCheck
         else if (configured > 0 && ratings.All(x => x.Rated.HasValue && x.Module.ConfiguredSpeed > 0))
         {
             int ratedMin = ratings.Min(x => x.Rated!.Value);
-            if (configured < ratedMin * 0.95)
+            // "Enable XMP" helps nobody whose modules have no such profile: there the processor and the board set the speed, and nothing is wrong.
+            if (configured < ratedMin * 0.95 && (laptop || modules.All(m => MemoryModules.Plain(m.PartNumber))))
+                items.Add(new("memory", "ram.limited", HealthLevel.Info, configured.ToString(CultureInfo.InvariantCulture), ratedMin.ToString(CultureInfo.InvariantCulture)));
+            else if (configured < ratedMin * 0.95)
                 items.Add(new("memory", "ram.slow", HealthLevel.Warning, configured.ToString(CultureInfo.InvariantCulture), ratedMin.ToString(CultureInfo.InvariantCulture)));
             else
                 items.Add(new("memory", "ram.speed", HealthLevel.Ok, configured.ToString(CultureInfo.InvariantCulture)));
@@ -447,16 +456,34 @@ public static partial class HealthCheck
 
     /// <param name="stops">Went off without a reason in the last 7 days.</param>
     /// <param name="blueScreens">In the last 30 days.</param>
+    /// <param name="since">The log of Windows does not reach back further: after it was cleared yesterday "lately" would promise too much.</param>
     /// <param name="graphics">Programs that crashed inside the graphics driver, last 30 days.</param>
-    internal static void Stopped(List<HealthItem> items, int stops, int blueScreens, int graphics)
+    internal static void Stopped(List<HealthItem> items, int stops, int blueScreens, int graphics, DateTime? since = null)
     {
         static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
         // Once in a month may have been the mains or a driver that is replaced by now. Twice is a fault.
         if (stops > 0) items.Add(new("crashes", "crash.stops", stops > 1 ? HealthLevel.Problem : HealthLevel.Warning, N(stops)));
         if (blueScreens > 0) items.Add(new("crashes", "crash.blue", blueScreens > 1 ? HealthLevel.Problem : HealthLevel.Warning, N(blueScreens)));
         if (graphics > 0) items.Add(new("crashes", "crash.gpu", graphics > 1 ? HealthLevel.Warning : HealthLevel.Info, N(graphics)));
-        if (stops + blueScreens + graphics == 0) items.Add(new("crashes", "crash.none", HealthLevel.Ok));
+        if (stops + blueScreens + graphics == 0)
+            items.Add(since is { } begins && begins > DateTime.UtcNow.AddDays(-30) ? new("crashes", "crash.noneSince", HealthLevel.Ok, ArgText.Day(begins)) : new("crashes", "crash.none", HealthLevel.Ok));
     }
+
+    /// <summary>
+    /// With the service off or the log locked every reader of it finds nothing, and "no blue screens" stood in the list while the page
+    /// Crashes said that nobody knows. One finding says what all depends on that log.
+    /// </summary>
+    internal static bool Logged(List<HealthItem> items, Action read)
+    {
+        try { read(); return true; }
+        catch (Exception ex) when (ex is System.Diagnostics.Eventing.Reader.EventLogException or UnauthorizedAccessException)
+        {
+            items.Add(new("system", "log.unread", HealthLevel.NotChecked, Named(OfLog)));
+            return false;
+        }
+    }
+    /// <summary>The checks that live on the log of the system.</summary>
+    internal static readonly string[] OfLog = ["crash", "shortage", "disklog", "update", "wake"];
 
     private const int RepeatedDays = 3;
 
@@ -548,7 +575,8 @@ public static partial class HealthCheck
         if (up.TotalDays >= 30) items.Add(new("system", "uptime.long", HealthLevel.Info, ((int)up.TotalDays).ToString(CultureInfo.InvariantCulture)));
     }
 
-    internal static void DisplayRefresh(IEnumerable<DisplayInfo> displays, List<HealthItem> items)
+    /// <param name="battery">The PC runs on its battery: many laptops lower the rate then, on purpose.</param>
+    internal static void DisplayRefresh(IEnumerable<DisplayInfo> displays, List<HealthItem> items, bool battery = false)
     {
         int place = -1;
         foreach (var d in displays)
@@ -558,7 +586,7 @@ public static partial class HealthCheck
             if (d.ReducedColor) items.Add(new("graphics", "display.chroma", d.Color == "YCbCr 4:2:0" ? HealthLevel.Warning : HealthLevel.Info, d.Name, d.Color) { Subject = subject });
             string current = d.Current.RefreshHz.ToString(CultureInfo.InvariantCulture), max = d.MaxRefreshAtCurrent.ToString(CultureInfo.InvariantCulture);
             if (d.BelowMaxRefresh)
-                items.Add(new("graphics", "display.lowRefresh", HealthLevel.Warning, d.Name, current, max) { Subject = subject });
+                items.Add(new("graphics", battery ? "display.saving" : "display.lowRefresh", battery ? HealthLevel.Info : HealthLevel.Warning, d.Name, current, max) { Subject = subject });
             else
                 items.Add(new("graphics", "display.ok", HealthLevel.Ok, d.Name, $"{d.Current.Width}×{d.Current.Height}", current) { Subject = subject });
         }

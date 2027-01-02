@@ -1,0 +1,109 @@
+using System.Diagnostics.Eventing.Reader;
+using Volt.Core.Model;
+using Volt.Desktop.Infrastructure;
+using Volt.Desktop.Services;
+using Volt.Desktop.ViewModels;
+using Volt.Windows.Inventory;
+
+namespace Volt.Tests;
+
+/// <summary>
+/// "All checks" against the truth. ALL PCs HERE ARE MADE UP; what can be made for real is in tools/dev/checks-test.ps1. A healthy PC must get
+/// no warning, and "no problems" must not be said of what nobody could look at.
+/// </summary>
+public class ChecksTruthTests
+{
+    private static List<HealthItem> Memory(bool laptop, int speed, params string[] parts)
+    {
+        var items = new List<HealthItem>();
+        HealthCheck.Memory(new ConfigSnapshot { RamModules = [.. parts.Select((p, i) => new RamModule { Slot = $"ChannelA-DIMM{i}", Bank = $"CHANNEL {(char)('A' + i)}", PartNumber = p, CapacityBytes = 8L << 30, ConfiguredSpeed = speed })] }, items, laptop: laptop);
+        return items;
+    }
+
+    // ---- false alarms on healthy PCs ----
+    /// <summary>The modules are printed for more than the processor can do. "Enable XMP in the BIOS" was the advice, and no such laptop has it.</summary>
+    [Theory]
+    [InlineData(true, 2666, "CT8G4SFRA32A")]           // 10th generation Intel: 2666 is its limit
+    [InlineData(true, 4800, "M425R1GB4BB0-CWM", "CT16G56C46S5")]
+    [InlineData(true, 2933, "HMA81GS6DJR8N-XN")]
+    [InlineData(true, 2400, "KF426S15IB/8")]           // with a profile, but a laptop cannot switch it on
+    [InlineData(false, 2666, "CT16G4DFRA32A", "CT16G4DFRA32A")] // an office PC with an older processor
+    [InlineData(false, 2666, "KVR32N22S8/8")]
+    public void Memory_that_the_processor_holds_back_is_no_fault(bool laptop, int speed, params string[] parts)
+    {
+        var items = Memory(laptop, speed, parts);
+        Assert.DoesNotContain(items, i => i.Level is HealthLevel.Warning or HealthLevel.Problem);
+        Assert.DoesNotContain(items, i => new HealthRow(i).Advice.Contains("XMP", StringComparison.Ordinal));
+    }
+
+    /// <summary>And what can be switched on is still told.</summary>
+    [Theory]
+    [InlineData("F4-3600C16-8GVKC", 2133)]
+    [InlineData("KF560C36BBE-16", 4800)]
+    [InlineData("CMK16GX4M2B3200C16", 2400)]
+    public void A_profile_that_is_off_is_still_a_warning(string part, int speed) => Assert.Contains(Memory(false, speed, part, part), i => i is { Key: "ram.slow", Level: HealthLevel.Warning });
+
+    [Fact]
+    public void A_mixed_set_with_one_gaming_kit_is_still_a_warning() => Assert.Contains(Memory(false, 2133, "F4-3600C16-8GVKC", "CT8G4DFRA32A"), i => i.Key == "ram.slow");
+
+    [Fact]
+    public void A_laptop_that_saves_its_battery_is_no_fault()
+    {
+        var panel = new DisplayInfo("Panel", "Card", true, new(1920, 1200, 60, 32), 120, new(1920, 1200, 120, 32), [60, 120]);
+        var (battery, mains) = (new List<HealthItem>(), new List<HealthItem>());
+        HealthCheck.DisplayRefresh([panel], battery, battery: true);
+        HealthCheck.DisplayRefresh([panel], mains);
+        Assert.Equal(("display.saving", HealthLevel.Info), (battery[0].Key, battery[0].Level));
+        Assert.Equal(("display.lowRefresh", HealthLevel.Warning), (mains[0].Key, mains[0].Level));
+        Assert.Contains("60", new HealthRow(battery[0]).Title);
+    }
+
+    // ---- not looked at is not healthy ----
+    [Fact]
+    public void A_log_that_cannot_be_read_is_told_once()
+    {
+        foreach (Exception why in new Exception[] { new EventLogException("The RPC server is unavailable"), new UnauthorizedAccessException() })
+        {
+            var items = new List<HealthItem>();
+            Assert.False(HealthCheck.Logged(items, () => throw why));
+            // As the other checks of the same log end: each for itself.
+            items.AddRange(new[] { "shortage", "disklog", "update", "wake" }.Select(n => new HealthItem("system", "failed", HealthLevel.NotChecked, HealthCheck.Named(n))));
+            var all = HealthOrder.Finish(items, elevated: true);
+            var one = Assert.Single(all);
+            Assert.Equal(("log.unread", HealthLevel.NotChecked), (one.Key, one.Level));
+            var row = new HealthRow(one);
+            foreach (string n in HealthCheck.OfLog) Assert.Contains(Loc.T("health.check." + n), row.Title);
+            Assert.True(row.Advice.Length > 0 && row.ActionTitle.Length > 0);
+        }
+        Assert.True(HealthCheck.Logged([], () => { }));
+    }
+
+    [Fact]
+    public void Several_failed_checks_are_one_line()
+    {
+        var all = HealthOrder.Finish([new("devices", "failed", HealthLevel.NotChecked, HealthCheck.Named("devices")), new("system", "log.unread", HealthLevel.NotChecked, HealthCheck.Named(HealthCheck.OfLog)),
+            new("system", "failed", HealthLevel.NotChecked, HealthCheck.Named("update")), new("devices", "failed", HealthLevel.NotChecked, HealthCheck.Named("print"))], elevated: true);
+        Assert.Equal(["devices", "print"], HealthOrder.UncheckedOf(Assert.Single(all, i => i.Key == "failed")));
+        Assert.Equal(2, all.Count);
+    }
+
+    [Fact]
+    public void After_the_log_was_cleared_lately_is_no_promise()
+    {
+        static HealthItem Of(DateTime? since) { var l = new List<HealthItem>(); HealthCheck.Stopped(l, 0, 0, 0, since); return Assert.Single(l); }
+        Assert.Equal("crash.noneSince", Of(DateTime.UtcNow.AddDays(-2)).Key);
+        Assert.Equal(HealthLevel.Ok, Of(DateTime.UtcNow.AddDays(-2)).Level); // a fresh Windows is no fault
+        Assert.Equal("crash.none", Of(DateTime.UtcNow.AddDays(-200)).Key);
+        Assert.Contains(DateTime.Now.AddDays(-2).Year.ToString(Loc.Instance.Localizer.Culture), new HealthRow(Of(DateTime.UtcNow.AddDays(-2))).Title);
+    }
+
+    /// <summary>"No blue screens in the last year" stood in the report while the page Crashes said that nobody knows.</summary>
+    [Fact]
+    public void The_report_does_not_know_more_than_the_page()
+    {
+        Assert.Equal(Loc.T("crash.a.unread"), PcReport.CrashLine(0, 0, null));
+        Assert.Equal(Loc.T("crash.none"), PcReport.CrashLine(0, 0, DateTime.UtcNow.AddDays(-500)));
+        Assert.NotEqual(Loc.T("crash.none"), PcReport.CrashLine(0, 0, DateTime.UtcNow.AddDays(-3)));
+        Assert.Equal(Loc.F("report.pc.crashes", 1, 0), PcReport.CrashLine(1, 0, null)); // from a dump, without the log
+    }
+}
