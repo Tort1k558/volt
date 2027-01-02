@@ -92,7 +92,7 @@ public sealed class AppSettings
     /// <summary>When Volt was started for the first time; null in settings from before 1.0.0-beta.41.</summary>
     public DateTime? FirstUsedUtc { get; set; }
     /// <summary>Whoever has just come with a problem is not asked about later versions.</summary>
-    internal static bool KnowsVolt(DateTime? firstUsedUtc, DateTime nowUtc) => firstUsedUtc is not { } first || nowUtc - first > TimeSpan.FromHours(20) || first > nowUtc;
+    internal static bool KnowsVolt(DateTime? firstUsedUtc, DateTime nowUtc) => firstUsedUtc is not { } first || nowUtc - first > TimeSpan.FromHours(20) || first - nowUtc > TimeSpan.FromHours(20);
     /// <summary>Whether a start without the rights asks Windows for them.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool WantsAdmin => AlwaysAdmin && !AskAdmin;
     /// <summary>Per-game overrides, keyed by executable name (case-insensitive).</summary>
