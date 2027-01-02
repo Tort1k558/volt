@@ -59,8 +59,8 @@ Volt never changes voltages or clocks of the processor or the memory, and never 
 
 ## How we check this
 
-Each row was compared with the code. Many of them are tried on servers again and again, where nothing can be lost: [changes-truth.ps1](../tools/dev/changes-truth.ps1) (Recycle Bin, page file, saving, two users at once), [disk-truth.ps1](../tools/dev/disk-truth.ps1) (Cleanup), [move-kill.ps1](../tools/dev/move-kill.ps1) and [move-pull.ps1](../tools/dev/move-pull.ps1) (moving, cut off in the middle), [compact-test.ps1](../tools/dev/compact-test.ps1).
+Each row was compared with the code. Many of them are tried on servers again and again, where nothing can be lost: [changes-truth.ps1](../tools/dev/changes-truth.ps1) (Recycle Bin, page file, saving, two users at once), [disk-truth.ps1](../tools/dev/disk-truth.ps1) (Cleanup), [move-kill.ps1](../tools/dev/move-kill.ps1) and [move-pull.ps1](../tools/dev/move-pull.ps1) (moving, cut off in the middle), [compact-test.ps1](../tools/dev/compact-test.ps1). Hibernation and a page file across restarts are tried in a virtual machine: [vm.sh](../tools/dev/changes/vm.sh).
 
-Not tried by us: the graphics card settings after a real freeze, installing and rolling back a real driver, hibernation off and on (servers cannot hibernate).
+Not tried by us: the graphics card settings after a real freeze, installing and rolling back a real driver.
 
 If you change what Volt deletes, moves or sets, please change this page too, and add a test.
