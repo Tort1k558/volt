@@ -8,6 +8,13 @@ namespace Volt.Gpu;
 /// </summary>
 internal static class KnownAnswers
 {
+    /// <summary>
+    /// THE ONE SWITCH. So far these comparisons have run on the software adapter of Windows only, and a false alarm would make somebody
+    /// replace a good card. Until real cards of several makers have confirmed them, what they alone find is a warning: the test runs on, so
+    /// that the older check can confirm it, and nothing of it counts as an error anywhere. Set to true, they count like every other error.
+    /// </summary>
+    public const bool Proved = false;
+
     /// <summary>Different calculations; all other threads repeat them, so that every unit of the card gets some.</summary>
     public const int Distinct = 4096;
     public const int Rounds = 512;

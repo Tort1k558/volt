@@ -37,6 +37,10 @@ public sealed class GpuStressStatus
     public long VramBytes { get; init; }
     /// <summary>The part of it that lay on the card all the time and not in the memory of the PC.</summary>
     public long VramOnCard { get; init; }
+    /// <summary>Found only by the comparisons with known answers, as long as those are not proved (<see cref="KnownAnswers.Proved"/>). No error, and no pass.</summary>
+    public long Unproved { get; init; }
+    /// <summary>Which checks have found something: "pass" and "memory" (the older ones), "numbers", "units", "sample" and "reading" (the new ones).</summary>
+    public IReadOnlyList<string> FoundBy { get; init; } = [];
     /// <summary>How often results were compared with their known answer.</summary>
     public long KnownChecks { get; init; }
     /// <summary>Differences that were gone or different when read again. They accuse nobody: the way to the memory of the PC may be at fault.</summary>
@@ -95,6 +99,7 @@ public sealed class GpuStressTest : IDisposable
     internal uint WorkGroups { get; init; } = ComputeGroups;
     internal int VramBlocks { get; init; } = int.MaxValue;
     internal int Level { get; init; }
+    internal bool Proved { get; init; } = KnownAnswers.Proved;
     internal TimeSpan KnownEvery { get; init; } = TimeSpan.FromSeconds(2);
     /// <summary>Changes what comes back from the card: the reading (1 or 2) and the results.</summary>
     internal Action<int, uint[]>? Returned { get; init; }
@@ -102,6 +107,21 @@ public sealed class GpuStressTest : IDisposable
     internal TimeSpan Waited { get; private set; }
     private long _knownChecks, _vramOnCard = long.MaxValue;
     private int _doubts;
+    private long _newCompute, _newVram;
+    private volatile string[] _foundBy = [];
+    private string? _newDetail;
+    private void FoundBy(string check) { if (!_foundBy.Contains(check)) _foundBy = [.. _foundBy, check]; }
+
+    /// <summary>Everything the new comparisons find goes through here.</summary>
+    private void FoundNew(string check, ref long where, long count, string detail, bool everywhere = false)
+    {
+        FoundBy(check);
+        _newDetail ??= detail;
+        Interlocked.Add(ref where, count);
+        if (!Proved) return;
+        if (everywhere) Finish(GpuStressStop.WrongMath, detail);
+        else if (_options.StopOnError) Finish(GpuStressStop.Error, detail);
+    }
     /// <summary>More than this part wrong in the same way is hardly a broken unit: all units do what the driver has translated for them.</summary>
     private const double Everywhere = 0.9;
 
@@ -211,6 +231,7 @@ public sealed class GpuStressTest : IDisposable
             uint[][] answers = known ? [.. Enumerable.Range(1, 4).Select(s => KnownAnswers.Integers((uint)s))] : [];
             var sinceKnown = Stopwatch.StartNew();
             int turn = 0;
+            bool asking = true;
 
             // An error of the card only when a second way brings exactly the same. Everything else may be the memory of the PC.
             int Certain(Action<ID3D11Buffer> copy, ID3D11Buffer one, ID3D11Buffer two, uint[] a, uint[] b, Func<uint[], int> wrong)
@@ -230,7 +251,12 @@ public sealed class GpuStressTest : IDisposable
                     {
                         n = 0;
                         // Not a pass either: whoever gets something else each time cannot say anything.
-                        if (++_doubts >= 3) Finish(GpuStressStop.Failed, "what comes back from the card is different every time");
+                        if (++_doubts >= 3)
+                        {
+                            asking = false;
+                            if (Proved) Finish(GpuStressStop.Failed, "what comes back from the card is different every time");
+                            else FoundNew("reading", ref _newCompute, 1, "what comes back from the card is different every time");
+                        }
                     }
                 }
                 Waited += wait.Elapsed;
@@ -243,7 +269,7 @@ public sealed class GpuStressTest : IDisposable
                 uint seed = (uint)(turn++ % 4) + 1;
                 using (var p = gpu.Constants(new KnownParams { Rounds = KnownAnswers.Rounds, Seed = seed }))
                 {
-                    ctx.CSSetShader(gpu.Shader("known" + Damage, Damage switch { "known" => Shaders.KnownDamaged, "known-unit" => Shaders.KnownUnit, _ => Shaders.Known }));
+                    ctx.CSSetShader(gpu.Shader("known" + Damage, Damage switch { "known" or "both" => Shaders.KnownDamaged, "known-unit" => Shaders.KnownUnit, _ => Shaders.Known }));
                     ctx.CSSetConstantBuffer(0, p);
                     ctx.CSSetUnorderedAccessView(0, curUav, 0);
                     ctx.Dispatch(WorkGroups, 1, 1);
@@ -252,23 +278,14 @@ public sealed class GpuStressTest : IDisposable
                 int bad = Certain(to => ctx.CopyResource(to, current), wayA!, wayB!, first, second, got => KnownAnswers.Wrong(got, right));
                 // A processor that forgets what it had calculated must not accuse the card.
                 if (bad > 0 && !KnownAnswers.Integers(seed).AsSpan().SequenceEqual(right)) throw new InvalidOperationException("The processor does not get its own answers again.");
-                if (bad > 0)
-                {
-                    Interlocked.Add(ref _computeErrors, bad);
-                    if (bad > results * Everywhere) Finish(GpuStressStop.WrongMath, $"whole numbers: {bad} of {results} results differ from the right answer");
-                    else if (_options.StopOnError) Finish(GpuStressStop.Error, $"whole numbers: {bad} of {results} results differ from the right answer");
-                    if (_cts.IsCancellationRequested) return;
-                }
+                if (bad > 0) FoundNew("numbers", ref _newCompute, bad, $"whole numbers: {bad} of {results} results differ from the right answer", bad > results * Everywhere);
+                if (_cts.IsCancellationRequested) return;
                 ctx.CSSetShader(gpu.Shader("twins" + Damage, Damage == "unit" ? Shaders.TwinsUnit : Shaders.Twins));
                 ctx.CSSetConstantBuffer(0, cb);
                 ctx.CSSetUnorderedAccessView(0, curUav, 0);
                 ctx.Dispatch(WorkGroups, 1, 1);
                 int unequal = Certain(to => ctx.CopyResource(to, current), wayA!, wayB!, first, second, got => KnownAnswers.Unequal(got));
-                if (unequal > 0)
-                {
-                    Interlocked.Add(ref _computeErrors, unequal);
-                    if (_options.StopOnError) Finish(GpuStressStop.Error, $"compute: {unequal} results differ from the same calculation in other units of the card");
-                }
+                if (unequal > 0) FoundNew("units", ref _newCompute, unequal, $"compute: {unequal} results differ from the same calculation in other units of the card");
                 Interlocked.Increment(ref _knownChecks);
             }
 
@@ -294,13 +311,13 @@ public sealed class GpuStressTest : IDisposable
                     for (int r = 0; r < (_options.Jumps ? 1 : 4) && !_cts.IsCancellationRequested; r++) // the temperature is looked at after each rest
                     {
                         if (_options.Jumps) { Volt.Core.Sampling.LoadRhythm.Wait(_cts.Token); if (_cts.IsCancellationRequested) break; }
-                        if (known && (turn == 0 || sinceKnown.Elapsed >= KnownEvery)) { AskKnown(); sinceKnown.Restart(); if (_cts.IsCancellationRequested) break; }
+                        if (known && asking && (turn == 0 || sinceKnown.Elapsed >= KnownEvery)) { AskKnown(); sinceKnown.Restart(); if (_cts.IsCancellationRequested) break; }
                         BeforePass?.Invoke(_computePasses);
                         if (Damage == "lost" && _computePasses == 2) new SharpGen.Runtime.Result(unchecked((int)0x887A0005)).CheckError();
                         uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : WorkGroups;
                         if (_options.Bursts && random.Next(3) == 0) _cts.Token.WaitHandle.WaitOne(random.Next(1, 25));
                         RunLoad(gpu, cb, curUav, groups, Damage is "step" or "unit" ? Damage : "");
-                        if (Damage == "compute" || Damage == "once" && _computePasses == 2) Flip(gpu, curUav);
+                        if (Damage is "compute" or "both" || Damage == "once" && _computePasses == 2) Flip(gpu, curUav);
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, 0, 0, 0));
                         ctx.CSSetShader(gpu.Shader("compare", Shaders.Compare));
                         ctx.CSSetUnorderedAccessView(0, refUav, 0);
@@ -314,6 +331,7 @@ public sealed class GpuStressTest : IDisposable
                         Beat();
                         if (bad > 0)
                         {
+                            FoundBy("pass");
                             Interlocked.Add(ref _computeErrors, bad);
                             if (_options.StopOnError) Finish(GpuStressStop.Error, $"compute: {bad} wrong results in pass {_computePasses}");
                         }
@@ -359,16 +377,14 @@ public sealed class GpuStressTest : IDisposable
                         Guard();
                         // The card has compared its memory with its own idea of the pattern. A piece of it goes to the processor, which knows
                         // it as well; the pattern is new in every pass, so an older copy never fits.
+                        if (!asking) continue;
                         uint from = (uint)random.Next((int)(elements / sampleWords)) * sampleWords, seed = Seed(k);
                         for (uint i = 0; i < sampleWords; i++) expected[i] = KnownAnswers.Pattern(from + i ^ seed);
                         int off = Certain(to => ctx.CopySubresourceRegion(to, 0, 0, 0, 0, blocks[k].Buffer, 0, new Vortice.Mathematics.Box((int)from * 4, 0, 0, (int)(from + sampleWords) * 4, 1, 1)), sampleA!, sampleB!, sample, sampleAgain, got => KnownAnswers.Wrong(got, expected));
-                        if (off > 0 && err[0] == 0)
-                        {
-                            Interlocked.Add(ref _vramErrors, off);
-                            if (_options.StopOnError) Finish(GpuStressStop.Error, $"video memory: {off} wrong words in block {k}, which the card itself had not noticed");
-                        }
+                        if (off > 0 && err[0] == 0) FoundNew("sample", ref _newVram, off, $"video memory: {off} wrong words in block {k}, which the card itself had not noticed");
                         if (err[0] > 0)
                         {
+                            FoundBy("memory");
                             Interlocked.Add(ref _vramErrors, err[0]);
                             if (_options.StopOnError) Finish(GpuStressStop.Error, $"video memory: {err[0]} wrong words, first at offset {err[1] * 4L:N0} of block {k}");
                         }
@@ -431,9 +447,11 @@ public sealed class GpuStressTest : IDisposable
     {
         Elapsed = _clock.Elapsed,
         ComputePasses = Interlocked.Read(ref _computePasses),
-        ComputeErrors = Interlocked.Read(ref _computeErrors),
+        ComputeErrors = Interlocked.Read(ref _computeErrors) + (Proved ? Interlocked.Read(ref _newCompute) : 0),
         VramPasses = Interlocked.Read(ref _vramPasses),
-        VramErrors = Interlocked.Read(ref _vramErrors),
+        VramErrors = Interlocked.Read(ref _vramErrors) + (Proved ? Interlocked.Read(ref _newVram) : 0),
+        Unproved = Proved ? 0 : Interlocked.Read(ref _newCompute) + Interlocked.Read(ref _newVram),
+        FoundBy = _foundBy,
         VramBytes = _vramBytes,
         VramOnCard = Math.Min(_vramBytes, Interlocked.Read(ref _vramOnCard)),
         KnownChecks = Interlocked.Read(ref _knownChecks),
@@ -442,7 +460,7 @@ public sealed class GpuStressTest : IDisposable
         TemperatureSeen = _temperatureSeen,
         Running = _clock.IsRunning,
         StopReason = _stop,
-        Detail = _detail,
+        Detail = _detail ?? _newDetail,
     };
 
     public void Dispose()

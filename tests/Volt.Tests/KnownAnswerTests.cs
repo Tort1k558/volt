@@ -14,8 +14,8 @@ public class KnownAnswerTests(ITestOutputHelper output)
     private static readonly StabilityProfile Card = new("gpu", "", TimeSpan.FromMinutes(1), false, false, true);
     private static readonly int Runs = int.TryParse(Environment.GetEnvironmentVariable("VOLT_KNOWN_RUNS"), out int n) ? n : 5;
 
-    private static GpuStressTest Test(string damage = "", double seconds = 60, int level = 0, bool vram = false, Action<int, uint[]>? returned = null, double every = 0.1, uint groups = 64, bool jumps = false) =>
-        new(GpuDevice.SoftwareAdapter()!, new GpuStressOptions { Compute = !vram, Vram = vram, Jumps = jumps, Duration = TimeSpan.FromSeconds(seconds) }) { Damage = damage, WorkGroups = groups, VramBlocks = 1, Level = level, Returned = returned, KnownEvery = TimeSpan.FromSeconds(every) };
+    private static GpuStressTest Test(string damage = "", double seconds = 60, int level = 0, bool vram = false, Action<int, uint[]>? returned = null, double every = 0.1, uint groups = 64, bool jumps = false, bool proved = false) =>
+        new(GpuDevice.SoftwareAdapter()!, new GpuStressOptions { Compute = !vram, Vram = vram, Jumps = jumps, Duration = TimeSpan.FromSeconds(seconds) }) { Damage = damage, WorkGroups = groups, VramBlocks = 1, Level = level, Returned = returned, Proved = proved, KnownEvery = TimeSpan.FromSeconds(every) };
 
     private static (GpuStressStatus Status, string Said, double Seconds) Run(GpuStressTest test)
     {
@@ -25,7 +25,7 @@ public class KnownAnswerTests(ITestOutputHelper output)
         test.Start();
         Assert.True(done.Wait(TimeSpan.FromMinutes(3)), "the graphics test did not end");
         var s = test.Status();
-        return (s, Card.Evaluate(default, 0, s.StopReason, s.ComputeErrors + s.VramErrors).Key, clock.Elapsed.TotalSeconds);
+        return (s, Card.Evaluate(default, 0, s.StopReason, s.ComputeErrors + s.VramErrors, s.Unproved).Key, clock.Elapsed.TotalSeconds);
     }
 
     [Theory]
@@ -33,13 +33,43 @@ public class KnownAnswerTests(ITestOutputHelper output)
     [InlineData("known-unit", "gpuErrors", "one unit of 32 wrong in whole numbers, from the first time")]
     [InlineData("unit", "gpuErrors", "one unit of 32 wrong in fractions, the same way in every pass")]
     [InlineData("vram", "gpuErrors", "one bit of the video memory wrong from the first writing")]
-    public void A_card_that_was_never_right_is_found(string damage, string said, string truth)
+    public void Once_the_check_is_proved_such_a_card_makes_errors(string damage, string said, string truth)
     {
-        using var test = Test(damage, vram: damage == "vram");
+        using var test = Test(damage, vram: damage == "vram", proved: true);
         var (s, answer, seconds) = Run(test);
         output.WriteLine($"TRUTH {truth} | {answer}, {s.ComputeErrors + s.VramErrors} wrong, after {s.ComputePasses} passes: {s.Detail} | {seconds:0.0} s");
         Assert.Equal(said, answer);
         Assert.Equal(0, s.ComputePasses); // at the first question, not some time later
+    }
+
+    /// <summary>As long as no real card has confirmed the new comparisons: a warning, no error, no pass, and nothing for the page Crashes, which adds up these two numbers.</summary>
+    [Theory]
+    [InlineData("known", "numbers")]
+    [InlineData("known-unit", "numbers")]
+    [InlineData("unit", "units")]
+    public void What_only_the_new_check_finds_is_a_warning(string damage, string by)
+    {
+        Assert.False(KnownAnswers.Proved);
+        using var test = Test(damage, seconds: 2);
+        var (s, answer, seconds) = Run(test);
+        output.WriteLine($"TRUTH not proved yet: {damage} | {answer}, {s.Unproved} differences, {s.ComputeErrors + s.VramErrors} errors, found by {string.Join(",", s.FoundBy)}, {s.ComputePasses} passes | {seconds:0.0} s");
+        Assert.Equal(("unproved", GpuStressStop.TimeLimit, 0L, 0L), (answer, s.StopReason, s.ComputeErrors, s.VramErrors));
+        Assert.True(s.Unproved > 0 && s.ComputePasses > 0); // it ran on, so that the older check could confirm it
+        Assert.Equal([by], s.FoundBy);
+        // Stopped by hand or by heat it is no pass either.
+        Assert.Equal(("warn", "unproved"), Card.Evaluate(default, 0, GpuStressStop.User, 0, 1));
+    }
+
+    [Theory]
+    [InlineData("both", false, "numbers,pass")]
+    [InlineData("vram", true, "memory")]
+    public void What_the_older_check_finds_too_stays_an_error(string damage, bool vram, string by)
+    {
+        using var test = Test(damage, vram: vram);
+        var (s, answer, _) = Run(test);
+        Assert.Equal(("gpuErrors", GpuStressStop.Error), (answer, s.StopReason));
+        Assert.Equal(by, string.Join(",", s.FoundBy));
+        Assert.Equal(("bad", "driver"), Card.Evaluate(default, 0, GpuStressStop.DeviceLost, 0, 5));
     }
 
     /// <summary>The memory of the PC or the way there changes a bit once: that accuses no card, and it ends no check.</summary>
@@ -53,14 +83,16 @@ public class KnownAnswerTests(ITestOutputHelper output)
         Assert.Equal(("ok", 0L, 1), (answer, s.ComputeErrors, s.Doubts));
     }
 
-    [Fact]
-    public void What_is_different_every_time_is_no_pass_and_no_error()
+    [Theory]
+    [InlineData(true, "partial")]
+    [InlineData(false, "unproved")]
+    public void What_is_different_every_time_is_no_pass_and_no_error(bool proved, string said)
     {
         int turn = 0;
-        using var test = Test(returned: (_, got) => got[7] ^= (uint)++turn);
+        using var test = Test(seconds: 2, returned: (_, got) => got[7] ^= (uint)++turn, proved: proved);
         var (s, answer, seconds) = Run(test);
         output.WriteLine($"TRUTH something else at every reading | {answer}, {s.ComputeErrors} errors, {s.Doubts} doubts | {seconds:0.0} s");
-        Assert.Equal(("partial", 0L), (answer, s.ComputeErrors));
+        Assert.Equal((said, 0L), (answer, s.ComputeErrors));
     }
 
     /// <summary>Written down from a third calculation in another language: shader and processor must not be wrong together.</summary>

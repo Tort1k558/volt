@@ -101,6 +101,8 @@ public sealed class GpuStressPanel : ObservableObject
     /// <summary>Errors and stop reason of the last finished run (for the verdict of a stability profile).</summary>
     public long LastErrors { get; private set; }
     public GpuStressStop LastReason { get; private set; }
+    /// <summary>Differences that only the new comparisons have seen; see KnownAnswers.Proved.</summary>
+    public long LastUnproved { get; private set; }
     /// <summary>Video memory that was checked at least once in the last run, and all the card has (0 = shares the memory of the PC).</summary>
     public (long Checked, long All) LastVram { get; private set; }
     public bool LastTemperatureSeen { get; private set; } = true;
@@ -111,7 +113,7 @@ public sealed class GpuStressPanel : ObservableObject
     public void ResetResult()
     {
         LastReason = GpuStressStop.None;
-        LastErrors = 0;
+        LastErrors = LastUnproved = 0;
         LastVram = default;
         LastTemperatureSeen = true;
         HasErrors = false;
@@ -166,10 +168,12 @@ public sealed class GpuStressPanel : ObservableObject
         Update(s);
         long errors = s.ComputeErrors + s.VramErrors;
         LastErrors = errors;
+        LastUnproved = s.Unproved;
+        string maybe = errors == 0 && s.Unproved > 0 ? " " + Loc.T("stab.v.unproved") + "." : "";
         LastReason = reason;
         LastTemperatureSeen = s.TemperatureSeen;
         LastVram = (s.VramPasses > 0 ? s.VramOnCard : 0, Adapter is { Integrated: false } a ? a.DedicatedBytes : 0);
-        State = Loc.T("gpustress.stop." + reason) + StressViewModel.Found(errors, reason == GpuStressStop.TimeLimit)
+        State = Loc.T("gpustress.stop." + reason) + StressViewModel.Found(errors, reason == GpuStressStop.TimeLimit && maybe.Length == 0) + maybe
                 + (reason switch
                 {
                     GpuStressStop.Error => " " + Loc.F("gpustress.errorDetail", s.ComputeErrors, s.VramErrors),
@@ -178,11 +182,11 @@ public sealed class GpuStressPanel : ObservableObject
                 });
         try
         {
-            string summary = $"{Adapter?.Name}: " + Loc.F("stress.summary", ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds), errors, Loc.T("gpustress.stop." + reason));
+            string summary = $"{Adapter?.Name}: " + Loc.F("stress.summary", ValueFormatter.Duration((long)s.Elapsed.TotalMilliseconds), errors, Loc.T("gpustress.stop." + reason)) + maybe;
             _owner.Services.Database.SaveRun(RunKind, _startedUtc, summary, JsonSerializer.Serialize(new
             {
                 format = "volt-gpustress", schema = 1, adapter = Adapter?.Name, startedUtc = _startedUtc, durationSeconds = s.Elapsed.TotalSeconds,
-                stopReason = reason.ToString(), s.ComputePasses, s.ComputeErrors, s.VramPasses, s.VramErrors, s.VramBytes, s.VramOnCard, s.KnownChecks, s.Doubts, detail = s.Detail,
+                stopReason = reason.ToString(), s.ComputePasses, s.ComputeErrors, s.VramPasses, s.VramErrors, s.VramBytes, s.VramOnCard, s.KnownChecks, s.Doubts, s.Unproved, s.FoundBy, detail = s.Detail,
             }));
             _owner.ReloadHistory();
         }
@@ -213,7 +217,7 @@ public sealed class GpuStressPanel : ObservableObject
         VramText = _activeVram ? Loc.F("gpustress.vramWork", ValueFormatter.Bytes(s.VramBytes, culture), s.VramPasses.ToString("N0", culture)) : "—";
         long errors = s.ComputeErrors + s.VramErrors;
         HasErrors = errors > 0;
-        Errors = errors == 0 ? "✓ 0" : $"⚠ {errors} ({Loc.F("gpustress.errorsSplit", s.ComputeErrors, s.VramErrors)})";
+        Errors = errors == 0 && s.Unproved > 0 ? "⚠ " + Loc.T("stab.v.unproved") : errors == 0 ? "✓ 0" : $"⚠ {errors} ({Loc.F("gpustress.errorsSplit", s.ComputeErrors, s.VramErrors)})";
         Temperature = s.Temperature is { } t ? $"{t:0.0} °C" : Loc.T("status.NotSupported");
     }
 
