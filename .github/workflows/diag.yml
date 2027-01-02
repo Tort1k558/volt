@@ -1,0 +1,18 @@
+name: Diag proof
+on:
+  push:
+    branches: [diag-dumps]
+permissions:
+  contents: read
+jobs:
+  machine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash rd/proof.sh results 45 2>&1 | sed -u 's/^/TRIAL /'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results
