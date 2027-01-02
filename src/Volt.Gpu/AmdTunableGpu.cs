@@ -31,7 +31,7 @@ public sealed class AmdTunableGpu(AmdTuning tuning, GpuAdapterInfo adapter, Func
         // Read by the load thread itself: a stuck sensor must not keep an overheating card under load.
         using var test = new GpuStressTest(adapter, new GpuStressOptions
         {
-            Compute = true, Vram = false, Bursts = bursts, Duration = TimeSpan.FromHours(1), TemperatureLimit = HotspotLimit, StopOnError = true,
+            Compute = true, Vram = false, Known = false, Bursts = bursts, Duration = TimeSpan.FromHours(1), TemperatureLimit = HotspotLimit, StopOnError = true,
         }, () => sensors() is var r && double.IsFinite(r.Hotspot) ? r.Hotspot : double.IsFinite(r.Temperature) ? r.Temperature : null);
         var reason = GpuStressStop.None;
         test.Stopped += r => { reason = r; ended.Set(); };

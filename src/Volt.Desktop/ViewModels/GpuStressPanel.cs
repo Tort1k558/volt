@@ -168,7 +168,7 @@ public sealed class GpuStressPanel : ObservableObject
         LastErrors = errors;
         LastReason = reason;
         LastTemperatureSeen = s.TemperatureSeen;
-        LastVram = (s.VramPasses > 0 ? s.VramBytes : 0, Adapter is { Integrated: false } a ? a.DedicatedBytes : 0);
+        LastVram = (s.VramPasses > 0 ? s.VramOnCard : 0, Adapter is { Integrated: false } a ? a.DedicatedBytes : 0);
         State = Loc.T("gpustress.stop." + reason) + StressViewModel.Found(errors, reason == GpuStressStop.TimeLimit)
                 + (reason switch
                 {
@@ -182,7 +182,7 @@ public sealed class GpuStressPanel : ObservableObject
             _owner.Services.Database.SaveRun(RunKind, _startedUtc, summary, JsonSerializer.Serialize(new
             {
                 format = "volt-gpustress", schema = 1, adapter = Adapter?.Name, startedUtc = _startedUtc, durationSeconds = s.Elapsed.TotalSeconds,
-                stopReason = reason.ToString(), s.ComputePasses, s.ComputeErrors, s.VramPasses, s.VramErrors, s.VramBytes, detail = s.Detail,
+                stopReason = reason.ToString(), s.ComputePasses, s.ComputeErrors, s.VramPasses, s.VramErrors, s.VramBytes, s.VramOnCard, s.KnownChecks, s.Doubts, detail = s.Detail,
             }));
             _owner.ReloadHistory();
         }

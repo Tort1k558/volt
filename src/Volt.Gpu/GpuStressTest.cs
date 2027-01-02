@@ -13,6 +13,8 @@ public sealed class GpuStressOptions
     public TimeSpan Duration { get; init; } = TimeSpan.FromMinutes(10);
     public double TemperatureLimit { get; init; } = 90;
     public bool StopOnError { get; init; } = true;
+    /// <summary>Also asks for results whose right answer is known. Off for the automatic tuning, which compares speeds.</summary>
+    public bool Known { get; init; } = true;
     /// <summary>Small pieces of work with irregular pauses instead of a constant load: the card boosts to its highest clocks, as in games.</summary>
     public bool Bursts { get; init; }
     /// <summary>Rest and full load in turn, together with the processor.</summary>
@@ -23,7 +25,7 @@ public sealed class GpuStressOptions
     public TimeSpan HangLimit { get; init; } = TimeSpan.FromMinutes(1);
 }
 
-public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed, SensorLost, Hung }
+public enum GpuStressStop { None, User, TimeLimit, Error, Temperature, DeviceLost, Failed, SensorLost, Hung, WrongMath }
 
 public sealed class GpuStressStatus
 {
@@ -33,6 +35,12 @@ public sealed class GpuStressStatus
     public long VramPasses { get; init; }
     public long VramErrors { get; init; }
     public long VramBytes { get; init; }
+    /// <summary>The part of it that lay on the card all the time and not in the memory of the PC.</summary>
+    public long VramOnCard { get; init; }
+    /// <summary>How often results were compared with their known answer.</summary>
+    public long KnownChecks { get; init; }
+    /// <summary>Differences that were gone or different when read again. They accuse nobody: the way to the memory of the PC may be at fault.</summary>
+    public int Doubts { get; init; }
     public double? Temperature { get; init; }
     /// <summary>The temperature was known at least once; otherwise the limit had nothing to go by.</summary>
     public bool TemperatureSeen { get; init; }
@@ -45,6 +53,7 @@ public sealed class GpuStressStatus
 /// GPU stability test. Compute: the same workload runs every pass and its output is compared bit for bit with
 /// the first pass — a correctly working GPU is deterministic, so any difference is a computation error.
 /// Video memory: all blocks are filled with patterns of their own and only then verified on the GPU.
+/// Whole numbers have one right answer on every card: a card that is wrong from the first pass on does not get through either.
 /// Every check also counts how much it has looked at, so work the driver has left out is not taken for a pass.
 /// </summary>
 public sealed class GpuStressTest : IDisposable
@@ -85,6 +94,16 @@ public sealed class GpuStressTest : IDisposable
     internal Action<long>? BeforePass { get; init; }
     internal uint WorkGroups { get; init; } = ComputeGroups;
     internal int VramBlocks { get; init; } = int.MaxValue;
+    internal int Level { get; init; }
+    internal TimeSpan KnownEvery { get; init; } = TimeSpan.FromSeconds(2);
+    /// <summary>Changes what comes back from the card: the reading (1 or 2) and the results.</summary>
+    internal Action<int, uint[]>? Returned { get; init; }
+    /// <summary>Time in which the card had nothing to do because of the known answers, for the measurement of the cost.</summary>
+    internal TimeSpan Waited { get; private set; }
+    private long _knownChecks, _vramOnCard = long.MaxValue;
+    private int _doubts;
+    /// <summary>More than this part wrong in the same way is hardly a broken unit: all units do what the driver has translated for them.</summary>
+    private const double Everywhere = 0.9;
 
     private static void Flip(GpuDevice gpu, ID3D11UnorderedAccessView view)
     {
@@ -117,7 +136,7 @@ public sealed class GpuStressTest : IDisposable
             if (still.Elapsed < _options.HangLimit) continue;
             _hung = true;
             Volt.Core.Sampling.LostWorkers.Add(_thread!);
-            if (_stop is not (GpuStressStop.Error or GpuStressStop.DeviceLost)) (_stop, _detail) = (GpuStressStop.Hung, null);
+            if (_stop is not (GpuStressStop.Error or GpuStressStop.WrongMath or GpuStressStop.DeviceLost)) (_stop, _detail) = (GpuStressStop.Hung, null);
             _cts.Cancel();
             RaiseStopped();
             return;
@@ -140,7 +159,7 @@ public sealed class GpuStressTest : IDisposable
         GpuDevice? device = null;
         try
         {
-            using var gpu = device = GpuDevice.Create(_adapter);
+            using var gpu = device = GpuDevice.Create(_adapter, Level);
             var ctx = gpu.Context;
             Beat();
             using var cb = gpu.Constants(new FmaParams { Iter = Iterations, Seed = 0.25f });
@@ -151,6 +170,7 @@ public sealed class GpuStressTest : IDisposable
             using var curUav = gpu.Uav(current);
             using var errUav = gpu.Uav(errors);
 
+            long? onCard = gpu.OnCard();
             var blocks = new List<(ID3D11Buffer Buffer, ID3D11UnorderedAccessView View)>();
             if (_options.Vram)
             {
@@ -174,8 +194,82 @@ public sealed class GpuStressTest : IDisposable
 
             if (_options.Compute)
             {
-                RunLoad(gpu, cb, refUav, WorkGroups);
+                RunLoad(gpu, cb, refUav, WorkGroups, Damage == "unit" ? "unit" : "");
                 gpu.WaitIdle();
+            }
+
+            // ---- what the card says about questions whose answer is known ----
+            bool known = _options.Compute && _options.Known;
+            int results = (int)WorkGroups * Shaders.Group;
+            const int sampleWords = 16 << 10;
+            using var wayA = known ? gpu.Staging(ComputeGroups * Shaders.Group * 4L, read: true) : null;
+            using var wayB = known ? gpu.Staging(ComputeGroups * Shaders.Group * 4L, read: true) : null;
+            using var sampleA = blocks.Count > 0 ? gpu.Staging(sampleWords * 4, read: true) : null;
+            using var sampleB = blocks.Count > 0 ? gpu.Staging(sampleWords * 4, read: true) : null;
+            uint[] first = known ? new uint[results] : [], second = known ? new uint[results] : [], sample = new uint[sampleWords], sampleAgain = new uint[sampleWords], expected = new uint[sampleWords];
+            // Calculated before the load; four different ones, so that what is left from the last time never looks right.
+            uint[][] answers = known ? [.. Enumerable.Range(1, 4).Select(s => KnownAnswers.Integers((uint)s))] : [];
+            var sinceKnown = Stopwatch.StartNew();
+            int turn = 0;
+
+            // An error of the card only when a second way brings exactly the same. Everything else may be the memory of the PC.
+            int Certain(Action<ID3D11Buffer> copy, ID3D11Buffer one, ID3D11Buffer two, uint[] a, uint[] b, Func<uint[], int> wrong)
+            {
+                copy(one);
+                gpu.WaitIdle();
+                var wait = Stopwatch.StartNew();
+                gpu.ReadInto(one, a);
+                Returned?.Invoke(1, a);
+                int n = wrong(a);
+                if (n > 0)
+                {
+                    copy(two);
+                    gpu.ReadInto(two, b);
+                    Returned?.Invoke(2, b);
+                    if (!a.AsSpan().SequenceEqual(b))
+                    {
+                        n = 0;
+                        // Not a pass either: whoever gets something else each time cannot say anything.
+                        if (++_doubts >= 3) Finish(GpuStressStop.Failed, "what comes back from the card is different every time");
+                    }
+                }
+                Waited += wait.Elapsed;
+                Beat();
+                return n;
+            }
+
+            void AskKnown()
+            {
+                uint seed = (uint)(turn++ % 4) + 1;
+                using (var p = gpu.Constants(new KnownParams { Rounds = KnownAnswers.Rounds, Seed = seed }))
+                {
+                    ctx.CSSetShader(gpu.Shader("known" + Damage, Damage switch { "known" => Shaders.KnownDamaged, "known-unit" => Shaders.KnownUnit, _ => Shaders.Known }));
+                    ctx.CSSetConstantBuffer(0, p);
+                    ctx.CSSetUnorderedAccessView(0, curUav, 0);
+                    ctx.Dispatch(WorkGroups, 1, 1);
+                }
+                var right = answers[seed - 1];
+                int bad = Certain(to => ctx.CopyResource(to, current), wayA!, wayB!, first, second, got => KnownAnswers.Wrong(got, right));
+                // A processor that forgets what it had calculated must not accuse the card.
+                if (bad > 0 && !KnownAnswers.Integers(seed).AsSpan().SequenceEqual(right)) throw new InvalidOperationException("The processor does not get its own answers again.");
+                if (bad > 0)
+                {
+                    Interlocked.Add(ref _computeErrors, bad);
+                    if (bad > results * Everywhere) Finish(GpuStressStop.WrongMath, $"whole numbers: {bad} of {results} results differ from the right answer");
+                    else if (_options.StopOnError) Finish(GpuStressStop.Error, $"whole numbers: {bad} of {results} results differ from the right answer");
+                    if (_cts.IsCancellationRequested) return;
+                }
+                ctx.CSSetShader(gpu.Shader("twins" + Damage, Damage == "unit" ? Shaders.TwinsUnit : Shaders.Twins));
+                ctx.CSSetConstantBuffer(0, cb);
+                ctx.CSSetUnorderedAccessView(0, curUav, 0);
+                ctx.Dispatch(WorkGroups, 1, 1);
+                int unequal = Certain(to => ctx.CopyResource(to, current), wayA!, wayB!, first, second, got => KnownAnswers.Unequal(got));
+                if (unequal > 0)
+                {
+                    Interlocked.Add(ref _computeErrors, unequal);
+                    if (_options.StopOnError) Finish(GpuStressStop.Error, $"compute: {unequal} results differ from the same calculation in other units of the card");
+                }
+                Interlocked.Increment(ref _knownChecks);
             }
 
             uint pass = 0;
@@ -200,11 +294,12 @@ public sealed class GpuStressTest : IDisposable
                     for (int r = 0; r < (_options.Jumps ? 1 : 4) && !_cts.IsCancellationRequested; r++) // the temperature is looked at after each rest
                     {
                         if (_options.Jumps) { Volt.Core.Sampling.LoadRhythm.Wait(_cts.Token); if (_cts.IsCancellationRequested) break; }
+                        if (known && (turn == 0 || sinceKnown.Elapsed >= KnownEvery)) { AskKnown(); sinceKnown.Restart(); if (_cts.IsCancellationRequested) break; }
                         BeforePass?.Invoke(_computePasses);
                         if (Damage == "lost" && _computePasses == 2) new SharpGen.Runtime.Result(unchecked((int)0x887A0005)).CheckError();
                         uint groups = _options.Bursts ? (uint)random.Next(64, 1024) : WorkGroups;
                         if (_options.Bursts && random.Next(3) == 0) _cts.Token.WaitHandle.WaitOne(random.Next(1, 25));
-                        RunLoad(gpu, cb, curUav, groups, Damage == "step");
+                        RunLoad(gpu, cb, curUav, groups, Damage is "step" or "unit" ? Damage : "");
                         if (Damage == "compute" || Damage == "once" && _computePasses == 2) Flip(gpu, curUav);
                         ctx.ClearUnorderedAccessView(errUav, new Vortice.Mathematics.Int4(0, 0, 0, 0));
                         ctx.CSSetShader(gpu.Shader("compare", Shaders.Compare));
@@ -251,6 +346,7 @@ public sealed class GpuStressTest : IDisposable
                         Beat();
                         Guard();
                     }
+                    if (!gpu.Info.Integrated) _vramOnCard = Math.Min(_vramOnCard, KnownAnswers.OnCard(_vramBytes, onCard, gpu.OnCard()));
                     if (Damage == "alias" && blocks.Count > 1) ctx.CopyResource(blocks[0].Buffer, blocks[1].Buffer);
                     for (int k = 0; k < blocks.Count && !_cts.IsCancellationRequested; k++)
                     {
@@ -261,6 +357,16 @@ public sealed class GpuStressTest : IDisposable
                         Complete(err[2], elements, gpu);
                         Beat();
                         Guard();
+                        // The card has compared its memory with its own idea of the pattern. A piece of it goes to the processor, which knows
+                        // it as well; the pattern is new in every pass, so an older copy never fits.
+                        uint from = (uint)random.Next((int)(elements / sampleWords)) * sampleWords, seed = Seed(k);
+                        for (uint i = 0; i < sampleWords; i++) expected[i] = KnownAnswers.Pattern(from + i ^ seed);
+                        int off = Certain(to => ctx.CopySubresourceRegion(to, 0, 0, 0, 0, blocks[k].Buffer, 0, new Vortice.Mathematics.Box((int)from * 4, 0, 0, (int)(from + sampleWords) * 4, 1, 1)), sampleA!, sampleB!, sample, sampleAgain, got => KnownAnswers.Wrong(got, expected));
+                        if (off > 0 && err[0] == 0)
+                        {
+                            Interlocked.Add(ref _vramErrors, off);
+                            if (_options.StopOnError) Finish(GpuStressStop.Error, $"video memory: {off} wrong words in block {k}, which the card itself had not noticed");
+                        }
                         if (err[0] > 0)
                         {
                             Interlocked.Add(ref _vramErrors, err[0]);
@@ -312,10 +418,10 @@ public sealed class GpuStressTest : IDisposable
         if (seen != expected && !Lost(gpu)) throw new InvalidOperationException($"The driver carried out only {seen:N0} of {expected:N0} checks.");
     }
 
-    private static void RunLoad(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target, uint groups, bool damaged = false)
+    private static void RunLoad(GpuDevice gpu, ID3D11Buffer cb, ID3D11UnorderedAccessView target, uint groups, string damage)
     {
         var ctx = gpu.Context;
-        ctx.CSSetShader(damaged ? gpu.Shader("chaos-damaged", Shaders.ChaosDamaged) : gpu.Shader("chaos", Shaders.Chaos));
+        ctx.CSSetShader(gpu.Shader("chaos" + damage, damage switch { "step" => Shaders.ChaosDamaged, "unit" => Shaders.ChaosUnit, _ => Shaders.Chaos }));
         ctx.CSSetConstantBuffer(0, cb);
         ctx.CSSetUnorderedAccessView(0, target, 0);
         ctx.Dispatch(groups, 1, 1);
@@ -329,6 +435,9 @@ public sealed class GpuStressTest : IDisposable
         VramPasses = Interlocked.Read(ref _vramPasses),
         VramErrors = Interlocked.Read(ref _vramErrors),
         VramBytes = _vramBytes,
+        VramOnCard = Math.Min(_vramBytes, Interlocked.Read(ref _vramOnCard)),
+        KnownChecks = Interlocked.Read(ref _knownChecks),
+        Doubts = _doubts,
         Temperature = _lastTemperature,
         TemperatureSeen = _temperatureSeen,
         Running = _clock.IsRunning,

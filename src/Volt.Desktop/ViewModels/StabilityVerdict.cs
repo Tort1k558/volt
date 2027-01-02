@@ -88,6 +88,7 @@ internal static class StabilityExamples
         yield return ("lost", Of("full", 4) with { Cpu = StressStopReason.User, Gpu = GpuStressStop.DeviceLost });
         yield return ("failed", Of("gpu", 1) with { Gpu = GpuStressStop.Failed });
         yield return ("gpu-errors", Of("full", 4) with { Cpu = StressStopReason.User, Gpu = GpuStressStop.Error, GpuErrors = 3 });
+        yield return ("wrong-math", Of("full", 1) with { Cpu = StressStopReason.User, Gpu = GpuStressStop.WrongMath, GpuErrors = 1048576 });
         yield return ("memory-errors", Of("full", 4) with { Cpu = StressStopReason.Error, CpuErrors = 2, MemoryErrors = 2, Gpu = GpuStressStop.User });
         yield return ("processor-errors", Of("full", 4) with { Cpu = StressStopReason.Error, CpuErrors = 2, Gpu = GpuStressStop.User });
         yield return ("core", Of("cores", 20) with { CpuErrors = 2, FailedCores = [3] });
