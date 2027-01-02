@@ -1,0 +1,26 @@
+name: Diag power
+on:
+  push:
+    branches: [diag-bench]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory C:\b -Force | Out-Null; Copy-Item tools/dev/pc/bench.cs.txt C:\b\Program.cs
+          "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Volt.Tests</AssemblyName><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup><ProjectReference Include=`"$PWD\src\Volt.Windows\Volt.Windows.csproj`"/><ProjectReference Include=`"$PWD\src\Volt.Bench\Volt.Bench.csproj`"/></ItemGroup></Project>" | Set-Content C:\b\b.csproj -Encoding utf8
+          dotnet build C:\b\b.csproj -c Release -o C:\b\out -v q --nologo 2>&1 | Select-String ' error ' | Select-Object -Unique -First 6 | ForEach-Object { "LOOK bench $_" }
+          & C:\b\out\Volt.Tests.exe 10 2>&1 | ForEach-Object { "LOOK bench $_" }
+          exit 0
