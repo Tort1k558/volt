@@ -279,6 +279,13 @@ public static class FolderMover
 
     private static bool SamePath(string? a, string b) => a is not null && string.Equals(Path.TrimEndingDirectorySeparator(a), b, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Whether the link at the old place still leads to where the folder was moved.</summary>
+    public static bool LeadsTo(string source, string target)
+    {
+        try { return IsLink(source) && SamePath(LinkTarget(source), target); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     private static string? LinkTarget(string path) => new DirectoryInfo(path).LinkTarget;
 
     /// <summary>Folders of Windows and installed programs, drive roots and whole profile folders are never moved.</summary>
