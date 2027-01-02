@@ -61,6 +61,39 @@ public class DriveImageTests
         Assert.EndsWith("a (2).img", DriveImage.Copy(new Failing(data), Path.Combine(dir.Path, "a.img"), null, default).Path);
     }
 
+    /// <summary>
+    /// The copy was deleted or moved away and the small note beside it stayed. The next copy of the dying drive was a file of zeros, and Volt
+    /// called it complete.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_note_without_its_copy_is_not_believed(bool cut)
+    {
+        using var dir = new TempDir();
+        var data = Data(33);
+        string path = Path.Combine(dir.Path, "a.img");
+        using var stop = new CancellationTokenSource();
+        DriveImage.Copy(new Failing(data), path, p => { if (cut && p.Done > 0.4) stop.Cancel(); }, stop.Token);
+        Assert.True(File.Exists(path + DriveImage.MapSuffix));
+        File.Delete(path);
+        var r = DriveImage.Copy(new Failing(data), path, null, default);
+        Assert.Null(r.Stopped);
+        Same(data, r.Path);
+    }
+
+    [Fact]
+    public void A_copy_that_has_lost_its_end_is_not_continued()
+    {
+        using var dir = new TempDir();
+        var data = Data(33);
+        string path = Path.Combine(dir.Path, "a.img");
+        using var stop = new CancellationTokenSource();
+        DriveImage.Copy(new Failing(data), path, p => { if (p.Done > 0.4) stop.Cancel(); }, stop.Token);
+        using (var f = new FileStream(path, FileMode.Open)) f.SetLength(5 * Mb);
+        Same(data, DriveImage.Copy(new Failing(data), path, null, default).Path);
+    }
+
     [Fact]
     public void Only_the_damaged_sectors_are_missing_and_the_copy_knows_them()
     {
