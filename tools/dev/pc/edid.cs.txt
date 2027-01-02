@@ -1,0 +1,46 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Volt.Windows.Inventory;
+
+// What does Volt read from the EDID of real monitors? All of github.com/linuxhw/EDID (CC-BY-4.0): each file holds the bytes and what
+// edid-decode reads from them, which is the truth here. Prints sums and models, never a serial number.
+var sums = new SortedDictionary<string, int>(StringComparer.Ordinal); var samples = new Dictionary<string, List<string>>(); object gate = new();
+void Add(string key, string? sample = null) { lock (gate) { sums[key] = sums.GetValueOrDefault(key) + 1; if (sample is null) return; if (!samples.TryGetValue(key, out var l)) samples[key] = l = []; if (l.Count < 6 && !l.Contains(sample)) l.Add(sample); } }
+void Judge(string what, string truth, string volt, string model) => Add($"{what}: {(truth == volt ? truth.Length == 0 ? "neither" : "right" : volt.Length == 0 ? "NOT TOLD" : truth.Length == 0 ? "TOLD WITHOUT TRUTH" : "WRONG")}", truth == volt ? null : $"{model}: truth '{truth}', Volt '{volt}'");
+static string Join(MatchCollection m, Func<Match, string> f) => string.Join(" + ", m.Select(f));
+Parallel.ForEach(new[] { "Digital", "Analog" }.SelectMany(k => Directory.EnumerateFiles(Path.Combine(args[0], k), "*", SearchOption.AllDirectories)).Where(f => !f.EndsWith(".md", StringComparison.Ordinal)), file =>
+{
+    string text = File.ReadAllText(file); int cut = text.IndexOf("----------------", StringComparison.Ordinal); if (cut < 0) { Add("files without a decoding"); return; }
+    string model = string.Join('/', file.Split('/')[^3..^1]), told = text[cut..];
+    // The bytes stand there twice or more; the first 128 of every block once are enough.
+    var bytes = Regex.Matches(text[..cut], @"^(?:[0-9a-f]{2} ?){16}\s*$", RegexOptions.Multiline).SelectMany(l => l.Value.Trim().Split(' ')).Select(h => Convert.ToByte(h, 16)).ToArray();
+    if (bytes.Length < 128) { Add("files without bytes"); return; }
+    int blocks = Math.Min(1 + bytes[126], bytes.Length / 128); var edid = bytes[..(blocks * 128)];
+    Add("monitors"); bool sound = edid[..128].Sum(b => (int)b) % 256 == 0; if (!sound) Add("first block with a broken checksum", model);
+    var range = Regex.Matches(told, @"Monitor ranges[^:]*: (\d+)-(\d+) Hz V, (\d+)-(\d+) kHz H"); var block = Regex.Match(told, @"Vendor-Specific Data Block \(AMD\).*?(?=\n  \S|\n\n|\z)", RegexOptions.Singleline).Value;
+    string rangeTruth = Join(range, m => $"{m.Groups[1]}–{m.Groups[2]} Hz · {m.Groups[3]}–{m.Groups[4]} kHz"), sync = block.Length > 0 && Regex.Match(block, @"Minimum Refresh Rate: (\d+) Hz\s+Maximum Refresh Rate: (\d+) Hz") is { Success: true } f ? $"{f.Groups[1]}–{f.Groups[2]} Hz" : "";
+    string hdr = string.Join(" / ", new[] { told.Contains("SMPTE ST2084") ? "PQ" : "", told.Contains("Hybrid Log-Gamma") ? "HLG" : "" }.Where(s => s.Length > 0));
+    var cm = Regex.Match(told, @"Maximum image size: (\d+) cm x (\d+) cm"); var mm = Regex.Match(told, @"DTD 1:.*?\((\d+) mm x (\d+) mm\)");
+#if OLD
+    // A copy of what ReadEdid of beta.40 does.
+    string rangeVolt = ""; if (sound && edid[18] == 1) for (int p = 54; p <= 108; p += 18) if (edid[p] == 0 && edid[p + 1] == 0 && edid[p + 3] == 0xfd && edid[p + 4] == 0 && edid[p + 5] > 0 && edid[p + 6] >= edid[p + 5]) rangeVolt += (rangeVolt.Length > 0 ? " + " : "") + $"{edid[p + 5]}–{edid[p + 6]} Hz · {edid[p + 7]}–{edid[p + 8]} kHz";
+    string sizeVolt = edid[21] > 0 && edid[22] > 0 ? $"{Math.Sqrt(edid[21] * edid[21] + edid[22] * edid[22]) / 2.54:0.0}" : "";
+#else
+    string rangeVolt = sound && edid[18] == 1 ? string.Join(" + ", HardwareDetails.RangesOf(edid[..128])) : "";
+    string sizeVolt = HardwareDetails.SizeOf(edid[21], edid[22], sound ? edid[..128] : null) is { } s ? $"{Math.Sqrt(s.Width * s.Width + s.Height * s.Height) / 2.54:0.0}" : "";
+#endif
+    Judge("frequency range", sound ? rangeTruth : "", rangeVolt, model);
+    var fields = Enumerable.Range(1, blocks - 1).SelectMany(i => sound ? HardwareDetails.CtaFields(edid[(i * 128)..(i * 128 + 128)]) : []).ToList();
+    Judge("FreeSync", sync, string.Join(" + ", fields.Where(x => x.Label.StartsWith("FreeSync")).Select(x => x.Value)), model); Judge("HDR", hdr, string.Join(" + ", fields.Where(x => x.Label.StartsWith("HDR")).Select(x => x.Value)), model);
+    // The size stands there twice, in centimetres and with the main picture in millimetres. Where both exist they have to agree.
+    if (mm.Success && double.Parse(mm.Groups[1].Value) is var w && double.Parse(mm.Groups[2].Value) is var h && w > 0 && h > 0)
+    {
+        double inch = Math.Sqrt(w * w + h * h) / 25.4, volt = sizeVolt.Length > 0 ? double.Parse(sizeVolt, CultureInfo.InvariantCulture) : 0; bool plain = (w, h) is not ((160, 90) or (16, 9) or (1600, 900) or (160, 100) or (16, 10));
+        string kind = volt == 0 ? "NOT TOLD" : Math.Abs(volt - inch) <= 0.06 * inch + 0.3 ? "both alike" : !plain ? "millimetres are only a ratio" : "TWO ANSWERS";
+        Add("size: " + kind, kind is "both alike" ? null : $"{model}: {inch:0.0} inch by the main picture ({w}x{h} mm), Volt {sizeVolt} ({(cm.Success ? $"{cm.Groups[1]}x{cm.Groups[2]} cm" : "-")})");
+        if (volt > 0 && volt < 5 || volt > 120) Add("size: Volt says under 5 or over 120 inch", $"{model} {sizeVolt} inch");
+    }
+    else if (sizeVolt.Length > 0) Add($"size: only centimetres{(double.Parse(sizeVolt, CultureInfo.InvariantCulture) < 9 ? ", under 9 inch" : "")}", double.Parse(sizeVolt, CultureInfo.InvariantCulture) < 9 ? $"{model} {sizeVolt} inch ({cm.Groups[1]}x{cm.Groups[2]} cm)" : null);
+    else Add("size: none");
+});
+foreach (var (k, n) in sums) { Console.WriteLine($"{n,7} {k}"); if (samples.TryGetValue(k, out var l)) foreach (string s in l) Console.WriteLine("          e.g. " + s); }
