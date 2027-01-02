@@ -26,7 +26,7 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
 
     // Temperatures cross their limit on a hot day; that says nothing about the drive's health.
     private static bool AboutHeat(SmartAttribute a) => a.Id is 190 or 194;
-    private const int NvmeHeatBit = 0x02;
+    private const int NvmeHeatBit = 0x02, NvmeSpareBit = 0x01;
 
     /// <summary>
     /// Counter 197 is "sectors waiting for reallocation" on hard disks. SSDs of Crucial and Micron count corrections in progress
@@ -34,6 +34,29 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
     /// </summary>
     internal static bool CountsCorrections(DiskDetail d) => d.MediaType == "SSD"
         && System.Text.RegularExpressions.Regex.IsMatch(d.Model, @"^(Crucial|Micron|MTFD|CT\d+\w*SSD)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// How many errors a counter of lost data stands for; 0 also when it cannot be a count. Six bytes are there, and makers put more than
+    /// one number into them: Fujitsu keeps the spare sectors above the used ones, so a sound drive had "8589934592000 reallocated sectors".
+    /// </summary>
+    internal static long Errors(DiskDetail d, SmartAttribute a)
+    {
+        bool hdd = d.MediaType == "HDD";
+        switch (a.Id)
+        {
+            case 5 or 196: return a.Raw > 0xFFFF ? a.Raw & 0xFFFF : a.Raw;
+            case 187: return a.Raw;
+            case 184: return hdd ? a.Raw : 0; // SSDs count something else there: bad blocks from the factory, or corrections
+            case 197 or 198:
+                if (a.Id == 197 && CountsCorrections(d)) return 0;
+                // More sectors than the drive has: below zero, or packed.
+                if (a.Raw <= (d.SizeBytes > 0 ? d.SizeBytes / 512 : uint.MaxValue - 0xFFFFL)) return a.Raw;
+                return hdd && a.Raw > uint.MaxValue ? a.Raw & 0xFFFF : 0;
+            default: return 0;
+        }
+    }
+    /// <summary>Counters of wear. At their limit the drive is used up, which is no failure yet.</summary>
+    private static bool AboutWear(SmartAttribute a) => a.Id is 169 or 173 or 177 or 202 or 230 or 231 or 232 or 233;
 
     public static DiskVerdict Of(DiskDetail d)
     {
@@ -46,11 +69,14 @@ public sealed record DiskVerdict(HealthLevel Level, IReadOnlyList<DiskReason> Re
         if (d.Nvme is { } n)
         {
             if (n.HasCriticalWarning) ((n.CriticalWarning & ~NvmeHeatBit) != 0 ? failing : warning).Add(new("nvmeWarning", $"0x{n.CriticalWarning:X2}"));
-            if (n.SpareThreshold > 0 && n.AvailableSpare <= n.SpareThreshold) failing.Add(new("spare"));
+            // Some drives give 100 as the limit, and a new one with all its spare blocks was called failing. Their own word is the warning above.
+            if (n.SpareThreshold > 0 && n.AvailableSpare <= n.SpareThreshold && n.AvailableSpare < 100) ((n.CriticalWarning & NvmeSpareBit) != 0 ? failing : warning).Add(new("spare"));
             if (n.MediaErrors > 0 && !Grew(DriveMemory.Media)) warning.Add(new("mediaErrors", n.MediaErrors));
         }
-        foreach (var a in d.Smart.Where(a => a.Failing && !AboutHeat(a))) failing.Add(new("failing", a.Id, a.Name));
-        foreach (var a in d.Smart.Where(a => a.Concerning && !(a.Id == 197 && CountsCorrections(d)) && !Grew(a.Name))) warning.Add(new("counter", a.Name, a.Raw));
+        foreach (var a in d.Smart.Where(a => a.Failing && !AboutHeat(a)))
+            if (a.Prefail || Errors(d, a) > 0) failing.Add(new("failing", a.Id, a.Name));
+            else if (AboutWear(a)) warning.Add(new("failing", a.Id, a.Name));
+        foreach (var a in d.Smart.Where(a => Errors(d, a) > 0 && !Grew(a.Name))) warning.Add(new("counter", a.Name, Errors(d, a)));
         foreach (var g in d.Trend?.Grown ?? [])
             if (g.Counter != DiskDetails.AttributeName(199)) warning.Insert(0, new("grown", g.Counter, g.From, g.To, g.SinceUtc));
             // The count never goes back, so only new ones say something. A few come from switching off at a bad moment.

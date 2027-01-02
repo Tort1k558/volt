@@ -12,6 +12,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Crashes: "it helped" counts only days on which the PC ran, as far as the Windows log reaches back.
 - Errors in the Windows log find their drive more often, and of two equal drives both are named.
 - If a part of the memory or graphics test no longer answers, the test ends and is not taken for passed. The result says what was checked and which temperature was unknown.
+- **Drive health: some sound drives were called failing or damaged.** Checked against 285,000 recorded reports of real drives ([linuxhw/SMART](https://github.com/linuxhw/SMART), CC-BY-4.0). End-to-End errors of hard disks are now reported. Impossible operating hours and temperatures are no longer shown.
 
 ### Changed
 - Windows settings: four settings that brought nothing or cost protection are offered no longer (no UAC confirmation, SmartScreen off, high performance plan, transparency). What you have applied stays in the list until you undo it. Diagnostic data and its service are one switch.

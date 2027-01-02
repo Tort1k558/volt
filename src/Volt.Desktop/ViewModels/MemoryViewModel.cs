@@ -190,7 +190,7 @@ public sealed class MemoryViewModel : PageViewModel
                 : limited ? Loc.F("oc.mem.limited", m.RatedMts)
                 : m.BelowRating ? Loc.F("oc.mem.below", m.RatedMts)
                 : Loc.F("oc.mem.atRating", m.RatedMts);
-            Modules.Add(new ModuleRow(m.Slot, $"{m.Manufacturer} {m.PartNumber} · {ValueFormatter.Bytes(m.CapacityBytes, Culture)}" + (m.DdrGeneration > 0 ? $" DDR{m.DdrGeneration}" : ""),
+            Modules.Add(new ModuleRow(m.Slot, $"{string.Join(" ", new[] { m.Manufacturer, m.PartNumber }.Where(s => s.Length > 0).DefaultIfEmpty("–"))} · {ValueFormatter.Bytes(m.CapacityBytes, Culture)}" + (m.DdrGeneration > 0 ? $" DDR{m.DdrGeneration}" : ""),
                 SpeedText(m.ConfiguredMts), note, m.AboveRating || m.BelowRating && !limited, m.AboveRating));
         }
         ModulesUnread = Modules.Count == 0;

@@ -1,0 +1,89 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Volt.Windows.Inventory;
+
+// What does Volt say about real drives? Reads the reports of github.com/linuxhw/SMART (smartctl, CC-BY-4.0), packs their numbers into the
+// bytes a drive answers with, and lets the code of Volt judge them. Prints sums and models, never a serial number.
+// Truth: the drive says itself that it fails; or it says PASSED and every counter of lost data is zero as smartmontools reads it, which
+// knows for hundreds of models what a number means there.
+string root = args[0];
+var row = new Regex(@"^\s*(\d{1,3}) (\S+)\s+([POSRCK-]{6}|0x[0-9a-f]{4})\s+(\d{3}|---)\s+(\d{3}|---)\s+(\d{3}|---)\s+(?:(?:Pre-fail|Old_age)\s+\S+\s+)?(\S+)\s+(.+?)\s*$");
+// The names under which the counters mean what Volt takes them for.
+var real = new HashSet<string>("Reallocated_Sector_Ct Reallocate_NAND_Blk_Cnt Retired_Block_Count New_Bad_Blk_Cnt Later_Bad_Block Reported_Uncorrect Uncorrectable_Error_Cnt Uncorrectable_ECC_Ct Reallocated_Event_Count Current_Pending_Sector Total_Pending_Sectors Pending_Sector_Count Offline_Uncorrectable Total_Offl_Uncorrectabl Uncorrectable_Sector_Ct Uncor_Read_Error_Ct End-to-End_Error End-to-End_Error_Count".Split(' '));
+var sums = new SortedDictionary<string, int>(StringComparer.Ordinal); var samples = new SortedDictionary<string, List<string>>(StringComparer.Ordinal); object gate = new();
+void Add(string key, string? sample = null) { lock (gate) { sums[key] = sums.GetValueOrDefault(key) + 1; if (sample is null) return; if (!samples.TryGetValue(key, out var l)) samples[key] = l = []; if (l.Count < 6 && !l.Contains(sample)) l.Add(sample); } }
+string Of(string text, string name) => Regex.Match(text, "^" + Regex.Escape(name) + @":\s*(.+?)\s*$", RegexOptions.Multiline) is { Success: true } m ? m.Groups[1].Value : "";
+ulong Number(string s) => ulong.TryParse(Regex.Match(s, @"^[\d.,' \u202f\u00a0]+").Value is var n ? Regex.Replace(n, @"\D", "") : "", out ulong v) ? v : 0;
+
+foreach (string kind in new[] { "HDD", "SSD", "NVMe" })
+    Parallel.ForEach(Directory.EnumerateFiles(Path.Combine(root, kind), "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".md", StringComparison.Ordinal)), file =>
+    {
+        string text = File.ReadAllText(file), said = Regex.Match(text, @"test result: (\w+)").Groups[1].Value;
+        if (said is not ("PASSED" or "FAILED")) return;
+        string model = Of(text, kind == "NVMe" ? "Model Number" : "Device Model");
+        var size = Regex.Match(text, @"Capacity:\s+([\d.,' \u202f\u00a0]+)\s"); long bytes = size.Success ? (long)Number(size.Groups[1].Value) : 0;
+        var d = new DiskDetail { Model = model, MediaType = kind == "HDD" ? "HDD" : "SSD", Interface = kind == "NVMe" ? "NVMe" : "SATA", Health = "healthy", SizeBytes = bytes };
+        bool clean = true, lost = false; string why = "";
+        if (kind == "NVMe")
+        {
+            var log = new byte[512];
+            log[0] = Convert.ToByte(Of(text, "Critical Warning") is { Length: > 2 } w ? w[2..] : "0", 16);
+            if (Of(text, "Temperature") is { Length: > 0 } t && int.TryParse(t.Split(' ')[0], out int c)) BitConverter.GetBytes((ushort)(c + 273)).CopyTo(log, 1);
+            (log[3], log[4], log[5]) = ((byte)Number(Of(text, "Available Spare")), (byte)Number(Of(text, "Available Spare Threshold")), (byte)Number(Of(text, "Percentage Used")));
+            BitConverter.GetBytes(Number(Of(text, "Power On Hours"))).CopyTo(log, 128); BitConverter.GetBytes(Number(Of(text, "Media and Data Integrity Errors"))).CopyTo(log, 160);
+            d.Nvme = NvmeHealth.Parse(log);
+            // As DiskDetails.Read does it.
+            if (d.Nvme is { } n) { 
+                d.WearPercent = n.PercentageUsed;
+#if OLD
+                d.PowerOnHours = n.PowerOnHours; d.Temperature = n.TemperatureC;
+#else
+                d.PowerOnHours = DiskDetails.HoursOf(n.PowerOnHours, model, "SSD"); d.Temperature = DiskDetails.PlausibleHeat(n.TemperatureC);
+#endif
+            }
+            clean = BitConverter.ToUInt64(log, 160) == 0 && log[5] < 90; lost = (log[0] & ~2) != 0; why = $"warning 0x{log[0]:X2}, spare {log[3]} of {log[4]}, used {log[5]}";
+        }
+        else
+        {
+            byte[] data = new byte[512], limits = new byte[512]; int at = 2; bool any = false;
+            foreach (string line in text.Split('\n'))
+            {
+                if (at > 350 || row.Match(line) is not { Success: true } m) continue;
+                int id = int.Parse(m.Groups[1].Value); string name = m.Groups[2].Value, flags = m.Groups[3].Value, raw = m.Groups[8].Value; any = true;
+                int Value(int g) => int.TryParse(m.Groups[g].Value, out int x) ? x : 0;
+                // Back into the six bytes, for every way in which smartctl has unpacked them.
+                ulong b = Number(raw);
+                if (Regex.Match(raw, @"^(\d+) \((\d+) (\d+)\)$") is { Success: true } two) b = ulong.Parse(two.Groups[1].Value) | ulong.Parse(two.Groups[3].Value) << 16 | ulong.Parse(two.Groups[2].Value) << 32;
+                else if (Regex.Match(raw, @"^(\d+) \((\d+) (\d+) (\d+)\)$") is { Success: true } three) b = ulong.Parse(three.Groups[1].Value) | ulong.Parse(three.Groups[4].Value) << 24 | ulong.Parse(three.Groups[3].Value) << 32 | ulong.Parse(three.Groups[2].Value) << 40;
+                else if (Regex.Match(raw, @"^(\d+) \(Min/Max (\d+)/(\d+)") is { Success: true } mm) b = ulong.Parse(mm.Groups[1].Value) | ulong.Parse(mm.Groups[2].Value) << 16 | ulong.Parse(mm.Groups[3].Value) << 32;
+                else if (Regex.Match(raw, @"^(\d+)h\+(\d+)m(?:\+(\d+)s)?$") is { Success: true } hm) b = name.Contains("Seconds") ? ulong.Parse(hm.Groups[1].Value) * 3600 + ulong.Parse(hm.Groups[2].Value) * 60 : (ulong.Parse(hm.Groups[1].Value) * 60 + ulong.Parse(hm.Groups[2].Value)) * (name.Contains("Half") ? 2u : 1);
+                bool pre = flags[0] == 'P' || flags.StartsWith("0x") && (Convert.ToInt32(flags, 16) & 1) != 0;
+                data[at] = (byte)id; data[at + 1] = (byte)(pre ? 1 : 0); data[at + 3] = (byte)Value(4); data[at + 4] = (byte)Value(5); BitConverter.GetBytes(b)[..6].CopyTo(data, at + 5);
+                limits[at] = (byte)id; limits[at + 1] = (byte)Value(6); at += 12;
+                if (real.Contains(name) && Number(raw) > 0) { clean = false; why += $" {id} {name} {raw};"; }
+                if (id is 5 or 184 or 187 or 196 or 197 or 198 && b > 0xFFFF) Add($"large {kind} {id} {name}: {((b & 0xFFFF) == 0 ? "low word 0" : "low word used")}, {(b >> 32 != 0 ? "third word used" : "two words")}", $"{model} 0x{b:X}");
+                if (id == 9) { double h = name.Contains("Minutes") || name.Contains("Seconds") ? double.Parse(raw.Split('h')[0]) : Number(raw); d.PowerOnHours = null; why += $" hours {h};"; }
+            }
+            if (!any) return;
+            d.Smart = DiskDetails.ParseSmart(data, limits); d.PredictFailure = said == "FAILED"; lost = said == "FAILED";
+            if (DiskDetails.ParseSmart(data, limits).Find(a => a.Id == 9) is { } hours && Regex.Match(why, @"hours (\d+);") is { Success: true } told)
+            {
+                long truth = long.Parse(told.Groups[1].Value); long? volt =
+#if OLD
+                    hours.Raw & 0xFFFFFFFF;
+#else
+                    DiskDetails.HoursOf(hours.Raw & 0xFFFFFFFF, model, d.MediaType);
+#endif
+                if (volt is not null && Math.Abs(volt.Value - truth) > 1) Add($"wrong hours of {model.Split(' ')[0][..Math.Min(4, model.Split(' ')[0].Length)]}: {(truth == 0 ? "truth 0" : $"factor {Math.Round((double)volt.Value / truth)}")}");
+                Add($"hours {kind}: {(volt is null ? "not told" : Math.Abs(volt.Value - truth) <= 1 ? (truth > 200_000 ? "impossible and told" : "right") : "WRONG")}", volt is not null && Math.Abs(volt.Value - truth) > 1 ? $"{model}: {truth} h, Volt {volt}" : null);
+            }
+        }
+        var v = DiskVerdict.Of(d); string answer = v.Level switch { HealthLevel.Problem => "failing", HealthLevel.Warning => "warning", HealthLevel.Ok => "healthy", _ => "not checked" };
+        string state = lost ? "fails by its own word" : said == "FAILED" ? "only hot" : clean ? "sound" : "has lost data";
+        Add($"verdict {kind}, {state}: {answer}", state == "sound" && answer != "healthy" || state.StartsWith("fails") && answer != "failing" || state == "has lost data" && answer is "healthy" or "failing" ? $"{model}: {string.Join("; ", v.Reasons.Select(r => r.Key + " " + string.Join(" ", r.Args)))} |{why}" : null);
+        if (state == "sound" && answer != "healthy") foreach (var r in v.Reasons) Add($"why wrong {kind} {answer}: {r.Key} {(r.Key is "counter" ? r.Args[0] : r.Key == "failing" ? r.Args[1] : "")}");
+        if (state == "has lost data" && answer == "healthy") foreach (Match m in Regex.Matches(why, @" (\d+ \S+) \d[^;]*;")) if (!m.Groups[1].Value.StartsWith("hours")) Add($"missed {kind}: {m.Groups[1].Value}", model);
+        if (d.Temperature is <= 0) Add($"temperature {kind}: shown as {d.Temperature} °C");
+        if (kind == "NVMe" && d.PowerOnHours > 200_000) Add("hours NVMe: impossible and told", $"{model} {d.PowerOnHours}");
+    });
+foreach (var (k, n) in sums) { Console.WriteLine($"{n,7} {k}"); if (samples.TryGetValue(k, out var l)) foreach (string s in l) Console.WriteLine("          e.g. " + s); }
