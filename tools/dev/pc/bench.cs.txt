@@ -1,0 +1,26 @@
+using Volt.Bench;
+using Volt.Windows.Inventory;
+
+// Is a result of the page "Speed" repeatable, and does Volt say "slower" or "faster" when nothing has changed? Runs the same tests again and
+// again and lets Volt judge every run by the ones before; then twice beside a program that keeps half of the processor busy.
+int runs = int.Parse(args[0]);
+var parts = new[] { BenchCategory.Cpu, BenchCategory.Memory, BenchCategory.Cache, BenchCategory.CpuExtended };
+var l = ExtendedInventory.ReadCpu().Caches; long Size(int level, string not) => l.Where(c => c.Level == level && c.Type != not).Select(c => c.SizeBytes).DefaultIfEmpty(0).First();
+var sizes = new CacheSizes(Size(1, "Instruction"), Size(2, ""), Size(3, ""), Math.Max(1, l.Where(c => c.Level == 3).Sum(c => c.Count)));
+var all = new List<BenchReport>(); var verdicts = new List<string>();
+BenchReport Once() => BenchRunner.Run(BenchRunner.CreateSuite(parts), new BenchContext { Caches = sizes });
+string Told(BenchReport r) => BenchCompare.Of(r, all) is var v ? $"{v.Key} ({string.Join(", ", v.Deltas.Select(d => $"{d.Category} {d.Change * 100:+0.0;-0.0} of {d.Noise * 100:0.0}{(d.Verdict == BenchChange.Same ? "" : " !")}"))})" : "";
+for (int i = 0; i < runs; i++)
+{
+    var r = Once(); string told = Told(r); all.Add(r); verdicts.Add(told.Split(' ')[0]);
+    Console.WriteLine($"run {i + 1}: overall {r.Scores.Overall}, processor {r.Scores.Cpu}, memory {r.Scores.Memory}, caches {r.Scores.Cache}, applications {r.Scores.CpuExtended}, {r.DurationSeconds:0} s; {told}");
+}
+static double Mid(IEnumerable<double> v) => BenchRunner.Median(v.Order().ToArray());
+Console.WriteLine($"verdicts without any change: {string.Join(", ", verdicts.Skip(1).GroupBy(v => v).Select(g => $"{g.Key} {g.Count()}"))}");
+foreach (var (name, pick) in new (string, Func<BenchScores, double?>)[] { ("overall", s => s.Overall), ("processor", s => s.Cpu), ("memory", s => s.Memory), ("caches", s => s.Cache), ("applications", s => s.CpuExtended) })
+    if (all.Select(r => pick(r.Scores)).OfType<double>().ToList() is { Count: > 1 } v) Console.WriteLine($"spread of {name}: {v.Min():0}-{v.Max():0}, {100 * (v.Max() - v.Min()) / Mid(v):0.0} %");
+foreach (var t in all[0].Results) { var v = all.Select(r => r.Results.Find(x => x.Id == t.Id)?.Median ?? double.NaN).Where(double.IsFinite).ToList(); Console.WriteLine($"  {t.Id,-20} {v.Min():0.##}-{v.Max():0.##} {t.Unit}, {100 * (v.Max() - v.Min()) / Mid(v):0.0} %, within one run {100 * Mid(all.Select(r => r.Results.Find(x => x.Id == t.Id)?.Spread ?? 0)):0.0} %"); }
+using var stop = new CancellationTokenSource();
+var busy = Enumerable.Range(0, Math.Max(1, Environment.ProcessorCount / 2)).Select(_ => { var t = new Thread(() => { double x = 1; while (!stop.IsCancellationRequested) x = Math.Sqrt(x + 1); }) { IsBackground = true }; t.Start(); return t; }).ToList();
+for (int i = 0; i < 2; i++) Console.WriteLine($"half of the processor busy: overall {(Once() is var r ? r.Scores.Overall : 0)}; {Told(r)}");
+stop.Cancel();

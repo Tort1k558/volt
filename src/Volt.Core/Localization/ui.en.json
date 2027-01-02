@@ -4151,5 +4151,8 @@
   "health.disk.logged.unknown.title": "Windows logged errors of a drive, and which one is not known: {0} in 90 days",
   "health.disk.logged.unknown.detail": "A drive that was pulled out while something was written leaves such entries too.",
   "health.disk.logged.unknown.advice": "Started as administrator, Volt can mostly name the drive. Until then keep a copy of what matters.",
-  "opt.state.off": "Not in effect"
+  "opt.state.off": "Not in effect",
+  "system.battery.wearOnly": "{0} % wear",
+  "system.battery.noWear": "{0} mWh; the battery does not tell its wear",
+  "system.battery.wearUnknown": "the battery does not tell it"
 }

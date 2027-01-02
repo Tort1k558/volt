@@ -4151,5 +4151,8 @@
   "health.disk.logged.unknown.title": "Windows записала ошибки диска, но какого, неизвестно: {0} за 90 дней",
   "health.disk.logged.unknown.detail": "Такие записи оставляет и диск, который вынули во время записи.",
   "health.disk.logged.unknown.advice": "Запущенный от имени администратора, Volt чаще всего назовёт диск. До тех пор держите копию важного.",
-  "opt.state.off": "Не действует"
+  "opt.state.off": "Не действует",
+  "system.battery.wearOnly": "износ {0} %",
+  "system.battery.noWear": "{0} мВт·ч; износ батарея не сообщает",
+  "system.battery.wearUnknown": "батарея не сообщает"
 }

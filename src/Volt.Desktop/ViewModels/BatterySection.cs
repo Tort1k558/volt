@@ -16,6 +16,7 @@ internal static class BatterySection
     internal static string Capacity(BatteryInfo b)
     {
         var c = Loc.Instance.Localizer.Culture;
+        if (b.Relative) return Loc.F("system.battery.wearOnly", b.WearPercent.ToString("0", c));
         return Loc.F("system.battery.capacityValue", b.FullChargeMWh.ToString("N0", c), b.DesignedMWh.ToString("N0", c), b.WearPercent.ToString("0", c));
     }
 
@@ -26,7 +27,8 @@ internal static class BatterySection
         foreach (var b in batteries)
         {
             bat.Add(Loc.T("system.model"), b.Name);
-            if (b.DesignedMWh > 0 && b.FullChargeMWh > 0) bat.Add(Loc.T("system.battery.capacity"), Capacity(b));
+            if (double.IsFinite(b.WearPercent)) bat.Add(Loc.T("system.battery.capacity"), Capacity(b));
+            else bat.Add(Loc.T("system.battery.capacity"), b is { FullChargeMWh: > 0, Relative: false } ? Loc.F("system.battery.noWear", b.FullChargeMWh.ToString("N0", c)) : Loc.T("system.battery.wearUnknown"));
             if (b.Cycles is { } n) bat.Add(Loc.T("system.battery.cycles"), n.ToString(c));
             if (b.ChargePercent is { } p) bat.Add(Loc.T("system.battery.charge"), $"{p} %");
         }
@@ -41,7 +43,7 @@ internal static class BatterySection
         {
             double design = batteries.Sum(b => (double)b.DesignedMWh), full = batteries.Sum(b => (double)b.FullChargeMWh);
             // What was used stays the same; a new battery only holds more of it.
-            bat.Add(Loc.T("system.battery.lasts"), design > full * 1.1 && full > 0 ? Loc.F("system.battery.lastsNew", Time(use), Time(use * design / full)) : Time(use));
+            bat.Add(Loc.T("system.battery.lasts"), design > full * 1.1 && full > 0 && batteries.All(b => double.IsFinite(b.WearPercent)) ? Loc.F("system.battery.lastsNew", Time(use), Time(use * design / full)) : Time(use));
         }
         if (report?.Sleeps is [.., var last])
             bat.Add(Loc.T("system.battery.sleep"), Loc.F("system.battery.sleepValue", last.LostPercent.ToString("0", c), Time(last.Hours), last.PerHour.ToString("0.0", c)));
