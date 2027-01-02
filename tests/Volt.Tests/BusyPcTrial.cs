@@ -42,7 +42,7 @@ public class BusyPcTrial(Xunit.Abstractions.ITestOutputHelper output)
             using (var stress = new StressTest(new StressOptions { Cpu = true, Memory = true, MemoryShare = 0.3, Duration = TimeSpan.FromSeconds(10) }, () => null))
             {
                 using var done = new ManualResetEventSlim(); StressStopReason why = default; stress.Stopped += r => { why = r; done.Set(); };
-                var clock = Stopwatch.StartNew(); stress.Start(); double ready = clock.Elapsed.TotalSeconds; done.Wait(TimeSpan.FromSeconds(200));
+                var clock = Stopwatch.StartNew(); stress.Start(3L << 30); double ready = clock.Elapsed.TotalSeconds; done.Wait(TimeSpan.FromSeconds(200));
                 output.WriteLine($"BUSY {perCore} x {priority}: stability: start took {ready:0.0} s, ended {why} {clock.Elapsed.TotalSeconds - ready - 10:0.0} s after its time (limit 120)");
             }
             using (var card = new GpuStressTest(GpuDevice.SoftwareAdapter()!, new GpuStressOptions { Vram = true, VramShare = 0.1, Duration = TimeSpan.FromSeconds(30) }) { WorkGroups = 64, VramBlocks = 2 })

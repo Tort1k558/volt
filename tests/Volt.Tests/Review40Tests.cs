@@ -38,7 +38,7 @@ public class Review40Tests
 
     // ---- drives ----
     private static readonly DateTime Day = new(2026, 12, 20, 0, 0, 0, DateTimeKind.Utc);
-    private static readonly Guid One = new("11111111-0000-0000-0000-000000000001"), Two = new("22222222-0000-0000-0000-000000000002"), Three = new("33333333-0000-0000-0000-000000000003");
+    private static readonly Guid One = new("11111111-0000-0000-0000-000000000001"), Two = new("22222222-0000-0000-0000-000000000002");
     private const long Tb = 1_000_204_886_016;
     private static List<DiskError> Errors(int number) => [new(Day.AddDays(1), 7, number), new(Day.AddDays(2), 154, number)];
 
@@ -74,7 +74,7 @@ public class Review40Tests
         Assert.Equal((2, true), DiskErrors.OfDrive(faults, 1, "X", Tb));
         Assert.Equal((0, false), DiskErrors.OfDrive(faults, 2, "X", 2 * Tb));
         // Nobody has the size of the log: then all of the name stay under suspicion, in both places.
-        var open = DiskErrors.OfConnected(Errors(1), [new(Day, 1, "X", 11, Three, 5)], now);
+        var open = DiskErrors.OfConnected(Errors(1), [new(Day, 1, "X", 11, default, 5)], now);
         Assert.Equal((2, true), DiskErrors.OfDrive(open, 2, "X", 2 * Tb));
     }
 
