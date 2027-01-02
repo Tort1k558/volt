@@ -3,6 +3,11 @@
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- After a game Volt says in one sentence whether it was smooth, what got in the way and how sure that is, and what to do. All causes are on the tab "In detail".
+
 ## [1.0.0-beta.37] — 2027-01-02
 
 ### Fixed

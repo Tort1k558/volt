@@ -98,7 +98,7 @@ public class AnswerTests
         // And in the same order when it goes through the card.
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Volt.slnx"))) dir = dir.Parent;
-        string view = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Volt.Desktop", "Views", "OverviewView.xaml"));
+        string view = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Volt.Desktop", "Views", "AnswerView.xaml"));
         int[] order = [.. new[] { "AnswerTitle\"", "AnswerStep\"", "AnswerCaution\"", "Answer.Main.Title}\" Command", "Answer.Figures}\"", "Answer.MoreText}\" Text" }.Select(x => view.IndexOf(x, StringComparison.Ordinal))];
         Assert.DoesNotContain(-1, order);
         Assert.Equal(order.Order(), order);

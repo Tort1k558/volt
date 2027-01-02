@@ -155,8 +155,8 @@ public sealed class SessionsViewModel : PageViewModel
     private FrameStatistics _frameStats;
     private ChartSeries? _frameChart;
     private string _framesApp = "";
-    /// <summary>Tabs of a recording: the answer first, then events, then charts. Without frames there is no summary.</summary>
-    public const int SummaryTab = 0, EventsTab = 1, ChartsTab = 2;
+    /// <summary>Tabs of a recording: the answer first, then what proves it, then events and charts.</summary>
+    public const int SummaryTab = 0, DetailsTab = 1, EventsTab = 2, ChartsTab = 3;
 
     /// <summary>A recording with everything that has to be calculated from its frames.</summary>
     internal sealed record Opened(SessionData? Data, string App, long[] FrameAt, double[] FrameMs, FrameStatistics Stats, (double CapFrameX, double Afterburner) Lows, int Bunch,
@@ -233,6 +233,30 @@ public sealed class SessionsViewModel : PageViewModel
     public RelayCommand GameHistoryCommand => _gameHistory ??= new RelayCommand(() => { Main.Games.Show(_framesApp); Main.Navigate(Main.Games); });
     private RelayCommand? _showStutter;
     public StutterPanel? Why { get; private set; }
+    /// <summary>Was it smooth, if not why, and what to do.</summary>
+    public PlayResult? Play { get; private set; }
+
+    /// <summary>What the buttons of the answer lead to.</summary>
+    private void Go(string target)
+    {
+        switch (target)
+        {
+            case "details": DetailTab = DetailsTab; return;
+            case "events": DetailTab = EventsTab; return;
+            case "charts": DetailTab = ChartsTab; return;
+            case "drivers": Main.Navigate(Main.DriverDelay); return;
+            case "admin": RestartAdminCommand.Execute(null); return;
+        }
+        string? page = target switch { "programs" => "taskmgr.exe", "graphics" => "ms-settings:display-advancedgraphics", "defender" => "windowsdefender://threatsettings", "update" => "ms-settings:windowsupdate", _ => null };
+        if (page is null) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); } catch (Exception) { /* the page is missing in this Windows */ }
+    }
+
+    /// <summary>A moment was asked for that is seen on the chart below the answer.</summary>
+    internal Action? ChartWanted { get; set; }
+    /// <summary>A recording was opened from another page.</summary>
+    internal Action? AnswerWanted { get; set; }
+    private bool _fromOutside;
     public UpgradePanel? Upgrade { get; private set; }
     public RelayCommand ShowStutterCommand => _showStutter ??= new RelayCommand(p => { if (p is StutterRow { Event: { } ev }) ShowEvent(ev); });
 
@@ -437,12 +461,9 @@ public sealed class SessionsViewModel : PageViewModel
     public string FpsLow01 => Num(_frameStats.Low01Fps, "0");
     /// <summary>What other programs call "1 % low" for the same frames.</summary>
     public string OtherLows { get; private set; } = "";
-    /// <summary>The frames look generated: then the numbers above need a word.</summary>
-    public string Bunches { get; private set; } = "";
     public string FrameMedian => Num(_frameStats.MedianMs, "0.0") + Loc.Unit(" ms");
     public string FrameP99 => Num(_frameStats.P99Ms, "0.0") + Loc.Unit(" ms");
     public string FrameMax => Num(_frameStats.MaxMs, "0") + Loc.Unit(" ms");
-    public string Stutters => _frameStats.HasData ? _frameStats.Stutters.ToString(Loc.Instance.Localizer.Culture) : "—";
     public string FramesCount => _frameStats.HasData ? Loc.F("frames.count", _frameStats.Frames.ToString("N0", Loc.Instance.Localizer.Culture), ValueFormatter.Duration((long)(_frameStats.DurationSeconds * 1000))) : "";
     private string Num(double v, string format) => _frameStats.HasData && double.IsFinite(v) ? v.ToString(format, Loc.Instance.Localizer.Culture) : "—";
 
@@ -451,11 +472,9 @@ public sealed class SessionsViewModel : PageViewModel
         _frameStats = opened.Stats;
         var other = opened.Lows;
         OtherLows = _frameStats.HasData ? Loc.F("frames.others", Num(other.CapFrameX, "0"), Num(other.Afterburner, other.Afterburner < 10 ? "0.0" : "0")) : "";
-        Bunches = opened.Bunch > 1 && _frameStats.HasData ? Loc.F("frames.bunches", opened.Bunch, Num(_frameStats.AverageFps / opened.Bunch, "0"), Num(_frameStats.AverageFps, "0")) : "";
         Raise(nameof(OtherLows));
-        Raise(nameof(Bunches));
         RenderFrameChart();
-        foreach (string p in new[] { nameof(HasFrames), nameof(FramesApp), nameof(FpsAverage), nameof(FpsLow1), nameof(FpsLow01), nameof(FrameMedian), nameof(FrameP99), nameof(FrameMax), nameof(Stutters), nameof(FramesCount) })
+        foreach (string p in new[] { nameof(HasFrames), nameof(FramesApp), nameof(FpsAverage), nameof(FpsLow1), nameof(FpsLow01), nameof(FrameMedian), nameof(FrameP99), nameof(FrameMax), nameof(FramesCount) })
             Raise(p);
     }
 
@@ -473,6 +492,8 @@ public sealed class SessionsViewModel : PageViewModel
     public RelayCommand StartRecordingCommand { get; }
 
     public bool IsEmpty => Sessions.Count == 0;
+    /// <summary>A handful of recordings is seen at a glance, and the answer needs the room more.</summary>
+    public bool WorthFiltering => Sessions.Count > 5 || Filtered;
     /// <summary>Games are recorded by themselves; only when that is switched off a recording has to be started by hand.</summary>
     public string EmptyText => Loc.T(Services.Settings.AutoRecordGames ? "sessions.empty.auto" : "sessions.empty.text");
     /// <summary>Without them Windows does not tell when a game shows a frame, so there would be no FPS and no stutters.</summary>
@@ -490,8 +511,10 @@ public sealed class SessionsViewModel : PageViewModel
         set { if (Set(ref _selected, value)) _ = LoadSelectedAsync(); }
     }
 
-    public string Name { get => _name; set => Set(ref _name, value); }
-    public string Note { get => _note; set => Set(ref _note, value); }
+    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(Edited)); } }
+    public string Note { get => _note; set { if (Set(ref _note, value)) Raise(nameof(Edited)); } }
+    /// <summary>There is something to save; without it the button stands there for nothing.</summary>
+    public bool Edited => _data is not null && (Name != _data.Info.Name || (Note ?? "") != _data.Info.Note);
     public double From { get => _from; set => Set(ref _from, value); }
     public double To { get => _to; set => Set(ref _to, value); }
     public double Cursor { get => _cursor; set => Set(ref _cursor, value); }
@@ -531,6 +554,7 @@ public sealed class SessionsViewModel : PageViewModel
 
     public void SelectSession(long id)
     {
+        _fromOutside = true;
         _pendingSelect = id;
         Reload();
     }
@@ -570,7 +594,7 @@ public sealed class SessionsViewModel : PageViewModel
             Sessions.Add(item);
             if (compare.Contains(item.Id)) item.SelectedForCompare = true;
         }
-        foreach (string p in new[] { nameof(IsEmpty), nameof(HasGameFilters), nameof(Game), nameof(Filter), nameof(OnlyWithEvents), nameof(FilterCount), nameof(DeleteShownText) }) Raise(p);
+        foreach (string p in new[] { nameof(IsEmpty), nameof(WorthFiltering), nameof(HasGameFilters), nameof(Game), nameof(Filter), nameof(OnlyWithEvents), nameof(FilterCount), nameof(DeleteShownText) }) Raise(p);
         _ = ReadStatsAsync([.. items.Where(s => s.Stats is null && apps.ContainsKey(s.Id) && s.Info.Status != SessionStatus.Recording)]);
         var target = Sessions.FirstOrDefault(s => s.Id == keep) ?? (keep is null ? Sessions.FirstOrDefault(s => !IsCurrentRecording(s.Id)) : null);
         _selected = null;
@@ -617,20 +641,26 @@ public sealed class SessionsViewModel : PageViewModel
         {
             var opened = await Task.Run(() => Open(Services.Database, item.Id));
             if (_selected != item) return;
-            var data = _data = opened.Data;
-            _frameAt = opened.FrameAt;
-            _frameMs = opened.FrameMs;
-            _framesApp = opened.App;
-            DetailTab = _frameMs.Length > 0 ? SummaryTab : EventsTab;
-            if (data is null) { Clear(); return; }
-            Name = data.Info.Name;
-            Note = data.Info.Note;
-            BuildDetail(opened);
+            Put(opened);
         }
         finally
         {
             Loading = false;
         }
+    }
+
+    /// <summary>Also for made-up recordings in tests and pictures.</summary>
+    internal void Put(Opened opened)
+    {
+        var data = _data = opened.Data;
+        _frameAt = opened.FrameAt;
+        _frameMs = opened.FrameMs;
+        _framesApp = opened.App;
+        DetailTab = SummaryTab;
+        if (data is null) { Clear(); return; }
+        Name = data.Info.Name;
+        Note = data.Info.Note;
+        BuildDetail(opened);
     }
 
     private void BuildDetail(Opened opened)
@@ -639,6 +669,10 @@ public sealed class SessionsViewModel : PageViewModel
         var loc = Loc.Instance.Localizer;
         Why = opened.Limits is null ? null : new StutterPanel(opened.Stutters, data.Events, opened.Limits, opened.Freezes, opened.GpuUsers, opened.WrongCard);
         Raise(nameof(Why));
+        Play = new(PlayAnswer.Of(opened, Why, Services.Elevated, IsCurrentRecording(data.Info.Id), Go));
+        Raise(nameof(Play));
+        if (_fromOutside) AnswerWanted?.Invoke();
+        _fromOutside = false;
         Upgrade = opened.Upgrade is null ? null : new UpgradePanel(opened.Upgrade);
         Raise(nameof(Upgrade));
         Events.Clear();
@@ -696,6 +730,7 @@ public sealed class SessionsViewModel : PageViewModel
     private void RaiseDetail()
     {
         Raise(nameof(HasSelection));
+        Raise(nameof(Edited));
         Raise(nameof(HasApp));
         Raise(nameof(NeverRecordText));
         Raise(nameof(InfoLine));
@@ -742,6 +777,7 @@ public sealed class SessionsViewModel : PageViewModel
         SetRange(ev.StartMs - length, ev.EndMs + length);
         Cursor = ev.StartMs;
         DetailTab = ev.RuleId == "frame-stutter" && HasFrames ? SummaryTab : ChartsTab;
+        if (DetailTab == SummaryTab) ChartWanted?.Invoke();
     }
 
     private void SaveMeta()
@@ -751,6 +787,7 @@ public sealed class SessionsViewModel : PageViewModel
         Services.Database.UpdateMeta(_data.Info.Id, name, Note ?? "");
         _data.Info.Name = name;
         _data.Info.Note = Note ?? "";
+        Raise(nameof(Edited));
         _pendingSelect = _data.Info.Id;
         Services.NotifySessionsChanged();
     }

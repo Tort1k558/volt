@@ -443,6 +443,10 @@ if (!reportOnly)
                         if (p == "sessions" && e.Args.Contains("--snapshot-delete"))
                         {
                             await Task.Delay(3000);
+                            // With two recordings there is no filter, unless one is set: its box belongs to what is checked.
+                            _main.Sessions.OnlyWithEvents = true;
+                            if (_main.Sessions.Selected is { } shown) _main.Sessions.SelectSession(shown.Id);
+                            await Task.Delay(2000);
                             var recordings = Parts<System.Windows.Controls.ListBox>(window).First(x => x.Name == "List");
                             var boxes = Parts<System.Windows.Controls.TextBox>(window).Where(x => x.IsVisible).ToList();
                             int asked = 0;
@@ -568,6 +572,27 @@ if (!reportOnly)
                             _main.DiskSpeed.Choose(speedDrive);
                             _main.DiskSpeed.WithWrite = false;
                             await _main.DiskSpeed.StartAsync();
+                        }
+                        // "--snapshot-plays": the page with every kind of result a recording can have. Needs "--demo", so that there is a list.
+                        if (p == "sessions" && e.Args.Contains("--snapshot-plays"))
+                        {
+                            await Task.Delay(2500);
+                            string plays = Directory.CreateDirectory(Path.Combine(snapshotDir, "plays")).FullName;
+                            foreach (var (name, play) in ViewModels.PlayExamples.All())
+                            {
+                                _main.Sessions.Put(play);
+                                await Task.Delay(350);
+                                Services.Snapshot.Render(window, Path.Combine(plays, name + ".png"));
+                                var card = Parts<Views.AnswerView>(window).First(x => x.IsVisible);
+                                double top = card.TranslatePoint(default, window).Y, bottom = top + card.ActualHeight, high = ((FrameworkElement)window.Content).ActualHeight;
+                                File.AppendAllLines(Path.Combine(snapshotDir, "plays.txt"), [$"{name}|{top:0},{bottom:0},{high:0}|{string.Join(" ;; ", Infrastructure.CutText.Find(card))}"]);
+                                if (bottom > high)
+                                {
+                                    card.BringIntoView();
+                                    await Task.Delay(200);
+                                    Services.Snapshot.Render(window, Path.Combine(plays, name + "+seen.png"));
+                                }
+                            }
                         }
                         // "--snapshot-tab=<n>": tab of the opened recording.
                         if (p == "sessions" && int.TryParse(e.Args.FirstOrDefault(a => a.StartsWith("--snapshot-tab=", StringComparison.Ordinal))?[15..], out int tab))
