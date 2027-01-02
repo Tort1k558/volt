@@ -137,8 +137,10 @@ public class Review40Tests
         try
         {
             bool asked = false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var run = AmdTunableGpu.Load(GpuDevice.SoftwareAdapter()!, () => { asked = true; return new(100, 50, 60, 1000, 2000); }, TimeSpan.Zero, TimeSpan.FromSeconds(2), false, CancellationToken.None);
             Assert.Equal((TuneOutcome.DriverReset, false), (run.Outcome, asked));
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), "it has loaded the card all the same"); // the software adapter is so slow that the answer alone proves nothing
         }
         finally { never.Set(); stuck.Join(); }
         Assert.False(LostWorkers.Any);
